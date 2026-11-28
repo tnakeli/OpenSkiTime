@@ -116,8 +116,9 @@ def main():
         if len(found) < 5:
             print('  FAILED: the control did not find names in the raw recording, so this check proves nothing.')
             failed = True
-        for word, times in sorted(hits.items()):
-            print(f'  REVIEW "{word}" at {times[:6]} s')
+        # The words themselves are personal race data: the output names only when they were readable.
+        for number, times in enumerate(sorted(hits.values()), 1):
+            print(f'  REVIEW private word {number} at {times[:6]} s')
             failed = True
     # The composed video: where each click on a word is, compared with the moment the word is spoken.
     timing = json.loads((recording.parent / 'timing.json').read_text(encoding='utf-8'))

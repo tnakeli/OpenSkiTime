@@ -466,8 +466,12 @@ public sealed class FisEventTutorialTests
                 var save = items.First(x => x is { Name: "Save", Type: ControlType.Button }).Bounds;
                 cells.AddRange(items.Where(x => x.Type == ControlType.Text && !x.Hidden && x.Bounds.Height > 0 && x.Bounds.Top >= ContentTop && x.Bounds.Bottom <= save.Top - 4)
                     .Select(x => new System.Drawing.Rectangle(grid.Left, x.Bounds.Top - 2, grid.Width, x.Bounds.Height + 4)));
-                if (items.FirstOrDefault(x => x.Name == "Match checked" && !x.Hidden) is { } match)
-                { cells.Add(System.Drawing.Rectangle.FromLTRB(grid.Left, match.Bounds.Top - 6, match.Bounds.Left, match.Bounds.Bottom + 6)); }
+                // The review note of the selected row, between the grid and the tools, can name the entrant also when it
+                // needs no confirmation: the whole band is covered, up to Match checked when that is shown.
+                var tools = Expander(app, "Update from FIS").BoundingRectangle;
+                var match = items.FirstOrDefault(x => x.Name == "Match checked" && !x.Hidden && x.Bounds.Width > 0);
+                if (tools.Top - grid.Bottom > 12)
+                { cells.Add(System.Drawing.Rectangle.FromLTRB(grid.Left, grid.Bottom + 2, match is null ? grid.Right : match.Bounds.Left, tools.Top - 2)); }
             }
             return cells;
         }
