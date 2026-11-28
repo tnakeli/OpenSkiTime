@@ -18,5 +18,6 @@ foreach ($file in Get-ChildItem -LiteralPath $Folder -Filter *.png | Sort-Object
     $bitmap = Wait-Operation ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
     $result = Wait-Operation ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
     "$($file.Name)`t$($result.Text)"
+    $bitmap.Dispose()
     $stream.Dispose()
 }

@@ -56,7 +56,7 @@ internal sealed class TimingTutorial
         }
         if (stage == Stage.Timed)
         {
-            Simulate(app, Racers);
+            Simulate(app, racers);
             office.PrepareSecondRun();
             office.OpenRun("Timing", 2);
             office.EnsureConnected();

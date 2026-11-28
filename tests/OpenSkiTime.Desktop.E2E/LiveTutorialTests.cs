@@ -172,6 +172,16 @@ public sealed partial class LiveTutorialTests
             .Where(x => x.BoundingRectangle.Width > 0).OrderBy(x => x.BoundingRectangle.Top).ToArray();
         AutomationElement Url(string prefix) => app.Retry(() => panel.FindAllDescendants(app.By.ByControlType(ControlType.Text))
             .FirstOrDefault(x => (x.Name ?? "").StartsWith(prefix, StringComparison.Ordinal)), TimeSpan.FromSeconds(60));
+        bool Published() => panel.FindAllDescendants(app.By.ByControlType(ControlType.Text)).Any(x => (x.Name ?? "").StartsWith("https://live.openskiti.me/", StringComparison.Ordinal));
+        // The public session never outlives the recording, also when a step failed: the panel is brought to the front
+        // (the main window may cover it) and the session deleted.
+        void DeleteCloud()
+        {
+            if (panel is null || closed || !Published()) { return; }
+            Place(panel, 40, 40, 980, 990);
+            DesktopApp.Invoke(Buttons("Delete session").Last());
+            app.WaitUntil(() => !Published(), "cloud session deleted", TimeSpan.FromSeconds(30));
+        }
         try
         {
             video.Step("intro", () => { });
@@ -221,10 +231,12 @@ public sealed partial class LiveTutorialTests
                 video.Camera(panel.BoundingRectangle with { Width = 480 }, 0);
                 video.Hover(Buttons("Stop")[1], "stop");
                 video.Click(Buttons("Delete session").Last(), "delete");
-                video.Wait(() => panel.FindAllDescendants(app.By.ByControlType(ControlType.Text)).All(x => !(x.Name ?? "").StartsWith("https://live.openskiti.me/", StringComparison.Ordinal)), "cloud session deleted", 30);
+                video.Wait(() => !Published(), "cloud session deleted", 30);
             });
             video.Step("end", () =>
             {
+                // A failed stop step (rehearsal goes on) left the session published; closing the panel would not delete it.
+                DeleteCloud();
                 Place(panel, 40, 40, 980, 990);
                 var close = app.Retry(() => panel.FindAllDescendants(app.By.ByAutomationId("Close")).FirstOrDefault(x => x.BoundingRectangle.Width > 0));
                 video.Click(close);
@@ -236,12 +248,7 @@ public sealed partial class LiveTutorialTests
         }
         finally
         {
-            // The public session never outlives the recording, also when a step failed.
-            if (panel is not null && !closed && panel.FindAllDescendants(app.By.ByControlType(ControlType.Text)).Any(x => (x.Name ?? "").StartsWith("https://live.openskiti.me/", StringComparison.Ordinal)))
-            {
-                DesktopApp.Invoke(Buttons("Delete session").Last());
-                app.WaitUntil(() => panel.FindAllDescendants(app.By.ByControlType(ControlType.Text)).All(x => !(x.Name ?? "").StartsWith("https://live.openskiti.me/", StringComparison.Ordinal)), "cloud session deleted", TimeSpan.FromSeconds(30));
-            }
+            DeleteCloud();
         }
     });
 

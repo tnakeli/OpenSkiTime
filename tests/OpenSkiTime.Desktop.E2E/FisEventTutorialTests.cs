@@ -361,7 +361,7 @@ public sealed class FisEventTutorialTests
         private const int ContentTop = 74;
         private const int ContentBottom = 1006;
         // Marker column, then CODE, SURNAME and FIRST NAME with their declared widths (MainWindow.axaml) and a margin.
-        private const int MarkerWidth = 40;
+        private const int MarkerWidth = 56;
         private static readonly int[] s_identity = [100, 145, 133];
         private sealed record Item(string Name, ControlType Type, string Id, System.Drawing.Rectangle Bounds, bool Hidden);
 
@@ -462,10 +462,15 @@ public sealed class FisEventTutorialTests
             if (_warnings)
             {
                 var items = Read(app.Window);
-                // Import warnings, which can name athletes, appear above the save card; a match to check below the grid.
-                var save = items.First(x => x is { Name: "Save", Type: ControlType.Button }).Bounds;
-                cells.AddRange(items.Where(x => x.Type == ControlType.Text && !x.Hidden && x.Bounds.Height > 0 && x.Bounds.Top >= ContentTop && x.Bounds.Bottom <= save.Top - 4)
-                    .Select(x => new System.Drawing.Rectangle(grid.Left, x.Bounds.Top - 2, grid.Width, x.Bounds.Height + 4)));
+                // Import warnings, which can name athletes, are listed in the folded Warnings section between the save card
+                // and the grid; its header only counts them. A match to check is below the grid.
+                if (app.Window.FindFirstDescendant(app.By.ByAutomationId("ImportWarningsSection")) is { IsOffscreen: false } section)
+                {
+                    var list = section.BoundingRectangle;
+                    cells.AddRange(items.Where(x => x.Type == ControlType.Text && !x.Hidden && x.Bounds.Height > 0 && !x.Name.StartsWith("Warnings (", StringComparison.Ordinal)
+                            && x.Bounds.Top >= list.Top && x.Bounds.Bottom <= list.Bottom + 2)
+                        .Select(x => new System.Drawing.Rectangle(grid.Left, x.Bounds.Top - 2, grid.Width, x.Bounds.Height + 4)));
+                }
                 // The review note of the selected row, between the grid and the tools, can name the entrant also when it
                 // needs no confirmation: the whole band is covered, up to Match checked when that is shown.
                 var tools = Expander(app, "Update from FIS").BoundingRectangle;

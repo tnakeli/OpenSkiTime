@@ -394,13 +394,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('name')
     parser.add_argument('--language', required=True, choices=('fi', 'en'))
-    parser.add_argument('--work', default='C:/OpenSkiTimeVideos')
+    parser.add_argument('--work', help='work folder of narrate.py; by default the one that holds the recording')
     parser.add_argument('--recording', required=True)
     parser.add_argument('--music', required=True)
     parser.add_argument('--output', required=True)
     args = parser.parse_args()
     script = json.loads((HERE / 'tutorials' / f'{args.name}.json').read_text(encoding='utf-8'))
-    folder, recording, output = Path(args.work) / args.name / args.language, Path(args.recording), Path(args.output)
+    recording, output = Path(args.recording), Path(args.output)
+    # The recording is made in <work>/<name>/<language>, next to the narration (timing.json and the step MP3s).
+    folder = Path(args.work) / args.name / args.language if args.work else recording.resolve().parent
     output.mkdir(parents=True, exist_ok=True)
     timing = json.loads((folder / 'timing.json').read_text(encoding='utf-8'))
     data = json.loads((recording / 'recording.json').read_text(encoding='utf-8'))
