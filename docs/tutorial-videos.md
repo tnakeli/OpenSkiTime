@@ -170,7 +170,9 @@ session only, so the tutorial adds the B Clock before the race and stays in Timi
 screen; the tutorial sizes it to end 80 px above the bottom edge, because a click there reaches an auto-hidden taskbar
 and opens the Windows notification centre. `live-timing` publishes the fictional
 race on the hosted Cloud service with the saved publisher key and deletes the session before the recording ends, also
-after a failed step; it never starts FIS Live Timing, because a fictional race must not reach FIS. `live-page` opens the
+after a failed step; it never starts FIS Live Timing, because a fictional race must not reach FIS. The hosted service
+sleeps when idle, so the tutorial waits for its `/health` before recording; otherwise the public address appears seconds
+after the narration names it. The last step closes the control panel. `live-page` opens the
 local live page in Microsoft Edge in kiosk mode with an empty profile in the demonstration folder, so no address bar,
 account or history is on screen; the impulses of the race come from the simulator behind it.
 

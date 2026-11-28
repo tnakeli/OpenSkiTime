@@ -162,10 +162,12 @@ public sealed partial class LiveTutorialTests
     public void RecordLiveTiming() => TimingTutorial.Record("live-timing", t =>
     {
         TimingTutorial.Simulate(t.App, 5);
+        WakeCloud();
     }, (t, video) =>
     {
         var app = t.App;
         AutomationElement panel = null!;
+        var closed = false;
         AutomationElement[] Buttons(string name) => panel.FindAllDescendants(app.By.ByName(name).And(app.By.ByControlType(ControlType.Button)))
             .Where(x => x.BoundingRectangle.Width > 0).OrderBy(x => x.BoundingRectangle.Top).ToArray();
         AutomationElement Url(string prefix) => app.Retry(() => panel.FindAllDescendants(app.By.ByControlType(ControlType.Text))
@@ -221,12 +223,21 @@ public sealed partial class LiveTutorialTests
                 video.Click(Buttons("Delete session").Last(), "delete");
                 video.Wait(() => panel.FindAllDescendants(app.By.ByControlType(ControlType.Text)).All(x => !(x.Name ?? "").StartsWith("https://live.openskiti.me/", StringComparison.Ordinal)), "cloud session deleted", 30);
             });
-            video.Step("end", () => { video.Overview(); video.Move(new(1300, 18)); }, gap: 1.2);
+            video.Step("end", () =>
+            {
+                Place(panel, 40, 40, 980, 990);
+                var close = app.Retry(() => panel.FindAllDescendants(app.By.ByAutomationId("Close")).FirstOrDefault(x => x.BoundingRectangle.Width > 0));
+                video.Click(close);
+                app.WaitUntil(() => app.Automation.GetDesktop().FindFirstChild(app.By.ByName(PanelTitle)) is null, "control panel closed", TimeSpan.FromSeconds(20));
+                closed = true;
+                video.Overview();
+                video.Move(new(1300, 300));
+            }, gap: 1.2);
         }
         finally
         {
             // The public session never outlives the recording, also when a step failed.
-            if (panel is not null && panel.FindAllDescendants(app.By.ByControlType(ControlType.Text)).Any(x => (x.Name ?? "").StartsWith("https://live.openskiti.me/", StringComparison.Ordinal)))
+            if (panel is not null && !closed && panel.FindAllDescendants(app.By.ByControlType(ControlType.Text)).Any(x => (x.Name ?? "").StartsWith("https://live.openskiti.me/", StringComparison.Ordinal)))
             {
                 DesktopApp.Invoke(Buttons("Delete session").Last());
                 app.WaitUntil(() => panel.FindAllDescendants(app.By.ByControlType(ControlType.Text)).All(x => !(x.Name ?? "").StartsWith("https://live.openskiti.me/", StringComparison.Ordinal)), "cloud session deleted", TimeSpan.FromSeconds(30));
@@ -350,6 +361,20 @@ public sealed partial class LiveTutorialTests
         {
             if (browser is { HasExited: false }) { browser.Kill(entireProcessTree: true); }
             browser?.Dispose();
+        }
+    }
+
+    // The hosted service sleeps when idle and takes up to two minutes to wake; waking it before the recording keeps the
+    // public address on screen while the narration speaks of it.
+    private static void WakeCloud()
+    {
+        using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        var until = DateTime.UtcNow.AddMinutes(3);
+        while (DateTime.UtcNow < until)
+        {
+            try { if (http.GetAsync(new Uri("https://live.openskiti.me/health")).GetAwaiter().GetResult().IsSuccessStatusCode) { return; } }
+            catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException) { }
+            Thread.Sleep(3000);
         }
     }
 

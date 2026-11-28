@@ -126,7 +126,7 @@
     },
     {
       "id": "banner",
-      "fi": "Kaista seuraa rataa ylhäältä alas: {next}seuraavat lähtijät, {course}radalla olevat juoksevan ajan kanssa ja {last}viimeisin maaliintulija sijoituksineen.",
+      "fi": "Sivun yläosa näyttää radan tilanteen ylhäältä alas: {next}seuraavat lähtijät, {course}radalla olevat juoksevine aikoineen ja {last}viimeisin maaliintulija sijoituksineen.",
       "en": "The banner follows the course from top to bottom: the {next}next starters, the racers {course}on course with a running time, and the {last}latest finisher with the rank."
     },
     {
