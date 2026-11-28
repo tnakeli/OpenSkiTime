@@ -63,8 +63,9 @@ class Clock:
         order = [(t['id'], steps[t['id']], t['seconds']) for t in timing['steps']]
         # When the actions of the last step ended (recordings made before this was saved have none).
         last_done = next((s.get('done', 0) for s in data['steps'] if s['id'] == order[-1][0]), 0)
-        # A wait in which the operator clicked is not a still picture.
-        waits = [(w['from'], w['to']) for w in data['waits'] if not any(w['from'] < c['at'] < w['to'] for c in data['clicks'])]
+        # A wait in which the operator clicked, dropped or typed is not a still picture.
+        actions = data['clicks'] + data.get('events', [])
+        waits = [(w['from'], w['to']) for w in data['waits'] if not any(w['from'] < c['at'] < w['to'] for c in actions)]
         still = sorted([(f['from'], f['to']) for f in data['freezes']] + waits)
         merged = []
         for a, b in still:

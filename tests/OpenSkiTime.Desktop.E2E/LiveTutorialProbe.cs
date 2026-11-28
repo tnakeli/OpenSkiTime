@@ -114,14 +114,22 @@ public sealed class LiveTutorialProbe
             var edge = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe");
             var profile = Directory.CreateDirectory(Path.Combine(root, "EdgeProfile")).FullName;
             using var browser = Process.Start(edge, $"--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check --start-maximized --app={url}");
-            Thread.Sleep(8000);
-            var window = app.Retry(() => app.Automation.GetDesktop().FindAllChildren().FirstOrDefault(x => (x.ClassName ?? "").StartsWith("Chrome_WidgetWin", StringComparison.Ordinal) && x.BoundingRectangle.Width > 800), TimeSpan.FromSeconds(30));
-            Dump("w-01-page", window);
-            // Racers on course and finished while the page is open.
-            var start = app.Button("Test start");
-            start.Patterns.Invoke.Pattern.Invoke();
-            Thread.Sleep(6000);
-            Dump("w-02-on-course", window);
+            try
+            {
+                Thread.Sleep(8000);
+                var window = app.Retry(() => app.Automation.GetDesktop().FindAllChildren().FirstOrDefault(x => (x.ClassName ?? "").StartsWith("Chrome_WidgetWin", StringComparison.Ordinal) && x.BoundingRectangle.Width > 800), TimeSpan.FromSeconds(30));
+                Dump("w-01-page", window);
+                // Racers on course and finished while the page is open.
+                var start = app.Button("Test start");
+                start.Patterns.Invoke.Pattern.Invoke();
+                Thread.Sleep(6000);
+                Dump("w-02-on-course", window);
+            }
+            finally
+            {
+                // The window must not stay over the desktop for the next run.
+                try { if (browser is { HasExited: false }) { browser.Kill(entireProcessTree: true); } } catch (InvalidOperationException) { }
+            }
         });
     }
 

@@ -25,7 +25,8 @@ TOKEN = re.compile(r'\{(\w+)\}|\[([^|\]]+)\|([^\]]+)\]')
 def pronounce(text, say):
     """Applies the script's word pronunciations ("say") to text outside [shown|spoken], longest word first."""
     for word in sorted(say, key=len, reverse=True):
-        text = re.sub(rf'(?<![\w|\[]){re.escape(word)}(?!\w|[^\[]*\])', f'[{word}|{say[word]}]', text)
+        # Not inside a [shown|spoken] token or a {cue} marker.
+        text = re.sub(rf'(?<![\w|\[{{]){re.escape(word)}(?!\w|[^\[]*\]|\}})', f'[{word}|{say[word]}]', text)
     return text
 
 

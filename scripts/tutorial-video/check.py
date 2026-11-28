@@ -84,7 +84,7 @@ def main():
     parser.add_argument('--recording', required=True)
     parser.add_argument('--every', type=float, default=1.0, help='seconds between checked frames')
     args = parser.parse_args()
-    recording = Path(args.recording)
+    recording = Path(args.recording).resolve()
     data = json.loads((recording / 'recording.json').read_text(encoding='utf-8'))
     failed = False
     # The Windows account name can appear where the application defaults to it (the operator of timing corrections).
@@ -108,12 +108,16 @@ def main():
             for name, text in seen.items():
                 for word in set(re.findall(r'\w+', text)) & words:
                     hits[word].append(round((int(Path(name).stem) - 1) * args.every))
-            # The control: the same reading of the raw recording, around the moment the names were first on screen.
-            shown = [f for f in data['freezes']][-1]['to'] - data['steps'][0]['start']
-            control = read(recording / 'raw.mkv', 1, Path(b), start=shown + 3, seconds=3)
+            # The control: the same reading of the raw recording, just after the last cover was measured (the
+            # tutorial ends on the competitor list). A recording without covers has nothing to compare with.
+            shown = data['freezes'][-1]['to'] - data['steps'][0]['start'] if data['freezes'] else None
+            control = read(recording / 'raw.mkv', 1, Path(b), start=shown + 3, seconds=3) if shown is not None else {}
             found = set().union(*(set(re.findall(r'\w+', t)) for t in control.values())) & words if control else set()
         print(f'Privacy: {len(words)} private words, {len(seen)} frames read; readable in the video: {len(hits)}; control found {len(found)} in the raw recording.')
-        if len(found) < 5:
+        if not data['freezes']:
+            print('  FAILED: the recording measured no covers, so names were never hidden.')
+            failed = True
+        elif len(found) < 5:
             print('  FAILED: the control did not find names in the raw recording, so this check proves nothing.')
             failed = True
         # The words themselves are personal race data: the output names only when they were readable.
@@ -127,7 +131,7 @@ def main():
     late = sorted(((float(clock.to_output(c['at']) - clock.to_output(starts[c['step']])) - cues[c['step']][c['cue']], c['step'], c['cue'])
                    for c in data['clicks'] + data.get('events', []) if c.get('cue')), key=lambda x: -abs(x[0]))
     print(f'Sync: {len(late)} clicks on a word, worst ' + ', '.join(f'{step}/{cue} {x:+.2f} s' for x, step, cue in late[:3])
-          + f'; recorded {max(c["late"] for c in data["clicks"] + data.get("events", []) if c.get("late") is not None):.1f} s late at most')
+          + f'; recorded {max((c["late"] for c in data["clicks"] + data.get("events", []) if c.get("late") is not None), default=0.0):.1f} s late at most')
     failed |= bool(late) and abs(late[0][0]) > 0.15
     level, peak = compose.loudness(Path(args.video))
     print(f'Sound: {level:.1f} LUFS, peak {peak:.1f} dBFS')
