@@ -34,7 +34,7 @@ internal sealed class TimingTutorial
     {
         var language = Environment.GetEnvironmentVariable("OPENSKITIME_TUTORIAL");
         if (string.IsNullOrWhiteSpace(language)) { return; }
-        language = Path.GetFullPath(language);
+        language = Path.TrimEndingDirectorySeparator(Path.GetFullPath(language));
         if (Path.GetFileName(Path.GetDirectoryName(language)) != tutorial) { return; }
         var output = Path.Combine(language, "recording-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
         var root = DemoVideoTests.DemoRoot();

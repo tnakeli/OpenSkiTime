@@ -29,7 +29,7 @@ public sealed class FisEventTutorialTests
     {
         var language = Environment.GetEnvironmentVariable("OPENSKITIME_TUTORIAL");
         if (string.IsNullOrWhiteSpace(language)) { return; }
-        language = Path.GetFullPath(language);
+        language = Path.TrimEndingDirectorySeparator(Path.GetFullPath(language));
         // Only this tutorial's folder: the other tutorials' recorders share the variable.
         if (Path.GetFileName(Path.GetDirectoryName(language)) != "fis-event") { return; }
         var output = Path.Combine(language, "recording-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
@@ -225,8 +225,8 @@ public sealed class FisEventTutorialTests
         {
             var bounds = grid.Value.BoundingRectangle;
             video.Camera(new System.Drawing.Rectangle(bounds.Left + 380, bounds.Top - 40, 1080, 560), 0);
-            video.ClickAt(new(bounds.Left + 800, bounds.Top + 140), "menu", right: true);
-            Thread.Sleep(350);
+            // The right click selects that row, whose review note below the grid can name the entrant: measured again.
+            video.Reveal(() => video.ClickAt(new(bounds.Left + 800, bounds.Top + 140), "menu", right: true), null, "row selected", () => names.Competitors(), 350);
             if (Popup(app, "Paste from Excel") is { } item) { video.Hover(item); }
             TutorialRecorder.Until(TutorialRecorder.Now + 2.2);
             app.Press(VirtualKeyShort.ESCAPE);

@@ -73,6 +73,8 @@ internal sealed class TutorialRecorder : IDisposable
         if (Rehearsal) { Rehearse(id, act); } else { act(); }
         var spoken = _stepStart + timing.Seconds;
         var done = Now;
+        // The composer keeps the last step on screen until its actions ended, also when they outlast the speech.
+        _steps[^1] = new { id, start = _stepStart, done };
         if (done > spoken + 1.2) { _waits.Add(new { from = spoken + 0.3, to = done - 0.4 }); }
         Until(spoken + gap);
     }
@@ -173,11 +175,15 @@ internal sealed class TutorialRecorder : IDisposable
     {
         Frame(from, to);
         Press(from, grab);
-        Glide(to, Math.Clamp(CueTime(drop) - Now - hold / 1000.0, 0.8, 2.2));
-        Settle();
-        Until(Math.Max(CueTime(drop), Now + hold / 1000.0));
-        Event(drop);
-        Mouse.Up(MouseButton.Left);
+        // The button is released also when a step fails (a rehearsal goes on with the next one).
+        try
+        {
+            Glide(to, Math.Clamp(CueTime(drop) - Now - hold / 1000.0, 0.8, 2.2));
+            Settle();
+            Until(Math.Max(CueTime(drop), Now + hold / 1000.0));
+            Event(drop);
+        }
+        finally { Mouse.Up(MouseButton.Left); }
         Thread.Sleep(250);
     }
 
@@ -186,10 +192,13 @@ internal sealed class TutorialRecorder : IDisposable
     {
         Frame(from, to);
         Press(from, grab);
-        Glide(to, 1.4);
-        Settle();
-        Thread.Sleep(700);
-        Mouse.Up(MouseButton.Left);
+        try
+        {
+            Glide(to, 1.4);
+            Settle();
+            Thread.Sleep(700);
+        }
+        finally { Mouse.Up(MouseButton.Left); }
         Thread.Sleep(250);
     }
 

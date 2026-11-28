@@ -61,6 +61,8 @@ class Clock:
     def __init__(self, data, timing, lead=0.6, tail=1.2, gap=0.45):
         steps = {s['id']: s['start'] for s in data['steps']}
         order = [(t['id'], steps[t['id']], t['seconds']) for t in timing['steps']]
+        # When the actions of the last step ended (recordings made before this was saved have none).
+        last_done = next((s.get('done', 0) for s in data['steps'] if s['id'] == order[-1][0]), 0)
         # A wait in which the operator clicked is not a still picture.
         waits = [(w['from'], w['to']) for w in data['waits'] if not any(w['from'] < c['at'] < w['to'] for c in data['clicks'])]
         still = sorted([(f['from'], f['to']) for f in data['freezes']] + waits)
@@ -73,7 +75,8 @@ class Clock:
         self.source, self.output = [order[0][1] - lead], [0.0]
         position = lead
         for n, (step, start, speech) in enumerate(order):
-            end = order[n + 1][1] if n + 1 < len(order) else start + speech + tail
+            # The last step ends with its speech, or later when its actions took longer (the step's recorded end).
+            end = order[n + 1][1] if n + 1 < len(order) else max(start + speech + tail, last_done + 0.3)
             cues = timing['steps'][n]['cues']
             anchors = [(start, 0.0)]
             for click in sorted((c for c in data['clicks'] + data.get('events', []) if c.get('cue') and c['step'] == step), key=lambda c: c['at']):
@@ -86,7 +89,7 @@ class Clock:
             moving = (end - a) - sum(y - x for x, y in self._within(merged, a, end))
             length = max(speech + gap, at + stills + min(moving, 1.5))
             if n + 1 == len(order):
-                length = speech + tail
+                length = max(speech + tail, at + stills + min(moving, 1.5))
             self._interval(merged, a, end, position + at, position + length)
             position += length
         self.source, self.output = np.array(self.source), np.array(self.output)
@@ -132,14 +135,17 @@ def frames(raw):
     process = subprocess.Popen(['ffmpeg', '-loglevel', 'quiet', '-i', str(raw), '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
                                stdout=subprocess.PIPE)
     size = W * SCREEN_H * 3
-    for t in times:
-        data = process.stdout.read(size)
-        if len(data) < size:
-            break
-        yield t, np.frombuffer(data, np.uint8).reshape(SCREEN_H, W, 3)
-    process.stdout.close()
-    process.kill()
-    process.wait()
+    try:
+        for t in times:
+            data = process.stdout.read(size)
+            if len(data) < size:
+                break
+            yield t, np.frombuffer(data, np.uint8).reshape(SCREEN_H, W, 3)
+    finally:
+        # Also when the reader stops early: the recording goes on past the end of the video.
+        process.stdout.close()
+        process.kill()
+        process.wait()
 
 
 def cover(image, areas):
@@ -315,6 +321,7 @@ def picture(recording, data, clock, output):
                 print(f'  {n / FPS:.0f} of {clock.length:.0f} s', flush=True)
         while pending:
             encoder.stdin.write(pending.popleft().result())
+    source.close()
     encoder.stdin.close()
     if encoder.wait():
         raise SystemExit('Encoding the picture failed.')
