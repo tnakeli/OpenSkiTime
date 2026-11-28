@@ -30,7 +30,7 @@ internal sealed class TimingTutorial
     public enum Stage { Entries, Timing, Timed }
 
     // Records one tutorial when OPENSKITIME_TUTORIAL names its language folder.
-    public static void Record(string tutorial, Action<TimingTutorial> prepare, Action<TimingTutorial, TutorialRecorder> record, Stage stage = Stage.Timing)
+    public static void Record(string tutorial, Action<TimingTutorial> prepare, Action<TimingTutorial, TutorialRecorder> record, Stage stage = Stage.Timing, int racers = Racers)
     {
         var language = Environment.GetEnvironmentVariable("OPENSKITIME_TUTORIAL");
         if (string.IsNullOrWhiteSpace(language)) { return; }
@@ -45,7 +45,7 @@ internal sealed class TimingTutorial
         var office = new RaceOffice(app, race) { OperatorName = "Race office" };
         office.CreateSeries(file);
         office.CreateCompetition();
-        Import(app, office, race);
+        Import(app, office, race, racers);
         int[] bibs = [];
         if (stage != Stage.Entries)
         {
@@ -72,14 +72,14 @@ internal sealed class TimingTutorial
         finally { video.Finish(facts); }
     }
 
-    internal static void Import(DesktopApp app, RaceOffice office, SyntheticRace race)
+    internal static void Import(DesktopApp app, RaceOffice office, SyntheticRace race, int racers = Racers)
     {
         office.Navigate("Competitors");
-        Clipboard.SetText(string.Join("\r\n", race.CompetitorTsv().Split('\n').Select(x => x.TrimEnd('\r')).Where(x => x.Length > 0).Take(Racers + 1)));
+        Clipboard.SetText(string.Join("\r\n", race.CompetitorTsv().Split('\n').Select(x => x.TrimEnd('\r')).Where(x => x.Length > 0).Take(racers + 1)));
         var bounds = app.ById("CompetitorGrid").BoundingRectangle;
         Mouse.Click(new System.Drawing.Point(bounds.Left + bounds.Width / 2, bounds.Top + 60));
         Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_V);
-        app.WaitUntil(() => app.TryByName($"Pasted {Racers} rows. Review the highlighted cells, then choose Save.") is not null, "pasted rows", TimeSpan.FromSeconds(30));
+        app.WaitUntil(() => app.TryByName($"Pasted {racers} rows. Review the highlighted cells, then choose Save.") is not null, "pasted rows", TimeSpan.FromSeconds(30));
         app.Click("Save");
         app.WaitUntil(() => app.TryByName("All changes saved") is not null, "competitors saved", TimeSpan.FromSeconds(30));
     }
@@ -99,6 +99,37 @@ internal sealed class TimingTutorial
             Thread.Sleep(600);
         }
         Thread.Sleep(1500);
+    }
+
+    // A run with a B Clock beside system A, on typed device times 45 seconds apart as in a race: every racer starts,
+    // passes the intermediate and finishes, and B records the start and finish a little apart from A (well inside the
+    // warning thresholds), so the B times pair with A and can serve as EET references.
+    private static readonly double[] s_runSeconds = [10.31, 10.52, 10.44, 10.87, 10.66, 10.39, 10.95, 10.58, 10.73, 10.47, 10.81, 10.62, 10.69, 10.55];
+    private static readonly long[] s_startOffsets = [3100, -2400, 5800, 1200, -800, 4400, 2600, -3700, 900, 6100, -1500, 3300, 2000, -600];
+    private static readonly long[] s_finishOffsets = [24000, 31000, 19000, 42000, 27000, 36000, 22000, 39000, 29000, 33000, 25000, 41000, 30000, 26000];
+
+    internal static void SimulateWithB(DesktopApp app, int racers, TimeOnly firstStart)
+    {
+        for (var i = 0; i < racers; i++)
+        {
+            var start = firstStart.Add(TimeSpan.FromSeconds(45 * i));
+            var finish = start.Add(TimeSpan.FromSeconds(s_runSeconds[i % s_runSeconds.Length]));
+            Impulse(app, "Test start", start);
+            Impulse(app, "Test B start", start.Add(TimeSpan.FromTicks(s_startOffsets[i % s_startOffsets.Length])));
+            Impulse(app, "Test I1", start.Add(TimeSpan.FromSeconds(s_runSeconds[i % s_runSeconds.Length] / 2)));
+            Impulse(app, "Test finish", finish);
+            Impulse(app, "Test B finish", finish.Add(TimeSpan.FromTicks(s_finishOffsets[i % s_finishOffsets.Length])));
+        }
+        Thread.Sleep(1500);
+    }
+
+    // One simulator impulse at a typed device time of day.
+    internal static void Impulse(DesktopApp app, string button, TimeOnly time)
+    {
+        var box = app.ById("SimulationTimeBox");
+        box.Patterns.Value.Pattern.SetValue(time.ToString("HH:mm:ss.ffff", CultureInfo.InvariantCulture));
+        app.Button(button).Patterns.Invoke.Pattern.Invoke();
+        Thread.Sleep(120);
     }
 
     // Buttons are looked up before they are needed, so an impulse comes at its word.

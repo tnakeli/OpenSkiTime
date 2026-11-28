@@ -72,7 +72,8 @@ python scripts/tutorial-video/narrate.py fis-event --language fi --work $work
 
 # 2. Recording: takes the mouse, keyboard and screen for about five minutes. Close other windows, turn on Do not disturb.
 #    The test method is the script's "driver": RecordBasics, RecordErrors or RecordTraining (TimingTutorialTests), and
-#    RecordStartLists, RecordSettings, RecordTimingReport or RecordRaceReports (OfficeTutorialTests).
+#    RecordStartLists, RecordSettings, RecordTimingReport or RecordRaceReports (OfficeTutorialTests), and RecordBClock,
+#    RecordLiveTiming or RecordLivePage (LiveTutorialTests).
 dotnet build src/OpenSkiTime.Desktop -c Release
 dotnet build tests/OpenSkiTime.Desktop.E2E -c Release
 $env:OPENSKITIME_DESKTOP_E2E = '1'
@@ -146,6 +147,9 @@ python -X utf8 scripts/tutorial-video/publish.py fis-event --language fi --outpu
 | `settings` | API keys, timing devices (operator, source, channel, intermediates, B Clock), timing report defaults and live timing keys |
 | `timing-report` | The FIS timing report of a timed race: equipment and officials, runs, replacement times, synchronization, system B and hand times, certification, XML, sending to FIS and test mode |
 | `race-reports` | Results, penalty, race information (jury, gates, start time), FIS XML, and PDF Factory with its background and Generate All |
+| `b-clock` | Adding a simulated B Clock, its warning limits and status, A and B times side by side (Show B), a missing System A finish, and the EET calculation with its references, correction, reason and PDF |
+| `live-timing` | The live timing control panel: Local for the announcer, Cloud for the audience on live.openskiti.me (started, shared and deleted), FIS Live Timing settings (not started), all channels at the same time |
+| `live-page` | The live page in a browser during a simulated race: top bar, course banner, intermediate and sector times, a finish, search filters, favorites and race statistics |
 
 The tutorials are for every operator, so they show the mouse: drag and drop and buttons. Keyboard shortcuts are for
 experienced operators: a tutorial may mention them (the right-click menu lists them), but never demonstrates them.
@@ -157,6 +161,18 @@ its FIS points list is valid and the penalty can be calculated). In Timing, impu
 clock, so the running times on screen are real. `OfficeTutorialProbe` (opt-in with `OPENSKITIME_TUTORIAL_PROBE=<folder>`)
 saves a screenshot and the UI Automation tree of each race office view of a timed race, to write a new driver against. A run with training times can only be timed again after
 **Set training times aside**, which `timing-training` shows.
+
+`LiveTutorialProbe` (opt-in with `OPENSKITIME_TUTORIAL_PROBE_LIVE=<folder>`) does the same for the B Clock, the EET tab,
+the live timing control panel and the local live page. `b-clock` times its race on typed device times 45 seconds apart
+(`TimingTutorial.SimulateWithB`), because B pairs with A only when the impulses are as far apart as in a race; the B
+times differ from A by less than the warning limits. Leaving the Timing view starts a new B session, and an EET uses one
+session only, so the tutorial adds the B Clock before the race and stays in Timing. The Edit result dialog is taller than the
+screen; the tutorial sizes it to end 80 px above the bottom edge, because a click there reaches an auto-hidden taskbar
+and opens the Windows notification centre. `live-timing` publishes the fictional
+race on the hosted Cloud service with the saved publisher key and deletes the session before the recording ends, also
+after a failed step; it never starts FIS Live Timing, because a fictional race must not reach FIS. `live-page` opens the
+local live page in Microsoft Edge in kiosk mode with an empty profile in the demonstration folder, so no address bar,
+account or history is on screen; the impulses of the race come from the simulator behind it.
 
 `fis-event` names its event in constants at the top of `FisEventTutorialTests`. The entries and points lists change, so after
 the event choose another one there (event name, start date, list date and number of races) and in the script.

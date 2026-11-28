@@ -1,0 +1,217 @@
+{
+  "name": "b-clock",
+  "driver": "LiveTutorialTests",
+  "voice": "W9YsrfUjc4DOYR4fhg8M",
+  "fictional": true,
+  "title": {
+    "fi": "B-kello ja EET-laskenta",
+    "en": "B clock and EET calculation"
+  },
+  "say": {
+    "fi": {
+      "FISin": "Fissin",
+      "FIS": "Fis",
+      "API -avain": "apiavain",
+      "API-avain": "apiavain",
+      "API-avaimensa": "apiavaimensa",
+      "API keys": "apikiis",
+      "regs.fissi.fi": "reks fissi fi",
+      "OpenSkiTimeen": "Open Ski Taimiin",
+      "OpenSkiTimessa": "Open Ski Taimissa",
+      "OpenSkiTimen": "Open Ski Taimin",
+      "OpenSkiTime": "Open Ski Taim",
+      "Ctrl+V": "kontrol vee",
+      "Ctrl+Backspace": "kontrol bäkspeis",
+      "F6": "äf kuusi",
+      "I1": "ii yksi",
+      "DNS": "dee än äs",
+      "DNF": "dee än äf",
+      "Prepare Run 2": "Prepare Run two",
+      "live timingissa": "laiv taimingissa",
+      "PDF:t": "pee dee äffät",
+      "PDF-lähtölistat": "pee dee äf lähtölistat",
+      "PDF Factoryssa": "pee dee äf Factoryssa",
+      "PDF Factory": "pee dee äf Factory",
+      "PDF": "pee dee äf",
+      "XML-tiedostoksi": "äks äm äl tiedostoksi",
+      "XML": "äks äm äl",
+      "TSV": "tee äs vee",
+      "FIS XML": "Fis äks äm äl",
+      "Member Section": "Member Section",
+      "B-kello": "bee kello",
+      "A-järjestelmästä": "aa järjestelmästä",
+      "B-järjestelmän": "bee järjestelmän",
+      "B-järjestelmästä": "bee järjestelmästä",
+      "Live timing": "Laiv taiming",
+      "EET-ajaksi": "ee ee tee ajaksi",
+      "EET-laskenta": "ee ee tee laskenta",
+      "EET": "ee ee tee",
+      "B-kellon": "bee kellon",
+      "B-kellolle": "bee kellolle",
+      "B-järjestelmä": "bee järjestelmä",
+      "B:n": "been",
+      "B:ltä": "beeltä",
+      "A:n": "aan",
+      "A:lta": "aalta",
+      "A:ltä": "aalta",
+      "A-": "aa",
+      "A-järjestelmältä": "aa järjestelmältä",
+      "B-ajat": "bee ajat",
+      "B-aika": "bee aika",
+      "A ja B": "aa ja bee",
+      "Show B": "Shou bee",
+      "Add B Clock": "Äd bee klok",
+      "Edit result": "Edit rissalt",
+      "Save PDF": "Seiv pee dee äf",
+      "Timing devices": "Taiming divaisis",
+      "Local": "Loukal",
+      "Cloud": "Klaud",
+      "Start": "Start",
+      "Startista": "Startista",
+      "Stop": "Stop",
+      "Copy URL": "Kopi juu är äl",
+      "Delete session": "Diliit session",
+      "live.openskiti.me": "laiv open ski ti mii",
+      "FIS Live Timing": "Fis laiv taiming",
+      "live timingia": "laiv taimingia",
+      "live timingiin": "laiv taimingiin",
+      "live timingin": "laiv taimingin",
+      "Live-sivu": "Laiv sivu",
+      "live-sivulla": "laiv sivulla",
+      "live-palvelimen": "laiv palvelimen",
+      "Live": "Laiv",
+      "HTTPS": "hoo tee tee pee äs",
+      "TCP:tä": "tee see peetä",
+      "Favorites": "Feivörits",
+      "Clear all": "Klia ool",
+      "Enter": "Enter",
+      "Timing": "Taiming"
+    },
+    "en": {
+      "regs.fissi.fi": "regs dot fissi dot F I",
+      "OpenSkiTime": "Open Ski Time",
+      "Ctrl+V": "Control V",
+      "Ctrl+Backspace": "Control Backspace",
+      "F6": "F six",
+      "I1": "I one",
+      "DNS": "D N S",
+      "DNF": "D N F",
+      "Levi": "Levy",
+      "a FIS": "an F I S",
+      "Live": "Lyve",
+      "Timy": "Timmy",
+      "TSV": "T S V",
+      "XML": "X M L",
+      "PDF": "P D F",
+      "PDFs": "P D Fs",
+      "FIS XML": "F I S X M L",
+      "EET": "E E T",
+      "Show B": "Show B",
+      "HTTPS": "H T T P S",
+      "TCP": "T C P",
+      "live.openskiti.me": "live dot open ski ti dot me",
+      "URL": "U R L"
+    }
+  },
+  "steps": [
+    {
+      "id": "intro",
+      "fi": "Tässä videossa otetaan käyttöön B-kello eli varajärjestelmä, ja lasketaan korvaava aika, kun A-järjestelmältä puuttuu aika. FIS kutsuu sitä EET-ajaksi.",
+      "en": "This video sets up the B clock, the backup timing system, and calculates a replacement time when system A misses a time. FIS calls it the EET, the equivalent electronic time."
+    },
+    {
+      "id": "add",
+      "fi": "Asetuksissa, välilehdellä Timing devices, {add}Add B Clock lisää B-kellon kortin. Valitse sille {source}oma laite, erillään A-järjestelmästä. Tässä harjoitellaan simulaattorilla.",
+      "en": "In the settings, on the Timing devices tab, {add}Add B Clock adds the B clock card. Choose {source}its own device, separate from system A. Here we practise with the simulator."
+    },
+    {
+      "id": "limits",
+      "fi": "B-kello ei koskaan muuta kilpailuaikoja. Ohjelma {warn}varoittaa, jos A ja B eroavat näitä rajoja enemmän.",
+      "en": "The B clock never changes race times. The program {warn}warns when A and B differ by more than these limits."
+    },
+    {
+      "id": "back",
+      "fi": "Palataan {back}ajanottoon. B-kello käynnistyy itsestään A:n rinnalle, ja sen {status}tila näkyy tässä.",
+      "en": "Back to {back}timing. The B clock starts by itself beside A, and its {status}status shows here."
+    },
+    {
+      "id": "race",
+      "fi": "Kilpailu etenee. Jokaisesta lähdöstä ja maaliintulosta tallentuu aika {both}sekä A:lta että B:ltä.",
+      "en": "The race goes on. Every start and finish is recorded {both}by both A and B."
+    },
+    {
+      "id": "showb",
+      "fi": "Painike {show}Show B näyttää B-ajat A:n rinnalla. {diff}Erot ovat tuhannesosia, kuten kuuluukin.",
+      "en": "The {show}Show B button lists the B times beside A. The {diff}differences are thousandths of a second, as they should be."
+    },
+    {
+      "id": "missing",
+      "fi": "Seuraava laskija {start}lähtee. Maalissa A:n kenno {miss}ei anna impulssia, mutta B-kello saa ajan. Laskija näkyy yhä radalla.",
+      "en": "The next racer {start}starts. At the finish, the system A cell {miss}gives no impulse, but the B clock gets the time. The racer still shows on course."
+    },
+    {
+      "id": "open",
+      "fi": "Avaa {edit}Edit result ja kirjoita {bib}kilpailijan numero. Välilehti {eet}EET laskee korvaavan ajan.",
+      "en": "Open {edit}Edit result and type the {bib}racer's bib. The {eet}EET tab calculates the replacement time."
+    },
+    {
+      "id": "choose",
+      "fi": "Valitse puuttuva aika, {finish}maali. Lähteeksi tulee {source}B-järjestelmä, ja {time}B:n aika löytyy itsestään.",
+      "en": "Choose the missing time, the {finish}finish. The source is {source}system B, and the {time}B time is found automatically."
+    },
+    {
+      "id": "refs",
+      "fi": "Laskentaan otetaan {refs}kymmenen edellä lähtenyttä laskijaa, joilla on sekä A- että B-aika. Jokaiselle lasketaan {diff}B:n ja A:n ero, ja erojen {avg}keskiarvo on korjaus.",
+      "en": "The calculation uses the {refs}ten racers who started before, with both an A and a B time. For each, the {diff}difference between B and A is taken, and their {avg}average is the correction."
+    },
+    {
+      "id": "result",
+      "fi": "Korvaava aika on {eetv}B:n aika miinus korjaus, ja siitä saadaan {net}nettoaika. Valitse {why}syy, miksi A:lta puuttui aika, ja {save}tallenna.",
+      "en": "The replacement time is {eetv}the B time minus the correction, which gives the {net}net time. Choose {why}why system A missed the time, and {save}save."
+    },
+    {
+      "id": "pdf",
+      "fi": "Laskelma tallentuu historiaan ja ajanottoraporttiin. {pdf}Save PDF tekee siitä pöytäkirjan, jonka ajanottopäällikkö ja tekninen delegaatti allekirjoittavat.",
+      "en": "The calculation is stored in the history and in the timing report. {pdf}Save PDF makes it a document for the chief of timing and the technical delegate to sign."
+    },
+    {
+      "id": "end",
+      "fi": "Laskija on nyt tuloslistalla, ja korvaava aika on merkitty.",
+      "en": "The racer is now in the results, with the replacement time marked."
+    }
+  ],
+  "youtube": {
+    "fi": {
+      "title": "B-kello ja EET-laskenta | OpenSkiTime",
+      "description": "B-kellon eli varajärjestelmän käyttöönotto ja FISin EET-laskenta (Equivalent Electronic Time) OpenSkiTimessa.\n\nTämän videon jälkeen osaat:\n- lisätä B-kellon ajanottolaitteiden asetuksiin\n- seurata B-kellon tilaa ja vertailla A- ja B-aikoja\n- laskea korvaavan ajan, kun A-järjestelmältä puuttuu aika\n- tallentaa EET-laskelman ja tehdä siitä PDF-pöytäkirjan\n\nVideossa on keksitty harjoituskilpailu ja simuloitu ajanotto.\n\nOpenSkiTime on ilmainen, avoimen lähdekoodin alppihiihdon ajanotto- ja tulospalveluohjelma.\n\nVerkkosivu: https://openskiti.me\nOpetusvideot: https://openskiti.me/fi/opetusvideot/\nLähdekoodi: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "tags": [
+        "OpenSkiTime",
+        "alppihiihto",
+        "ajanotto",
+        "tulospalvelu",
+        "pujottelu",
+        "FIS",
+        "opetusvideo",
+        "B-kello",
+        "EET",
+        "varajärjestelmä"
+      ]
+    },
+    "en": {
+      "title": "B clock and EET calculation | OpenSkiTime",
+      "description": "Setting up the B clock, the backup timing system, and calculating the FIS EET (Equivalent Electronic Time) in OpenSkiTime.\n\nAfter this video you can:\n- add a B clock in the timing device settings\n- follow the B clock status and compare A and B times\n- calculate a replacement time when system A misses a time\n- save the EET calculation and make a PDF of it\n\nThe video uses an invented training race and simulated timing.\n\nOpenSkiTime is free, open source timing and results software for alpine skiing.\n\nWebsite: https://openskiti.me\nTutorials: https://openskiti.me/tutorials/\nSource code: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "tags": [
+        "OpenSkiTime",
+        "alpine skiing",
+        "ski race timing",
+        "race timing software",
+        "slalom",
+        "FIS",
+        "tutorial",
+        "B clock",
+        "EET",
+        "backup timing"
+      ]
+    }
+  }
+}
