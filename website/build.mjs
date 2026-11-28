@@ -36,7 +36,7 @@ const tutorialGroups = [
   ] },
   { key: 'reports', en: 'Reports', fi: 'Raportit', items: [
     { key: 'timing-report', uploaded: '2026-11-27', en: { id: 'ddPNOl3G4R4', seconds: 89, title: 'FIS timing report' }, fi: { id: 'm9HXeFZaSKg', seconds: 99, title: 'FISin ajanottoraportti' } },
-    { key: 'race-reports', en: { id: null, seconds: 82, title: 'Race reports and PDF Factory' }, fi: { id: null, seconds: 88, title: 'Kilpailuraportit ja PDF Factory' } }
+    { key: 'race-reports', uploaded: '2026-11-28', en: { id: '657K2vm7lMY', seconds: 82, title: 'Race reports and PDF Factory' }, fi: { id: 'N7RS4A-TL4M', seconds: 88, title: 'Kilpailuraportit ja PDF Factory' } }
   ] }
 ];
 const tutorialsUploaded = '2026-11-26';
