@@ -3,11 +3,14 @@
 The title, description and tags are the script's "youtube" entry for the language. The video is uploaded with
 scripts/social/youtube.py (sign-in, Credential Manager and resumable upload, docs/social-media.md), then the SRT
 written by compose.py is added as the subtitle track of the language. The video ID is saved next to the video
-(<video>.youtube.json), so a second run never uploads the same video again; it only adds subtitles that are missing.
+(<video>.youtube.json) with the SHA-256 of the uploaded file, so a second run never uploads the same video again; it only
+adds subtitles that are missing. A video composed again after its upload no longer matches the saved state and is refused:
+move the state file aside (it records the old upload) to upload the new video.
 
     python scripts/tutorial-video/publish.py fis-event --language fi --output C:/OpenSkiTimeVideos/fis-event/fi/output [--privacy private] [--yes]
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import secrets
@@ -16,6 +19,26 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'social'))
 import youtube  # noqa: E402
+
+
+def file_digest(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def check_state(state, state_file, video, digest):
+    """Refuses saved upload state that belongs to another rendering of the video (compose.py run again)."""
+    if 'video' not in state:
+        return
+    if 'sha256' not in state:
+        print(f'Note: {state_file.name} has no fingerprint; it is assumed to belong to {video.name}.')
+    elif state['sha256'] != digest:
+        raise youtube.YouTubeError(
+            f"{video} changed after it was uploaded as https://www.youtube.com/watch?v={state['video']}. "
+            f'Move {state_file} aside to upload the new video; it records the old upload.')
 
 
 def main(argv=None):
@@ -42,6 +65,8 @@ def main(argv=None):
     youtube.fail_on(youtube.check_video_metadata(entry['title'], entry['description'], entry['tags']))
     if not video.is_file() or not subtitles.is_file():
         raise youtube.YouTubeError(f'{video} or its subtitles are missing: run compose.py first')
+    digest = file_digest(video)
+    check_state(state, state_file, video, digest)
     if 'video' in state:
         print(f"Already uploaded: https://www.youtube.com/watch?v={state['video']}")
     else:
@@ -55,6 +80,7 @@ def main(argv=None):
     if 'video' not in state:
         uploaded = youtube.upload_video(youtube.access_token(), str(video), metadata, renew_token=youtube.access_token)
         state['video'] = uploaded['id']
+        state['sha256'] = digest
         state_file.write_text(json.dumps(state, indent=2) + '\n', encoding='utf-8')
         print(f"Uploaded: https://www.youtube.com/watch?v={uploaded['id']} ({uploaded['status']['privacyStatus']})")
     if 'captions' not in state:
