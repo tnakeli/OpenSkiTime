@@ -111,8 +111,17 @@ $warm = {
         Invoke-Native 'dotnet' @('restore', 'tests/OpenSkiTime.Desktop.E2E')
         Invoke-Native 'dotnet' @('build', 'OpenSkiTime.slnx', '-c', 'Release', '--no-restore')
     }
-    finally { Pop-Location }
-    Remove-Item $cache -Recurse -Force
+    finally {
+        Pop-Location
+        # Build servers keep compiled files open; stop them before removing the clone.
+        & dotnet build-server shutdown 2>&1 | Out-Null
+    }
+    foreach ($attempt in 1..5) {
+        Remove-Item $cache -Recurse -Force -ErrorAction SilentlyContinue
+        if (-not (Test-Path $cache)) { break }
+        Start-Sleep -Seconds 3
+    }
+    if (Test-Path $cache) { "Note: could not remove $cache completely; it is harmless and can be deleted later." }
 }
 Start-Job -Credential $credential -ScriptBlock $warm | Wait-Job | Receive-Job
 $missing = Start-Job -Credential $credential -ScriptBlock {
