@@ -117,6 +117,30 @@ class PolicyTests(unittest.TestCase):
             with self.subTest(target=target):
                 self.assertTrue(any("rename" in v for v in check(patch)))
 
+    def test_no_unified_diff_can_hide_behind_a_binary_patch(self):
+        smuggled = ("diff --git a/tests/OpenSkiTime.Tests/old.bin b/tests/OpenSkiTime.Tests/old.bin\n"
+                    "deleted file mode 100644\nindex 1234567..0000000\nGIT binary patch\nliteral 0\n"
+                    "HcmV?d00001\n\nliteral 3\nKcmZ?wbaVg!0RRBb\n\n"
+                    "--- a/tests/OpenSkiTime.Tests/A.cs\n+++ b/tests/OpenSkiTime.Tests/A.cs\n"
+                    "@@ -1 +1 @@\n-a\n+mail someone@gmail.com\n")
+        self.assertTrue(any("malformed" in v for v in check(smuggled)))
+        honest = ("diff --git a/tests/OpenSkiTime.Tests/old.bin b/tests/OpenSkiTime.Tests/old.bin\n"
+                  "deleted file mode 100644\nindex 1234567..0000000\nGIT binary patch\nliteral 0\n"
+                  "HcmV?d00001\n\nliteral 3\nKcmZ?wbaVg!0RRBb\n\n")
+        self.assertEqual(check(honest), [])
+
+    def test_reference_removals_and_lowercase_elements_are_dependency_changes(self):
+        wo = dict(WO, allowed_paths=["tests/OpenSkiTime.Tests/"], allow_build_changes=True)
+        removal = modify("tests/OpenSkiTime.Tests/OpenSkiTime.Tests.csproj",
+                         '<ProjectReference Include="..\\x.csproj" />', "<!-- removed -->")
+        self.assertTrue(any("references" in v for v in check(removal, wo)))
+        lowercase = modify("tests/OpenSkiTime.Tests/Directory.Local.props", "<a/>",
+                           '<packagereference include="Evil" version="1.0" />')
+        self.assertTrue(any("references" in v for v in check(lowercase, wo)))
+        version_only = modify("tests/OpenSkiTime.Tests/OpenSkiTime.Tests.csproj",
+                              '    Version="1.0.0"', '    Version="9.9.9"')
+        self.assertTrue(any("references" in v for v in check(version_only, wo)))
+
     def test_agent_instruction_file_variants_are_protected(self):
         wo = dict(WO, allowed_paths=["tests/OpenSkiTime.Tests/"])
         for name in ("AGENTS.override.md", "agents.local.md", "CLAUDE.local.md", "GEMINI.extra.md"):

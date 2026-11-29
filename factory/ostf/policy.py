@@ -17,6 +17,8 @@ from .workorder import is_forbidden, is_sensitive, path_allowed, path_problem
 _DIFF_HEADER = re.compile(r"^diff --git a/(\S+) b/(\S+)$")
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 _MODE = re.compile(r"^[0-7]{6}$")
+_BINARY_SIZE = re.compile(r"^(literal|delta) \d+$")
+_BASE85 = re.compile(r"^[A-Za-z][0-9A-Za-z!#$%&()*+;<=>?@^_`{|}~-]{1,70}$")
 _ALLOWED_HEADER = re.compile(
     r"^(index [0-9a-f]+\.\.[0-9a-f]+( [0-7]{6})?|new file mode \S+|deleted file mode \S+|"
     r"old mode \S+|new mode \S+|similarity index \d+%|dissimilarity index \d+%|"
@@ -79,7 +81,11 @@ def parse_patch(text: str) -> list[FileChange]:
             if meta == "GIT binary patch":
                 change.binary = True
                 i += 1
+                # Only literal/delta blocks of base85 data may follow; anything else (such as a
+                # traditional unified diff that `git apply` would still apply) is malformed.
                 while i < len(lines) and not lines[i].startswith("diff --git "):
+                    if not (lines[i] == "" or _BINARY_SIZE.match(lines[i]) or _BASE85.match(lines[i])):
+                        raise PatchError(f"unexpected line inside a binary patch at line {i + 1}")
                     i += 1
                 break
             if not _ALLOWED_HEADER.match(meta):

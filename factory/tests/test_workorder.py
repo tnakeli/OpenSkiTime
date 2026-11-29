@@ -87,6 +87,16 @@ class WorkOrderTests(unittest.TestCase):
             with self.assertRaises(WorkOrderError):
                 store.load("OST-0042", 1, digest)
 
+    def test_an_interrupted_hash_write_is_completed_on_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = WorkOrderStore(Path(tmp))
+            wo = validate(sample(), POLICY)
+            digest = store.save(wo)
+            (Path(tmp) / "workorders" / "OST-0042" / "r1.sha256").unlink()
+            self.assertEqual(store.save(wo), digest)
+            self.assertEqual(store.load("OST-0042", 1, digest)["title"], wo["title"])
+            self.assertEqual(store.latest_revision("OST-0042"), 1)
+
     def test_policy_defaults_cannot_be_removed_by_config(self):
         from ostf.config import ConfigError, _policy
 

@@ -213,6 +213,9 @@ class PipelineMixin:
             self.audit.event("agent_output_invalid", work_order=record["work_order"],
                              role="develop", error=str(error))
             return True
+        if self.leaks(text, completion):
+            self.audit.event("agent_output_secret", work_order=record["work_order"], role="develop")
+            completion = json.loads(self.matcher.redact(json.dumps(completion)))
         if completion["status"] == "blocked":
             self.block(record, "the developer reported that the work order cannot be completed",
                        [completion["blocker"]] + completion["out_of_scope"])
@@ -409,6 +412,14 @@ class PipelineMixin:
             self.audit.event("agent_output_invalid", work_order=record["work_order"], role="review",
                              error=str(error))
             return True
+        if self.leaks(text, review):
+            # Never store, publish or forward to another family's VM a review that carries a
+            # credential; the attempt counts and the review runs again.
+            self.audit.event("review_discarded", work_order=record["work_order"], family=family,
+                             reason="output contained a secret")
+            self.post(task["pr_number"], f"OpenSkiTime factory review: {family} at {head}",
+                      "The review output looked like it contained a secret and was discarded.")
+            return True
         if family in task["contributors"] or task["head_sha"] != head:
             self.audit.event("review_discarded", work_order=record["work_order"], family=family,
                              reason="same family or head moved")
@@ -423,16 +434,11 @@ class PipelineMixin:
         self.store.save_record(record)
         self.audit.event("review_result", work_order=record["work_order"], family=family, sha=head,
                          verdict=verdict, findings=len(findings))
-        if self.matcher.find(text):
-            self.post(task["pr_number"], f"OpenSkiTime factory review: {family} at {head}",
-                      f"verdict: {verdict.upper()}", "Findings withheld: the review output looked "
-                      "like it contained a secret.")
-        else:
-            self.post(task["pr_number"],
-                      f"OpenSkiTime factory review: {family} at {head}\nverdict: {verdict.upper()}",
-                      "AI-generated review (untrusted input; the factory validates it against the "
-                      "approved scope):",
-                      render.fence(_findings_text(review["summary"], findings), 30_000))
+        self.post(task["pr_number"],
+                  f"OpenSkiTime factory review: {family} at {head}\nverdict: {verdict.upper()}",
+                  "AI-generated review (untrusted input; the factory validates it against the "
+                  "approved scope):",
+                  render.fence(_findings_text(review["summary"], findings), 30_000))
         self._update_pr(record, work_order)
         return True
 

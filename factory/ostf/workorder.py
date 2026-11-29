@@ -308,3 +308,10 @@ class WorkOrderStore:
         if canonical_bytes(work_order) != data:
             raise WorkOrderError([f"{wo_id} r{revision}: stored content is not canonical"])
         return work_order
+
+    def latest_revision(self, wo_id: str) -> int:
+        folder = self.root / wo_id
+        if not folder.is_dir():
+            return 0
+        return max((int(p.stem[1:]) for p in folder.glob("r*.json")
+                    if re.match(r"^r\d+$", p.stem)), default=0)

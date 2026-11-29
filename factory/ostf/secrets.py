@@ -36,9 +36,25 @@ def secret_strings(value: bytes | str) -> list[str]:
             stack.extend(item.values())
         elif isinstance(item, list):
             stack.extend(item)
-        elif isinstance(item, str) and len(item) >= 16 and not any(c.isspace() for c in item):
+        elif isinstance(item, str) and token_like(item):
             values.append(item)
     return [v for v in values if len(v) >= 8]
+
+
+def token_like(value: str) -> bool:
+    """Long, high-entropy, whitespace-free strings: what OAuth tokens and keys look like, and
+    what ordinary identifiers in the codebase do not."""
+    import math
+    from collections import Counter
+
+    if len(value) < 20 or any(c.isspace() for c in value):
+        return False
+    # Tokens mix digits and letters; dotted names such as OpenSkiTime.Domain.Tests do not.
+    if not (any(c.isdigit() for c in value) and any(c.isalpha() for c in value)):
+        return False
+    counts = Counter(value)
+    entropy = -sum(n / len(value) * math.log2(n / len(value)) for n in counts.values())
+    return entropy >= 3.5
 
 
 class _Blob(ctypes.Structure):

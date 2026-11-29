@@ -307,6 +307,100 @@ class ReviewFixRegressionTests(Scenario):
         self.assertIn(b"Never use the terminal", request.files["prompt.md"])
 
 
+class RecoveryAndLeakTests(Scenario):
+    def test_commands_unreadable_means_no_step_runs_for_that_record(self):
+        from ostf.github import GitHubError
+
+        self.triage_and_approve()
+        self.w.run_until("awaiting_ci")
+        self.w.pass_ci()
+        original = self.w.gh.list_issue_comments
+
+        def down(number, since=None):
+            raise GitHubError("bad gateway", 502)
+
+        self.w.gh.list_issue_comments = down
+        self.w.tick()
+        self.assertEqual(self.w.record()["state"], "awaiting_ci")
+        self.assertEqual(self.w.gh.ready, [])
+        self.w.gh.list_issue_comments = original
+        self.w.tick()
+        self.assertEqual(self.w.record()["state"], "ready")
+
+    def test_a_review_carrying_a_secret_is_never_stored_or_forwarded(self):
+        leak = "sk-test-known-secret-value-0001"
+        finding = {"severity": "high", "file": "general", "line": 0, "title": f"use {leak}",
+                   "failure_scenario": "x", "recommendation": "y"}
+        reviews = iter([review("request_changes", [finding]), review()])
+        self.w.backend.script["review"] = lambda r: agent_result(next(reviews))(r)
+        self.triage_and_approve()
+        self.assertEqual(self.w.run_until("awaiting_ci"), "awaiting_ci")
+        record_text = json.dumps(self.w.record())
+        self.assertNotIn(leak, record_text)
+        for request in self.w.backend.requests:
+            if request.role == "develop":
+                self.assertNotIn(leak.encode(), request.files["prompt.md"])
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "review"]), 2)
+
+    def test_json_escaped_secrets_in_triage_output_are_caught(self):
+        def handler(request):
+            payload = json.dumps(triage()).replace('"Small and testable."',
+                                                   '"\\u0073k-test-known-secret-value-0001"')
+            return RunResult("ok", {"agent-output.txt": json.dumps({"response": payload}).encode()})
+
+        self.w.backend.script["triage"] = handler
+        self.assertEqual(self.w.run_until("blocked"), "blocked")
+        self.assertEqual(self.w.record()["revisions"], [])
+
+    def test_an_interrupted_proposal_is_republished_without_a_new_triage_run(self):
+        from ostf.github import GitHubError
+
+        original = self.w.gh.create_comment
+        failures = iter([True])
+
+        def flaky(number, body):
+            if next(failures, False):
+                raise GitHubError("unavailable", 503)
+            return original(number, body)
+
+        self.w.gh.create_comment = flaky
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "triage"]), 1)
+        self.assertNotIn("pending_triage", self.w.record())
+
+    def test_a_stray_revision_file_never_blocks_the_next_proposal(self):
+        folder = self.w.cfg.state_dir / "workorders" / "OST-0042"
+        folder.mkdir(parents=True)
+        (folder / "r1.json").write_text("{}")
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+        self.assertEqual(self.w.record()["revisions"][-1]["revision"], 2)
+
+    def test_triage_outages_do_not_use_up_attempts(self):
+        from ostf.github import GitHubError
+
+        original = self.w.gh.get_issue
+        failures = iter([True, True, True])
+
+        def flaky(number):
+            if next(failures, False):
+                raise GitHubError("unavailable", 503)
+            return original(number)
+
+        self.w.gh.get_issue = flaky
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+
+    def test_a_foreign_branch_with_the_task_name_is_never_adopted(self):
+        self.w.run_until("proposed")
+        seed = self.w.root / "seed"
+        (seed / "README.md").write_text("planted\n")
+        run_git(seed, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-am", "planted")
+        run_git(seed, "push", "origin", "HEAD:refs/heads/factory/ost-0042-r1")
+        self.w.approve_latest()
+        self.w.run_until("blocked", limit=6)
+        self.assertEqual(self.w.record()["state"], "blocked")
+        self.assertEqual(self.w.gh.pulls, {})
+
+
 class CredentialTests(unittest.TestCase):
     def test_refreshed_credentials_keep_their_shape_and_every_token_is_recognized(self):
         from ostf.secrets import SecretStore
@@ -321,9 +415,12 @@ class CredentialTests(unittest.TestCase):
             w.orch.store_credentials("codex", {"auth.json": rotated})
             self.assertEqual(store.get("codex-cred-0"), rotated)
             self.assertTrue(w.orch.matcher.find("leak r2-QWxhZGRpbjpvcGVuIHNlc2FtZQ9876 here"))
-            poisoned = json.dumps({"tokens": ["namespace OpenSkiTime"]}).encode()
-            w.orch.store_credentials("codex", {"auth.json": poisoned})
-            self.assertEqual(store.get("codex-cred-0"), rotated)
+            for poisoned in ({"tokens": ["namespace OpenSkiTime"]},
+                             {"tokens": {"refresh": "OpenSkiTime.Tests"}},
+                             {"tokens": {"refresh": "OpenSkiTime.Domain.Tests.Common"}}):
+                w.orch.store_credentials("codex", {"auth.json": json.dumps(poisoned).encode()})
+                self.assertEqual(store.get("codex-cred-0"), rotated)
+            self.assertFalse(w.orch.matcher.find("OpenSkiTime.Tests and OpenSkiTime.Domain"))
         finally:
             w.close()
 

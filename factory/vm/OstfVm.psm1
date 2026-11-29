@@ -164,7 +164,11 @@ function Receive-OstfOutputs($AdminSession, [hashtable] $Job, [hashtable] $Crede
     Stop-OstfAgentProcesses $AdminSession
     $listing = Invoke-Command -Session $AdminSession -ArgumentList $script:GuestRoot {
         param($root)
-        Get-ChildItem -LiteralPath (Join-Path $root 'out') -Force | ForEach-Object {
+        $out = Get-Item -LiteralPath (Join-Path $root 'out') -Force
+        # The agent can modify the output folder itself; a junction there would redirect the
+        # admin session's copies, so then nothing is collected.
+        if ($out.Attributes -band [IO.FileAttributes]::ReparsePoint) { return }
+        Get-ChildItem -LiteralPath $out.FullName -Force | ForEach-Object {
             [pscustomobject]@{
                 Name = $_.Name; Length = $(if ($_.PSIsContainer) { -1 } else { $_.Length })
                 Reparse = [bool]($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
@@ -181,8 +185,8 @@ function Receive-OstfOutputs($AdminSession, [hashtable] $Job, [hashtable] $Crede
     $returned = @{}
     foreach ($index in @($CredentialMap.Keys)) {
         $relative = $CredentialMap[$index]
-        $root = if ($relative.StartsWith('profile:')) { 'C:\Users\ostf-agent' } else { "$script:GuestRoot\cred\$($Job.family)" }
-        $rest = if ($relative.StartsWith('profile:')) { $relative.Substring(8) } else { $relative }
+        $root = if ($relative.StartsWith('profile:')) { 'C:\Users\ostf-agent' } else { "$script:GuestRoot\cred" }
+        $rest = if ($relative.StartsWith('profile:')) { $relative.Substring(8) } else { "$($Job.family)/$relative" }
         $guestPath = Join-Path $root $rest
         $info = Invoke-Command -Session $AdminSession -ArgumentList $root, $rest {
             param($base, $tail)
@@ -190,7 +194,7 @@ function Receive-OstfOutputs($AdminSession, [hashtable] $Job, [hashtable] $Crede
             # replace a folder with a junction to make the admin session read another file.
             $current = $base
             $reparse = [bool]((Get-Item -LiteralPath $current -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)
-            foreach ($part in ($tail -split '[\/]')) {
+            foreach ($part in $tail.Split([char[]]@([char]47, [char]92))) {
                 $current = Join-Path $current $part
                 if (-not (Test-Path -LiteralPath $current)) { return $null }
                 $item = Get-Item -LiteralPath $current -Force

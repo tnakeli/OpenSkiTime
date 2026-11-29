@@ -59,6 +59,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
         self.dry_run = dry_run
         self._last_master_check: dt.datetime | None = None
         self._backend_status: tuple[bool, str] = (False, "not checked")
+        self._last_step_failed = False
 
     # ---------------------------------------------------------------------------------
     # Tick
@@ -68,11 +69,18 @@ class Orchestrator(TriageMixin, PipelineMixin):
             return "stopped"
         if self.store.flag("PAUSE").exists():
             return "paused"
+        unchecked: set[str] = set()
         for record in self.store.records():
             if record["state"] in COMMAND_STATES:
                 self._guard(record, self.process_commands, record)
+                if self._last_step_failed:
+                    # A revoke may be waiting unseen: fail closed for this record until the
+                    # commands have been read successfully.
+                    unchecked.add(record["work_order"])
         self._guard(None, self.check_master)
         for record in self.store.records():
+            if record["work_order"] in unchecked:
+                continue
             if record["state"] == "awaiting_ci":
                 self._guard(record, self.check_ci, record)
             elif record["state"] == "publishing":
@@ -83,6 +91,8 @@ class Orchestrator(TriageMixin, PipelineMixin):
         for state, step in (("verifying", self.verify), ("reviewing", self.review),
                             ("developing", self.develop), ("approved", self.start)):
             for record in self.store.records():
+                if record["work_order"] in unchecked:
+                    continue
                 if record["state"] == state and self._guard(record, step, record):
                     return f"{record['work_order']}: {step.__name__}"
         if self._guard(None, self.triage_next):
@@ -91,9 +101,11 @@ class Orchestrator(TriageMixin, PipelineMixin):
 
     def _guard(self, record: dict | None, func, *args) -> bool:
         """Run one step; a failure blocks only that record and never stops the loop."""
+        self._last_step_failed = False
         try:
             return bool(func(*args))
         except Exception as error:  # noqa: BLE001 - every failure is recorded and recoverable
+            self._last_step_failed = True
             self.audit.event("step_error", step=func.__name__, error=f"{type(error).__name__}: {error}",
                              work_order=(record or {}).get("work_order"), transient=_transient(error))
             if record is not None and not _transient(error):
@@ -184,6 +196,12 @@ class Orchestrator(TriageMixin, PipelineMixin):
             self.audit.event("secret_redacted", kinds=sorted(set(found)))
             body = self.matcher.redact(body)
         return body
+
+    def leaks(self, raw: str, parsed: Any) -> list[str]:
+        """Secret kinds in an agent's output, checked on the raw text and on the decoded
+        structure (JSON escapes such as \\u0067hp_ would otherwise hide a token)."""
+        decoded = json.dumps(parsed, ensure_ascii=False) if parsed is not None else ""
+        return sorted(set(self.matcher.find(raw) + self.matcher.find(decoded)))
 
     def post(self, number: int, *parts: str) -> dict[str, Any] | None:
         body = self.safe_body(render.comment(*parts))
@@ -314,11 +332,11 @@ class Orchestrator(TriageMixin, PipelineMixin):
             self.post(record["issue"], "The proposed revision was not accepted:",
                       render.fence("\n".join(error.problems), 4000))
 
-    @staticmethod
-    def next_revision(record: dict[str, Any]) -> int:
-        """Next revision after the presented ones. Repeating an interrupted presentation reuses
-        the same number, and the write-once store accepts only identical content for it."""
-        return max((r["revision"] for r in record.get("revisions") or []), default=0) + 1
+    def next_revision(self, record: dict[str, Any]) -> int:
+        """A fresh revision number: after every presented and every stored revision, so a
+        revision file left by an interrupted presentation never blocks the next one."""
+        presented = max((r["revision"] for r in record.get("revisions") or []), default=0)
+        return max(presented, self.wos.latest_revision(record["work_order"])) + 1
 
     def revoke_requested(self, record: dict[str, Any]) -> bool:
         """Cancel check during a run: an unprocessed trusted revoke for this work order."""
@@ -552,22 +570,39 @@ def _transient(error: Exception) -> bool:
                                                or error.status == 429)
 
 
+_DATE_LIKE = re.compile(r"^\d{4}-\d{2}-\d{2}([T ][0-9:.]+)?(Z|[+-]\d{2}:?\d{2})?$")
+
+
 def _shape(value: Any) -> Any:
     if isinstance(value, dict):
         return {k: _shape(v) for k, v in value.items()}
     if isinstance(value, list):
-        return ["list"]
+        return [_shape(v) for v in value]
     return type(value).__name__
 
 
+def _changed_strings(a: Any, b: Any) -> list[str]:
+    if isinstance(a, dict):
+        return [s for k in a for s in _changed_strings(a[k], b[k])]
+    if isinstance(a, list):
+        return [s for x, y in zip(a, b) for s in _changed_strings(x, y)]
+    return [b] if isinstance(b, str) and a != b else []
+
+
 def _same_json_shape(old: bytes, new: bytes) -> bool:
-    """A refreshed credential must keep the exact nested structure and value types."""
+    """A refreshed credential keeps the exact nested structure (list lengths included) and value
+    types, and every changed string looks like a token or a timestamp. That stops an agent from
+    planting ordinary words that would then be redacted everywhere as 'secrets'."""
+    from .secrets import token_like
+
     try:
         a, b = json.loads(old), json.loads(new)
     except ValueError:
-        return not old.strip().startswith((b"{", b"[")) and len(new) < 100_000 \
-            and len(new.split()) == 1
-    return _shape(a) == _shape(b)
+        text = new.decode("utf-8", "replace").strip()
+        return not old.strip().startswith((b"{", b"[")) and len(new) < 100_000 and token_like(text)
+    if _shape(a) != _shape(b):
+        return False
+    return all(token_like(s) or _DATE_LIKE.match(s) for s in _changed_strings(a, b))
 
 
 def safe_branch(wo_id: str, revision: int) -> str:

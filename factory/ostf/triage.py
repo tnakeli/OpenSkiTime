@@ -108,8 +108,7 @@ class TriageMixin:
             self.audit.event("agent_output_invalid", work_order=record["work_order"], role="triage",
                              error=str(error))
             return True
-        leaks = self.matcher.find(text)
-        if leaks:
+        if self.leaks(text, assessment):
             self.block(record, "triage output looked like it contained a secret; not published")
             return True
         record["attempts"]["triage"] = 0

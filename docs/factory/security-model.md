@@ -16,7 +16,7 @@ Prompt injection is assumed to succeed. No control depends on an AI model recogn
 
 - Maintainer commands are accepted only from comments whose GitHub `user.id` is in `maintainer_ids` and whose `user.type` is `User`. Logins, display names, labels, `author_association` and claims in text are ignored.
 - The whole trimmed comment body must be the command. Quoted, embedded or decorated commands never match.
-- A command's effect and the comment cursor are saved in one write, so a crash never skips a command. Comments are read incrementally without a count limit.
+- A command's effect and the comment cursor are saved in one write, so a crash never skips a command. Comments are read incrementally without a count limit. When the comments of a work order cannot be read, no step runs for it in that tick, so an unseen revoke can never be overtaken.
 - A work order is presented only if it fits in one comment in full, and its text may not contain control or invisible formatting characters or `/factory`, so the maintainer sees exactly the hashed content.
 - Edited comments (`created_at != updated_at`) are never accepted.
 - An approval names the work order, revision and SHA-256. It is accepted only for the latest presented revision, only when the stored canonical file still hashes to the presented value, only when the comment is newer than the presentation, and only once per comment ID.
@@ -52,14 +52,15 @@ Agent text is also rendered inside fences with command lines neutralized. A dedi
 - Agents run as the standard user `ostf-agent`. Inputs and the trusted guest scripts are read-only for it; only the work, output and per-run credential folders are writable.
 - Every run starts from and returns to the `clean` checkpoint, so nothing persists between runs, including anything a compromised agent planted.
 - Guest output streams are discarded on the host. The control lines between the host script and the orchestrator (phase requests and the result) carry a random per-job nonce that never reaches the guest, phases are answered only in their declared order, and a result never overrides a timeout or cancellation.
-- Files copied back from the guest are refused when any path component is a reparse point (junction or symbolic link). A refreshed credential is accepted back only with exactly the same nested JSON structure and value types; each token in it is registered for secret scanning.
+- Files copied back from the guest are refused when any path component is a reparse point (junction or symbolic link). A refreshed credential is accepted back only with exactly the same nested JSON structure (list lengths included) and value types, and only if every changed string looks like a token (long, high-entropy, digits and letters) or a timestamp; those tokens are registered for secret scanning, so an agent cannot make ordinary words count as secrets.
 
 ## Output validation
 
 Before anything is published, the patch must pass `ostf/policy.py`:
 
 - only text changes, inside `allowed_paths`, outside the protected paths (case-insensitive), with safe path names (no traversal, `.git` segments, Windows device names, alternate data streams, non-ASCII or quoted paths);
-- no renames or copies (agents' patches are produced with `--no-renames`), symbolic links, submodules, mode changes or binary content;
+- no renames or copies (agents' patches are produced with `--no-renames`), symbolic links, submodules, mode changes or binary content; a binary block may contain only base85 data, so no diff can hide behind it;
+- no change to any line that names or versions a package or project reference in a project, `.props` or `.targets` file, added or removed, unless dependency changes are allowed;
 - size limits on files, added lines and bytes;
 - no dependency or build-logic changes unless the work order allows them;
 - no secrets (token patterns, plus exact matches of every credential the factory holds, also base64, hex and reversed);
@@ -70,7 +71,7 @@ The trusted clone then applies the patch with `git apply --check` and `git apply
 
 Review findings must match their schema; an approval verdict with critical or high findings is treated as a change request, and a change request without blocking findings still returns the work to the developer; findings about files outside the change are marked as such. Reviewers receive the exact branch diff as a file.
 
-Everything the factory publishes (comments, pull request bodies and titles, issues) passes a final secret scan and redaction, whatever path the text took, including developer reports such as blockers and learnings.
+Everything the factory publishes (comments, pull request bodies and titles, issues) passes a final secret scan and redaction, whatever path the text took, including developer reports such as blockers and learnings. Agent output is also scanned after JSON decoding, so escaped tokens are found. A review that carries a secret is discarded: it is neither stored nor forwarded to another family's VM. A triage assessment that carries one blocks the issue before any work order is stored.
 
 ## Protected paths
 
