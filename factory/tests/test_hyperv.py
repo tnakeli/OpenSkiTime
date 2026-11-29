@@ -122,7 +122,8 @@ class HyperVTests(unittest.TestCase):
         request = self.request(role="verify", family=None, command=None, profile="restore",
                                phases=(("restore", "restore"), ("test", "none")))
         self.backend(lines).run(request, lambda: False, self.profiles.append)
-        self.assertEqual(self.profiles, ["restore", "restore", "none", "none"])
+        self.assertEqual(self.profiles[:4], ["restore", "restore", "none", "none"])
+        self.assertEqual(set(self.profiles[4:]), {"none"})
 
     def test_guest_output_cannot_forge_control_lines(self):
         def lines(job):
@@ -139,7 +140,8 @@ class HyperVTests(unittest.TestCase):
         request = self.request(role="verify", family=None, command=None, profile="restore",
                                phases=(("restore", "restore"), ("test", "none")))
         result = self.backend(lines).run(request, lambda: False, self.profiles.append)
-        self.assertEqual(self.profiles, ["restore", "restore", "none", "none"])
+        self.assertEqual(self.profiles[:4], ["restore", "restore", "none", "none"])
+        self.assertEqual(set(self.profiles[4:]), {"none"})
         self.assertEqual(result.status, "failed")
         self.assertNotIn("nonce", " ".join(" ".join(c) for c in self.commands))
 
@@ -158,6 +160,16 @@ class HyperVTests(unittest.TestCase):
         result = backend.run(self.request(), lambda: True, self.profiles.append)
         self.assertEqual(result.status, "cancelled")
         self.assertEqual(self.profiles[-1], "none")
+
+    def test_a_failed_powershell_start_closes_the_proxy_and_removes_the_staging_folder(self):
+        def broken(command, **kwargs):
+            raise OSError("pwsh not found")
+
+        backend = HyperVBackend(self.cfg, self.secrets, Path("x.ps1"), lambda *a, **k: None, popen=broken)
+        with self.assertRaises(OSError):
+            backend.run(self.request(), lambda: False, self.profiles.append)
+        self.assertEqual(self.profiles[-1], "none")
+        self.assertFalse((self.cfg.staging_dir / "ost-0042-develop-1").exists())
 
     def test_missing_guest_passwords_fail_closed(self):
         empty = SecretStore(self.home / "empty", protect=lambda b: b, unprotect=lambda b: b)

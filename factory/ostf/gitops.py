@@ -17,7 +17,16 @@ _BRANCH = re.compile(r"^factory/[a-z0-9][a-z0-9._-]{0,80}$")
 
 
 class GitError(RuntimeError):
-    pass
+    def __init__(self, message: str, transient: bool = False):
+        super().__init__(message)
+        self.transient = transient
+
+
+# Network and server-side failures of git transport: retried on the next tick, never blocking.
+_TRANSIENT_GIT = re.compile(
+    r"(?i)could not resolve host|unable to access|failed to connect|connection (reset|refused|timed out)"
+    r"|operation timed out|timed out|rpc failed|early eof|remote end hung up|http (5\d\d|429)"
+    r"|the requested url returned error: (5\d\d|429)|ssl|tls|temporary failure|network is unreachable")
 
 
 class Git:
@@ -54,7 +63,9 @@ class Git:
                            capture_output=True, text=True, encoding="utf-8", input=input_text,
                            env=env, timeout=timeout)
         if check and result.returncode != 0:
-            raise GitError(f"git {' '.join(args[:3])} failed: {result.stderr.strip()[:800]}")
+            stderr = result.stderr.strip()
+            raise GitError(f"git {' '.join(args[:3])} failed: {stderr[:800]}",
+                           transient=bool(_TRANSIENT_GIT.search(stderr)))
         return result.stdout
 
     # Setup ------------------------------------------------------------------------------
@@ -105,9 +116,9 @@ class Git:
             # Adopt only the factory's own start commit: an empty commit directly on the base
             # with the expected message. Anything else would bypass patch validation.
             self.fetch()
-            parent = self.git("rev-parse", f"{existing}^").strip()
+            parents = self.git("rev-list", "--parents", "-n", "1", existing).split()[1:]
             same_tree = self.rev_tree(existing) == self.rev_tree(base_sha)
-            if parent != base_sha or not same_tree or self.head_message(existing).strip() != message.strip():
+            if parents != [base_sha] or not same_tree or self.head_message(existing).strip() != message.strip():
                 raise GitError(f"existing branch {branch} is not the factory's start commit")
             return existing
         self._clean_checkout(base_sha, branch)

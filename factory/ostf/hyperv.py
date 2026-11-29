@@ -168,6 +168,16 @@ class HyperVBackend:
     def run(self, request: RunRequest, cancel: Callable[[], bool],
             set_profile: Callable[[str], None]) -> RunResult:
         stage = self.config.staging_dir / request.run_id
+        try:
+            return self._run_staged(request, cancel, set_profile, stage)
+        finally:
+            # Whatever happened (including a failure to start PowerShell), the proxy is closed
+            # and the transfer folder, which held credentials, is removed.
+            set_profile("none")
+            shutil.rmtree(stage, ignore_errors=True)
+
+    def _run_staged(self, request: RunRequest, cancel: Callable[[], bool],
+                    set_profile: Callable[[str], None], stage: Path) -> RunResult:
         if stage.exists():
             shutil.rmtree(stage)
         in_dir, out_dir = stage / "in", stage / "out"
@@ -201,13 +211,14 @@ class HyperVBackend:
         phase_profiles = dict(request.phases)
         started = self._monotonic()
         deadline = started + request.timeout + 2 * self.config.vm.boot_timeout_seconds + 600
-        set_profile(request.profile)
-        proc, lines, nonce = self._start(job)
         expected_phases = [p for p, _ in request.phases]
         status, detail, summary = "infra_error", "the VM job ended without a result", None
         last_cancel_check = 0.0
         log_tail: list[str] = []
+        proc = None
         try:
+            set_profile(request.profile)
+            proc, lines, nonce = self._start(job)
             while True:
                 now = self._monotonic()
                 if now > deadline:
@@ -244,7 +255,7 @@ class HyperVBackend:
                 detail = str(summary.get("detail", ""))[:2000]
         finally:
             set_profile("none")
-            if proc.poll() is None:
+            if proc is not None and proc.poll() is None:
                 proc.kill()
                 proc.wait(timeout=30)
                 try:
@@ -261,7 +272,6 @@ class HyperVBackend:
             if relative in request.credential_files and path.exists() and is_plain_file(path):
                 if path.stat().st_size <= 100_000:
                     credentials[relative] = path.read_bytes()
-        shutil.rmtree(stage, ignore_errors=True)
         if problems:
             detail = (detail + "; " + "; ".join(problems)).strip("; ")
         if status == "infra_error" and log_tail:

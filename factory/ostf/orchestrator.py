@@ -104,7 +104,13 @@ class Orchestrator(TriageMixin, PipelineMixin):
         """Run one step; a failure blocks only that record and never stops the loop."""
         self._last_step_failed = False
         try:
-            return bool(func(*args))
+            result = bool(func(*args))
+            if record is not None:
+                current = self.store.load_record(record["work_order"])
+                if current and (current.get("errors") or {}).get(func.__name__):
+                    current["errors"].pop(func.__name__)  # errors count only when consecutive
+                    self.store.save_record(current)
+            return result
         except Exception as error:  # noqa: BLE001 - every failure is recorded and recoverable
             self._last_step_failed = True
             self.audit.event("step_error", step=func.__name__, error=f"{type(error).__name__}: {error}",
@@ -300,6 +306,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
         record["approval"] = decision.approval
         record["task"] = None
         record["attempts"] = {}
+        record["errors"] = {}
         record.pop("revoked", None)  # a new approval supersedes an earlier revocation
         self.audit.event("approval_verified", **decision.approval)
         self.set_state(record, "approved", f"revision {command.revision} approved")
@@ -331,6 +338,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
         record["approval"] = None
         record["task"] = None
         record["attempts"] = {}
+        record["errors"] = {}
         record.pop("revoked", None)
         record.pop("pending_triage", None)
         self.set_state(record, "triage", "re-triage requested by maintainer")
@@ -546,8 +554,10 @@ class Orchestrator(TriageMixin, PipelineMixin):
         self.audit.event("run_start", run_id=request.run_id, role=request.role,
                          family=request.family, work_order=(record or {}).get("work_order"),
                          profile=request.profile, timeout=request.timeout)
-        result = self.backend.run(request, cancel, self.set_profile)
-        self.set_profile("none")
+        try:
+            result = self.backend.run(request, cancel, self.set_profile)
+        finally:
+            self.set_profile("none")
         if request.family:
             self._charge(request.family, result.seconds)
             log = (result.outputs.get("log.txt", b"") + result.outputs.get("agent-output.txt", b""))
@@ -599,8 +609,12 @@ def _transient(error: Exception) -> bool:
 
     from .github import GitHubError
 
+    from .gitops import GitError
+
     if isinstance(error, (OSError, TimeoutError, subprocess.TimeoutExpired)):
         return True
+    if isinstance(error, GitError):
+        return error.transient
     return isinstance(error, GitHubError) and (error.status == 0 or error.status >= 500
                                                or error.status == 429)
 

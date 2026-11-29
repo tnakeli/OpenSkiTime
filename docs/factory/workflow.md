@@ -87,7 +87,7 @@ python factory.py stop          # finish the current step, then exit
 python factory.py stop --now    # cancel the running VM job, restore the VM, exit
 ```
 
-`start` takes a single-instance lock, restores the VM once at startup (crash recovery) and resumes every task from its persisted state. Each step is repeatable: a publish interrupted after the push is detected through the `Factory-Run` trailer. A run cancelled by `stop --now` does not count as a failed attempt, and GitHub or network outages never block a work order.
+`start` takes a single-instance lock, restores the VM once at startup (crash recovery) and resumes every task from its persisted state. Each step is repeatable: a publish interrupted after the push is detected through the `Factory-Run` trailer. A run cancelled by `stop --now` does not count as a failed attempt, and GitHub, git transport or network outages never block a work order. Other step errors block a work order only when they repeat on consecutive attempts; a new approval or a re-triage starts the count again.
 
 ## Learnings
 

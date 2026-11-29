@@ -532,6 +532,69 @@ class FourthRoundTests(Scenario):
             validate_schema("triage", adapter_for(self.w.cfg.family(family)).parse(text))
 
 
+class FifthRoundTests(Scenario):
+    def test_git_transport_failures_are_transient(self):
+        from ostf.gitops import GitError
+        from ostf.orchestrator import _transient
+
+        for stderr in ("fatal: unable to access 'https://github.com/x/': Could not resolve host: github.com",
+                       "error: RPC failed; HTTP 502 curl 22", "fatal: the remote end hung up unexpectedly"):
+            git = self.w.git
+            original = git._run
+
+            def failing(args, **kwargs):
+                import subprocess
+
+                return subprocess.CompletedProcess(args, 128, "", stderr)
+
+            git._run = failing
+            try:
+                with self.assertRaises(GitError) as caught:
+                    git.remote_sha("master")
+            finally:
+                git._run = original
+            self.assertTrue(_transient(caught.exception), stderr)
+        self.assertFalse(_transient(GitError("rejected non-fast-forward")))
+
+    def test_only_consecutive_failures_block(self):
+        from ostf.gitops import GitError
+
+        self.triage_and_approve()
+        self.w.run_until("awaiting_ci")
+        original = self.w.git.remote_sha
+        pattern = iter([True, True, False, True, True, False, True, True, False])
+
+        def sometimes(branch):
+            if next(pattern, False):
+                raise GitError("unexpected ls-remote output")
+            return original(branch)
+
+        self.w.git.remote_sha = sometimes
+        for _ in range(9):
+            self.w.tick()
+        self.assertEqual(self.w.record()["state"], "awaiting_ci")
+
+    def test_a_merge_commit_is_never_adopted_as_the_start_commit(self):
+        self.w.run_until("proposed")
+        latest = self.w.record()["revisions"][-1]
+        message = (f"OST-0042: start work order revision 1\n\nWork-Order: OST-0042 r1 "
+                   f"sha256:{latest['sha256']}\n")
+        seed = self.w.root / "seed"
+        base = run_git(seed, "rev-parse", "origin/master").strip()
+        run_git(seed, "checkout", "-B", "side", base)
+        (seed / "README.md").write_text("unreviewed history\n")
+        run_git(seed, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-am", "side")
+        side = run_git(seed, "rev-parse", "HEAD").strip()
+        run_git(seed, "checkout", "-B", "planted", base)
+        run_git(seed, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "merge", "-s", "ours",
+                "--no-ff", "-m", message, side)
+        run_git(seed, "push", "origin", "planted:refs/heads/factory/ost-0042-r1")
+        self.w.approve_latest()
+        self.w.run_until("blocked", limit=6)
+        self.assertEqual(self.w.record()["state"], "blocked")
+        self.assertEqual(self.w.gh.pulls, {})
+
+
 class CredentialTests(unittest.TestCase):
     def test_refreshed_credentials_keep_their_shape_and_every_token_is_recognized(self):
         from ostf.secrets import SecretStore
