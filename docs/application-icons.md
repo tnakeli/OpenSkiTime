@@ -13,3 +13,15 @@ To regenerate the checked-in ICO and PNG files from their SVG sources on Windows
 ```
 
 Builds use the checked-in ICO files and do not need an image conversion dependency. Icon generation uses only PowerShell and Windows System.Drawing. The small SVG renderer deliberately supports the simple shapes used by these two marks and rejects unsupported elements.
+
+## Live timing web icons
+
+The live timing server's pages (`/` and `/r/{id}`) declare their own icon so browser tabs, bookmarks and phone home screens do not show a generic icon. The files live in `src/OpenSkiTime.LiveTiming.Server/wwwroot/` and are rendered from `assets/icons/live-timing.svg` with the same shapes as the application icon:
+
+- `favicon.svg` is a copy of the SVG source, used by current browsers.
+- `favicon.ico` holds PNG frames at 16, 32 and 48 px for `/favicon.ico` requests and older browsers.
+- `apple-touch-icon.png` is 180 × 180 px, a full opaque square on the `#225eaa` background without rounded corners or transparency, because iOS rounds the corners itself and shows transparent pixels as black.
+
+`index.html` links them with absolute paths. The server serves them itself, so Local keeps working without the Internet, and caches them for a day (`Cache-Control: public, max-age=86400`) like the bundled flag font. Every other response stays `no-store`.
+
+`scripts/Generate-AppIcons.ps1` does not generate these three files yet. They are checked in; when `assets/icons/live-timing.svg` changes, regenerate them by hand from the SVG.
