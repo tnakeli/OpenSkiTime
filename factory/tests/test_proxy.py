@@ -134,6 +134,26 @@ class LiveProxyTests(unittest.TestCase):
         client.close()
         self.assertIn("proxy_denied", self.events)
 
+    def test_connection_count_is_bounded(self):
+        import threading as _threading
+
+        self.proxy._slots = _threading.BoundedSemaphore(1)
+        idle = socket.create_connection(("127.0.0.1", self.proxy.port), timeout=5)  # holds the slot
+        import time as _time
+
+        _time.sleep(0.3)
+        second = socket.create_connection(("127.0.0.1", self.proxy.port), timeout=5)
+        second.settimeout(5)
+        self.assertEqual(second.recv(10), b"")  # closed without being served
+        second.close()
+        idle.close()
+
+    def test_denial_audit_is_rate_limited(self):
+        before = self.events.count("proxy_denied")
+        for _ in range(100):
+            self.proxy._deny_audit("10.0.0.1", "flood")
+        self.assertLessEqual(self.events.count("proxy_denied") - before, 30)
+
     def test_stopped_proxy_refuses_connections(self):
         self.proxy.stop()
         with self.assertRaises(OSError):

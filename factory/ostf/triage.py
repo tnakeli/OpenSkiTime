@@ -37,15 +37,21 @@ class TriageMixin:
         Records whose comments could not be read this tick are skipped."""
         if self._triage_budget_used() >= self.cfg.triage_daily_limit:
             return False
+        if self.pick_family("triage", order=TRIAGE_ORDER) is None:
+            return False
         for record in self.store.records():
             if record["state"] == "triage" and record["work_order"] not in unchecked:
-                return self.run_triage(record)
+                # A failure is charged to this record (and blocks it after repeated failures);
+                # the next candidate then gets its turn instead of the queue stalling.
+                if self._guard(record, self.run_triage, record):
+                    return True
         for issue in self.gh.list_open_issues():
             wo_id = work_order_id(int(issue["number"]))
             if self.store.load_record(wo_id) is not None or not self._is_candidate(issue):
                 continue
             record = self.new_record(issue, wo_id)
-            return self.run_triage(record)
+            if self._guard(record, self.run_triage, record):
+                return True
         return False
 
     def _triage_budget_used(self) -> int:

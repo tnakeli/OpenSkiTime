@@ -155,6 +155,23 @@ class PolicyTests(unittest.TestCase):
                               '    Version="1.0.0"', '    Version="9.9.9"')
         self.assertTrue(any("references" in v for v in check(version_only, wo)))
 
+    def test_nested_agent_configuration_is_protected(self):
+        wo = dict(WO, allowed_paths=["tests/OpenSkiTime.Tests/"])
+        for path in ("tests/OpenSkiTime.Tests/.claude/settings.json", "tests/OpenSkiTime.Tests/.agents/skills/x/SKILL.md",
+                     "tests/OpenSkiTime.Tests/.codex/config.toml", "tests/OpenSkiTime.Tests/.mcp.json",
+                     "tests/OpenSkiTime.Tests/.VSCode/settings.json", "tests/OpenSkiTime.Tests/.cursorrules"):
+            with self.subTest(path=path):
+                self.assertTrue(any("protected" in v for v in check(new_file_patch(path, ["{}"]), wo)))
+
+    def test_child_element_reference_metadata_is_a_dependency_change(self):
+        wo = dict(WO, allowed_paths=["tests/OpenSkiTime.Tests/"], allow_build_changes=True)
+        for old, new in (("      <x/>", "      <VersionOverride>9.9.9</VersionOverride>"),
+                         ("      <x/>", "      <HintPath>..\evil.dll</HintPath>"),
+                         ("    <x/>", '    <Reference Include="Evil" />')):
+            with self.subTest(new=new):
+                patch = modify("tests/OpenSkiTime.Tests/OpenSkiTime.Tests.csproj", old, new)
+                self.assertTrue(any("references" in v for v in check(patch, wo)))
+
     def test_agent_instruction_file_variants_are_protected(self):
         wo = dict(WO, allowed_paths=["tests/OpenSkiTime.Tests/"])
         for name in ("AGENTS.override.md", "agents.local.md", "CLAUDE.local.md", "GEMINI.extra.md"):

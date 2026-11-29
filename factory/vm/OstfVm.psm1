@@ -175,7 +175,7 @@ function Receive-OstfOutputs($AdminSession, [hashtable] $Job, [hashtable] $Crede
             }
         }
     }
-    foreach ($item in @($listing)) {
+    foreach ($item in @($listing | Where-Object { $null -ne $_ })) {
         if (-not $script:OutputLimits.ContainsKey($item.Name)) { continue }
         if ($item.Reparse -or $item.Length -lt 0 -or $item.Length -gt $script:OutputLimits[$item.Name]) { continue }
         Copy-Item -FromSession $AdminSession -LiteralPath "$script:GuestRoot\out\$($item.Name)" -Destination $Job.out_dir
@@ -213,7 +213,11 @@ function Receive-OstfOutputs($AdminSession, [hashtable] $Job, [hashtable] $Crede
 function Read-OstfStatus([string] $OutDir) {
     $path = Join-Path $OutDir 'status.json'
     if (-not (Test-Path -LiteralPath $path)) { return $null }
-    try { Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable } catch { $null }
+    try {
+        $value = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
+        if ($value -is [hashtable]) { $value } else { $null }
+    }
+    catch { $null }
 }
 
 function Invoke-OstfRun {
@@ -268,8 +272,14 @@ function Invoke-OstfRun {
         if ($null -eq $status) {
             return @{ status = 'infra_error'; detail = 'the guest runner wrote no status'; credentials = $returned }
         }
-        $result = if ($status.timed_out) { 'timeout' } elseif ($status.exit_code -eq 0) { 'ok' } else { 'failed' }
-        @{ status = $result; exit_code = [int]$status.exit_code; detail = ''; credentials = $returned }
+        $rawCode = $status['exit_code']
+        $exitCode = if ($rawCode -is [long] -or $rawCode -is [int]) { [int]$rawCode } else { $null }
+        $timedOut = $status.ContainsKey('timed_out') -and $status['timed_out'] -eq $true
+        if ($null -eq $exitCode -and -not $timedOut) {
+            return @{ status = 'infra_error'; detail = 'the guest runner wrote an invalid status'; credentials = $returned }
+        }
+        $result = if ($timedOut) { 'timeout' } elseif ($exitCode -eq 0) { 'ok' } else { 'failed' }
+        @{ status = $result; exit_code = $(if ($null -eq $exitCode) { -1 } else { $exitCode }); detail = ''; credentials = $returned }
     }
     finally {
         foreach ($session in @($agent, $admin)) { if ($session) { Remove-PSSession $session -ErrorAction SilentlyContinue } }
@@ -298,8 +308,11 @@ function Invoke-OstfProbe {
         $null = Receive-OstfOutputs $admin @{ out_dir = $outDir; family = '' } @{}
         $path = Join-Path $outDir 'probe.json'
         if (-not (Test-Path $path)) { return @{ checks = @(New-OstfCheck 'probe' $false 'no probe output') } }
-        $parsed = Get-Content $path -Raw | ConvertFrom-Json -AsHashtable
-        $checks = foreach ($check in @($parsed.checks)) {
+        $parsed = try { Get-Content $path -Raw | ConvertFrom-Json -AsHashtable } catch { $null }
+        if ($parsed -isnot [hashtable] -or -not $parsed.ContainsKey('checks')) {
+            return @{ checks = @(New-OstfCheck 'probe' $false 'invalid probe output') }
+        }
+        $checks = foreach ($check in @($parsed['checks'] | Where-Object { $_ -is [hashtable] })) {
             New-OstfCheck ([string]$check.name).Substring(0, [Math]::Min(80, ([string]$check.name).Length)) ([bool]$check.ok) ([string]$check.detail)
         }
         @{ checks = @($checks) }

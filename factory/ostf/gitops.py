@@ -177,6 +177,22 @@ class Git:
                 problems.append(f"{path}: file mode {new} after applying ({status})")
         return problems
 
+    def is_commit_of_patch(self, commit: str, parent: str, patch_path: Path, marker: str) -> bool:
+        """True only for a single-parent commit on `parent` whose tree is exactly the result of
+        applying the already validated and verified patch, with the factory's run marker."""
+        if not (_SHA.match(commit) and _SHA.match(parent)):
+            return False
+        parents = self.git("rev-list", "--parents", "-n", "1", commit).split()
+        if parents[1:] != [parent] or marker not in self.head_message(commit):
+            return False
+        self._clean_checkout(parent, "factory-adopt-check")
+        try:
+            self.git("apply", "--index", "--whitespace=nowarn", str(patch_path))
+            expected = self.git("write-tree").strip()
+        finally:
+            self.git("reset", "--hard")
+        return expected == self.rev_tree(commit)
+
     def head_message(self, sha: str) -> str:
         return self.git("log", "-1", "--format=%B", sha)
 

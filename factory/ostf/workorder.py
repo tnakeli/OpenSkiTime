@@ -20,6 +20,8 @@ _WINDOWS_RESERVED = {"con", "prn", "aux", "nul"} | {f"com{i}" for i in range(1, 
 }
 _SAFE_SEGMENT = re.compile(r"^[A-Za-z0-9._\-+@]+$")
 _COMMAND_TEXT = re.compile(r"(?i)/factory")
+AGENT_CONFIG_DIRS = {".claude", ".codex", ".gemini", ".agents", ".agent", ".cursor", ".vscode",
+                     ".idea", ".windsurf", ".continue", ".aider"}
 
 
 def text_problem(value: str) -> str | None:
@@ -133,8 +135,12 @@ def is_forbidden(path: str, policy: PolicyConfig) -> bool:
     # Agent instruction files in any variant (AGENTS.override.md, CLAUDE.local.md, ...).
     if name.endswith(".md") and name.startswith(("agents.", "claude.", "gemini.", "copilot-instructions")):
         return True
+    segments = folded.rstrip("/").split("/")
     # Git metadata anywhere: .gitattributes, .gitmodules, .gitignore, .githooks/, .gitleaksignore ...
-    if any(segment.startswith(".git") for segment in folded.rstrip("/").split("/")):
+    if any(segment.startswith(".git") for segment in segments):
+        return True
+    # Agent and editor configuration at any depth (.claude/settings.json, .agents/skills/, ...).
+    if any(segment in AGENT_CONFIG_DIRS for segment in segments):
         return True
     return False
 

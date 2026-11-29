@@ -14,9 +14,12 @@ import select
 import socket
 import socketserver
 import threading
+import time
 from typing import Callable, Iterable
 
 MAX_HEAD = 8192
+MAX_CONNECTIONS = 64
+DENIAL_AUDIT_PER_MINUTE = 30
 HEAD_TIMEOUT = 10.0
 IDLE_TIMEOUT = 600.0
 _HOST_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
@@ -86,6 +89,11 @@ class EgressProxy:
         self._lock = threading.Lock()
         self._tunnels: set[socket.socket] = set()
         self._generation = 0
+        # The VM can open many connections; the host keeps a fixed number of handler threads
+        # and a bounded number of audit writes so the guest cannot exhaust the orchestrator.
+        self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        self._denials: list[float] = []
+        self._suppressed = 0
         self._server: socketserver.ThreadingTCPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -114,7 +122,14 @@ class EgressProxy:
 
         class Handler(socketserver.BaseRequestHandler):
             def handle(self) -> None:  # noqa: D401
-                proxy._handle(self.request, self.client_address)
+                if not proxy._slots.acquire(blocking=False):
+                    proxy._deny_audit(str(self.client_address[0]), "too many connections")
+                    self.request.close()
+                    return
+                try:
+                    proxy._handle(self.request, self.client_address)
+                finally:
+                    proxy._slots.release()
 
         class Server(socketserver.ThreadingTCPServer):
             daemon_threads = True
@@ -134,6 +149,17 @@ class EgressProxy:
             self._server.server_close()
             self._server = None
             self._audit("proxy_stopped")
+
+    def _deny_audit(self, client: str, reason: str) -> None:
+        now = time.monotonic()
+        with self._lock:
+            self._denials = [t for t in self._denials if now - t < 60]
+            if len(self._denials) >= DENIAL_AUDIT_PER_MINUTE:
+                self._suppressed += 1
+                return
+            self._denials.append(now)
+            suppressed, self._suppressed = self._suppressed, 0
+        self._audit("proxy_denied", client=client, reason=reason, suppressed_before=suppressed)
 
     # Request handling ------------------------------------------------------------------
     def decide(self, head: bytes) -> tuple[str, int, str]:
@@ -178,7 +204,7 @@ class EgressProxy:
             host, port, address = self.decide(head)
             upstream = self._connector((address, port), timeout=15)
         except ProxyDenied as denied:
-            self._audit("proxy_denied", client=str(client[0]), reason=str(denied))
+            self._deny_audit(str(client[0]), str(denied))
             _send(conn, b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             conn.close()
             return
@@ -193,7 +219,7 @@ class EgressProxy:
                 self._tunnels.update((conn, upstream))
         if stale:
             # The profile changed while the request was being authorized: decide again later.
-            self._audit("proxy_denied", client=str(client[0]), reason="profile changed during setup")
+            self._deny_audit(str(client[0]), "profile changed during setup")
             for sock in (upstream, conn):
                 try:
                     sock.close()

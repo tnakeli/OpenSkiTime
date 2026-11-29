@@ -39,6 +39,10 @@ DEFAULT_FORBIDDEN_NAMES = (
     "security.md",
     "codeowners",
     "skills-lock.json",
+    ".mcp.json",
+    "mcp.json",
+    ".cursorrules",
+    ".aider.conf.yml",
 )
 DEFAULT_SENSITIVE_GLOBS = (
     # Timing calculations, race rules, device input, persistence, migrations and audit history

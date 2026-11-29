@@ -33,7 +33,10 @@ DEPENDENCY_FILES = {
 }
 PROJECT_SUFFIXES = (".csproj", ".fsproj", ".vbproj", ".props", ".targets")
 # Any changed line that names or versions a reference counts, also inside multi-line elements.
-DEPENDENCY_LINE = re.compile(r"(?i)(Package|Project)Reference|PackageVersion|\b(Version|VersionOverride|Include|Update)\s*=")
+DEPENDENCY_LINE = re.compile(
+    r"(?i)(Package|Project)Reference|PackageVersion|<\s*Reference\b|"
+    r"\b(Version|VersionOverride|Include|Update)\s*=|"
+    r"<\s*/?\s*(Version|VersionOverride|HintPath|PrivateAssets|IncludeAssets|ExcludeAssets|Aliases)\b")
 BUILD_SUFFIXES = (".csproj", ".fsproj", ".vbproj", ".props", ".targets", ".sln", ".slnx",
                   ".ruleset", ".editorconfig")
 PERSONAL_DATA_FILES = (re.compile(r"(?i)\.ost(-wal|-shm)?$"), re.compile(r"(?i)(^|/)alfp[^/]*\.zip$"),

@@ -76,8 +76,16 @@ def dry_run_backend() -> FakeBackend:
                        "constraints": [], "risk_level": "low", "human_verification": [],
                        "allow_dependency_changes": False, "allow_build_changes": False,
                        "desktop_e2e": False}})
-    envelope = json.dumps({"type": "result", "is_error": False, "result": canned})
-    return FakeBackend({"triage": RunResult("ok", {"agent-output.txt": envelope.encode()})})
+    def triage(request: RunRequest) -> RunResult:
+        if request.family == "claude":
+            output = json.dumps({"type": "result", "is_error": False, "result": canned})
+        elif request.family == "gemini":
+            output = json.dumps({"response": canned})
+        else:
+            output = canned
+        return RunResult("ok", {"agent-output.txt": output.encode()})
+
+    return FakeBackend({"triage": triage})
 
 
 def build(cfg: Config, dry_run: bool, with_proxy: bool = False, echo: bool = True):

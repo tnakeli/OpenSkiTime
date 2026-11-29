@@ -41,7 +41,7 @@ Agent text is also rendered inside fences with command lines neutralized. A dedi
 ## Network isolation
 
 - The VM's only adapter is on an Internal Hyper-V switch with no NAT: there is no route to the internet or the LAN.
-- The only exit is the orchestrator's CONNECT proxy, which allows port 443 only, matches host names against the active profile, refuses IP literals, resolves names on the host and connects only to public addresses (no loopback, private or link-local results, which stops DNS rebinding to host services). Every denial is audited. A profile change closes all open tunnels. If the orchestrator stops, the proxy stops.
+- The only exit is the orchestrator's CONNECT proxy, which allows port 443 only, matches host names against the active profile, refuses IP literals, resolves names on the host and connects only to public addresses (no loopback, private or link-local results, which stops DNS rebinding to host services). Denials are audited (rate-limited, with a count of suppressed entries). The proxy serves a bounded number of connections, so the VM cannot exhaust the orchestrator. A profile change closes all open tunnels. If the orchestrator stops, the proxy stops.
 - Profiles: `llm-<provider>` (that provider plus NuGet) for development and review, `llm-<provider>-only` for triage, `restore` (NuGet only) and `none` for verification.
 - Host firewall rules block every inbound TCP port except the proxy, all UDP and ICMP from the VM subnet and, scoped to the switch interface, for every address family; block rules override existing allow rules such as SMB or RDP. IPv6 is disabled on the host side of the switch and in the guest, so link-local addresses cannot bypass the IPv4 rules. `doctor --isolation` probes both.
 - The profile in force is re-checked when a tunnel is registered; a connection authorized under a profile that changed meanwhile is closed.
@@ -67,7 +67,7 @@ Before anything is published, the patch must pass `ostf/policy.py`:
 - no e-mail addresses outside example domains, no `.ost`, database or FIS-list files;
 - sensitive paths only in `risk_level: high` work orders.
 
-The trusted clone then applies the patch with `git apply --check` and `git apply --index`, with hooks, fsmonitor and symlinks disabled, re-validates the resulting file list and the staged file modes (regular files only), and commits with a message written by the factory from the approved work order. Pushes are never forced; a branch that moved outside the factory blocks the task. After a crash, a pushed commit is adopted only if it is a single commit on the expected head whose changes pass the same checks.
+The trusted clone then applies the patch with `git apply --check` and `git apply --index`, with hooks, fsmonitor and symlinks disabled, re-validates the resulting file list and the staged file modes (regular files only), and commits with a message written by the factory from the approved work order. Pushes are never forced; a branch that moved outside the factory blocks the task. After a crash, a pushed commit is adopted only if it has exactly one parent, the expected head, and its tree is exactly the result of applying the already validated and verified patch.
 
 Review findings must match their schema; an approval verdict with critical or high findings is treated as a change request, and a change request without blocking findings still returns the work to the developer; findings about files outside the change are marked as such. Reviewers receive the exact branch diff as a file.
 
@@ -75,7 +75,7 @@ Everything the factory publishes (comments, pull request bodies and titles, issu
 
 ## Protected paths
 
-Forbidden for every work order (built in, configuration can only add more): `factory/`, `docs/factory/`, `.github/`, `.claude/`, `.codex/`, `.gemini/`, `.agents/`, `scripts/`, `deploy/`, every `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and their variants (`AGENTS.override.md`, `CLAUDE.local.md`, ...), `global.json`, `Directory.Build.props/targets`, `Directory.Packages.props`, `nuget.config`, `SECURITY.md`, `CODEOWNERS`, `skills-lock.json` and every `.git*` file or folder.
+Forbidden for every work order (built in, configuration can only add more): `factory/`, `docs/factory/`, `.github/`, `.claude/`, `.codex/`, `.gemini/`, `.agents/`, `scripts/`, `deploy/`, every `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and their variants (`AGENTS.override.md`, `CLAUDE.local.md`, ...), agent and editor configuration folders at any depth (`.claude/`, `.codex/`, `.gemini/`, `.agents/`, `.cursor/`, `.vscode/`, `.idea/`, ...), `.mcp.json`, `.cursorrules`, `global.json`, `Directory.Build.props/targets`, `Directory.Packages.props`, `nuget.config`, `SECURITY.md`, `CODEOWNERS`, `skills-lock.json` and every `.git*` file or folder.
 
 Sensitive (allowed only when explicitly scoped, with `risk_level: high` and review by every eligible reviewer): timing, domain rules, persistence, device input (including the Timy USB host and receipt recognition), and application files about timing, time entry, clocks, raw streams and decoders, capture, FIS, results, audit and migrations.
 

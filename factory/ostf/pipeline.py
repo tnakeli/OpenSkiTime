@@ -307,11 +307,9 @@ class PipelineMixin:
         if remote != task["head_sha"]:
             if remote:
                 self.git.fetch()
-            adoptable = (remote and f"Factory-Run: {task['pending_run']}" in self.git.head_message(remote)
-                         and self.git.git("rev-parse", f"{remote}^").strip() == task["head_sha"]
-                         and not self.git.checked_changes(
-                             lambda entries: validate_name_status(entries, work_order, self.cfg.policy),
-                             task["head_sha"], remote))
+            patch_path = self.store.artifact_path(record["work_order"], task["pending_patch"])
+            adoptable = bool(remote) and self.git.is_commit_of_patch(
+                remote, task["head_sha"], patch_path, f"Factory-Run: {task['pending_run']}")
             if adoptable:
                 new_head = remote  # our own commit, pushed just before a crash
             else:

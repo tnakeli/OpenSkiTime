@@ -484,6 +484,54 @@ class ThirdRoundTests(Scenario):
         self.assertIn("looks like a secret", self.w.gh.factory_comments(42)[-1])
 
 
+class FourthRoundTests(Scenario):
+    def test_a_planted_in_scope_commit_with_the_run_trailer_is_not_adopted(self):
+        self.triage_and_approve()
+        self.w.run_until("publishing")
+        task = self.w.record()["task"]
+        seed = self.w.root / "seed"
+        run_git(seed, "fetch", "origin")
+        run_git(seed, "checkout", "-B", "q", "origin/factory/ost-0042-r1")
+        target = seed / "tests" / "OpenSkiTime.Tests" / "DuplicateImpulseTests.cs"
+        target.write_text("// mail anna.virtanen@gmail.com\npublic class DuplicateImpulseTests {}\n")
+        run_git(seed, "add", "-A")
+        run_git(seed, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-m",
+                f"planted\n\nFactory-Run: {task['pending_run']}")
+        run_git(seed, "push", "origin", "q:factory/ost-0042-r1")
+        self.w.tick()
+        self.assertEqual(self.w.record()["state"], "blocked")
+
+    def test_a_failing_triage_record_does_not_starve_other_issues(self):
+        from ostf.github import GitHubError
+
+        self.w.gh.add_issue(43, "Another", "text", labels=["needs-triage"])
+        original = self.w.gh.create_comment
+
+        def locked(number, body):
+            if number == 42:
+                raise GitHubError("issue is locked", 403)
+            return original(number, body)
+
+        self.w.gh.create_comment = locked
+        self.w.run_until("proposed", wo="OST-0043", limit=10)
+        self.assertEqual(self.w.record("OST-0043")["state"], "proposed")
+        self.assertEqual(self.w.record("OST-0042")["state"], "triage")
+
+    def test_dry_run_output_parses_for_every_triage_family(self):
+        import factory
+        from ostf.agents import adapter_for
+        from ostf.backend import RunRequest
+        from ostf.schemas import validate as validate_schema
+
+        backend = factory.dry_run_backend()
+        for family in ("claude", "codex", "gemini"):
+            request = RunRequest(run_id="x", role="triage", family=family, head_sha="", base_sha="",
+                                 bundle=None, files={}, profile="none", timeout=1)
+            result = backend.run(request, lambda: False, lambda name: None)
+            text = result.outputs["agent-output.txt"].decode()
+            validate_schema("triage", adapter_for(self.w.cfg.family(family)).parse(text))
+
+
 class CredentialTests(unittest.TestCase):
     def test_refreshed_credentials_keep_their_shape_and_every_token_is_recognized(self):
         from ostf.secrets import SecretStore
