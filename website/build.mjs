@@ -33,7 +33,7 @@ const tutorialGroups = [
     { key: 'timing-basics', uploaded: '2026-11-27', en: { id: 'H1rEywN_pYQ', seconds: 144, title: 'Timing: the basics' }, fi: { id: 'Fmpl9L_Va7s', seconds: 154, title: 'Timing-näkymän peruskäyttö' } },
     { key: 'timing-errors', uploaded: '2026-11-27', en: { id: 'CVRVT_a6BGg', seconds: 111, title: 'Handling timing errors' }, fi: { id: 'rZMhXyiiyj4', seconds: 120, title: 'Ajanoton virhetilanteet' } },
     { key: 'timing-training', uploaded: '2026-11-27', en: { id: 'd4PFHg1gsI0', seconds: 111, title: 'Training without a timing device' }, fi: { id: 'ne-Huqso__s', seconds: 119, title: 'Harjoittelu ilman ajanottolaitetta' } },
-    { key: 'b-clock', uploaded: '2026-11-28', en: { id: 'NYK9ZK8aE40', seconds: 124, title: 'B clock and EET calculation' }, fi: { id: '_vvpIi1VX3w', seconds: 132, title: 'B-kello ja EET-laskenta' } }
+    { key: 'b-clock', uploaded: '2026-11-28', en: { id: 'NYK9ZK8aE40', seconds: 124, title: 'B clock and EET calculation' }, fi: { id: 'Z22xDGmlb8Q', seconds: 132, title: 'B-kello ja EET-laskenta' } }
   ] },
   { key: 'live', en: 'Live timing', fi: 'Live timing', items: [
     { key: 'live-timing', uploaded: '2026-11-28', en: { id: 'sco1jvrR-0Y', seconds: 101, title: 'Setting up live timing' }, fi: { id: 'nEeX0Xw74rM', seconds: 108, title: 'Live timingin asetukset' } },
