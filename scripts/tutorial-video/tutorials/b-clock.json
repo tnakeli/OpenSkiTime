@@ -60,8 +60,6 @@
       "B-aika": "bee aika",
       "A ja B": "aa ja bee",
       "Show B": "Shou bee",
-      "Add B Clock": "Äd bee klok",
-      "Edit result": "Edit rissalt",
       "Save PDF": "Seiv pee dee äf",
       "Timing devices": "Taiming divaisis",
       "Local": "Loukal",
@@ -121,7 +119,7 @@
     },
     {
       "id": "add",
-      "fi": "Asetuksissa, välilehdellä Timing devices, {add}Add B Clock lisää B-kellon kortin. Valitse sille {source}oma laite, erillään A-järjestelmästä. Tässä harjoitellaan simulaattorilla.",
+      "fi": "Asetuksissa, välilehdellä Timing devices, {add}lisää B-kellon kortti. Valitse sille {source}oma laite, erillään A-järjestelmästä. Tässä harjoitellaan simulaattorilla.",
       "en": "In the settings, on the Timing devices tab, {add}Add B Clock adds the B clock card. Choose {source}its own device, separate from system A. Here we practise with the simulator."
     },
     {
@@ -151,7 +149,7 @@
     },
     {
       "id": "open",
-      "fi": "Avaa {edit}Edit result ja kirjoita {bib}kilpailijan numero. Välilehti {eet}EET laskee korvaavan ajan.",
+      "fi": "Avaa {edit}tuloksen muokkaus ja kirjoita {bib}kilpailijan numero. Välilehti {eet}EET laskee korvaavan ajan.",
       "en": "Open {edit}Edit result and type the {bib}racer's bib. The {eet}EET tab calculates the replacement time."
     },
     {
