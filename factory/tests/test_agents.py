@@ -27,6 +27,17 @@ class AdapterTests(unittest.TestCase):
         self.assertNotIn("--dangerously-skip-permissions", develop)
         self.assertIn("accept-edits", develop)
 
+    def test_gemini_read_roles_may_only_read_and_search(self):
+        args = list(GeminiAdapter(FamilyConfig("gemini")).command("review", 600).args)
+        rules = json.loads(args[args.index("--settings") + 1])["permissions"]["allow"]
+        tools = {rule.split("(", 1)[0] for rule in rules}
+        self.assertIn("read_file", tools)
+        for forbidden in ("run_command", "write_to_file", "replace_file_content",
+                          "multi_replace_file_content", "read_url_content", "search_web"):
+            self.assertNotIn(forbidden, tools)
+        develop = GeminiAdapter(FamilyConfig("gemini")).command("develop", 600).args
+        self.assertNotIn("--settings", develop)
+
     def test_parsing_structured_output(self):
         payload = {"verdict": "approve"}
         claude = json.dumps({"type": "result", "is_error": False, "structured_output": payload})

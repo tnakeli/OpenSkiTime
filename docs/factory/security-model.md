@@ -86,6 +86,7 @@ The GitHub client has no merge, release, deployment, delete or settings operatio
 ## Residual risks
 
 - **Provider credentials in the VM.** Each run receives its family's factory-only credential. A compromised agent can read it during that run and could misuse it through the allowed provider endpoint. Credentials are dedicated to the factory, refreshed credential files are accepted back only with the same JSON shape, and they are scanned for in every output, but perfect credential isolation is not claimed.
+- **Gemini's sign-in lives in the golden image.** Antigravity keeps its login in the Windows Credential Manager of `ostf-agent`, which cannot be copied in per run like a file. The login is made once in the VM and saved in the `clean` checkpoint, so it is present in every run and readable by an agent during that run, like the other providers' credentials. Gemini reviews and triage may only use read and search tools (`--settings` allow rules); edits, commands and URL fetches stay denied.
 - **Exfiltration to allowed endpoints.** Source code and task data are sent to the AI provider by design. A compromised agent could also send data to the provider or encode it in NuGet requests.
 - **Hostname allowlisting** cannot stop domain fronting through an allowed provider's CDN.
 - **Shared maintainer token** (see above). Workflow and factory paths are blocked by the factory policy, not by GitHub.
