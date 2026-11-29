@@ -11,6 +11,7 @@ import base64
 import json
 import os
 import queue
+import secrets as _secrets
 import shutil
 import stat
 import subprocess
@@ -26,6 +27,17 @@ from .secrets import SecretStore
 RESULT_PREFIX = "OSTF-RESULT "
 PHASE_PREFIX = "OSTF-PHASE "
 _REPARSE = 0x400
+
+
+def _result_line(line: str, nonce: str) -> dict[str, Any] | None:
+    prefix = f"{RESULT_PREFIX}{nonce} "
+    if not line.startswith(prefix):
+        return None
+    try:
+        value = json.loads(line[len(prefix):])
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def is_plain_file(path: Path) -> bool:
@@ -86,6 +98,10 @@ class HyperVBackend:
         return {"admin_password": admin, "agent_password": agent}
 
     def _start(self, job: dict[str, Any]):
+        """Start the trusted host script. Control lines carry a random per-job nonce that only
+        the host script knows (the guest never sees the job), so text a guest process manages to
+        print cannot impersonate a phase request or a result."""
+        job = dict(job, nonce=_secrets.token_hex(16))
         command = ["pwsh", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
                    "Bypass", "-File", str(self.script)]
         proc = self._popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -100,10 +116,10 @@ class HyperVBackend:
             lines.put(None)
 
         threading.Thread(target=pump, daemon=True).start()
-        return proc, lines
+        return proc, lines, job["nonce"]
 
     def _simple(self, job: dict[str, Any], timeout: int) -> dict[str, Any] | None:
-        proc, lines = self._start(job)
+        proc, lines, nonce = self._start(job)
         deadline = self._monotonic() + timeout
         result = None
         while self._monotonic() < deadline:
@@ -113,8 +129,9 @@ class HyperVBackend:
                 continue
             if line is None:
                 break
-            if line.startswith(RESULT_PREFIX):
-                result = json.loads(line[len(RESULT_PREFIX):])
+            parsed = _result_line(line, nonce)
+            if parsed is not None:
+                result = parsed
         else:
             proc.kill()
         proc.wait(timeout=30)
@@ -185,7 +202,8 @@ class HyperVBackend:
         started = self._monotonic()
         deadline = started + request.timeout + 2 * self.config.vm.boot_timeout_seconds + 600
         set_profile(request.profile)
-        proc, lines = self._start(job)
+        proc, lines, nonce = self._start(job)
+        expected_phases = [p for p, _ in request.phases]
         status, detail, summary = "infra_error", "the VM job ended without a result", None
         last_cancel_check = 0.0
         log_tail: list[str] = []
@@ -206,17 +224,23 @@ class HyperVBackend:
                     continue
                 if line is None:
                     break
-                if line.startswith(PHASE_PREFIX):
-                    phase = line[len(PHASE_PREFIX):].strip()
-                    set_profile(phase_profiles.get(phase, "none"))
-                    proc.stdin.write("continue\n")
-                    proc.stdin.flush()
-                elif line.startswith(RESULT_PREFIX):
-                    summary = json.loads(line[len(RESULT_PREFIX):])
+                phase_prefix = f"{PHASE_PREFIX}{nonce} "
+                if line.startswith(phase_prefix):
+                    phase = line[len(phase_prefix):].strip()
+                    # Phases are answered only in the declared order, never repeated.
+                    if expected_phases and phase == expected_phases[0]:
+                        expected_phases.pop(0)
+                        set_profile(phase_profiles.get(phase, "none"))
+                        proc.stdin.write("continue\n")
+                        proc.stdin.flush()
+                    continue
+                parsed = _result_line(line, nonce)
+                if parsed is not None:
+                    summary = parsed
                 else:
-                    log_tail = (log_tail + [line])[-40:]
-            if summary is not None:
-                status = summary.get("status", "infra_error")
+                    log_tail = (log_tail + [line[:300]])[-40:]
+            if summary is not None and status == "infra_error":
+                status = str(summary.get("status", "infra_error"))
                 detail = str(summary.get("detail", ""))[:2000]
         finally:
             set_profile("none")

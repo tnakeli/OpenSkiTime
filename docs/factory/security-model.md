@@ -16,6 +16,8 @@ Prompt injection is assumed to succeed. No control depends on an AI model recogn
 
 - Maintainer commands are accepted only from comments whose GitHub `user.id` is in `maintainer_ids` and whose `user.type` is `User`. Logins, display names, labels, `author_association` and claims in text are ignored.
 - The whole trimmed comment body must be the command. Quoted, embedded or decorated commands never match.
+- A command's effect and the comment cursor are saved in one write, so a crash never skips a command. Comments are read incrementally without a count limit.
+- A work order is presented only if it fits in one comment in full, and its text may not contain control or invisible formatting characters or `/factory`, so the maintainer sees exactly the hashed content.
 - Edited comments (`created_at != updated_at`) are never accepted.
 - An approval names the work order, revision and SHA-256. It is accepted only for the latest presented revision, only when the stored canonical file still hashes to the presented value, only when the comment is newer than the presentation, and only once per comment ID.
 - The approval record (work order, revision, hash, maintainer ID, comment ID, timestamp) is the only authorization for implementation. Labels are display only.
@@ -41,20 +43,23 @@ Agent text is also rendered inside fences with command lines neutralized. A dedi
 - The VM's only adapter is on an Internal Hyper-V switch with no NAT: there is no route to the internet or the LAN.
 - The only exit is the orchestrator's CONNECT proxy, which allows port 443 only, matches host names against the active profile, refuses IP literals, resolves names on the host and connects only to public addresses (no loopback, private or link-local results, which stops DNS rebinding to host services). Every denial is audited. A profile change closes all open tunnels. If the orchestrator stops, the proxy stops.
 - Profiles: `llm-<provider>` (that provider plus NuGet) for development and review, `llm-<provider>-only` for triage, `restore` (NuGet only) and `none` for verification.
-- Host firewall rules block every inbound TCP port except the proxy, all UDP and ICMP from the VM subnet; block rules override existing allow rules such as SMB or RDP.
+- Host firewall rules block every inbound TCP port except the proxy, all UDP and ICMP from the VM subnet and, scoped to the switch interface, for every address family; block rules override existing allow rules such as SMB or RDP. IPv6 is disabled on the host side of the switch and in the guest, so link-local addresses cannot bypass the IPv4 rules. `doctor --isolation` probes both.
+- The profile in force is re-checked when a tunnel is registered; a connection authorized under a profile that changed meanwhile is closed.
 
 ## Filesystem and process isolation
 
 - No shared folders, no enhanced-session redirection, and the Guest Service Interface is off. Transfer uses PowerShell Direct over VMBus.
 - Agents run as the standard user `ostf-agent`. Inputs and the trusted guest scripts are read-only for it; only the work, output and per-run credential folders are writable.
 - Every run starts from and returns to the `clean` checkpoint, so nothing persists between runs, including anything a compromised agent planted.
+- Guest output streams are discarded on the host. The control lines between the host script and the orchestrator (phase requests and the result) carry a random per-job nonce that never reaches the guest, phases are answered only in their declared order, and a result never overrides a timeout or cancellation.
+- Files copied back from the guest are refused when any path component is a reparse point (junction or symbolic link). A refreshed credential is accepted back only with exactly the same nested JSON structure and value types; each token in it is registered for secret scanning.
 
 ## Output validation
 
 Before anything is published, the patch must pass `ostf/policy.py`:
 
 - only text changes, inside `allowed_paths`, outside the protected paths (case-insensitive), with safe path names (no traversal, `.git` segments, Windows device names, alternate data streams, non-ASCII or quoted paths);
-- no symbolic links, submodules, mode changes, copies or binary content;
+- no renames or copies (agents' patches are produced with `--no-renames`), symbolic links, submodules, mode changes or binary content;
 - size limits on files, added lines and bytes;
 - no dependency or build-logic changes unless the work order allows them;
 - no secrets (token patterns, plus exact matches of every credential the factory holds, also base64, hex and reversed);
@@ -63,17 +68,19 @@ Before anything is published, the patch must pass `ostf/policy.py`:
 
 The trusted clone then applies the patch with `git apply --check` and `git apply --index`, with hooks, fsmonitor and symlinks disabled, re-validates the resulting file list, and commits with a message written by the factory from the approved work order. Pushes are never forced; a branch that moved outside the factory blocks the task.
 
-Review findings must match their schema; an approval verdict with critical or high findings is treated as a change request; findings about files outside the change are marked as such.
+Review findings must match their schema; an approval verdict with critical or high findings is treated as a change request, and a change request without blocking findings still returns the work to the developer; findings about files outside the change are marked as such. Reviewers receive the exact branch diff as a file.
+
+Everything the factory publishes (comments, pull request bodies and titles, issues) passes a final secret scan and redaction, whatever path the text took, including developer reports such as blockers and learnings.
 
 ## Protected paths
 
-Forbidden for every work order (built in, configuration can only add more): `factory/`, `docs/factory/`, `.github/`, `.claude/`, `.codex/`, `.gemini/`, `.agents/`, `scripts/`, `deploy/`, every `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `global.json`, `Directory.Build.props/targets`, `Directory.Packages.props`, `nuget.config`, `SECURITY.md`, `CODEOWNERS`, `skills-lock.json` and every `.git*` file or folder.
+Forbidden for every work order (built in, configuration can only add more): `factory/`, `docs/factory/`, `.github/`, `.claude/`, `.codex/`, `.gemini/`, `.agents/`, `scripts/`, `deploy/`, every `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and their variants (`AGENTS.override.md`, `CLAUDE.local.md`, ...), `global.json`, `Directory.Build.props/targets`, `Directory.Packages.props`, `nuget.config`, `SECURITY.md`, `CODEOWNERS`, `skills-lock.json` and every `.git*` file or folder.
 
-Sensitive (allowed only when explicitly scoped, with `risk_level: high` and review by every eligible reviewer): timing, domain rules, persistence, device input, and application files about timing, clocks, FIS, results, audit and migrations.
+Sensitive (allowed only when explicitly scoped, with `risk_level: high` and review by every eligible reviewer): timing, domain rules, persistence, device input (including the Timy USB host and receipt recognition), and application files about timing, time entry, clocks, raw streams and decoders, capture, FIS, results, audit and migrations.
 
 ## Merge and release
 
-The GitHub client has no merge, release, deployment, delete or settings operations; a test enforces the closed set. The factory marks a pull request ready only after an independent review of the exact head commit and passing required checks. The maintainer reviews and merges. Branch protection is unchanged.
+The GitHub client has no merge, release, deployment, delete or settings operations; a test enforces the closed set. The factory marks a pull request ready only after an independent review of the exact head commit and passing required checks, and only if the branch still points at that commit; a branch moved by anyone else blocks the task. The maintainer reviews and merges. Branch protection is unchanged.
 
 ## Residual risks
 

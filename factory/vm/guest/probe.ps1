@@ -27,6 +27,12 @@ Add-Check 'direct IP blocked' (-not (Test-Tcp '1.1.1.1' 443))
 foreach ($port in 445, 3389, 5985, 135, 22) {
     Add-Check "host port $port blocked" (-not (Test-Tcp $HostIp $port))
 }
+$ipv6 = @(Get-NetAdapterBinding -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue | Where-Object Enabled)
+Add-Check 'IPv6 disabled in the guest' ($ipv6.Count -eq 0)
+$neighbors = @(Get-NetNeighbor -AddressFamily IPv6 -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -like 'fe80*' -and $_.State -notin 'Unreachable', 'Incomplete' })
+$reachable = @($neighbors | Where-Object { Test-Tcp "$($_.IPAddress)%$($_.InterfaceIndex)" 445 })
+Add-Check 'no IPv6 path to host services' ($reachable.Count -eq 0) "$($neighbors.Count) IPv6 neighbors"
 $github = Invoke-Https 'https://github.com/' $true
 Add-Check 'github.com denied by the proxy' ($github -like 'error:*') $github
 $example = Invoke-Https 'https://example.com/' $true

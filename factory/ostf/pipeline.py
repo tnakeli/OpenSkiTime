@@ -70,7 +70,7 @@ class PipelineMixin:
         task = record["task"]
         if task.get("pr_number"):
             try:
-                self.gh.update_pull(task["pr_number"], self._pr_body(record, work_order))
+                self.gh.update_pull(task["pr_number"], self.safe_body(self._pr_body(record, work_order)))
             except Exception as error:  # noqa: BLE001 - the body is informational
                 self.audit.event("pr_update_failed", work_order=record["work_order"], error=str(error))
 
@@ -142,8 +142,9 @@ class PipelineMixin:
             if existing is None:
                 title = render.clean(f"[{record['work_order']}] {work_order['title']}", 200)
                 title = title.replace("\n", " ")
-                existing = self.gh.create_pull(title, task["branch"], self.cfg.base_branch,
-                                               self._pr_body(record, work_order))
+                existing = self.gh.create_pull(self.safe_body(title), task["branch"],
+                                               self.cfg.base_branch,
+                                               self.safe_body(self._pr_body(record, work_order)))
                 self.audit.event("draft_pr_created", work_order=record["work_order"],
                                  pr=existing.get("number"))
             task["pr_number"] = existing.get("number")
@@ -198,11 +199,9 @@ class PipelineMixin:
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
-        if result.status == "usage_limit":
-            record["attempts"]["develop"] -= 1
+        if result.status in ("usage_limit", "cancelled"):
+            record["attempts"]["develop"] -= 1  # not the agent's failure
             self.store.save_record(record)
-            return True
-        if result.status == "cancelled":
             return True
         if result.status != "ok":
             self.audit.event("develop_failed", work_order=record["work_order"], status=result.status)
@@ -238,7 +237,7 @@ class PipelineMixin:
                               "learnings": completion["learnings"][:5],
                               "out_of_scope": completion["out_of_scope"][:20],
                               "test_result": completion["test_result"]}
-        task["e2e"] = bool(work_order["desktop_e2e"]) or touches_prefix(
+        task["e2e"] = bool(task.get("e2e")) or bool(work_order["desktop_e2e"]) or touches_prefix(
             changes, self.cfg.policy.desktop_e2e_prefixes)
         record["attempts"]["develop"] = 0
         self.set_state(record, "verifying", f"patch from {family} passed policy validation")
@@ -267,7 +266,11 @@ class PipelineMixin:
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
-        if result.status in ("cancelled", "infra_error", "timeout") or result.status == "usage_limit":
+        if result.status == "cancelled":
+            record["attempts"]["verify"] -= 1
+            self.store.save_record(record)
+            return True
+        if result.status in ("infra_error", "timeout", "usage_limit"):
             return True
         summary = _verify_summary(result.outputs.get("verify.json", b""))
         if result.status == "ok" and summary["passed"]:
@@ -387,13 +390,15 @@ class PipelineMixin:
         request = RunRequest(
             run_id=self.run_id(record, f"review-{family}"), role="review", family=family,
             head_sha=head, base_sha=task["base_sha"], bundle=self._bundle(record, head),
-            files=review_inputs(work_order, changed), profile=f"llm-{family}", timeout=timeout,
+            files=review_inputs(work_order, changed, self.git.diff(task["base_sha"], head),
+                                file_tools_only=family == "gemini"),
+            profile=f"llm-{family}", timeout=timeout,
             command=adapter.command("review", timeout), secret_env=env, credential_files=files)
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
         if result.status != "ok":
-            if result.status == "usage_limit":
+            if result.status in ("usage_limit", "cancelled"):
                 record["attempts"]["review"] -= 1
                 self.store.save_record(record)
             return True
@@ -437,6 +442,13 @@ class PipelineMixin:
         current = [task["reviews"][f] for f in task["reviewers"]
                    if (task["reviews"].get(f) or {}).get("sha") == head]
         blocking = [f for r in current for f in r["findings"] if f["severity"] in BLOCKING]
+        for review in current:
+            if review["verdict"] == "request_changes" and not any(
+                    f["severity"] in BLOCKING for f in review["findings"]):
+                blocking.append({"severity": "medium", "file": "general", "line": 0,
+                                 "title": "The reviewer requested changes",
+                                 "failure_scenario": review.get("summary", "")[:2000],
+                                 "recommendation": "Address the reviewer's summary."})
         severe = [f for f in blocking if f["severity"] in ("critical", "high")]
         if not blocking:
             task["ci_since"] = iso(self.clock.now())
@@ -464,6 +476,12 @@ class PipelineMixin:
         if work_order is None:
             return True
         task = record["task"]
+        remote = self.git.remote_sha(task["branch"])
+        if remote != task["head_sha"]:
+            # Reviews and checks are bound to the published commit; a moved branch voids them.
+            self.block(record, "the task branch changed after publishing; its review and checks "
+                       "no longer apply to the pull request head")
+            return True
         runs = self.gh.check_runs(task["head_sha"])
         latest: dict[str, dict[str, Any]] = {}
         for run in runs:
@@ -502,6 +520,9 @@ class PipelineMixin:
                          result="success")
         if self.dry_run:
             return False
+        if self.git.remote_sha(task["branch"]) != task["head_sha"]:
+            self.block(record, "the task branch changed while CI was checked")
+            return True
         self.gh.mark_ready(task["pr_node_id"])
         self.set_state(record, "ready", "independent review and CI passed")
         self.post(task["pr_number"], *self._ready_summary(record, work_order))

@@ -112,6 +112,12 @@ class Git:
         parts = [p for p in out.split("\0") if p]
         return [(parts[i], parts[i + 1]) for i in range(0, len(parts) - 1, 2)]
 
+    def diff(self, base_sha: str, head_sha: str) -> str:
+        if not (_SHA.match(base_sha) and _SHA.match(head_sha)):
+            raise GitError("invalid commit")
+        return self.git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
+                        f"{base_sha}...{head_sha}")
+
     def bundle(self, branch: str, head_sha: str, out_path: Path) -> None:
         """Bundle the branch head (it contains the base commit as an ancestor)."""
         if not _SHA.match(head_sha):

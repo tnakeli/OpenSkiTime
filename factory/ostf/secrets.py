@@ -18,6 +18,29 @@ class SecretError(RuntimeError):
     pass
 
 
+def secret_strings(value: bytes | str) -> list[str]:
+    """The whole value plus every long string inside it when it is JSON (OAuth documents hold
+    several independent tokens that must each be recognized on their own)."""
+    import json
+
+    text = value.decode("utf-8", "replace") if isinstance(value, bytes) else value
+    values = [text.strip()]
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        parsed = None
+    stack = [parsed]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+        elif isinstance(item, str) and len(item) >= 16 and not any(c.isspace() for c in item):
+            values.append(item)
+    return [v for v in values if len(v) >= 8]
+
+
 class _Blob(ctypes.Structure):
     _fields_ = [("cbData", ctypes.c_uint32), ("pbData", ctypes.POINTER(ctypes.c_char))]
 
@@ -80,27 +103,11 @@ class SecretStore:
         return sorted(p.stem for p in self.directory.glob("*.dpapi"))
 
     def all_values(self) -> list[str]:
-        """Every stored secret, plus long string values inside JSON credentials (for scanning)."""
-        import json
-
+        """Every stored secret and the tokens inside JSON credentials (for scanning)."""
         values: list[str] = []
         for name in self.names():
             try:
-                text = (self.get(name) or b"").decode("utf-8", "replace")
+                values.extend(secret_strings(self.get(name) or b""))
             except SecretError:
                 continue
-            values.append(text.strip())
-            try:
-                parsed = json.loads(text)
-            except ValueError:
-                continue
-            stack = [parsed]
-            while stack:
-                item = stack.pop()
-                if isinstance(item, dict):
-                    stack.extend(item.values())
-                elif isinstance(item, list):
-                    stack.extend(item)
-                elif isinstance(item, str) and len(item) >= 16:
-                    values.append(item)
-        return [v for v in values if len(v) >= 8]
+        return values

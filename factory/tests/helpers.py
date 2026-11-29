@@ -103,8 +103,9 @@ class FakeGitHub:
     def get_issue(self, number):
         return self.issues[number]
 
-    def list_issue_comments(self, number):
-        return [dict(c) for c in self.comments.get(number, [])]
+    def list_issue_comments(self, number, since=None):
+        return [dict(c) for c in self.comments.get(number, [])
+                if since is None or c["updated_at"] >= since]
 
     def find_open_pull(self, branch):
         for pull in self.pulls.values():

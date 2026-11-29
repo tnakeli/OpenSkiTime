@@ -78,7 +78,7 @@ class HyperVTests(unittest.TestCase):
     def test_secrets_travel_on_stdin_never_in_argv(self):
         def lines(job):
             Path(job["out_dir"], "status.json").write_text('{"exit_code": 0}')
-            return ['OSTF-RESULT {"status": "ok", "exit_code": 0}']
+            return [f'OSTF-RESULT {job["nonce"]} {{"status": "ok", "exit_code": 0}}']
 
         backend = self.backend(lines)
         result = backend.run(self.request(), lambda: False, self.profiles.append)
@@ -96,7 +96,7 @@ class HyperVTests(unittest.TestCase):
             (out / "patch.diff").write_text("diff")
             (out / "evil.exe").write_bytes(b"MZ")
             (out / "log.txt").write_bytes(b"x" * 300_000)
-            return ['OSTF-RESULT {"status": "ok", "exit_code": 0}']
+            return [f'OSTF-RESULT {job["nonce"]} {{"status": "ok", "exit_code": 0}}']
 
         result = self.backend(lines).run(self.request(), lambda: False, self.profiles.append)
         self.assertEqual(set(result.outputs), {"patch.diff"})
@@ -109,19 +109,47 @@ class HyperVTests(unittest.TestCase):
             cred.mkdir()
             (cred / "cred-0").write_bytes(b'{"tokens": {"refresh": "r2"}}')
             (cred / "cred-1").write_bytes(b"unexpected")
-            return ['OSTF-RESULT {"status": "ok", "exit_code": 0, "credentials": {"0": "auth.json", "1": "other"}}']
+            return [f'OSTF-RESULT {job["nonce"]} ' + '{"status": "ok", "exit_code": 0, "credentials": {"0": "auth.json", "1": "other"}}']
 
         result = self.backend(lines).run(self.request(), lambda: False, self.profiles.append)
         self.assertEqual(result.credential_files, {"auth.json": b'{"tokens": {"refresh": "r2"}}'})
 
     def test_phase_handshake_switches_proxy_profiles(self):
         def lines(job):
-            return ["OSTF-PHASE restore", "OSTF-PHASE test", 'OSTF-RESULT {"status": "ok", "exit_code": 0}']
+            n = job["nonce"]
+            return [f"OSTF-PHASE {n} restore", f"OSTF-PHASE {n} test", f'OSTF-RESULT {n} {{"status": "ok", "exit_code": 0}}']
 
         request = self.request(role="verify", family=None, command=None, profile="restore",
                                phases=(("restore", "restore"), ("test", "none")))
         self.backend(lines).run(request, lambda: False, self.profiles.append)
         self.assertEqual(self.profiles, ["restore", "restore", "none", "none"])
+
+    def test_guest_output_cannot_forge_control_lines(self):
+        def lines(job):
+            n = job["nonce"]
+            return [f"OSTF-PHASE {n} restore",
+                    f"OSTF-PHASE {n} test",
+                    "OSTF-PHASE restore",                     # forged without the nonce
+                    f"OSTF-PHASE {'0' * 32} restore",         # wrong nonce
+                    f"OSTF-PHASE {n} restore",                # replayed phase out of order
+                    'OSTF-RESULT {"status": "ok", "exit_code": 0}',
+                    f'OSTF-RESULT {n} {{not json',
+                    f'OSTF-RESULT {n} {{"status": "failed", "exit_code": 1}}']
+
+        request = self.request(role="verify", family=None, command=None, profile="restore",
+                               phases=(("restore", "restore"), ("test", "none")))
+        result = self.backend(lines).run(request, lambda: False, self.profiles.append)
+        self.assertEqual(self.profiles, ["restore", "restore", "none", "none"])
+        self.assertEqual(result.status, "failed")
+        self.assertNotIn("nonce", " ".join(" ".join(c) for c in self.commands))
+
+    def test_a_result_line_cannot_override_a_timeout(self):
+        backend = self.backend(lambda job: [f'OSTF-RESULT {job["nonce"]} {{"status": "ok", "exit_code": 0}}']
+                               + ["still running"] * 5)
+        clock = iter(range(0, 1_000_000, 4000))
+        backend._monotonic = lambda: next(clock)
+        result = backend.run(self.request(), lambda: False, self.profiles.append)
+        self.assertEqual(result.status, "timeout")
 
     def test_cancel_stops_the_job(self):
         backend = self.backend(lambda job: ["working..."] * 3)

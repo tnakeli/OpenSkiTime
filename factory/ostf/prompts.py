@@ -40,19 +40,27 @@ def develop_inputs(work_order: dict[str, Any], findings: list[dict[str, Any]] | 
     }
 
 
-def review_inputs(work_order: dict[str, Any], changed_files: list[str]) -> dict[str, bytes]:
-    parts = [_template("review"),
-             _data_section("Approved work order", work_order),
-             _data_section("Files changed by the branch", "\n".join(changed_files))]
+FILE_TOOLS_ONLY = ("## Tool restriction\n\nUse only the file viewing and search tools. Never use "
+                   "the terminal: a denied command ends this run without an answer.")
+
+
+def review_inputs(work_order: dict[str, Any], changed_files: list[str], diff: str,
+                  file_tools_only: bool = False) -> dict[str, bytes]:
+    parts = [_template("review")]
+    if file_tools_only:
+        parts.append(FILE_TOOLS_ONLY)
+    parts += [_data_section("Approved work order", work_order),
+              _data_section("Files changed by the branch", "\n".join(changed_files))]
     return {
         "prompt.md": "\n\n".join(parts).encode("utf-8"),
         "workorder.json": json.dumps(work_order, indent=2, ensure_ascii=False).encode("utf-8"),
+        "branch.diff": diff.encode("utf-8"),
         "schema.json": schema_bytes("review"),
     }
 
 
 def triage_inputs(issue: dict[str, Any], comments: list[dict[str, Any]],
-                  context: str = "") -> dict[str, bytes]:
+                  context: str = "", file_tools_only: bool = False) -> dict[str, bytes]:
     """Issue text is external, untrusted input. It goes only into issue.json, never into the
     prompt itself, and only for triage (never for implementation)."""
     data = {
@@ -67,6 +75,8 @@ def triage_inputs(issue: dict[str, Any], comments: list[dict[str, Any]],
         ],
     }
     parts = [_template("triage")]
+    if file_tools_only:
+        parts.append(FILE_TOOLS_ONLY)
     if context:
         parts.append(_data_section("Factory context (trusted)", context))
     return {

@@ -185,6 +185,149 @@ class ApprovalTests(Scenario):
                 self.assertNotIn(b"audit trail", request.files["prompt.md"])
 
 
+class ReviewFixRegressionTests(Scenario):
+    def test_secrets_in_agent_reports_are_redacted_before_publication(self):
+        leak = "sk-test-known-secret-value-0001"
+        self.w.backend.script["develop"] = agent_result(
+            completion(learnings=[f"token {leak}"]),
+            {"patch.diff": new_file_patch("tests/OpenSkiTime.Tests/A.cs", ["class A {}"]).encode()})
+        self.assertEqual(self.to_ready(), "ready")
+        task = self.w.record()["task"]
+        published = "\n".join(self.w.gh.factory_comments(42) + self.w.gh.factory_comments(task["pr_number"]))
+        self.assertNotIn(leak, published)
+        self.assertIn("[REDACTED]", published)
+
+    def test_blocker_text_with_a_credential_is_redacted(self):
+        self.w.backend.script["develop"] = agent_result(
+            completion(status="blocked", blocker="ghp_" + "b" * 36))
+        self.triage_and_approve()
+        self.assertEqual(self.w.run_until("blocked"), "blocked")
+        self.assertNotIn("ghp_" + "b" * 36, "\n".join(self.w.gh.factory_comments(42)))
+
+    def test_request_changes_without_findings_still_returns_to_the_developer(self):
+        reviews = iter([review("request_changes", []), review()])
+        self.w.backend.script["review"] = lambda r: agent_result(next(reviews))(r)
+        counter = iter(range(100))
+        self.w.backend.script["develop"] = lambda r: agent_result(completion(), {
+            "patch.diff": new_file_patch(f"tests/OpenSkiTime.Tests/R{next(counter)}.cs", ["x"]).encode()})(r)
+        self.triage_and_approve()
+        self.assertEqual(self.w.run_until("awaiting_ci"), "awaiting_ci")
+        self.assertEqual(self.w.record()["task"]["iteration"], 1)
+
+    def test_operator_stop_does_not_use_up_retries(self):
+        self.w.backend.script["develop"] = RunResult("cancelled")
+        self.triage_and_approve()
+        for _ in range(5):
+            self.w.tick()
+        self.assertEqual(self.w.record()["state"], "developing")
+        self.assertEqual(self.w.record()["attempts"]["develop"], 0)
+
+    def test_revoke_works_on_a_ready_pull_request(self):
+        self.to_ready()
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory revoke OST-0042")
+        self.w.tick()
+        self.assertEqual(self.w.record()["state"], "cancelled")
+
+    def test_branch_moved_after_review_blocks_instead_of_marking_ready(self):
+        self.triage_and_approve()
+        self.w.run_until("awaiting_ci")
+        seed = self.w.root / "seed"
+        run_git(seed, "fetch", "origin")
+        run_git(seed, "checkout", "-B", "y", "origin/factory/ost-0042-r1")
+        (seed / "README.md").write_text("unreviewed\n")
+        run_git(seed, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-am", "late push")
+        run_git(seed, "push", "origin", "y:factory/ost-0042-r1")
+        self.w.pass_ci()
+        self.w.tick()
+        self.assertEqual(self.w.record()["state"], "blocked")
+        self.assertEqual(self.w.gh.ready, [])
+
+    def test_a_crash_inside_a_command_handler_does_not_skip_the_command(self):
+        self.triage_and_approve()
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory revoke OST-0042")
+        original = self.w.orch.set_state
+        calls = []
+
+        def crash_once(record, state, note=""):
+            if state == "cancelled" and not calls:
+                calls.append(state)
+                raise RuntimeError("simulated crash")
+            return original(record, state, note)
+
+        self.w.orch.set_state = crash_once
+        self.w.orch._guard(None, self.w.orch.process_commands, self.w.record())
+        self.assertNotEqual(self.w.record()["state"], "cancelled")
+        self.w.orch.process_commands(self.w.record())
+        self.assertEqual(self.w.record()["state"], "cancelled")
+
+    def test_revocation_then_new_revision_can_be_approved(self):
+        self.triage_and_approve()
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory revoke OST-0042")
+        self.w.tick()
+        self.w.clock.advance(60)
+        proposal = dict(triage()["work_order"], objective="Narrower objective.")
+        self.w.gh.user_comment(42, "/factory propose OST-0042\n```json\n" + json.dumps(proposal) + "\n```")
+        self.w.tick()
+        self.w.approve_latest()
+        self.w.tick()
+        record = self.w.record()
+        self.assertNotIn(record["state"], ("blocked", "cancelled"))
+        self.assertEqual(record["approval"]["revision"], 2)
+
+    def test_oversized_work_orders_are_never_presented(self):
+        big = dict(triage()["work_order"], constraints=["x" * 499] * 20, acceptance_criteria=["y" * 499] * 20,
+                   scope=["z" * 499] * 20, human_verification=["w" * 499] * 10)
+        self.w.backend.script["triage"] = agent_result(dict(triage(), work_order=big))
+        self.w.run_until("declined")
+        self.assertEqual(self.w.record()["state"], "declined")
+        self.assertIn("presented in full", self.w.gh.factory_comments(42)[-1])
+
+    def test_spoofed_master_ci_issue_does_not_suppress_alerts(self):
+        from ostf.render import MARKER as marker
+
+        self.w.gh.add_issue(77, "Master CI failing at abc", marker + " spoof")
+        self.w.gh.master_run = {"id": 9, "conclusion": "failure", "head_sha": "c" * 40}
+        self.w.tick()
+        created = [i for i in self.w.gh.issues.values()
+                   if i["title"].startswith("Master CI failing") and i["number"] != 77]
+        self.assertEqual(len(created), 1)
+
+    def test_reviewers_get_the_precomputed_diff_and_gemini_file_tools_only(self):
+        self.w.close()
+        self.w = World(families={"codex": {"enabled": True, "roles": ["develop", "triage"]},
+                                 "gemini": {"enabled": True, "roles": ["review", "triage"]}})
+        self.w.gh.add_issue(42, "x", "y", labels=["needs-triage"])
+        self.to_ready()
+        request = next(r for r in self.w.backend.requests if r.role == "review")
+        self.assertEqual(request.family, "gemini")
+        self.assertIn(b"DuplicateImpulseTests", request.files["branch.diff"])
+        self.assertIn(b"Never use the terminal", request.files["prompt.md"])
+
+
+class CredentialTests(unittest.TestCase):
+    def test_refreshed_credentials_keep_their_shape_and_every_token_is_recognized(self):
+        from ostf.secrets import SecretStore
+
+        w = World(families={"codex": {"enabled": True, "roles": ["develop", "review"],
+                                      "credential_files": ["auth.json"]}})
+        try:
+            store = SecretStore(w.root / "secrets", protect=lambda b: b, unprotect=lambda b: b)
+            w.orch.secrets = store
+            store.set("codex-cred-0", json.dumps({"tokens": {"refresh": "r1-" + "a" * 30}}).encode())
+            rotated = json.dumps({"tokens": {"refresh": "r2-QWxhZGRpbjpvcGVuIHNlc2FtZQ9876"}}).encode()
+            w.orch.store_credentials("codex", {"auth.json": rotated})
+            self.assertEqual(store.get("codex-cred-0"), rotated)
+            self.assertTrue(w.orch.matcher.find("leak r2-QWxhZGRpbjpvcGVuIHNlc2FtZQ9876 here"))
+            poisoned = json.dumps({"tokens": ["namespace OpenSkiTime"]}).encode()
+            w.orch.store_credentials("codex", {"auth.json": poisoned})
+            self.assertEqual(store.get("codex-cred-0"), rotated)
+        finally:
+            w.close()
+
+
 class FailureTests(Scenario):
     def test_revocation_during_execution_cancels_the_run(self):
         world = self.w
@@ -206,6 +349,20 @@ class FailureTests(Scenario):
         self.assertEqual(record["state"], "cancelled")
         self.assertEqual(record["task"]["contributors"], [])
         self.assertFalse(any(r.role == "verify" for r in world.backend.requests))
+
+    def test_cancelled_work_order_can_be_triaged_again(self):
+        self.w.run_until("proposed")
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory revoke OST-0042")
+        self.w.tick()
+        self.assertEqual(self.w.record()["state"], "cancelled")
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retriage OST-0042")
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+        self.assertEqual(len(self.w.record()["revisions"]), 2)
+        self.w.approve_latest()
+        self.w.tick()
+        self.assertEqual(self.w.record()["approval"]["revision"], 2)
 
     def test_policy_violation_blocks_without_publishing(self):
         bad = new_file_patch(".github/workflows/evil.yml", ["on: push"])
@@ -398,7 +555,7 @@ class SchedulingTests(Scenario):
 
         self.w.run_until("proposed")
 
-        def down(number):
+        def down(number, since=None):
             raise GitHubError("service unavailable", 503)
 
         self.w.gh.list_issue_comments = down

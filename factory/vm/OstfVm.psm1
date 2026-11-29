@@ -38,12 +38,14 @@ function Test-OstfHost {
                 "$($Vm.switch): $(if ($switch) { $switch.SwitchType } else { 'missing' })"))
     $address = Get-NetIPAddress -IPAddress $Vm.host_ip -ErrorAction SilentlyContinue
     $checks.Add((New-OstfCheck 'host address' ($null -ne $address) $Vm.host_ip))
+    $ipv6 = Get-NetAdapterBinding -Name "vEthernet ($($Vm.switch))" -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue
+    $checks.Add((New-OstfCheck 'no IPv6 on the internal switch' ($null -ne $ipv6 -and -not $ipv6.Enabled)))
     $nat = @(Get-NetNat -ErrorAction SilentlyContinue | Where-Object {
             $_.InternalIPInterfaceAddressPrefix -like "$(($Vm.vm_ip -split '\.')[0..2] -join '.').*" })
     $checks.Add((New-OstfCheck 'no NAT for the VM subnet' ($nat.Count -eq 0)))
     $rules = @(Get-NetFirewallRule -DisplayName 'OpenSkiTime factory - block VM*' -ErrorAction SilentlyContinue |
             Where-Object { $_.Enabled -eq 'True' -and $_.Action -eq 'Block' })
-    $checks.Add((New-OstfCheck 'host firewall rules' ($rules.Count -ge 3) "$($rules.Count) block rules"))
+    $checks.Add((New-OstfCheck 'host firewall rules' ($rules.Count -ge 6) "$($rules.Count) block rules"))
     $machine = Get-VM -Name $Vm.name -ErrorAction SilentlyContinue
     if (-not $machine) {
         $checks.Add((New-OstfCheck 'vm' $false "$($Vm.name) does not exist"))
@@ -70,6 +72,8 @@ function Assert-OstfIsolation([hashtable] $Vm) {
     }
     $guestService = Get-VMIntegrationService -VMName $Vm.name | Where-Object { $_.Name -like '*Guest Service*' }
     if ($guestService -and $guestService.Enabled) { throw 'the Guest Service Interface must be disabled' }
+    $ipv6 = Get-NetAdapterBinding -Name "vEthernet ($($Vm.switch))" -ComponentID ms_tcpip6
+    if ($ipv6.Enabled) { throw 'IPv6 must be disabled on the internal switch adapter' }
 }
 
 function Reset-OstfVm {
@@ -177,13 +181,23 @@ function Receive-OstfOutputs($AdminSession, [hashtable] $Job, [hashtable] $Crede
     $returned = @{}
     foreach ($index in @($CredentialMap.Keys)) {
         $relative = $CredentialMap[$index]
-        $guestPath = if ($relative.StartsWith('profile:')) { Join-Path 'C:\Users\ostf-agent' $relative.Substring(8) }
-        else { Join-Path "$script:GuestRoot\cred\$($Job.family)" $relative }
-        $info = Invoke-Command -Session $AdminSession -ArgumentList $guestPath {
-            param($path)
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
-            $file = Get-Item -LiteralPath $path -Force
-            [pscustomobject]@{ Length = $file.Length; Reparse = [bool]($file.Attributes -band [IO.FileAttributes]::ReparsePoint) }
+        $root = if ($relative.StartsWith('profile:')) { 'C:\Users\ostf-agent' } else { "$script:GuestRoot\cred\$($Job.family)" }
+        $rest = if ($relative.StartsWith('profile:')) { $relative.Substring(8) } else { $relative }
+        $guestPath = Join-Path $root $rest
+        $info = Invoke-Command -Session $AdminSession -ArgumentList $root, $rest {
+            param($base, $tail)
+            # Every component below the trusted root must be a real folder: an agent could
+            # replace a folder with a junction to make the admin session read another file.
+            $current = $base
+            $reparse = [bool]((Get-Item -LiteralPath $current -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)
+            foreach ($part in ($tail -split '[\/]')) {
+                $current = Join-Path $current $part
+                if (-not (Test-Path -LiteralPath $current)) { return $null }
+                $item = Get-Item -LiteralPath $current -Force
+                if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { $reparse = $true }
+            }
+            if (-not (Test-Path -LiteralPath $current -PathType Leaf)) { return $null }
+            [pscustomobject]@{ Length = $item.Length; Reparse = $reparse }
         }
         if ($null -eq $info -or $info.Reparse -or $info.Length -gt 100000) { continue }
         Copy-Item -FromSession $AdminSession -LiteralPath $guestPath -Destination (Join-Path $credentialDir "cred-$index")
@@ -210,23 +224,26 @@ function Invoke-OstfRun {
         $phaseFailed = $false
         if ($Job.role -eq 'verify') {
             foreach ($phase in @($Job.phases)) {
-                [Console]::Out.WriteLine("OSTF-PHASE $phase")
+                [Console]::Out.WriteLine("OSTF-PHASE $($Job.nonce) $phase")
                 if ([Console]::In.ReadLine() -ne 'continue') { throw 'phase handshake failed' }
+                # Guest output streams are discarded so guest code cannot write to the host's
+                # control channel; only the exit code comes back.
                 if ($phase -eq 'e2e') {
                     $code = Invoke-Command -Session $admin -ArgumentList $Job.timeout {
                         param($timeout)
-                        & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -File 'C:\ostf\bin\start-e2e.ps1' -TimeoutSeconds $timeout | Out-Null
+                        & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -File 'C:\ostf\bin\start-e2e.ps1' -TimeoutSeconds $timeout *> $null
                         $LASTEXITCODE
-                    }
+                    } 2>$null 3>$null 4>$null 5>$null 6>$null
                 }
                 else {
                     $code = Invoke-Command -Session $agent -ArgumentList $phase, $Job.timeout {
                         param($name, $timeout)
-                        & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -File 'C:\ostf\bin\verify.ps1' -Phase $name -TimeoutSeconds $timeout | Out-Null
+                        & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -File 'C:\ostf\bin\verify.ps1' -Phase $name -TimeoutSeconds $timeout *> $null
                         $LASTEXITCODE
-                    }
+                    } 2>$null 3>$null 4>$null 5>$null 6>$null
                 }
-                if ($code -ne 0) { $phaseFailed = $true; break }
+                $code = @($code)
+                if ($code.Count -ne 1 -or $code[0] -isnot [int] -or $code[0] -ne 0) { $phaseFailed = $true; break }
             }
         }
         else {
@@ -235,8 +252,8 @@ function Invoke-OstfRun {
                 foreach ($name in @($variables.Keys)) {
                     [Environment]::SetEnvironmentVariable($name, $variables[$name], 'Process')
                 }
-                & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -File 'C:\ostf\bin\run-agent.ps1' -JobFile 'C:\ostf\in\job.json' | Out-Null
-            } | Out-Null
+                & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -File 'C:\ostf\bin\run-agent.ps1' -JobFile 'C:\ostf\in\job.json' *> $null
+            } *> $null
         }
         $returned = Receive-OstfOutputs $admin $Job $credentialMap
         $status = Read-OstfStatus $Job.out_dir
@@ -272,8 +289,8 @@ function Invoke-OstfProbe {
         $agent = New-OstfSession $vm 'ostf-agent' $Job.guest.agent_password 120
         Invoke-Command -Session $agent -ArgumentList $vm.host_ip, $vm.proxy_port, $Job.allowed_host {
             param($hostIp, $port, $allowed)
-            & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -File 'C:\ostf\bin\probe.ps1' -HostIp $hostIp -ProxyPort $port -AllowedHost $allowed | Out-Null
-        } | Out-Null
+            & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -File 'C:\ostf\bin\probe.ps1' -HostIp $hostIp -ProxyPort $port -AllowedHost $allowed *> $null
+        } *> $null
         $null = Receive-OstfOutputs $admin @{ out_dir = $outDir; family = '' } @{}
         $path = Join-Path $outDir 'probe.json'
         if (-not (Test-Path $path)) { return @{ checks = @(New-OstfCheck 'probe' $false 'no probe output') } }

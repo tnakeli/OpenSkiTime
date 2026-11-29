@@ -118,6 +118,22 @@ class LiveProxyTests(unittest.TestCase):
         self.assertEqual(client.recv(10), b"")
         client.close()
 
+    def test_profile_change_during_connection_setup_kills_the_tunnel(self):
+        proxy = self.proxy
+        original = proxy._connector
+
+        def slow_connect(address, timeout):
+            sock = original(address, timeout=timeout)
+            proxy.set_profile("none", ())  # the run moved on while this request was authorized
+            return sock
+
+        proxy._connector = slow_connect
+        proxy.set_profile("test", ["api.anthropic.com"])
+        client, reply = self._connect("api.anthropic.com")
+        self.assertNotIn(b"200", reply)
+        client.close()
+        self.assertIn("proxy_denied", self.events)
+
     def test_stopped_proxy_refuses_connections(self):
         self.proxy.stop()
         with self.assertRaises(OSError):

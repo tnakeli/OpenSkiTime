@@ -81,6 +81,8 @@ def parse_patch(text: str) -> list[FileChange]:
                 break
             if not _ALLOWED_HEADER.match(meta):
                 raise PatchError(f"unexpected header line {i + 1}")
+            if meta.startswith(("rename ", "copy ", "similarity index", "dissimilarity index")):
+                raise PatchError(f"renames and copies are not accepted (line {i + 1})")
             if meta.startswith("Binary files"):
                 change.binary = True
             elif meta.startswith("new file mode "):

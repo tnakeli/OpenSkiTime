@@ -24,6 +24,8 @@ $alias = "vEthernet ($SwitchName)"
 if (-not (Get-NetIPAddress -InterfaceAlias $alias -IPAddress $HostIp -ErrorAction SilentlyContinue)) {
     New-NetIPAddress -InterfaceAlias $alias -IPAddress $HostIp -PrefixLength $PrefixLength | Out-Null
 }
+# No IPv6 on the host side of the switch: link-local addresses would bypass IPv4-scoped rules.
+Disable-NetAdapterBinding -Name $alias -ComponentID ms_tcpip6
 Get-NetFirewallRule -DisplayName 'OpenSkiTime factory - *' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 $low = "1-$($ProxyPort - 1)"
 $high = "$($ProxyPort + 1)-65535"
@@ -34,6 +36,13 @@ New-NetFirewallRule -DisplayName 'OpenSkiTime factory - block VM UDP' -Direction
 New-NetFirewallRule -DisplayName 'OpenSkiTime factory - block VM ICMP' -Direction Inbound -Action Block `
     -RemoteAddress $Subnet -Protocol ICMPv4 | Out-Null
 # Other protocols fall under the default inbound block of the Public profile.
+# The same blocks scoped to the switch interface cover every address family (IPv6 included).
+New-NetFirewallRule -DisplayName 'OpenSkiTime factory - block VM interface TCP' -Direction Inbound -Action Block `
+    -InterfaceAlias $alias -Protocol TCP -LocalPort $low, $high | Out-Null
+New-NetFirewallRule -DisplayName 'OpenSkiTime factory - block VM interface UDP' -Direction Inbound -Action Block `
+    -InterfaceAlias $alias -Protocol UDP | Out-Null
+New-NetFirewallRule -DisplayName 'OpenSkiTime factory - block VM interface ICMPv6' -Direction Inbound -Action Block `
+    -InterfaceAlias $alias -Protocol ICMPv6 | Out-Null
 New-NetFirewallRule -DisplayName 'OpenSkiTime factory - allow VM to egress proxy' -Direction Inbound `
     -Action Allow -RemoteAddress $Subnet -LocalAddress $HostIp -Protocol TCP -LocalPort $ProxyPort | Out-Null
 if (Get-NetNat -ErrorAction SilentlyContinue | Where-Object { $_.InternalIPInterfaceAddressPrefix -eq $Subnet }) {

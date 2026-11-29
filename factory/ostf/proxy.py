@@ -85,6 +85,7 @@ class EgressProxy:
         self._hosts: tuple[str, ...] = ()
         self._lock = threading.Lock()
         self._tunnels: set[socket.socket] = set()
+        self._generation = 0
         self._server: socketserver.ThreadingTCPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -93,6 +94,7 @@ class EgressProxy:
         with self._lock:
             self._profile = name
             self._hosts = tuple(h.lower() for h in hosts)
+            self._generation += 1
             tunnels, self._tunnels = self._tunnels, set()
         # A profile change also ends every open tunnel, so a connection opened under a wider
         # profile cannot outlive it.
@@ -171,6 +173,8 @@ class EgressProxy:
         host = "?"
         try:
             head = self._read_head(conn)
+            with self._lock:
+                generation = self._generation
             host, port, address = self.decide(head)
             upstream = self._connector((address, port), timeout=15)
         except ProxyDenied as denied:
@@ -184,7 +188,18 @@ class EgressProxy:
             conn.close()
             return
         with self._lock:
-            self._tunnels.update((conn, upstream))
+            stale = generation != self._generation
+            if not stale:
+                self._tunnels.update((conn, upstream))
+        if stale:
+            # The profile changed while the request was being authorized: decide again later.
+            self._audit("proxy_denied", client=str(client[0]), reason="profile changed during setup")
+            for sock in (upstream, conn):
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+            return
         self._audit("proxy_allowed", host=host, profile=self._profile)
         _send(conn, b"HTTP/1.1 200 Connection Established\r\n\r\n")
         try:

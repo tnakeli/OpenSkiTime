@@ -59,14 +59,22 @@ powercfg /change monitor-timeout-ac 0
 New-Item -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization' -Force | Out-Null
 Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization' NoLockScreen 1
 
-# Tools (pinned where the package manager supports it).
-winget install --id Git.Git --exact --silent --accept-package-agreements --accept-source-agreements
-winget install --id Microsoft.DotNet.SDK.10 --exact --silent --accept-package-agreements
-winget install --id Microsoft.PowerShell --exact --silent --accept-package-agreements
-winget install --id OpenJS.NodeJS.22 --exact --silent --accept-package-agreements
-winget install --id Google.AntigravityCLI --exact --version $AntigravityVersion --silent --accept-package-agreements
+# Tools, machine-wide so the ostf-agent account can run them (pinned where supported).
+$common = @('--exact', '--silent', '--scope', 'machine', '--accept-package-agreements', '--accept-source-agreements')
+winget install --id Git.Git @common
+winget install --id Microsoft.DotNet.SDK.10 @common
+winget install --id Microsoft.PowerShell @common
+winget install --id OpenJS.NodeJS.22 @common
+winget install --id Google.AntigravityCLI --version $AntigravityVersion @common
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
-npm install --global "@openai/codex@$CodexVersion" "@anthropic-ai/claude-code@$ClaudeVersion"
+# npm --global would install into this administrator's profile; use a shared prefix instead.
+$tools = 'C:\Program Files\ostf-tools'
+New-Item -ItemType Directory -Force -Path $tools | Out-Null
+npm install --global --prefix $tools "@openai/codex@$CodexVersion" "@anthropic-ai/claude-code@$ClaudeVersion"
+$machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+if (($machinePath -split ';') -notcontains $tools) {
+    [Environment]::SetEnvironmentVariable('Path', "$machinePath;$tools", 'Machine')
+}
 
 # Trusted guest scripts: administrators own them, the agent can only read and execute.
 $bin = 'C:\ostf\bin'
@@ -96,6 +104,12 @@ $warm = {
     Remove-Item $cache -Recurse -Force
 }
 Start-Job -Credential $credential -ScriptBlock $warm | Wait-Job | Receive-Job
+$missing = Start-Job -Credential $credential -ScriptBlock {
+    foreach ($tool in 'git', 'dotnet', 'pwsh', 'node', 'codex', 'claude', 'agy') {
+        if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { $tool }
+    }
+} | Wait-Job | Receive-Job
+if ($missing) { Write-Warning "Not available to ostf-agent: $($missing -join ', '). Install them machine-wide." }
 
 # Network last: static address on the internal subnet, no gateway, no DNS, proxy for HTTPS.
 $adapter = Get-NetAdapter | Where-Object Status -eq 'Up' | Select-Object -First 1
@@ -104,6 +118,7 @@ $adapter = Get-NetAdapter | Where-Object Status -eq 'Up' | Select-Object -First 
 [Environment]::SetEnvironmentVariable('NO_PROXY', 'localhost,127.0.0.1', 'Machine')
 [Environment]::SetEnvironmentVariable('NODE_USE_ENV_PROXY', '1', 'Machine')
 netsh winhttp set proxy "${HostIp}:$ProxyPort" "<local>" | Out-Null
+Disable-NetAdapterBinding -Name '*' -ComponentID ms_tcpip6
 Write-Host "Setup complete. Configure the static address now (the internet connection will drop):"
 Write-Host "  New-NetIPAddress -InterfaceIndex $($adapter.ifIndex) -IPAddress $VmIp -PrefixLength 24"
 Write-Host "  Set-DnsClientServerAddress -InterfaceIndex $($adapter.ifIndex) -ResetServerAddresses"

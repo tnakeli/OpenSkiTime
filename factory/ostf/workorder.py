@@ -19,6 +19,20 @@ _WINDOWS_RESERVED = {"con", "prn", "aux", "nul"} | {f"com{i}" for i in range(1, 
     f"lpt{i}" for i in range(1, 10)
 }
 _SAFE_SEGMENT = re.compile(r"^[A-Za-z0-9._\-+@]+$")
+_COMMAND_TEXT = re.compile(r"(?i)/factory")
+
+
+def text_problem(value: str) -> str | None:
+    """Text must be shown to the maintainer exactly as it is hashed: no control or invisible
+    formatting characters, and nothing that looks like a factory command."""
+    for char in value:
+        if char in "\n\t":
+            continue
+        if unicodedata.category(char) in ("Cc", "Cf", "Co", "Cs", "Zl", "Zp"):
+            return f"invisible or control character U+{ord(char):04X}"
+    if _COMMAND_TEXT.search(value):
+        return "contains '/factory'"
+    return None
 
 FIELDS = {
     "work_order": str,
@@ -116,6 +130,9 @@ def is_forbidden(path: str, policy: PolicyConfig) -> bool:
     name = folded.rstrip("/").rsplit("/", 1)[-1]
     if name in policy.forbidden_names:
         return True
+    # Agent instruction files in any variant (AGENTS.override.md, CLAUDE.local.md, ...).
+    if name.endswith(".md") and name.startswith(("agents.", "claude.", "gemini.", "copilot-instructions")):
+        return True
     # Git metadata anywhere: .gitattributes, .gitmodules, .gitignore, .githooks/, .gitleaksignore ...
     if any(segment.startswith(".git") for segment in folded.rstrip("/").split("/")):
         return True
@@ -205,6 +222,13 @@ def validate(work_order: Any, policy: PolicyConfig) -> dict[str, Any]:
             problems.append(f"{name} must be 1..{limit} printable characters")
     if "\n" in wo["title"]:
         problems.append("title must be one line")
+    for name in ("title", "objective") + tuple(LIST_LIMITS):
+        values = wo[name] if isinstance(wo[name], list) else [wo[name]]
+        for value in values:
+            problem = text_problem(value) if isinstance(value, str) else None
+            if problem:
+                problems.append(f"{name}: {problem}")
+                break
     for name, (low, high) in LIST_LIMITS.items():
         items = wo[name]
         if not low <= len(items) <= high:
@@ -281,12 +305,3 @@ class WorkOrderStore:
         if canonical_bytes(work_order) != data:
             raise WorkOrderError([f"{wo_id} r{revision}: stored content is not canonical"])
         return work_order
-
-    def latest_revision(self, wo_id: str) -> int:
-        folder = self.root / wo_id
-        if not folder.is_dir():
-            return 0
-        revisions = [
-            int(p.stem[1:]) for p in folder.glob("r*.json") if re.match(r"^r\d+$", p.stem)
-        ]
-        return max(revisions, default=0)

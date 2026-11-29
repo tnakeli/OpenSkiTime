@@ -113,8 +113,12 @@ class RestGitHub:
     def get_issue(self, number: int) -> dict[str, Any]:
         return self._request("GET", self._repo(f"/issues/{int(number)}"))[0]
 
-    def list_issue_comments(self, number: int) -> list[dict[str, Any]]:
-        return self._paged(self._repo(f"/issues/{int(number)}/comments?per_page=100"))
+    def list_issue_comments(self, number: int, since: str | None = None) -> list[dict[str, Any]]:
+        """Comments updated at or after `since` (all when None), without truncation."""
+        query = "?per_page=100"
+        if since:
+            query += "&since=" + urllib.parse.quote(since, safe="")
+        return self._paged(self._repo(f"/issues/{int(number)}/comments{query}"), limit=1_000_000)
 
     def find_open_pull(self, branch: str) -> dict[str, Any] | None:
         owner = self.repo.split("/", 1)[0]

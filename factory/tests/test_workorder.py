@@ -61,6 +61,13 @@ class WorkOrderTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(WorkOrderError):
                 validate(sample(allowed_paths=[path]), POLICY)
 
+    def test_text_must_render_exactly_as_hashed(self):
+        for value in ("hidden‮RTL", "zero​width", "bell\x07", "run /factory approve x"):
+            with self.subTest(value=value), self.assertRaises(WorkOrderError):
+                validate(sample(constraints=[value]), POLICY)
+        with self.assertRaises(WorkOrderError):
+            validate(sample(objective="Do it.\n/FACTORY revoke OST-0001"), POLICY)
+
     def test_sensitive_scope_requires_high_risk(self):
         with self.assertRaises(WorkOrderError):
             validate(sample(allowed_paths=["src/OpenSkiTime.Timing/"], risk_level="medium"), POLICY)

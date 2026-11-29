@@ -21,14 +21,16 @@ from .config import Config, FAMILIES
 from .pipeline import PipelineMixin
 from .proxy import EgressProxy
 from .redact import SecretMatcher
-from .secrets import SecretStore
+from .secrets import SecretStore, secret_strings
 from .state import Store
 from .triage import TriageMixin
 from .labels import FACTORY_LABELS, MANAGED_LABELS, STATE_LABELS
 from .workorder import WorkOrderError, WorkOrderStore, path_problem
 
 ACTIVE_STATES = ("approved", "developing", "verifying", "publishing", "reviewing", "awaiting_ci")
-COMMAND_STATES = ("triage", "proposed", "needs_info", "declined", "blocked") + ACTIVE_STATES
+COMMAND_STATES = ("triage", "proposed", "needs_info", "declined", "blocked", "cancelled",
+                  "ready") + ACTIVE_STATES
+PROPOSAL_LIMIT = 25_000
 CO_AUTHORS = {
     "claude": "Claude (Anthropic) <noreply@anthropic.com>",
     "codex": "Codex (OpenAI) <noreply@openai.com>",
@@ -174,8 +176,17 @@ class Orchestrator(TriageMixin, PipelineMixin):
                 self.audit.event("label_error", work_order=record["work_order"], error=str(error))
         self.store.save_record(record)
 
+    def safe_body(self, body: str) -> str:
+        """Last check before anything reaches GitHub: known credentials and token formats are
+        redacted, whatever path the text took."""
+        found = self.matcher.find(body)
+        if found:
+            self.audit.event("secret_redacted", kinds=sorted(set(found)))
+            body = self.matcher.redact(body)
+        return body
+
     def post(self, number: int, *parts: str) -> dict[str, Any] | None:
-        body = render.comment(*parts)
+        body = self.safe_body(render.comment(*parts))
         comment = self.gh.create_comment(number, body)
         if comment and isinstance(comment.get("id"), int):
             state = self.store.load_global()
@@ -188,7 +199,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
     # Maintainer commands
     # ---------------------------------------------------------------------------------
     def _new_comments(self, record: dict[str, Any]) -> list[dict[str, Any]]:
-        comments = self.gh.list_issue_comments(record["issue"])
+        comments = self.gh.list_issue_comments(record["issue"], since=record.get("comments_seen_at"))
         seen = int(record.get("comments_seen") or 0)
         return sorted((c for c in comments if int(c["id"]) > seen), key=lambda c: int(c["id"]))
 
@@ -202,32 +213,37 @@ class Orchestrator(TriageMixin, PipelineMixin):
         return command, problem
 
     def process_commands(self, record: dict[str, Any]) -> bool:
+        """Apply maintainer commands in comment order. The comment cursor is saved in the same
+        record write as the command's effect, so a crash never skips a command."""
         acted = False
         for comment in self._new_comments(record):
             record = self.store.load_record(record["work_order"]) or record
             command, problem = self._trusted_command(comment)
             record["comments_seen"] = int(comment["id"])
-            self.store.save_record(record)
-            if command is None:
-                continue
-            if problem:
+            record["comments_seen_at"] = comment.get("created_at")
+            if command is not None and problem:
                 self.audit.event("command_rejected", work_order=record["work_order"],
                                  comment_id=comment["id"], kind=command.kind, reason=problem,
                                  author_id=(comment.get("user") or {}).get("id"))
-                continue
-            if command.work_order != record["work_order"]:
+            elif command is not None and command.work_order != record["work_order"]:
                 self.audit.event("command_rejected", work_order=record["work_order"],
                                  comment_id=comment["id"], reason="names another work order")
+            elif command is not None:
+                handler = {"approve": self._cmd_approve, "revoke": self._cmd_revoke,
+                           "retriage": self._cmd_retriage, "propose": self._cmd_propose}[command.kind]
+                handler(record, command, comment)  # every handler saves the record
+                acted = True
                 continue
-            handler = {"approve": self._cmd_approve, "revoke": self._cmd_revoke,
-                       "retriage": self._cmd_retriage, "propose": self._cmd_propose}[command.kind]
-            handler(record, command, comment)
-            acted = True
+            self.store.save_record(record)
         return acted
 
-    def _cmd_approve(self, record, command, comment) -> None:
+    def _consume(self, comment: dict[str, Any]) -> None:
         state = self.store.load_global()
-        consumed = set(state["consumed_comment_ids"])
+        state["consumed_comment_ids"] = (state["consumed_comment_ids"] + [comment["id"]])[-5000:]
+        self.store.save_global(state)
+
+    def _cmd_approve(self, record, command, comment) -> None:
+        consumed = set(self.store.load_global()["consumed_comment_ids"])
         stored_hash = None
         revisions = record.get("revisions") or []
         if revisions:
@@ -237,9 +253,9 @@ class Orchestrator(TriageMixin, PipelineMixin):
             except (WorkOrderError, OSError, ValueError) as error:
                 self.audit.event("workorder_tampered", work_order=record["work_order"], error=str(error))
         decision = evaluate_approval(command, comment, record, stored_hash, consumed)
-        state["consumed_comment_ids"] = (state["consumed_comment_ids"] + [comment["id"]])[-5000:]
-        self.store.save_global(state)
         if not decision.accepted:
+            self.store.save_record(record)
+            self._consume(comment)
             self.audit.event("approval_rejected", work_order=record["work_order"],
                              comment_id=comment["id"], reason=decision.reason)
             self.post(record["issue"], f"Approval not accepted: {render.plain(decision.reason)}.")
@@ -247,36 +263,42 @@ class Orchestrator(TriageMixin, PipelineMixin):
         record["approval"] = decision.approval
         record["task"] = None
         record["attempts"] = {}
+        record.pop("revoked", None)  # a new approval supersedes an earlier revocation
         self.audit.event("approval_verified", **decision.approval)
         self.set_state(record, "approved", f"revision {command.revision} approved")
+        self._consume(comment)
         self.post(record["issue"],
                   f"Approved {record['work_order']} revision {command.revision} "
                   f"(sha256 `{command.sha256}`) by maintainer ID {comment['user']['id']}. "
                   "The work order is now fixed: later comments and issue edits do not change it.")
 
     def _cmd_revoke(self, record, command, comment) -> None:
-        state = self.store.load_global()
-        state["consumed_comment_ids"] = (state["consumed_comment_ids"] + [comment["id"]])[-5000:]
-        self.store.save_global(state)
+        if record["state"] == "cancelled":
+            self.store.save_record(record)
+            return
         previous = record["state"]
         record["revoked"] = {"comment_id": comment["id"], "at": comment["created_at"]}
         self.audit.event("approval_revoked", work_order=record["work_order"],
                          comment_id=comment["id"], previous_state=previous)
         self.set_state(record, "cancelled", f"revoked by maintainer (was {previous})")
+        self._consume(comment)
         self.post(record["issue"], f"Revoked {record['work_order']}. The factory will not "
                   "continue this work order. The branch and draft pull request are left as they are.")
 
     def _cmd_retriage(self, record, command, comment) -> None:
         if record["state"] in ACTIVE_STATES:
+            self.store.save_record(record)
             self.post(record["issue"], f"{record['work_order']} is active. Revoke it before re-triage.")
             return
         record["approval"] = None
         record["task"] = None
         record["attempts"] = {}
+        record.pop("revoked", None)
         self.set_state(record, "triage", "re-triage requested by maintainer")
 
     def _cmd_propose(self, record, command, comment) -> None:
         if record["state"] in ACTIVE_STATES:
+            self.store.save_record(record)
             self.post(record["issue"], f"{record['work_order']} is active. Revoke it before "
                       "proposing a new revision.")
             return
@@ -284,12 +306,19 @@ class Orchestrator(TriageMixin, PipelineMixin):
         payload = dict(payload)
         payload["work_order"] = record["work_order"]
         payload["source_issue"] = record["issue"]
-        payload["revision"] = self.wos.latest_revision(record["work_order"]) + 1
+        payload["revision"] = self.next_revision(record)
         try:
             self.present_work_order(record, payload, "maintainer proposal")
         except WorkOrderError as error:
+            self.store.save_record(record)
             self.post(record["issue"], "The proposed revision was not accepted:",
                       render.fence("\n".join(error.problems), 4000))
+
+    @staticmethod
+    def next_revision(record: dict[str, Any]) -> int:
+        """Next revision after the presented ones. Repeating an interrupted presentation reuses
+        the same number, and the write-once store accepts only identical content for it."""
+        return max((r["revision"] for r in record.get("revisions") or []), default=0) + 1
 
     def revoke_requested(self, record: dict[str, Any]) -> bool:
         """Cancel check during a run: an unprocessed trusted revoke for this work order."""
@@ -308,6 +337,10 @@ class Orchestrator(TriageMixin, PipelineMixin):
         from .workorder import render as render_wo, validate
 
         work_order = validate(proposal, self.cfg.policy)
+        rendered = render_wo(work_order)
+        if len(rendered) > PROPOSAL_LIMIT:
+            raise WorkOrderError([f"the work order is {len(rendered)} characters; at most "
+                                  f"{PROPOSAL_LIMIT} can be presented in full for approval"])
         digest = self.wos.save(work_order)
         command = (f"/factory approve {work_order['work_order']} revision:{work_order['revision']} "
                    f"sha256:{digest}")
@@ -317,7 +350,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
             assessment,
             f"Origin: {origin}. Review the exact content below. Approval binds to this revision "
             "and hash only; later edits or comments never change it.",
-            render.fence(render_wo(work_order), 30_000, "json"),
+            render.fence(rendered, PROPOSAL_LIMIT + 100, "json"),
             f"SHA-256: `{digest}`",
             "To approve, an allowlisted maintainer posts a new comment whose entire text is:\n\n"
             f"`{command}`",
@@ -446,7 +479,8 @@ class Orchestrator(TriageMixin, PipelineMixin):
                 self.audit.event("credential_rejected", family=family, file=relative)
                 continue
             self.secrets.set(f"{family}-cred-{index}", value)
-            self.matcher.add(value.decode("utf-8", "replace").strip())
+            for secret in secret_strings(value):
+                self.matcher.add(secret)
 
     def execute(self, record: dict[str, Any] | None, request: RunRequest) -> RunResult:
         """Run one VM job with cancellation, budgets, cooldowns and audit."""
@@ -518,14 +552,22 @@ def _transient(error: Exception) -> bool:
                                                or error.status == 429)
 
 
+def _shape(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _shape(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return ["list"]
+    return type(value).__name__
+
+
 def _same_json_shape(old: bytes, new: bytes) -> bool:
+    """A refreshed credential must keep the exact nested structure and value types."""
     try:
         a, b = json.loads(old), json.loads(new)
     except ValueError:
-        return not old.strip().startswith((b"{", b"[")) and len(new) < 100_000
-    if isinstance(a, dict) and isinstance(b, dict):
-        return set(a) == set(b)
-    return type(a) is type(b)
+        return not old.strip().startswith((b"{", b"[")) and len(new) < 100_000 \
+            and len(new.split()) == 1
+    return _shape(a) == _shape(b)
 
 
 def safe_branch(wo_id: str, revision: int) -> str:

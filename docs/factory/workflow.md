@@ -17,8 +17,8 @@ any state ──(/factory revoke)──> cancelled          failures beyond limi
 5. **Develop.** The developer works in the VM on real Windows, builds and runs the relevant tests, and reports in a fixed JSON format. The factory validates the patch; a policy violation blocks the task without retry.
 6. **Verify.** In a fresh VM restore the factory applies the patch, restores packages (NuGet only), then builds and runs the full test suite with no network. Changes under `src/OpenSkiTime.Desktop/`, or a work order with `desktop_e2e`, also run the real-window FlaUI suite in the VM's interactive session. A failure returns to the developer with the log as untrusted data.
 7. **Publish.** The trusted clone applies the patch, re-validates it, commits with a factory-written message (`Work-Order`, `Factory-Run`, `Co-authored-by` trailers) and pushes.
-8. **Review.** A reviewer from another model family reviews the exact pushed commit in a fresh VM and the factory posts `OpenSkiTime factory review: <family> at <sha>` with its findings. A new commit invalidates earlier reviews. Valid critical, high or medium findings go back to the developer, up to `max_review_iterations`.
-9. **CI.** All required checks must pass on the head commit. A failure goes back to the developer within the same iteration limit.
+8. **Review.** A reviewer from another model family reviews the exact pushed commit in a fresh VM, with the branch diff as a file, and the factory posts `OpenSkiTime factory review: <family> at <sha>` with its findings. Gemini reviews use file tools only. A new commit invalidates earlier reviews. Valid critical, high or medium findings, or a change request, go back to the developer, up to `max_review_iterations`.
+9. **CI.** All required checks must pass on the head commit, and the branch must still point at the reviewed commit. A failure goes back to the developer within the same iteration limit; a branch moved outside the factory blocks the task.
 10. **Ready.** The factory marks the PR ready, labels it `needs-human` and posts a summary naming the developer, the reviewers and the reviewed commit, the manual checks from the work order and proposed learnings. The maintainer merges, requests changes or revokes.
 
 ## Commands
@@ -28,8 +28,8 @@ Only allowlisted maintainer IDs, as a new, unedited comment on the source issue,
 | Command | Effect |
 |---|---|
 | `/factory approve OST-0042 revision:1 sha256:<64 hex>` | Approves exactly that presented revision. |
-| `/factory revoke OST-0042` | Cancels the work order, also during a run. Branch and PR are left as they are. |
-| `/factory retriage OST-0042` | Starts triage again (not while a task is active). |
+| `/factory revoke OST-0042` | Cancels the work order, also during a run or after the PR is ready. Branch and PR are left as they are. |
+| `/factory retriage OST-0042` | Starts triage again (not while a task is active; also after a revoke). |
 | `/factory propose OST-0042` followed by a ```` ```json ```` block | Presents a maintainer-written revision; it still needs an approve with its hash. |
 
 Rejected approvals from the maintainer get a short reply. Commands from anyone else are ignored and audited.
@@ -87,7 +87,7 @@ python factory.py stop          # finish the current step, then exit
 python factory.py stop --now    # cancel the running VM job, restore the VM, exit
 ```
 
-`start` takes a single-instance lock, restores the VM once at startup (crash recovery) and resumes every task from its persisted state. Each step is repeatable: a publish interrupted after the push is detected through the `Factory-Run` trailer.
+`start` takes a single-instance lock, restores the VM once at startup (crash recovery) and resumes every task from its persisted state. Each step is repeatable: a publish interrupted after the push is detected through the `Factory-Run` trailer. A run cancelled by `stop --now` does not count as a failed attempt, and GitHub or network outages never block a work order.
 
 ## Learnings
 

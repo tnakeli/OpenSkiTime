@@ -75,7 +75,8 @@ class TriageMixin:
         request = RunRequest(
             run_id=self.run_id(record, "triage"), role="triage", family=family,
             head_sha=head, base_sha=head, bundle=bundle,
-            files=triage_inputs(issue, comments, self._triage_context()),
+            files=triage_inputs(issue, comments, self._triage_context(),
+                                file_tools_only=family == "gemini"),
             profile=f"llm-{family}-only", timeout=timeout,
             command=adapter.command("triage", timeout), secret_env=env, credential_files=files)
         result = self.execute(record, request)
@@ -84,7 +85,7 @@ class TriageMixin:
                                                        "work_order": record["work_order"]})
         state["triaged_issues"] = state["triaged_issues"][-500:]
         self.store.save_global(state)
-        if result.status == "usage_limit":
+        if result.status in ("usage_limit", "cancelled"):
             record["attempts"]["triage"] -= 1
             self.store.save_record(record)
             return True
@@ -150,7 +151,7 @@ class TriageMixin:
         proposal = dict(a["work_order"])
         proposal["work_order"] = record["work_order"]
         proposal["source_issue"] = record["issue"]
-        proposal["revision"] = self.wos.latest_revision(record["work_order"]) + 1
+        proposal["revision"] = self.next_revision(record)
         constraints = list(DEFAULT_CONSTRAINTS)
         for item in proposal.get("constraints") or []:
             if item not in constraints:
@@ -177,10 +178,11 @@ class TriageMixin:
         state = self.store.load_global()
         if sha in state["master_failures_seen"]:
             return False
-        for issue in self.gh.list_open_issues():
-            if (issue.get("title") or "").startswith(MASTER_ISSUE_PREFIX) \
-                    and render.MARKER in (issue.get("body") or ""):
-                state["master_failures_seen"].append(sha)
+        own = state.get("master_issue")
+        if own:
+            open_numbers = {int(i["number"]) for i in self.gh.list_open_issues()}
+            if own in open_numbers:  # the factory's own tracking issue is still open
+                state["master_failures_seen"] = (state["master_failures_seen"] + [sha])[-200:]
                 self.store.save_global(state)
                 return False
         jobs = self.gh.run_jobs(int(run["id"]))
@@ -197,8 +199,11 @@ class TriageMixin:
             render.fence("\n".join(failed) or "no failed job details", 6000),
             "The factory will triage this like any issue. No repair starts without an approved "
             "work order.")
-        issue = self.gh.create_issue(f"{MASTER_ISSUE_PREFIX}{sha[:7]}", body, ["needs-triage"])
+        issue = self.gh.create_issue(f"{MASTER_ISSUE_PREFIX}{sha[:7]}", self.safe_body(body),
+                                     ["needs-triage"])
         state["master_failures_seen"] = (state["master_failures_seen"] + [sha])[-200:]
+        if issue and isinstance(issue.get("number"), int) and issue["number"] > 0:
+            state["master_issue"] = issue["number"]
         self.store.save_global(state)
         self.audit.event("master_ci_failure", sha=sha, issue=(issue or {}).get("number"))
         return True
