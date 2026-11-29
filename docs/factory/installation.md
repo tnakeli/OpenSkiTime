@@ -1,0 +1,152 @@
+# Factory installation (Windows)
+
+This sets up the factory on a dedicated Windows 11 Pro machine. Steps marked **(admin)** need an elevated PowerShell 7. Nothing here starts autonomous work: that only happens with `factory.py start` (step 10).
+
+## 1. Prerequisites
+
+- Windows 11 Pro with virtualization enabled, at least 32 GB RAM and 200 GB free disk.
+- Python 3.12 (`py -3.12`), Git, GitHub CLI signed in as the maintainer (`gh auth login`), PowerShell 7.
+- A Windows 11 ISO and a licence for the VM.
+- Factory-only logins for the AI providers you enable (see step 6). Do not reuse the credentials of your own desktop CLIs.
+
+## 2. Hyper-V (admin, once)
+
+```powershell
+Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V-All
+Add-LocalGroupMember -Group 'Hyper-V Administrators' -Member "$env:USERDOMAIN\$env:USERNAME"
+```
+
+Restart, then sign in again. WSL 2 keeps working alongside Hyper-V. The factory itself runs without elevation; membership of *Hyper-V Administrators* is enough.
+
+## 3. Deploy the orchestrator
+
+From a clean checkout of `master` that contains the factory:
+
+```powershell
+py -3.12 factory\factory.py deploy --home C:\OpenSkiTimeFactory
+Copy-Item factory\config.example.toml C:\OpenSkiTimeFactory\config.toml
+gh api user --jq .id   # your immutable GitHub user ID
+```
+
+Edit `C:\OpenSkiTimeFactory\config.toml`: set `maintainer_ids` to that ID and set `git_author_name` and `git_author_email` (for example your GitHub noreply address). Keep this file out of the repository.
+
+The orchestrator then always runs from `C:\OpenSkiTimeFactory\app\<commit>\`. `start` refuses to run from a copy whose files differ from its `manifest.json`. Redeploy after every factory change. In the commands below:
+
+```powershell
+$app = "C:\OpenSkiTimeFactory\app\$((Get-Content C:\OpenSkiTimeFactory\app\current.txt).Trim())"
+function factory { py -3.12 "$app\factory.py" --config C:\OpenSkiTimeFactory\config.toml @args }
+```
+
+## 4. Internal network (admin, once)
+
+```powershell
+pwsh -File "$app\vm\New-OstfSwitch.ps1"
+```
+
+This creates the Internal switch `ostf-internal` (host `172.31.250.1/24`, no NAT) and host firewall rules that block everything from the VM subnet except the egress proxy port 8443.
+
+## 5. The VM (admin, once)
+
+```powershell
+pwsh -File "$app\vm\New-OstfVm.ps1" -IsoPath D:\Win11.iso
+vmconnect localhost ostf-agent
+```
+
+Install Windows 11 with a local account. The VM starts on the *Default Switch*, so it has internet for setup. Inside the VM, in an elevated PowerShell:
+
+```powershell
+winget install --id Git.Git --exact
+git clone https://github.com/tnakeli/OpenSkiTime.git C:\setup\OpenSkiTime
+cd C:\setup\OpenSkiTime\factory\vm
+git checkout <the deployed commit>
+.\Setup-OstfGuest.ps1 -AdminPassword (Read-Host -AsSecureString) -AgentPassword (Read-Host -AsSecureString)
+```
+
+This creates `ostf-admin` and `ostf-agent` (auto-logon), installs the pinned tools and guest scripts, disables Windows Update and warms the NuGet cache. Store the same passwords on the host:
+
+```powershell
+factory secrets set guest_admin_password
+factory secrets set guest_agent_password
+```
+
+## 6. Provider logins (factory-only)
+
+Secrets are stored per Windows user with DPAPI under `C:\OpenSkiTimeFactory\state\secrets`. They never appear in command lines or logs.
+
+- **Claude Code.** On the host run `claude setup-token` with the factory's subscription, then `factory secrets set claude-token` and paste the token.
+- **Codex.** In the VM (still on the Default Switch), signed in as `ostf-agent`:
+
+  ```powershell
+  Remove-Item Env:HTTPS_PROXY, Env:HTTP_PROXY   # the VM is not on the internal switch yet
+  $env:CODEX_HOME = 'C:\Users\ostf-agent\codex-login'; codex login
+  ```
+
+  On the host:
+
+  ```powershell
+  $s = New-PSSession -VMName ostf-agent -Credential ostf-admin
+  Copy-Item -FromSession $s 'C:\Users\ostf-agent\codex-login\auth.json' -Destination .\auth.json
+  factory secrets set codex-cred-0 --file .\auth.json
+  Remove-Item .\auth.json
+  Invoke-Command -Session $s { Remove-Item C:\Users\ostf-agent\codex-login -Recurse -Force }
+  ```
+
+- **Gemini (Antigravity).** Sign in with `agy` as `ostf-agent` in the VM, find the credential file it writes, add it to `families.gemini.credential_files` as `profile:<path under C:\Users\ostf-agent>`, store it as `gemini-cred-0` the same way, and remove it from the VM. Until this and a headless edit mode are verified, keep Gemini on `review` and `triage`, or disabled.
+
+Never leave provider credentials in the VM before sealing.
+
+## 7. Seal the golden image
+
+Inside the VM, set the static address as printed by `Setup-OstfGuest.ps1` (the internet connection drops), shut the VM down, then on the host:
+
+```powershell
+pwsh -File "$app\vm\Set-OstfGolden.ps1" -Mode Seal
+```
+
+The VM is now on `ostf-internal` with a `clean` checkpoint taken at the auto-logon desktop. Every factory run restores it before and after use. To update tools or the warm cache later, run `-Mode Open`, update, and `-Mode Seal` again.
+
+## 8. Verify
+
+```powershell
+factory doctor                 # configuration, GitHub, secrets, Hyper-V, switch, firewall, checkpoint
+factory doctor --isolation     # boots the VM and probes the boundary from inside as ostf-agent
+```
+
+Every isolation probe must pass: no direct internet, no host ports, no access to unlisted hosts through the proxy, the allowed provider reachable, the agent not an administrator, inputs and guest scripts read-only, an interactive desktop present.
+
+Then enable the families you set up (`enabled = true`) and run:
+
+```powershell
+factory doctor --providers     # one tiny structured prompt per enabled family (uses a little budget)
+```
+
+If a provider fails because a host name is denied, the proxy's denial appears in `factory history`. Add the host to `[provider_hosts]` only after checking that it belongs to the provider.
+
+## 9. Labels and dry run
+
+```powershell
+factory labels --apply           # creates the factory labels in the repository (a repository change)
+factory start --dry-run --once   # real GitHub reads, no GitHub writes, no real agents
+factory history --dry-run
+```
+
+## 10. Start
+
+```powershell
+factory start                    # foreground; Ctrl+C or `factory stop` ends it
+```
+
+For continuous operation register the logon task, which restarts the factory after a failure:
+
+```powershell
+pwsh -File "$app\install-task.ps1"             # shows what it would register
+pwsh -File "$app\install-task.ps1" -Register
+```
+
+Day-to-day commands are in [workflow.md](workflow.md#operating). `factory stop --now` cancels a running VM job and restores the VM.
+
+## Updating and removing
+
+- **Factory update:** merge the change, `deploy` the new commit, restart the factory (or the task).
+- **Tool update in the VM:** `Set-OstfGolden.ps1 -Mode Open`, update, then `-Mode Seal`.
+- **Removal:** `Unregister-ScheduledTask 'OpenSkiTime Factory'`, delete the VM and the `ostf-internal` switch, remove the `OpenSkiTime factory - *` firewall rules and delete `C:\OpenSkiTimeFactory`.

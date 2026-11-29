@@ -24,7 +24,7 @@ jobs:
       - id: scope
         env:
           EVENT: ${{ github.event_name }}
-        # Pull requests that change only the website or documentation skip the Windows build and container scan.
+        # Pull requests that change only the website, documentation or the agent factory skip the Windows build and container scan.
         # Pushes to master, the weekly schedule and manual runs always verify everything.
         # The pull request checkout is a merge commit, so its first parent is the base branch.
         run: |
@@ -32,7 +32,7 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             changed=$(git diff --name-only HEAD^1 HEAD)
             printf '%s\n' "$changed"
-            if [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -qvE '^(website/|docs/|[^/]+\.md$|\.github/workflows/website\.yml$)'; then
+            if [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -qvE '^(website/|docs/|factory/|[^/]+\.md$|\.github/workflows/website\.yml$)'; then
               application=false
             fi
           fi
@@ -61,6 +61,25 @@ jobs:
       - run: node website/build.mjs
       - run: node website/check.mjs
       - run: node --test scripts/tests/*.test.mjs
+  factory:
+    name: Factory
+    # The agent factory is development tooling (standard-library Python and PowerShell 7), tested on the Windows image it runs on.
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python --version
+      - run: python -m unittest discover -s factory/tests -t factory/tests -v
+      - name: Parse the factory PowerShell scripts
+        shell: pwsh
+        run: |
+          $failed = $false
+          Get-ChildItem factory -Recurse -Include *.ps1, *.psm1 | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            foreach ($e in $errors) { $failed = $true; Write-Host "$($_.FullName):$($e.Extent.StartLineNumber): $($e.Message)" }
+          }
+          if ($failed) { exit 1 }
   live-api:
     name: Live API
     # This image has Java and Maven for the Java example reader.

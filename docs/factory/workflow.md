@@ -1,0 +1,94 @@
+# Factory workflow
+
+## Issue to pull request
+
+```text
+issue ──(needs-triage)──> triage ──> proposed work order ──(/factory approve … sha256:…)──> approved
+approved ──> developing ──> verifying ──> publishing ──> reviewing ──┬──> awaiting_ci ──> ready (maintainer merges)
+                ▲                                                    │
+                └──────── findings or failed checks (iteration limit)┘
+any state ──(/factory revoke)──> cancelled          failures beyond limits ──> blocked (needs-human)
+```
+
+1. **Discovery.** Issues labelled `needs-triage` are triaged. With `triage.auto = true`, new issues opened after `triage.since` without factory labels are triaged too. `agent:ignore` excludes an issue. A failing `ci.yml` run on `master` opens one `Master CI failing at <sha>` issue that goes through the same path; no repair starts without approval.
+2. **Triage.** A read-only agent assesses the issue (problem, reproducibility, product alignment, value, duplicates, complexity, risk, components, questions) and proposes a minimal work order. The factory validates it, stores it write-once and posts the exact JSON with its SHA-256. `needs_info`, `reject` and `duplicate` recommendations are posted for the maintainer; the factory never closes issues.
+3. **Approval.** The maintainer posts a new comment whose entire text is the command shown in the proposal.
+4. **Start.** The factory checks the approval and hash again, waits while another open task's `allowed_paths` overlap, picks a developer family that leaves at least one independent reviewer, creates `factory/ost-NNNN-rR` from the latest `master` with an empty start commit and opens a **Draft PR** as the visible claim.
+5. **Develop.** The developer works in the VM on real Windows, builds and runs the relevant tests, and reports in a fixed JSON format. The factory validates the patch; a policy violation blocks the task without retry.
+6. **Verify.** In a fresh VM restore the factory applies the patch, restores packages (NuGet only), then builds and runs the full test suite with no network. Changes under `src/OpenSkiTime.Desktop/`, or a work order with `desktop_e2e`, also run the real-window FlaUI suite in the VM's interactive session. A failure returns to the developer with the log as untrusted data.
+7. **Publish.** The trusted clone applies the patch, re-validates it, commits with a factory-written message (`Work-Order`, `Factory-Run`, `Co-authored-by` trailers) and pushes.
+8. **Review.** A reviewer from another model family reviews the exact pushed commit in a fresh VM, with the branch diff as a file, and the factory posts `OpenSkiTime factory review: <family> at <sha>` with its findings. Gemini reviews use file tools only. A new commit invalidates earlier reviews. Valid critical, high or medium findings, or a change request, go back to the developer, up to `max_review_iterations`.
+9. **CI.** All required checks must pass on the head commit, and the branch must still point at the reviewed commit. A failure goes back to the developer within the same iteration limit; a branch moved outside the factory blocks the task.
+10. **Ready.** The factory marks the PR ready, labels it `needs-human` and posts a summary naming the developer, the reviewers and the reviewed commit, the manual checks from the work order and proposed learnings. The maintainer merges, requests changes or revokes.
+
+## Commands
+
+Only allowlisted maintainer IDs, as a new, unedited comment on the source issue, with nothing else in the comment:
+
+| Command | Effect |
+|---|---|
+| `/factory approve OST-0042 revision:1 sha256:<64 hex>` | Approves exactly that presented revision. |
+| `/factory revoke OST-0042` | Cancels the work order, also during a run or after the PR is ready. Branch and PR are left as they are. |
+| `/factory retriage OST-0042` | Starts triage again (not while a task is active; also after a revoke). |
+| `/factory propose OST-0042` followed by a ```` ```json ```` block | Presents a maintainer-written revision; it still needs an approve with its hash. |
+
+Rejected approvals from the maintainer get a short reply. Commands from anyone else are ignored and audited.
+
+## Labels
+
+Labels mirror the local state and never authorize anything. Create them once with `factory.py labels --apply`.
+
+| Label | State |
+|---|---|
+| `needs-triage` | Waiting for triage |
+| `needs-info` | Triage asked the reporter for information |
+| `needs-approval` | A proposed work order waits for approval |
+| `agent:ready` | Approved, queued |
+| `agent:working` | Developing, verifying or publishing |
+| `agent:review` | Independent review or CI |
+| `agent:blocked` | Stopped; see the latest factory comment |
+| `agent:ignore` | Never processed |
+| `needs-human` | A maintainer action is needed now |
+| `priority:P0`–`priority:P3` | Set by the maintainer |
+
+## Families and roles
+
+| Family | Default roles | Notes |
+|---|---|---|
+| Claude | develop, triage | Not in the AGENTS.md reviewer list. |
+| Codex | develop, review, triage | |
+| Gemini | review, triage | Add `develop` after the headless edit mode is verified in the VM. |
+
+Reviewers come from `reviewers` (default Codex, Gemini, as in AGENTS.md), never from a family that contributed code to the branch. Sensitive work needs every eligible reviewer. A reviewer is pinned per task and replaced only when it is unavailable (usage limit), never because of its findings. A provider that reports a usage limit is paused for its cooldown, and other families continue. A family that has not yet contributed can be replaced as developer.
+
+## Limits
+
+Per-role timeouts, `max_attempts` per step, `max_verify_failures`, `max_review_iterations`, per-family daily runs and minutes, a global daily run limit, a daily triage limit and a CI wait limit all end in `blocked` (with a comment) rather than a loop. The factory does not invent work: when nothing qualifies it is idle.
+
+## Relation to the AGENTS.md pre-PR review
+
+| AGENTS.md rule | Factory behavior |
+|---|---|
+| Run builds and tests | Developer runs them; the factory re-runs build and full tests independently; CI is the gate. |
+| Review the complete branch diff | The reviewer reviews `factory-base...HEAD` of the exact pushed commit. |
+| Independent reviewer: Codex or Gemini; both for timing or persistence | Reviewer pool `codex, gemini`; sensitive work needs every eligible reviewer. |
+| A review counts only if it ended normally with findings or an explicit "none" | Only schema-valid, completed reviews count; interrupted runs are retried. |
+| Never change the reviewer because of what it found | Reviewers are pinned; replaced only when unavailable. |
+| Name the reviewer and the reviewed commit | Every review comment and the ready summary name both. |
+| No PR while Critical/High defects remain | The Draft PR is only a visible claim. It is marked ready only without open critical or high findings. |
+| No unrelated changes, secrets, personal data | Enforced by patch validation before publishing. |
+
+## Operating
+
+```text
+python factory.py status | agents | queue | history [--work-order OST-0042]
+python factory.py pause | resume
+python factory.py stop          # finish the current step, then exit
+python factory.py stop --now    # cancel the running VM job, restore the VM, exit
+```
+
+`start` takes a single-instance lock, restores the VM once at startup (crash recovery) and resumes every task from its persisted state. Each step is repeatable: a publish interrupted after the push is detected through the `Factory-Run` trailer. A run cancelled by `stop --now` does not count as a failed attempt, and GitHub, git transport or network outages never block a work order. Other step errors block a work order only when they repeat on consecutive attempts; a new approval or a re-triage starts the count again.
+
+## Learnings
+
+Developers may report learnings; they appear in the ready summary. The maintainer curates useful ones into [learnings.md](learnings.md). Prefer turning a lesson into a regression test, a validation rule or a clearer acceptance criterion over adding prompt text. Changes to trusted instructions (`AGENTS.md`, `factory/prompts`) always go through a normal maintainer-reviewed pull request; the factory cannot make them.

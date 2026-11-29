@@ -1,0 +1,666 @@
+"""The deterministic orchestrator: commands, scheduling, budgets, labels and the run wrapper.
+
+Triage and the implementation pipeline live in triage.py and pipeline.py as mixins. All state
+lives in the local Store; GitHub labels only mirror it.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+from typing import Any
+
+from . import render
+from .agents import adapter_for
+from .approval import evaluate_approval, parse_command, trusted_command_problem
+from .audit import Audit
+from .backend import RunRequest, RunResult
+from .clock import Clock, iso, parse_github_time
+from .config import Config, FAMILIES
+from .pipeline import PipelineMixin
+from .proxy import EgressProxy
+from .redact import SecretMatcher
+from .secrets import SecretStore, secret_strings
+from .state import Store
+from .triage import TriageMixin
+from .labels import FACTORY_LABELS, MANAGED_LABELS, STATE_LABELS
+from .workorder import WorkOrderError, WorkOrderStore, path_problem
+
+TERMINAL_STATES = ("blocked", "cancelled", "declined", "ready", "needs_info")
+ACTIVE_STATES = ("approved", "developing", "verifying", "publishing", "reviewing", "awaiting_ci")
+COMMAND_STATES = ("triage", "proposed", "needs_info", "declined", "blocked", "cancelled",
+                  "ready") + ACTIVE_STATES
+PROPOSAL_LIMIT = 25_000
+CO_AUTHORS = {
+    "claude": "Claude (Anthropic) <noreply@anthropic.com>",
+    "codex": "Codex (OpenAI) <noreply@openai.com>",
+    "gemini": "Gemini (Google) <noreply@google.com>",
+}
+
+
+class Orchestrator(TriageMixin, PipelineMixin):
+    MANAGED_LABELS = MANAGED_LABELS
+
+    def __init__(self, config: Config, store: Store, github: Any, git: Any, backend: Any,
+                 proxy: EgressProxy | None, audit: Audit, clock: Clock,
+                 secrets: SecretStore | None = None, matcher: SecretMatcher | None = None,
+                 dry_run: bool = False):
+        self.cfg = config
+        self.store = store
+        self.wos = WorkOrderStore(store.root)
+        self.gh = github
+        self.git = git
+        self.backend = backend
+        self.proxy = proxy
+        self.audit = audit
+        self.clock = clock
+        self.secrets = secrets
+        self.matcher = matcher or SecretMatcher()
+        self.dry_run = dry_run
+        self._last_master_check: dt.datetime | None = None
+        self._backend_status: tuple[bool, str] = (False, "not checked")
+        self._last_step_failed = False
+
+    # ---------------------------------------------------------------------------------
+    # Tick
+    # ---------------------------------------------------------------------------------
+    def tick(self) -> str:
+        if self.store.flag("STOP").exists():
+            return "stopped"
+        if self.store.flag("PAUSE").exists():
+            return "paused"
+        unchecked: set[str] = set()
+        for record in self.store.records():
+            if record["state"] in COMMAND_STATES:
+                self._guard(record, self.process_commands, record)
+                if self._last_step_failed:
+                    # A revoke may be waiting unseen: fail closed for this record until the
+                    # commands have been read successfully.
+                    unchecked.add(record["work_order"])
+        self._guard(None, self.check_master)
+        for record in self.store.records():
+            if record["work_order"] in unchecked:
+                continue
+            if record["state"] == "awaiting_ci":
+                self._guard(record, self.check_ci, record)
+            elif record["state"] == "publishing":
+                self._guard(record, self.publish, record)
+        self._backend_status = self.backend.available()
+        if not self._backend_status[0]:
+            return f"execution disabled: {self._backend_status[1]}"
+        for state, step in (("verifying", self.verify), ("reviewing", self.review),
+                            ("developing", self.develop), ("approved", self.start)):
+            for record in self.store.records():
+                if record["work_order"] in unchecked:
+                    continue
+                if record["state"] == state and self._guard(record, step, record):
+                    return f"{record['work_order']}: {step.__name__}"
+        if self._guard(None, self.triage_next, unchecked):
+            return "triage"
+        return "idle"
+
+    def _guard(self, record: dict | None, func, *args) -> bool:
+        """Run one step; a failure blocks only that record and never stops the loop."""
+        self._last_step_failed = False
+        try:
+            result = bool(func(*args))
+            if record is not None:
+                current = self.store.load_record(record["work_order"])
+                if current and (current.get("errors") or {}).get(func.__name__):
+                    current["errors"].pop(func.__name__)  # errors count only when consecutive
+                    self.store.save_record(current)
+            return result
+        except Exception as error:  # noqa: BLE001 - every failure is recorded and recoverable
+            self._last_step_failed = True
+            self.audit.event("step_error", step=func.__name__, error=f"{type(error).__name__}: {error}",
+                             work_order=(record or {}).get("work_order"), transient=_transient(error))
+            if record is not None and not _transient(error):
+                try:
+                    current = self.store.load_record(record["work_order"]) or record
+                    if current["state"] in TERMINAL_STATES:
+                        return False  # already stopped; never re-block or re-post
+                    count = current.setdefault("errors", {}).get(func.__name__, 0) + 1
+                    current["errors"][func.__name__] = count
+                    self.store.save_record(current)
+                    if count >= max(2, self.cfg.max_attempts + 1):
+                        self.block(current, f"{func.__name__} failed repeatedly: "
+                                            f"{type(error).__name__}: {str(error)[:300]}")
+                except Exception as nested:  # noqa: BLE001 - e.g. the issue itself is gone
+                    self.audit.event("block_failed", work_order=record.get("work_order"),
+                                     error=f"{type(nested).__name__}: {nested}")
+            return False
+
+    def recover(self) -> None:
+        """Called once at startup: make sure no VM run survived an orchestrator crash."""
+        ok, reason = self.backend.available()
+        self.audit.event("recover", backend=reason)
+        if ok:
+            self.backend.reset()
+
+    # ---------------------------------------------------------------------------------
+    # Records, labels and comments
+    # ---------------------------------------------------------------------------------
+    def new_record(self, issue: dict[str, Any], wo_id: str) -> dict[str, Any]:
+        record = {
+            "work_order": wo_id,
+            "issue": int(issue["number"]),
+            "issue_title": render.clean(issue.get("title") or "", 200),
+            "state": "triage",
+            "created_at": iso(self.clock.now()),
+            "revisions": [],
+            "approval": None,
+            "comments_seen": 0,
+            "attempts": {},
+            "task": None,
+            "history": [],
+            "labels": {"issue": sorted({label.get("name") for label in issue.get("labels") or []}
+                                       & MANAGED_LABELS), "pr": []},
+        }
+        self.store.save_record(record)
+        self.audit.event("issue_discovered", work_order=wo_id, issue=record["issue"])
+        return record
+
+    def set_state(self, record: dict[str, Any], state: str, note: str = "") -> None:
+        record["state"] = state
+        record["updated_at"] = iso(self.clock.now())
+        record.setdefault("history", []).append({"ts": record["updated_at"], "state": state,
+                                                 "note": note[:500]})
+        record["history"] = record["history"][-100:]
+        self.store.save_record(record)
+        self.audit.event("state", work_order=record["work_order"], state=state, note=note)
+        self.sync_labels(record)
+
+    def block(self, record: dict[str, Any], reason: str, details: list[str] | None = None) -> None:
+        record["blocked_reason"] = reason[:1000]
+        self.set_state(record, "blocked", reason)
+        parts = [f"**Factory stopped work on {record['work_order']}.** {render.plain(reason, 600)}",
+                 "A maintainer decision is needed. Reply `/factory retriage "
+                 f"{record['work_order']}` to start over, or propose a new revision."]
+        if details:
+            parts.insert(1, render.fence("\n".join(details), 8000))
+        self.post(record["issue"], *parts)
+
+    def sync_labels(self, record: dict[str, Any]) -> None:
+        desired = STATE_LABELS.get(record["state"], [])
+        applied = record.setdefault("labels", {"issue": [], "pr": []})
+        targets = [("issue", record["issue"])]
+        task = record.get("task") or {}
+        if task.get("pr_number"):
+            targets.append(("pr", task["pr_number"]))
+        for key, number in targets:
+            current = set(applied.get(key) or [])
+            want = set(desired)
+            try:
+                for label in sorted(current - want):
+                    self.gh.remove_label(number, label)
+                if want - current:
+                    self.gh.add_labels(number, sorted(want - current))
+                applied[key] = sorted(want)
+            except Exception as error:  # noqa: BLE001 - labels are display only
+                self.audit.event("label_error", work_order=record["work_order"], error=str(error))
+        self.store.save_record(record)
+
+    def safe_body(self, body: str) -> str:
+        """Last check before anything reaches GitHub: known credentials and token formats are
+        redacted, whatever path the text took."""
+        found = self.matcher.find(body)
+        if found:
+            self.audit.event("secret_redacted", kinds=sorted(set(found)))
+            body = self.matcher.redact(body)
+        return body
+
+    def leaks(self, raw: str, parsed: Any) -> list[str]:
+        """Secret kinds in an agent's output, checked on the raw text and on every decoded string
+        value (JSON escapes such as \\u0067hp_, \\" or \\\\ would otherwise hide a token)."""
+        found = self.matcher.find(raw)
+        for value in _strings(parsed):
+            found += self.matcher.find(value)
+        found += self.matcher.find("\n".join(_strings(parsed)))
+        return sorted(set(found))
+
+    def redact_value(self, value: Any) -> Any:
+        if isinstance(value, str):
+            return self.matcher.redact(value)
+        if isinstance(value, list):
+            return [self.redact_value(v) for v in value]
+        if isinstance(value, dict):
+            return {k: self.redact_value(v) for k, v in value.items()}
+        return value
+
+    def post(self, number: int, *parts: str) -> dict[str, Any] | None:
+        body = self.safe_body(render.comment(*parts))
+        comment = self.gh.create_comment(number, body)
+        if comment and isinstance(comment.get("id"), int):
+            state = self.store.load_global()
+            state["own_comment_ids"] = (state["own_comment_ids"] + [comment["id"]])[-5000:]
+            self.store.save_global(state)
+        self.audit.event("github_comment", number=number, chars=len(body))
+        return comment
+
+    # ---------------------------------------------------------------------------------
+    # Maintainer commands
+    # ---------------------------------------------------------------------------------
+    def _new_comments(self, record: dict[str, Any]) -> list[dict[str, Any]]:
+        comments = self.gh.list_issue_comments(record["issue"], since=record.get("comments_seen_at"))
+        seen = int(record.get("comments_seen") or 0)
+        return sorted((c for c in comments if int(c["id"]) > seen), key=lambda c: int(c["id"]))
+
+    def _trusted_command(self, comment: dict[str, Any]):
+        command = parse_command(comment.get("body") or "")
+        if command is None:
+            return None, None
+        state = self.store.load_global()
+        problem = trusted_command_problem(comment, self.cfg.maintainer_ids,
+                                          set(state["own_comment_ids"]))
+        return command, problem
+
+    def process_commands(self, record: dict[str, Any]) -> bool:
+        """Apply maintainer commands in comment order. The comment cursor is saved in the same
+        record write as the command's effect, so a crash never skips a command."""
+        acted = False
+        for comment in self._new_comments(record):
+            record = self.store.load_record(record["work_order"]) or record
+            command, problem = self._trusted_command(comment)
+            record["comments_seen"] = int(comment["id"])
+            record["comments_seen_at"] = comment.get("created_at")
+            if command is not None and problem:
+                self.audit.event("command_rejected", work_order=record["work_order"],
+                                 comment_id=comment["id"], kind=command.kind, reason=problem,
+                                 author_id=(comment.get("user") or {}).get("id"))
+            elif command is not None and command.work_order != record["work_order"]:
+                self.audit.event("command_rejected", work_order=record["work_order"],
+                                 comment_id=comment["id"], reason="names another work order")
+            elif command is not None:
+                handler = {"approve": self._cmd_approve, "revoke": self._cmd_revoke,
+                           "retriage": self._cmd_retriage, "propose": self._cmd_propose}[command.kind]
+                handler(record, command, comment)  # every handler saves the record
+                acted = True
+                continue
+            self.store.save_record(record)
+        return acted
+
+    def _consume(self, comment: dict[str, Any]) -> None:
+        state = self.store.load_global()
+        state["consumed_comment_ids"] = (state["consumed_comment_ids"] + [comment["id"]])[-5000:]
+        self.store.save_global(state)
+
+    def _cmd_approve(self, record, command, comment) -> None:
+        consumed = set(self.store.load_global()["consumed_comment_ids"])
+        stored_hash = None
+        revisions = record.get("revisions") or []
+        if revisions:
+            try:
+                self.wos.load(record["work_order"], revisions[-1]["revision"], revisions[-1]["sha256"])
+                stored_hash = revisions[-1]["sha256"]
+            except (WorkOrderError, OSError, ValueError) as error:
+                self.audit.event("workorder_tampered", work_order=record["work_order"], error=str(error))
+        decision = evaluate_approval(command, comment, record, stored_hash, consumed)
+        if not decision.accepted:
+            self.store.save_record(record)
+            self._consume(comment)
+            self.audit.event("approval_rejected", work_order=record["work_order"],
+                             comment_id=comment["id"], reason=decision.reason)
+            self.post(record["issue"], f"Approval not accepted: {render.plain(decision.reason)}.")
+            return
+        record["approval"] = decision.approval
+        record["task"] = None
+        record["attempts"] = {}
+        record["errors"] = {}
+        record.pop("revoked", None)  # a new approval supersedes an earlier revocation
+        self.audit.event("approval_verified", **decision.approval)
+        self.set_state(record, "approved", f"revision {command.revision} approved")
+        self._consume(comment)
+        self.post(record["issue"],
+                  f"Approved {record['work_order']} revision {command.revision} "
+                  f"(sha256 `{command.sha256}`) by maintainer ID {comment['user']['id']}. "
+                  "The work order is now fixed: later comments and issue edits do not change it.")
+
+    def _cmd_revoke(self, record, command, comment) -> None:
+        if record["state"] == "cancelled":
+            self.store.save_record(record)
+            return
+        previous = record["state"]
+        record.pop("pending_triage", None)
+        record["revoked"] = {"comment_id": comment["id"], "at": comment["created_at"]}
+        self.audit.event("approval_revoked", work_order=record["work_order"],
+                         comment_id=comment["id"], previous_state=previous)
+        self.set_state(record, "cancelled", f"revoked by maintainer (was {previous})")
+        self._consume(comment)
+        self.post(record["issue"], f"Revoked {record['work_order']}. The factory will not "
+                  "continue this work order. The branch and draft pull request are left as they are.")
+
+    def _cmd_retriage(self, record, command, comment) -> None:
+        if record["state"] in ACTIVE_STATES:
+            self.store.save_record(record)
+            self.post(record["issue"], f"{record['work_order']} is active. Revoke it before re-triage.")
+            return
+        record["approval"] = None
+        record["task"] = None
+        record["attempts"] = {}
+        record["errors"] = {}
+        record.pop("revoked", None)
+        record.pop("pending_triage", None)
+        self.set_state(record, "triage", "re-triage requested by maintainer")
+
+    def _cmd_propose(self, record, command, comment) -> None:
+        if record["state"] in ACTIVE_STATES:
+            self.store.save_record(record)
+            self.post(record["issue"], f"{record['work_order']} is active. Revoke it before "
+                      "proposing a new revision.")
+            return
+        payload = command.payload if isinstance(command.payload, dict) else {}
+        payload = dict(payload)
+        payload["work_order"] = record["work_order"]
+        payload["source_issue"] = record["issue"]
+        payload["revision"] = self.next_revision(record)
+        try:
+            self.present_work_order(record, payload, "maintainer proposal")
+        except WorkOrderError as error:
+            self.store.save_record(record)
+            self.post(record["issue"], "The proposed revision was not accepted:",
+                      render.fence("\n".join(error.problems), 4000))
+
+    def next_revision(self, record: dict[str, Any]) -> int:
+        """A fresh revision number: after every presented and every stored revision, so a
+        revision file left by an interrupted presentation never blocks the next one."""
+        presented = max((r["revision"] for r in record.get("revisions") or []), default=0)
+        return max(presented, self.wos.latest_revision(record["work_order"])) + 1
+
+    def revoke_requested(self, record: dict[str, Any]) -> bool:
+        """Cancel check during a run: an unprocessed trusted revoke for this work order."""
+        for comment in self._new_comments(record):
+            command, problem = self._trusted_command(comment)
+            if command and not problem and command.kind == "revoke" \
+                    and command.work_order == record["work_order"]:
+                return True
+        return False
+
+    # ---------------------------------------------------------------------------------
+    # Work order presentation
+    # ---------------------------------------------------------------------------------
+    def present_work_order(self, record: dict[str, Any], proposal: dict[str, Any],
+                           origin: str, assessment: str = "") -> None:
+        from .workorder import render as render_wo, validate
+
+        work_order = validate(proposal, self.cfg.policy)
+        rendered = render_wo(work_order)
+        if len(rendered) > PROPOSAL_LIMIT:
+            raise WorkOrderError([f"the work order is {len(rendered)} characters; at most "
+                                  f"{PROPOSAL_LIMIT} can be presented in full for approval"])
+        if self.leaks(rendered, work_order):
+            raise WorkOrderError(["the work order contains text that looks like a secret; it would "
+                                  "be redacted and could not be shown exactly as hashed"])
+        record.pop("pending_triage", None)
+        digest = self.wos.save(work_order)
+        command = (f"/factory approve {work_order['work_order']} revision:{work_order['revision']} "
+                   f"sha256:{digest}")
+        comment = self.post(
+            record["issue"],
+            f"### Proposed work order {work_order['work_order']} revision {work_order['revision']}",
+            assessment,
+            f"Origin: {origin}. Review the exact content below. Approval binds to this revision "
+            "and hash only; later edits or comments never change it.",
+            render.fence(rendered, PROPOSAL_LIMIT + 100, "json"),
+            f"SHA-256: `{digest}`",
+            "To approve, an allowlisted maintainer posts a new comment whose entire text is:\n\n"
+            f"`{command}`",
+        )
+        created = (comment or {}).get("created_at") or iso(self.clock.now())
+        record.setdefault("revisions", []).append({
+            "revision": work_order["revision"], "sha256": digest,
+            "presented_at": created, "comment_id": (comment or {}).get("id"),
+        })
+        record["approval"] = None
+        self.audit.event("workorder_created", work_order=work_order["work_order"],
+                         revision=work_order["revision"], sha256=digest, origin=origin)
+        self.set_state(record, "proposed", f"revision {work_order['revision']} presented")
+
+    def approved_work_order(self, record: dict[str, Any]) -> dict[str, Any]:
+        approval = record.get("approval")
+        if not approval:
+            raise WorkOrderError(["no approval record"])
+        if record.get("revoked"):
+            raise WorkOrderError(["approval was revoked"])
+        return self.wos.load(record["work_order"], approval["revision"], approval["sha256"])
+
+    # ---------------------------------------------------------------------------------
+    # Families, budgets and runs
+    # ---------------------------------------------------------------------------------
+    def family_ready(self, family: str, role: str) -> bool:
+        fam = self.cfg.family(family)
+        if not fam.enabled or role not in fam.roles:
+            return False
+        state = self.store.load_global()
+        until = state["cooldowns"].get(family)
+        if until and parse_github_time(until) > self.clock.now():
+            return False
+        budget = state["budget"]
+        if budget.get("day") != self.clock.today():
+            return True
+        if budget.get("runs", {}).get(family, 0) >= fam.daily_runs:
+            return False
+        if budget.get("minutes", {}).get(family, 0) >= fam.daily_minutes:
+            return False
+        if budget.get("total", 0) >= self.cfg.daily_runs_total:
+            return False
+        return True
+
+    def pick_family(self, role: str, exclude: set[str] = frozenset(),
+                    order: tuple[str, ...] = FAMILIES) -> str | None:
+        for family in order:
+            if family not in exclude and self.family_ready(family, role):
+                return family
+        return None
+
+    def _charge(self, family: str | None, seconds: float) -> None:
+        state = self.store.load_global()
+        budget = state["budget"]
+        if budget.get("day") != self.clock.today():
+            budget.clear()
+            budget.update({"day": self.clock.today(), "runs": {}, "minutes": {}, "total": 0})
+        budget["total"] = budget.get("total", 0) + 1
+        if family:
+            budget["runs"][family] = budget["runs"].get(family, 0) + 1
+            budget["minutes"][family] = budget["minutes"].get(family, 0) + int(seconds // 60) + 1
+        self.store.save_global(state)
+
+    def cooldown(self, family: str, reason: str) -> None:
+        minutes = self.cfg.family(family).cooldown_minutes
+        state = self.store.load_global()
+        until = self.clock.now() + dt.timedelta(minutes=minutes)
+        state["cooldowns"][family] = iso(until)
+        self.store.save_global(state)
+        self.audit.event("provider_cooldown", family=family, until=iso(until), reason=reason)
+
+    def set_profile(self, name: str) -> None:
+        if self.proxy is None:
+            return
+        if name == "none":
+            self.proxy.set_profile("none", ())
+            return
+        profiles = self.cfg.proxy_profiles()
+        if name not in profiles:
+            raise ValueError(f"unknown proxy profile {name}")
+        self.proxy.set_profile(name, profiles[name])
+
+    def _stop_now(self) -> bool:
+        flag = self.store.flag("STOP")
+        try:
+            return flag.exists() and flag.read_text().strip() == "now"
+        except OSError:
+            return False
+
+    def run_id(self, record: dict[str, Any], step: str) -> str:
+        stamp = self.clock.now().strftime("%Y%m%dT%H%M%S")
+        count = record.setdefault("run_counter", 0) + 1
+        record["run_counter"] = count
+        self.store.save_record(record)
+        return f"{record['work_order'].lower()}-{step}-{count}-{stamp}"
+
+    def credentials_for(self, family: str) -> tuple[dict[str, str], dict[str, bytes]]:
+        fam = self.cfg.family(family)
+        env: dict[str, str] = {}
+        files: dict[str, bytes] = {}
+        if self.secrets is None:
+            return env, files
+        if fam.token_secret and fam.token_env:
+            token = self.secrets.get_text(fam.token_secret)
+            if token:
+                env[fam.token_env] = token.strip()
+        for index, relative in enumerate(fam.credential_files):
+            check = relative[len("profile:"):] if relative.startswith("profile:") else relative
+            if path_problem(check):
+                raise ValueError(f"invalid credential path for {family}: {relative}")
+            value = self.secrets.get(f"{family}-cred-{index}")
+            if value is not None:
+                files[relative] = value
+        return env, files
+
+    def store_credentials(self, family: str, returned: dict[str, bytes]) -> None:
+        if self.secrets is None:
+            return
+        fam = self.cfg.family(family)
+        for index, relative in enumerate(fam.credential_files):
+            value = returned.get(relative)
+            if value is None:
+                continue
+            old = self.secrets.get(f"{family}-cred-{index}")
+            if old is not None and not _same_json_shape(old, value):
+                self.audit.event("credential_rejected", family=family, file=relative)
+                continue
+            self.secrets.set(f"{family}-cred-{index}", value)
+            for secret in secret_strings(value):
+                self.matcher.add(secret)
+
+    def execute(self, record: dict[str, Any] | None, request: RunRequest) -> RunResult:
+        """Run one VM job with cancellation, budgets, cooldowns and audit."""
+        last_check = [self.clock.now()]
+
+        def cancel() -> bool:
+            if self._stop_now():
+                return True
+            if record is None:
+                return False
+            now = self.clock.now()
+            if (now - last_check[0]).total_seconds() < 60:
+                return False
+            last_check[0] = now
+            try:
+                return self.revoke_requested(record)
+            except Exception:  # noqa: BLE001 - a GitHub outage must not stop the run
+                return False
+
+        self.audit.event("run_start", run_id=request.run_id, role=request.role,
+                         family=request.family, work_order=(record or {}).get("work_order"),
+                         profile=request.profile, timeout=request.timeout)
+        try:
+            result = self.backend.run(request, cancel, self.set_profile)
+        finally:
+            self.set_profile("none")
+        if request.family:
+            self._charge(request.family, result.seconds)
+            log = (result.outputs.get("log.txt", b"") + result.outputs.get("agent-output.txt", b""))
+            if result.status != "ok" and adapter_for(self.cfg.family(request.family)).usage_limited(
+                    log.decode("utf-8", "replace") + result.detail):
+                result.status = "usage_limit"
+            if result.status == "usage_limit":
+                self.cooldown(request.family, "usage limit reported")
+            if result.credential_files:
+                self.store_credentials(request.family, result.credential_files)
+        self.audit.event("run_end", run_id=request.run_id, status=result.status,
+                         exit_code=result.exit_code, seconds=round(result.seconds),
+                         detail=result.detail[:500], work_order=(record or {}).get("work_order"))
+        return result
+
+    def bump_attempt(self, record: dict[str, Any], step: str) -> bool:
+        """Count an attempt before it runs; False once the retry limit is exhausted."""
+        attempts = record.setdefault("attempts", {})
+        attempts[step] = attempts.get(step, 0) + 1
+        self.store.save_record(record)
+        if attempts[step] > self.cfg.max_attempts:
+            self.block(record, f"{step} did not succeed after {self.cfg.max_attempts} attempts")
+            return False
+        return True
+
+    def labels_apply(self) -> list[str]:
+        existing = {label["name"] for label in self.gh.list_labels()}
+        created = []
+        for name, (color, description) in FACTORY_LABELS.items():
+            if name not in existing:
+                self.gh.create_label(name, color, description)
+                created.append(name)
+        return created
+
+
+def _strings(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [s for v in value for s in _strings(v)]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings(v)]
+    return []
+
+
+def _transient(error: Exception) -> bool:
+    """Outages and timeouts are retried on the next tick and never block a work order."""
+    import subprocess
+
+    from .github import GitHubError
+
+    from .gitops import GitError
+
+    if isinstance(error, (OSError, TimeoutError, subprocess.TimeoutExpired)):
+        return True
+    if isinstance(error, GitError):
+        return error.transient
+    return isinstance(error, GitHubError) and (error.status == 0 or error.status >= 500
+                                               or error.status == 429)
+
+
+_DATE_LIKE = re.compile(r"^\d{4}-\d{2}-\d{2}([T ][0-9:.]+)?(Z|[+-]\d{2}:?\d{2})?$")
+
+
+def _shape(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _shape(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_shape(v) for v in value]
+    return type(value).__name__
+
+
+def _changed_strings(a: Any, b: Any) -> list[str]:
+    if isinstance(a, dict):
+        return [s for k in a for s in _changed_strings(a[k], b[k])]
+    if isinstance(a, list):
+        return [s for x, y in zip(a, b) for s in _changed_strings(x, y)]
+    return [b] if isinstance(b, str) and a != b else []
+
+
+def _same_json_shape(old: bytes, new: bytes) -> bool:
+    """A refreshed credential keeps the exact nested structure (list lengths included) and value
+    types, and every changed string looks like a token or a timestamp. That stops an agent from
+    planting ordinary words that would then be redacted everywhere as 'secrets'."""
+    from .secrets import token_like
+
+    try:
+        a, b = json.loads(old), json.loads(new)
+    except ValueError:
+        text = new.decode("utf-8", "replace").strip()
+        return not old.strip().startswith((b"{", b"[")) and len(new) < 100_000 and token_like(text)
+    if _shape(a) != _shape(b):
+        return False
+    return all(token_like(s) or _DATE_LIKE.match(s) for s in _changed_strings(a, b))
+
+
+def safe_branch(wo_id: str, revision: int) -> str:
+    branch = f"factory/{wo_id.lower()}-r{revision}"
+    if not re.match(r"^factory/ost-\d{4,6}-r\d+$", branch):
+        raise ValueError("invalid branch")
+    return branch
+
+
+def author_trailers(families: list[str]) -> str:
+    return "\n".join(f"Co-authored-by: {CO_AUTHORS[f]}" for f in families if f in CO_AUTHORS)
+
