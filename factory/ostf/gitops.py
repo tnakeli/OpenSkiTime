@@ -81,6 +81,9 @@ class Git:
             raise GitError("unexpected ls-remote output")
         return sha
 
+    def rev_tree(self, ref: str) -> str:
+        return self.git("rev-parse", f"{ref}^{{tree}}").strip()
+
     def rev(self, ref: str) -> str:
         sha = self.git("rev-parse", "--verify", f"{ref}^{{commit}}").strip()
         if not _SHA.match(sha):
@@ -99,7 +102,13 @@ class Git:
             raise GitError("invalid branch or base")
         existing = self.remote_sha(branch)
         if existing:
+            # Adopt only the factory's own start commit: an empty commit directly on the base
+            # with the expected message. Anything else would bypass patch validation.
             self.fetch()
+            parent = self.git("rev-parse", f"{existing}^").strip()
+            same_tree = self.rev_tree(existing) == self.rev_tree(base_sha)
+            if parent != base_sha or not same_tree or self.head_message(existing).strip() != message.strip():
+                raise GitError(f"existing branch {branch} is not the factory's start commit")
             return existing
         self._clean_checkout(base_sha, branch)
         self._commit(message, author, allow_empty=True)

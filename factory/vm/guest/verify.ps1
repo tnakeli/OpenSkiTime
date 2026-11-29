@@ -37,6 +37,11 @@ try {
         git -C $repo apply --index --whitespace=nowarn 'C:\ostf\in\patch.diff' 2>&1 | ForEach-Object { Write-Log "$_" }
         if ($LASTEXITCODE -ne 0) { throw 'the patch does not apply' }
         $code = Invoke-Step 'dotnet' @('restore', 'OpenSkiTime.slnx') $TimeoutSeconds
+        if ($code -eq 0 -and @($job.phases) -contains 'e2e') {
+            # The real-window suite is not part of the solution; restore it while NuGet is still
+            # reachable, because the later phases run without any network.
+            $code = Invoke-Step 'dotnet' @('restore', 'tests/OpenSkiTime.Desktop.E2E') $TimeoutSeconds
+        }
         Save-Phase @{ exit_code = $code }
     }
     else {

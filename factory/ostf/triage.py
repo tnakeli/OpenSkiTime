@@ -54,11 +54,15 @@ class TriageMixin:
 
     # Triage ------------------------------------------------------------------------------
     def run_triage(self, record: dict[str, Any]) -> bool:
+        pending = record.get("pending_triage")
+        if pending:
+            # A validated assessment whose publication was interrupted: publish exactly it again
+            # instead of asking an agent for a new, possibly different, one.
+            self._publish_triage(record, pending["family"], pending["assessment"])
+            return True
         family = self.pick_family("triage", order=TRIAGE_ORDER)
         if family is None:
             return False
-        if not self.bump_attempt(record, "triage"):
-            return True
         issue = self.gh.get_issue(record["issue"])
         if issue.get("state") != "open" or "pull_request" in issue:
             self.set_state(record, "declined", "issue is closed or is a pull request")
@@ -69,6 +73,9 @@ class TriageMixin:
         head = self.git.rev(f"origin/{self.cfg.base_branch}")
         bundle = self.cfg.staging_dir / "bundles" / f"{record['work_order'].lower()}-triage.bundle"
         self.git.bundle(self.cfg.base_branch, head, bundle)
+        # Count the attempt only now: outages while preparing never use up a retry.
+        if not self.bump_attempt(record, "triage"):
+            return True
         adapter = adapter_for(self.cfg.family(family))
         env, files = self.credentials_for(family)
         timeout = self.cfg.timeouts.triage
@@ -107,6 +114,7 @@ class TriageMixin:
             return True
         record["attempts"]["triage"] = 0
         record["triage"] = {"family": family, "recommendation": assessment["recommendation"]}
+        record["pending_triage"] = {"family": family, "assessment": assessment}
         self.store.save_record(record)
         self._publish_triage(record, family, assessment)
         return True
@@ -135,6 +143,9 @@ class TriageMixin:
                 + render.fence("\n".join(lines), 12_000))
 
     def _publish_triage(self, record: dict[str, Any], family: str, a: dict[str, Any]) -> None:
+        # Cleared in memory; the state change below saves it, so an interrupted publication
+        # leaves the pending assessment on disk for the next attempt.
+        record.pop("pending_triage", None)
         text = self._assessment_text(family, a)
         recommendation = a["recommendation"]
         if recommendation == "needs_info":

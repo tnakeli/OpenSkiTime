@@ -284,12 +284,15 @@ class WorkOrderStore:
         path = self._path(work_order["work_order"], work_order["revision"])
         data = canonical_bytes(work_order)
         digest = hashlib.sha256(data).hexdigest()
+        sidecar = path.with_suffix(".sha256")
         if path.exists():
             if path.read_bytes() != data:
                 raise WorkOrderError([f"{path.name} already exists with different content"])
+            if not sidecar.exists():  # an earlier save stopped between the two writes
+                atomic_write_bytes(sidecar, (digest + "\n").encode())
             return digest
         atomic_write_bytes(path, data)
-        atomic_write_bytes(path.with_suffix(".sha256"), (digest + "\n").encode())
+        atomic_write_bytes(sidecar, (digest + "\n").encode())
         return digest
 
     def load(self, wo_id: str, revision: int, expected_hash: str | None = None) -> dict[str, Any]:

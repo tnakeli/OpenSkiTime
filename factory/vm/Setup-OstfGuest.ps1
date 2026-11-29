@@ -99,6 +99,7 @@ $warm = {
     git clone --depth 1 $using:Repository $cache
     Push-Location $cache
     dotnet restore OpenSkiTime.slnx
+    dotnet restore tests/OpenSkiTime.Desktop.E2E
     dotnet build OpenSkiTime.slnx -c Release --no-restore
     Pop-Location
     Remove-Item $cache -Recurse -Force

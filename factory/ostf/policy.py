@@ -29,6 +29,9 @@ DEPENDENCY_FILES = {
     "pipfile.lock", "cargo.toml", "cargo.lock", "go.mod", "go.sum", "paket.dependencies",
     "packages.config",
 }
+PROJECT_SUFFIXES = (".csproj", ".fsproj", ".vbproj", ".props", ".targets")
+# Any changed line that names or versions a reference counts, also inside multi-line elements.
+DEPENDENCY_LINE = re.compile(r"(?i)(Package|Project)Reference|PackageVersion|\b(Version|VersionOverride|Include|Update)\s*=")
 BUILD_SUFFIXES = (".csproj", ".fsproj", ".vbproj", ".props", ".targets", ".sln", ".slnx",
                   ".ruleset", ".editorconfig")
 PERSONAL_DATA_FILES = (re.compile(r"(?i)\.ost(-wal|-shm)?$"), re.compile(r"(?i)(^|/)alfp[^/]*\.zip$"),
@@ -44,7 +47,7 @@ class FileChange:
     new_mode: str = ""
     binary: bool = False
     added: list[str] = dataclasses.field(default_factory=list)
-    removed_count: int = 0
+    removed: list[str] = dataclasses.field(default_factory=list)
 
     @property
     def paths(self) -> set[str]:
@@ -124,7 +127,7 @@ def parse_patch(text: str) -> list[FileChange]:
                     new_left -= 1
                 elif tag == "-":
                     old_left -= 1
-                    change.removed_count += 1
+                    change.removed.append(content)
                 elif tag == "+":
                     new_left -= 1
                     change.added.append(content)
@@ -204,9 +207,11 @@ def validate_patch(text: str, wo: dict[str, Any], policy: PolicyConfig,
                 pass
             elif ext not in policy.binary_extensions:
                 violations.append(f"{change.new_path}: binary content is not allowed")
-        if change.new_path.lower().endswith(".csproj") and not wo.get("allow_dependency_changes"):
-            if any(re.search(r"<\s*(Package|Project)Reference\b", a) for a in change.added):
-                violations.append(f"{change.new_path}: adds a package or project reference")
+        project = (change.new_path or change.old_path).lower()
+        if project.endswith(PROJECT_SUFFIXES) and not wo.get("allow_dependency_changes"):
+            if any(DEPENDENCY_LINE.search(line) for line in change.added + change.removed):
+                violations.append(f"{change.new_path or change.old_path}: changes package or project "
+                                  "references")
     added_text = "\n".join(a for c in changes for a in c.added)
     for kind in sorted(set(matcher.find(text))):
         violations.append(f"possible secret in patch ({kind})")

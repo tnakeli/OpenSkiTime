@@ -14,13 +14,20 @@ param(
     [switch] $Register
 )
 $ErrorActionPreference = 'Stop'
-$current = (Get-Content (Join-Path $FactoryHome 'app\current.txt') -Raw).Trim()
-$script = Join-Path $FactoryHome "app\$current\factory.py"
-$config = Join-Path $FactoryHome 'config.toml'
-$arguments = "-3.12 `"$script`" --config `"$config`" start"
-Write-Host "Task 'OpenSkiTime Factory': $Python $arguments"
+# The task resolves app\current.txt each time it starts, so `factory.py deploy` followed by a
+# restart runs the new version without registering the task again.
+$launcher = @"
+`$root = '$FactoryHome'
+`$current = (Get-Content (Join-Path `$root 'app\current.txt') -Raw).Trim()
+& '$Python' -3.12 (Join-Path `$root "app\`$current\factory.py") --config (Join-Path `$root 'config.toml') start
+exit `$LASTEXITCODE
+"@
+$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($launcher))
+$arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded"
+Write-Host "Task 'OpenSkiTime Factory' runs:"
+Write-Host $launcher
 if (-not $Register) { Write-Host 'Dry run. Add -Register to create the task.'; return }
-$action = New-ScheduledTaskAction -Execute $Python -Argument $arguments -WorkingDirectory $FactoryHome
+$action = New-ScheduledTaskAction -Execute 'pwsh.exe' -Argument $arguments -WorkingDirectory $FactoryHome
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $settings = New-ScheduledTaskSettingsSet -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 5) `
     -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable `
