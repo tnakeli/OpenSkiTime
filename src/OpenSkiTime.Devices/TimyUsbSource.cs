@@ -124,12 +124,20 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
         }
     }
 
-    // File Explorer passes a downloaded ZIP's internet zone mark to the files extracted from it, and .NET Framework then
-    // refuses to load the library in the host (FileLoadException). Removing the mark is the operator's decision, so it is
-    // reported, never removed. A file system without the zone stream cannot carry the mark.
+    // File Explorer passes a downloaded ZIP's zone mark to the files extracted from it. The .NET Framework host refuses to
+    // load a library from the Internet (3) or Restricted (4) zone (FileLoadException); Local Intranet (1) and Trusted (2)
+    // load, so they are not reported. Removing the mark is the operator's decision, so it is reported, never removed. A
+    // file system without the zone stream cannot carry the mark.
     private static bool IsBlockedDownload(string library)
     {
-        try { return !File.ReadLines(library + ":Zone.Identifier").Any(x => x.Trim() == "ZoneId=0"); }
+        try
+        {
+            return File.ReadLines(library + ":Zone.Identifier")
+                .Select(x => x.Trim())
+                .Any(x => x.StartsWith("ZoneId=", StringComparison.OrdinalIgnoreCase)
+                    && int.TryParse(x.AsSpan("ZoneId=".Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var zone)
+                    && zone >= 3);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { return false; }
     }
 

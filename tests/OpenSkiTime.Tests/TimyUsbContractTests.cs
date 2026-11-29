@@ -88,9 +88,13 @@ public sealed class TimyUsbContractTests
             File.Delete(zone);
             var unblocked = await Assert.ThrowsAnyAsync<Exception>(() => new TimyUsbSource(sdkDirectory: folder).ReceiveAsync(_ => ValueTask.CompletedTask, _ => { }, CancellationToken.None));
             Assert.DoesNotContain("Unblock", unblocked.Message, StringComparison.Ordinal);
-            await File.WriteAllTextAsync(zone, "[ZoneTransfer]\r\nZoneId=0\r\n",TestContext.Current.CancellationToken);
-            var local = await Assert.ThrowsAnyAsync<Exception>(() => new TimyUsbSource(sdkDirectory: folder).ReceiveAsync(_ => ValueTask.CompletedTask, _ => { }, CancellationToken.None));
-            Assert.DoesNotContain("Unblock", local.Message, StringComparison.Ordinal);
+            // The .NET Framework host loads Local Machine, Local Intranet and Trusted zone libraries; Restricted is refused like Internet.
+            foreach (var (zoneId, blocked) in new[] { (0, false), (1, false), (2, false), (4, true) })
+            {
+                await File.WriteAllTextAsync(zone, $"[ZoneTransfer]\r\nZoneId={zoneId}\r\n", TestContext.Current.CancellationToken);
+                var result = await Assert.ThrowsAnyAsync<Exception>(() => new TimyUsbSource(sdkDirectory: folder).ReceiveAsync(_ => ValueTask.CompletedTask, _ => { }, CancellationToken.None));
+                Assert.Equal(blocked, result.Message.Contains("Unblock", StringComparison.Ordinal));
+            }
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
