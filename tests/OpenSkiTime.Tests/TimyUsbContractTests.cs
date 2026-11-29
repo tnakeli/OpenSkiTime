@@ -60,6 +60,45 @@ public sealed class TimyUsbContractTests
         await Assert.ThrowsAsync<IOException>(() => new TimyUsbSource(sdkDirectory: folder).ReceiveAsync(_ => ValueTask.CompletedTask, _ => { }, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task ALibraryWindowsMarkedAsDownloadedIsReportedWithTheUnblockStep()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Timy USB requires Windows.");
+        var folder = Path.Combine(Path.GetTempPath(), "openskitime-blocked-timy-library", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            // A placeholder, not ALGE's library; the zone stream is what File Explorer writes when extracting a downloaded ZIP.
+            var library = Path.Combine(folder, "AlgeTimyUsb.dll");
+            await File.WriteAllTextAsync(library, "placeholder", TestContext.Current.CancellationToken);
+            var zone = library + ":Zone.Identifier";
+            await File.WriteAllTextAsync(zone, "[ZoneTransfer]\r\nZoneId=3\r\nReferrerUrl=https://example.invalid/\r\n",TestContext.Current.CancellationToken);
+            var packets = new List<TransportPacket>();
+            var statuses = new List<string>();
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var source = new TimyUsbSource(sdkDirectory: folder, retry: true, retryDelay: TimeSpan.FromMilliseconds(5));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => source.ReceiveAsync(x => { packets.Add(x); return ValueTask.CompletedTask; },
+                x => { statuses.Add(x); if (statuses.Count == 2) { stop.Cancel(); } }, stop.Token));
+            Assert.All(statuses, x => Assert.Contains("Windows blocks AlgeTimyUsb.dll", x, StringComparison.Ordinal));
+            Assert.Contains("Unblock", Encoding.UTF8.GetString(Assert.Single(packets).Bytes), StringComparison.Ordinal);
+            // The application reports the mark and never removes it.
+            Assert.True(File.Exists(zone));
+
+            // Unblocked (or a local zone), the library is handed to the host; whatever the placeholder then does, it is not reported as blocked.
+            File.Delete(zone);
+            var unblocked = await Assert.ThrowsAnyAsync<Exception>(() => new TimyUsbSource(sdkDirectory: folder).ReceiveAsync(_ => ValueTask.CompletedTask, _ => { }, CancellationToken.None));
+            Assert.DoesNotContain("Unblock", unblocked.Message, StringComparison.Ordinal);
+            // The .NET Framework host loads Local Machine, Local Intranet and Trusted zone libraries; Restricted is refused like Internet.
+            foreach (var (zoneId, blocked) in new[] { (0, false), (1, false), (2, false), (4, true) })
+            {
+                await File.WriteAllTextAsync(zone, $"[ZoneTransfer]\r\nZoneId={zoneId}\r\n", TestContext.Current.CancellationToken);
+                var result = await Assert.ThrowsAnyAsync<Exception>(() => new TimyUsbSource(sdkDirectory: folder).ReceiveAsync(_ => ValueTask.CompletedTask, _ => { }, CancellationToken.None));
+                Assert.Equal(blocked, result.Message.Contains("Unblock", StringComparison.Ordinal));
+            }
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
     // Synthetic SDK contract, not vendor binaries or a personal timing trace.
     public sealed class Device
     {
