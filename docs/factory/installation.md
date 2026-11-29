@@ -91,7 +91,7 @@ Secrets are stored per Windows user with DPAPI under `C:\OpenSkiTimeFactory\stat
   Invoke-Command -Session $s { Remove-Item C:\Users\ostf-agent\codex-login -Recurse -Force }
   ```
 
-- **Gemini (Antigravity).** Sign in with `agy` as `ostf-agent` in the VM, find the credential file it writes, add it to `families.gemini.credential_files` as `profile:<path under C:\Users\ostf-agent>`, store it as `gemini-cred-0` the same way, and remove it from the VM. Until this and a headless edit mode are verified, keep Gemini on `review` and `triage`, or disabled.
+- **Gemini (Antigravity).** Antigravity stores its login in the Windows Credential Manager, so it is made inside the VM and kept in the golden image. With the VM open for maintenance (`Set-OstfGolden.ps1 -Mode Open`, adapter on DHCP, machine proxy cleared), sign in on the `ostf-agent` desktop in a new PowerShell window after `Remove-Item Env:HTTPS_PROXY, Env:HTTP_PROXY, Env:NO_PROXY`: run `agy`, then check with `agy -p "Reply with OK"`. Restore the static address and proxy, then seal. Keep Gemini on `review` and `triage` until a headless edit mode is verified for `develop`.
 
 Never leave provider credentials in the VM before sealing.
 

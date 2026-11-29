@@ -86,4 +86,4 @@ cooldown_minutes = 60
 [provider_hosts]
 claude = ["api.anthropic.com"]
 codex = ["api.openai.com", "chatgpt.com", "auth.openai.com"]
-gemini = ["cloudcode-pa.googleapis.com", "oauth2.googleapis.com"]
+gemini = ["daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com"]

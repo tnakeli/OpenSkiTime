@@ -75,7 +75,8 @@ DEFAULT_REQUIRED_CHECKS = (
 DEFAULT_PROVIDER_HOSTS = {
     "claude": ("api.anthropic.com",),
     "codex": ("api.openai.com", "chatgpt.com", "auth.openai.com"),
-    "gemini": ("cloudcode-pa.googleapis.com", "oauth2.googleapis.com"),
+    "gemini": ("daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com",
+               "oauth2.googleapis.com", "www.googleapis.com"),
 }
 DEFAULT_NUGET_HOSTS = ("api.nuget.org", "globalcdn.nuget.org")
 

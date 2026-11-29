@@ -76,6 +76,10 @@ winget install --id Microsoft.DotNet.SDK.10 @common
 winget install --id Microsoft.PowerShell @common
 winget install --id OpenJS.NodeJS.22 @common
 winget install --id Google.AntigravityCLI --version $AntigravityVersion @common
+# winget can leave machine-wide package files readable only by the installing account; give them
+# the folder's inherited permissions so the standard ostf-agent account can run them.
+Get-ChildItem 'C:\Program Files\WinGet\Packages' -Recurse -File -ErrorAction SilentlyContinue |
+    ForEach-Object { & icacls $_.FullName /reset /q | Out-Null }
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
 # npm --global would install into this administrator's profile; use a shared prefix instead.
 $tools = 'C:\Program Files\ostf-tools'

@@ -112,6 +112,13 @@ class CodexAdapter(Adapter):
         return extract_json_object(output)
 
 
+GEMINI_READ_TOOLS = ("read_file", "view_file", "view_file_outline", "view_code_item", "list_dir",
+                     "grep_search", "find_by_name", "codebase_search")
+# Path forms verified to unlock the read tools in agy 1.5.19 headless mode inside the VM ("/"
+# alone does not). Reads are confined to the disposable VM, whose only disk this covers.
+GEMINI_READ_TARGETS = ("/", "C:/", "C:\\", "C:/**", "**")
+
+
 class GeminiAdapter(Adapter):
     family = "gemini"
 
@@ -129,7 +136,13 @@ class GeminiAdapter(Adapter):
             # `factory doctor --providers` has verified it inside the VM.
             args += ["--mode", "accept-edits", *self.config.develop_args]
         else:
-            args += ["--mode", "plan", "--sandbox"]
+            # Headless mode denies every tool that has no allow rule, including reading the
+            # prompt file. Reviews and triage may only read and search; nothing that edits files,
+            # runs commands or fetches URLs is allowed.
+            args += ["--mode", "plan", "--sandbox", "--settings",
+                     json.dumps({"permissions": {"allow": [
+                         f"{tool}({target})" for tool in GEMINI_READ_TOOLS
+                         for target in GEMINI_READ_TARGETS]}})]
         if self.config.effort:
             args += ["--effort", self.config.effort]
         return GuestCommand("agy", tuple(args), (), "stdout")
