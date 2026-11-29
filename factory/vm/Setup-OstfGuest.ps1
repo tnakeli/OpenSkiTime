@@ -34,6 +34,16 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
+# A previous run ends by pointing the machine at the factory's egress proxy, which is only
+# reachable once the VM is on the internal switch. Clear it so a rerun has direct internet;
+# the end of this script sets it again.
+foreach ($name in 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'NODE_USE_ENV_PROXY') {
+    [Environment]::SetEnvironmentVariable($name, $null, 'Machine')
+    Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+}
+netsh winhttp reset proxy | Out-Null
+Enable-NetAdapterBinding -Name '*' -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue
+
 function Set-OstfUser([string] $Name, [securestring] $Password, [string] $Group) {
     if (-not (Get-LocalUser -Name $Name -ErrorAction SilentlyContinue)) {
         New-LocalUser -Name $Name -Password $Password -PasswordNeverExpires -AccountNeverExpires | Out-Null
