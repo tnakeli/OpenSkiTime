@@ -1,0 +1,587 @@
+"""Implementation pipeline for approved work orders (mixin for Orchestrator).
+
+approved -> developing -> verifying -> publishing -> reviewing -> (developing ...)* ->
+awaiting_ci -> ready. Each state is persisted before its side effects, and each step can be
+repeated safely after a crash.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from . import render
+from .agents import adapter_for
+from .backend import RunRequest
+from .clock import iso, parse_github_time
+from .policy import touches_prefix, validate_name_status, validate_patch
+from .prompts import develop_inputs, review_inputs
+from .schemas import SchemaError, validate as validate_schema
+from .workorder import WorkOrderError, is_sensitive
+
+DEVELOP_ORDER = ("claude", "codex", "gemini")
+BLOCKING = ("critical", "high", "medium")
+OK_CONCLUSIONS = ("success", "neutral", "skipped")
+
+
+class PipelineMixin:
+    # Helpers -----------------------------------------------------------------------------
+    def _work_order(self, record: dict[str, Any]) -> dict[str, Any] | None:
+        try:
+            return self.approved_work_order(record)
+        except (WorkOrderError, OSError, ValueError) as error:
+            self.block(record, f"approved work order cannot be verified: {error}")
+            return None
+
+    def _author(self) -> tuple[str, str]:
+        return self.cfg.git_author_name, self.cfg.git_author_email
+
+    def _bundle(self, record: dict[str, Any], head: str):
+        task = record["task"]
+        path = self.cfg.staging_dir / "bundles" / f"{record['work_order'].lower()}.bundle"
+        self.git.bundle(task["branch"], head, path)
+        return path
+
+    def _pr_body(self, record: dict[str, Any], work_order: dict[str, Any]) -> str:
+        task = record["task"]
+        approval = record["approval"]
+        reviews = task.get("reviews") or {}
+        review_lines = [f"- {family}: {r['verdict']} at `{r['sha']}`" for family, r in reviews.items()]
+        sensitive = work_order["risk_level"] == "high"
+        parts = [
+            f"Work order **{record['work_order']}** revision {approval['revision']} for "
+            f"#{record['issue']}.",
+            "> [!WARNING]\n> Protected area (timing, rules, persistence or audit). "
+            "Every eligible reviewer must approve, and the maintainer must review it carefully."
+            if sensitive else "",
+            f"- Approved content hash: `{approval['sha256']}`\n"
+            f"- Approval: maintainer ID {approval['maintainer_id']}, comment {approval['comment_id']}\n"
+            f"- Developer: {task.get('developer') or 'not assigned'}\n"
+            f"- State: {record['state']}\n"
+            f"- Head: `{task.get('head_sha')}`",
+            "Objective:\n" + render.fence(work_order["objective"], 4000),
+            "Reviews:\n" + ("\n".join(review_lines) if review_lines else "none yet"),
+            "This pull request is maintained by the OpenSkiTime factory. It is never merged "
+            "automatically; the maintainer reviews and merges it.",
+        ]
+        return render.comment(*parts)
+
+    def _update_pr(self, record: dict[str, Any], work_order: dict[str, Any]) -> None:
+        task = record["task"]
+        if task.get("pr_number"):
+            try:
+                self.gh.update_pull(task["pr_number"], self._pr_body(record, work_order))
+            except Exception as error:  # noqa: BLE001 - the body is informational
+                self.audit.event("pr_update_failed", work_order=record["work_order"], error=str(error))
+
+    def _conflicting(self, record: dict[str, Any], work_order: dict[str, Any]) -> str | None:
+        mine = [p.lower() for p in work_order["allowed_paths"]]
+        for other in self.store.records():
+            if other["work_order"] == record["work_order"] or other["state"] not in (
+                    "developing", "verifying", "publishing", "reviewing", "awaiting_ci", "ready"):
+                continue
+            if other["state"] == "ready":
+                pull = (other.get("task") or {}).get("pr_number")
+                if not pull or self.gh.get_pull(pull).get("state") != "open":
+                    continue  # merged or closed: no longer a conflict
+            try:
+                theirs = [p.lower() for p in self.approved_work_order(other)["allowed_paths"]]
+            except (WorkOrderError, OSError, ValueError):
+                continue
+            for a in mine:
+                for b in theirs:
+                    if a.startswith(b) or b.startswith(a):
+                        return other["work_order"]
+        return None
+
+    # Start -------------------------------------------------------------------------------
+    def start(self, record: dict[str, Any]) -> bool:
+        work_order = self._work_order(record)
+        if work_order is None:
+            return True
+        if self.dry_run:
+            self.audit.event("dry_run_skip", work_order=record["work_order"],
+                             action="would start implementation")
+            return False
+        conflict = self._conflicting(record, work_order)
+        if conflict:
+            self.audit.event("task_waiting", work_order=record["work_order"], conflict=conflict)
+            return False
+        developer = self.pick_family("develop", order=DEVELOP_ORDER,
+                                     exclude=self._developers_without_reviewer())
+        if developer is None:
+            return False
+        from .orchestrator import safe_branch
+
+        approval = record["approval"]
+        task = record.get("task") or {}
+        if not task.get("branch"):
+            task = {
+                "revision": approval["revision"], "sha256": approval["sha256"],
+                "branch": safe_branch(record["work_order"], approval["revision"]),
+                "base_sha": None, "head_sha": None, "pr_number": None, "pr_node_id": None,
+                "developer": developer, "contributors": [], "reviewers": [], "reviews": {},
+                "iteration": 0, "verify_failures": 0, "findings": [], "verification_log": None,
+                "pending_patch": None, "pending_run": None, "e2e": bool(work_order["desktop_e2e"]),
+            }
+            record["task"] = task
+            self.store.save_record(record)
+        self.git.fetch()
+        if not task.get("base_sha"):
+            task["base_sha"] = self.git.rev(f"origin/{self.cfg.base_branch}")
+            self.store.save_record(record)
+        if not task.get("head_sha"):
+            message = (f"{record['work_order']}: start work order revision {approval['revision']}\n\n"
+                       f"Work-Order: {record['work_order']} r{approval['revision']} "
+                       f"sha256:{approval['sha256']}\n")
+            task["head_sha"] = self.git.start_branch(task["branch"], task["base_sha"], message,
+                                                     self._author())
+            self.store.save_record(record)
+        if not task.get("pr_number"):
+            existing = self.gh.find_open_pull(task["branch"])
+            if existing is None:
+                title = render.clean(f"[{record['work_order']}] {work_order['title']}", 200)
+                title = title.replace("\n", " ")
+                existing = self.gh.create_pull(title, task["branch"], self.cfg.base_branch,
+                                               self._pr_body(record, work_order))
+                self.audit.event("draft_pr_created", work_order=record["work_order"],
+                                 pr=existing.get("number"))
+            task["pr_number"] = existing.get("number")
+            task["pr_node_id"] = existing.get("node_id")
+            self.store.save_record(record)
+        self.audit.event("agent_assigned", work_order=record["work_order"], family=task["developer"],
+                         role="develop")
+        self.set_state(record, "developing", f"assigned to {task['developer']}")
+        return True
+
+    def _developers_without_reviewer(self) -> set[str]:
+        """A family cannot develop if no other family could review its work."""
+        excluded = set()
+        for family in DEVELOP_ORDER:
+            reviewers = [r for r in self.cfg.reviewers if r != family and
+                         self.cfg.family(r).enabled and "review" in self.cfg.family(r).roles]
+            if not reviewers:
+                excluded.add(family)
+        return excluded
+
+    # Develop -----------------------------------------------------------------------------
+    def develop(self, record: dict[str, Any]) -> bool:
+        work_order = self._work_order(record)
+        if work_order is None:
+            return True
+        task = record["task"]
+        family = task["developer"]
+        if not self.family_ready(family, "develop"):
+            if task["contributors"]:
+                return False  # keep the same author family; wait for its cooldown
+            alternative = self.pick_family("develop", order=DEVELOP_ORDER,
+                                           exclude={family} | self._developers_without_reviewer())
+            if alternative is None:
+                return False
+            self.audit.event("developer_swapped", work_order=record["work_order"], old=family,
+                             new=alternative, reason="unavailable before any contribution")
+            task["developer"] = family = alternative
+            self.store.save_record(record)
+        if not self.bump_attempt(record, "develop"):
+            return True
+        adapter = adapter_for(self.cfg.family(family))
+        env, files = self.credentials_for(family)
+        timeout = self.cfg.timeouts.develop
+        run_id = self.run_id(record, "develop")
+        request = RunRequest(
+            run_id=run_id, role="develop", family=family, head_sha=task["head_sha"],
+            base_sha=task["head_sha"], bundle=self._bundle(record, task["head_sha"]),
+            files=develop_inputs(work_order, task.get("findings") or None,
+                                 task.get("verification_log")),
+            profile=f"llm-{family}", timeout=timeout, command=adapter.command("develop", timeout),
+            secret_env=env, credential_files=files, collect_patch=True)
+        result = self.execute(record, request)
+        record = self.store.load_record(record["work_order"]) or record
+        task = record["task"]
+        if result.status == "usage_limit":
+            record["attempts"]["develop"] -= 1
+            self.store.save_record(record)
+            return True
+        if result.status == "cancelled":
+            return True
+        if result.status != "ok":
+            self.audit.event("develop_failed", work_order=record["work_order"], status=result.status)
+            return True
+        text = result.outputs.get("agent-output.txt", b"").decode("utf-8", "replace")
+        try:
+            completion = validate_schema("completion", adapter.parse(text))
+        except SchemaError as error:
+            self.audit.event("agent_output_invalid", work_order=record["work_order"],
+                             role="develop", error=str(error))
+            return True
+        if completion["status"] == "blocked":
+            self.block(record, "the developer reported that the work order cannot be completed",
+                       [completion["blocker"]] + completion["out_of_scope"])
+            return True
+        try:
+            patch = result.outputs.get("patch.diff", b"").decode("utf-8")
+        except UnicodeDecodeError:
+            self.block(record, "the patch is not valid UTF-8 text")
+            return True
+        changes, violations = validate_patch(patch, work_order, self.cfg.policy, self.matcher)
+        if violations:
+            self.audit.event("policy_violation", work_order=record["work_order"], run_id=run_id,
+                             violations=violations[:50])
+            self.block(record, "the agent's change violates the factory policy", violations[:50])
+            return True
+        name = f"patch-{run_id}.diff"
+        self.store.artifact_path(record["work_order"], name).write_text(patch, encoding="utf-8",
+                                                                         newline="")
+        task["pending_patch"] = name
+        task["pending_run"] = run_id
+        task["completion"] = {"summary": completion["summary"][:2000],
+                              "learnings": completion["learnings"][:5],
+                              "out_of_scope": completion["out_of_scope"][:20],
+                              "test_result": completion["test_result"]}
+        task["e2e"] = bool(work_order["desktop_e2e"]) or touches_prefix(
+            changes, self.cfg.policy.desktop_e2e_prefixes)
+        record["attempts"]["develop"] = 0
+        self.set_state(record, "verifying", f"patch from {family} passed policy validation")
+        return True
+
+    # Verify ------------------------------------------------------------------------------
+    def verify(self, record: dict[str, Any]) -> bool:
+        work_order = self._work_order(record)
+        if work_order is None:
+            return True
+        task = record["task"]
+        if not self.bump_attempt(record, "verify"):
+            return True
+        patch_path = self.store.artifact_path(record["work_order"], task["pending_patch"])
+        phases = (("restore", "restore"), ("test", "none"))
+        timeout = self.cfg.timeouts.verify
+        if task.get("e2e"):
+            phases += (("e2e", "none"),)
+            timeout += self.cfg.timeouts.e2e
+        request = RunRequest(
+            run_id=self.run_id(record, "verify"), role="verify", family=None,
+            head_sha=task["head_sha"], base_sha=task["head_sha"],
+            bundle=self._bundle(record, task["head_sha"]),
+            files={"patch.diff": patch_path.read_bytes()}, profile="restore", timeout=timeout,
+            phases=phases)
+        result = self.execute(record, request)
+        record = self.store.load_record(record["work_order"]) or record
+        task = record["task"]
+        if result.status in ("cancelled", "infra_error", "timeout") or result.status == "usage_limit":
+            return True
+        summary = _verify_summary(result.outputs.get("verify.json", b""))
+        if result.status == "ok" and summary["passed"]:
+            record["attempts"]["verify"] = 0
+            task["verification_log"] = None
+            task["verification"] = summary
+            self.set_state(record, "publishing", "independent build and tests passed")
+            return True
+        task["verify_failures"] = task.get("verify_failures", 0) + 1
+        log = result.outputs.get("log.txt", b"").decode("utf-8", "replace")[-12_000:]
+        task["verification_log"] = json.dumps(summary) + "\n" + log
+        record["attempts"]["verify"] = 0
+        if task["verify_failures"] > self.cfg.max_verify_failures:
+            self.block(record, "independent verification failed repeatedly",
+                       [json.dumps(summary)])
+            return True
+        self.set_state(record, "developing", "independent verification failed; returning to developer")
+        return True
+
+    # Publish -----------------------------------------------------------------------------
+    def publish(self, record: dict[str, Any]) -> bool:
+        work_order = self._work_order(record)
+        if work_order is None:
+            return True
+        if self.dry_run:
+            return False
+        task = record["task"]
+        from .orchestrator import author_trailers
+
+        remote = self.git.remote_sha(task["branch"])
+        if remote != task["head_sha"]:
+            if remote:
+                self.git.fetch()
+            if remote and f"Factory-Run: {task['pending_run']}" in self.git.head_message(remote):
+                new_head = remote  # pushed before the crash; adopt it
+            else:
+                self.block(record, "the task branch changed outside the factory")
+                return True
+        else:
+            contributors = sorted(set(task["contributors"]) | {task["developer"]})
+            message = (
+                f"{record['work_order']}: {work_order['title']}\n\n"
+                f"{work_order['objective']}\n\n"
+                f"Work-Order: {record['work_order']} r{task['revision']} sha256:{task['sha256']}\n"
+                f"Factory-Run: {task['pending_run']}\n"
+                f"{author_trailers(contributors)}\n"
+            )
+            patch_path = self.store.artifact_path(record["work_order"], task["pending_patch"])
+            new_head = self.git.apply_and_commit(
+                task["branch"], task["head_sha"], patch_path, message, self._author(),
+                lambda entries: validate_name_status(entries, work_order, self.cfg.policy))
+        task["head_sha"] = new_head
+        if task["developer"] not in task["contributors"]:
+            task["contributors"].append(task["developer"])
+        task["pending_patch"] = None
+        task["findings"] = []
+        record["attempts"]["publish"] = 0
+        self.audit.event("published", work_order=record["work_order"], sha=new_head)
+        self.set_state(record, "reviewing", f"published {new_head[:12]}")
+        self._update_pr(record, work_order)
+        return True
+
+    # Review ------------------------------------------------------------------------------
+    def _eligible_reviewers(self, task: dict[str, Any]) -> list[str]:
+        return [f for f in self.cfg.reviewers if f not in task["contributors"]
+                and self.cfg.family(f).enabled and "review" in self.cfg.family(f).roles]
+
+    def _required_reviewers(self, record, work_order, changed: list[str]) -> list[str]:
+        task = record["task"]
+        eligible = self._eligible_reviewers(task)
+        pinned = [r for r in task.get("reviewers") or [] if r in eligible]
+        sensitive = work_order["risk_level"] == "high" or any(
+            is_sensitive(p, self.cfg.policy) for p in changed)
+        if sensitive:
+            required = eligible
+        elif pinned:
+            required = pinned[:1]
+        else:
+            ready = [f for f in eligible if self.family_ready(f, "review")]
+            required = (ready or eligible)[:1]
+        if required != task.get("reviewers"):
+            task["reviewers"] = required
+            self.store.save_record(record)
+        return required
+
+    def review(self, record: dict[str, Any]) -> bool:
+        work_order = self._work_order(record)
+        if work_order is None:
+            return True
+        task = record["task"]
+        head = task["head_sha"]
+        changed = [path for _status, path in self.git.changed_files(task["base_sha"], head)]
+        reviewers = self._required_reviewers(record, work_order, changed)
+        if not reviewers:
+            self.block(record, "no independent reviewer from another model family is available")
+            return True
+        pending = [f for f in reviewers if (task["reviews"].get(f) or {}).get("sha") != head]
+        if not pending:
+            return self._conclude_review(record, work_order)
+        family = next((f for f in pending if self.family_ready(f, "review")), None)
+        if family is None:
+            # Swap only an unavailable reviewer, never because of what a reviewer found.
+            spare = [f for f in self._eligible_reviewers(task)
+                     if f not in reviewers and self.family_ready(f, "review")]
+            stuck = pending[0]
+            if spare and not (task["reviews"].get(stuck) or {}).get("sha"):
+                task["reviewers"] = [spare[0] if f == stuck else f for f in reviewers]
+                self.audit.event("reviewer_swapped", work_order=record["work_order"], old=stuck,
+                                 new=spare[0], reason="unavailable")
+                self.store.save_record(record)
+            return False
+        if not self.bump_attempt(record, "review"):
+            return True
+        adapter = adapter_for(self.cfg.family(family))
+        env, files = self.credentials_for(family)
+        timeout = self.cfg.timeouts.review
+        request = RunRequest(
+            run_id=self.run_id(record, f"review-{family}"), role="review", family=family,
+            head_sha=head, base_sha=task["base_sha"], bundle=self._bundle(record, head),
+            files=review_inputs(work_order, changed), profile=f"llm-{family}", timeout=timeout,
+            command=adapter.command("review", timeout), secret_env=env, credential_files=files)
+        result = self.execute(record, request)
+        record = self.store.load_record(record["work_order"]) or record
+        task = record["task"]
+        if result.status != "ok":
+            if result.status == "usage_limit":
+                record["attempts"]["review"] -= 1
+                self.store.save_record(record)
+            return True
+        text = result.outputs.get("agent-output.txt", b"").decode("utf-8", "replace")
+        try:
+            review = validate_schema("review", adapter.parse(text))
+        except SchemaError as error:
+            self.audit.event("agent_output_invalid", work_order=record["work_order"], role="review",
+                             error=str(error))
+            return True
+        if family in task["contributors"] or task["head_sha"] != head:
+            self.audit.event("review_discarded", work_order=record["work_order"], family=family,
+                             reason="same family or head moved")
+            return True
+        findings = normalize_findings(review["findings"], changed)
+        verdict = review["verdict"]
+        if any(f["severity"] in ("critical", "high") for f in findings):
+            verdict = "request_changes"
+        task["reviews"][family] = {"sha": head, "verdict": verdict, "findings": findings,
+                                   "summary": review["summary"][:2000]}
+        record["attempts"]["review"] = 0
+        self.store.save_record(record)
+        self.audit.event("review_result", work_order=record["work_order"], family=family, sha=head,
+                         verdict=verdict, findings=len(findings))
+        if self.matcher.find(text):
+            self.post(task["pr_number"], f"OpenSkiTime factory review: {family} at {head}",
+                      f"verdict: {verdict.upper()}", "Findings withheld: the review output looked "
+                      "like it contained a secret.")
+        else:
+            self.post(task["pr_number"],
+                      f"OpenSkiTime factory review: {family} at {head}\nverdict: {verdict.upper()}",
+                      "AI-generated review (untrusted input; the factory validates it against the "
+                      "approved scope):",
+                      render.fence(_findings_text(review["summary"], findings), 30_000))
+        self._update_pr(record, work_order)
+        return True
+
+    def _conclude_review(self, record: dict[str, Any], work_order: dict[str, Any]) -> bool:
+        task = record["task"]
+        head = task["head_sha"]
+        current = [task["reviews"][f] for f in task["reviewers"]
+                   if (task["reviews"].get(f) or {}).get("sha") == head]
+        blocking = [f for r in current for f in r["findings"] if f["severity"] in BLOCKING]
+        severe = [f for f in blocking if f["severity"] in ("critical", "high")]
+        if not blocking:
+            task["ci_since"] = iso(self.clock.now())
+            self.set_state(record, "awaiting_ci", "independent review found no blocking defects")
+            return True
+        if task["iteration"] < self.cfg.max_review_iterations:
+            task["iteration"] += 1
+            task["findings"] = blocking[:30]
+            self.set_state(record, "developing",
+                           f"review iteration {task['iteration']}: {len(blocking)} findings to address")
+            return True
+        if severe:
+            self.block(record, f"critical or high findings remain after {task['iteration']} review "
+                       "iterations", [f"{f['severity']}: {f['file']}:{f['line']} {f['title']}"
+                                      for f in severe[:20]])
+            return True
+        task["ci_since"] = iso(self.clock.now())
+        task["remaining_findings"] = blocking[:30]
+        self.set_state(record, "awaiting_ci", "only medium findings remain after the iteration limit")
+        return True
+
+    # CI ----------------------------------------------------------------------------------
+    def check_ci(self, record: dict[str, Any]) -> bool:
+        work_order = self._work_order(record)
+        if work_order is None:
+            return True
+        task = record["task"]
+        runs = self.gh.check_runs(task["head_sha"])
+        latest: dict[str, dict[str, Any]] = {}
+        for run in runs:
+            name = run.get("name")
+            if name and (name not in latest or run.get("id", 0) > latest[name].get("id", 0)):
+                latest[name] = run
+        failed, pending = [], []
+        for name in self.cfg.required_checks:
+            run = latest.get(name)
+            if run is None or run.get("status") != "completed":
+                pending.append(name)
+            elif run.get("conclusion") not in OK_CONCLUSIONS:
+                failed.append(f"{name}: {run.get('conclusion')}")
+        if failed:
+            self.audit.event("ci_result", work_order=record["work_order"], sha=task["head_sha"],
+                             result="failure", failed=failed)
+            if task["iteration"] >= self.cfg.max_review_iterations:
+                self.block(record, "required CI checks failed", failed)
+                return True
+            task["iteration"] += 1
+            task["findings"] = [{"severity": "high", "file": "general", "line": 0,
+                                 "title": f"Required CI check failed: {f}",
+                                 "failure_scenario": "GitHub Actions reported this check as failed "
+                                 "on the published commit.",
+                                 "recommendation": "Reproduce locally with the same test command "
+                                 "and fix the cause within the work order scope."} for f in failed]
+            self.set_state(record, "developing", "required CI checks failed")
+            return True
+        if pending:
+            since = parse_github_time(task.get("ci_since") or iso(self.clock.now()))
+            if (self.clock.now() - since).total_seconds() > self.cfg.timeouts.ci_hours * 3600:
+                self.block(record, "required CI checks did not finish in time", pending)
+                return True
+            return False
+        self.audit.event("ci_result", work_order=record["work_order"], sha=task["head_sha"],
+                         result="success")
+        if self.dry_run:
+            return False
+        self.gh.mark_ready(task["pr_node_id"])
+        self.set_state(record, "ready", "independent review and CI passed")
+        self.post(task["pr_number"], *self._ready_summary(record, work_order))
+        self.audit.event("task_completed", work_order=record["work_order"], sha=task["head_sha"])
+        return True
+
+    def _ready_summary(self, record, work_order) -> list[str]:
+        task = record["task"]
+        reviews = "\n".join(f"- {family}: {task['reviews'][family]['verdict']} at commit "
+                            f"`{task['reviews'][family]['sha']}`" for family in task["reviewers"])
+        remaining = task.get("remaining_findings") or []
+        completion = task.get("completion") or {}
+        parts = [
+            f"**Ready for maintainer review.** {render.plain(work_order['title'])}",
+            f"- Developer: {', '.join(task['contributors'])}\n"
+            f"- Independent review of commit `{task['head_sha']}`:\n{reviews}\n"
+            f"- Required CI checks passed on `{task['head_sha']}`\n"
+            f"- Review iterations: {task['iteration']}",
+        ]
+        if remaining:
+            parts.append(f"{len(remaining)} medium findings were not resolved within the iteration "
+                         "limit; see the review comments.")
+        if work_order["human_verification"]:
+            parts.append("Manual verification requested by the work order:\n"
+                         + render.fence("\n".join(work_order["human_verification"]), 4000))
+        if completion.get("learnings"):
+            parts.append("Learnings proposed by the developer (curate into "
+                         "docs/factory/learnings.md if useful):\n"
+                         + render.fence("\n".join(completion["learnings"]), 3000))
+        parts.append("The factory never merges. Merge, request changes, or revoke the work order.")
+        return parts
+
+
+def normalize_findings(findings: list[dict[str, Any]], changed: list[str]) -> list[dict[str, Any]]:
+    changed_lower = {c.lower() for c in changed}
+    result = []
+    for finding in findings[:30]:
+        item = {k: finding[k] for k in ("severity", "file", "line", "title", "failure_scenario",
+                                        "recommendation")}
+        file = item["file"].strip().replace("\\", "/")
+        if file.lower() != "general" and file.lower() not in changed_lower:
+            item["title"] = f"[outside the change: {file[:200]}] {item['title']}"
+            file = "general"
+        item["file"] = file
+        result.append(item)
+    return result
+
+
+def _findings_text(summary: str, findings: list[dict[str, Any]]) -> str:
+    lines = [f"Summary: {summary}", ""]
+    if not findings:
+        lines.append("No findings.")
+    for f in findings:
+        lines += [f"[{f['severity']}] {f['file']}:{f['line']} {f['title']}",
+                  f"  Failure scenario: {f['failure_scenario']}",
+                  f"  Recommendation: {f['recommendation']}", ""]
+    return "\n".join(lines)
+
+
+def _verify_summary(raw: bytes) -> dict[str, Any]:
+    """Untrusted numbers from the VM, reduced to a small validated summary."""
+    try:
+        data = json.loads(raw.decode("utf-8")) if raw else {}
+    except (UnicodeDecodeError, ValueError):
+        data = {}
+    phases = {}
+    passed = bool(data)
+    for name in ("restore", "test", "e2e"):
+        phase = data.get(name) if isinstance(data, dict) else None
+        if phase is None:
+            continue
+        if not isinstance(phase, dict):
+            passed = False
+            continue
+        item = {k: phase.get(k) for k in ("exit_code", "passed", "failed", "skipped")
+                if isinstance(phase.get(k), int) and not isinstance(phase.get(k), bool)}
+        phases[name] = item
+        if item.get("exit_code") != 0 or item.get("failed", 0) > 0:
+            passed = False
+    if "test" not in phases:
+        passed = False
+    return {"passed": passed, "phases": phases}
+

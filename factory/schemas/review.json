@@ -1,0 +1,80 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "verdict",
+    "summary",
+    "findings",
+    "scope_check",
+    "test_assessment"
+  ],
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "approve",
+        "request_changes"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "file",
+          "line",
+          "title",
+          "failure_scenario",
+          "recommendation"
+        ],
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "file": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "failure_scenario": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "recommendation": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "maxItems": 30
+    },
+    "scope_check": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "test_assessment": {
+      "type": "string",
+      "maxLength": 1000
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

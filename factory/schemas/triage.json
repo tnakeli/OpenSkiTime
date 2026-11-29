@@ -1,0 +1,183 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "recommendation",
+    "rationale",
+    "problem",
+    "reproducibility",
+    "product_alignment",
+    "user_value",
+    "duplicates",
+    "complexity",
+    "regression_risk",
+    "affected_components",
+    "questions",
+    "work_order"
+  ],
+  "properties": {
+    "recommendation": {
+      "type": "string",
+      "enum": [
+        "implement",
+        "needs_info",
+        "duplicate",
+        "reject"
+      ]
+    },
+    "rationale": {
+      "type": "string",
+      "maxLength": 1500
+    },
+    "problem": {
+      "type": "string",
+      "maxLength": 1500
+    },
+    "reproducibility": {
+      "type": "string",
+      "enum": [
+        "confirmed",
+        "likely",
+        "unclear",
+        "not_reproducible"
+      ]
+    },
+    "product_alignment": {
+      "type": "string",
+      "enum": [
+        "aligned",
+        "partial",
+        "misaligned"
+      ]
+    },
+    "user_value": {
+      "type": "string",
+      "maxLength": 800
+    },
+    "duplicates": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "maxItems": 10
+    },
+    "complexity": {
+      "type": "string",
+      "enum": [
+        "small",
+        "medium",
+        "large"
+      ]
+    },
+    "regression_risk": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "affected_components": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "maxItems": 15
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 500
+      },
+      "maxItems": 10
+    },
+    "work_order": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "objective",
+        "scope",
+        "acceptance_criteria",
+        "allowed_paths",
+        "constraints",
+        "risk_level",
+        "human_verification",
+        "allow_dependency_changes",
+        "allow_build_changes",
+        "desktop_e2e"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "objective": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "scope": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "maxItems": 20
+        },
+        "acceptance_criteria": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "maxItems": 20
+        },
+        "allowed_paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "maxItems": 20
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "maxItems": 20
+        },
+        "risk_level": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "human_verification": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "maxItems": 10
+        },
+        "allow_dependency_changes": {
+          "type": "boolean"
+        },
+        "allow_build_changes": {
+          "type": "boolean"
+        },
+        "desktop_e2e": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}
