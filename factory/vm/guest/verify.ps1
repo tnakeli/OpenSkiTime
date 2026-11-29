@@ -36,6 +36,7 @@ try {
         git -C $repo checkout --quiet -B factory-head $job.head_sha 2>&1 | ForEach-Object { Write-Log "$_" }
         git -C $repo apply --index --whitespace=nowarn 'C:\ostf\in\patch.diff' 2>&1 | ForEach-Object { Write-Log "$_" }
         if ($LASTEXITCODE -ne 0) { throw 'the patch does not apply' }
+        & 'C:\ostf\bin\offline-assets.ps1' -Repo $repo
         $code = Invoke-Step 'dotnet' @('restore', 'OpenSkiTime.slnx') $TimeoutSeconds
         if ($code -eq 0 -and @($job.phases) -contains 'e2e') {
             # The real-window suite is not part of the solution; restore it while NuGet is still

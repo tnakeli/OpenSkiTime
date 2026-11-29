@@ -96,6 +96,23 @@ New-Item -ItemType Directory -Force -Path $bin | Out-Null
 Copy-Item -Path (Join-Path $PSScriptRoot 'guest\*.ps1') -Destination $bin -Force
 & icacls 'C:\ostf' /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' 'ostf-agent:(OI)(CI)RX' | Out-Null
 
+# Build-time downloads, cached for builds without internet (see guest\offline-assets.ps1).
+# The pinned hash is the one OpenSkiTime.Recognition.csproj checks.
+$modelDir = 'C:\ostf\cache\tessdata'
+New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
+$model = Join-Path $modelDir 'eng.traineddata'
+if (-not (Test-Path $model)) {
+    Invoke-WebRequest 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata' -OutFile $model -UseBasicParsing
+}
+if ((Get-FileHash $model -Algorithm SHA256).Hash -ne '7D4322BD2A7749724879683FC3912CB542F19906C83BCC1A52132556427170B2') {
+    Remove-Item $model -Force
+    throw 'OCR model checksum mismatch'
+}
+
+# Telemetry stays off; it is blocked by the egress proxy anyway and only adds noise.
+[Environment]::SetEnvironmentVariable('DOTNET_CLI_TELEMETRY_OPTOUT', '1', 'Machine')
+Set-MpPreference -MAPSReporting Disabled -SubmitSamplesConsent NeverSend -ErrorAction SilentlyContinue
+
 # Defender: keep it on, exclude the work folder and package cache for build speed.
 Add-MpPreference -ExclusionPath 'C:\ostf\work', 'C:\Users\ostf-agent\.nuget'
 
