@@ -47,13 +47,17 @@ class PipelineMixin:
         approval = record["approval"]
         reviews = task.get("reviews") or {}
         review_lines = [f"- {family}: {r['verdict']} at `{r['sha']}`" for family, r in reviews.items()]
-        sensitive = work_order["risk_level"] == "high"
+        sensitive = bool(task.get("sensitive")) or work_order["risk_level"] == "high"
+        missing = task.get("missing_reviewers") or []
         parts = [
             f"Work order **{record['work_order']}** revision {approval['revision']} for "
             f"#{record['issue']}.",
-            "> [!WARNING]\n> Protected area (timing, rules, persistence or audit). "
-            "Every eligible reviewer must approve, and the maintainer must review it carefully."
+            "> [!WARNING]\n> This change touches a protected area (timing, rules, results, "
+            "persistence, device input or audit). Every available independent reviewer reviews it, "
+            "and the maintainer must review it carefully."
             if sensitive else "",
+            f"> [!NOTE]\n> Not reviewed by {', '.join(missing)} (unavailable). "
+            "Ask for that review before merging if you want it." if missing else "",
             f"- Approved content hash: `{approval['sha256']}`\n"
             f"- Approval: maintainer ID {approval['maintainer_id']}, comment {approval['comment_id']}\n"
             f"- Developer: {task.get('developer') or 'not assigned'}\n"
@@ -350,15 +354,24 @@ class PipelineMixin:
         pinned = [r for r in task.get("reviewers") or [] if r in eligible]
         sensitive = work_order["risk_level"] == "high" or any(
             is_sensitive(p, self.cfg.policy) for p in changed)
+        ready = [f for f in eligible if self.family_ready(f, "review")]
         if sensitive:
-            required = eligible
+            # Every independent family reviews protected changes when it can (AGENTS.md: both
+            # reviewers when possible). A family that is unavailable (cooldown, budget) is
+            # recorded as missing instead of stopping the work; the maintainer sees it in the PR.
+            head = task["head_sha"]
+            done = [f for f in eligible if (task["reviews"].get(f) or {}).get("sha") == head]
+            required = [f for f in eligible if f in ready or f in done] or eligible[:1]
         elif pinned:
             required = pinned[:1]
         else:
-            ready = [f for f in eligible if self.family_ready(f, "review")]
             required = (ready or eligible)[:1]
-        if required != task.get("reviewers"):
+        missing = [f for f in eligible if f not in required] if sensitive else []
+        if (required, sensitive, missing) != (task.get("reviewers"), task.get("sensitive"),
+                                              task.get("missing_reviewers")):
             task["reviewers"] = required
+            task["sensitive"] = sensitive
+            task["missing_reviewers"] = missing
             self.store.save_record(record)
         return required
 
@@ -551,6 +564,9 @@ class PipelineMixin:
             f"- Required CI checks passed on `{task['head_sha']}`\n"
             f"- Review iterations: {task['iteration']}",
         ]
+        if task.get("missing_reviewers"):
+            parts.append(f"This change touches a protected area, and {', '.join(task['missing_reviewers'])} "
+                         "was unavailable for review. Ask for that review before merging if you want it.")
         if remaining:
             parts.append(f"{len(remaining)} medium findings were not resolved within the iteration "
                          "limit; see the review comments.")

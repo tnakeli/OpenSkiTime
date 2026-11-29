@@ -46,6 +46,36 @@ def plain(text: str, limit: int = 300) -> str:
     return text.replace("@", "@⁠")
 
 
+def bullets(items, limit: int = 600) -> str:
+    """A Markdown list of untrusted or agent-written items, each escaped by plain()."""
+    return "\n".join(f"- {plain(item, limit)}" for item in items)
+
+
+def details(summary: str, body: str) -> str:
+    """A collapsed section; summary is trusted factory text, body is already rendered."""
+    return f"<details><summary>{summary}</summary>\n\n{body}\n\n</details>"
+
+
+def work_order_markdown(wo: dict) -> str:
+    """Every field of a validated work order as readable Markdown (the hash covers the JSON)."""
+    flags = " · ".join(f"{label}: {'yes' if wo.get(key) else 'no'}" for key, label in (
+        ("allow_dependency_changes", "dependency changes"), ("allow_build_changes", "build changes"),
+        ("desktop_e2e", "real-window E2E")))
+    parts = [
+        f"**{plain(wo['title'], 200)}**",
+        plain(wo["objective"], 2000),
+        "**Scope**\n" + bullets(wo["scope"]),
+        "**Acceptance criteria**\n" + bullets(wo["acceptance_criteria"]),
+        "**May change:** " + ", ".join(f"`{p}`" for p in wo["allowed_paths"]),
+    ]
+    if wo.get("constraints"):
+        parts.append("**Constraints**\n" + bullets(wo["constraints"]))
+    if wo.get("human_verification"):
+        parts.append("**Manual checks**\n" + bullets(wo["human_verification"]))
+    parts.append(f"**Risk:** {plain(wo['risk_level'], 20)} · {flags}")
+    return "\n\n".join(parts)
+
+
 def comment(*parts: str) -> str:
     body = MARKER + "\n" + "\n\n".join(p for p in parts if p)
     if len(body) > MAX_COMMENT_CHARS:

@@ -20,6 +20,7 @@ try {
         git -C $repo checkout --quiet -B factory-head $job.head_sha 2>&1 | ForEach-Object { Write-Log "$_" }
         git -C $repo branch -f factory-base $job.base_sha 2>&1 | ForEach-Object { Write-Log "$_" }
         git -C $repo remote remove origin 2>&1 | Out-Null
+        & 'C:\ostf\bin\offline-assets.ps1' -Repo $repo
     }
     else {
         New-Item -ItemType Directory -Path $repo | Out-Null

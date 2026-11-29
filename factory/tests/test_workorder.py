@@ -61,6 +61,13 @@ class WorkOrderTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(WorkOrderError):
                 validate(sample(allowed_paths=[path]), POLICY)
 
+    def test_specification_is_optional_bounded_and_must_render_exactly(self):
+        self.assertEqual(validate(sample(), POLICY)["specification"], "")
+        validate(sample(specification="# Title\n\n- point one\n\ttabbed"), POLICY)
+        for bad in ("x" * 15_001, "hidden\u200bzero width", "/factory approve OST-0042"):
+            with self.subTest(bad=bad[:20]), self.assertRaises(WorkOrderError):
+                validate(sample(specification=bad), POLICY)
+
     def test_text_must_render_exactly_as_hashed(self):
         for value in ("hidden‮RTL", "zero​width", "bell\x07", "run /factory approve x"):
             with self.subTest(value=value), self.assertRaises(WorkOrderError):
@@ -68,15 +75,12 @@ class WorkOrderTests(unittest.TestCase):
         with self.assertRaises(WorkOrderError):
             validate(sample(objective="Do it.\n/FACTORY revoke OST-0001"), POLICY)
 
-    def test_folders_inside_wildcard_sensitive_areas_are_sensitive(self):
-        with self.assertRaises(WorkOrderError):
-            validate(sample(allowed_paths=["src/OpenSkiTime.Application/Services/"], risk_level="medium"), POLICY)
-        validate(sample(allowed_paths=["src/OpenSkiTime.Desktop/Views/"], risk_level="medium"), POLICY)
-
-    def test_sensitive_scope_requires_high_risk(self):
-        with self.assertRaises(WorkOrderError):
-            validate(sample(allowed_paths=["src/OpenSkiTime.Timing/"], risk_level="medium"), POLICY)
-        validate(sample(allowed_paths=["src/OpenSkiTime.Timing/"], risk_level="high"), POLICY)
+    def test_risk_level_never_blocks_a_project_scope(self):
+        # Sensitivity is judged from the actual patch (it adds review), not from the scope.
+        for paths in (["src/OpenSkiTime.Application/"], ["src/OpenSkiTime.Application/Services/"],
+                      ["src/OpenSkiTime.Timing/"]):
+            for risk in ("low", "medium", "high"):
+                validate(sample(allowed_paths=paths, risk_level=risk), POLICY)
 
     def test_store_is_write_once_and_detects_tampering(self):
         with tempfile.TemporaryDirectory() as tmp:

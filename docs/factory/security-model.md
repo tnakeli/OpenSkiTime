@@ -35,7 +35,8 @@ Agent text is also rendered inside fences with command lines neutralized. A dedi
 ## Input isolation
 
 - Triage receives the issue only as a data file (`issue.json`) and runs with a provider-only network profile (no NuGet). Its output must match a strict schema; the factory renders it inside a fence and builds the proposed work order itself. The work order ID, issue and revision are set by the factory, not by the agent.
-- Implementation and review receive only trusted role instructions, the approved work order and the repository. Review findings and verification logs passed back to a developer are marked as untrusted data, and the scope stays enforced by `allowed_paths`.
+- A maintainer-only issue (author and every comment from allowlisted IDs) is trusted: its text becomes the work order's `specification`, with invisible characters removed and command look-alikes neutralized, and the approval hash freezes it. Issue bodies can only be edited by the author or repository collaborators, and any comment from someone else makes the issue untrusted again.
+- Implementation and review receive only trusted role instructions, the approved work order (including a maintainer specification) and the repository. Review findings and verification logs passed back to a developer are marked as untrusted data, and the scope stays enforced by `allowed_paths`.
 - MCP servers, user settings, slash commands and plugins are turned off in the agent invocations (`--strict-mcp-config` with an empty server list, `--setting-sources ""`, `--ignore-user-config`, `--ignore-rules`). The VM contains no GitHub credential and cannot reach GitHub.
 
 ## Network isolation
@@ -65,7 +66,6 @@ Before anything is published, the patch must pass `ostf/policy.py`:
 - no dependency or build-logic changes unless the work order allows them;
 - no secrets (token patterns, plus exact matches of every credential the factory holds, also base64, hex and reversed);
 - no e-mail addresses outside example domains, no `.ost`, database or FIS-list files;
-- sensitive paths only in `risk_level: high` work orders.
 
 The trusted clone then applies the patch with `git apply --check` and `git apply --index`, with hooks, fsmonitor and symlinks disabled, re-validates the resulting file list and the staged file modes (regular files only), and commits with a message written by the factory from the approved work order. Pushes are never forced; a branch that moved outside the factory blocks the task. After a crash, a pushed commit is adopted only if it has exactly one parent, the expected head, and its tree is exactly the result of applying the already validated and verified patch.
 
@@ -77,7 +77,7 @@ Everything the factory publishes (comments, pull request bodies and titles, issu
 
 Forbidden for every work order (built in, configuration can only add more): `factory/`, `docs/factory/`, `.github/`, `.claude/`, `.codex/`, `.gemini/`, `.agents/`, `scripts/`, `deploy/`, every `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and their variants (`AGENTS.override.md`, `CLAUDE.local.md`, ...), agent and editor configuration folders at any depth (`.claude/`, `.codex/`, `.gemini/`, `.agents/`, `.cursor/`, `.vscode/`, `.idea/`, ...), `.mcp.json`, `.cursorrules`, `global.json`, `Directory.Build.props/targets`, `Directory.Packages.props`, `nuget.config`, `SECURITY.md`, `CODEOWNERS`, `skills-lock.json` and every `.git*` file or folder.
 
-Sensitive (allowed only when explicitly scoped, with `risk_level: high` and review by every eligible reviewer): timing, domain rules, persistence, device input (including the Timy USB host and receipt recognition), and application files about timing, time entry, clocks, raw streams and decoders, capture, FIS, results, audit and migrations.
+Sensitive (judged from the files the patch actually changes, never a reason to reject a work order; such a change is reviewed by every available independent reviewer, gets a warning in the pull request, and an unavailable reviewer is named there as missing): timing, domain rules, persistence, device input (including the Timy USB host and receipt recognition), and application files about timing, time entry, clocks, raw streams and decoders, capture, FIS, results, audit and migrations.
 
 ## Merge and release
 

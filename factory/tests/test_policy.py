@@ -93,10 +93,12 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(check(new_file_patch("tests/OpenSkiTime.Tests/P.cs", ["// racer@example.com"])), [])
         self.assertTrue(any("race or personal" in v for v in check(new_file_patch("tests/OpenSkiTime.Tests/r.ost", ["x"]))))
 
-    def test_sensitive_paths_need_high_risk(self):
+    def test_sensitive_paths_add_review_but_are_not_violations(self):
+        from ostf.workorder import is_sensitive
+
         wo = dict(WO, allowed_paths=["src/OpenSkiTime.Timing/"])
-        self.assertTrue(any("sensitive" in v for v in check(modify("src/OpenSkiTime.Timing/Clock.cs"), wo)))
-        self.assertEqual(check(modify("src/OpenSkiTime.Timing/Clock.cs"), dict(wo, risk_level="high")), [])
+        self.assertEqual(check(modify("src/OpenSkiTime.Timing/Clock.cs"), wo), [])
+        self.assertTrue(is_sensitive("src/OpenSkiTime.Timing/Clock.cs", POLICY))
 
     def test_size_limits(self):
         big = new_file_patch("tests/OpenSkiTime.Tests/Big.cs", ["x"] * (POLICY.max_added_lines + 1))
@@ -180,9 +182,11 @@ class PolicyTests(unittest.TestCase):
                 self.assertTrue(any("protected" in v for v in check(patch, wo)))
 
     def test_raw_timing_input_boundaries_are_sensitive(self):
-        wo = dict(WO, allowed_paths=["src/OpenSkiTime.Application/StreamDecoders.cs", "src/OpenSkiTime.TimyUsbHost/"])
-        self.assertTrue(any("sensitive" in v for v in check(modify("src/OpenSkiTime.Application/StreamDecoders.cs"), wo)))
-        self.assertTrue(any("sensitive" in v for v in check(modify("src/OpenSkiTime.TimyUsbHost/Host.cs"), wo)))
+        from ostf.workorder import is_sensitive
+
+        for path in ("src/OpenSkiTime.Application/StreamDecoders.cs", "src/OpenSkiTime.TimyUsbHost/Host.cs"):
+            self.assertTrue(is_sensitive(path, POLICY), path)
+        self.assertFalse(is_sensitive("src/OpenSkiTime.Application/PdfFactory.cs", POLICY))
 
     def test_empty_patch_is_rejected(self):
         self.assertEqual(check(""), ["the patch is empty"])

@@ -20,6 +20,7 @@ _WINDOWS_RESERVED = {"con", "prn", "aux", "nul"} | {f"com{i}" for i in range(1, 
 }
 _SAFE_SEGMENT = re.compile(r"^[A-Za-z0-9._\-+@]+$")
 _COMMAND_TEXT = re.compile(r"(?i)/factory")
+SPECIFICATION_LIMIT = 15_000
 AGENT_CONFIG_DIRS = {".claude", ".codex", ".gemini", ".agents", ".agent", ".cursor", ".vscode",
                      ".idea", ".windsurf", ".continue", ".aider"}
 
@@ -51,6 +52,7 @@ FIELDS = {
     "allow_dependency_changes": bool,
     "allow_build_changes": bool,
     "desktop_e2e": bool,
+    "specification": str,
 }
 LIST_LIMITS = {
     "scope": (1, 20),
@@ -158,23 +160,6 @@ def is_sensitive(path: str, policy: PolicyConfig) -> bool:
     return any(fnmatch.fnmatchcase(folded, g) for g in policy.sensitive_globs)
 
 
-def scope_is_sensitive(allowed_paths: list[str], policy: PolicyConfig) -> bool:
-    """A scope is sensitive if it names a sensitive path, lies inside a sensitive area, or
-    contains one (for example a whole project folder that holds timing code)."""
-    for allowed in allowed_paths:
-        folded = allowed.lower()
-        if is_sensitive(folded, policy) or (folded.endswith("/") and is_sensitive(folded + "x", policy)):
-            return True
-        if folded.endswith("/"):
-            for glob in policy.sensitive_globs:
-                literal = glob.split("*", 1)[0]
-                # The folder contains the sensitive area, or lies inside an area whose wildcard
-                # can match files in it (src/OpenSkiTime.Application/Services/ and *timing*).
-                if literal.startswith(folded) or folded.startswith(literal):
-                    return True
-    return False
-
-
 def path_allowed(path: str, allowed_paths: list[str]) -> bool:
     folded = path.lower()
     for allowed in allowed_paths:
@@ -204,6 +189,9 @@ def validate(work_order: Any, policy: PolicyConfig) -> dict[str, Any]:
             if name in ("constraints", "human_verification"):
                 wo[name] = []
                 continue
+            if name == "specification":
+                wo[name] = ""
+                continue
             problems.append(f"missing field {name}")
             continue
         value = work_order[name]
@@ -230,7 +218,9 @@ def validate(work_order: Any, policy: PolicyConfig) -> dict[str, Any]:
             problems.append(f"{name} must be 1..{limit} printable characters")
     if "\n" in wo["title"]:
         problems.append("title must be one line")
-    for name in ("title", "objective") + tuple(LIST_LIMITS):
+    if len(wo["specification"]) > SPECIFICATION_LIMIT:
+        problems.append(f"specification is longer than {SPECIFICATION_LIMIT} characters")
+    for name in ("title", "objective", "specification") + tuple(LIST_LIMITS):
         values = wo[name] if isinstance(wo[name], list) else [wo[name]]
         for value in values:
             problem = text_problem(value) if isinstance(value, str) else None
@@ -265,8 +255,6 @@ def validate(work_order: Any, policy: PolicyConfig) -> dict[str, Any]:
             # A top-level directory scope such as 'src/' is too broad for one work order.
             problems.append(f"allowed path {path!r} is too broad; name a project or file")
 
-    if not problems and scope_is_sensitive(wo["allowed_paths"], policy) and wo["risk_level"] != "high":
-        problems.append("allowed_paths include a sensitive area; risk_level must be high")
     if problems:
         raise WorkOrderError(problems)
     return wo

@@ -381,7 +381,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
     # ---------------------------------------------------------------------------------
     def present_work_order(self, record: dict[str, Any], proposal: dict[str, Any],
                            origin: str, assessment: str = "") -> None:
-        from .workorder import render as render_wo, validate
+        from .workorder import SPECIFICATION_LIMIT, content_hash, render as render_wo, validate
 
         work_order = validate(proposal, self.cfg.policy)
         rendered = render_wo(work_order)
@@ -391,21 +391,30 @@ class Orchestrator(TriageMixin, PipelineMixin):
         if self.leaks(rendered, work_order):
             raise WorkOrderError(["the work order contains text that looks like a secret; it would "
                                   "be redacted and could not be shown exactly as hashed"])
-        record.pop("pending_triage", None)
-        digest = self.wos.save(work_order)
+        digest = content_hash(work_order)
         command = (f"/factory approve {work_order['work_order']} revision:{work_order['revision']} "
                    f"sha256:{digest}")
-        comment = self.post(
-            record["issue"],
-            f"### Proposed work order {work_order['work_order']} revision {work_order['revision']}",
+        # Readable Markdown of every field for the maintainer; the exact JSON that the hash covers
+        # and the frozen specification stay available in collapsed sections.
+        parts = [
+            f"### Work order {work_order['work_order']} · revision {work_order['revision']}",
             assessment,
-            f"Origin: {origin}. Review the exact content below. Approval binds to this revision "
-            "and hash only; later edits or comments never change it.",
-            render.fence(rendered, PROPOSAL_LIMIT + 100, "json"),
-            f"SHA-256: `{digest}`",
-            "To approve, an allowlisted maintainer posts a new comment whose entire text is:\n\n"
-            f"`{command}`",
-        )
+            render.work_order_markdown(work_order),
+            render.details("Specification: the issue text, frozen with this revision",
+                           render.fence(work_order["specification"], SPECIFICATION_LIMIT + 100))
+            if work_order.get("specification") else "",
+            render.details(f"Exact work order (JSON, SHA-256 <code>{digest}</code>)",
+                           render.fence(rendered, PROPOSAL_LIMIT + 100, "json")),
+            "To approve, post a new comment that contains only:\n\n"
+            f"`{command}`\n\n"
+            f"Origin: {origin}. Approval covers exactly this revision; later edits and comments "
+            "do not change it.",
+        ]
+        if len(render.comment(*parts)) > render.MAX_COMMENT_CHARS - 500:
+            raise WorkOrderError(["the work order does not fit in one comment; shorten it"])
+        record.pop("pending_triage", None)
+        self.wos.save(work_order)
+        comment = self.post(record["issue"], *parts)
         created = (comment or {}).get("created_at") or iso(self.clock.now())
         record.setdefault("revisions", []).append({
             "revision": work_order["revision"], "sha256": digest,

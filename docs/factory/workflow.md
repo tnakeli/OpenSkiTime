@@ -11,7 +11,7 @@ any state ──(/factory revoke)──> cancelled          failures beyond limi
 ```
 
 1. **Discovery.** Issues labelled `needs-triage` are triaged. With `triage.auto = true`, new issues opened after `triage.since` without factory labels are triaged too. `agent:ignore` excludes an issue. A failing `ci.yml` run on `master` opens one `Master CI failing at <sha>` issue that goes through the same path; no repair starts without approval.
-2. **Triage.** A read-only agent assesses the issue (problem, reproducibility, product alignment, value, duplicates, complexity, risk, components, questions) and proposes a minimal work order. The factory validates it, stores it write-once and posts the exact JSON with its SHA-256. `needs_info`, `reject` and `duplicate` recommendations are posted for the maintainer; the factory never closes issues.
+2. **Triage.** When an allowlisted maintainer wrote the issue and nobody else has commented (factory comments excluded), the issue title and text become the work order's `specification`: it is shown in the proposal, frozen by the approved hash, and given to the developer and the reviewer, so the implementation follows exactly what the maintainer wrote. Other issues stay untrusted input that only the triage agent sees. In both cases, a read-only agent assesses the issue (problem, reproducibility, product alignment, value, duplicates, complexity, risk, components, questions) and proposes a minimal work order. The factory validates it, stores it write-once and posts the exact JSON with its SHA-256. `needs_info`, `reject` and `duplicate` recommendations are posted for the maintainer; the factory never closes issues.
 3. **Approval.** The maintainer posts a new comment whose entire text is the command shown in the proposal.
 4. **Start.** The factory checks the approval and hash again, waits while another open task's `allowed_paths` overlap, picks a developer family that leaves at least one independent reviewer, creates `factory/ost-NNNN-rR` from the latest `master` with an empty start commit and opens a **Draft PR** as the visible claim.
 5. **Develop.** The developer works in the VM on real Windows, builds and runs the relevant tests, and reports in a fixed JSON format. The factory validates the patch; a policy violation blocks the task without retry.
@@ -59,7 +59,7 @@ Labels mirror the local state and never authorize anything. Create them once wit
 | Codex | develop, review, triage | |
 | Gemini | review, triage | Add `develop` after the headless edit mode is verified in the VM. |
 
-Reviewers come from `reviewers` (default Codex, Gemini, as in AGENTS.md), never from a family that contributed code to the branch. Sensitive work needs every eligible reviewer. A reviewer is pinned per task and replaced only when it is unavailable (usage limit), never because of its findings. A provider that reports a usage limit is paused for its cooldown, and other families continue. A family that has not yet contributed can be replaced as developer.
+Reviewers come from `reviewers` (default Codex, Gemini, as in AGENTS.md), never from a family that contributed code to the branch. A change that touches sensitive files (timing, rules, results, persistence, device input, audit) is reviewed by every available independent reviewer; a reviewer that is unavailable (usage limit, budget) is named in the pull request as missing instead of stopping the work. The risk level of a work order is informative and never blocks it. A reviewer is pinned per task and replaced only when it is unavailable (usage limit), never because of its findings. A provider that reports a usage limit is paused for its cooldown, and other families continue. A family that has not yet contributed can be replaced as developer.
 
 ## Limits
 
@@ -71,7 +71,7 @@ Per-role timeouts, `max_attempts` per step, `max_verify_failures`, `max_review_i
 |---|---|
 | Run builds and tests | Developer runs them; the factory re-runs build and full tests independently; CI is the gate. |
 | Review the complete branch diff | The reviewer reviews `factory-base...HEAD` of the exact pushed commit. |
-| Independent reviewer: Codex or Gemini; both for timing or persistence | Reviewer pool `codex, gemini`; sensitive work needs every eligible reviewer. |
+| Independent reviewer: Codex or Gemini; both for timing or persistence | Reviewer pool `codex, gemini`; changes to sensitive files get every available reviewer, and a missing one is named in the pull request. |
 | A review counts only if it ended normally with findings or an explicit "none" | Only schema-valid, completed reviews count; interrupted runs are retried. |
 | Never change the reviewer because of what it found | Reviewers are pinned; replaced only when unavailable. |
 | Name the reviewer and the reviewed commit | Every review comment and the ready summary name both. |

@@ -7,7 +7,9 @@ disposable, network-restricted Windows VM. Nothing you do outside the repository
 
 - The repository is checked out at `C:\ostf\work\repo`. Work only there.
 - Read `AGENTS.md` (and the `AGENTS.md` files of the folders you change) first and follow it.
-- The approved work order below is your only authority. Implement exactly its objective, scope
+- The approved work order below is your only authority. When it has a `specification`, that
+  is the maintainer's own full description of the task: implement it as written, within the
+  work order's scope and `allowed_paths`. Implement exactly its objective, scope
   and acceptance criteria, and change only files under its `allowed_paths`. Do not widen the
   scope, even when something nearby looks wrong; report it in `out_of_scope` instead.
 - Never change factory files, CI workflows, `AGENTS.md`/`CLAUDE.md`, build or dependency

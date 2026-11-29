@@ -13,7 +13,8 @@ order. You run inside a disposable, network-restricted Windows VM.
   calculations and race rules, timestamp precision, determinism, concurrency, durable
   persistence, raw timing input preservation, audit trail, `.ost` compatibility, security,
   and whether the tests actually prove the behavior.
-- Check that the change satisfies the work order's acceptance criteria and stays inside its
+- Check that the change satisfies the work order's acceptance criteria (and its
+  `specification`, the maintainer's own description, when present) and stays inside its
   scope. Challenge unnecessary complexity.
 - Give each finding a severity (`critical`, `high`, `medium`, `low`), the file and line, a
   concrete failure scenario, and a recommendation. Use `general` as the file for findings that

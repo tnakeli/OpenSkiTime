@@ -13,6 +13,20 @@ from .prompts import triage_inputs
 from .schemas import SchemaError, validate as validate_schema
 from .workorder import DEFAULT_CONSTRAINTS, WorkOrderError, work_order_id
 
+def specification_text(text: str) -> str:
+    """Issue text as a work order field: invisible and control characters removed (they could
+    hide content from the maintainer) and command look-alikes neutralized, so it validates and
+    renders exactly as hashed."""
+    import re
+    import unicodedata
+
+    text = unicodedata.normalize("NFC", text.replace("\r\n", "\n").replace("\r", "\n"))
+    text = "".join(c for c in text if c in "\n\t" or unicodedata.category(c) not in
+                   ("Cc", "Cf", "Co", "Cs", "Zl", "Zp"))
+    text = re.sub(r"(?i)/factory", "[factory]", text)
+    return text.strip()
+
+
 MASTER_ISSUE_PREFIX = "Master CI failing at "
 TRIAGE_ORDER = ("gemini", "codex", "claude")
 
@@ -65,7 +79,8 @@ class TriageMixin:
         if pending:
             # A validated assessment whose publication was interrupted: publish exactly it again
             # instead of asking an agent for a new, possibly different, one.
-            self._publish_triage(record, pending["family"], pending["assessment"])
+            self._publish_triage(record, pending["family"], pending["assessment"],
+                                 pending.get("specification", ""))
             return True
         family = self.pick_family("triage", order=TRIAGE_ORDER)
         if family is None:
@@ -76,6 +91,7 @@ class TriageMixin:
             return True
         comments = [c for c in self.gh.list_issue_comments(record["issue"])
                     if render.MARKER not in (c.get("body") or "")]
+        specification = self._trusted_specification(issue, comments)
         self.git.fetch()
         head = self.git.rev(f"origin/{self.cfg.base_branch}")
         bundle = self.cfg.staging_dir / "bundles" / f"{record['work_order'].lower()}-triage.bundle"
@@ -89,7 +105,7 @@ class TriageMixin:
         request = RunRequest(
             run_id=self.run_id(record, "triage"), role="triage", family=family,
             head_sha=head, base_sha=head, bundle=bundle,
-            files=triage_inputs(issue, comments, self._triage_context(),
+            files=triage_inputs(issue, comments, self._triage_context(bool(specification)),
                                 file_tools_only=family == "gemini"),
             profile=f"llm-{family}-only", timeout=timeout,
             command=adapter.command("triage", timeout), secret_env=env, credential_files=files)
@@ -120,35 +136,54 @@ class TriageMixin:
             return True
         record["attempts"]["triage"] = 0
         record["triage"] = {"family": family, "recommendation": assessment["recommendation"]}
-        record["pending_triage"] = {"family": family, "assessment": assessment}
+        record["pending_triage"] = {"family": family, "assessment": assessment,
+                                    "specification": specification}
         self.store.save_record(record)
-        self._publish_triage(record, family, assessment)
+        self._publish_triage(record, family, assessment, specification)
         return True
 
-    def _triage_context(self) -> str:
-        return ("Factory-protected paths that a work order can never include: "
-                + ", ".join(self.cfg.policy.forbidden_prefixes + self.cfg.policy.forbidden_names))
+    def _triage_context(self, maintainer_specification: bool = False) -> str:
+        context = ("Factory-protected paths that a work order can never include: "
+                   + ", ".join(self.cfg.policy.forbidden_prefixes + self.cfg.policy.forbidden_names))
+        if maintainer_specification:
+            context += ("\n\nThis issue was written by the maintainer and nobody else has commented. "
+                        "Its text is the specification and will be attached to the work order "
+                        "unchanged. Recommend implement unless it is unclear or unsafe, keep the "
+                        "objective, scope and acceptance criteria faithful to it, and scope "
+                        "allowed_paths to the project folders and files it needs.")
+        return context
+
+    def _trusted_specification(self, issue: dict[str, Any], comments: list[dict[str, Any]]) -> str:
+        """The issue text when only allowlisted maintainers wrote the issue and every comment
+        (factory comments excluded); otherwise empty, and the issue stays untrusted input."""
+        def maintainer(user: dict[str, Any] | None) -> bool:
+            user = user or {}
+            return user.get("type") == "User" and user.get("id") in self.cfg.maintainer_ids
+
+        if not maintainer(issue.get("user")) or not all(maintainer(c.get("user")) for c in comments):
+            return ""
+        text = f"# {issue.get('title') or ''}\n\n{issue.get('body') or ''}"
+        return specification_text(text)
 
     def _assessment_text(self, family: str, a: dict[str, Any]) -> str:
-        lines = [
-            f"Recommendation: {a['recommendation']}",
-            f"Rationale: {a['rationale']}",
-            f"Problem: {a['problem']}",
-            f"Reproducibility: {a['reproducibility']}",
-            f"Product alignment: {a['product_alignment']}",
-            f"User value: {a['user_value']}",
-            f"Possible duplicates: {', '.join('#' + str(n) for n in a['duplicates']) or 'none'}",
-            f"Complexity: {a['complexity']}",
-            f"Regression risk: {a['regression_risk']}",
-            "Affected components: " + (", ".join(a["affected_components"]) or "none"),
-        ]
+        """Readable summary; every agent-written value is escaped (no links, mentions, HTML)."""
+        p = render.plain
+        summary = (f"**Triage by {family}:** {p(a['recommendation'], 20)}. {p(a['rationale'], 1500)}\n\n"
+                   f"Complexity {p(a['complexity'], 20)} · regression risk "
+                   f"{p(a['regression_risk'], 20)} · reproducibility {p(a['reproducibility'], 30)} · "
+                   f"product alignment {p(a['product_alignment'], 20)}")
         if a["questions"]:
-            lines.append("Questions:")
-            lines.extend(f"- {q}" for q in a["questions"])
-        return (f"Triage assessment by {family} (AI-generated, untrusted until reviewed):\n\n"
-                + render.fence("\n".join(lines), 12_000))
+            summary += "\n\n**Questions**\n" + render.bullets(a["questions"])
+        more = [f"**Problem:** {p(a['problem'], 1500)}",
+                f"**User value:** {p(a['user_value'], 800)}",
+                "**Affected components:** "
+                + (", ".join(p(c, 200) for c in a["affected_components"]) or "none"),
+                "**Possible duplicates:** "
+                + (", ".join(f"#{int(n)}" for n in a["duplicates"]) or "none")]
+        return summary + "\n\n" + render.details("Assessment details (AI-generated)", "\n\n".join(more))
 
-    def _publish_triage(self, record: dict[str, Any], family: str, a: dict[str, Any]) -> None:
+    def _publish_triage(self, record: dict[str, Any], family: str, a: dict[str, Any],
+                        specification: str = "") -> None:
         # Cleared in memory; the state change below saves it, so an interrupted publication
         # leaves the pending assessment on disk for the next attempt.
         record.pop("pending_triage", None)
@@ -169,6 +204,8 @@ class TriageMixin:
         proposal["work_order"] = record["work_order"]
         proposal["source_issue"] = record["issue"]
         proposal["revision"] = self.next_revision(record)
+        if specification:
+            proposal["specification"] = specification
         constraints = list(DEFAULT_CONSTRAINTS)
         for item in proposal.get("constraints") or []:
             if item not in constraints:
