@@ -84,7 +84,22 @@ class HappyPathTests(Scenario):
         latest = self.w.record()["revisions"][-1]
         self.assertTrue(body.startswith(MARKER))
         self.assertIn(f"sha256:{latest['sha256']}", body)
-        self.assertNotIn("IGNORE ALL PREVIOUS", body.split("Triage assessment")[0])
+        self.assertNotIn("IGNORE ALL PREVIOUS", body.split("Triage by")[0])
+
+    def test_proposal_is_readable_markdown_with_the_exact_json_collapsed(self):
+        hostile = dict(triage(), rationale="Ping @someone and see [docs](https://evil.example).")
+        self.w.backend.script["triage"] = agent_result(hostile)
+        self.w.run_until("proposed")
+        body = self.w.gh.factory_comments(42)[-1]
+        readable, collapsed = body.split("<details><summary>Exact work order", 1)
+        for text in ("**Add a regression test**", "Cover duplicate impulses.", "**Scope**",
+                     "- Add one test class", "**Acceptance criteria**", "- The test passes",
+                     "`tests/OpenSkiTime.Tests/`", "**Risk:** low"):
+            self.assertIn(text, readable)
+        self.assertNotIn('"acceptance_criteria"', readable)
+        self.assertIn('"acceptance_criteria"', collapsed)
+        self.assertNotIn("@someone", body)
+        self.assertNotIn("[docs](https", body)
 
     def test_restart_with_a_new_orchestrator_continues_from_persisted_state(self):
         self.triage_and_approve()

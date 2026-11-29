@@ -166,23 +166,21 @@ class TriageMixin:
         return specification_text(text)
 
     def _assessment_text(self, family: str, a: dict[str, Any]) -> str:
-        lines = [
-            f"Recommendation: {a['recommendation']}",
-            f"Rationale: {a['rationale']}",
-            f"Problem: {a['problem']}",
-            f"Reproducibility: {a['reproducibility']}",
-            f"Product alignment: {a['product_alignment']}",
-            f"User value: {a['user_value']}",
-            f"Possible duplicates: {', '.join('#' + str(n) for n in a['duplicates']) or 'none'}",
-            f"Complexity: {a['complexity']}",
-            f"Regression risk: {a['regression_risk']}",
-            "Affected components: " + (", ".join(a["affected_components"]) or "none"),
-        ]
+        """Readable summary; every agent-written value is escaped (no links, mentions, HTML)."""
+        p = render.plain
+        summary = (f"**Triage by {family}:** {p(a['recommendation'], 20)}. {p(a['rationale'], 1500)}\n\n"
+                   f"Complexity {p(a['complexity'], 20)} · regression risk "
+                   f"{p(a['regression_risk'], 20)} · reproducibility {p(a['reproducibility'], 30)} · "
+                   f"product alignment {p(a['product_alignment'], 20)}")
         if a["questions"]:
-            lines.append("Questions:")
-            lines.extend(f"- {q}" for q in a["questions"])
-        return (f"Triage assessment by {family} (AI-generated, untrusted until reviewed):\n\n"
-                + render.fence("\n".join(lines), 12_000))
+            summary += "\n\n**Questions**\n" + render.bullets(a["questions"])
+        more = [f"**Problem:** {p(a['problem'], 1500)}",
+                f"**User value:** {p(a['user_value'], 800)}",
+                "**Affected components:** "
+                + (", ".join(p(c, 200) for c in a["affected_components"]) or "none"),
+                "**Possible duplicates:** "
+                + (", ".join(f"#{int(n)}" for n in a["duplicates"]) or "none")]
+        return summary + "\n\n" + render.details("Assessment details (AI-generated)", "\n\n".join(more))
 
     def _publish_triage(self, record: dict[str, Any], family: str, a: dict[str, Any],
                         specification: str = "") -> None:
