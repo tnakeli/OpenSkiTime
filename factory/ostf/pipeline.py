@@ -215,7 +215,7 @@ class PipelineMixin:
             return True
         if self.leaks(text, completion):
             self.audit.event("agent_output_secret", work_order=record["work_order"], role="develop")
-            completion = json.loads(self.matcher.redact(json.dumps(completion)))
+            completion = self.redact_value(completion)
         if completion["status"] == "blocked":
             self.block(record, "the developer reported that the work order cannot be completed",
                        [completion["blocker"]] + completion["out_of_scope"])
@@ -307,8 +307,13 @@ class PipelineMixin:
         if remote != task["head_sha"]:
             if remote:
                 self.git.fetch()
-            if remote and f"Factory-Run: {task['pending_run']}" in self.git.head_message(remote):
-                new_head = remote  # pushed before the crash; adopt it
+            adoptable = (remote and f"Factory-Run: {task['pending_run']}" in self.git.head_message(remote)
+                         and self.git.git("rev-parse", f"{remote}^").strip() == task["head_sha"]
+                         and not self.git.checked_changes(
+                             lambda entries: validate_name_status(entries, work_order, self.cfg.policy),
+                             task["head_sha"], remote))
+            if adoptable:
+                new_head = remote  # our own commit, pushed just before a crash
             else:
                 self.block(record, "the task branch changed outside the factory")
                 return True

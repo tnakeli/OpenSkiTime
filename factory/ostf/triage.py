@@ -32,12 +32,13 @@ class TriageMixin:
         created = parse_github_time(issue["created_at"])
         return created >= parse_github_time(self.cfg.triage_since)
 
-    def triage_next(self) -> bool:
-        """Triage at most one issue (pending records first, then newly discovered issues)."""
+    def triage_next(self, unchecked: set[str] = frozenset()) -> bool:
+        """Triage at most one issue (pending records first, then newly discovered issues).
+        Records whose comments could not be read this tick are skipped."""
         if self._triage_budget_used() >= self.cfg.triage_daily_limit:
             return False
         for record in self.store.records():
-            if record["state"] == "triage":
+            if record["state"] == "triage" and record["work_order"] not in unchecked:
                 return self.run_triage(record)
         for issue in self.gh.list_open_issues():
             wo_id = work_order_id(int(issue["number"]))

@@ -59,7 +59,7 @@ Agent text is also rendered inside fences with command lines neutralized. A dedi
 Before anything is published, the patch must pass `ostf/policy.py`:
 
 - only text changes, inside `allowed_paths`, outside the protected paths (case-insensitive), with safe path names (no traversal, `.git` segments, Windows device names, alternate data streams, non-ASCII or quoted paths);
-- no renames or copies (agents' patches are produced with `--no-renames`), symbolic links, submodules, mode changes or binary content; a binary block may contain only base85 data, so no diff can hide behind it;
+- no renames or copies (agents' patches are produced with `--no-renames`), symbolic links, submodules, mode changes or binary content; a binary block may contain only base85 data, so no diff can hide behind it; each file may declare its mode only once, and the mode on an `index` line may appear only on a plain modification;
 - no change to any line that names or versions a package or project reference in a project, `.props` or `.targets` file, added or removed, unless dependency changes are allowed;
 - size limits on files, added lines and bytes;
 - no dependency or build-logic changes unless the work order allows them;
@@ -67,11 +67,11 @@ Before anything is published, the patch must pass `ostf/policy.py`:
 - no e-mail addresses outside example domains, no `.ost`, database or FIS-list files;
 - sensitive paths only in `risk_level: high` work orders.
 
-The trusted clone then applies the patch with `git apply --check` and `git apply --index`, with hooks, fsmonitor and symlinks disabled, re-validates the resulting file list, and commits with a message written by the factory from the approved work order. Pushes are never forced; a branch that moved outside the factory blocks the task.
+The trusted clone then applies the patch with `git apply --check` and `git apply --index`, with hooks, fsmonitor and symlinks disabled, re-validates the resulting file list and the staged file modes (regular files only), and commits with a message written by the factory from the approved work order. Pushes are never forced; a branch that moved outside the factory blocks the task. After a crash, a pushed commit is adopted only if it is a single commit on the expected head whose changes pass the same checks.
 
 Review findings must match their schema; an approval verdict with critical or high findings is treated as a change request, and a change request without blocking findings still returns the work to the developer; findings about files outside the change are marked as such. Reviewers receive the exact branch diff as a file.
 
-Everything the factory publishes (comments, pull request bodies and titles, issues) passes a final secret scan and redaction, whatever path the text took, including developer reports such as blockers and learnings. Agent output is also scanned after JSON decoding, so escaped tokens are found. A review that carries a secret is discarded: it is neither stored nor forwarded to another family's VM. A triage assessment that carries one blocks the issue before any work order is stored.
+Everything the factory publishes (comments, pull request bodies and titles, issues) passes a final secret scan and redaction, whatever path the text took, including developer reports such as blockers and learnings. Agent output is also scanned value by value after JSON decoding, so escaped tokens are found. A work order containing text that would be redacted is not presented, because it could not be shown exactly as hashed. A review that carries a secret is discarded: it is neither stored nor forwarded to another family's VM. A triage assessment that carries one blocks the issue before any work order is stored.
 
 ## Protected paths
 

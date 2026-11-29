@@ -117,6 +117,20 @@ class PolicyTests(unittest.TestCase):
             with self.subTest(target=target):
                 self.assertTrue(any("rename" in v for v in check(patch)))
 
+    def test_index_line_modes_cannot_override_declared_modes(self):
+        link = ("diff --git a/tests/OpenSkiTime.Tests/link b/tests/OpenSkiTime.Tests/link\n"
+                "new file mode 100644\nindex 0000000..1234567 120000\n--- /dev/null\n"
+                "+++ b/tests/OpenSkiTime.Tests/link\n@@ -0,0 +1 @@\n+../../.github\n")
+        self.assertTrue(any("malformed" in v for v in check(link)))
+        executable = ("diff --git a/tests/OpenSkiTime.Tests/a.cs b/tests/OpenSkiTime.Tests/a.cs\n"
+                      "index 1111111..2222222 100755\n--- a/tests/OpenSkiTime.Tests/a.cs\n"
+                      "+++ b/tests/OpenSkiTime.Tests/a.cs\n@@ -1 +1 @@\n-a\n+b\n")
+        self.assertTrue(any("100755" in v for v in check(executable)))
+        twice = ("diff --git a/tests/OpenSkiTime.Tests/l b/tests/OpenSkiTime.Tests/l\n"
+                 "new file mode 120000\nnew file mode 100644\n--- /dev/null\n"
+                 "+++ b/tests/OpenSkiTime.Tests/l\n@@ -0,0 +1 @@\n+x\n")
+        self.assertTrue(any("malformed" in v for v in check(twice)))
+
     def test_no_unified_diff_can_hide_behind_a_binary_patch(self):
         smuggled = ("diff --git a/tests/OpenSkiTime.Tests/old.bin b/tests/OpenSkiTime.Tests/old.bin\n"
                     "deleted file mode 100644\nindex 1234567..0000000\nGIT binary patch\nliteral 0\n"

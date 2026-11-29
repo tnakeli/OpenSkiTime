@@ -147,10 +147,7 @@ class Git:
         self._clean_checkout(expected_head, branch)
         self.git("apply", "--check", "--index", "--whitespace=nowarn", str(patch_path))
         self.git("apply", "--index", "--whitespace=nowarn", str(patch_path))
-        out = self.git("diff", "--cached", "--name-status", "--no-renames", "-z")
-        parts = [p for p in out.split("\0") if p]
-        entries = [(parts[i], parts[i + 1]) for i in range(0, len(parts) - 1, 2)]
-        violations = validate(entries)
+        violations = self.checked_changes(validate, "--cached")
         if violations:
             self.git("reset", "--hard")
             raise GitError("post-apply validation failed: " + "; ".join(violations))
@@ -159,6 +156,26 @@ class Git:
         # Plain push: never forced, so it fails if the branch moved.
         self.git("push", "origin", f"HEAD:refs/heads/{branch}")
         return sha
+
+    def raw_changes(self, *spec: str) -> list[tuple[str, str, str, str]]:
+        """(old mode, new mode, status, path) for each change, from `git diff --raw`."""
+        out = self.git("diff", "--raw", "--no-renames", "--no-abbrev", "-z", *spec)
+        parts = [p for p in out.split("\0") if p]
+        changes = []
+        for i in range(0, len(parts) - 1, 2):
+            fields = parts[i].lstrip(":").split()
+            changes.append((fields[0], fields[1], fields[4], parts[i + 1]))
+        return changes
+
+    def checked_changes(self, validate: Callable[[list[tuple[str, str]]], list[str]],
+                        *spec: str) -> list[str]:
+        """Policy problems in an applied change: paths through `validate`, modes here."""
+        changes = self.raw_changes(*spec)
+        problems = validate([(status, path) for _old, _new, status, path in changes])
+        for _old, new, status, path in changes:
+            if new not in ("100644", "000000"):
+                problems.append(f"{path}: file mode {new} after applying ({status})")
+        return problems
 
     def head_message(self, sha: str) -> str:
         return self.git("log", "-1", "--format=%B", sha)

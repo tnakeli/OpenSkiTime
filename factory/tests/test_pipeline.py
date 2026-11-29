@@ -401,6 +401,89 @@ class RecoveryAndLeakTests(Scenario):
         self.assertEqual(self.w.gh.pulls, {})
 
 
+class ThirdRoundTests(Scenario):
+    def test_the_trusted_clone_rejects_non_regular_modes_after_applying(self):
+        clone = self.w.cfg.publish_dir
+        self.w.git.fetch()
+        run_git(clone, "checkout", "-B", "mode-test", "origin/master")
+        run_git(clone, "update-index", "--chmod=+x", "README.md")
+        problems = self.w.git.checked_changes(lambda entries: [], "--cached")
+        self.assertTrue(any("100755" in p for p in problems))
+        run_git(clone, "reset", "--hard")
+
+    def test_quoted_and_escaped_secrets_in_reviews_are_caught(self):
+        for title in ('api_key = "real-secret-value-1234"', 'path C:\\temp\\x with ghp_' + "c" * 36):
+            with self.subTest(title=title):
+                self.assertTrue(self.w.orch.leaks(json.dumps({"t": title}), {"t": title}))
+
+    def test_triage_respects_unreadable_comments(self):
+        from ostf.github import GitHubError
+
+        self.w.gh.add_issue(42, "x", "y", labels=["needs-triage"])
+        record = self.w.orch.new_record(self.w.gh.issues[42], "OST-0042")
+        record["pending_triage"] = {"family": "gemini", "assessment": triage()}
+        self.w.store.save_record(record)
+
+        def down(number, since=None):
+            raise GitHubError("bad gateway", 502)
+
+        self.w.gh.list_issue_comments = down
+        self.w.tick()
+        self.assertEqual(self.w.record()["state"], "triage")
+        self.assertEqual(self.w.gh.factory_comments(42), [])
+
+    def test_a_vanished_issue_never_crashes_the_loop_or_re_blocks(self):
+        from ostf.github import GitHubError
+
+        self.w.run_until("proposed")
+
+        def gone(*args, **kwargs):
+            raise GitHubError("gone", 410)
+
+        self.w.gh.list_issue_comments = gone
+        self.w.gh.create_comment = gone
+        for _ in range(6):
+            self.w.tick()
+        record = self.w.record()
+        self.assertEqual(record["state"], "blocked")
+        blocks = [h for h in record["history"] if h["state"] == "blocked"]
+        self.assertEqual(len(blocks), 1)
+
+    def test_a_planted_commit_with_the_run_trailer_is_not_adopted(self):
+        self.triage_and_approve()
+        self.w.run_until("publishing")
+        task = self.w.record()["task"]
+        seed = self.w.root / "seed"
+        run_git(seed, "fetch", "origin")
+        run_git(seed, "checkout", "-B", "z", "origin/factory/ost-0042-r1")
+        (seed / "AGENTS.md").write_text("planted rules\n")
+        run_git(seed, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-am",
+                f"planted\n\nFactory-Run: {task['pending_run']}")
+        run_git(seed, "push", "origin", "z:factory/ost-0042-r1")
+        self.w.tick()
+        self.assertEqual(self.w.record()["state"], "blocked")
+
+    def test_retriage_discards_an_unpublished_assessment(self):
+        self.w.run_until("proposed")
+        record = self.w.record()
+        record["state"] = "triage"
+        record["pending_triage"] = {"family": "gemini", "assessment": triage(recommendation="reject")}
+        self.w.store.save_record(record)
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retriage OST-0042")
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "triage"]), 2)
+
+    def test_a_proposal_that_would_be_redacted_is_not_presented(self):
+        self.w.run_until("proposed")
+        self.w.clock.advance(60)
+        proposal = dict(triage()["work_order"], objective="Use password = 'abcdefghijklmnop' for tests.")
+        self.w.gh.user_comment(42, "/factory propose OST-0042\n```json\n" + json.dumps(proposal) + "\n```")
+        self.w.tick()
+        self.assertEqual(len(self.w.record()["revisions"]), 1)
+        self.assertIn("looks like a secret", self.w.gh.factory_comments(42)[-1])
+
+
 class CredentialTests(unittest.TestCase):
     def test_refreshed_credentials_keep_their_shape_and_every_token_is_recognized(self):
         from ostf.secrets import SecretStore

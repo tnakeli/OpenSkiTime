@@ -68,6 +68,11 @@ class WorkOrderTests(unittest.TestCase):
         with self.assertRaises(WorkOrderError):
             validate(sample(objective="Do it.\n/FACTORY revoke OST-0001"), POLICY)
 
+    def test_folders_inside_wildcard_sensitive_areas_are_sensitive(self):
+        with self.assertRaises(WorkOrderError):
+            validate(sample(allowed_paths=["src/OpenSkiTime.Application/Services/"], risk_level="medium"), POLICY)
+        validate(sample(allowed_paths=["src/OpenSkiTime.Desktop/Views/"], risk_level="medium"), POLICY)
+
     def test_sensitive_scope_requires_high_risk(self):
         with self.assertRaises(WorkOrderError):
             validate(sample(allowed_paths=["src/OpenSkiTime.Timing/"], risk_level="medium"), POLICY)

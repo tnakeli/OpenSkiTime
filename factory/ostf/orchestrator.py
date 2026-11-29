@@ -27,6 +27,7 @@ from .triage import TriageMixin
 from .labels import FACTORY_LABELS, MANAGED_LABELS, STATE_LABELS
 from .workorder import WorkOrderError, WorkOrderStore, path_problem
 
+TERMINAL_STATES = ("blocked", "cancelled", "declined", "ready", "needs_info")
 ACTIVE_STATES = ("approved", "developing", "verifying", "publishing", "reviewing", "awaiting_ci")
 COMMAND_STATES = ("triage", "proposed", "needs_info", "declined", "blocked", "cancelled",
                   "ready") + ACTIVE_STATES
@@ -95,7 +96,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
                     continue
                 if record["state"] == state and self._guard(record, step, record):
                     return f"{record['work_order']}: {step.__name__}"
-        if self._guard(None, self.triage_next):
+        if self._guard(None, self.triage_next, unchecked):
             return "triage"
         return "idle"
 
@@ -109,13 +110,19 @@ class Orchestrator(TriageMixin, PipelineMixin):
             self.audit.event("step_error", step=func.__name__, error=f"{type(error).__name__}: {error}",
                              work_order=(record or {}).get("work_order"), transient=_transient(error))
             if record is not None and not _transient(error):
-                current = self.store.load_record(record["work_order"]) or record
-                count = current.setdefault("errors", {}).get(func.__name__, 0) + 1
-                current["errors"][func.__name__] = count
-                self.store.save_record(current)
-                if count >= max(2, self.cfg.max_attempts + 1):
-                    self.block(current, f"{func.__name__} failed repeatedly: {type(error).__name__}: "
-                                        f"{str(error)[:300]}")
+                try:
+                    current = self.store.load_record(record["work_order"]) or record
+                    if current["state"] in TERMINAL_STATES:
+                        return False  # already stopped; never re-block or re-post
+                    count = current.setdefault("errors", {}).get(func.__name__, 0) + 1
+                    current["errors"][func.__name__] = count
+                    self.store.save_record(current)
+                    if count >= max(2, self.cfg.max_attempts + 1):
+                        self.block(current, f"{func.__name__} failed repeatedly: "
+                                            f"{type(error).__name__}: {str(error)[:300]}")
+                except Exception as nested:  # noqa: BLE001 - e.g. the issue itself is gone
+                    self.audit.event("block_failed", work_order=record.get("work_order"),
+                                     error=f"{type(nested).__name__}: {nested}")
             return False
 
     def recover(self) -> None:
@@ -198,10 +205,22 @@ class Orchestrator(TriageMixin, PipelineMixin):
         return body
 
     def leaks(self, raw: str, parsed: Any) -> list[str]:
-        """Secret kinds in an agent's output, checked on the raw text and on the decoded
-        structure (JSON escapes such as \\u0067hp_ would otherwise hide a token)."""
-        decoded = json.dumps(parsed, ensure_ascii=False) if parsed is not None else ""
-        return sorted(set(self.matcher.find(raw) + self.matcher.find(decoded)))
+        """Secret kinds in an agent's output, checked on the raw text and on every decoded string
+        value (JSON escapes such as \\u0067hp_, \\" or \\\\ would otherwise hide a token)."""
+        found = self.matcher.find(raw)
+        for value in _strings(parsed):
+            found += self.matcher.find(value)
+        found += self.matcher.find("\n".join(_strings(parsed)))
+        return sorted(set(found))
+
+    def redact_value(self, value: Any) -> Any:
+        if isinstance(value, str):
+            return self.matcher.redact(value)
+        if isinstance(value, list):
+            return [self.redact_value(v) for v in value]
+        if isinstance(value, dict):
+            return {k: self.redact_value(v) for k, v in value.items()}
+        return value
 
     def post(self, number: int, *parts: str) -> dict[str, Any] | None:
         body = self.safe_body(render.comment(*parts))
@@ -295,6 +314,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
             self.store.save_record(record)
             return
         previous = record["state"]
+        record.pop("pending_triage", None)
         record["revoked"] = {"comment_id": comment["id"], "at": comment["created_at"]}
         self.audit.event("approval_revoked", work_order=record["work_order"],
                          comment_id=comment["id"], previous_state=previous)
@@ -312,6 +332,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
         record["task"] = None
         record["attempts"] = {}
         record.pop("revoked", None)
+        record.pop("pending_triage", None)
         self.set_state(record, "triage", "re-triage requested by maintainer")
 
     def _cmd_propose(self, record, command, comment) -> None:
@@ -359,6 +380,10 @@ class Orchestrator(TriageMixin, PipelineMixin):
         if len(rendered) > PROPOSAL_LIMIT:
             raise WorkOrderError([f"the work order is {len(rendered)} characters; at most "
                                   f"{PROPOSAL_LIMIT} can be presented in full for approval"])
+        if self.leaks(rendered, work_order):
+            raise WorkOrderError(["the work order contains text that looks like a secret; it would "
+                                  "be redacted and could not be shown exactly as hashed"])
+        record.pop("pending_triage", None)
         digest = self.wos.save(work_order)
         command = (f"/factory approve {work_order['work_order']} revision:{work_order['revision']} "
                    f"sha256:{digest}")
@@ -556,6 +581,16 @@ class Orchestrator(TriageMixin, PipelineMixin):
                 self.gh.create_label(name, color, description)
                 created.append(name)
         return created
+
+
+def _strings(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [s for v in value for s in _strings(v)]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings(v)]
+    return []
 
 
 def _transient(error: Exception) -> bool:

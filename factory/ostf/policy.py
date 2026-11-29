@@ -94,20 +94,28 @@ def parse_patch(text: str) -> list[FileChange]:
                 raise PatchError(f"renames and copies are not accepted (line {i + 1})")
             if meta.startswith("Binary files"):
                 change.binary = True
-            elif meta.startswith("new file mode "):
-                change.status, change.new_mode = "A", meta.split()[-1]
-            elif meta.startswith("deleted file mode "):
-                change.status, change.old_mode = "D", meta.split()[-1]
-            elif meta.startswith("old mode "):
-                change.old_mode = meta.split()[-1]
-            elif meta.startswith("new mode "):
-                change.new_mode = meta.split()[-1]
+            elif meta.startswith(("new file mode ", "deleted file mode ", "old mode ", "new mode ")):
+                kind, mode = meta.rsplit(" ", 1)
+                key = "new_mode" if kind in ("new file mode", "new mode") else "old_mode"
+                if getattr(change, key) or (kind in ("new file mode", "deleted file mode")
+                                            and change.status in ("A", "D")):
+                    raise PatchError(f"conflicting mode headers at line {i + 1}")
+                setattr(change, key, mode)
+                if kind == "new file mode":
+                    change.status = "A"
+                elif kind == "deleted file mode":
+                    change.status = "D"
             elif meta.startswith("rename from ") or meta.startswith("rename to "):
                 change.status = "R"
             elif meta.startswith("copy from ") or meta.startswith("copy to "):
                 change.status = "C"
             elif meta.startswith("index ") and len(meta.split()) == 3:
-                change.new_mode = change.new_mode or meta.split()[2]
+                # `git apply` applies this mode too, so it must agree with every other declaration
+                # and may appear only on a plain modification.
+                index_mode = meta.split()[2]
+                if change.status in ("A", "D") or change.old_mode or change.new_mode:
+                    raise PatchError(f"unexpected mode on the index line {i + 1}")
+                change.old_mode = change.new_mode = index_mode
             elif meta.startswith("--- ") and meta not in (f"--- a/{old}", "--- /dev/null"):
                 raise PatchError(f"'---' path does not match the header at line {i + 1}")
             elif meta.startswith("+++ ") and meta not in (f"+++ b/{new}", "+++ /dev/null"):
@@ -204,7 +212,7 @@ def validate_patch(text: str, wo: dict[str, Any], policy: PolicyConfig,
                                   "(symbolic links and submodules are not allowed)")
         if change.new_mode == "100755" or (change.old_mode and change.new_mode
                                            and change.old_mode != change.new_mode):
-            violations.append(f"{change.new_path or change.old_path}: file mode change")
+            violations.append(f"{change.new_path or change.old_path}: file mode change or executable file ({change.old_mode or '-'} -> {change.new_mode or '-'})")
         if change.status == "C":
             violations.append(f"{change.new_path}: copies are not allowed")
         if change.binary:

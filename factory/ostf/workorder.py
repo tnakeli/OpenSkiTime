@@ -162,7 +162,9 @@ def scope_is_sensitive(allowed_paths: list[str], policy: PolicyConfig) -> bool:
         if folded.endswith("/"):
             for glob in policy.sensitive_globs:
                 literal = glob.split("*", 1)[0]
-                if literal.startswith(folded):
+                # The folder contains the sensitive area, or lies inside an area whose wildcard
+                # can match files in it (src/OpenSkiTime.Application/Services/ and *timing*).
+                if literal.startswith(folded) or folded.startswith(literal):
                     return True
     return False
 
