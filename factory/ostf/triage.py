@@ -123,6 +123,8 @@ class TriageMixin:
             return True
         text = result.outputs.get("agent-output.txt", b"").decode("utf-8", "replace")
         assessment = adapter.parse(text)
+        if isinstance(assessment, dict) and isinstance(assessment.get("work_order"), dict):
+            assessment["work_order"].setdefault("allow_binary_extensions", [])
         try:
             assessment = validate_schema("triage", assessment)
         except SchemaError as error:

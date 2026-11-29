@@ -23,6 +23,9 @@ network-restricted Windows VM with a read-only view of the repository.
   - Acceptance criteria must be testable. Prefer regression tests with independent expected
     values. List any manual checks the maintainer must do in `human_verification`.
   - Set `desktop_e2e` to true only when the real-window E2E suite must be run.
+  - Binary files are rejected unless the work order lists their types in
+    `allow_binary_extensions` (only png, ico, jpg, jpeg, gif, webp). List the types when the
+    specification asks for image files such as icons; otherwise leave the list empty.
 - Keep the whole assessment factual and short.
 
 ## Output

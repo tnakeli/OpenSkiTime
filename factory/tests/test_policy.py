@@ -67,6 +67,16 @@ class PolicyTests(unittest.TestCase):
                  "KcmZ?wbaVg!0RRBb\n\nliteral 0\nHcmV?d00001\n\n")
         self.assertTrue(any("binary" in v for v in check(patch)))
 
+    def test_image_files_need_the_work_order_to_allow_their_type(self):
+        wo = dict(WO, allowed_paths=["src/OpenSkiTime.LiveTiming.Server/wwwroot/"])
+        path = "src/OpenSkiTime.LiveTiming.Server/wwwroot/favicon.ico"
+        icon = "\n".join([
+            f"diff --git a/{path} b/{path}", "new file mode 100644", "index 0000000..1234567",
+            "GIT binary patch", "literal 3", "KcmZ?wbaVg!0RRBb", "", "literal 0", "HcmV?d00001", "", ""])
+        self.assertTrue(any("binary content is not allowed" in v for v in check(icon, wo)))
+        self.assertTrue(any("binary content" in v for v in check(icon, dict(wo, allow_binary_extensions=["png"]))))
+        self.assertEqual(check(icon, dict(wo, allow_binary_extensions=["png", "ico"])), [])
+
     def test_dependency_and_build_changes_need_explicit_permission(self):
         wo = dict(WO, allowed_paths=["tests/OpenSkiTime.Tests/"])
         csproj = modify("tests/OpenSkiTime.Tests/OpenSkiTime.Tests.csproj", "<a/>",

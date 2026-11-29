@@ -108,7 +108,8 @@
         "human_verification",
         "allow_dependency_changes",
         "allow_build_changes",
-        "desktop_e2e"
+        "desktop_e2e",
+        "allow_binary_extensions"
       ],
       "properties": {
         "title": {
@@ -175,6 +176,14 @@
         },
         "desktop_e2e": {
           "type": "boolean"
+        },
+        "allow_binary_extensions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "maxItems": 6
         }
       }
     }

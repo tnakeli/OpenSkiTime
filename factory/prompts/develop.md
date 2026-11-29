@@ -14,6 +14,8 @@ disposable, network-restricted Windows VM. Nothing you do outside the repository
   scope, even when something nearby looks wrong; report it in `out_of_scope` instead.
 - Never change factory files, CI workflows, `AGENTS.md`/`CLAUDE.md`, build or dependency
   files unless the work order explicitly allows it. Such changes are rejected automatically.
+- Binary files are accepted only for the types in the work order's `allow_binary_extensions`
+  (image files); create them with tools available here and never download anything.
 - Add or update tests that prove the acceptance criteria with independent expected values.
   Use synthetic data only.
 - Build and run the relevant tests on this Windows machine, for example

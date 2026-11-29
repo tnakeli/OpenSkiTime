@@ -708,6 +708,44 @@ class VerificationBaselineTests(Scenario):
         self.assertEqual(len([r for r in self.w.backend.requests if r.role == "develop"]), 2)
 
 
+class BinaryAssetTests(Scenario):
+    ICON = "\n".join([
+        "diff --git a/tests/OpenSkiTime.Tests/icon.png b/tests/OpenSkiTime.Tests/icon.png",
+        "new file mode 100644", "index 0000000..1234567", "GIT binary patch", "literal 3",
+        "KcmZ?wbaVg!0RRBb", "", "literal 0", "HcmV?d00001", "", ""])
+
+    def real_icon_patch(self) -> str:
+        """A genuine `git diff --binary` for a new PNG-like file, produced by git itself."""
+        seed = self.w.root / "seed"
+        run_git(seed, "fetch", "origin")
+        run_git(seed, "checkout", "-q", "-B", "icon-patch", "origin/master")
+        (seed / "tests" / "OpenSkiTime.Tests" / "icon.png").write_bytes(bytes(range(256)) * 4)
+        run_git(seed, "add", "tests/OpenSkiTime.Tests/icon.png")
+        patch = run_git(seed, "diff", "--cached", "--binary", "--no-color", "--no-renames")
+        run_git(seed, "reset", "-q", "--hard")
+        self.assertIn("GIT binary patch", patch)
+        return patch
+
+    def test_a_work_order_that_allows_png_lets_the_icon_through_and_shows_it(self):
+        work_order = dict(triage()["work_order"], allow_binary_extensions=["png"])
+        self.w.backend.script["triage"] = agent_result(dict(triage(), work_order=work_order))
+        self.w.backend.script["develop"] = agent_result(completion(), {"patch.diff": self.real_icon_patch().encode()})
+        self.assertEqual(self.to_ready(), "ready")
+        self.assertIn("binary files: png", self.w.gh.factory_comments(42)[0])
+
+    def test_without_that_permission_the_icon_is_blocked(self):
+        self.w.backend.script["develop"] = agent_result(completion(), {"patch.diff": self.ICON.encode()})
+        self.triage_and_approve()
+        self.assertEqual(self.w.run_until("blocked"), "blocked")
+        self.assertIn("binary content is not allowed", self.w.gh.factory_comments(42)[-1])
+
+    def test_a_triage_that_omits_the_field_still_works(self):
+        work_order = dict(triage()["work_order"])
+        work_order.pop("allow_binary_extensions", None)
+        self.w.backend.script["triage"] = agent_result(dict(triage(), work_order=work_order))
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+
+
 class InfraErrorTests(Scenario):
     def test_a_vm_problem_never_uses_up_an_attempt(self):
         results = iter([RunResult("infra_error", detail="VM busy"), RunResult("infra_error", detail="VM busy"),

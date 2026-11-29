@@ -220,8 +220,9 @@ def validate_patch(text: str, wo: dict[str, Any], policy: PolicyConfig,
             ext = (change.new_path or change.old_path).rsplit(".", 1)[-1].lower()
             if change.status == "D":
                 pass
-            elif ext not in policy.binary_extensions:
-                violations.append(f"{change.new_path}: binary content is not allowed")
+            elif ext not in policy.binary_extensions and ext not in (wo.get("allow_binary_extensions") or []):
+                violations.append(f"{change.new_path}: binary content is not allowed "
+                                  f"(the work order allows: {', '.join(wo.get('allow_binary_extensions') or []) or 'none'})")
         project = (change.new_path or change.old_path).lower()
         if project.endswith(PROJECT_SUFFIXES) and not wo.get("allow_dependency_changes"):
             if any(DEPENDENCY_LINE.search(line) for line in change.added + change.removed):

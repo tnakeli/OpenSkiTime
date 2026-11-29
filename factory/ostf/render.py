@@ -72,6 +72,9 @@ def work_order_markdown(wo: dict) -> str:
         parts.append("**Constraints**\n" + bullets(wo["constraints"]))
     if wo.get("human_verification"):
         parts.append("**Manual checks**\n" + bullets(wo["human_verification"]))
+    binary = wo.get("allow_binary_extensions") or []
+    if binary:
+        flags += " · binary files: " + ", ".join(plain(b, 10) for b in binary)
     parts.append(f"**Risk:** {plain(wo['risk_level'], 20)} · {flags}")
     return "\n\n".join(parts)
 

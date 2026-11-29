@@ -258,7 +258,8 @@ def triage(allowed=("tests/OpenSkiTime.Tests/",), risk="low", recommendation="im
                        "scope": ["Add one test class"], "acceptance_criteria": ["The test passes"],
                        "allowed_paths": list(allowed), "constraints": [], "risk_level": risk,
                        "human_verification": [], "allow_dependency_changes": False,
-                       "allow_build_changes": False, "desktop_e2e": False},
+                       "allow_build_changes": False, "desktop_e2e": False,
+                       "allow_binary_extensions": []},
     }
 
 
