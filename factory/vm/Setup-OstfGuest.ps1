@@ -94,14 +94,24 @@ foreach ($service in 'wuauserv', 'UsoSvc', 'WaaSMedicSvc') {
 # Warm the NuGet cache as ostf-agent so verification restores work with NuGet-only access.
 $credential = [pscredential]::new('ostf-agent', $AgentPassword)
 $warm = {
+    # Windows PowerShell 5.1 turns every stderr line of a native command (git prints progress
+    # there) into an error record, which ends the job under 'Stop'. Judge native commands by
+    # their exit codes instead.
+    $ErrorActionPreference = 'Continue'
+    function Invoke-Native([string] $File, [string[]] $Arguments) {
+        & $File @Arguments 2>&1 | ForEach-Object { "$_" }
+        if ($LASTEXITCODE -ne 0) { throw "$File $($Arguments -join ' ') failed with exit code $LASTEXITCODE" }
+    }
     $cache = 'C:\Users\ostf-agent\warm'
     if (Test-Path $cache) { Remove-Item $cache -Recurse -Force }
-    git clone --depth 1 $using:Repository $cache
+    Invoke-Native 'git' @('clone', '--quiet', '--depth', '1', $using:Repository, $cache)
     Push-Location $cache
-    dotnet restore OpenSkiTime.slnx
-    dotnet restore tests/OpenSkiTime.Desktop.E2E
-    dotnet build OpenSkiTime.slnx -c Release --no-restore
-    Pop-Location
+    try {
+        Invoke-Native 'dotnet' @('restore', 'OpenSkiTime.slnx')
+        Invoke-Native 'dotnet' @('restore', 'tests/OpenSkiTime.Desktop.E2E')
+        Invoke-Native 'dotnet' @('build', 'OpenSkiTime.slnx', '-c', 'Release', '--no-restore')
+    }
+    finally { Pop-Location }
     Remove-Item $cache -Recurse -Force
 }
 Start-Job -Credential $credential -ScriptBlock $warm | Wait-Job | Receive-Job
