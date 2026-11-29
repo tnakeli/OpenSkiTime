@@ -109,6 +109,16 @@ if ((Get-FileHash $model -Algorithm SHA256).Hash -ne '7D4322BD2A7749724879683FC3
     throw 'OCR model checksum mismatch'
 }
 
+# Visual C++ runtime: the OCR library's native DLLs (leptonica, tesseract) need it.
+$vcredist = "$env:TEMP\vc_redist.x64.exe"
+Invoke-WebRequest 'https://aka.ms/vs/17/release/vc_redist.x64.exe' -OutFile $vcredist -UseBasicParsing
+$signature = Get-AuthenticodeSignature $vcredist
+if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notlike '*O=Microsoft Corporation*') {
+    throw 'unexpected Visual C++ runtime installer signature'
+}
+Start-Process $vcredist -ArgumentList '/install', '/quiet', '/norestart' -Wait
+Remove-Item $vcredist -Force
+
 # Telemetry stays off; it is blocked by the egress proxy anyway and only adds noise.
 [Environment]::SetEnvironmentVariable('DOTNET_CLI_TELEMETRY_OPTOUT', '1', 'Machine')
 Set-MpPreference -MAPSReporting Disabled -SubmitSamplesConsent NeverSend -ErrorAction SilentlyContinue

@@ -173,9 +173,14 @@ class Orchestrator(TriageMixin, PipelineMixin):
 
     def block(self, record: dict[str, Any], reason: str, details: list[str] | None = None) -> None:
         record["blocked_reason"] = reason[:1000]
+        if record["state"] in ACTIVE_STATES:
+            record["blocked_from"] = record["state"]
         self.set_state(record, "blocked", reason)
+        retry = (f"`/factory retry {record['work_order']}` to continue from where it stopped "
+                 "(the approval stays valid), " if record.get("blocked_from") and record.get("approval")
+                 else "")
         parts = [f"**Factory stopped work on {record['work_order']}.** {render.plain(reason, 600)}",
-                 "A maintainer decision is needed. Reply `/factory retriage "
+                 f"A maintainer decision is needed. Reply {retry}`/factory retriage "
                  f"{record['work_order']}` to start over, or propose a new revision."]
         if details:
             parts.insert(1, render.fence("\n".join(details), 8000))
@@ -273,7 +278,8 @@ class Orchestrator(TriageMixin, PipelineMixin):
                                  comment_id=comment["id"], reason="names another work order")
             elif command is not None:
                 handler = {"approve": self._cmd_approve, "revoke": self._cmd_revoke,
-                           "retriage": self._cmd_retriage, "propose": self._cmd_propose}[command.kind]
+                           "retriage": self._cmd_retriage, "propose": self._cmd_propose,
+                           "retry": self._cmd_retry}[command.kind]
                 handler(record, command, comment)  # every handler saves the record
                 acted = True
                 continue
@@ -341,7 +347,36 @@ class Orchestrator(TriageMixin, PipelineMixin):
         record["errors"] = {}
         record.pop("revoked", None)
         record.pop("pending_triage", None)
+        record.pop("blocked_from", None)
         self.set_state(record, "triage", "re-triage requested by maintainer")
+
+    def _cmd_retry(self, record, command, comment) -> None:
+        """Continue a blocked task from the step that stopped, under its existing approval."""
+        resume = record.get("blocked_from")
+        task = record.get("task") or {}
+        if (record["state"] != "blocked" or resume not in ACTIVE_STATES or not record.get("approval")
+                or record.get("revoked")):
+            self.store.save_record(record)
+            self.post(record["issue"], f"{record['work_order']} cannot be retried in state "
+                      f"{render.plain(record['state'], 40)}. Use `/factory retriage "
+                      f"{record['work_order']}` to start over.")
+            return
+        if resume in ("verifying", "publishing") and not task.get("pending_patch"):
+            resume = "developing"
+        if resume != "approved" and not task.get("branch"):
+            resume = "approved"
+        record["attempts"] = {}
+        record["errors"] = {}
+        if task:
+            task["verify_failures"] = 0
+        record.pop("blocked_reason", None)
+        record.pop("blocked_from", None)
+        self.audit.event("task_retried", work_order=record["work_order"], resume=resume,
+                         comment_id=comment["id"])
+        self.set_state(record, resume, "retry requested by maintainer")
+        self._consume(comment)
+        self.post(record["issue"], f"Retrying {record['work_order']} from the {resume} step under "
+                  "the existing approval.")
 
     def _cmd_propose(self, record, command, comment) -> None:
         if record["state"] in ACTIVE_STATES:

@@ -662,6 +662,89 @@ class MaintainerSpecificationTests(unittest.TestCase):
                     w.close()
 
 
+def verify_json(failed_tests, baseline=None, build=0, baseline_build=0):
+    test = {"build_exit_code": build, "test_exit_code": 2 if failed_tests else 0, "passed": 100,
+            "failed": len(failed_tests), "skipped": 0, "failed_tests": failed_tests,
+            "exit_code": 0}
+    if baseline is not None:
+        test.update(baseline_failed_tests=baseline, baseline_build_exit_code=baseline_build)
+    return json.dumps({"restore": {"exit_code": 0}, "test": test}).encode()
+
+
+class VerificationBaselineTests(Scenario):
+    def test_summary_accepts_only_failures_that_also_happen_without_the_patch(self):
+        from ostf.pipeline import _verify_summary
+
+        ocr = ["Ocr.ReadsReceipt", "Ocr.FindsColumn"]
+        self.assertTrue(_verify_summary(verify_json([]))["passed"])
+        explained = _verify_summary(verify_json(ocr, baseline=ocr + ["Other.Flaky"]))
+        self.assertTrue(explained["passed"])
+        self.assertEqual(explained["preexisting_failures"], sorted(ocr))
+        self.assertFalse(_verify_summary(verify_json(ocr + ["Pdf.NewTest"], baseline=ocr))["passed"])
+        self.assertFalse(_verify_summary(verify_json(ocr))["passed"])  # no baseline run
+        self.assertFalse(_verify_summary(verify_json(ocr, baseline=ocr, baseline_build=1))["passed"])
+        self.assertFalse(_verify_summary(verify_json([], build=1))["passed"])
+        unnamed = json.loads(verify_json(ocr, baseline=ocr))
+        unnamed["test"]["failed"] = 3  # more failures than names: cannot be explained
+        self.assertFalse(_verify_summary(json.dumps(unnamed).encode())["passed"])
+        legacy = json.dumps({"restore": {"exit_code": 0},
+                             "test": {"exit_code": 0, "passed": 5, "failed": 0, "skipped": 0}})
+        self.assertTrue(_verify_summary(legacy.encode())["passed"])
+
+    def test_environment_failures_do_not_block_and_are_reported(self):
+        ocr = ["OpenSkiTime.Tests.TimingReceiptOcrTests.ReadsReceipt"]
+        self.w.backend.script["verify"] = RunResult("ok", {"verify.json": verify_json(ocr, baseline=ocr)})
+        self.assertEqual(self.to_ready(), "ready")
+        summary = self.w.gh.factory_comments(self.w.record()["task"]["pr_number"])[-1]
+        self.assertIn("also fail without this change", summary)
+        self.assertIn("TimingReceiptOcrTests.ReadsReceipt", summary)
+
+    def test_a_new_failure_still_returns_to_the_developer(self):
+        results = iter([RunResult("failed", {"verify.json": verify_json(["Pdf.New"], baseline=[])}),
+                        RunResult("ok", {"verify.json": VERIFY_OK})])
+        self.w.backend.script["verify"] = lambda request: next(results)
+        self.triage_and_approve()
+        self.assertEqual(self.w.run_until("awaiting_ci"), "awaiting_ci")
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "develop"]), 2)
+
+
+class RetryTests(Scenario):
+    def test_retry_continues_a_blocked_task_without_a_new_approval(self):
+        failing = RunResult("failed", {"verify.json": verify_json(["Env.Broken"])})
+        self.w.backend.script["verify"] = failing
+        self.triage_and_approve()
+        self.assertEqual(self.w.run_until("blocked", limit=30), "blocked")
+        self.assertIn("/factory retry OST-0042", self.w.gh.factory_comments(42)[-1])
+        approval = self.w.record()["approval"]
+        developed = len([r for r in self.w.backend.requests if r.role == "develop"])
+        self.w.backend.script["verify"] = RunResult("ok", {"verify.json": VERIFY_OK})
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retry OST-0042")
+        self.w.tick()
+        record = self.w.record()
+        self.assertEqual(record["approval"], approval)
+        self.assertEqual(self.w.run_until("awaiting_ci"), "awaiting_ci")
+        # The finished patch was verified again; the developer did not run again.
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "develop"]), developed)
+
+    def test_retry_is_refused_outside_a_blocked_task(self):
+        self.w.run_until("proposed")
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retry OST-0042")
+        self.w.tick()
+        self.assertEqual(self.w.record()["state"], "proposed")
+        self.assertIn("cannot be retried", self.w.gh.factory_comments(42)[-1])
+
+    def test_retry_from_an_outsider_does_nothing(self):
+        self.w.backend.script["verify"] = RunResult("failed", {"verify.json": verify_json(["Env.Broken"])})
+        self.triage_and_approve()
+        self.w.run_until("blocked", limit=30)
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retry OST-0042", user_id=OUTSIDER)
+        self.w.tick()
+        self.assertEqual(self.w.record()["state"], "blocked")
+
+
 class CredentialTests(unittest.TestCase):
     def test_refreshed_credentials_keep_their_shape_and_every_token_is_recognized(self):
         from ostf.secrets import SecretStore
