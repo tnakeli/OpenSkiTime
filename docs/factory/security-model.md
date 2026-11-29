@@ -35,7 +35,8 @@ Agent text is also rendered inside fences with command lines neutralized. A dedi
 ## Input isolation
 
 - Triage receives the issue only as a data file (`issue.json`) and runs with a provider-only network profile (no NuGet). Its output must match a strict schema; the factory renders it inside a fence and builds the proposed work order itself. The work order ID, issue and revision are set by the factory, not by the agent.
-- Implementation and review receive only trusted role instructions, the approved work order and the repository. Review findings and verification logs passed back to a developer are marked as untrusted data, and the scope stays enforced by `allowed_paths`.
+- A maintainer-only issue (author and every comment from allowlisted IDs) is trusted: its text becomes the work order's `specification`, with invisible characters removed and command look-alikes neutralized, and the approval hash freezes it. Issue bodies can only be edited by the author or repository collaborators, and any comment from someone else makes the issue untrusted again.
+- Implementation and review receive only trusted role instructions, the approved work order (including a maintainer specification) and the repository. Review findings and verification logs passed back to a developer are marked as untrusted data, and the scope stays enforced by `allowed_paths`.
 - MCP servers, user settings, slash commands and plugins are turned off in the agent invocations (`--strict-mcp-config` with an empty server list, `--setting-sources ""`, `--ignore-user-config`, `--ignore-rules`). The VM contains no GitHub credential and cannot reach GitHub.
 
 ## Network isolation

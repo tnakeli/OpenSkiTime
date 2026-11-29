@@ -64,10 +64,12 @@ class FakeGitHub:
         return self._next_id
 
     # Test helpers ------------------------------------------------------------------------
-    def add_issue(self, number: int, title: str, body: str, labels=()) -> dict[str, Any]:
+    def add_issue(self, number: int, title: str, body: str, labels=(),
+                  author: int = OUTSIDER) -> dict[str, Any]:
         issue = {"number": number, "title": title, "body": body, "state": "open",
                  "labels": [{"name": n} for n in labels], "created_at": iso(self.clock.now()),
-                 "author_association": "NONE"}
+                 "author_association": "OWNER" if author == MAINTAINER else "NONE",
+                 "user": {"id": author, "login": "someone", "type": "User"}}
         self.issues[number] = issue
         self.labels[number] = set(labels)
         self.comments.setdefault(number, [])

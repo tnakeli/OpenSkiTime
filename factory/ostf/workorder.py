@@ -20,6 +20,7 @@ _WINDOWS_RESERVED = {"con", "prn", "aux", "nul"} | {f"com{i}" for i in range(1, 
 }
 _SAFE_SEGMENT = re.compile(r"^[A-Za-z0-9._\-+@]+$")
 _COMMAND_TEXT = re.compile(r"(?i)/factory")
+SPECIFICATION_LIMIT = 15_000
 AGENT_CONFIG_DIRS = {".claude", ".codex", ".gemini", ".agents", ".agent", ".cursor", ".vscode",
                      ".idea", ".windsurf", ".continue", ".aider"}
 
@@ -51,6 +52,7 @@ FIELDS = {
     "allow_dependency_changes": bool,
     "allow_build_changes": bool,
     "desktop_e2e": bool,
+    "specification": str,
 }
 LIST_LIMITS = {
     "scope": (1, 20),
@@ -187,6 +189,9 @@ def validate(work_order: Any, policy: PolicyConfig) -> dict[str, Any]:
             if name in ("constraints", "human_verification"):
                 wo[name] = []
                 continue
+            if name == "specification":
+                wo[name] = ""
+                continue
             problems.append(f"missing field {name}")
             continue
         value = work_order[name]
@@ -213,7 +218,9 @@ def validate(work_order: Any, policy: PolicyConfig) -> dict[str, Any]:
             problems.append(f"{name} must be 1..{limit} printable characters")
     if "\n" in wo["title"]:
         problems.append("title must be one line")
-    for name in ("title", "objective") + tuple(LIST_LIMITS):
+    if len(wo["specification"]) > SPECIFICATION_LIMIT:
+        problems.append(f"specification is longer than {SPECIFICATION_LIMIT} characters")
+    for name in ("title", "objective", "specification") + tuple(LIST_LIMITS):
         values = wo[name] if isinstance(wo[name], list) else [wo[name]]
         for value in values:
             problem = text_problem(value) if isinstance(value, str) else None
