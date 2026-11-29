@@ -34,6 +34,16 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
+# A previous run ends by pointing the machine at the factory's egress proxy, which is only
+# reachable once the VM is on the internal switch. Clear it so a rerun has direct internet;
+# the end of this script sets it again.
+foreach ($name in 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'NODE_USE_ENV_PROXY') {
+    [Environment]::SetEnvironmentVariable($name, $null, 'Machine')
+    Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+}
+netsh winhttp reset proxy | Out-Null
+Enable-NetAdapterBinding -Name '*' -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue
+
 function Set-OstfUser([string] $Name, [securestring] $Password, [string] $Group) {
     if (-not (Get-LocalUser -Name $Name -ErrorAction SilentlyContinue)) {
         New-LocalUser -Name $Name -Password $Password -PasswordNeverExpires -AccountNeverExpires | Out-Null
@@ -94,15 +104,34 @@ foreach ($service in 'wuauserv', 'UsoSvc', 'WaaSMedicSvc') {
 # Warm the NuGet cache as ostf-agent so verification restores work with NuGet-only access.
 $credential = [pscredential]::new('ostf-agent', $AgentPassword)
 $warm = {
+    # Windows PowerShell 5.1 turns every stderr line of a native command (git prints progress
+    # there) into an error record, which ends the job under 'Stop'. Judge native commands by
+    # their exit codes instead.
+    $ErrorActionPreference = 'Continue'
+    function Invoke-Native([string] $File, [string[]] $Arguments) {
+        & $File @Arguments 2>&1 | ForEach-Object { "$_" }
+        if ($LASTEXITCODE -ne 0) { throw "$File $($Arguments -join ' ') failed with exit code $LASTEXITCODE" }
+    }
     $cache = 'C:\Users\ostf-agent\warm'
     if (Test-Path $cache) { Remove-Item $cache -Recurse -Force }
-    git clone --depth 1 $using:Repository $cache
+    Invoke-Native 'git' @('clone', '--quiet', '--depth', '1', $using:Repository, $cache)
     Push-Location $cache
-    dotnet restore OpenSkiTime.slnx
-    dotnet restore tests/OpenSkiTime.Desktop.E2E
-    dotnet build OpenSkiTime.slnx -c Release --no-restore
-    Pop-Location
-    Remove-Item $cache -Recurse -Force
+    try {
+        Invoke-Native 'dotnet' @('restore', 'OpenSkiTime.slnx')
+        Invoke-Native 'dotnet' @('restore', 'tests/OpenSkiTime.Desktop.E2E')
+        Invoke-Native 'dotnet' @('build', 'OpenSkiTime.slnx', '-c', 'Release', '--no-restore')
+    }
+    finally {
+        Pop-Location
+        # Build servers keep compiled files open; stop them before removing the clone.
+        & dotnet build-server shutdown 2>&1 | Out-Null
+    }
+    foreach ($attempt in 1..5) {
+        Remove-Item $cache -Recurse -Force -ErrorAction SilentlyContinue
+        if (-not (Test-Path $cache)) { break }
+        Start-Sleep -Seconds 3
+    }
+    if (Test-Path $cache) { "Note: could not remove $cache completely; it is harmless and can be deleted later." }
 }
 Start-Job -Credential $credential -ScriptBlock $warm | Wait-Job | Receive-Job
 $missing = Start-Job -Credential $credential -ScriptBlock {
