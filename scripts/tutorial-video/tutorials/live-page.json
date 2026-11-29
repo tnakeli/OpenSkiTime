@@ -1,0 +1,195 @@
+{
+  "name": "live-page",
+  "driver": "LiveTutorialTests",
+  "voice": "W9YsrfUjc4DOYR4fhg8M",
+  "fictional": true,
+  "title": {
+    "fi": "Live-sivun käyttö",
+    "en": "Using the live page"
+  },
+  "say": {
+    "fi": {
+      "FISin": "Fissin",
+      "FIS": "Fis",
+      "API -avain": "apiavain",
+      "API-avain": "apiavain",
+      "API-avaimensa": "apiavaimensa",
+      "API keys": "apikiis",
+      "regs.fissi.fi": "reks fissi fi",
+      "OpenSkiTimeen": "Open Ski Taimiin",
+      "OpenSkiTimessa": "Open Ski Taimissa",
+      "OpenSkiTimen": "Open Ski Taimin",
+      "OpenSkiTime": "Open Ski Taim",
+      "Ctrl+V": "kontrol vee",
+      "Ctrl+Backspace": "kontrol bäkspeis",
+      "F6": "äf kuusi",
+      "I1": "ii yksi",
+      "DNS": "dee än äs",
+      "DNF": "dee än äf",
+      "Prepare Run 2": "Prepare Run two",
+      "live timingissa": "laiv taimingissa",
+      "PDF:t": "pee dee äffät",
+      "PDF-lähtölistat": "pee dee äf lähtölistat",
+      "PDF Factoryssa": "pee dee äf Factoryssa",
+      "PDF Factory": "pee dee äf Factory",
+      "PDF": "pee dee äf",
+      "XML-tiedostoksi": "äks äm äl tiedostoksi",
+      "XML": "äks äm äl",
+      "TSV": "tee äs vee",
+      "FIS XML": "Fis äks äm äl",
+      "Member Section": "Member Section",
+      "B-kello": "bee kello",
+      "A-järjestelmästä": "aa järjestelmästä",
+      "B-järjestelmän": "bee järjestelmän",
+      "B-järjestelmästä": "bee järjestelmästä",
+      "Live timing": "Laiv taiming",
+      "EET-ajaksi": "ee ee tee ajaksi",
+      "EET-laskenta": "ee ee tee laskenta",
+      "EET": "ee ee tee",
+      "B-kellon": "bee kellon",
+      "B-kellolle": "bee kellolle",
+      "B-järjestelmä": "bee järjestelmä",
+      "B:n": "been",
+      "B:ltä": "beeltä",
+      "A:n": "aan",
+      "A:lta": "aalta",
+      "A:ltä": "aalta",
+      "A-": "aa",
+      "A-järjestelmältä": "aa järjestelmältä",
+      "B-ajat": "bee ajat",
+      "B-aika": "bee aika",
+      "A ja B": "aa ja bee",
+      "Show B": "Shou bee",
+      "Add B Clock": "Äd bee klok",
+      "Edit result": "Edit rissalt",
+      "Save PDF": "Seiv pee dee äf",
+      "Timing devices": "Taiming divaisis",
+      "Local": "Loukal",
+      "Cloud": "Klaud",
+      "Start": "Start",
+      "Startista": "Startista",
+      "Stop": "Stop",
+      "Copy URL": "Kopi juu är äl",
+      "Delete session": "Diliit session",
+      "live.openskiti.me": "laiv open ski ti mii",
+      "FIS Live Timing": "Fis laiv taiming",
+      "live timingia": "laiv taimingia",
+      "live timingiin": "laiv taimingiin",
+      "live timingin": "laiv taimingin",
+      "Live-sivu": "Laiv sivu",
+      "live-sivulla": "laiv sivulla",
+      "live-palvelimen": "laiv palvelimen",
+      "Live": "Laiv",
+      "HTTPS": "hoo tee tee pee äs",
+      "TCP:tä": "tee see peetä",
+      "Favorites": "Feivörits",
+      "Clear all": "Klia ool",
+      "Enter": "Enter",
+      "Timing": "Taiming"
+    },
+    "en": {
+      "regs.fissi.fi": "regs dot fissi dot F I",
+      "OpenSkiTime": "Open Ski Time",
+      "Ctrl+V": "Control V",
+      "Ctrl+Backspace": "Control Backspace",
+      "F6": "F six",
+      "I1": "I one",
+      "DNS": "D N S",
+      "DNF": "D N F",
+      "Levi": "Levy",
+      "a FIS": "an F I S",
+      "Live": "Lyve",
+      "Timy": "Timmy",
+      "TSV": "T S V",
+      "XML": "X M L",
+      "PDF": "P D F",
+      "PDFs": "P D Fs",
+      "FIS XML": "F I S X M L",
+      "EET": "E E T",
+      "Show B": "Show B",
+      "HTTPS": "H T T P S",
+      "TCP": "T C P",
+      "live.openskiti.me": "live dot open ski ti dot me",
+      "URL": "U R L"
+    }
+  },
+  "steps": [
+    {
+      "id": "intro",
+      "fi": "Live-sivu näyttää kilpailun tilanteen reaaliajassa. Sama sivu toimii paikallisesti, pilvessä ja puhelimessa.",
+      "en": "The live page shows the race as it happens. The same page works locally, in the cloud and on a phone."
+    },
+    {
+      "id": "bar",
+      "fi": "Ylhäällä on kilpailun nimi ja {update}viimeisin päivitys, ja {live}Live kertoo, että yhteys on auki.",
+      "en": "At the top are the race name and the {update}last update, and {live}Live means the connection is open."
+    },
+    {
+      "id": "banner",
+      "fi": "Sivun yläosa näyttää radan tilanteen ylhäältä alas: {next}seuraavat lähtijät, {course}radalla olevat juoksevine aikoineen ja {last}viimeisin maaliintulija sijoituksineen.",
+      "en": "The banner follows the course from top to bottom: the {next}next starters, the racers {course}on course with a running time, and the {last}latest finisher with the rank."
+    },
+    {
+      "id": "splits",
+      "fi": "Väliajat näkyvät joko {inter}väliaikoina lähdöstä tai {sector}sektoriaikoina. Suluissa on {rank}sijoitus kyseisellä välillä.",
+      "en": "Split times show either as {inter}intermediate times from the start or as {sector}sector times. The number in brackets is the {rank}rank at that point."
+    },
+    {
+      "id": "finish",
+      "fi": "Kun laskija tulee maaliin, {finish}rivi korostuu hetkeksi, ja sijoitukset päivittyvät heti.",
+      "en": "When a racer finishes, the {finish}row is highlighted for a moment, and the ranking updates at once."
+    },
+    {
+      "id": "search",
+      "fi": "Hakukenttään voi kirjoittaa {search}nimen, seuran, maan tai numeron. {enter}Enter tallentaa haun suodattimeksi, ja {clear}rastista suodatin poistuu.",
+      "en": "In the search box you can type a {search}name, club, nation or bib. {enter}Enter keeps the search as a filter, and its {clear}cross removes it again."
+    },
+    {
+      "id": "favorites",
+      "fi": "Tähdellä laskijan saa {star}suosikiksi. {fav}Favorites näyttää vain suosikit, ja ne muistetaan tässä selaimessa.",
+      "en": "The star makes a racer a {star}favorite. {fav}Favorites shows only your favorites, and they are remembered in this browser."
+    },
+    {
+      "id": "stats",
+      "fi": "Alempana ovat {stats}kilpailun tilastot. Listat {nation}maittain ja seuroittain avautuvat napsauttamalla, ja maan voi lisätä {filter}suodattimeksi.",
+      "en": "Further down are the {stats}race statistics. The lists {nation}by nation and by club open on click, and a nation can be added as a {filter}filter."
+    },
+    {
+      "id": "end",
+      "fi": "Puhelimessa sama sivu näyttää tiiviimmän version, joten sivuttain vierittämistä ei tarvita.",
+      "en": "On a phone the same page shows a compact layout, so no sideways scrolling is needed."
+    }
+  ],
+  "youtube": {
+    "fi": {
+      "title": "Live-sivun käyttö | OpenSkiTime",
+      "description": "OpenSkiTimen live-sivun käyttö: mitä katsoja näkee kilpailun aikana ja miten tuloksia suodatetaan.\n\nTämän videon jälkeen osaat:\n- lukea live-sivun yläpalkin ja radan tilanteen\n- vaihtaa väliaikojen ja sektoriaikojen välillä\n- hakea ja suodattaa laskijoita nimellä, seuralla, maalla tai numerolla\n- merkitä suosikkeja ja näyttää vain ne\n- käyttää kilpailun tilastoja\n\nVideossa on keksitty harjoituskilpailu ja simuloitu ajanotto.\n\nOpenSkiTime on ilmainen, avoimen lähdekoodin alppihiihdon ajanotto- ja tulospalveluohjelma.\n\nVerkkosivu: https://openskiti.me\nOpetusvideot: https://openskiti.me/fi/opetusvideot/\nLähdekoodi: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "tags": [
+        "OpenSkiTime",
+        "alppihiihto",
+        "ajanotto",
+        "tulospalvelu",
+        "pujottelu",
+        "FIS",
+        "opetusvideo",
+        "live timing",
+        "live-tulokset"
+      ]
+    },
+    "en": {
+      "title": "Using the live page | OpenSkiTime",
+      "description": "Using the OpenSkiTime live page: what viewers see during the race and how to filter the results.\n\nAfter this video you can:\n- read the top bar and the course banner of the live page\n- switch between intermediate and sector times\n- search and filter racers by name, club, nation or bib\n- mark favorites and show only them\n- use the race statistics\n\nThe video uses an invented training race and simulated timing.\n\nOpenSkiTime is free, open source timing and results software for alpine skiing.\n\nWebsite: https://openskiti.me\nTutorials: https://openskiti.me/tutorials/\nSource code: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "tags": [
+        "OpenSkiTime",
+        "alpine skiing",
+        "ski race timing",
+        "race timing software",
+        "slalom",
+        "FIS",
+        "tutorial",
+        "live timing",
+        "live results"
+      ]
+    }
+  }
+}

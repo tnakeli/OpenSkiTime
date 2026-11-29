@@ -1,0 +1,192 @@
+{
+  "name": "live-timing",
+  "driver": "LiveTutorialTests",
+  "voice": "W9YsrfUjc4DOYR4fhg8M",
+  "fictional": true,
+  "title": {
+    "fi": "Live timingin asetukset",
+    "en": "Setting up live timing"
+  },
+  "say": {
+    "fi": {
+      "FISin": "Fissin",
+      "FIS": "Fis",
+      "API -avain": "apiavain",
+      "API-avain": "apiavain",
+      "API-avaimensa": "apiavaimensa",
+      "API keys": "apikiis",
+      "regs.fissi.fi": "reks fissi fi",
+      "OpenSkiTimeen": "Open Ski Taimiin",
+      "OpenSkiTimessa": "Open Ski Taimissa",
+      "OpenSkiTimen": "Open Ski Taimin",
+      "OpenSkiTime": "Open Ski Taim",
+      "Ctrl+V": "kontrol vee",
+      "Ctrl+Backspace": "kontrol bäkspeis",
+      "F6": "äf kuusi",
+      "I1": "ii yksi",
+      "DNS": "dee än äs",
+      "DNF": "dee än äf",
+      "Prepare Run 2": "Prepare Run two",
+      "live timingissa": "laiv taimingissa",
+      "PDF:t": "pee dee äffät",
+      "PDF-lähtölistat": "pee dee äf lähtölistat",
+      "PDF Factoryssa": "pee dee äf Factoryssa",
+      "PDF Factory": "pee dee äf Factory",
+      "PDF": "pee dee äf",
+      "XML-tiedostoksi": "äks äm äl tiedostoksi",
+      "XML": "äks äm äl",
+      "TSV": "tee äs vee",
+      "FIS XML": "Fis äks äm äl",
+      "Member Section": "Member Section",
+      "B-kello": "bee kello",
+      "A-järjestelmästä": "aa järjestelmästä",
+      "B-järjestelmän": "bee järjestelmän",
+      "B-järjestelmästä": "bee järjestelmästä",
+      "Live timing": "Laiv taiming",
+      "EET-ajaksi": "ee ee tee ajaksi",
+      "EET-laskenta": "ee ee tee laskenta",
+      "EET": "ee ee tee",
+      "B-kellon": "bee kellon",
+      "B-kellolle": "bee kellolle",
+      "B-järjestelmä": "bee järjestelmä",
+      "B:n": "been",
+      "B:ltä": "beeltä",
+      "A:n": "aan",
+      "A:lta": "aalta",
+      "A:ltä": "aalta",
+      "A-": "aa",
+      "A-järjestelmältä": "aa järjestelmältä",
+      "B-ajat": "bee ajat",
+      "B-aika": "bee aika",
+      "A ja B": "aa ja bee",
+      "Show B": "Shou bee",
+      "Add B Clock": "Äd bee klok",
+      "Edit result": "Edit rissalt",
+      "Save PDF": "Seiv pee dee äf",
+      "Timing devices": "Taiming divaisis",
+      "Local": "Loukal",
+      "Cloud": "Klaud",
+      "Start": "Start",
+      "Startista": "Startista",
+      "Stop": "Stop",
+      "Copy URL": "Kopi juu är äl",
+      "Delete session": "Diliit session",
+      "live.openskiti.me": "laiv open ski ti mii",
+      "FIS Live Timing": "Fis laiv taiming",
+      "live timingia": "laiv taimingia",
+      "live timingiin": "laiv taimingiin",
+      "live timingin": "laiv taimingin",
+      "Live-sivu": "Laiv sivu",
+      "live-sivulla": "laiv sivulla",
+      "live-palvelimen": "laiv palvelimen",
+      "Live": "Laiv",
+      "HTTPS": "hoo tee tee pee äs",
+      "TCP:tä": "tee see peetä",
+      "Favorites": "Feivörits",
+      "Clear all": "Klia ool",
+      "Enter": "Enter",
+      "Timing": "Taiming"
+    },
+    "en": {
+      "regs.fissi.fi": "regs dot fissi dot F I",
+      "OpenSkiTime": "Open Ski Time",
+      "Ctrl+V": "Control V",
+      "Ctrl+Backspace": "Control Backspace",
+      "F6": "F six",
+      "I1": "I one",
+      "DNS": "D N S",
+      "DNF": "D N F",
+      "Levi": "Levy",
+      "a FIS": "an F I S",
+      "Live": "Lyve",
+      "Timy": "Timmy",
+      "TSV": "T S V",
+      "XML": "X M L",
+      "PDF": "P D F",
+      "PDFs": "P D Fs",
+      "FIS XML": "F I S X M L",
+      "EET": "E E T",
+      "Show B": "Show B",
+      "HTTPS": "H T T P S",
+      "TCP": "T C P",
+      "live.openskiti.me": "live dot open ski ti dot me",
+      "URL": "U R L"
+    }
+  },
+  "steps": [
+    {
+      "id": "intro",
+      "fi": "OpenSkiTime julkaisee live timingia kolmeen kanavaan: Local kuuluttajalle tällä tietokoneella, Cloud yleisölle internetissä ja FIS Live Timing FIS-kilpailuihin. Kaikki kolme voivat toimia yhtä aikaa.",
+      "en": "OpenSkiTime publishes live timing on three channels: Local for the announcer on this computer, Cloud for the audience on the internet, and FIS Live Timing for FIS races. All three can run at the same time."
+    },
+    {
+      "id": "open",
+      "fi": "Ajanottonäkymän {button}Live timing -painike avaa ohjauspaneelin omaan ikkunaansa. Ajanotto jatkuu sen takana normaalisti.",
+      "en": "In the timing view, the {button}Live timing button opens the control panel in its own window. Timing goes on behind it as usual."
+    },
+    {
+      "id": "local",
+      "fi": "Kanava {local}Local käynnistää live-palvelimen tälle tietokoneelle, eikä se tarvitse internetiä. Paina {start}Start. Kuuluttaja avaa {url}tämän osoitteen selaimeen.",
+      "en": "The {local}Local channel starts a live server on this computer, with no internet needed. Press {start}Start. The announcer opens {url}this address in a browser."
+    },
+    {
+      "id": "cloud",
+      "fi": "Kanava {cloud}Cloud julkaisee saman sivun palvelimelle {server}live.openskiti.me. Siihen tarvitaan julkaisuavain, joka tallennetaan asetuksiin. Paina {start}Start, ja yleisö saa {url}julkisen osoitteen. {copy}Copy URL kopioi sen jaettavaksi.",
+      "en": "The {cloud}Cloud channel publishes the same page on {server}live.openskiti.me. It needs a publisher key, saved in the settings. Press {start}Start, and the audience gets a {url}public address. {copy}Copy URL copies it for sharing."
+    },
+    {
+      "id": "fis",
+      "fi": "FIS-kilpailussa {fis}FIS Live Timing lähettää tulokset FISin live timingiin. Codex tulee kilpailun tiedoista, ja FIS antaa kilpailulle {password}salasanan. Yhteys on oletuksena {https}HTTPS, ja tarvittaessa voi käyttää {tcp}TCP:tä. Lähetys alkaa {start}Startista.",
+      "en": "In a FIS race, {fis}FIS Live Timing sends the results to FIS live timing. The codex comes from the competition, and FIS gives the race a {password}password. The connection is {https}HTTPS by default, and {tcp}TCP can be used instead. Sending begins with {start}Start."
+    },
+    {
+      "id": "together",
+      "fi": "Kanavat ovat toisistaan riippumattomia, ja kaikki voivat toimia yhtä aikaa. Ajanottonäkymän {lights}merkkivalot näyttävät, mitkä ovat käynnissä.",
+      "en": "The channels are independent, and all of them can run at the same time. The {lights}indicators in the timing view show which ones are running."
+    },
+    {
+      "id": "stop",
+      "fi": "Painike {stop}Stop keskeyttää julkaisun, ja sivu jää näkyviin. Kun kilpailu on ohi, {delete}Delete session poistaa julkisen sivun.",
+      "en": "The {stop}Stop button pauses publishing and leaves the page visible. When the race is over, {delete}Delete session removes the public page."
+    },
+    {
+      "id": "end",
+      "fi": "Paneelin sulkeminen pysäyttää live timingin, mutta ajanotto jatkuu. Seuraava video näyttää, mitä yleisö näkee live-sivulla.",
+      "en": "Closing the panel stops live timing, but timing goes on. The next video shows what the audience sees on the live page."
+    }
+  ],
+  "youtube": {
+    "fi": {
+      "title": "Live timingin asetukset | OpenSkiTime",
+      "description": "Live timingin käyttöönotto OpenSkiTimessa: paikallinen live-sivu kuuluttajalle, pilvipalvelu yleisölle ja FIS Live Timing FIS-kilpailuihin. Kaikki kanavat voivat toimia yhtä aikaa.\n\nTämän videon jälkeen osaat:\n- avata live timingin ohjauspaneelin\n- käynnistää paikallisen live-sivun kuuluttajalle\n- julkaista kilpailun yleisölle osoitteessa live.openskiti.me ja jakaa linkin\n- asettaa FIS Live Timing -yhteyden FIS-kilpailuun\n- pysäyttää julkaisun ja poistaa julkisen sivun kilpailun jälkeen\n\nVideossa on keksitty harjoituskilpailu ja simuloitu ajanotto.\n\nOpenSkiTime on ilmainen, avoimen lähdekoodin alppihiihdon ajanotto- ja tulospalveluohjelma.\n\nVerkkosivu: https://openskiti.me\nOpetusvideot: https://openskiti.me/fi/opetusvideot/\nLähdekoodi: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "tags": [
+        "OpenSkiTime",
+        "alppihiihto",
+        "ajanotto",
+        "tulospalvelu",
+        "pujottelu",
+        "FIS",
+        "opetusvideo",
+        "live timing",
+        "live-tulokset",
+        "kuuluttaja"
+      ]
+    },
+    "en": {
+      "title": "Setting up live timing | OpenSkiTime",
+      "description": "Setting up live timing in OpenSkiTime: a local live page for the announcer, the cloud service for the audience and FIS Live Timing for FIS races. All channels can run at the same time.\n\nAfter this video you can:\n- open the live timing control panel\n- start the local live page for the announcer\n- publish the race to the audience on live.openskiti.me and share the link\n- set up the FIS Live Timing connection for a FIS race\n- pause publishing and remove the public page after the race\n\nThe video uses an invented training race and simulated timing.\n\nOpenSkiTime is free, open source timing and results software for alpine skiing.\n\nWebsite: https://openskiti.me\nTutorials: https://openskiti.me/tutorials/\nSource code: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "tags": [
+        "OpenSkiTime",
+        "alpine skiing",
+        "ski race timing",
+        "race timing software",
+        "slalom",
+        "FIS",
+        "tutorial",
+        "live timing",
+        "live results",
+        "FIS live timing"
+      ]
+    }
+  }
+}
