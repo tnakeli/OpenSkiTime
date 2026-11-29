@@ -203,9 +203,7 @@ class PipelineMixin:
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
-        if result.status in ("usage_limit", "cancelled"):
-            record["attempts"]["develop"] -= 1  # not the agent's failure
-            self.store.save_record(record)
+        if self.refund_if_not_agent_fault(record, "develop", result.status):
             return True
         if result.status != "ok":
             self.audit.event("develop_failed", work_order=record["work_order"], status=result.status)
@@ -273,11 +271,9 @@ class PipelineMixin:
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
-        if result.status == "cancelled":
-            record["attempts"]["verify"] -= 1
-            self.store.save_record(record)
+        if self.refund_if_not_agent_fault(record, "verify", result.status):
             return True
-        if result.status in ("infra_error", "timeout", "usage_limit"):
+        if result.status == "timeout":
             return True
         summary = _verify_summary(result.outputs.get("verify.json", b""))
         if result.status == "ok" and summary["passed"]:
@@ -416,10 +412,9 @@ class PipelineMixin:
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
+        if self.refund_if_not_agent_fault(record, "review", result.status):
+            return True
         if result.status != "ok":
-            if result.status in ("usage_limit", "cancelled"):
-                record["attempts"]["review"] -= 1
-                self.store.save_record(record)
             return True
         text = result.outputs.get("agent-output.txt", b"").decode("utf-8", "replace")
         try:
@@ -564,6 +559,11 @@ class PipelineMixin:
             f"- Required CI checks passed on `{task['head_sha']}`\n"
             f"- Review iterations: {task['iteration']}",
         ]
+        preexisting = (task.get("verification") or {}).get("preexisting_failures") or []
+        if preexisting:
+            parts.append(f"{len(preexisting)} tests also fail without this change in the factory VM "
+                         "(environment, not this change), so they were not counted against it:\n"
+                         + render.fence("\n".join(preexisting), 6000))
         if task.get("missing_reviewers"):
             parts.append(f"This change touches a protected area, and {', '.join(task['missing_reviewers'])} "
                          "was unavailable for review. Ask for that review before merging if you want it.")
@@ -613,8 +613,15 @@ def _verify_summary(raw: bytes) -> dict[str, Any]:
         data = json.loads(raw.decode("utf-8")) if raw else {}
     except (UnicodeDecodeError, ValueError):
         data = {}
-    phases = {}
-    passed = bool(data)
+    def names(value: Any) -> list[str] | None:
+        if not isinstance(value, list):
+            return None
+        return sorted({render.clean(v, 300) for v in value[:300] if isinstance(v, str) and v.strip()})
+
+    phases: dict[str, Any] = {}
+    passed = isinstance(data, dict) and bool(data)
+    preexisting: list[str] = []
+    new_failures: list[str] = []
     for name in ("restore", "test", "e2e"):
         phase = data.get(name) if isinstance(data, dict) else None
         if phase is None:
@@ -622,12 +629,32 @@ def _verify_summary(raw: bytes) -> dict[str, Any]:
         if not isinstance(phase, dict):
             passed = False
             continue
-        item = {k: phase.get(k) for k in ("exit_code", "passed", "failed", "skipped")
+        item = {k: phase.get(k) for k in ("exit_code", "build_exit_code", "test_exit_code",
+                                         "baseline_build_exit_code", "passed", "failed", "skipped")
                 if isinstance(phase.get(k), int) and not isinstance(phase.get(k), bool)}
         phases[name] = item
-        if item.get("exit_code") != 0 or item.get("failed", 0) > 0:
+        if name != "test":
+            if item.get("exit_code") != 0:
+                passed = False
+            continue
+        failed = names(phase.get("failed_tests")) or []
+        baseline = names(phase.get("baseline_failed_tests"))
+        build_ok = item.get("build_exit_code", item.get("exit_code")) == 0
+        clean = item.get("failed", 0) == 0 and item.get("test_exit_code", item.get("exit_code")) == 0
+        # Failures that also happen without the patch (on the same VM) are the environment's,
+        # not the change's; they are reported to the maintainer but do not fail verification.
+        explained = (baseline is not None and item.get("baseline_build_exit_code") == 0
+                     and bool(failed) and len(failed) >= item.get("failed", 0)
+                     and set(failed) <= set(baseline))
+        if not build_ok or not (clean or explained):
             passed = False
+        if baseline is not None:
+            preexisting = sorted(set(failed) & set(baseline))
+            new_failures = sorted(set(failed) - set(baseline))
+        else:
+            new_failures = failed
     if "test" not in phases:
         passed = False
-    return {"passed": passed, "phases": phases}
+    return {"passed": passed, "phases": phases, "preexisting_failures": preexisting,
+            "new_failures": new_failures}
 

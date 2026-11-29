@@ -75,7 +75,7 @@ def dry_run_backend() -> FakeBackend:
                        "acceptance_criteria": ["dry run"], "allowed_paths": ["tests/x/"],
                        "constraints": [], "risk_level": "low", "human_verification": [],
                        "allow_dependency_changes": False, "allow_build_changes": False,
-                       "desktop_e2e": False}})
+                       "desktop_e2e": False, "allow_binary_extensions": []}})
     def triage(request: RunRequest) -> RunResult:
         if request.family == "claude":
             output = json.dumps({"type": "result", "is_error": False, "result": canned})

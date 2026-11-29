@@ -61,6 +61,13 @@ class WorkOrderTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(WorkOrderError):
                 validate(sample(allowed_paths=[path]), POLICY)
 
+    def test_binary_types_are_limited_to_images(self):
+        self.assertEqual(validate(sample(), POLICY)["allow_binary_extensions"], [])
+        validate(sample(allow_binary_extensions=["png", "ico"]), POLICY)
+        for bad in (["exe"], ["dll"], ["PNG"], ["png", "png"], ["zip"], ["svg"]):
+            with self.subTest(bad=bad), self.assertRaises(WorkOrderError):
+                validate(sample(allow_binary_extensions=bad), POLICY)
+
     def test_specification_is_optional_bounded_and_must_render_exactly(self):
         self.assertEqual(validate(sample(), POLICY)["specification"], "")
         validate(sample(specification="# Title\n\n- point one\n\ttabbed"), POLICY)

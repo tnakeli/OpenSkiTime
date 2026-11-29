@@ -52,14 +52,18 @@ FIELDS = {
     "allow_dependency_changes": bool,
     "allow_build_changes": bool,
     "desktop_e2e": bool,
+    "allow_binary_extensions": list,
     "specification": str,
 }
+# Image types a work order may allow as binary patch content (never executables or archives).
+BINARY_EXTENSIONS = ("png", "ico", "jpg", "jpeg", "gif", "webp")
 LIST_LIMITS = {
     "scope": (1, 20),
     "acceptance_criteria": (1, 20),
     "allowed_paths": (1, 20),
     "constraints": (0, 20),
     "human_verification": (0, 10),
+    "allow_binary_extensions": (0, len(BINARY_EXTENSIONS)),
 }
 DEFAULT_CONSTRAINTS = (
     "Follow AGENTS.md and the engineering rules it references.",
@@ -186,7 +190,7 @@ def validate(work_order: Any, policy: PolicyConfig) -> dict[str, Any]:
             if kind is bool:
                 wo[name] = False
                 continue
-            if name in ("constraints", "human_verification"):
+            if name in ("constraints", "human_verification", "allow_binary_extensions"):
                 wo[name] = []
                 continue
             if name == "specification":
@@ -235,6 +239,12 @@ def validate(work_order: Any, policy: PolicyConfig) -> dict[str, Any]:
             if not isinstance(item, str) or not item.strip() or len(item) > 500:
                 problems.append(f"{name} items must be non-empty strings up to 500 characters")
                 break
+    extensions = [e for e in wo["allow_binary_extensions"] if isinstance(e, str)]
+    for extension in extensions:
+        if extension not in BINARY_EXTENSIONS:
+            problems.append(f"allow_binary_extensions: '{extension}' is not one of {BINARY_EXTENSIONS}")
+    if len(set(extensions)) != len(extensions):
+        problems.append("allow_binary_extensions lists a type twice")
     if wo["risk_level"] not in RISK_LEVELS:
         problems.append(f"risk_level must be one of {RISK_LEVELS}")
 

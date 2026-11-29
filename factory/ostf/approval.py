@@ -20,12 +20,13 @@ _ID = r"(OST-\d{4,6})"
 _APPROVE = re.compile(rf"^/factory approve {_ID} revision:([1-9]\d{{0,5}}) sha256:([0-9a-f]{{64}})$")
 _REVOKE = re.compile(rf"^/factory revoke {_ID}$")
 _RETRIAGE = re.compile(rf"^/factory retriage {_ID}$")
+_RETRY = re.compile(rf"^/factory retry {_ID}$")
 _PROPOSE = re.compile(rf"^/factory propose {_ID}\n```json\n(.+)\n```$", re.DOTALL)
 
 
 @dataclasses.dataclass(frozen=True)
 class Command:
-    kind: str  # approve | revoke | retriage | propose
+    kind: str  # approve | revoke | retriage | retry | propose
     work_order: str
     revision: int = 0
     sha256: str = ""
@@ -43,6 +44,8 @@ def parse_command(body: str) -> Command | None:
         return Command("revoke", m.group(1))
     if (m := _RETRIAGE.match(text)):
         return Command("retriage", m.group(1))
+    if (m := _RETRY.match(text)):
+        return Command("retry", m.group(1))
     if (m := _PROPOSE.match(text)):
         try:
             payload = json.loads(m.group(2))

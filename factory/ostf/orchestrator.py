@@ -173,9 +173,14 @@ class Orchestrator(TriageMixin, PipelineMixin):
 
     def block(self, record: dict[str, Any], reason: str, details: list[str] | None = None) -> None:
         record["blocked_reason"] = reason[:1000]
+        if record["state"] in ACTIVE_STATES:
+            record["blocked_from"] = record["state"]
         self.set_state(record, "blocked", reason)
+        retry = (f"`/factory retry {record['work_order']}` to continue from where it stopped "
+                 "(the approval stays valid), " if record.get("blocked_from") and record.get("approval")
+                 else "")
         parts = [f"**Factory stopped work on {record['work_order']}.** {render.plain(reason, 600)}",
-                 "A maintainer decision is needed. Reply `/factory retriage "
+                 f"A maintainer decision is needed. Reply {retry}`/factory retriage "
                  f"{record['work_order']}` to start over, or propose a new revision."]
         if details:
             parts.insert(1, render.fence("\n".join(details), 8000))
@@ -273,7 +278,8 @@ class Orchestrator(TriageMixin, PipelineMixin):
                                  comment_id=comment["id"], reason="names another work order")
             elif command is not None:
                 handler = {"approve": self._cmd_approve, "revoke": self._cmd_revoke,
-                           "retriage": self._cmd_retriage, "propose": self._cmd_propose}[command.kind]
+                           "retriage": self._cmd_retriage, "propose": self._cmd_propose,
+                           "retry": self._cmd_retry}[command.kind]
                 handler(record, command, comment)  # every handler saves the record
                 acted = True
                 continue
@@ -341,7 +347,36 @@ class Orchestrator(TriageMixin, PipelineMixin):
         record["errors"] = {}
         record.pop("revoked", None)
         record.pop("pending_triage", None)
+        record.pop("blocked_from", None)
         self.set_state(record, "triage", "re-triage requested by maintainer")
+
+    def _cmd_retry(self, record, command, comment) -> None:
+        """Continue a blocked task from the step that stopped, under its existing approval."""
+        resume = record.get("blocked_from") or last_active_state(record)
+        task = record.get("task") or {}
+        if (record["state"] != "blocked" or resume not in ACTIVE_STATES or not record.get("approval")
+                or record.get("revoked")):
+            self.store.save_record(record)
+            self.post(record["issue"], f"{record['work_order']} cannot be retried in state "
+                      f"{render.plain(record['state'], 40)}. Use `/factory retriage "
+                      f"{record['work_order']}` to start over.")
+            return
+        if resume in ("verifying", "publishing") and not task.get("pending_patch"):
+            resume = "developing"
+        if resume != "approved" and not task.get("branch"):
+            resume = "approved"
+        record["attempts"] = {}
+        record["errors"] = {}
+        if task:
+            task["verify_failures"] = 0
+        record.pop("blocked_reason", None)
+        record.pop("blocked_from", None)
+        self.audit.event("task_retried", work_order=record["work_order"], resume=resume,
+                         comment_id=comment["id"])
+        self.set_state(record, resume, "retry requested by maintainer")
+        self._consume(comment)
+        self.post(record["issue"], f"Retrying {record['work_order']} from the {resume} step under "
+                  "the existing approval.")
 
     def _cmd_propose(self, record, command, comment) -> None:
         if record["state"] in ACTIVE_STATES:
@@ -582,6 +617,25 @@ class Orchestrator(TriageMixin, PipelineMixin):
                          detail=result.detail[:500], work_order=(record or {}).get("work_order"))
         return result
 
+    MAX_INFRA_ERRORS = 4
+
+    def refund_if_not_agent_fault(self, record: dict[str, Any], step: str, status: str) -> bool:
+        """A usage limit, a cancellation or a VM problem is not the agent's failure: give the
+        attempt back. Repeated VM problems in a row still block the task, with the real reason."""
+        infra = record.setdefault("infra_errors", {})
+        if status in ("usage_limit", "cancelled", "infra_error"):
+            record["attempts"][step] = max(0, record["attempts"].get(step, 1) - 1)
+            if status == "infra_error":
+                infra[step] = infra.get(step, 0) + 1
+            self.store.save_record(record)
+            if infra.get(step, 0) >= self.MAX_INFRA_ERRORS:
+                self.block(record, f"the VM could not run the {step} step {infra[step]} times in a "
+                                   "row; check `factory doctor` and the VM before retrying")
+            return True
+        if infra.pop(step, None) is not None:
+            self.store.save_record(record)
+        return False
+
     def bump_attempt(self, record: dict[str, Any], step: str) -> bool:
         """Count an attempt before it runs; False once the retry limit is exhausted."""
         attempts = record.setdefault("attempts", {})
@@ -610,6 +664,15 @@ def _strings(value: Any) -> list[str]:
     if isinstance(value, dict):
         return [s for v in value.values() for s in _strings(v)]
     return []
+
+
+def last_active_state(record: dict[str, Any]) -> str | None:
+    """The pipeline step a blocked task stopped in, from its history (tasks blocked before the
+    step was recorded)."""
+    for entry in reversed(record.get("history") or []):
+        if entry.get("state") in ACTIVE_STATES:
+            return entry["state"]
+    return None
 
 
 def _transient(error: Exception) -> bool:

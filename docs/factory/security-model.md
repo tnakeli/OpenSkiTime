@@ -60,7 +60,7 @@ Agent text is also rendered inside fences with command lines neutralized. A dedi
 Before anything is published, the patch must pass `ostf/policy.py`:
 
 - only text changes, inside `allowed_paths`, outside the protected paths (case-insensitive), with safe path names (no traversal, `.git` segments, Windows device names, alternate data streams, non-ASCII or quoted paths);
-- no renames or copies (agents' patches are produced with `--no-renames`), symbolic links, submodules, mode changes or binary content; a binary block may contain only base85 data, so no diff can hide behind it; each file may declare its mode only once, and the mode on an `index` line may appear only on a plain modification;
+- no renames or copies (agents' patches are produced with `--no-renames`), symbolic links, submodules or mode changes; binary content only for the image types (png, ico, jpg, jpeg, gif, webp) that the approved work order lists in `allow_binary_extensions` and the proposal shows; a binary block may contain only base85 data, so no diff can hide behind it; each file may declare its mode only once, and the mode on an `index` line may appear only on a plain modification;
 - no change to any line that names or versions a package or project reference in a project, `.props` or `.targets` file, added or removed, unless dependency changes are allowed;
 - size limits on files, added lines and bytes;
 - no dependency or build-logic changes unless the work order allows them;

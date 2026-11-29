@@ -662,6 +662,157 @@ class MaintainerSpecificationTests(unittest.TestCase):
                     w.close()
 
 
+def verify_json(failed_tests, baseline=None, build=0, baseline_build=0):
+    test = {"build_exit_code": build, "test_exit_code": 2 if failed_tests else 0, "passed": 100,
+            "failed": len(failed_tests), "skipped": 0, "failed_tests": failed_tests,
+            "exit_code": 0}
+    if baseline is not None:
+        test.update(baseline_failed_tests=baseline, baseline_build_exit_code=baseline_build)
+    return json.dumps({"restore": {"exit_code": 0}, "test": test}).encode()
+
+
+class VerificationBaselineTests(Scenario):
+    def test_summary_accepts_only_failures_that_also_happen_without_the_patch(self):
+        from ostf.pipeline import _verify_summary
+
+        ocr = ["Ocr.ReadsReceipt", "Ocr.FindsColumn"]
+        self.assertTrue(_verify_summary(verify_json([]))["passed"])
+        explained = _verify_summary(verify_json(ocr, baseline=ocr + ["Other.Flaky"]))
+        self.assertTrue(explained["passed"])
+        self.assertEqual(explained["preexisting_failures"], sorted(ocr))
+        self.assertFalse(_verify_summary(verify_json(ocr + ["Pdf.NewTest"], baseline=ocr))["passed"])
+        self.assertFalse(_verify_summary(verify_json(ocr))["passed"])  # no baseline run
+        self.assertFalse(_verify_summary(verify_json(ocr, baseline=ocr, baseline_build=1))["passed"])
+        self.assertFalse(_verify_summary(verify_json([], build=1))["passed"])
+        unnamed = json.loads(verify_json(ocr, baseline=ocr))
+        unnamed["test"]["failed"] = 3  # more failures than names: cannot be explained
+        self.assertFalse(_verify_summary(json.dumps(unnamed).encode())["passed"])
+        legacy = json.dumps({"restore": {"exit_code": 0},
+                             "test": {"exit_code": 0, "passed": 5, "failed": 0, "skipped": 0}})
+        self.assertTrue(_verify_summary(legacy.encode())["passed"])
+
+    def test_environment_failures_do_not_block_and_are_reported(self):
+        ocr = ["OpenSkiTime.Tests.TimingReceiptOcrTests.ReadsReceipt"]
+        self.w.backend.script["verify"] = RunResult("ok", {"verify.json": verify_json(ocr, baseline=ocr)})
+        self.assertEqual(self.to_ready(), "ready")
+        summary = self.w.gh.factory_comments(self.w.record()["task"]["pr_number"])[-1]
+        self.assertIn("also fail without this change", summary)
+        self.assertIn("TimingReceiptOcrTests.ReadsReceipt", summary)
+
+    def test_a_new_failure_still_returns_to_the_developer(self):
+        results = iter([RunResult("failed", {"verify.json": verify_json(["Pdf.New"], baseline=[])}),
+                        RunResult("ok", {"verify.json": VERIFY_OK})])
+        self.w.backend.script["verify"] = lambda request: next(results)
+        self.triage_and_approve()
+        self.assertEqual(self.w.run_until("awaiting_ci"), "awaiting_ci")
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "develop"]), 2)
+
+
+class BinaryAssetTests(Scenario):
+    ICON = "\n".join([
+        "diff --git a/tests/OpenSkiTime.Tests/icon.png b/tests/OpenSkiTime.Tests/icon.png",
+        "new file mode 100644", "index 0000000..1234567", "GIT binary patch", "literal 3",
+        "KcmZ?wbaVg!0RRBb", "", "literal 0", "HcmV?d00001", "", ""])
+
+    def real_icon_patch(self) -> str:
+        """A genuine `git diff --binary` for a new PNG-like file, produced by git itself."""
+        seed = self.w.root / "seed"
+        run_git(seed, "fetch", "origin")
+        run_git(seed, "checkout", "-q", "-B", "icon-patch", "origin/master")
+        (seed / "tests" / "OpenSkiTime.Tests" / "icon.png").write_bytes(bytes(range(256)) * 4)
+        run_git(seed, "add", "tests/OpenSkiTime.Tests/icon.png")
+        patch = run_git(seed, "diff", "--cached", "--binary", "--no-color", "--no-renames")
+        run_git(seed, "reset", "-q", "--hard")
+        self.assertIn("GIT binary patch", patch)
+        return patch
+
+    def test_a_work_order_that_allows_png_lets_the_icon_through_and_shows_it(self):
+        work_order = dict(triage()["work_order"], allow_binary_extensions=["png"])
+        self.w.backend.script["triage"] = agent_result(dict(triage(), work_order=work_order))
+        self.w.backend.script["develop"] = agent_result(completion(), {"patch.diff": self.real_icon_patch().encode()})
+        self.assertEqual(self.to_ready(), "ready")
+        self.assertIn("binary files: png", self.w.gh.factory_comments(42)[0])
+
+    def test_without_that_permission_the_icon_is_blocked(self):
+        self.w.backend.script["develop"] = agent_result(completion(), {"patch.diff": self.ICON.encode()})
+        self.triage_and_approve()
+        self.assertEqual(self.w.run_until("blocked"), "blocked")
+        self.assertIn("binary content is not allowed", self.w.gh.factory_comments(42)[-1])
+
+    def test_a_triage_that_omits_the_field_still_works(self):
+        work_order = dict(triage()["work_order"])
+        work_order.pop("allow_binary_extensions", None)
+        self.w.backend.script["triage"] = agent_result(dict(triage(), work_order=work_order))
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+
+
+class InfraErrorTests(Scenario):
+    def test_a_vm_problem_never_uses_up_an_attempt(self):
+        results = iter([RunResult("infra_error", detail="VM busy"), RunResult("infra_error", detail="VM busy"),
+                        RunResult("infra_error", detail="VM busy")])
+        self.w.backend.script["triage"] = lambda request: next(results, None) or agent_result(triage())(request)
+        self.assertEqual(self.w.run_until("proposed", limit=12), "proposed")
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "triage"]), 4)
+
+    def test_repeated_vm_problems_block_with_the_real_reason(self):
+        self.w.backend.script["triage"] = RunResult("infra_error", detail="VM busy")
+        self.w.run_until("blocked", limit=12)
+        record = self.w.record()
+        self.assertEqual(record["state"], "blocked")
+        self.assertIn("VM could not run", record["blocked_reason"])
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "triage"]), 4)
+
+
+class RetryTests(Scenario):
+    def test_retry_continues_a_blocked_task_without_a_new_approval(self):
+        failing = RunResult("failed", {"verify.json": verify_json(["Env.Broken"])})
+        self.w.backend.script["verify"] = failing
+        self.triage_and_approve()
+        self.assertEqual(self.w.run_until("blocked", limit=30), "blocked")
+        self.assertIn("/factory retry OST-0042", self.w.gh.factory_comments(42)[-1])
+        approval = self.w.record()["approval"]
+        developed = len([r for r in self.w.backend.requests if r.role == "develop"])
+        self.w.backend.script["verify"] = RunResult("ok", {"verify.json": VERIFY_OK})
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retry OST-0042")
+        self.w.tick()
+        record = self.w.record()
+        self.assertEqual(record["approval"], approval)
+        self.assertEqual(self.w.run_until("awaiting_ci"), "awaiting_ci")
+        # The finished patch was verified again; the developer did not run again.
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "develop"]), developed)
+
+    def test_retry_works_for_a_task_blocked_before_the_step_was_recorded(self):
+        self.w.backend.script["verify"] = RunResult("failed", {"verify.json": verify_json(["Env.Broken"])})
+        self.triage_and_approve()
+        self.w.run_until("blocked", limit=30)
+        record = self.w.record()
+        record.pop("blocked_from", None)  # as written by the version before /factory retry existed
+        self.w.store.save_record(record)
+        self.w.backend.script["verify"] = RunResult("ok", {"verify.json": VERIFY_OK})
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retry OST-0042")
+        self.w.tick()
+        self.assertEqual(self.w.run_until("awaiting_ci"), "awaiting_ci")
+
+    def test_retry_is_refused_outside_a_blocked_task(self):
+        self.w.run_until("proposed")
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retry OST-0042")
+        self.w.tick()
+        self.assertEqual(self.w.record()["state"], "proposed")
+        self.assertIn("cannot be retried", self.w.gh.factory_comments(42)[-1])
+
+    def test_retry_from_an_outsider_does_nothing(self):
+        self.w.backend.script["verify"] = RunResult("failed", {"verify.json": verify_json(["Env.Broken"])})
+        self.triage_and_approve()
+        self.w.run_until("blocked", limit=30)
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retry OST-0042", user_id=OUTSIDER)
+        self.w.tick()
+        self.assertEqual(self.w.record()["state"], "blocked")
+
+
 class CredentialTests(unittest.TestCase):
     def test_refreshed_credentials_keep_their_shape_and_every_token_is_recognized(self):
         from ostf.secrets import SecretStore
