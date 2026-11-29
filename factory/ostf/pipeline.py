@@ -203,9 +203,7 @@ class PipelineMixin:
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
-        if result.status in ("usage_limit", "cancelled"):
-            record["attempts"]["develop"] -= 1  # not the agent's failure
-            self.store.save_record(record)
+        if self.refund_if_not_agent_fault(record, "develop", result.status):
             return True
         if result.status != "ok":
             self.audit.event("develop_failed", work_order=record["work_order"], status=result.status)
@@ -273,11 +271,9 @@ class PipelineMixin:
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
-        if result.status == "cancelled":
-            record["attempts"]["verify"] -= 1
-            self.store.save_record(record)
+        if self.refund_if_not_agent_fault(record, "verify", result.status):
             return True
-        if result.status in ("infra_error", "timeout", "usage_limit"):
+        if result.status == "timeout":
             return True
         summary = _verify_summary(result.outputs.get("verify.json", b""))
         if result.status == "ok" and summary["passed"]:
@@ -416,10 +412,9 @@ class PipelineMixin:
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
+        if self.refund_if_not_agent_fault(record, "review", result.status):
+            return True
         if result.status != "ok":
-            if result.status in ("usage_limit", "cancelled"):
-                record["attempts"]["review"] -= 1
-                self.store.save_record(record)
             return True
         text = result.outputs.get("agent-output.txt", b"").decode("utf-8", "replace")
         try:

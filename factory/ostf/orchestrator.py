@@ -352,7 +352,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
 
     def _cmd_retry(self, record, command, comment) -> None:
         """Continue a blocked task from the step that stopped, under its existing approval."""
-        resume = record.get("blocked_from")
+        resume = record.get("blocked_from") or last_active_state(record)
         task = record.get("task") or {}
         if (record["state"] != "blocked" or resume not in ACTIVE_STATES or not record.get("approval")
                 or record.get("revoked")):
@@ -617,6 +617,25 @@ class Orchestrator(TriageMixin, PipelineMixin):
                          detail=result.detail[:500], work_order=(record or {}).get("work_order"))
         return result
 
+    MAX_INFRA_ERRORS = 4
+
+    def refund_if_not_agent_fault(self, record: dict[str, Any], step: str, status: str) -> bool:
+        """A usage limit, a cancellation or a VM problem is not the agent's failure: give the
+        attempt back. Repeated VM problems in a row still block the task, with the real reason."""
+        infra = record.setdefault("infra_errors", {})
+        if status in ("usage_limit", "cancelled", "infra_error"):
+            record["attempts"][step] = max(0, record["attempts"].get(step, 1) - 1)
+            if status == "infra_error":
+                infra[step] = infra.get(step, 0) + 1
+            self.store.save_record(record)
+            if infra.get(step, 0) >= self.MAX_INFRA_ERRORS:
+                self.block(record, f"the VM could not run the {step} step {infra[step]} times in a "
+                                   "row; check `factory doctor` and the VM before retrying")
+            return True
+        if infra.pop(step, None) is not None:
+            self.store.save_record(record)
+        return False
+
     def bump_attempt(self, record: dict[str, Any], step: str) -> bool:
         """Count an attempt before it runs; False once the retry limit is exhausted."""
         attempts = record.setdefault("attempts", {})
@@ -645,6 +664,15 @@ def _strings(value: Any) -> list[str]:
     if isinstance(value, dict):
         return [s for v in value.values() for s in _strings(v)]
     return []
+
+
+def last_active_state(record: dict[str, Any]) -> str | None:
+    """The pipeline step a blocked task stopped in, from its history (tasks blocked before the
+    step was recorded)."""
+    for entry in reversed(record.get("history") or []):
+        if entry.get("state") in ACTIVE_STATES:
+            return entry["state"]
+    return None
 
 
 def _transient(error: Exception) -> bool:

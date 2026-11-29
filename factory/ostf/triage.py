@@ -115,9 +115,7 @@ class TriageMixin:
                                                        "work_order": record["work_order"]})
         state["triaged_issues"] = state["triaged_issues"][-500:]
         self.store.save_global(state)
-        if result.status in ("usage_limit", "cancelled"):
-            record["attempts"]["triage"] -= 1
-            self.store.save_record(record)
+        if self.refund_if_not_agent_fault(record, "triage", result.status):
             return True
         if result.status != "ok":
             self.audit.event("triage_failed", work_order=record["work_order"], status=result.status,

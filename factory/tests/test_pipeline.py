@@ -708,6 +708,23 @@ class VerificationBaselineTests(Scenario):
         self.assertEqual(len([r for r in self.w.backend.requests if r.role == "develop"]), 2)
 
 
+class InfraErrorTests(Scenario):
+    def test_a_vm_problem_never_uses_up_an_attempt(self):
+        results = iter([RunResult("infra_error", detail="VM busy"), RunResult("infra_error", detail="VM busy"),
+                        RunResult("infra_error", detail="VM busy")])
+        self.w.backend.script["triage"] = lambda request: next(results, None) or agent_result(triage())(request)
+        self.assertEqual(self.w.run_until("proposed", limit=12), "proposed")
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "triage"]), 4)
+
+    def test_repeated_vm_problems_block_with_the_real_reason(self):
+        self.w.backend.script["triage"] = RunResult("infra_error", detail="VM busy")
+        self.w.run_until("blocked", limit=12)
+        record = self.w.record()
+        self.assertEqual(record["state"], "blocked")
+        self.assertIn("VM could not run", record["blocked_reason"])
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "triage"]), 4)
+
+
 class RetryTests(Scenario):
     def test_retry_continues_a_blocked_task_without_a_new_approval(self):
         failing = RunResult("failed", {"verify.json": verify_json(["Env.Broken"])})
@@ -726,6 +743,19 @@ class RetryTests(Scenario):
         self.assertEqual(self.w.run_until("awaiting_ci"), "awaiting_ci")
         # The finished patch was verified again; the developer did not run again.
         self.assertEqual(len([r for r in self.w.backend.requests if r.role == "develop"]), developed)
+
+    def test_retry_works_for_a_task_blocked_before_the_step_was_recorded(self):
+        self.w.backend.script["verify"] = RunResult("failed", {"verify.json": verify_json(["Env.Broken"])})
+        self.triage_and_approve()
+        self.w.run_until("blocked", limit=30)
+        record = self.w.record()
+        record.pop("blocked_from", None)  # as written by the version before /factory retry existed
+        self.w.store.save_record(record)
+        self.w.backend.script["verify"] = RunResult("ok", {"verify.json": VERIFY_OK})
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retry OST-0042")
+        self.w.tick()
+        self.assertEqual(self.w.run_until("awaiting_ci"), "awaiting_ci")
 
     def test_retry_is_refused_outside_a_blocked_task(self):
         self.w.run_until("proposed")
