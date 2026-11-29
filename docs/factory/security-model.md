@@ -65,7 +65,6 @@ Before anything is published, the patch must pass `ostf/policy.py`:
 - no dependency or build-logic changes unless the work order allows them;
 - no secrets (token patterns, plus exact matches of every credential the factory holds, also base64, hex and reversed);
 - no e-mail addresses outside example domains, no `.ost`, database or FIS-list files;
-- sensitive paths only in `risk_level: high` work orders.
 
 The trusted clone then applies the patch with `git apply --check` and `git apply --index`, with hooks, fsmonitor and symlinks disabled, re-validates the resulting file list and the staged file modes (regular files only), and commits with a message written by the factory from the approved work order. Pushes are never forced; a branch that moved outside the factory blocks the task. After a crash, a pushed commit is adopted only if it has exactly one parent, the expected head, and its tree is exactly the result of applying the already validated and verified patch.
 
@@ -77,7 +76,7 @@ Everything the factory publishes (comments, pull request bodies and titles, issu
 
 Forbidden for every work order (built in, configuration can only add more): `factory/`, `docs/factory/`, `.github/`, `.claude/`, `.codex/`, `.gemini/`, `.agents/`, `scripts/`, `deploy/`, every `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and their variants (`AGENTS.override.md`, `CLAUDE.local.md`, ...), agent and editor configuration folders at any depth (`.claude/`, `.codex/`, `.gemini/`, `.agents/`, `.cursor/`, `.vscode/`, `.idea/`, ...), `.mcp.json`, `.cursorrules`, `global.json`, `Directory.Build.props/targets`, `Directory.Packages.props`, `nuget.config`, `SECURITY.md`, `CODEOWNERS`, `skills-lock.json` and every `.git*` file or folder.
 
-Sensitive (allowed only when explicitly scoped, with `risk_level: high` and review by every eligible reviewer): timing, domain rules, persistence, device input (including the Timy USB host and receipt recognition), and application files about timing, time entry, clocks, raw streams and decoders, capture, FIS, results, audit and migrations.
+Sensitive (judged from the files the patch actually changes, never a reason to reject a work order; such a change is reviewed by every available independent reviewer, gets a warning in the pull request, and an unavailable reviewer is named there as missing): timing, domain rules, persistence, device input (including the Timy USB host and receipt recognition), and application files about timing, time entry, clocks, raw streams and decoders, capture, FIS, results, audit and migrations.
 
 ## Merge and release
 

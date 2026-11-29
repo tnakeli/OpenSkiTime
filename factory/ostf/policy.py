@@ -12,7 +12,7 @@ from typing import Any
 
 from .config import PolicyConfig
 from .redact import SecretMatcher, foreign_emails
-from .workorder import is_forbidden, is_sensitive, path_allowed, path_problem
+from .workorder import is_forbidden, path_allowed, path_problem
 
 _DIFF_HEADER = re.compile(r"^diff --git a/(\S+) b/(\S+)$")
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -172,8 +172,6 @@ def _path_violations(path: str, wo: dict[str, Any], policy: PolicyConfig) -> lis
         problems.append(f"{path}: factory-protected path")
     elif not path_allowed(path, wo["allowed_paths"]):
         problems.append(f"{path}: outside the approved allowed_paths")
-    if is_sensitive(path, policy) and wo.get("risk_level") != "high":
-        problems.append(f"{path}: sensitive path in a work order that is not risk_level high")
     name = path.rsplit("/", 1)[-1].lower()
     if name in DEPENDENCY_FILES and not wo.get("allow_dependency_changes"):
         problems.append(f"{path}: dependency manifest change is not allowed by the work order")

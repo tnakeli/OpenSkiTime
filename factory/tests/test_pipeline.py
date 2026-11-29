@@ -805,7 +805,25 @@ class ReviewTests(Scenario):
         self.assertEqual(self.to_ready(), "ready")
         task = self.w.record()["task"]
         self.assertEqual(sorted(task["reviewers"]), ["codex", "gemini"])
-        self.assertIn("Protected area", self.w.gh.pulls[task["pr_number"]]["body"])
+        self.assertIn("protected area", self.w.gh.pulls[task["pr_number"]]["body"])
+        self.assertEqual(task["missing_reviewers"], [])
+
+    def test_a_project_scope_at_medium_risk_is_presented_for_approval(self):
+        self.w.backend.script["triage"] = agent_result(triage(
+            allowed=("src/OpenSkiTime.Application/", "tests/OpenSkiTime.Tests/"), risk="medium"))
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+
+    def test_a_protected_change_proceeds_when_a_reviewer_is_unavailable(self):
+        patch = new_file_patch("src/OpenSkiTime.Timing/Rounding.cs", ["public class Rounding {}"])
+        self.w.backend.script["triage"] = agent_result(triage(allowed=("src/OpenSkiTime.Timing/",)))
+        self.w.backend.script["develop"] = agent_result(completion(), {"patch.diff": patch.encode()})
+        self.w.backend.script[("review", "codex")] = RunResult("failed", {"log.txt": b"You've hit your usage limit."})
+        self.assertEqual(self.to_ready(), "ready")
+        task = self.w.record()["task"]
+        self.assertEqual(task["reviewers"], ["gemini"])
+        self.assertEqual(task["missing_reviewers"], ["codex"])
+        self.assertIn("Not reviewed by codex", self.w.gh.pulls[task["pr_number"]]["body"])
+        self.assertTrue(any("codex was unavailable" in c for c in self.w.gh.factory_comments(task["pr_number"])))
 
     def test_desktop_changes_run_the_real_window_suite(self):
         patch = new_file_patch("src/OpenSkiTime.Desktop/NewView.cs", ["public class NewView {}"])

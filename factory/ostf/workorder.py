@@ -158,23 +158,6 @@ def is_sensitive(path: str, policy: PolicyConfig) -> bool:
     return any(fnmatch.fnmatchcase(folded, g) for g in policy.sensitive_globs)
 
 
-def scope_is_sensitive(allowed_paths: list[str], policy: PolicyConfig) -> bool:
-    """A scope is sensitive if it names a sensitive path, lies inside a sensitive area, or
-    contains one (for example a whole project folder that holds timing code)."""
-    for allowed in allowed_paths:
-        folded = allowed.lower()
-        if is_sensitive(folded, policy) or (folded.endswith("/") and is_sensitive(folded + "x", policy)):
-            return True
-        if folded.endswith("/"):
-            for glob in policy.sensitive_globs:
-                literal = glob.split("*", 1)[0]
-                # The folder contains the sensitive area, or lies inside an area whose wildcard
-                # can match files in it (src/OpenSkiTime.Application/Services/ and *timing*).
-                if literal.startswith(folded) or folded.startswith(literal):
-                    return True
-    return False
-
-
 def path_allowed(path: str, allowed_paths: list[str]) -> bool:
     folded = path.lower()
     for allowed in allowed_paths:
@@ -265,8 +248,6 @@ def validate(work_order: Any, policy: PolicyConfig) -> dict[str, Any]:
             # A top-level directory scope such as 'src/' is too broad for one work order.
             problems.append(f"allowed path {path!r} is too broad; name a project or file")
 
-    if not problems and scope_is_sensitive(wo["allowed_paths"], policy) and wo["risk_level"] != "high":
-        problems.append("allowed_paths include a sensitive area; risk_level must be high")
     if problems:
         raise WorkOrderError(problems)
     return wo

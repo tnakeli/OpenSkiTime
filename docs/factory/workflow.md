@@ -59,7 +59,7 @@ Labels mirror the local state and never authorize anything. Create them once wit
 | Codex | develop, review, triage | |
 | Gemini | review, triage | Add `develop` after the headless edit mode is verified in the VM. |
 
-Reviewers come from `reviewers` (default Codex, Gemini, as in AGENTS.md), never from a family that contributed code to the branch. Sensitive work needs every eligible reviewer. A reviewer is pinned per task and replaced only when it is unavailable (usage limit), never because of its findings. A provider that reports a usage limit is paused for its cooldown, and other families continue. A family that has not yet contributed can be replaced as developer.
+Reviewers come from `reviewers` (default Codex, Gemini, as in AGENTS.md), never from a family that contributed code to the branch. A change that touches sensitive files (timing, rules, results, persistence, device input, audit) is reviewed by every available independent reviewer; a reviewer that is unavailable (usage limit, budget) is named in the pull request as missing instead of stopping the work. The risk level of a work order is informative and never blocks it. A reviewer is pinned per task and replaced only when it is unavailable (usage limit), never because of its findings. A provider that reports a usage limit is paused for its cooldown, and other families continue. A family that has not yet contributed can be replaced as developer.
 
 ## Limits
 
@@ -71,7 +71,7 @@ Per-role timeouts, `max_attempts` per step, `max_verify_failures`, `max_review_i
 |---|---|
 | Run builds and tests | Developer runs them; the factory re-runs build and full tests independently; CI is the gate. |
 | Review the complete branch diff | The reviewer reviews `factory-base...HEAD` of the exact pushed commit. |
-| Independent reviewer: Codex or Gemini; both for timing or persistence | Reviewer pool `codex, gemini`; sensitive work needs every eligible reviewer. |
+| Independent reviewer: Codex or Gemini; both for timing or persistence | Reviewer pool `codex, gemini`; changes to sensitive files get every available reviewer, and a missing one is named in the pull request. |
 | A review counts only if it ended normally with findings or an explicit "none" | Only schema-valid, completed reviews count; interrupted runs are retried. |
 | Never change the reviewer because of what it found | Reviewers are pinned; replaced only when unavailable. |
 | Name the reviewer and the reviewed commit | Every review comment and the ready summary name both. |
