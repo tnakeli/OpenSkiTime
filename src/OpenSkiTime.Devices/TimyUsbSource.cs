@@ -44,8 +44,14 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
     {
         if (!OperatingSystem.IsWindows() || !Environment.Is64BitProcess) { throw new IOException("Timy USB requires 64-bit Windows. Use the MT1 serial adapter on other platforms."); }
         var folder = sdkDirectory ?? SdkDirectory;
-        if (!s_libraries.Any(x => File.Exists(Path.Combine(folder, x))))
-        { throw new IOException($"ALGE's USB library is missing. Copy AlgeTimyUsb.dll to {folder} (see the installation guide)."); }
+        // The host loads the first library present, in this order.
+        var library = s_libraries.Select(x => Path.Combine(folder, x)).FirstOrDefault(File.Exists)
+            ?? throw new IOException($"ALGE's USB library is missing. Copy AlgeTimyUsb.dll to {folder} (see the installation guide).");
+        if (IsBlockedDownload(library))
+        {
+            throw new IOException($"Windows blocks {Path.GetFileName(library)} because it came from the internet. "
+                + "Open the file's Properties in the USB library folder and select Unblock (see the installation guide).");
+        }
         var host = Path.Combine(AppContext.BaseDirectory, "TimyUsbHost.exe");
         var start = new ProcessStartInfo(host)
         {
@@ -117,5 +123,15 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
             _ = await stderr;
         }
     }
+
+    // File Explorer passes a downloaded ZIP's internet zone mark to the files extracted from it, and .NET Framework then
+    // refuses to load the library in the host (FileLoadException). Removing the mark is the operator's decision, so it is
+    // reported, never removed. A file system without the zone stream cannot carry the mark.
+    private static bool IsBlockedDownload(string library)
+    {
+        try { return !File.ReadLines(library + ":Zone.Identifier").Any(x => x.Trim() == "ZoneId=0"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { return false; }
+    }
+
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
