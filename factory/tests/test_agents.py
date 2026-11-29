@@ -43,6 +43,16 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(adapter.usage_limited("HTTP 429 Too Many Requests"))
         self.assertFalse(adapter.usage_limited("All tests passed"))
 
+    def test_output_schemas_are_accepted_by_the_cli_validators(self):
+        # Claude Code rejects a draft 2020-12 "$schema" reference; the schemas carry none.
+        from ostf.schemas import load_schema
+
+        for name in ("completion", "review", "triage"):
+            schema = load_schema(name)
+            self.assertNotIn("$schema", schema)
+            self.assertEqual(schema["type"], "object")
+            self.assertFalse(schema["additionalProperties"])
+
     def test_extract_json_object(self):
         self.assertEqual(extract_json_object('noise {"a": 1} {"b": 2}'), {"a": 1})
         self.assertIsNone(extract_json_object("no json"))
