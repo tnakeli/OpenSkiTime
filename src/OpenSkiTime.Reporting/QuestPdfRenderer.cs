@@ -137,6 +137,8 @@ internal static class ReportComponents
             }
             else { column.Item().Text(source.Series.Values.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " - " + source.Series.Values.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)); }
             column.Item().Text(source.Series.Values.Location + " | " + source.Series.Values.Nation + " | " + source.Series.Values.Organizer).FontSize(8);
+            if (data.Descriptor.Type == PdfReportType.CompetitionEntriesByPoints && EntriesDocument.PointsListLabel(data) is { Length: > 0 } list)
+            { column.Item().Text("Points list: " + list).FontSize(8); }
             column.Item().PaddingTop(4).LineHorizontal(0.7f).LineColor("#142F3A");
         });
     }
@@ -191,7 +193,7 @@ internal static class EntriesDocument
     {
         var start = data.Descriptor.Type == PdfReportType.StartList;
         if (data.Groups.Count == 0 || data.Groups.All(x => x.Entries.Count == 0)) { column.Item().Text("No entries."); }
-        var columns = start ? StartColumns(data) : EntryColumns(data);
+        var columns = start ? StartColumns(data) : data.Descriptor.Type == PdfReportType.CompetitionEntriesByPoints ? ByPointsColumns(data) : EntryColumns(data);
         var profile = data.Source.Settings.Profile;
         var width = PageSizes.A4.Width - (float)(profile.LeftMm + profile.RightMm) * 72 / 25.4f;
         ReportTable.Compose(column.Item(), columns, data.Groups.Select(group => new ReportSection<EntryReportRow>(
@@ -200,6 +202,22 @@ internal static class EntriesDocument
     }
     private static PersonName Name(EntryReportRow x) => new(x.Athlete.Surname, x.Athlete.FirstName);
     private static string Points(decimal? value) => value?.ToString("0.00", CultureInfo.InvariantCulture) ?? "";
+    /// <summary>The points list(s) the saved points of the listed athletes come from: name and code, or the code alone.</summary>
+    public static string PointsListLabel(PdfReportData data)
+        => string.Join(", ", data.Groups.SelectMany(x => x.Entries).Where(x => x.Points is not null && x.FisPoints is not null)
+            .Select(x => x.FisPoints!.ListCode).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.Ordinal)
+            .Select(code => data.Source.Desk.PointsList(code) is { } list && !string.IsNullOrWhiteSpace(list.Name) ? list.Name + " (" + code + ")" : code));
+    private static ReportColumn<EntryReportRow>[] ByPointsColumns(PdfReportData data)
+    {
+        var rows = data.Groups.SelectMany(x => x.Entries).ToArray();
+        var columns = new List<ReportColumn<EntryReportRow>> { new("Rank", x => ReportComponents.Number(x.Rank)) };
+        if (rows.Any(x => x.Bib is not null)) { columns.Add(new("Bib", x => ReportComponents.Number(x.Bib))); }
+        columns.AddRange([new("Name", Name, Grow: true), new("Year", x => ReportComponents.Number(x.Athlete.BirthYear)),
+            new("Nation", x => new NationCell(x.Athlete.Nation)), new("Club", x => x.Athlete.Club ?? "", Grow: true)]);
+        var code = EntryReportBuilder.FisPointsDisciplines(data.Source, data.Descriptor) is [var only] ? only + " pts" : "Points";
+        columns.Add(new(code, x => Points(x.Points), Numeric: true));
+        return columns.ToArray();
+    }
     private static ReportColumn<EntryReportRow>[] StartColumns(PdfReportData data)
     {
         // Run 2 shows the gap to the leader of Run 1 instead of points.

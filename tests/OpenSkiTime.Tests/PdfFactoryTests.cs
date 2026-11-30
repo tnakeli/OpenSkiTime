@@ -82,7 +82,7 @@ public sealed class PdfFactoryTests
     {
         var source = MemorySource("", 0) with { Competition = new(Guid.NewGuid(), Competition with { RunCount = runCount }) };
         var catalog = ReportCatalog.GetAvailableReports(source);
-        Assert.Equal(9 + 2 * runCount, catalog.Count);
+        Assert.Equal(10 + 2 * runCount, catalog.Count);
         Assert.Equal(3, catalog.Count(x => x.CompetitionId is null));
         Assert.Equal(Enumerable.Range(1, runCount), catalog.Where(x => x.Type == PdfReportType.RefereeReport).Select(x => x.RunNumber!.Value));
         Assert.Equal(catalog.Select(x => x.Id), ReportCatalog.GetAvailableReports(source).Select(x => x.Id));
@@ -173,6 +173,151 @@ public sealed class PdfFactoryTests
             Assert.DoesNotContain("Bold", x.FirstName.Letters[0].FontName, StringComparison.OrdinalIgnoreCase);
         });
     }
+    private static PdfReportSource PointsSource(string path, Discipline discipline = Discipline.Slalom)
+    {
+        var source = MemorySource(path, 0);
+        var race = source.Competition! with { Values = Competition with { Discipline = discipline } };
+        CompetitorDetails Athlete(int n, string surname, string first, Gender gender)
+            => new(new Guid(n, 0, 0, new byte[8]), new(surname, first, 2001, null, "FIN", "Synthetic club", gender));
+        var athletes = new[]
+        {
+            Athlete(1, "Korpi", "Sofia", Gender.Female), Athlete(2, "Aalto", "Mari", Gender.Female), Athlete(3, "Zeta", "Anna", Gender.Female),
+            Athlete(4, "Virta", "Jussi", Gender.Male), Athlete(5, "Virta", "Antti", Gender.Male), Athlete(6, "Nieminen", "Olli", Gender.Male),
+            Athlete(7, "Beta", "Zero", Gender.Male), Athlete(8, "Outsider", "Not", Gender.Male), Athlete(9, "Gamma", "Kim", Gender.Female),
+        };
+        CompetitorFisPoints Pts(decimal? sl, decimal? gs = null) => new("LIST1", null, null, sl, gs, null);
+        var points = new Dictionary<Guid, CompetitorFisPoints>
+        {
+            [athletes[0].Id] = Pts(12.50m), [athletes[1].Id] = Pts(12.50m), [athletes[2].Id] = Pts(0.00m),
+            [athletes[3].Id] = Pts(30.10m), [athletes[4].Id] = Pts(30.10m), [athletes[5].Id] = Pts(5.05m),
+            [athletes[6].Id] = Pts(null, 1.00m), [athletes[7].Id] = Pts(1.00m),
+        };
+        var participations = athletes.Where(x => x.Values.Surname != "Outsider")
+            .Select(x => new ParticipationDetails(x.Id, race.Id, true, x.Values.Surname == "Aalto" ? 7 : null, null)).ToArray();
+        return source with
+        {
+            Series = source.Series with { Competitions = [race] }, Competition = race,
+            Desk = source.Desk with
+            {
+                Competitors = athletes, Participations = participations, FisPoints = points,
+                PointsLists = [new("LIST1", "Synthetic Points List 2026/27", new(2026, 7, 1), new(2027, 6, 30))]
+            }
+        };
+    }
+    private static PdfReportDescriptor ByPoints(PdfReportSource source)
+        => ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.CompetitionEntriesByPoints);
+    [Fact]
+    public void EntriesByPointsAreOrderedByPointsWithDeterministicTieBreaksAndASeparateNoPointsSection()
+    {
+        var source = PointsSource("saved.ost");
+        var descriptor = ByPoints(source);
+        Assert.True(descriptor.CanGenerate);
+        Assert.EndsWith("_2026-12-12_Entries_ByPoints.pdf", descriptor.FileName, StringComparison.Ordinal);
+        Assert.Equal(ReportFileNameBuilder.FolderName(source.Competition!.Values.ShortLabel), descriptor.Folder);
+        var groups = EntryReportBuilder.Build(source, descriptor);
+        Assert.Equal(["Men", "Men - No FIS points", "Women", "Women - No FIS points"], groups.Select(x => x.Label));
+        var women = groups.Single(x => x.Label == "Women").Entries;
+        // Zero points are a real value and rank first; equal points are ordered by surname and share the rank.
+        Assert.Equal(["Zeta", "Aalto", "Korpi"], women.Select(x => x.Athlete.Surname));
+        Assert.Equal([1, 2, 2], women.Select(x => x.Rank));
+        Assert.Equal([0.00m, 12.50m, 12.50m], women.Select(x => x.Points));
+        Assert.Equal(["Gamma"], groups.Single(x => x.Label == "Women - No FIS points").Entries.Select(x => x.Athlete.Surname));
+        var men = groups.Single(x => x.Label == "Men").Entries;
+        Assert.Equal(["Nieminen", "Virta", "Virta"], men.Select(x => x.Athlete.Surname));
+        Assert.Equal(["Olli", "Antti", "Jussi"], men.Select(x => x.Athlete.FirstName));
+        Assert.Equal([1, 2, 2], men.Select(x => x.Rank));
+        // Only GS points are saved for Beta, so there are none for the slalom; the non-participant is excluded.
+        var unranked = groups.Single(x => x.Label == "Men - No FIS points").Entries;
+        Assert.Equal(["Beta"], unranked.Select(x => x.Athlete.Surname));
+        Assert.All(unranked, x => { Assert.Null(x.Rank); Assert.Null(x.Points); });
+        Assert.DoesNotContain(groups.SelectMany(x => x.Entries), x => x.Athlete.Surname == "Outsider");
+        var reversed = source with { Desk = source.Desk with { Competitors = source.Desk.Competitors.Reverse().ToArray() } };
+        Assert.Equal(groups.SelectMany(x => x.Entries).Select(x => x.Id), EntryReportBuilder.Build(reversed, ByPoints(reversed)).SelectMany(x => x.Entries).Select(x => x.Id));
+    }
+    [Fact]
+    public void EntriesByPointsOfAClubRaceHaveOneRankingAndOneNoPointsSection()
+    {
+        var source = PointsSource("saved.ost");
+        var club = source.Competition! with { Values = source.Competition.Values with { RaceType = RaceType.Club } };
+        source = source with { Series = source.Series with { Competitions = [club] }, Competition = club };
+        var groups = EntryReportBuilder.Build(source, ByPoints(source));
+        Assert.Equal(["", "No FIS points"], groups.Select(x => x.Label));
+        Assert.Equal(["Zeta", "Nieminen", "Aalto", "Korpi", "Virta", "Virta"], groups[0].Entries.Select(x => x.Athlete.Surname));
+        Assert.Equal([1, 2, 3, 3, 5, 5], groups[0].Entries.Select(x => x.Rank));
+        Assert.Equal(["Beta", "Gamma"], groups[1].Entries.Select(x => x.Athlete.Surname));
+    }
+    [Fact]
+    public void EntriesByPointsAreUnavailableWithAReasonWithoutASingleFisDiscipline()
+    {
+        var descriptor = ByPoints(PointsSource("saved.ost", Discipline.Other));
+        Assert.False(descriptor.CanGenerate);
+        Assert.Contains("FIS discipline", descriptor.UnavailableReason, StringComparison.Ordinal);
+        foreach (var discipline in new[] { Discipline.Slalom, Discipline.GiantSlalom, Discipline.SuperG, Discipline.Downhill, Discipline.AlpineCombined })
+        { Assert.True(ByPoints(PointsSource("saved.ost", discipline)).CanGenerate); }
+    }
+    [Fact]
+    public async Task EntriesByPointsPdfShowsTheListRanksPointsAndBoldCapitalSurnames()
+    {
+        using var folder = new TestFolder();
+        var source = PointsSource(folder.PathFor("test.ost"));
+        var descriptor = ByPoints(source);
+        Assert.True((await new ReportGenerationService(new QuestPdfRenderer()).GenerateAsync(source, descriptor, _ => Task.CompletedTask, s_at)).Success);
+        using var pdf = PdfDocument.Open(folder.PathFor(descriptor.RelativePath));
+        var words = pdf.GetPages().SelectMany(x => x.GetWords()).ToArray();
+        var texts = words.Select(x => x.Text).ToArray();
+        var text = string.Join(" ", texts);
+        Assert.Contains("Points list: Synthetic Points List 2026/27 (LIST1)", text, StringComparison.Ordinal);
+        Assert.Contains("Rank", texts); Assert.Contains("SL pts", text, StringComparison.Ordinal); Assert.Contains("No FIS points", text, StringComparison.Ordinal);
+        // One athlete has a bib, so the Bib column is present.
+        Assert.Contains("Bib", texts); Assert.Contains("7", texts);
+        Assert.Contains("0.00", texts); Assert.Contains("12.50", texts); Assert.Contains("30.10", texts);
+        Assert.DoesNotContain("OUTSIDER", texts);
+        var zeta = words.Single(x => x.Text == "ZETA");
+        Assert.Contains("Bold", zeta.Letters[0].FontName, StringComparison.OrdinalIgnoreCase);
+        var first = words[Array.IndexOf(words, zeta) + 1];
+        Assert.Equal("Anna", first.Text);
+        Assert.DoesNotContain("Bold", first.Letters[0].FontName, StringComparison.OrdinalIgnoreCase);
+        Assert.True(text.IndexOf("ZETA", StringComparison.Ordinal) < text.IndexOf("AALTO", StringComparison.Ordinal));
+    }
+    [Fact]
+    public async Task EntriesByPointsOmitTheBibColumnWithoutBibs()
+    {
+        using var folder = new TestFolder();
+        var source = PointsSource(folder.PathFor("test.ost"));
+        source = source with { Desk = source.Desk with { Participations = [.. source.Desk.Participations.Select(p => p with { ImportedBib = null })] } };
+        var descriptor = ByPoints(source);
+        Assert.True((await new ReportGenerationService(new QuestPdfRenderer()).GenerateAsync(source, descriptor, _ => Task.CompletedTask, s_at)).Success);
+        using var pdf = PdfDocument.Open(folder.PathFor(descriptor.RelativePath));
+        Assert.DoesNotContain("Bib", pdf.GetPages().SelectMany(x => x.GetWords()).Select(x => x.Text));
+    }
+    [Fact]
+    public async Task EntriesByPointsGoOutdatedAfterAPointsOrParticipationChange()
+    {
+        using var folder = new TestFolder();
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var series = await workspace.CreateAsync(folder.PathFor("race.ost"), Series, [Competition]);
+        var competition = series.Competitions[0];
+        var athlete = new CompetitorValues("Korpi", "Matti", 2001, "900001", "FIN", "Synthetic club", Gender.Male);
+        var saved = await workspace.SaveDeskRowAsync(null, athlete, competition.Id, true, null, (await workspace.ReadAsync()).Revision);
+        var builder = new PdfReportSourceBuilder(new AlgeDecoderFactory());
+        var source = await builder.BuildAsync(workspace, competition.Id);
+        var descriptor = ByPoints(source);
+        Assert.True((await new ReportGenerationService(new QuestPdfRenderer()).GenerateAsync(source, descriptor, r => workspace.SaveGeneratedPdfAsync(r), s_at)).Success);
+        source = await builder.BuildAsync(workspace, competition.Id);
+        Assert.Equal(PdfReportStatus.Generated, ReportStatusService.GetStatus(source, descriptor));
+        var desk = await workspace.ReadCompetitorDeskAsync();
+        await workspace.ApplyDeskBatchAsync(new DeskBatch(desk.SeriesId, desk.Revision,
+            [new DeskBatchRow(saved.Value.Id, athlete, [], new CompetitorFisPoints("LIST1", null, null, 12.34m, null, null), true)], [],
+            [new FisPointsListInfo("LIST1", "Synthetic list", new(2026, 7, 1), new(2027, 6, 30))]));
+        source = await builder.BuildAsync(workspace, competition.Id);
+        Assert.Equal(PdfReportStatus.Outdated, ReportStatusService.GetStatus(source, descriptor));
+        Assert.True((await new ReportGenerationService(new QuestPdfRenderer()).GenerateAsync(source, descriptor, r => workspace.SaveGeneratedPdfAsync(r), s_at.AddMinutes(1))).Success);
+        source = await builder.BuildAsync(workspace, competition.Id);
+        Assert.Equal(PdfReportStatus.Generated, ReportStatusService.GetStatus(source, descriptor));
+        await workspace.SaveDeskRowAsync(saved.Value.Id, athlete, competition.Id, false, null, (await workspace.ReadAsync()).Revision);
+        source = await builder.BuildAsync(workspace, competition.Id);
+        Assert.Equal(PdfReportStatus.Outdated, ReportStatusService.GetStatus(source, descriptor));
+    }
     [Fact]
     public async Task RealPdfGenerationStatusRegenerationAndFailurePreserveLastValidFile()
     {
@@ -231,7 +376,7 @@ public sealed class PdfFactoryTests
         var outcomes = await new ReportGenerationService(new FailingRenderer(PdfReportType.EventSeriesEntriesByNation))
             .GenerateAllAsync(source, _ => Task.CompletedTask, s_at);
         Assert.Single(outcomes, x => !x.Success);
-        Assert.Equal(7, outcomes.Count(x => x.Success)); // six entry lists + two referee reports, one failure
+        Assert.Equal(8, outcomes.Count(x => x.Success)); // seven entry lists + two referee reports, one failure
         Assert.True(File.Exists(folder.PathFor(ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.CompetitionEntries).RelativePath)));
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(source.FilePath)!, "*.tmp"));
     }
@@ -388,7 +533,7 @@ public sealed class PdfFactoryTests
             ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.StartList && x.RunNumber == 1)).SelectMany(x => x.Entries).Select(x => x.Id));
         var revision = (await workspace.ReadAsync()).Revision;
         var outcomes = await new ReportGenerationService(new QuestPdfRenderer()).GenerateAllAsync(source, r => workspace.SaveGeneratedPdfAsync(r), s_at);
-        Assert.Equal(13, outcomes.Count);
+        Assert.Equal(14, outcomes.Count);
         Assert.All(outcomes, x => Assert.True(x.Success, x.Error));
         using (var startList = PdfDocument.Open(folder.PathFor(ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.StartList && x.RunNumber == 1).RelativePath)))
         {

@@ -10,7 +10,7 @@ namespace OpenSkiTime.Application;
 public enum PdfReportType
 {
     EventSeriesEntries, EventSeriesEntriesByNation, EventSeriesEntriesByCategory,
-    CompetitionEntries, CompetitionEntriesByNation, CompetitionEntriesByCategory,
+    CompetitionEntries, CompetitionEntriesByNation, CompetitionEntriesByCategory, CompetitionEntriesByPoints,
     StartList, RefereeReport, PenaltyCalculation, OfficialResults, TimingReport, ClassResults
 }
 public enum PdfReportStatus { NotGenerated, Generated, Outdated }
@@ -62,7 +62,7 @@ public sealed record PdfReportDescriptor(string Id, PdfReportType Type, string D
     public string RelativePath => string.IsNullOrEmpty(Folder) ? FileName : Folder + "/" + FileName;
 }
 public sealed record EntryReportRow(Guid Id, CompetitorValues Athlete, string Category, int? Bib = null,
-    int? Position = null, decimal? Points = null, CompetitorFisPoints? FisPoints = null, long? GapHundredths = null, string Class = "");
+    int? Position = null, decimal? Points = null, CompetitorFisPoints? FisPoints = null, long? GapHundredths = null, string Class = "", int? Rank = null);
 public sealed record ReportGroup(string Label, IReadOnlyList<EntryReportRow> Entries);
 public sealed record RunReportData(StartListRevision List, TimingSnapshot Timing, TimingReplayData Source);
 public sealed record FinalReportData(FisRaceResult Race, FisPenaltyResult? Penalty, ApprovedResult? Approval, string? PenaltyUnavailableReason)
@@ -88,6 +88,7 @@ public static class ReportFileNameBuilder
             PdfReportType.CompetitionEntries => "Entries",
             PdfReportType.CompetitionEntriesByNation => "Entries_ByNation",
             PdfReportType.CompetitionEntriesByCategory => "Entries_ByCategory",
+            PdfReportType.CompetitionEntriesByPoints => "Entries_ByPoints",
             PdfReportType.StartList or PdfReportType.RefereeReport => type + "_Run" + (run ?? throw new ArgumentException("Run is required.", nameof(run))).ToString(CultureInfo.InvariantCulture),
             PdfReportType.ClassResults => "Results",
             _ => type.ToString()
@@ -148,6 +149,8 @@ public static class ReportCatalog
         Add(PdfReportType.CompetitionEntries, "Competition Entries");
         Add(PdfReportType.CompetitionEntriesByNation, "Competition Entries by Nation");
         Add(PdfReportType.CompetitionEntriesByCategory, "Competition Entries by Category");
+        Add(PdfReportType.CompetitionEntriesByPoints, "Competition Entries by Points", reason: race.Values.Discipline == Discipline.Other
+            ? "Entries by points need a competition with one FIS discipline (SL, GS, SG, DH or AC); this competition has none." : null);
         foreach (var run in Enumerable.Range(1, race.Values.RunCount))
         {
             Add(PdfReportType.StartList, $"Start List - Run {run}", run,
@@ -181,6 +184,7 @@ public static class EntryReportBuilder
     public static IReadOnlyList<ReportGroup> Build(PdfReportSource source, PdfReportDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(source); ArgumentNullException.ThrowIfNull(descriptor);
+        if (descriptor.Type == PdfReportType.CompetitionEntriesByPoints) { return BuildByPoints(source, descriptor); }
         var entries = descriptor.Type == PdfReportType.StartList
             ? source.Runs.Where(x => x.List.Plan.RunNumber == descriptor.RunNumber).OrderBy(x => x.List.Plan.Gender)
                 .SelectMany(x => x.List.Plan.Entries.OrderBy(e => e.Position).Select(e => new EntryReportRow(e.Entrant.CompetitorId,
@@ -237,6 +241,43 @@ public static class EntryReportBuilder
             return sections;
         }
         return entries.GroupBy(group).OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new ReportGroup(x.Key, x.ToArray())).ToArray();
+    }
+
+    /// <summary>The label of the section of athletes without saved points for the competition's discipline.</summary>
+    public const string NoPointsLabel = "No FIS points";
+
+    /// <summary>
+    /// Participating competitors ordered by the saved points of the competition's discipline, lowest first, then surname,
+    /// first name and competitor id. Equal points share a rank (1, 2, 2, 4). Athletes without points follow in their own
+    /// section sorted by name and are never ranked or treated as zero. A FIS competition is split by gender.
+    /// </summary>
+    private static List<ReportGroup> BuildByPoints(PdfReportSource source, PdfReportDescriptor descriptor)
+    {
+        if (FisPointsDisciplines(source, descriptor) is not [var code])
+        { throw new InvalidOperationException("Entries by points need a competition with one FIS discipline."); }
+        var fis = source.Competition?.Values.RaceType == RaceType.Fis;
+        var rows = source.Desk.Competitors.Where(x => source.Desk.Participations.Any(p => p.CompetitorId == x.Id
+                && p.CompetitionId == descriptor.CompetitionId && p.Participates))
+            .Select(x => new EntryReportRow(x.Id, x.Values, CategoryResolver.Resolve(x.Values, source.Desk.Categories),
+                source.Desk.Participations.FirstOrDefault(p => p.CompetitorId == x.Id && p.CompetitionId == descriptor.CompetitionId)?.ImportedBib,
+                Points: source.Desk.FisPointsOf(x.Id)?.For(code), FisPoints: source.Desk.FisPointsOf(x.Id))).ToArray();
+        var groups = new List<ReportGroup>();
+        foreach (var part in rows.GroupBy(x => fis ? GenderLabels.Format(x.Athlete.Gender) : "").OrderBy(x => x.Key, StringComparer.Ordinal))
+        {
+            var ranked = part.Where(x => x.Points is not null).OrderBy(x => x.Points!.Value)
+                .ThenBy(x => x.Athlete.Surname, StringComparer.Ordinal).ThenBy(x => x.Athlete.FirstName, StringComparer.Ordinal).ThenBy(x => x.Id).ToArray();
+            var rank = 0;
+            for (var i = 0; i < ranked.Length; i++)
+            {
+                if (i == 0 || ranked[i].Points != ranked[i - 1].Points) { rank = i + 1; }
+                ranked[i] = ranked[i] with { Rank = rank };
+            }
+            var unranked = part.Where(x => x.Points is null)
+                .OrderBy(x => x.Athlete.Surname, StringComparer.Ordinal).ThenBy(x => x.Athlete.FirstName, StringComparer.Ordinal).ThenBy(x => x.Id).ToArray();
+            if (ranked.Length > 0) { groups.Add(new(part.Key, ranked)); }
+            if (unranked.Length > 0) { groups.Add(new(part.Key.Length > 0 ? part.Key + " - " + NoPointsLabel : NoPointsLabel, unranked)); }
+        }
+        return groups;
     }
 
     // FIS points list order.
