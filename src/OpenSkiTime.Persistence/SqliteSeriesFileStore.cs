@@ -366,7 +366,8 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
     }
 
     // A consistent single-file copy through SQLite's backup API, written to a temporary file and moved into place.
-    internal static async Task CopyDatabaseAsync(string source, string destination, CancellationToken ct, bool verify = false, bool online = false)
+    internal static async Task CopyDatabaseAsync(string source, string destination, CancellationToken ct, bool verify = false, bool online = false,
+        Func<string, CancellationToken, Task>? beforePublish = null)
     {
         var parent = Path.GetDirectoryName(Path.GetFullPath(destination))!;
         var temporary = Path.Combine(parent, $".{Path.GetFileName(destination)}.{Guid.NewGuid():N}.tmp");
@@ -397,6 +398,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             }
 
             if (verify) { await VerifyFormatAsync(temporary, ct); }
+            if (beforePublish is not null) { await beforePublish(temporary, ct); }
             ct.ThrowIfCancellationRequested(); // the move is the publication point: a cancelled copy is never published
             File.Move(temporary, destination);
         }
@@ -407,6 +409,19 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
                 File.Delete(temporary);
             }
         }
+    }
+
+    // The series identity, read through a read-only connection so SQLite busy and locked errors keep their codes for retry.
+    internal static async Task<Guid> ReadSeriesIdAsync(string path, CancellationToken ct)
+    {
+        await using var connection = new SqliteConnection(ConnectionString(path, SqliteOpenMode.ReadOnly));
+        await connection.OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Id FROM Series";
+        var value = await command.ExecuteScalarAsync(ct);
+        return value is string text && Guid.TryParse(text, out var id)
+            ? id
+            : throw new SeriesFileException("This is not a supported OpenSkiTime event series file.");
     }
 
     internal static SeriesFileException FileError(Exception ex) => ex switch

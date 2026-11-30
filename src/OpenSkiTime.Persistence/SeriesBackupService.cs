@@ -44,12 +44,13 @@ public static class SeriesBackupRetention
 /// Publishes verified standalone copies of one series file through SQLite's backup API, one at a time on a single background job.
 /// It reads the file through its own read-only connection: it takes neither the capture ownership lease nor the session write
 /// lock, so timing capture never waits for a backup. Files are named "{SeriesId:N}_{UTC yyyyMMddTHHmmssfff}Z.ost" in one folder
-/// per series; retention deletes only files with exactly that name for this series that also carry the service's ".owner" marker, so manual
+/// per series; retention deletes only files with exactly that name for this series whose ".owner" marker matches that exact file, so manual
 /// backups (even ones named like a service backup) and unrelated files are never overwritten or deleted.
 /// </summary>
 public sealed partial class SeriesBackupService : IAsyncDisposable
 {
     public delegate Task CopyAsync(string source, string destination, CancellationToken ct);
+    public delegate Task<Guid> ReadIdAsync(string source, CancellationToken ct);
 
     private sealed class Pending { public readonly TaskCompletionSource<SeriesBackupResult> Done = new(TaskCreationOptions.RunContinuationsAsynchronously); }
 
@@ -57,24 +58,39 @@ public sealed partial class SeriesBackupService : IAsyncDisposable
     private readonly SeriesBackupOptions _options;
     private readonly TimeProvider _time;
     private readonly CopyAsync _copy;
+    private readonly ReadIdAsync _readId;
     private readonly CancellationTokenSource _stop = new();
     private readonly object _gate = new();
     private Pending? _queued;
     private Task _job = Task.CompletedTask;
     private bool _running, _disposed;
-    private Guid? _seriesId;
+    private Guid _expectedId; // set by the single job for the copy in flight
 
     public SeriesBackupService(ISeriesFileSession session, SeriesBackupOptions? options = null, TimeProvider? time = null)
         : this(session, options, time, null) { }
 
     // The copy seam lets tests inject busy, full and locked destinations; production always verifies the temporary copy.
-    internal SeriesBackupService(ISeriesFileSession session, SeriesBackupOptions? options, TimeProvider? time, CopyAsync? copy)
+    internal SeriesBackupService(ISeriesFileSession session, SeriesBackupOptions? options, TimeProvider? time, CopyAsync? copy, ReadIdAsync? readId = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _options = options ?? new();
         if (_options.MaxAttempts < 1) { throw new ArgumentOutOfRangeException(nameof(options), "At least one attempt is required."); }
         _time = time ?? TimeProvider.System;
-        _copy = copy ?? ((from, to, ct) => SqliteSeriesFileStore.CopyDatabaseAsync(from, to, ct, verify: true, online: true));
+        _copy = copy ?? CopyVerifiedAsync;
+        _readId = readId ?? SqliteSeriesFileStore.ReadSeriesIdAsync;
+    }
+
+    // The snapshot's own Series.Id must be the series named in the backup path, whatever happened to the file since the lookup.
+    private Task CopyVerifiedAsync(string from, string to, CancellationToken ct)
+    {
+        var expected = _expectedId;
+        return SqliteSeriesFileStore.CopyDatabaseAsync(from, to, ct, verify: true, online: true, beforePublish: async (temporary, token) =>
+        {
+            if (await SqliteSeriesFileStore.ReadSeriesIdAsync(temporary, token) != expected)
+            {
+                throw new SeriesFileException("The series file changed while it was being backed up. No backup was published; try again.");
+            }
+        });
     }
 
     public SeriesBackupResult? LastResult { get; private set; }
@@ -147,7 +163,8 @@ public sealed partial class SeriesBackupService : IAsyncDisposable
 
     private async Task<SeriesBackupResult> BackupOnceAsync(int attempt, CancellationToken ct)
     {
-        var id = _seriesId ??= (await _session.ReadAsync(ct)).Id;
+        // Read on every attempt through a read-only connection: busy errors keep their SQLite code and a replaced file is noticed.
+        var id = _expectedId = await _readId(_session.FilePath, ct);
         var folder = PrepareFolder(id);
         var at = _time.GetUtcNow();
         var path = FreePath(folder, id, at);
@@ -161,7 +178,7 @@ public sealed partial class SeriesBackupService : IAsyncDisposable
     {
         try
         {
-            File.WriteAllBytes(OwnerMarker(path), []);
+            File.WriteAllText(OwnerMarker(path), Fingerprint(path));
             var now = _time.GetUtcNow();
             return Prune(folder, id, now < at ? at : now, path, _session.FilePath);
         }
@@ -170,6 +187,20 @@ public sealed partial class SeriesBackupService : IAsyncDisposable
 
     // Retention deletes only files with this marker, which only the service writes after a verified publication.
     private static string OwnerMarker(string backupPath) => backupPath + ".owner";
+
+    // The marker names the exact file the service published (size and file times), so a manual file later restored under the
+    // same name, or a marker left behind by a deleted backup, never makes retention treat that file as the service's own.
+    private static string Fingerprint(string path)
+    {
+        var info = new FileInfo(path);
+        return string.Create(CultureInfo.InvariantCulture, $"{info.Length}|{info.CreationTimeUtc.Ticks}|{info.LastWriteTimeUtc.Ticks}");
+    }
+
+    private static bool IsOwned(string path)
+    {
+        try { return File.ReadAllText(OwnerMarker(path)) == Fingerprint(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
 
     private string PrepareFolder(Guid id)
     {
@@ -211,7 +242,7 @@ public sealed partial class SeriesBackupService : IAsyncDisposable
         var backups = new List<(string Path, DateTimeOffset At, int Sequence)>();
         foreach (var file in Directory.EnumerateFiles(folder, "*.ost"))
         {
-            if (TryParseName(Path.GetFileName(file), id, out var at, out var sequence) && File.Exists(OwnerMarker(file))) { backups.Add((file, at, sequence)); }
+            if (TryParseName(Path.GetFileName(file), id, out var at, out var sequence) && IsOwned(file)) { backups.Add((file, at, sequence)); }
         }
         var ordered = backups.OrderBy(x => x.Sequence).ToArray(); // of one millisecond, the higher suffix is newer
         var pruned = new List<string>();
