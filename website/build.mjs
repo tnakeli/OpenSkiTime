@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
-const output = path.join(root, 'dist');
+// OPENSKITIME_WEBSITE_DIST lets the tests build into a temporary folder instead of website/dist.
+const output = process.env.OPENSKITIME_WEBSITE_DIST ? path.resolve(process.env.OPENSKITIME_WEBSITE_DIST) : path.join(root, 'dist');
 const site = 'https://openskiti.me';
 const repo = 'https://github.com/tnakeli/OpenSkiTime';
 // The maintainer is named on every page and in the structured data so that the project's publisher can be identified.
@@ -100,6 +101,8 @@ const faq = {
 };
 
 let release = null;
+// A manifest from an earlier build must never survive: only a stable release can publish one below.
+await rm(path.join(output, 'updates'), { recursive: true, force: true });
 if (process.env.OPENSKITIME_RELEASE_FILE) {
   release = JSON.parse(await readFile(process.env.OPENSKITIME_RELEASE_FILE, 'utf8'));
   // Stable vX.Y.Z, or a vX.Y.Z-preview.N prerelease while no stable release exists (scripts/read-release.mjs).
@@ -111,6 +114,15 @@ if (process.env.OPENSKITIME_RELEASE_FILE) {
 const asset = release?.assets?.find(a => a.name === `OpenSkiTime-${release.tag_name.slice(1)}-win-x64-setup.exe`);
 if (release && !asset) throw new Error('Release has no Windows installer.');
 const preview = release?.prerelease === true;
+// The update manifest (docs/automatic-updates-plan.md) is offered only for a stable release and carries no URLs.
+let updateManifest = null;
+if (asset && !preview) {
+  const { size, digest } = asset;
+  if (!Number.isSafeInteger(size) || size <= 0) throw new Error('The Windows installer asset has no valid size.');
+  const match = /^sha256:([0-9a-f]{64})$/.exec(typeof digest === 'string' ? digest : '');
+  if (!match) throw new Error('The Windows installer asset has no valid SHA-256 digest.');
+  updateManifest = { version: release.tag_name.slice(1), windowsInstaller: { size, sha256: match[1] } };
+}
 // Releases made before signing was enabled say so in their notes; the notice must describe the file actually offered.
 const unsigned = /\*\*Unsigned build:\*\*/.test(release?.body ?? '');
 if (asset && !asset.browser_download_url.startsWith(`${repo}/releases/download/${release.tag_name}/`)) {
@@ -274,4 +286,8 @@ const apiText = [...apiPage.matchAll(/<(h[123]|p|pre|li|tr)>([\s\S]*?)<\/\1>/g)]
 }).filter(x => x !== null).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 const languages = { 'live-api.schema.json': 'json', 'live-reader.mjs': 'js', 'live-reader.cs': 'csharp', 'LiveReader.java': 'java' };
 await writeFile(path.join(apiOutput, 'live-api.txt'), `# OpenSkiTime Live API\n\nSource: ${site}/live-api/\n\n${apiText}\n\n${apiFiles.map(file => `## File: ${file}\n\n\`\`\`${languages[file]}\n${apiSource[file].trimEnd()}\n\`\`\``).join('\n\n')}\n`);
+if (updateManifest) {
+  await mkdir(path.join(output, 'updates', 'v1'), { recursive: true });
+  await writeFile(path.join(output, 'updates', 'v1', 'latest.json'), `${JSON.stringify(updateManifest, null, 2)}\n`);
+}
 console.log(`Built ${pages.length} pages in ${output}; download: ${asset ? release.tag_name : 'pre-release'}.`);

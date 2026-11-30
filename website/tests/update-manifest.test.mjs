@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const website = fileURLToPath(new URL('..', import.meta.url));
+const sha = 'ab'.repeat(32);
+
+// Synthetic release metadata in the shape of the GitHub release API; every test builds into its own temporary folder.
+function release({ tag = 'v1.2.3', prerelease = false, ...change } = {}) {
+  const name = `OpenSkiTime-${tag.slice(1)}-win-x64-setup.exe`;
+  const asset = { name, size: 123456789, digest: `sha256:${sha}`, browser_download_url: `https://github.com/tnakeli/OpenSkiTime/releases/download/${tag}/${name}`, ...change };
+  for (const key of Object.keys(asset)) if (asset[key] === undefined) delete asset[key];
+  return { tag_name: tag, prerelease, draft: false, published_at: '2026-01-02T03:04:05Z', body: 'Synthetic', assets: [asset] };
+}
+const preview = change => release({ tag: 'v1.3.0-preview.1', prerelease: true, ...change });
+
+async function run(script, dist, releaseData) {
+  const env = { ...process.env, OPENSKITIME_WEBSITE_DIST: dist };
+  delete env.OPENSKITIME_RELEASE_FILE;
+  if (releaseData) {
+    const file = path.join(path.dirname(dist), 'release.json');
+    await writeFile(file, JSON.stringify(releaseData));
+    env.OPENSKITIME_RELEASE_FILE = file;
+  }
+  try {
+    execFileSync(process.execPath, [path.join(website, script)], { env, stdio: 'pipe' });
+    return { ok: true, output: '' };
+  } catch (error) {
+    return { ok: false, output: `${error.stderr}${error.stdout}` };
+  }
+}
+
+async function scratch(fn) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ost-website-'));
+  try { await fn(path.join(dir, 'dist')); } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
+const manifestPath = dist => path.join(dist, 'updates', 'v1', 'latest.json');
+const exists = file => stat(file).then(() => true, () => false);
+
+test('a stable release publishes the manifest with size and digest and no URLs', () => scratch(async dist => {
+  const data = release();
+  assert((await run('build.mjs', dist, data)).ok);
+  const text = await readFile(manifestPath(dist), 'utf8');
+  assert.deepEqual(JSON.parse(text), { version: '1.2.3', windowsInstaller: { size: 123456789, sha256: sha } });
+  assert(!/https?:|\/\//.test(text));
+  assert((await run('check.mjs', dist, data)).ok);
+}));
+
+test('a preview release publishes no manifest', () => scratch(async dist => {
+  const data = preview();
+  assert((await run('build.mjs', dist, data)).ok);
+  assert(!(await exists(path.join(dist, 'updates'))));
+  assert((await run('check.mjs', dist, data)).ok);
+}));
+
+test('a build without release metadata publishes no manifest', () => scratch(async dist => {
+  assert((await run('build.mjs', dist, null)).ok);
+  assert(!(await exists(path.join(dist, 'updates'))));
+  assert((await run('check.mjs', dist, null)).ok);
+}));
+
+test('stale update output from an earlier build is removed', () => scratch(async dist => {
+  assert((await run('build.mjs', dist, release())).ok);
+  assert(await exists(manifestPath(dist)));
+  assert((await run('build.mjs', dist, preview())).ok);
+  assert(!(await exists(path.join(dist, 'updates'))));
+  await mkdir(path.dirname(manifestPath(dist)), { recursive: true });
+  await writeFile(manifestPath(dist), '{}');
+  assert((await run('build.mjs', dist, null)).ok);
+  assert(!(await exists(path.join(dist, 'updates'))));
+}));
+
+for (const [name, change] of [
+  ['missing digest', { digest: undefined }],
+  ['null digest', { digest: null }],
+  ['non-SHA-256 digest', { digest: `sha512:${'a'.repeat(128)}` }],
+  ['digest without algorithm', { digest: sha }],
+  ['short digest', { digest: `sha256:${'a'.repeat(63)}` }],
+  ['uppercase digest', { digest: `sha256:${'A'.repeat(64)}` }],
+  ['non-hex digest', { digest: `sha256:${'g'.repeat(64)}` }],
+  ['missing size', { size: undefined }],
+  ['zero size', { size: 0 }],
+  ['negative size', { size: -5 }],
+  ['fractional size', { size: 1.5 }],
+  ['string size', { size: '100' }],
+  ['unsafe size', { size: 2 ** 60 }]
+]) {
+  test(`a stable release with ${name} fails the build and writes no manifest`, () => scratch(async dist => {
+    assert((await run('build.mjs', dist, release())).ok);
+    const result = await run('build.mjs', dist, release(change));
+    assert(!result.ok);
+    assert.match(result.output, /installer asset has no valid/);
+    assert(!(await exists(manifestPath(dist))), 'A stale manifest must not survive a failed build.');
+  }));
+}
+
+test('a preview release does not need a digest', () => scratch(async dist => {
+  assert((await run('build.mjs', dist, preview({ digest: undefined, size: undefined }))).ok);
+  assert(!(await exists(path.join(dist, 'updates'))));
+}));
+
+test('check.mjs rejects a manifest that disagrees with the release or has URLs or extra fields', () => scratch(async dist => {
+  const data = release();
+  assert((await run('build.mjs', dist, data)).ok);
+  const good = JSON.parse(await readFile(manifestPath(dist), 'utf8'));
+  const variants = [
+    { ...good, version: '1.2.4' },
+    { ...good, windowsInstaller: { ...good.windowsInstaller, size: 1 } },
+    { ...good, windowsInstaller: { ...good.windowsInstaller, sha256: 'cd'.repeat(32) } },
+    { ...good, url: 'https://example.invalid/setup.exe' },
+    { ...good, windowsInstaller: { ...good.windowsInstaller, note: 'x' } },
+    { ...good, windowsInstaller: { ...good.windowsInstaller, sha256: `https://${sha}` } }
+  ];
+  for (const variant of variants) {
+    await writeFile(manifestPath(dist), JSON.stringify(variant));
+    assert(!(await run('check.mjs', dist, data)).ok, JSON.stringify(variant));
+  }
+  await rm(manifestPath(dist));
+  assert(!(await run('check.mjs', dist, data)).ok, 'A stable release needs its manifest.');
+}));
+
+test('check.mjs rejects a manifest for a preview or a build without release', () => scratch(async dist => {
+  const data = preview();
+  assert((await run('build.mjs', dist, data)).ok);
+  await mkdir(path.dirname(manifestPath(dist)), { recursive: true });
+  await writeFile(manifestPath(dist), JSON.stringify({ version: '1.3.0', windowsInstaller: { size: 1, sha256: sha } }));
+  assert(!(await run('check.mjs', dist, data)).ok);
+  assert(!(await run('check.mjs', dist, null)).ok);
+}));
+
+test('check.mjs requires the /updates/* no-cache rule in the built configuration', () => scratch(async dist => {
+  assert((await run('build.mjs', dist, null)).ok);
+  const file = path.join(dist, 'staticwebapp.config.json');
+  const config = JSON.parse(await readFile(file, 'utf8'));
+  assert((await run('check.mjs', dist, null)).ok);
+  delete config.routes;
+  await writeFile(file, JSON.stringify(config));
+  assert(!(await run('check.mjs', dist, null)).ok);
+}));
+
+test('staticwebapp.config.json serves /updates/* with no-cache and keeps the existing configuration', async () => {
+  const config = JSON.parse(await readFile(path.join(website, 'staticwebapp.config.json'), 'utf8'));
+  assert.deepEqual(config.routes.filter(r => r.route === '/updates/*'), [{ route: '/updates/*', headers: { 'Cache-Control': 'no-cache' } }]);
+  assert.equal(config.trailingSlash, 'auto');
+  assert.deepEqual(config.responseOverrides, { 404: { rewrite: '/404.html' } });
+  for (const header of ['Content-Security-Policy', 'X-Content-Type-Options', 'Referrer-Policy', 'Permissions-Policy', 'Strict-Transport-Security']) assert(config.globalHeaders[header], header);
+  assert.equal(config.mimeTypes['.txt'], 'text/plain; charset=utf-8');
+});
+
+test('the test folder is not published', () => scratch(async dist => {
+  assert((await run('build.mjs', dist, null)).ok);
+  assert(!(await exists(path.join(dist, 'tests'))));
+}));

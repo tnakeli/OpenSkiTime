@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-const root = fileURLToPath(new URL('./dist/', import.meta.url));
+const root = process.env.OPENSKITIME_WEBSITE_DIST ? path.resolve(process.env.OPENSKITIME_WEBSITE_DIST) + path.sep : fileURLToPath(new URL('./dist/', import.meta.url));
 for (const page of ['index.html', 'fi/index.html', 'tutorials/index.html', 'fi/opetusvideot/index.html', 'download/index.html', 'guide/index.html', 'live-api/index.html', 'privacy/index.html', 'code-signing/index.html', '404.html']) {
   const html = await readFile(path.join(root, page), 'utf8');
   assert.match(html, page.startsWith('fi/') ? /<html lang="fi">/ : /<html lang="en">/);
@@ -61,6 +61,28 @@ if (process.env.OPENSKITIME_RELEASE_FILE) {
   assert((await read('index.html')).includes(`Get OpenSkiTime ${version} <`), 'The landing page button must show the version.');
   assert((await read('fi/index.html')).includes(`Lataa OpenSkiTime ${version} <`), 'The Finnish landing page button must show the version.');
 }
+// The update manifest: exactly the stable release's version, installer size and SHA-256 and no URLs; none otherwise.
+const exists = file => stat(file).then(() => true, () => false);
+const manifestFile = path.join(root, 'updates', 'v1', 'latest.json');
+const releaseData = process.env.OPENSKITIME_RELEASE_FILE ? JSON.parse(await readFile(process.env.OPENSKITIME_RELEASE_FILE, 'utf8')) : null;
+if (releaseData && !releaseData.prerelease) {
+  const version = releaseData.tag_name.slice(1);
+  const installer = releaseData.assets.find(a => a.name === `OpenSkiTime-${version}-win-x64-setup.exe`);
+  assert(await exists(manifestFile), 'A stable release must publish updates/v1/latest.json.');
+  const text = await readFile(manifestFile, 'utf8');
+  assert(!/:\/\/|https?:/i.test(text), 'The update manifest must not contain URLs.');
+  const manifest = JSON.parse(text);
+  assert.deepEqual(Object.keys(manifest).sort(), ['version', 'windowsInstaller']);
+  assert.deepEqual(Object.keys(manifest.windowsInstaller).sort(), ['sha256', 'size']);
+  assert.equal(manifest.version, version);
+  assert(Number.isSafeInteger(manifest.windowsInstaller.size) && manifest.windowsInstaller.size > 0);
+  assert.equal(manifest.windowsInstaller.size, installer.size);
+  assert.match(manifest.windowsInstaller.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(`sha256:${manifest.windowsInstaller.sha256}`, installer.digest);
+} else {
+  assert(!(await exists(manifestFile)), 'Only a stable release may publish an update manifest.');
+  assert(!(await exists(path.join(root, 'updates'))), 'No updates output is expected without a stable release.');
+}
 const guide = await readFile(path.join(root, 'guide', 'index.html'), 'utf8');
 const guideSteps = [...guide.match(/<nav class="guide-nav"[^>]*>([\s\S]*?)<\/nav>/)[1].matchAll(/<a href="#[^"]+">(\d\d) (\S+) /g)];
 assert(guideSteps.length > 0, 'Missing numbered guide navigation steps.');
@@ -108,4 +130,5 @@ for (const file of ['live-api.schema.json', 'live-reader.mjs', 'live-reader.cs',
 assert(!/<\/?[a-z]+>/.test(apiText.slice(0, apiText.indexOf('## File: '))), 'The text of live-api.txt must not contain HTML.');
 const config = JSON.parse(await readFile(path.join(root, 'staticwebapp.config.json'), 'utf8'));
 assert(config.globalHeaders['Content-Security-Policy'].includes("frame-ancestors 'none'"));
+assert.equal(config.routes?.find(r => r.route === '/updates/*')?.headers?.['Cache-Control'], 'no-cache', '/updates/* must be served with Cache-Control: no-cache.');
 console.log('Website checked: pages, assets, anchors, metadata and security headers.');

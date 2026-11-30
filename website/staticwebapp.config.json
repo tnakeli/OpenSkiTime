@@ -1,6 +1,7 @@
 {
   "trailingSlash": "auto",
   "responseOverrides": { "404": { "rewrite": "/404.html" } },
+  "routes": [{ "route": "/updates/*", "headers": { "Cache-Control": "no-cache" } }],
   "globalHeaders": {
     "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff",
