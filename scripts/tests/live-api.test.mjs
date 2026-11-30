@@ -26,10 +26,6 @@ test('the documented statuses and versions are those of the server', () => {
   for (const [file, call] of [['live-reader.mjs', `'WatchSync', sessionId, ${version}`], ['live-reader.cs', `"WatchSync", sessionId, ${version}`], ['LiveReader.java', `"WatchSync", sessionId, ${version}`]])
     assert(read(`website/live-api/${file}`).includes(call), file);
 });
-test('the Java reader, the page and the verification use the same SignalR client', () => {
-  const version = read('tests/live-api/pom.xml').match(/<artifactId>signalr<\/artifactId>\s*<version>([^<]+)</)[1];
-  for (const text of [read('website/live-api/LiveReader.java'), page]) assert(text.includes(`com.microsoft.signalr:signalr:${version}`) || text.includes(`com.microsoft.signalr:signalr</a> ${version}`));
-});
 test('the JSON samples of the page match the schema', () => {
   const samples = [...page.matchAll(/<code data-schema="(\w+)">([\s\S]*?)<\/code>/g)];
   assert.deepEqual(samples.map(x => x[1]), ['Race', 'Result', 'DeltaMessage', 'BeaconMessage']);

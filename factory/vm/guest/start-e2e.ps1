@@ -21,6 +21,11 @@ Unregister-ScheduledTask -TaskName $name -Confirm:$false
 $result = if (Test-Path -LiteralPath $resultFile) { Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json -AsHashtable } else { @{ exit_code = 124 } }
 $verify = 'C:\ostf\out\verify.json'
 $all = if (Test-Path -LiteralPath $verify) { Get-Content -LiteralPath $verify -Raw | ConvertFrom-Json -AsHashtable } else { @{} }
-$all['e2e'] = @{ exit_code = [int]$result.exit_code }
+$e2e = @{ exit_code = [int]$result.exit_code; failure = [string]$result.failure }
+if ($result.ContainsKey('baseline_exit_code')) {
+    $e2e.baseline_exit_code = [int]$result.baseline_exit_code; $e2e.baseline_failure = [string]$result.baseline_failure
+}
+$all['e2e'] = $e2e
 $all | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $verify
-exit ([int]$result.exit_code)
+# The host decides from verify.json; a missing result is still a failure.
+exit $(if (Test-Path -LiteralPath $resultFile) { 0 } else { 124 })

@@ -8,6 +8,7 @@ repeated safely after a crash.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from . import render
@@ -249,6 +250,37 @@ class PipelineMixin:
         return True
 
     # Verify ------------------------------------------------------------------------------
+    def verify_request(self, record: dict[str, Any], run_id: str, head: str, patch: bytes,
+                       e2e: bool | None = None) -> RunRequest:
+        """The VM job that applies `patch` to `head`, builds and runs the tests (also `replay`)."""
+        task = record["task"]
+        phases: tuple[tuple[str, str], ...] = (("restore", "restore"), ("test", "none"))
+        timeout = self.cfg.timeouts.verify
+        if task.get("e2e") if e2e is None else e2e:
+            phases += (("e2e", "none"),)
+            # A failed real-window run is repeated on the unpatched commit (see _verify_summary).
+            timeout += 2 * self.cfg.timeouts.e2e
+        return RunRequest(
+            run_id=run_id, role="verify", family=None, head_sha=head, base_sha=head,
+            bundle=self._bundle(record, head), files={"patch.diff": patch}, profile="restore",
+            timeout=timeout, phases=phases)
+
+    def review_request(self, record: dict[str, Any], work_order: dict[str, Any], run_id: str,
+                       family: str, changed: list[str]) -> RunRequest:
+        """The read-only VM job in which `family` reviews the task head (also `replay`)."""
+        task = record["task"]
+        head = task["head_sha"]
+        adapter = adapter_for(self.cfg.family(family))
+        env, files = self.credentials_for(family)
+        timeout = self.cfg.timeouts.review
+        return RunRequest(
+            run_id=run_id, role="review", family=family,
+            head_sha=head, base_sha=task["base_sha"], bundle=self._bundle(record, head),
+            files=review_inputs(work_order, changed, self.git.diff(task["base_sha"], head),
+                                file_tools_only=family == "gemini"),
+            profile=f"llm-{family}", timeout=timeout,
+            command=adapter.command("review", timeout), secret_env=env, credential_files=files)
+
     def verify(self, record: dict[str, Any]) -> bool:
         work_order = self._work_order(record)
         if work_order is None:
@@ -257,17 +289,8 @@ class PipelineMixin:
         if not self.bump_attempt(record, "verify"):
             return True
         patch_path = self.store.artifact_path(record["work_order"], task["pending_patch"])
-        phases = (("restore", "restore"), ("test", "none"))
-        timeout = self.cfg.timeouts.verify
-        if task.get("e2e"):
-            phases += (("e2e", "none"),)
-            timeout += self.cfg.timeouts.e2e
-        request = RunRequest(
-            run_id=self.run_id(record, "verify"), role="verify", family=None,
-            head_sha=task["head_sha"], base_sha=task["head_sha"],
-            bundle=self._bundle(record, task["head_sha"]),
-            files={"patch.diff": patch_path.read_bytes()}, profile="restore", timeout=timeout,
-            phases=phases)
+        request = self.verify_request(record, self.run_id(record, "verify"), task["head_sha"],
+                                      patch_path.read_bytes())
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
@@ -400,15 +423,8 @@ class PipelineMixin:
         if not self.bump_attempt(record, "review"):
             return True
         adapter = adapter_for(self.cfg.family(family))
-        env, files = self.credentials_for(family)
-        timeout = self.cfg.timeouts.review
-        request = RunRequest(
-            run_id=self.run_id(record, f"review-{family}"), role="review", family=family,
-            head_sha=head, base_sha=task["base_sha"], bundle=self._bundle(record, head),
-            files=review_inputs(work_order, changed, self.git.diff(task["base_sha"], head),
-                                file_tools_only=family == "gemini"),
-            profile=f"llm-{family}", timeout=timeout,
-            command=adapter.command("review", timeout), secret_env=env, credential_files=files)
+        request = self.review_request(record, work_order, self.run_id(record, f"review-{family}"),
+                                      family, changed)
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
@@ -564,6 +580,11 @@ class PipelineMixin:
             parts.append(f"{len(preexisting)} tests also fail without this change in the factory VM "
                          "(environment, not this change), so they were not counted against it:\n"
                          + render.fence("\n".join(preexisting), 6000))
+        e2e_failure = (task.get("verification") or {}).get("e2e_preexisting_failure")
+        if e2e_failure:
+            parts.append("The real-window E2E suite also fails without this change in the factory VM, "
+                         "with the same kind of failure, so it does not verify this change. Run it yourself if the "
+                         "change affects the desktop workflow:\n" + render.fence(e2e_failure, 600))
         if task.get("missing_reviewers"):
             parts.append(f"This change touches a protected area, and {', '.join(task['missing_reviewers'])} "
                          "was unavailable for review. Ask for that review before merging if you want it.")
@@ -607,6 +628,11 @@ def _findings_text(summary: str, findings: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def _failure_kind(message: str) -> str:
+    """A failure message with its numbers removed, for comparing where two runs stopped."""
+    return re.sub(r"\d+", "#", message).strip()
+
+
 def _verify_summary(raw: bytes) -> dict[str, Any]:
     """Untrusted numbers from the VM, reduced to a small validated summary."""
     try:
@@ -622,6 +648,7 @@ def _verify_summary(raw: bytes) -> dict[str, Any]:
     passed = isinstance(data, dict) and bool(data)
     preexisting: list[str] = []
     new_failures: list[str] = []
+    e2e_preexisting = ""
     for name in ("restore", "test", "e2e"):
         phase = data.get(name) if isinstance(data, dict) else None
         if phase is None:
@@ -630,9 +657,26 @@ def _verify_summary(raw: bytes) -> dict[str, Any]:
             passed = False
             continue
         item = {k: phase.get(k) for k in ("exit_code", "build_exit_code", "test_exit_code",
-                                         "baseline_build_exit_code", "passed", "failed", "skipped")
+                                         "baseline_build_exit_code", "baseline_exit_code", "passed", "failed",
+                                         "skipped")
                 if isinstance(phase.get(k), int) and not isinstance(phase.get(k), bool)}
         phases[name] = item
+        if name == "e2e":
+            failure = render.clean(phase.get("failure"), 300) if isinstance(phase.get("failure"), str) else ""
+            baseline = phase.get("baseline_failure")
+            baseline = render.clean(baseline, 300) if isinstance(baseline, str) else None
+            # The suite also fails without the patch, with the same kind of failure: the
+            # environment's, not the change's. Numbers are ignored because the VM's failure point
+            # varies between runs ("bib 3 selected", "bib 15 selected"); a different message
+            # still counts against the change.
+            explained = (item.get("exit_code") not in (0, None) and bool(failure)
+                         and item.get("baseline_exit_code") not in (0, None) and baseline is not None
+                         and _failure_kind(baseline) == _failure_kind(failure))
+            if explained:
+                e2e_preexisting = failure
+            elif item.get("exit_code") != 0:
+                passed = False
+            continue
         if name != "test":
             if item.get("exit_code") != 0:
                 passed = False
@@ -656,5 +700,5 @@ def _verify_summary(raw: bytes) -> dict[str, Any]:
     if "test" not in phases:
         passed = False
     return {"passed": passed, "phases": phases, "preexisting_failures": preexisting,
-            "new_failures": new_failures}
+            "new_failures": new_failures, "e2e_preexisting_failure": e2e_preexisting}
 

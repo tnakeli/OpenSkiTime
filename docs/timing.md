@@ -77,7 +77,7 @@ Passwords remain in memory unless **Remember password** is selected. On Windows,
 - Original bytes, protocol version, receive sequence/time, device/date/channel settings and operator are kept in the `.ost` file. Corrections contain operator, reason, time, old/new values and raw references. SQLite rejects updates/deletes to raw input and audit rows.
 - A storage failure keeps pending input in memory, shows **CAPTURE NOT SAVED**, and blocks close/file switching. Restore writable storage and use **Retry storage**, then disconnect. The bounded queue applies backpressure; hardware buffers can still fill during a prolonged fault.
 - An unexpected application exit is detected on reopening and shown as an unresolved observation. Committed input and corrections replay; data still in a device/OS buffer or not durably committed may need recovery from device memory/independent timing. This is not a zero-loss guarantee for power failure or a failed disk.
-- Disconnect before transferring the series. Use **Backup / transfer** for a consistent SQLite copy, including raw input and audit. Keep one authoritative event copy; no merging of independently timed copies is provided.
+- Disconnect before transferring the series. Use **Backup / transfer** for a consistent SQLite copy, including raw input and audit, or copy the file only when it is closed. Manually copying an open `.ost` file is neither consistent nor bounded in staleness: committed data can still be only in its `-wal` file (see [database policy](development-database-policy.md#copying-a-series-file)). Keep one authoritative event copy; no merging of independently timed copies is provided.
 
 ## Optional B and hand evidence
 

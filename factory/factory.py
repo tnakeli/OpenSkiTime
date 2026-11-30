@@ -186,6 +186,39 @@ def cmd_start(args) -> int:
     return 0
 
 
+def cmd_replay(args) -> int:
+    """Run one step of a work order again in the VM, without changing the work order."""
+    from ostf.replay import ReplayError, replay
+
+    cfg = _config(args)
+    problems = manifest_problems()
+    if problems:
+        print("Refusing to use the VM from an unverified copy; run 'factory.py deploy' first.")
+        return 2
+    store = _store(cfg, False)
+    lock = InstanceLock(store.root / "factory.lock")
+    if not lock.acquire():
+        print("The factory is running and owns the VM. Stop it first: factory.py stop")
+        return 2
+    orchestrator = None
+    try:
+        orchestrator = build(cfg, False, with_proxy=True, echo=False)
+        patch = Path(args.patch).read_bytes() if args.patch else None
+        e2e = True if args.e2e else (False if args.no_e2e else None)
+        summary = replay(orchestrator, args.work_order.upper(), args.step, args.family, patch, e2e)
+    except (ReplayError, OSError) as error:
+        print(f"Replay failed: {error}")
+        return 1
+    finally:
+        if orchestrator is not None and orchestrator.proxy is not None:
+            orchestrator.proxy.stop()
+        lock.release()
+    print(json.dumps({k: v for k, v in summary.items() if k != "review"}, indent=2, default=str))
+    if summary.get("review"):
+        print("\n" + summary["review"])
+    return 0 if summary["status"] == "ok" else 1
+
+
 def cmd_stop(args) -> int:
     cfg = _config(args)
     for dry in (False, True):
@@ -497,11 +530,19 @@ def main(argv: list[str] | None = None) -> int:
     secrets.add_argument("--file")
     labels = sub.add_parser("labels")
     labels.add_argument("--apply", action="store_true")
+    replay_cmd = sub.add_parser("replay", help="run one step of a work order again in the VM "
+                                "(diagnostics; changes nothing)")
+    replay_cmd.add_argument("work_order")
+    replay_cmd.add_argument("step", choices=("verify", "review"))
+    replay_cmd.add_argument("--family", help="reviewer family (default: the task's reviewer)")
+    replay_cmd.add_argument("--patch", help="verify this patch file against the task head instead")
+    replay_cmd.add_argument("--e2e", action="store_true", help="include the real-window E2E suite")
+    replay_cmd.add_argument("--no-e2e", action="store_true", help="skip the real-window E2E suite")
     args = parser.parse_args(argv)
     handlers = {"start": cmd_start, "stop": cmd_stop, "pause": cmd_pause, "resume": cmd_resume,
                 "status": cmd_status, "agents": cmd_agents, "queue": cmd_queue,
                 "history": cmd_history, "doctor": cmd_doctor, "deploy": cmd_deploy,
-                "secrets": cmd_secrets, "labels": cmd_labels}
+                "secrets": cmd_secrets, "labels": cmd_labels, "replay": cmd_replay}
     return handlers[args.command](args)
 
 
