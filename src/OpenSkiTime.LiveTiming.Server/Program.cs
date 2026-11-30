@@ -84,9 +84,13 @@ app.Use(async (context, next) =>
 });
 app.UseRateLimiter();
 app.UseDefaultFiles();
-// The bundled flag font never changes within a release; viewers' browsers may keep it for a day. Everything else stays no-store.
+// The bundled flag font and the page icons never change within a release; viewers' browsers may keep them for a day. Everything else stays no-store.
+string[] cacheableFiles = ["favicon.ico", "favicon.svg", "apple-touch-icon.png"];
 app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = file =>
-{ if (file.File.Name.EndsWith(".woff2", StringComparison.OrdinalIgnoreCase)) { file.Context.Response.Headers.CacheControl = "public, max-age=86400"; } } });
+{
+    if (file.File.Name.EndsWith(".woff2", StringComparison.OrdinalIgnoreCase) || cacheableFiles.Contains(file.File.Name, StringComparer.OrdinalIgnoreCase))
+    { file.Context.Response.Headers.CacheControl = "public, max-age=86400"; }
+} });
 app.MapGet("/health", () => Results.Ok(new { status = "Running", processId = Environment.ProcessId, protocol = LiveProtocol.Version }));
 app.MapGet("/.well-known/security.txt", (HttpContext context, IConfiguration config, TimeProvider time) =>
     Results.Text(SecurityTxt.Create(PublicBase(context, config), config, time.GetUtcNow()), "text/plain; charset=utf-8"));

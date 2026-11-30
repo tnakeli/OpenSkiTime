@@ -22,6 +22,16 @@ from playwright.sync_api import sync_playwright, expect
 LEGACY_PAGE = '89b5561'
 
 
+def check_icons(page):
+    """The page declares the favicon set with absolute paths, and every icon loads from the offline server."""
+    expect(page.locator('head link[rel="icon"][href="/favicon.ico"][sizes="32x32"]')).to_have_count(1)
+    expect(page.locator('head link[rel="icon"][href="/favicon.svg"][type="image/svg+xml"]')).to_have_count(1)
+    expect(page.locator('head link[rel="apple-touch-icon"][href="/apple-touch-icon.png"]')).to_have_count(1)
+    for href in page.eval_on_selector_all('head link[rel="icon"], head link[rel="apple-touch-icon"]', 'links => links.map(link => link.href)'):
+        status = page.evaluate('async url => (await fetch(url)).status', href)
+        assert status == 200, f'{href} answered {status}'
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--dotnet', default='dotnet')
@@ -103,10 +113,12 @@ def main():
             page.on('pageerror', lambda error: failures.append(str(error)))
             # The landing page lists every active published race and links to it.
             page.goto(base + '/')
+            check_icons(page)
             expect(page.locator('#races a')).to_have_text('Synthetic browser race')
             expect(page.locator('footer a', has_text='Privacy')).to_have_attribute('href', 'https://openskiti.me/privacy/')
             page.locator('#races a').click()
             expect(page).to_have_url(base + '/r/' + sid)
+            check_icons(page)
             expect(page.locator('#connection')).to_have_text('Live')
             expect(page.locator('#name')).to_have_text('Synthetic browser race')
             expect(page.locator('#results tr')).to_have_count(6)

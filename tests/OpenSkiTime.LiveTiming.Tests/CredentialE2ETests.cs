@@ -156,6 +156,27 @@ public sealed class ServerHardeningE2ETests
     }
 
     [Fact]
+    public async Task PageIconsAreServedOfflineAndCachedForADayWhileOtherFilesStayUncached()
+    {
+        await using var server=new ServerProcess(); await server.Start();
+        using var http=new HttpClient { BaseAddress=new(server.Endpoint) };
+        foreach(var (path,type) in new[]{("favicon.ico","image/x-icon"),("favicon.svg","image/svg+xml"),("apple-touch-icon.png","image/png")})
+        {
+            using var response=await http.GetAsync("/"+path);
+            Assert.Equal(HttpStatusCode.OK,response.StatusCode);
+            Assert.Equal(type,response.Content.Headers.ContentType!.MediaType);
+            Assert.Equal("public, max-age=86400",response.Headers.CacheControl!.ToString());
+            Assert.NotEmpty(await response.Content.ReadAsByteArrayAsync());
+        }
+        foreach(var path in new[]{"/","/live.css"})
+        {
+            using var response=await http.GetAsync(path);
+            response.EnsureSuccessStatusCode();
+            Assert.Equal("no-store",response.Headers.CacheControl!.ToString());
+        }
+    }
+
+    [Fact]
     public async Task RequestBudgetIsPerClientAndForwardedAddressesAreIgnoredByDefault()
     {
         await using var server=new ServerProcess(environment:new Dictionary<string,string> { ["LiveTiming__RequestsPerMinute"]="60" }); await server.Start();
