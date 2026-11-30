@@ -612,9 +612,14 @@ class Orchestrator(TriageMixin, PipelineMixin):
                 self.cooldown(request.family, "usage limit reported")
             if result.credential_files:
                 self.store_credentials(request.family, result.credential_files)
+        tail = ""
+        if result.status != "ok":
+            # The tail of the guest log tells why a run failed; the audit log redacts secrets.
+            tail = result.outputs.get("log.txt", b"").decode("utf-8", "replace")[-1500:]
         self.audit.event("run_end", run_id=request.run_id, status=result.status,
                          exit_code=result.exit_code, seconds=round(result.seconds),
-                         detail=result.detail[:500], work_order=(record or {}).get("work_order"))
+                         detail=result.detail[:500], log_tail=tail,
+                         work_order=(record or {}).get("work_order"))
         return result
 
     MAX_INFRA_ERRORS = 4

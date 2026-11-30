@@ -28,3 +28,5 @@ order. You run inside a disposable, network-restricted Windows VM.
 
 Finish with a single JSON object that matches the provided schema. Use `approve` only when you
 found no critical or high defect.
+
+Changed image files (png, ico, jpg, gif, webp) appear in the checkout as one-line text notes with the size and hash. You cannot judge their pixels; review whether they are referenced and named correctly, and leave their visual check to the human verification list.

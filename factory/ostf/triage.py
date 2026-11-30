@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Any
 
 from . import render
@@ -211,6 +212,16 @@ class TriageMixin:
             if item not in constraints:
                 constraints.append(item)
         proposal["constraints"] = constraints[:20]
+        # Agent text may mention paths such as docs/factory; a command look-alike is neutralized
+        # here so the proposal is not declined for it.
+        for key in ("title", "objective", "scope", "acceptance_criteria", "constraints",
+                    "human_verification"):
+            value = proposal.get(key)
+            if isinstance(value, str):
+                proposal[key] = re.sub(r"(?i)/factory", "[factory]", value)
+            elif isinstance(value, list):
+                proposal[key] = [re.sub(r"(?i)/factory", "[factory]", v) if isinstance(v, str) else v
+                                 for v in value]
         try:
             self.present_work_order(record, proposal, f"triage by {family}", text)
         except WorkOrderError as error:

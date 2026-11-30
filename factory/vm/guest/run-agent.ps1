@@ -21,6 +21,21 @@ try {
         git -C $repo branch -f factory-base $job.base_sha 2>&1 | ForEach-Object { Write-Log "$_" }
         git -C $repo remote remove origin 2>&1 | Out-Null
         & 'C:\ostf\bin\offline-assets.ps1' -Repo $repo
+        if ($job.role -eq 'review') {
+            # Reviewers cannot open image files (some model APIs reject them and end the run), so a
+            # changed image is replaced by a text note with its size and hash; the checked-out SHA
+            # and the patch the host validated are unchanged.
+            foreach ($name in @(git -C $repo diff --name-only --no-renames factory-base HEAD)) {
+                if ($name -match '\.(png|ico|jpe?g|gif|webp)$') {
+                    $file = Join-Path $repo $name
+                    if (Test-Path -LiteralPath $file -PathType Leaf) {
+                        $info = Get-Item -LiteralPath $file
+                        $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLower()
+                        Set-Content -LiteralPath $file -Value "binary image, $($info.Length) bytes, sha256 $hash (content hidden from the reviewer)"
+                    }
+                }
+            }
+        }
     }
     else {
         New-Item -ItemType Directory -Path $repo | Out-Null
