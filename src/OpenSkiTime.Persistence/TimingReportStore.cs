@@ -184,7 +184,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
             var sources = new List<TimingReplayData>();
             foreach (var list in latest)
             {
-                var data = await ReadTimingAsync(list.Id, ct);
+                var data = await ReadTimingAsync(db, list.Id, ct);
                 if ((data.List.Plan.Gender == Gender.Male ? "M" : "W") != draft.Header.Gender) { continue; }
                 if (data.Sessions.Count == 0 || data.Sessions.Any(x => (!x.CleanStop || x.StoppedAt is null) && !_activeCaptureIds.Contains(x.Id)))
                 { throw new DomainValidationException("Resolve interrupted timing capture before approving the timing report."); }
@@ -228,7 +228,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
                 || projected.MissedA.Any(m => !report.MissedA.Any(r => r.Bib == m.Bib))
                 || report.MissedA.Any(m => !snapshot.Results.Any(r => r.Bib == m.Bib)))
             { throw new DomainValidationException("Report A samples, net times or failure declarations differ from the current timing calculation. Refresh A data."); }
-            var auxiliary = await ReadAuxiliaryTimingAsync(source.List.Id, ct);
+            var auxiliary = await ReadAuxiliaryTimingAsync(db, source.List.Id, ct);
             var observations = auxiliary.Decode(decoders);
             foreach (var association in draft.Associations.Where(x => x.Run == report.Run))
             {
