@@ -1,4 +1,5 @@
 using OpenSkiTime.Domain;
+using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Application;
 
@@ -82,6 +83,19 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
     public Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedRevision,
         DateTimeOffset at, CancellationToken ct = default)
         => WithSessionAsync(s => (s as IRaceInformationStore ?? throw new SeriesFileException("Race information storage is unavailable.")).SaveRaceInformationAsync(competitionId, values, expectedRevision, at, ct), ct);
+
+    public Task<long> SaveRaceInformationWithForerunnersAsync(Guid competitionId, RaceInformation values, long expectedRevision,
+        DateTimeOffset at, Guid listId, IReadOnlyList<TimingForerunner> forerunners, CancellationToken ct = default)
+        => WithSessionAsync(async session =>
+        {
+            // Take the series gate before the timing state gate, as for late entries and series close.
+            var timing = Timing ?? throw new SeriesFileException("Timing is unavailable in this workspace.");
+            var raceInformation = session as IRaceInformationStore ?? throw new SeriesFileException("Race information storage is unavailable.");
+            long revision = 0;
+            await timing.SetForerunnersAsync(listId, forerunners, async token =>
+                revision = await raceInformation.SaveRaceInformationAsync(competitionId, values, expectedRevision, at, token), ct);
+            return revision;
+        }, ct);
 
     public async Task<SeriesDetails> CreateAsync(string path, SeriesValues values,
         IReadOnlyList<CompetitionValues>? competitions = null, CancellationToken ct = default)

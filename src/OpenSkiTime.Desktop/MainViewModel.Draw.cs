@@ -155,7 +155,7 @@ public sealed partial class MainViewModel
             : string.Empty;
     // A list that has been raced can always be exported. Before that, only changed Run 1 results block it: other audited
     // Run 1 changes (an ignored stray impulse, a queue reorder) leave the starting order valid.
-    public bool CanExportDraw => DrawRevision is not null && !IsDrawBusy && !HasUnsavedRunInput
+    public bool CanExportDraw => DrawRevision is { SourceNeedsRebuild: false } && !IsDrawBusy && !HasUnsavedRunInput
         && (_sourceTiming is null || DrawRunStarted || DrawRevision.HasCapture
             // A flexible list ordered without results does not depend on the run before, complete or not.
             || (DrawRevision.Plan.Setup is not null && DrawRevision.Plan.SourceResults.Count == 0)
@@ -381,9 +381,17 @@ public sealed partial class MainViewModel
             var skipped = bibChange is not null ? bibChange.SkippedBibs : first?.Plan.Options.SkippedBibs;
             DrawSkippedBibsText = string.Join(", ", skipped ?? []);
             DrawRunStarted = lists.FirstOrDefault()?.StartedAt is not null
-                || fieldRevisions.Any(x => x.Plan.RunNumber > DrawRun);
+                || (lists.FirstOrDefault()?.SourceNeedsRebuild != true && fieldRevisions.Any(x => x.Plan.RunNumber > DrawRun));
             DrawBlocks.Clear();
-            if (flex) { BuildDrawSetup(starters, competitors, lists.FirstOrDefault()); }
+            if (flex)
+            {
+                if (DrawRun > 1 && _sourceRun is { } source)
+                {
+                    _drawClasses = source.Plan.Entries.ToDictionary(x => x.Entrant.CompetitorId, x => x.Entrant.Class);
+                    DrawEntryIssue = string.Empty;
+                }
+                BuildDrawSetup(starters, competitors, lists.FirstOrDefault());
+            }
             IsDrawSetupOpen = lists.Length == 0;
             DrawRevision = lists.FirstOrDefault();
             ShowDrawRevision();
@@ -459,6 +467,8 @@ public sealed partial class MainViewModel
         DrawContext = DrawCompetition is { } c
             ? $"{c.Values.ShortLabel}  /  Run {DrawRun} of {c.Values.RunCount}{CompetitionCodexLabel(c.Values)}"
             : "Choose a competition";
+        if (DrawRevision?.SourceNeedsRebuild == true)
+        { DrawHelp = "A late entry changed the source of this list. Recreate affected start lists in run order before timing."; }
         NotifyDraw();
     }
 
@@ -472,6 +482,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsFirstDrawRun)); OnPropertyChanged(nameof(IsLaterDrawRun));
         OnPropertyChanged(nameof(CanPrepareDraw)); OnPropertyChanged(nameof(DrawBlockReason)); OnPropertyChanged(nameof(DrawActionLabel));
         OnPropertyChanged(nameof(CanEditStartList)); OnPropertyChanged(nameof(CanAssignBibs)); OnPropertyChanged(nameof(ShowDrawPreview));
+        OnPropertyChanged(nameof(CanAddDrawCompetitor));
         OnPropertyChanged(nameof(CanExportDraw)); OnPropertyChanged(nameof(HasDrawSource));
         OnPropertyChanged(nameof(WindowTitle));
         OnPropertyChanged(nameof(CanEditDrawResults));
@@ -514,7 +525,7 @@ public sealed partial class MainViewModel
                 plan = FisStartOrder.SecondRun(_sourceRun, _sourceTiming?.ToRunFinishes() ?? DrawResults.Select(x => x.Read()).ToArray(), DrawReverseCount);
             }
             await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Environment.UserName,
-                DrawRun == 1 ? "Draw" : "Run 2 start order", DateTimeOffset.UtcNow, _sourceTimingVersion));
+                StartListSaveReason(), DateTimeOffset.UtcNow, _sourceTimingVersion));
             await LoadDrawAsync();
             SetStatus(DrawRun == 1 && IsDrawFis && DrawPointsListText.Length > 0 ? "Start list saved. " + DrawPointsListText : "Start list saved.");
         });
@@ -522,6 +533,10 @@ public sealed partial class MainViewModel
     }
 
     private IReadOnlyList<int>? SkippedBibsOrNull() => FisStartOrder.ParseBibList(DrawSkippedBibsText) is { Count: > 0 } bibs ? bibs : null;
+
+    private string StartListSaveReason() => DrawRevision?.SourceNeedsRebuild == true
+        ? $"Recreate Run {DrawRun} after audited late entry"
+        : DrawRun == 1 ? "Draw" : $"Run {DrawRun} start order";
 
     // Assigns bibs again in the current start order from the first bib, leaving out the skipped bibs.
     [RelayCommand]

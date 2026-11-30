@@ -47,6 +47,15 @@ public sealed partial class TimingView : UserControl
         if (vm is not null) { vm.PropertyChanged += OnViewModelChanged; BuildActions(vm); ConfigureColumns(); SynchronizeSelection(); SyncDialogs(); }
     }
 
+    private async void AddCompetitor_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is { } vm && sender is Button button && TopLevel.GetTopLevel(this) is Window owner)
+        {
+            await vm.ShowLateEntryAsync(owner, fromTiming: true);
+            button.Focus();
+        }
+    }
+
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.HasTimingIntermediates)) { ConfigureColumns(); }

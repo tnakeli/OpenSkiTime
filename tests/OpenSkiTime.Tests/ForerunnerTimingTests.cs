@@ -268,12 +268,18 @@ public sealed class ForerunnerTimingTests
             await timing.SelectRunAsync(list.Id);
             await timing.FollowStartOrderAsync(true);
             var first = timing.ArmedStart;
+            var revision = (await workspace.ReadAsync()).Revision;
+            var information = RaceInformation.Empty(list.Plan.Competition);
+            information = information with { Runs = information.Runs.Select(x => x.Number != list.Plan.RunNumber ? x
+                : x with { Forerunners = [new(s_a.Letter, new(s_a.FirstName, s_a.LastName, s_a.Nation))] }).ToArray() };
             // A failed save leaves the queue as it was.
-            await Assert.ThrowsAsync<SeriesConflictException>(() => timing.SetForerunnersAsync(list.Id, [s_a], _ => throw new SeriesConflictException()));
+            await Assert.ThrowsAsync<SeriesConflictException>(() => workspace.SaveRaceInformationWithForerunnersAsync(
+                list.Plan.CompetitionId, information, revision - 1, TimingRulesTests.At, list.Id, [s_a]));
             Assert.Empty(timing.Snapshot!.Forerunners);
             Assert.Equal(first, timing.ArmedStart);
             // A committed save switches the queue.
-            await timing.SetForerunnersAsync(list.Id, [s_a], _ => SaveForerunnersAsync(workspace, list, s_a));
+            await workspace.SaveRaceInformationWithForerunnersAsync(list.Plan.CompetitionId, information, revision,
+                TimingRulesTests.At, list.Id, [s_a]);
             Assert.Equal(s_a.Key, timing.ArmedStart);
         }
         finally { Directory.Delete(root, true); }

@@ -24,6 +24,14 @@ Drag a competitor from any grid to **At start** to restart that racer, including
 
 **CURRENT** is a display estimate using device time and a monotonic local clock. Final results subtract recorded impulses at full input precision and truncate to hundredths. Missing or conflicting timing displays **No time**. After all racers finish or are classified, **Prepare Run 2** opens the next run's start-list workflow. Finish or classify everyone on course before switching the active run.
 
+## Add a late competitor
+
+In Run 1, open **At start → Add competitor…** while Timing is open, or use **Add competitor…** in **Start lists** before timing. Search by code or name to choose a saved competitor or an athlete from the loaded offline FIS list. Use **Enter manually** when necessary. If a code or name already matches a series competitor, select that record or resolve the identity in **Competitors** before saving. The dialog shows the points edition or the reason verified discipline points are missing. It uses verified series points when available and preserves existing series-wide points records. For a FIS entry without verified discipline points, acknowledge the missing value.
+
+Check the bib and the position. The proposed bib follows the highest current bib and skips reserved numbers and numbers used by the other field. The proposed position is the end of the FIS list or of the applicable Club start block. Choose a position after competitors with timing evidence or an in-run result. A DNS or NPS with no timing evidence can stay later in the list. Record the operator and reason, plus the Jury decision or reference for an omitted FIS competitor, a non-standard placement or a change affecting a prepared later list. Save records the time and adds the competitor to **At start** after the transaction commits. You can save while capture is stopped or while only a backup clock is receiving. Undoing a queue move restores the earlier order and keeps any bibs added since that move.
+
+An affected later list shows that its source changed. Time or classify the added entrant in Run 1, then recreate affected lists in run order using **Create start list** and the actual source results where the order requires them. Recreate a stale, untimed list before opening it in **Timing** or making any timing decisions for it. The previous revisions remain in the series. A change that would affect an already-timed later run, an approved result or an approved timing report for the field needs separate Jury review.
+
 ## ALGE Timy 2 / Timy 3 native USB — Windows x64
 
 - Install the manufacturer's [Timy USB driver](https://alge-timing.com/alge/download/driver/TimyUSB_Driver_Setup_2.80.0.exe) once, using an administrator account when Windows requests it. Native Timy USB is not a virtual COM port. Check Device Manager if the device remains unknown or reports a missing driver.

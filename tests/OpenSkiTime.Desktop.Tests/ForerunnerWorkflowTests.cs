@@ -118,7 +118,7 @@ public partial class DesktopWorkflowTests
             await WaitTimingAsync(vm, () => vm.OnCourseRows.Any(x => x.IsForerunner));
             Assert.Matches(@"^\d+:\d{2}\.\d{2}", vm.OnCourseRows.Single().Clock.Time); // the running time, as for a competitor
             vm.SimulationTime = "12:00:45.0000"; await vm.SimulatePulseCommand.ExecuteAsync("finish");
-            await WaitTimingAsync(vm, () => workspace.Timing!.Snapshot!.Forerunners[0].Status == TimingStatus.Finished);
+            await WaitTimingAsync(vm, () => vm.RankingRows.Any(x => x.IsForerunner));
             // The Timing view shows the forerunner's time below the competitors, never with a rank.
             Assert.Equal(4500, workspace.Timing!.Snapshot!.Forerunners[0].Hundredths);
             var timedA = Assert.Single(vm.RankingRows, x => x.IsForerunner);

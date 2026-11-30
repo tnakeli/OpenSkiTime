@@ -22,13 +22,17 @@ public sealed class FisPointsList(
     public FisPenaltyListRules? PenaltyRules { get; } = penaltyRules;
     public string DisplayName => $"{ListCode}: {Name} ({PublishedOn:dd-MM-yyyy})";
 
-    public IEnumerable<FisAthlete> Search(string query) => Athletes.Values
-        .Where(x => query.Length > 0 && (x.Code.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || x.Surname.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || x.FirstName.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || (x.Nation?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
-            || (x.Club?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)))
-        .Take(40);
+    public IEnumerable<FisAthlete> Search(string query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return Athletes.Values.Where(x => words.Length > 0 && words.All(word =>
+            x.Code.Contains(word, StringComparison.OrdinalIgnoreCase)
+            || x.Surname.Contains(word, StringComparison.OrdinalIgnoreCase)
+            || x.FirstName.Contains(word, StringComparison.OrdinalIgnoreCase)
+            || (x.Nation?.Contains(word, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (x.Club?.Contains(word, StringComparison.OrdinalIgnoreCase) ?? false))).Take(40);
+    }
 }
 
 public static class FisPointsListReader

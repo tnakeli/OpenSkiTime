@@ -20,6 +20,25 @@ public sealed class StartListTests
     private static StartListRevision Stored(StartListPlan plan) => new(Guid.NewGuid(), 1, s_at, null, "Test operator", "Fixture", plan);
 
     [Fact]
+    public void LateEntryReplaysAfterOriginalDrawWithoutReassigningBibs()
+    {
+        var entrants = Entrants(4);
+        var plan = Draw(entrants[..3], new(FirstBib: 5, SkippedBibs: [6, 9]));
+        var originalChange = new StartListChange(StartListChangeKind.Move, "Original adjustment", plan.Entries[0].Entrant.CompetitorId, 3);
+        Assert.DoesNotContain("LateEntry", JsonSerializer.Serialize(originalChange), StringComparison.Ordinal);
+        plan = FisStartOrder.Apply(plan, originalChange);
+        Assert.Equal(11, FisStartOrder.DefaultLateBib(plan, [10]));
+        var late = new LateStartEntry(entrants[3], 11, "Timer", s_at, s_points, false, "Minutes 4");
+        var insertion = new StartListChange(StartListChangeKind.AddLateEntry, "Jury placement", ToPosition: 2, LateEntry: late);
+        Assert.Throws<DomainValidationException>(() => FisStartOrder.Apply(plan, insertion with { LateEntry = late with { JuryReference = null } }));
+        Assert.Throws<DomainValidationException>(() => FisStartOrder.Apply(plan, insertion with { LateEntry = late with { Bib = 9 } }));
+        var saved = FisStartOrder.Apply(plan, insertion);
+        Assert.Equal([7, 11, 8, 5], saved.Entries.Select(x => x.Bib));
+        var replayed = FisStartOrder.WithChanges(Draw(FisStartOrder.BaseEntrants(saved).ToArray(), plan.Options), saved.Changes);
+        Assert.Equal(JsonSerializer.Serialize(saved), JsonSerializer.Serialize(replayed));
+    }
+
+    [Fact]
     public void DrawReplaysRegardlessOfInputOrderAndExpandsTiedFirstGroup()
     {
         var entrants = Entrants(22);

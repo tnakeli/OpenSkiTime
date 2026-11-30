@@ -128,8 +128,7 @@ public static class TimingEngine
               StartEet = starts.Length == 1 && starts[0].EntrySource == ManualTimeSource.Eet,
               FinishEet = finishes.Length == 1 && finishes[0].EntrySource == ManualTimeSource.Eet };
         }
-        var startOrder = decisions.TryGetValue("q", out var queue) && queue.StartOrder is { } savedOrder
-            ? ParseStartOrder(savedOrder) : list.Plan.Entries.OrderBy(x => x.Position).Select(x => x.Bib).ToArray();
+        var startOrder = OperatedStartOrder(list.Plan, decisions.GetValueOrDefault("q")?.StartOrder);
         TimingSnapshot Snapshot(IReadOnlyList<TimingResult> results)
         {
             // Forerunners test the timing: an inconsistent intermediate of theirs needs review like a competitor's.
@@ -288,6 +287,25 @@ public static class TimingEngine
             DecisionKind.ManualTime => "m:" + decision.ObservationKey,
             _ => throw new DomainValidationException("Unknown timing correction.")
         };
+    }
+
+    public static IReadOnlyList<int> OperatedStartOrder(StartListPlan plan, string? savedOrder)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        if (savedOrder is null) { return plan.Entries.OrderBy(x => x.Position).Select(x => x.Bib).ToArray(); }
+        var startOrder = ParseStartOrder(savedOrder);
+        if (plan.Changes?.Any(x => x.Kind == StartListChangeKind.AddLateEntry) != true) { return startOrder; }
+        // Older queue decisions can predate an insertion. Keep their relative order and
+        // place each missing bib before its next neighbour in the official order.
+        var order = startOrder.ToList();
+        int? following = null;
+        foreach (var entry in plan.Entries.OrderByDescending(x => x.Position))
+        {
+            if (!order.Contains(entry.Bib))
+            { order.Insert(following is { } bib ? order.IndexOf(bib) : order.Count, entry.Bib); }
+            following = entry.Bib;
+        }
+        return order;
     }
 
     public static TimingDecision CurrentDecision(TimingDecision target, IReadOnlyList<TimingAudit> audit)

@@ -153,6 +153,8 @@ Worker debug logs are under `%LOCALAPPDATA%/OpenSkiTime/LiveTimingLogs`, rotated
 
 For protocol reconstruction, set `OST_FIS_WIRE_TRACE=1` in the environment before starting OpenSkiTime. The worker then logs the full FIS wire XML with password attributes and echoed passwords redacted, and writes a notice that the log contains racer identities. Enable it only while troubleshooting, retain such logs only locally, restrict access and delete them afterwards. Logs are never committed or added to the series database. The developer harness always traces, because it sends only synthetic racers.
 
+Adding a late competitor in Run 1 updates the standalone roster and start order in a full snapshot that also carries existing results. FIS can replace only the Run 1 start list when the other run orders are unchanged and untimed. A replacement start list clears that run on the FIS endpoint, so the publisher immediately replays all saved Run 1 results and restores the next starter. If the sequence is interrupted, the next publish retries from authoritative state.
+
 ## Build, simulation and tests
 
 An earlier-run correction during a later run triggers a full FIS replay of all runs. This restores subsequent cumulative differences/ranks even when their individual run times have not changed. The TCP E2E exercises a first-run correction that changes the second-run overall leader, verifying the final individual run time, total difference and rank on the wire.

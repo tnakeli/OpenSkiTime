@@ -24,6 +24,8 @@
             <TextBlock Text="REVERSE FASTEST" Classes="fieldLabel" VerticalAlignment="Center" />
             <ComboBox Name="DrawReversePicker" ItemsSource="{Binding ReverseChoices}" SelectedItem="{Binding DrawReverseCount}" Width="90" />
           </StackPanel>
+          <Button Name="DrawAddCompetitorButton" Content="Add competitor…" Click="AddCompetitor_Click" Classes="secondaryAction"
+                  IsVisible="{Binding CanAddDrawCompetitor}" />
           <Button Content="Export TSV" Command="{Binding ExportDrawCommand}" IsEnabled="{Binding CanExportDraw}" Classes="secondaryAction" />
           <Button Content="Print view…" Command="{Binding PrintDrawCommand}" IsEnabled="{Binding CanExportDraw}" Classes="secondaryAction" ToolTip.Tip="Save a printable HTML file. Open it in a browser to print or save as PDF." />
           <Button Content="{Binding DrawActionLabel}" Command="{Binding PrepareDrawCommand}" Classes="primaryAction" />

@@ -8,6 +8,10 @@ A Club (non-FIS) competition can hold several classes, men and women together, a
 - A **block** is one or more classes drawn and listed together. By default every class is its own block; **Merge with next** draws two blocks as one group and **Split** separates them again. Ranking and results stay per class.
 - The start list of a Club race holds every class, men and women together. (Lists of one gender can be saved through the file format, but the application offers one list per run.)
 
+## Late competitors
+
+Use **Add competitor…** on the saved Run 1 list or in the Timing queue. Choose a class represented in the saved start order. The proposed position follows the last member of its start block. A different position requires a recorded decision or reference. Later runs use the class and bib saved with the entrant and apply the block's normal eligibility and ordering rules. See [Adding a late competitor](timing.md#add-a-late-competitor).
+
 ## Setup grid in the Draw view
 
 One row per block, in start order (**Up** / **Down** move the selected block). **Same for all** copies the options of the selected block to every block.

@@ -128,13 +128,14 @@ public sealed partial class MainViewModel
     internal async Task BuildLiveSnapshotAsync()
     {
         var race = TimingCompetition ?? throw new LiveValidationException("Choose a timing competition.");
-        var activeList = _timingList ?? throw new LiveValidationException("Choose a saved timing run.");
+        var listId = _timingList?.Id ?? throw new LiveValidationException("Choose a saved timing run.");
         var timing = workspace.Timing ?? throw new LiveValidationException("Timing state unavailable.");
         var lists = await workspace.ReadStartListsAsync(race.Id);
+        var (activeList, current) = timing.ReadProjection() ?? throw new LiveValidationException("Timing snapshot unavailable.");
+        if (activeList.Id != listId) { throw new LiveValidationException("Timing selection changed. Start live timing for the selected race."); }
         var selected = lists.Revisions.GroupBy(x => x.Plan.RunNumber).Select(g => g.OrderByDescending(x => x.Revision).First())
             .Where(x => x.Plan.RunNumber != activeList.Plan.RunNumber).Append(activeList).OrderBy(x => x.Plan.RunNumber).ToArray();
         var runs = new List<LiveRun>(); var zone = TimeZoneInfo.FindSystemTimeZoneById(LiveTimeZone);
-        var current = timing.Snapshot ?? throw new LiveValidationException("Timing snapshot unavailable.");
         // Other runs are replayed with their saved forerunners, so their progress stays published.
         var information = await ReadRaceInformationForAsync(race);
         foreach (var list in selected)
@@ -197,18 +198,20 @@ public sealed partial class MainViewModel
                 });
                 return;
             }
-            var current = workspace.Timing?.Snapshot;
-            if (current is null || ReferenceEquals(current, _liveObservedTiming) || _liveSnapshot is null || _timingList is null || current.ListId != _timingList.Id) { return; }
-            var list = _timingList;
-            _liveLists = _liveLists.Where(x => x.Plan.RunNumber != list.Plan.RunNumber).Append(list).ToArray();
+            if (workspace.Timing?.ReadProjection() is not { } projection || ReferenceEquals(projection.Snapshot, _liveObservedTiming)
+                || _liveSnapshot is null || projection.List.Id != _timingList?.Id) { return; }
+            var (list, current) = projection;
+            var lists = _liveLists.Where(x => x.Plan.RunNumber != list.Plan.RunNumber).Append(list).ToArray();
             var run = LiveSnapshotMapper.MapRun(list, current, TimeZoneInfo.FindSystemTimeZoneById(LiveTimeZone), DateTimeOffset.UtcNow);
-            var liveCompetitors = LiveSnapshotMapper.Competitors(_liveLists);
-            _liveSnapshot = _liveSnapshot with { Version = ++_liveVersion, CurrentRun = TimingRun,
+            var liveCompetitors = LiveSnapshotMapper.Competitors(lists);
+            var updated = _liveSnapshot with { Version = ++_liveVersion, CurrentRun = TimingRun,
                 Competition = TimingCompetition is { } race ? LiveCompetitionInfo(race, list) : _liveSnapshot.Competition,
                 Competitors = liveCompetitors,
                 Runs = LiveSnapshotMapper.WithTotals(_liveSnapshot.Runs.Where(x => x.Number != run.Number).Append(run), liveCompetitors), UpdatedAt = DateTimeOffset.UtcNow };
-            _liveSnapshot.Validate(); _liveObservedTiming = current;
-            _livePanel.Offer(_liveCompetitionId!.Value, _liveSnapshot);
+            updated.Validate();
+            _livePanel.Offer(_liveCompetitionId!.Value, updated);
+            _liveSnapshot = updated; _liveLists = lists; _liveObservedTiming = current;
+            LiveTimingError = _livePanel.State.Error;
         }
         catch (LiveValidationException ex) { LiveTimingError = $"Live timing state could not update: {ex.Message} Timing capture continues."; }
         catch (Exception) { LiveTimingError = "Live timing state could not update. Reopen the panel and check race settings. Timing capture continues."; }

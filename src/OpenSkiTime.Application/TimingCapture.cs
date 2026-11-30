@@ -176,7 +176,9 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     private ClockContinuity _continuity = new();
     private readonly List<CaptureSession> _sessions = [];
     private StartListRevision? _list;
-    private TimingSnapshot? _snapshot;
+    private sealed record TimingProjection(StartListRevision List, TimingSnapshot Snapshot);
+    private TimingProjection? _projection;
+    private TimingSnapshot? _snapshot => Snapshot;
     private ITimingSource[] _sources = [];
     private string[] _labels = [];
     private string[] _connections = [];
@@ -222,7 +224,9 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     public string? Fault => Volatile.Read(ref _fault);
     public int Pending => Volatile.Read(ref _pending);
     public long SavedPackets => Interlocked.Read(ref _saved);
-    public TimingSnapshot? Snapshot => Volatile.Read(ref _snapshot);
+    public TimingSnapshot? Snapshot => Volatile.Read(ref _projection)?.Snapshot;
+    public (StartListRevision List, TimingSnapshot Snapshot)? ReadProjection()
+        => Volatile.Read(ref _projection) is { } projection ? (projection.List, projection.Snapshot) : null;
     public bool IsSimulation => HasTrainingInput || (IsActive && ActiveCaptureOptions.Any(x => x.Simulation));
     // The selected run holds training input (TimingReplay.HasTrainingInput); an opened session alone does not count.
     public bool HasTrainingInput => Volatile.Read(ref _hasTrainingInput);
@@ -313,7 +317,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     /// gate, so no impulse is attributed with either list while the save is in progress (raw input keeps being
     /// journalled), and the queue changes only after the save has committed. A failed save leaves timing unchanged.
     /// </summary>
-    public async Task SetForerunnersAsync(Guid listId, IReadOnlyList<TimingForerunner> forerunners, Func<CancellationToken, Task>? commit,
+    internal async Task SetForerunnersAsync(Guid listId, IReadOnlyList<TimingForerunner> forerunners, Func<CancellationToken, Task>? commit,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(forerunners);
@@ -341,6 +345,33 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             for (var channel = 0; channel < _expected.Length; channel++)
             { if (_expected[channel] != 0 && _snapshot is not null && !RaceFlow.Expected(_snapshot, channel).Any(x => x.Bib == _expected[channel])) { _expected[channel] = 0; } }
             AdvanceQueues();
+        }
+        finally { _state.Release(); }
+    }
+
+    internal async Task<DeskMutationResult<StartListRevision>> AddLateCompetitorAsync(Guid listId,
+        Func<LateEntryTimingState?, CancellationToken, Task<DeskMutationResult<StartListRevision>>> commit, CancellationToken ct)
+    {
+        await _state.WaitAsync(ct);
+        try
+        {
+            if (IsActive && _list?.Id != listId)
+            { throw new DomainValidationException("Select the active timing run before adding a competitor."); }
+            // During capture a raw packet may already be durable and still be waiting for this lock for attribution.
+            var timing = _list?.Id == listId && _snapshot is { } snapshot
+                ? new LateEntryTimingState(snapshot, _sessions.Count, IsActive ? null : SavedPackets)
+                : null;
+            var saved = await commit(timing, ct);
+            if (_list?.Id == listId)
+            {
+                var previousHead = _snapshot is null || RaceFlow.Waiting(_snapshot) is not { Count: > 0 } waiting ? null : waiting[0];
+                _list = saved.Value with { Plan = saved.Value.Plan with
+                { Competition = saved.Value.Plan.Competition with { IntermediateCount = _list.Plan.Competition.IntermediateCount } } };
+                Rebuild();
+                if (_followOrder && previousHead?.Bib == _expected[0]) { _expected[0] = 0; }
+                AdvanceQueues();
+            }
+            return saved;
         }
         finally { _state.Release(); }
     }
@@ -580,7 +611,8 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     private void Rebuild()
     {
         Volatile.Write(ref _hasTrainingInput, TimingReplay.HasTrainingInput(_sessions, s => _delivered.Contains(s.Id)));
-        if (_list is not null) { Volatile.Write(ref _snapshot, TimingEngine.Replay(_list, _observations, _audit, 0, 1, _forerunners)); }
+        if (_list is { } list)
+        { Volatile.Write(ref _projection, new(list, TimingEngine.Replay(list, _observations, _audit, 0, 1, _forerunners))); }
     }
 
     // An uncertain commit (saved, then a storage error reported) makes the retry meet a newer durable audit. Reload it
@@ -989,7 +1021,11 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     private async Task AppendDecisionAsync(TimingDecision decision, string operatorName, string reason, long? reversesId = null)
     {
         if (_snapshot is null) { throw new DomainValidationException("Choose a run first."); }
-        TimingEngine.ValidateDecision(decision, _snapshot);
+        var effective = reversesId is not null && decision.Kind == DecisionKind.StartOrder
+            && decision.StartOrder is { } order && _list is { } list
+            ? decision with { StartOrder = string.Join(",", TimingEngine.OperatedStartOrder(list.Plan, order)) }
+            : decision;
+        TimingEngine.ValidateDecision(effective, _snapshot);
         var before = TimingEngine.CurrentDecision(decision, _audit);
         if (before == decision) { return; }
         var startsRun = decision.Kind == DecisionKind.Assignment && decision.Bib is not null
