@@ -31,7 +31,9 @@ public sealed class RedrawConfirmationTests
             Assert.False(vm.IsError, vm.StatusMessage);
             Assert.Equal(0, dialogs.RedrawAsked + dialogs.BlockAsked);
             Assert.Equal("Draw again", vm.DrawActionLabel);
+            await RecordMoveAndBibChangeAsync(vm);
             var before = Snapshot(vm);
+            Assert.Equal(2, before.Changes);
 
             // Cancel: same revision, same entries, same seeds.
             dialogs.Answer = false;
@@ -47,6 +49,7 @@ public sealed class RedrawConfirmationTests
             var after = Snapshot(vm);
             Assert.Equal(before.Revision + 1, after.Revision);
             Assert.NotEqual(before.Seeds, after.Seeds);
+            Assert.Equal(0, after.Changes); // recorded moves and bib changes are gone
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -65,6 +68,7 @@ public sealed class RedrawConfirmationTests
             await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
             await vm.PrepareDrawCommand.ExecuteAsync(null);
             Assert.Equal(2, vm.DrawBlocks.Count);
+            await RecordMoveAndBibChangeAsync(vm);
             var before = Snapshot(vm);
 
             vm.SelectedDrawBlock = vm.DrawBlocks[0];
@@ -83,6 +87,8 @@ public sealed class RedrawConfirmationTests
             Assert.Equal(before.Revision + 1, after.Revision);
             Assert.NotEqual(before.Seeds[0], after.Seeds[0]);
             Assert.Equal(before.Seeds[1], after.Seeds[1]);
+            Assert.Equal(before.Block1Order, after.Block1Order); // the other block keeps its order
+            Assert.Equal(0, after.Changes);
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -117,14 +123,65 @@ public sealed class RedrawConfirmationTests
         finally { Directory.Delete(folder, true); }
     }
 
-    private sealed record State(int Revision, string Bibs, string Seeds0, string Seeds1)
+    [AvaloniaFact]
+    public async Task CapturedTimingInputRefusesRedrawWithoutAskingOrChangingAnything()
+    {
+        var (folder, path) = NewFolder("captured");
+        try
+        {
+            await CreateClubRaceAsync(path);
+            var dialogs = new Dialogs(path);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            using var vm = new MainViewModel(workspace, dialogs, fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
+            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            var listId = vm.DrawRevision!.Id;
+            await workspace.Timing!.SelectRunAsync(listId);
+            await workspace.Timing.AddManualTimestampAsync(listId, 0, "12:00:00.00", "Operator", "Start impulse missing");
+            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
+            Assert.True(vm.DrawRevision!.HasCapture);
+            var before = Snapshot(vm);
+
+            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.True(vm.IsError);
+            vm.SelectedDrawBlock = vm.DrawBlocks[0];
+            await vm.DrawSelectedBlockAgainCommand.ExecuteAsync(null);
+
+            Assert.True(vm.IsError);
+            Assert.Equal(0, dialogs.RedrawAsked + dialogs.BlockAsked);
+            Assert.Equal(before, Snapshot(vm));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    private sealed record State(int Revision, string Bibs, string Seeds0, string Seeds1, int Changes, string Block1Order)
     {
         public string[] Seeds => [Seeds0, Seeds1];
     }
 
     private static State Snapshot(MainViewModel vm) => new(vm.DrawRevision!.Revision,
         string.Join(",", vm.DrawEntries.Select(x => x.Bib + ":" + x.Entrant.Athlete.Surname)),
-        vm.DrawBlocks[0].Seed, vm.DrawBlocks[1].Seed);
+        vm.DrawBlocks[0].Seed, vm.DrawBlocks[1].Seed, vm.DrawRevision.Plan.Changes?.Count ?? 0,
+        string.Join(",", vm.DrawEntries.Where(OddRacer).Select(x => x.Entrant.Athlete.Surname)));
+
+    // The second block (class M10) holds the odd-numbered synthetic racers.
+    private static bool OddRacer(StartListEntry entry)
+        => int.Parse(entry.Entrant.Athlete.Surname.ToUpperInvariant()["RACER".Length..], System.Globalization.CultureInfo.InvariantCulture) % 2 == 1;
+
+    // A recorded move and a bib change, so a redraw has something to lose.
+    private static async Task RecordMoveAndBibChangeAsync(MainViewModel vm)
+    {
+        vm.SelectedDrawRow = vm.DrawStartListRows[0];
+        vm.DrawMoveToPosition = "3";
+        vm.DrawMoveReason = "Penalty";
+        await vm.MoveDrawEntryCommand.ExecuteAsync(null);
+        Assert.False(vm.IsError, vm.StatusMessage);
+        vm.DrawFirstBib = 101;
+        await vm.AssignBibsCommand.ExecuteAsync(null);
+        Assert.False(vm.IsError, vm.StatusMessage);
+        Assert.Equal(2, vm.DrawRevision!.Plan.Changes!.Count);
+    }
 
     private static (string Folder, string Path) NewFolder(string name)
     {

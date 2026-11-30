@@ -301,7 +301,9 @@ public sealed partial class MainViewModel
         foreach (var other in DrawBlocks.Where(x => !ReferenceEquals(x, row)).Where(x => x.Seed.Length == 0)) { other.Seed = NewDrawSeed(); }
         row.Seed = NewDrawSeed();
         _keepDrawSeeds = true;
-        await PrepareDrawAsync();
+        // The flag only tells PrepareDrawAsync that this block redraw has already asked; it never outlives this call.
+        try { await PrepareDrawAsync(); }
+        finally { _keepDrawSeeds = false; }
     }
 
     private static string NewDrawSeed() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
