@@ -708,6 +708,44 @@ class VerificationBaselineTests(Scenario):
         self.assertEqual(len([r for r in self.w.backend.requests if r.role == "develop"]), 2)
 
 
+class E2EBaselineTests(Scenario):
+    @staticmethod
+    def with_e2e(**e2e) -> bytes:
+        data = json.loads(VERIFY_OK)
+        data["e2e"] = e2e
+        return json.dumps(data).encode()
+
+    def test_summary_accepts_an_e2e_failure_only_when_the_unpatched_run_fails_the_same_way(self):
+        from ostf.pipeline import _verify_summary
+
+        stop = "System.TimeoutException : Timed out waiting for: bib 3 selected"
+        self.assertTrue(_verify_summary(self.with_e2e(exit_code=0, failure=""))["passed"])
+        same = _verify_summary(self.with_e2e(exit_code=2, failure=stop, baseline_exit_code=2,
+                                             baseline_failure=stop))
+        self.assertTrue(same["passed"])
+        self.assertEqual(same["e2e_preexisting_failure"], stop)
+        # The unpatched run passes: the change broke the suite.
+        self.assertFalse(_verify_summary(self.with_e2e(exit_code=2, failure=stop, baseline_exit_code=0,
+                                                       baseline_failure=""))["passed"])
+        # Both fail, but at a different point: the change may have caused the earlier failure.
+        self.assertFalse(_verify_summary(self.with_e2e(
+            exit_code=2, failure="Timed out waiting for: bib 1 selected", baseline_exit_code=2,
+            baseline_failure=stop))["passed"])
+        # No baseline run, or no failure line to compare.
+        self.assertFalse(_verify_summary(self.with_e2e(exit_code=2, failure=stop))["passed"])
+        self.assertFalse(_verify_summary(self.with_e2e(exit_code=2, failure="", baseline_exit_code=2,
+                                                       baseline_failure=""))["passed"])
+
+    def test_a_preexisting_e2e_failure_reaches_ready_with_a_note(self):
+        stop = "System.TimeoutException : Timed out waiting for: bib 3 selected"
+        self.w.backend.script["verify"] = RunResult("ok", {"verify.json": self.with_e2e(
+            exit_code=2, failure=stop, baseline_exit_code=2, baseline_failure=stop)})
+        self.assertEqual(self.to_ready(), "ready")
+        summary = self.w.gh.factory_comments(self.w.record()["task"]["pr_number"])[-1]
+        self.assertIn("real-window E2E suite also fails without this change", summary)
+        self.assertIn("bib 3 selected", summary)
+
+
 class BinaryAssetTests(Scenario):
     ICON = "\n".join([
         "diff --git a/tests/OpenSkiTime.Tests/icon.png b/tests/OpenSkiTime.Tests/icon.png",

@@ -261,7 +261,8 @@ class PipelineMixin:
         timeout = self.cfg.timeouts.verify
         if task.get("e2e"):
             phases += (("e2e", "none"),)
-            timeout += self.cfg.timeouts.e2e
+            # A failed real-window run is repeated on the unpatched commit (see _verify_summary).
+            timeout += 2 * self.cfg.timeouts.e2e
         request = RunRequest(
             run_id=self.run_id(record, "verify"), role="verify", family=None,
             head_sha=task["head_sha"], base_sha=task["head_sha"],
@@ -564,6 +565,11 @@ class PipelineMixin:
             parts.append(f"{len(preexisting)} tests also fail without this change in the factory VM "
                          "(environment, not this change), so they were not counted against it:\n"
                          + render.fence("\n".join(preexisting), 6000))
+        e2e_failure = (task.get("verification") or {}).get("e2e_preexisting_failure")
+        if e2e_failure:
+            parts.append("The real-window E2E suite also fails without this change in the factory VM, "
+                         "at the same point, so it does not verify this change. Run it yourself if the "
+                         "change affects the desktop workflow:\n" + render.fence(e2e_failure, 600))
         if task.get("missing_reviewers"):
             parts.append(f"This change touches a protected area, and {', '.join(task['missing_reviewers'])} "
                          "was unavailable for review. Ask for that review before merging if you want it.")
@@ -622,6 +628,7 @@ def _verify_summary(raw: bytes) -> dict[str, Any]:
     passed = isinstance(data, dict) and bool(data)
     preexisting: list[str] = []
     new_failures: list[str] = []
+    e2e_preexisting = ""
     for name in ("restore", "test", "e2e"):
         phase = data.get(name) if isinstance(data, dict) else None
         if phase is None:
@@ -630,9 +637,23 @@ def _verify_summary(raw: bytes) -> dict[str, Any]:
             passed = False
             continue
         item = {k: phase.get(k) for k in ("exit_code", "build_exit_code", "test_exit_code",
-                                         "baseline_build_exit_code", "passed", "failed", "skipped")
+                                         "baseline_build_exit_code", "baseline_exit_code", "passed", "failed",
+                                         "skipped")
                 if isinstance(phase.get(k), int) and not isinstance(phase.get(k), bool)}
         phases[name] = item
+        if name == "e2e":
+            failure = render.clean(phase.get("failure"), 300) if isinstance(phase.get("failure"), str) else ""
+            baseline = phase.get("baseline_failure")
+            baseline = render.clean(baseline, 300) if isinstance(baseline, str) else None
+            # The suite also fails without the patch, and at the same point: the environment's
+            # failure, not the change's. A different failure point still counts.
+            explained = (item.get("exit_code") not in (0, None) and bool(failure)
+                         and item.get("baseline_exit_code") not in (0, None) and baseline == failure)
+            if explained:
+                e2e_preexisting = failure
+            elif item.get("exit_code") != 0:
+                passed = False
+            continue
         if name != "test":
             if item.get("exit_code") != 0:
                 passed = False
@@ -656,5 +677,5 @@ def _verify_summary(raw: bytes) -> dict[str, Any]:
     if "test" not in phases:
         passed = False
     return {"passed": passed, "phases": phases, "preexisting_failures": preexisting,
-            "new_failures": new_failures}
+            "new_failures": new_failures, "e2e_preexisting_failure": e2e_preexisting}
 
