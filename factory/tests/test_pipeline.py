@@ -1235,6 +1235,29 @@ class MasterSyncTests(Scenario):
         self.assertEqual(record["task"]["head_sha"], pushed)
         self.assertNotIn("pending_merge", record["task"])
 
+    def test_a_pushed_merge_with_a_different_tree_is_not_adopted(self):
+        self.assertEqual(self.to_ready(), "ready")
+        record = self.w.record()
+        task = record["task"]
+        master = self.push_to_master({"docs/other.md": "other\n"})
+        work = self.w.root / "master-change"
+        run_git(work, "fetch", "--quiet", "origin")
+        run_git(work, "checkout", "--quiet", "-B", "forged", task["head_sha"])
+        message = self.w.orch._merge_message(record, task)
+        run_git(work, "-c", "user.name=X", "-c", "user.email=x@example.invalid", "merge", "--no-ff",
+                "-m", message, master)
+        (work / "tests/OpenSkiTime.Tests/DuplicateImpulseTests.cs").write_text("// changed\n", encoding="utf-8")
+        run_git(work, "add", "-A")
+        run_git(work, "-c", "user.name=X", "-c", "user.email=x@example.invalid", "commit", "--amend",
+                "--no-edit")
+        run_git(work, "push", "--quiet", "origin", f"forged:{task['branch']}")
+        task["pending_merge"] = {"base": master, "head": task["head_sha"]}
+        self.w.store.save_record(record)
+        self.w.tick(60)
+        record = self.w.record()
+        self.assertNotIn("pending_merge", record["task"])
+        self.assertEqual(record["task"]["head_sha"], task["head_sha"])
+
     def test_master_check_is_rate_limited(self):
         self.assertEqual(self.to_ready(), "ready")
         calls = []

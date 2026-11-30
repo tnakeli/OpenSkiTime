@@ -57,7 +57,11 @@ function Test-OstfHost {
         Repair-OstfCheckpoint $Vm  # only when 'clean' is missing after an interrupted refresh
     }
     $checkpoint = Get-VMSnapshot -VMName $Vm.name -Name $Vm.checkpoint -ErrorAction SilentlyContinue
-    $checks.Add((New-OstfCheck 'clean checkpoint' ($null -ne $checkpoint) $Vm.checkpoint))
+    # A running refresh renames the checkpoints for a moment; the next reset repairs a promotion
+    # that was interrupted (Repair-OstfCheckpoint).
+    $promoting = $machine.State -eq 'Running' -and @(Get-VMSnapshot -VMName $Vm.name -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -in "$($Vm.checkpoint)-next", "$($Vm.checkpoint)-old" }).Count -gt 0
+    $checks.Add((New-OstfCheck 'clean checkpoint' ($null -ne $checkpoint -or $promoting) $Vm.checkpoint))
     $nics = @(Get-VMNetworkAdapter -VMName $Vm.name)
     $nicOk = $nics.Count -eq 1 -and $nics[0].SwitchName -eq $Vm.switch
     $checks.Add((New-OstfCheck 'single adapter on the internal switch' $nicOk `
@@ -75,14 +79,16 @@ function Test-OstfPortAcl([hashtable] $Vm) {
     # only to and from the host address, so one VM cannot reach another.
     $acls = @(Get-VMNetworkAdapterAcl -VMName $Vm.name -ErrorAction SilentlyContinue)
     # Hyper-V stores a 'Both' rule as one inbound and one outbound entry.
+    $hostForms = @($Vm.host_ip, "$($Vm.host_ip)/32")
     $has = {
-        param($action, $address)
-        $matching = @($acls | Where-Object { "$($_.Action)" -eq $action -and
-                "$($_.RemoteAddress)" -in @($address, "$address/32", "$address/128") })
+        param($action, $forms)
+        $matching = @($acls | Where-Object { "$($_.Action)" -eq $action -and "$($_.RemoteAddress)" -in $forms })
         $directions = @($matching | ForEach-Object { "$($_.Direction)" })
         ($directions -contains 'Both') -or (($directions -contains 'Inbound') -and ($directions -contains 'Outbound'))
     }
-    (& $has 'Allow' $Vm.host_ip) -and (& $has 'Deny' '0.0.0.0/0') -and (& $has 'Deny' '::/0')
+    # Any other Allow rule (a peer VM, the subnet) would be more specific than the deny-all.
+    $extra = @($acls | Where-Object { "$($_.Action)" -eq 'Allow' -and "$($_.RemoteAddress)" -notin $hostForms })
+    (& $has 'Allow' $hostForms) -and (& $has 'Deny' @('0.0.0.0/0')) -and (& $has 'Deny' @('::/0')) -and $extra.Count -eq 0
 }
 
 function Assert-OstfIsolation([hashtable] $Vm) {
@@ -321,6 +327,15 @@ function Invoke-OstfRun {
                 if ($code.Count -ne 1 -or $code[0] -isnot [int] -or $code[0] -ne 0) { $phaseFailed = $true; break }
             }
         }
+        else {
+            Invoke-Command -Session $agent -ArgumentList $Job.secret_env {
+                param($variables)
+                foreach ($name in @($variables.Keys)) {
+                    [Environment]::SetEnvironmentVariable($name, $variables[$name], 'Process')
+                }
+                & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -File 'C:\ostf\bin\run-agent.ps1' -JobFile 'C:\ostf\in\job.json' *> $null
+            } *> $null
+        }
         if ($Job.role -eq 'refresh') {
             # The log comes back for diagnosis; the agent's desktop session keeps running because
             # the checkpoint must capture it (the real-window tests need an interactive desktop).
@@ -337,15 +352,6 @@ function Invoke-OstfRun {
             $agent = $null; $admin = $null
             Update-OstfCheckpoint $vm
             return @{ status = 'ok'; exit_code = 0; detail = 'golden checkpoint refreshed'; credentials = @{} }
-        }
-        else {
-            Invoke-Command -Session $agent -ArgumentList $Job.secret_env {
-                param($variables)
-                foreach ($name in @($variables.Keys)) {
-                    [Environment]::SetEnvironmentVariable($name, $variables[$name], 'Process')
-                }
-                & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -File 'C:\ostf\bin\run-agent.ps1' -JobFile 'C:\ostf\in\job.json' *> $null
-            } *> $null
         }
         $returned = Receive-OstfOutputs $admin $Job $credentialMap
         $status = Read-OstfStatus $Job.out_dir

@@ -153,10 +153,8 @@ class PipelineMixin:
                        + ["Resolve the conflict in the pull request yourself, or revoke this work "
                           "order and approve a new revision that starts from the current master."])
             return True
-        except GitError:
-            task.pop("pending_merge", None)
-            self.store.save_record(record)
-            raise
+        # Any other git error (a push that may have reached GitHub before the connection broke)
+        # keeps pending_merge: the next tick adopts the pushed merge or clears the record.
         self._finish_merge(record, head, base)
         return True
 
@@ -186,7 +184,8 @@ class PipelineMixin:
 
     def _adopt_pending_merge(self, record: dict[str, Any]) -> bool:
         """After an interrupted master sync: adopt the pushed commit only if it is exactly the
-        factory's merge of the recorded base into the recorded head and passes validation."""
+        factory's merge of the recorded base into the recorded head: same parents and message,
+        and the same tree as the merge repeated here."""
         task = record["task"]
         pending = task["pending_merge"]
         remote = self.git.remote_sha(task["branch"])
@@ -197,11 +196,17 @@ class PipelineMixin:
             if work_order is None:
                 return True
             if (parents == [task["head_sha"], pending["base"]]
-                    and self.git.head_message(remote).strip() == self._merge_message(record, task).strip()
-                    and not self.git.checked_changes(self._merge_validator(work_order),
-                                                     pending["base"], remote)):
-                self._finish_merge(record, remote, pending["base"])
-                return True
+                    and self.git.head_message(remote).strip() == self._merge_message(record, task).strip()):
+                try:
+                    expected = self.git.merge_base_branch(
+                        task["branch"], task["head_sha"], pending["base"],
+                        self._merge_message(record, task), self._author(),
+                        self._merge_validator(work_order), push=False)
+                except GitError:
+                    expected = None
+                if expected and self.git.rev_tree(expected) == self.git.rev_tree(remote):
+                    self._finish_merge(record, remote, pending["base"])
+                    return True
         task.pop("pending_merge", None)
         self.store.save_record(record)
         return False

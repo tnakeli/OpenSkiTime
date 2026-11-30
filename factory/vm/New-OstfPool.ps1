@@ -15,7 +15,8 @@
     The guest admin password is read from the first line of standard input, never from argv.
     Afterwards list the VMs in config.toml ([vm] names and vm_ips) and restart the factory.
 
-    -AclOnly adds only the port ACLs to the named VMs (no copies, no sealing).
+    -AclOnly only sets the port ACLs on the named VMs and seals each of them again (no copies,
+    no password).
 #>
 param(
     [string] $Source = 'ostf-agent',
@@ -60,16 +61,23 @@ function Set-OstfVmSettings([string] $Name) {
     Set-OstfPortAcl $Name
 }
 
+$golden = Join-Path $PSScriptRoot 'Set-OstfGolden.ps1'
 if ($AclOnly) {
-    foreach ($name in @($Source) + $Names) { if (Get-VM -Name $name -ErrorAction SilentlyContinue) { Set-OstfPortAcl $name } }
-    Write-Host 'Port ACLs set.'
+    # The ACLs are part of the VM configuration that the 'clean' checkpoint restores, so each VM
+    # is shut down, given the ACLs and sealed again; otherwise the next restore removes them.
+    foreach ($name in @($Source) + $Names) {
+        if (-not (Get-VM -Name $name -ErrorAction SilentlyContinue)) { continue }
+        Stop-OstfGuest $name
+        Set-OstfPortAcl $name
+        & $golden -Mode Seal -Name $name
+    }
+    Write-Host 'Port ACLs set and sealed.'
     return
 }
 if ($Names.Count -ne $Addresses.Count) { throw 'Names and Addresses must have the same length' }
 $password = [Console]::In.ReadLine()
 if (-not $password) { throw 'the guest admin password is expected on standard input' }
 $credential = [pscredential]::new('ostf-admin', (ConvertTo-SecureString $password -AsPlainText -Force))
-$golden = Join-Path $PSScriptRoot 'Set-OstfGolden.ps1'
 
 Stop-OstfGuest $Source
 $export = Join-Path $VmFolder 'export'

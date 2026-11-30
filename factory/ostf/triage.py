@@ -55,12 +55,21 @@ class TriageMixin:
             return False
         if self.pick_family("triage", order=TRIAGE_ORDER) is None:
             return False
-        for record in self.store.records():
-            if record["state"] == "triage" and record["work_order"] not in unchecked:
-                # A failure is charged to this record (and blocks it after repeated failures);
-                # the next candidate then gets its turn instead of the queue stalling.
-                if self._guard(record, self.run_triage, record):
-                    return True
+        busy = getattr(self, "_busy", set())
+        for listed in self.store.records():
+            # Reloaded each time: with parallel VMs another worker may have triaged, or a tick
+            # cancelled, this record while this worker's VM job ran without the lock.
+            record = self.store.load_record(listed["work_order"])
+            if (record is None or record["state"] != "triage" or record["work_order"] in unchecked
+                    or record["work_order"] in busy):
+                continue
+            if self._triage_budget_used() + getattr(self, "_running_roles", {}).get("triage", 0) \
+                    >= self.cfg.triage_daily_limit:
+                return False
+            # A failure is charged to this record (and blocks it after repeated failures); the
+            # next candidate then gets its turn instead of the queue stalling.
+            if self._guard(record, self.run_triage, record):
+                return True
         for issue in self.gh.list_open_issues():
             wo_id = work_order_id(int(issue["number"]))
             if self.store.load_record(wo_id) is not None or not self._is_candidate(issue):

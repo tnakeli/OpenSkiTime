@@ -344,10 +344,14 @@ class Orchestrator(TriageMixin, PipelineMixin):
     def recover(self) -> None:
         """Called once at startup: make sure no VM run survived an orchestrator crash (every VM
         of the pool is turned off and restored)."""
+        # Reset first: a VM left running by a crash (for example in the middle of a golden
+        # refresh) fails its host check until it is turned off and its checkpoint repaired.
+        try:
+            self.backend.reset()
+        except Exception as error:  # noqa: BLE001 - reported; the host check below decides
+            self.audit.event("recover_reset_failed", error=str(error))
         ok, reason = self.backend.available()
         self.audit.event("recover", backend=reason)
-        if ok:
-            self.backend.reset()
 
     # ---------------------------------------------------------------------------------
     # Records, labels and comments
@@ -849,11 +853,14 @@ class Orchestrator(TriageMixin, PipelineMixin):
             try:
                 result = self.backend.run(request, locked_cancel, set_profile, slot=slot)
             finally:
-                set_profile("none")
-                self.lock.acquire()
-                if request.family:
-                    self._running_families[request.family] -= 1
-                self._running_roles[request.role] -= 1
+                # The lock is taken back whatever happens, so the worker always owns it again.
+                try:
+                    set_profile("none")
+                finally:
+                    self.lock.acquire()
+                    if request.family:
+                        self._running_families[request.family] -= 1
+                    self._running_roles[request.role] -= 1
         if request.family:
             self._charge(request.family, result.seconds)
             log = (result.outputs.get("log.txt", b"") + result.outputs.get("agent-output.txt", b""))

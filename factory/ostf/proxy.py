@@ -19,6 +19,7 @@ from typing import Callable, Iterable
 
 MAX_HEAD = 8192
 MAX_CONNECTIONS = 64
+MAX_CLIENTS = 16
 DENIAL_AUDIT_PER_MINUTE = 30
 HEAD_TIMEOUT = 10.0
 IDLE_TIMEOUT = 600.0
@@ -92,10 +93,11 @@ class EgressProxy:
         self._lock = threading.Lock()
         self._tunnels: dict[socket.socket, str] = {}
         # The VM can open many connections; the host keeps a fixed number of handler threads
-        # and a bounded number of audit writes so the guest cannot exhaust the orchestrator.
-        self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
-        self._denials: list[float] = []
-        self._suppressed = 0
+        # and a bounded number of audit writes per client address, so one VM can neither exhaust
+        # the orchestrator nor starve or silence the others.
+        self._slots: dict[str, threading.BoundedSemaphore] = {}
+        self._denials: dict[str, list[float]] = {}
+        self._suppressed: dict[str, int] = {}
         self._server: socketserver.ThreadingTCPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -142,14 +144,15 @@ class EgressProxy:
 
         class Handler(socketserver.BaseRequestHandler):
             def handle(self) -> None:  # noqa: D401
-                if not proxy._slots.acquire(blocking=False):
+                slots = proxy._client_slots(str(self.client_address[0]))
+                if not slots.acquire(blocking=False):
                     proxy._deny_audit(str(self.client_address[0]), "too many connections")
                     self.request.close()
                     return
                 try:
                     proxy._handle(self.request, self.client_address)
                 finally:
-                    proxy._slots.release()
+                    slots.release()
 
         class Server(socketserver.ThreadingTCPServer):
             daemon_threads = True
@@ -170,15 +173,26 @@ class EgressProxy:
             self._server = None
             self._audit("proxy_stopped")
 
+    def _client_slots(self, client: str) -> threading.BoundedSemaphore:
+        with self._lock:
+            if client not in self._slots:
+                if len(self._slots) >= MAX_CLIENTS:
+                    # Unknown sources beyond the pool share one small bucket.
+                    client = "*"
+                self._slots.setdefault(client, threading.BoundedSemaphore(MAX_CONNECTIONS))
+            return self._slots[client]
+
     def _deny_audit(self, client: str, reason: str) -> None:
         now = time.monotonic()
         with self._lock:
-            self._denials = [t for t in self._denials if now - t < 60]
-            if len(self._denials) >= DENIAL_AUDIT_PER_MINUTE:
-                self._suppressed += 1
+            key = client if client in self._denials or len(self._denials) < MAX_CLIENTS else "*"
+            recent = [t for t in self._denials.get(key, []) if now - t < 60]
+            if len(recent) >= DENIAL_AUDIT_PER_MINUTE:
+                self._denials[key] = recent
+                self._suppressed[key] = self._suppressed.get(key, 0) + 1
                 return
-            self._denials.append(now)
-            suppressed, self._suppressed = self._suppressed, 0
+            self._denials[key] = recent + [now]
+            suppressed = self._suppressed.pop(key, 0)
         self._audit("proxy_denied", client=client, reason=reason, suppressed_before=suppressed)
 
     # Request handling ------------------------------------------------------------------
@@ -249,7 +263,7 @@ class EgressProxy:
                 except OSError:
                     pass
             return
-        self._audit("proxy_allowed", host=host, profile=profile)
+        self._audit("proxy_allowed", host=host, profile=profile, client=source)
         _send(conn, b"HTTP/1.1 200 Connection Established\r\n\r\n")
         try:
             _relay(conn, upstream)

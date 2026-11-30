@@ -176,8 +176,10 @@ class Git:
 
     def merge_base_branch(self, branch: str, expected_head: str, base_sha: str, message: str,
                           author: tuple[str, str],
-                          validate: Callable[[list[tuple[str, str]]], list[str]]) -> str:
-        """Merge the base branch commit into the task branch and push the merge commit.
+                          validate: Callable[[list[tuple[str, str]]], list[str]],
+                          push: bool = True) -> str:
+        """Merge the base branch commit into the task branch and push the merge commit (with
+        push=False only the local merge is made, to compare it with a pushed one).
 
         Changelog files merge with git's built-in union driver (both sides' new entries stay).
         Any other conflict aborts the merge and raises MergeConflict with the paths. The merged
@@ -185,11 +187,12 @@ class Git:
         may differ from it."""
         if not (_BRANCH.match(branch) and _SHA.match(expected_head) and _SHA.match(base_sha)):
             raise GitError("invalid branch, head or base")
-        remote = self.remote_sha(branch)
-        if remote != expected_head:
-            raise GitError(f"remote branch head {remote} is not the expected {expected_head}")
-        self.fetch()
-        self._clean_checkout(expected_head, branch)
+        if push:
+            remote = self.remote_sha(branch)
+            if remote != expected_head:
+                raise GitError(f"remote branch head {remote} is not the expected {expected_head}")
+            self.fetch()
+        self._clean_checkout(expected_head, "factory-merge" if not push else branch)
         info = self.workdir / ".git" / "info"
         info.mkdir(parents=True, exist_ok=True)
         (info / "attributes").write_text("CHANGELOG*.md merge=union\n", encoding="utf-8")
@@ -209,7 +212,8 @@ class Git:
             self.git("reset", "--hard", expected_head)
             raise GitError("post-merge validation failed: " + "; ".join(violations))
         sha = self.rev("HEAD")
-        self.git("push", "origin", f"HEAD:refs/heads/{branch}")
+        if push:
+            self.git("push", "origin", f"HEAD:refs/heads/{branch}")
         return sha
 
     def raw_changes(self, *spec: str) -> list[tuple[str, str, str, str]]:
