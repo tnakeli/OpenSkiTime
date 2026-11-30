@@ -138,6 +138,59 @@ public class WalCheckpointTests
     }
 
     [Fact]
+    public void TruncateAfterSafeCloseOfReaderAndWriterHandlesEmptiesTheWal()
+    {
+        using var lab = new WalCheckpointLab();
+        using var checkpointer = lab.Open(busyTimeoutSeconds: 0); // the only connection left after the safe close
+        var reader = lab.Open(busyTimeoutSeconds: 0);
+        var snapshot = reader.BeginTransaction(deferred: true);
+        WalCheckpointLab.CountPackets(reader);
+        for (var i = 0; i < 5; i++) { lab.AppendPackets("A", 10); }
+        var writer = lab.Open(busyTimeoutSeconds: 0);
+        var open = writer.BeginTransaction();
+        for (var i = 0; i < 5; i++) { WalCheckpointLab.Execute(writer, "INSERT INTO RawPackets (Channel, Payload) VALUES ('B', zeroblob(1024))"); }
+        Assert.True(WalCheckpointLab.Checkpoint(checkpointer, "TRUNCATE").Busy);
+
+        // Safe close: the reader snapshot ends and the writer commits; then both handles are closed, not just idle.
+        snapshot.Rollback(); snapshot.Dispose(); reader.Dispose();
+        open.Commit(); open.Dispose(); writer.Dispose();
+
+        // The checkpointer connection is still open, so the close of the others did not remove the WAL.
+        var before = lab.WalBytes();
+        Assert.True(before > 0);
+        var done = WalCheckpointLab.Checkpoint(checkpointer, "TRUNCATE");
+        _output.WriteLine($"WAL before TRUNCATE after safe close {before / 1024} KiB, busy {done.Busy}, after {lab.WalBytes()} bytes");
+        Assert.False(done.Busy);
+        Assert.Equal(0, lab.WalBytes());
+        Assert.Equal(55, WalCheckpointLab.CountPackets(checkpointer));
+    }
+
+    [Fact]
+    public void WalSurvivesWhenAReadOnlyAuditConnectionClosesLast()
+    {
+        using var lab = new WalCheckpointLab();
+        long whileReaderOpen;
+        using (var audit = lab.OpenReadOnly())
+        {
+            WalCheckpointLab.CountPackets(audit); // the first read joins the WAL; an unused connection holds no lock
+            for (var i = 0; i < 5; i++) { lab.AppendPackets("A", 10); }
+            Assert.Equal(50, WalCheckpointLab.CountPackets(audit));
+            // The write connections have all closed, but the audit reader is still open, so the WAL cannot be removed yet.
+            whileReaderOpen = lab.WalBytes();
+            Assert.True(whileReaderOpen > 0);
+        }
+
+        // A read-only connection cannot checkpoint or delete the WAL when it closes last, so the file stays behind.
+        var afterClose = lab.WalBytes();
+        _output.WriteLine($"WAL while audit reader open {whileReaderOpen / 1024} KiB, after it closed last {afterClose / 1024} KiB");
+        Assert.True(afterClose > 0);
+
+        // The next read-write open and close performs the cleanup.
+        lab.Open().Dispose();
+        Assert.False(File.Exists(lab.WalPath));
+    }
+
+    [Fact]
     public void TruncateCheckpointIsBlockedByAnOpenWriteTransaction()
     {
         using var lab = new WalCheckpointLab();
@@ -160,7 +213,7 @@ public class WalCheckpointTests
         using var lab = new WalCheckpointLab();
         for (var i = 0; i < 20; i++) { lab.AppendPackets("A", 10); }
         // Every production connection is opened with Pooling = false, so each close is a real sqlite3_close. The last
-        // close checkpoints the WAL into the database and deletes the -wal file.
+        // read-write close (a read-only close does not, see WalSurvivesWhenAReadOnlyAuditConnectionClosesLast) checkpoints the WAL into the database and deletes the -wal file.
         Assert.False(File.Exists(lab.WalPath));
         using var verify = lab.Open();
         Assert.Equal(200, WalCheckpointLab.CountPackets(verify));
@@ -238,7 +291,14 @@ public class WalCheckpointBenchmarkTests
             new() { Name = "baseline-longread", Duration = duration, ReaderInterval = TimeSpan.FromSeconds(1), ReaderHold = TimeSpan.FromSeconds(12) },
             new() { Name = "passive-30s-longread", Duration = duration, PassiveInterval = interval, ReaderInterval = TimeSpan.FromSeconds(1), ReaderHold = TimeSpan.FromSeconds(12) },
         ];
-        var results = scenarios.Select(x => WalBenchmark.Run(x, folder)).ToArray();
+        // Each baseline/PASSIVE pair runs back to back, and the order alternates between pairs so that a drifting VM does
+        // not always favor the same side.
+        var results = new List<WalBenchmarkResult>();
+        for (var i = 0; i < scenarios.Length; i += 2)
+        {
+            var pair = i / 2 % 2 == 0 ? new[] { scenarios[i], scenarios[i + 1] } : new[] { scenarios[i + 1], scenarios[i] };
+            results.AddRange(pair.Select(x => WalBenchmark.Run(x, folder)));
+        }
 
         var table = new StringBuilder()
             .AppendLine("| Scenario | Acked | Ack p50 ms | Ack p99 ms | Ack max ms | Acks >250 ms | BUSY errors | WAL max KiB | WAL mean KiB | PASSIVE runs | Incomplete | Frames left | PASSIVE BUSY |")

@@ -45,6 +45,20 @@ internal sealed class WalCheckpointLab : IDisposable
         return connection;
     }
 
+    /// <summary>
+    /// Opens a read-only connection like <c>SqliteAuditTrailReader</c> (no pragmas, cannot write or checkpoint). When it is the
+    /// last connection to close, SQLite cannot checkpoint or delete the WAL, so the <c>-wal</c> file stays behind.
+    /// </summary>
+    public SqliteConnection OpenReadOnly()
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = DatabasePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 5,
+        }.ToString());
+        connection.Open();
+        return connection;
+    }
+
     /// <summary>One acknowledged capture write: its own connection and transaction, like a TimingStore append.</summary>
     public void AppendPackets(string channel, int count, TimeSpan commitDelay = default)
     {
@@ -174,7 +188,8 @@ internal static class WalBenchmark
             {
                 token.WaitHandle.WaitOne(scenario.ReaderInterval);
                 if (token.IsCancellationRequested) { break; }
-                using var connection = lab.Open();
+                // Models an independent audit reader (SqliteAuditTrailReader): read-only, so its close never cleans up the WAL.
+                using var connection = lab.OpenReadOnly();
                 using var snapshot = connection.BeginTransaction(deferred: true);
                 WalCheckpointLab.CountPackets(connection);
                 token.WaitHandle.WaitOne(scenario.ReaderHold);
