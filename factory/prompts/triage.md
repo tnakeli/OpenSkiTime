@@ -18,6 +18,8 @@ network-restricted Windows VM with a read-only view of the repository.
     `src/OpenSkiTime.Application/` and `tests/OpenSkiTime.Tests/`. Never whole top-level
     folders, and never `factory/`, `.github/`, `scripts/`, `deploy/`, `AGENTS.md`,
     `CLAUDE.md` or build and dependency files.
+    When the change is visible to a user, include `CHANGELOG.md` (desktop application) or
+    `CHANGELOG-LIVE.md` (live timing server).
   - `risk_level` is `high` for timing calculations, FIS rules, persistence, migrations, audit
     history or result calculation; `medium` for other behavior; `low` for tests and docs.
   - Acceptance criteria must be testable. Prefer regression tests with independent expected
