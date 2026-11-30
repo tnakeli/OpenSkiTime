@@ -171,12 +171,13 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
     }
 
     // Opens Start lists or Timing for the competition and run through the navigation menu.
-    public void OpenRun(string section, int run)
+    public void OpenRun(string section, int run, string? competitionLabel = null)
     {
+        var label = competitionLabel ?? race.Competition.ShortLabel;
         app.Click(section);
         Pause(400);
         var competition = app.Retry(() => app.Automation.GetDesktop().FindAllDescendants(app.By.ByControlType(ControlType.MenuItem))
-            .FirstOrDefault(x => x.Name.StartsWith(race.Competition.ShortLabel, StringComparison.Ordinal)));
+            .FirstOrDefault(x => x.Name.StartsWith(label, StringComparison.Ordinal)));
         if (competition.Patterns.ExpandCollapse.IsSupported) { competition.Patterns.ExpandCollapse.Pattern.Expand(); }
         else { DesktopApp.Invoke(competition); }
         Pause(300);
