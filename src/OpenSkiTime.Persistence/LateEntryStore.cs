@@ -8,7 +8,7 @@ namespace OpenSkiTime.Persistence;
 
 internal sealed partial class SqliteSeriesFileSession : ILateEntryStore
 {
-    public Task<DeskMutationResult<StartListRevision>> AddLateCompetitorAsync(AddLateCompetitor request, TimingSnapshot? activeTiming,
+    public Task<DeskMutationResult<StartListRevision>> AddLateCompetitorAsync(AddLateCompetitor request, LateEntryTimingState? timing,
         CancellationToken ct = default)
         => WriteDeskAsync(async (db, series) =>
         {
@@ -77,17 +77,23 @@ internal sealed partial class SqliteSeriesFileSession : ILateEntryStore
             { throw new DomainValidationException("This bib or competitor is already used by another field."); }
 
             var auditVersion = await db.TimingAudit.Where(x => x.ListId == row.Id).MaxAsync(x => (long?)x.Id, ct) ?? 0;
-            var hasCapture = await db.Captures.AnyAsync(x => x.ListId == row.Id, ct);
-            if (activeTiming is not null && (activeTiming.ListId != row.Id || activeTiming.AuditVersion != auditVersion))
+            var sessions = db.Captures.Where(x => x.ListId == row.Id);
+            var sessionCount = await sessions.CountAsync(ct);
+            var hasCapture = sessionCount > 0;
+            var snapshot = timing?.Snapshot;
+            if (timing is not null && (timing.Snapshot.ListId != row.Id || timing.Snapshot.AuditVersion != auditVersion
+                || timing.SessionCount != sessionCount
+                || (timing.StoppedPacketCount is { } count && count != await db.RawPackets
+                    .LongCountAsync(x => sessions.Any(s => s.Id == x.SessionId), ct))))
             { throw new DomainValidationException("Timing changed. Review the waiting queue and try again."); }
-            var snapshot = activeTiming;
             if (snapshot is null && (hasCapture || auditVersion != 0))
             {
                 snapshot = TimingReplay.Restore(await ReadTimingAsync(row.Id, ct), inputDecoders
                     ?? throw new SeriesFileException("Timing replay is unavailable."));
             }
-            if (snapshot?.Results.Any(x => x.Status != TimingStatus.Ready && x.Entry.Position >= request.Position) == true)
-            { throw new DomainValidationException("Choose a position after competitors who already have timing or a recorded status."); }
+            var started = snapshot is null ? [] : snapshot.Results.Where(x => HasStartEvidence(x, snapshot.Audit)).ToArray();
+            if (started.Any(x => x.Entry.Position >= request.Position))
+            { throw new DomainValidationException("Choose a position after competitors who already have timing or an in-run result."); }
 
             var saved = await FisPointsStore.ReadAsync(db, ct);
             var incomingPoints = request.Points?.Validated();
@@ -116,9 +122,9 @@ internal sealed partial class SqliteSeriesFileSession : ILateEntryStore
             {
                 var queue = TimingEngine.CurrentDecision(new(DecisionKind.StartOrder), snapshot.Audit);
                 var proposed = TimingEngine.OperatedStartOrder(updated, queue.StartOrder);
-                var started = snapshot.Results.Where(x => x.Status != TimingStatus.Ready).Select(x => x.Bib).ToHashSet();
-                if (proposed.SkipWhile(x => x != request.Bib).Any(started.Contains))
-                { throw new DomainValidationException("The operated start queue puts this position ahead of a competitor who already has timing or a status. Choose a later position."); }
+                var startedBibs = started.Select(x => x.Bib).ToHashSet();
+                if (proposed.SkipWhile(x => x != request.Bib).Any(startedBibs.Contains))
+                { throw new DomainValidationException("The operated start queue puts this position ahead of a competitor who already has timing or an in-run result. Choose a later position."); }
             }
 
             if (competitor is null)
@@ -158,5 +164,11 @@ internal sealed partial class SqliteSeriesFileSession : ILateEntryStore
             }
             return list with { Plan = updated, HasCapture = hasCapture };
         }, request.ExpectedRevision, ct, allowCaptureOwner: true);
-}
 
+    private static bool HasStartEvidence(TimingResult result, IReadOnlyList<TimingAudit> audit)
+        => result.Status is TimingStatus.OnCourse or TimingStatus.Finished or TimingStatus.DNF or TimingStatus.DSQ or TimingStatus.Review
+            || result.StartKey is not null || result.FinishKey is not null
+            || result.Splits.Any(x => x.ObservationKey is not null)
+            || (result.Status is TimingStatus.DNS or TimingStatus.NPS
+                && TimingEngine.CurrentDecision(new(DecisionKind.Time, CompetitorId: result.CompetitorId), audit).Hundredths is not null);
+}

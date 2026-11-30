@@ -80,6 +80,93 @@ public sealed class LateEntryTests
         Assert.Equal(2, (await workspace.ReadCompetitorDeskAsync()).Competitors.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ClubInsertionBeforeLaterDnsRequiresNoTimingEvidence(bool hasCorrectedTime)
+    {
+        using var dir = new TemporaryDirectory();
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var date = TimingRulesTests.Date;
+        var race = new CompetitionValues("Synthetic slalom", "SL", date, Discipline.Slalom, RaceType.Club, 1, 0);
+        var series = await workspace.CreateAsync(dir.File("blocks.ost"), new("Synthetic", "Test", "Club", date, date, "FIN", "2026/27"), [race]);
+        var competition = Assert.Single(series.Competitions);
+        var first = await workspace.SaveDeskRowAsync(null, s_athlete with { Surname = "First", FederationCode = "990100" },
+            competition.Id, true, null, series.Revision);
+        var second = await workspace.SaveDeskRowAsync(null, s_athlete with { Surname = "Second", FederationCode = "990101" },
+            competition.Id, true, null, first.Revision);
+        var plan = FlexStartOrder.FirstRun(competition.Id, competition.Values, null,
+            [new(first.Value.Id, first.Value.Values, null, "U12"), new(second.Value.Id, second.Value.Values, null, "U14")],
+            PointsListSource.None, new(),
+            new([new("U12", ["U12"], new(), new(), "first"), new("U14", ["U14"], new(), new(), "second")]));
+        var lists = await workspace.SaveStartListAsync(new(plan, second.Revision, "Timer", "Initial list", TimingRulesTests.At));
+        var list = Assert.Single(lists.Revisions);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(list.Id);
+        if (hasCorrectedTime)
+        {
+            await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: second.Value.Id, Hundredths: 6000),
+                "Timer", "Verified backup time");
+        }
+        await timing.CorrectStatusesAsync([2], TimingStatus.DNS, "Timer", "Absent");
+        var audit = timing.Snapshot!.Audit;
+        var revision = (await workspace.ReadAsync()).Revision;
+        var request = new AddLateCompetitor(list.Id, revision, null, s_athlete, "U12", 3, 2,
+            "Timer", "Late registration", TimingRulesTests.At, null, true);
+        if (hasCorrectedTime)
+        {
+            await Assert.ThrowsAsync<DomainValidationException>(() => workspace.AddLateCompetitorAsync(request));
+            Assert.Equal(revision, (await workspace.ReadAsync()).Revision);
+            Assert.Equal([1, 2], timing.Snapshot!.StartOrder);
+            return;
+        }
+        await workspace.AddLateCompetitorAsync(request);
+
+        var durable = await workspace.ReadTimingAsync(list.Id);
+        Assert.Equal(audit, durable.Audit);
+        var replay = TimingReplay.Restore(durable, new AlgeDecoderFactory());
+        Assert.Equal([1, 3, 2], replay.StartOrder);
+        Assert.Equal([1, 3], RaceFlow.Waiting(replay).Select(x => x.Bib));
+        Assert.Equal(TimingStatus.DNS, replay.Results.Single(x => x.Bib == 2).Status);
+    }
+
+    [Theory]
+    [InlineData(TimingStatus.DNS)]
+    [InlineData(TimingStatus.NPS)]
+    public async Task StoppedFisCaptureAllowsInsertionBeforeUnstartedClassification(TimingStatus status)
+    {
+        using var dir = new TemporaryDirectory();
+        var decoders = new AlgeDecoderFactory();
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), decoders);
+        var list = await TimingStorageTests.SeedAsync(workspace, dir.File("stopped.ost"), 2);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(list.Id);
+        var source = new SimulatorTimingSource();
+        await timing.StartAsync(source, new("Test", "Synthetic", TimingRulesTests.Date, Simulation: true), "Timer");
+        await timing.ArmAsync(1, null);
+        await source.PulseAsync(0, TimeSpan.FromHours(10).Ticks);
+        await TimingStorageTests.UntilAsync(() => timing.Snapshot!.Results[0].Status == TimingStatus.OnCourse);
+        await timing.CorrectStatusesAsync([2], status, "Timer", "Jury classification");
+        await timing.StopAsync();
+        var before = await workspace.ReadTimingAsync(list.Id);
+        var revision = (await workspace.ReadAsync()).Revision;
+        var request = new AddLateCompetitor(list.Id, revision, null, s_athlete, "", 8, 2,
+            "Timer", "Omitted competitor", TimingRulesTests.At, "Minute 01", true);
+
+        await Assert.ThrowsAsync<DomainValidationException>(() => workspace.AddLateCompetitorAsync(request with { Position = 1 }));
+        await workspace.AddLateCompetitorAsync(request);
+
+        var durable = await workspace.ReadTimingAsync(list.Id);
+        Assert.Equal(before.Audit, durable.Audit);
+        Assert.Equal(Assert.Single(before.Packets).Bytes, Assert.Single(durable.Packets).Bytes);
+        var replay = TimingReplay.Restore(durable, decoders);
+        Assert.Equal([1, 8, 2], replay.StartOrder);
+        Assert.Equal([8], RaceFlow.Waiting(replay).Select(x => x.Bib));
+        Assert.Equal(status, replay.Results.Single(x => x.Bib == 2).Status);
+        Assert.Equal(timing.Snapshot!.Results.Select(x => (x.Bib, x.Status, x.StartKey)),
+            replay.Results.Select(x => (x.Bib, x.Status, x.StartKey)));
+    }
+
     [Fact]
     public async Task UndoReplaysAQueueDecisionThatPredatesTheLateBib()
     {

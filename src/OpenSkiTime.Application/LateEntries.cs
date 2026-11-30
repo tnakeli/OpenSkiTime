@@ -7,9 +7,11 @@ public sealed record AddLateCompetitor(Guid ListId, long ExpectedRevision, Guid?
     string Category, int Bib, int Position, string Operator, string Reason, DateTimeOffset At,
     string? JuryReference, bool MissingPointsAcknowledged, CompetitorFisPoints? Points = null, FisPointsListInfo? PointsList = null);
 
+public sealed record LateEntryTimingState(TimingSnapshot Snapshot, int SessionCount, long? StoppedPacketCount);
+
 public interface ILateEntryStore
 {
-    Task<DeskMutationResult<StartListRevision>> AddLateCompetitorAsync(AddLateCompetitor request, TimingSnapshot? activeTiming,
+    Task<DeskMutationResult<StartListRevision>> AddLateCompetitorAsync(AddLateCompetitor request, LateEntryTimingState? timing,
         CancellationToken ct = default);
 }
 

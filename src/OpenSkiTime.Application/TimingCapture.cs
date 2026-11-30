@@ -350,14 +350,18 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     }
 
     internal async Task<DeskMutationResult<StartListRevision>> AddLateCompetitorAsync(Guid listId,
-        Func<TimingSnapshot?, CancellationToken, Task<DeskMutationResult<StartListRevision>>> commit, CancellationToken ct)
+        Func<LateEntryTimingState?, CancellationToken, Task<DeskMutationResult<StartListRevision>>> commit, CancellationToken ct)
     {
         await _state.WaitAsync(ct);
         try
         {
             if (IsActive && _list?.Id != listId)
             { throw new DomainValidationException("Select the active timing run before adding a competitor."); }
-            var saved = await commit(IsActive ? _snapshot : null, ct);
+            // During capture a raw packet may already be durable and still be waiting for this lock for attribution.
+            var timing = _list?.Id == listId && _snapshot is { } snapshot
+                ? new LateEntryTimingState(snapshot, _sessions.Count, IsActive ? null : SavedPackets)
+                : null;
+            var saved = await commit(timing, ct);
             if (_list?.Id == listId)
             {
                 var previousHead = _snapshot is null || RaceFlow.Waiting(_snapshot) is not { Count: > 0 } waiting ? null : waiting[0];
