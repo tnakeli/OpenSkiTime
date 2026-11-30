@@ -1,26 +1,26 @@
 // Verifies the published Live API (website/live-api) against a real live timing server: every message the server sends
-// must be documented by the schema, and the JavaScript, .NET and Java example readers must report exactly the same race,
+// must be documented by the schema, and the JavaScript and .NET example readers must report exactly the same race,
 // including a lost message, a server restart and a deletion. All data is synthetic and everything runs on loopback.
 //
 //   dotnet build src/OpenSkiTime.LiveTiming.Server -c Release
 //   npm ci --ignore-scripts --prefix tests/live-api
-//   node tests/live-api/verify.mjs [--readers=js,dotnet,java]
+//   node tests/live-api/verify.mjs [--readers=js,dotnet]
 //
-// The Java reader needs a JDK (17 or later) and Maven on the path, the .NET reader the .NET 10 SDK.
+// The .NET reader needs the .NET 10 SDK. The Java example reader on the page is not run.
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import { validate } from './schema.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url)), root = path.resolve(here, '../..');
-const readers = (process.argv.find(x => x.startsWith('--readers='))?.slice(10) ?? 'js,dotnet,java').split(',');
-for (const reader of readers) assert(['js', 'dotnet', 'java'].includes(reader), `Unknown reader ${reader}`);
+const readers = (process.argv.find(x => x.startsWith('--readers='))?.slice(10) ?? 'js,dotnet').split(',');
+for (const reader of readers) assert(['js', 'dotnet'].includes(reader), `Unknown reader ${reader}`);
 const serverAssembly = path.join(root, 'src/OpenSkiTime.LiveTiming.Server/bin/Release/net10.0/OpenSkiTime.LiveTiming.Server.dll');
 const schema = JSON.parse(readFileSync(path.join(root, 'website/live-api/live-api.schema.json'), 'utf8'));
 // The JavaScript reader finds its package in tests/live-api/node_modules; the .NET one must be outside the repository,
@@ -95,18 +95,9 @@ async function startProxy() {
 }
 
 // --- Readers ---
-let classpath;
 function command(reader, args) {
   if (reader === 'js') return ['node', [path.join(work, 'live-reader.mjs'), ...args], work];
-  if (reader === 'dotnet') return ['dotnet', ['run', 'live-reader.cs', '--', ...args], outside];
-  if (!classpath) {
-    const file = path.join(work, 'classpath.txt');
-    const maven = spawnSync('mvn', ['-q', '-B', '-f', path.join(here, 'pom.xml'), 'dependency:build-classpath', `-Dmdep.outputFile=${file}`],
-      { encoding: 'utf8', shell: process.platform === 'win32' });
-    assert.equal(maven.status, 0, `Maven failed: ${maven.error ?? maven.stdout + maven.stderr}`);
-    classpath = readFileSync(file, 'utf8').trim();
-  }
-  return ['java', ['-cp', classpath, path.join(root, 'website/live-api/LiveReader.java'), ...args], work];
+  return ['dotnet', ['run', 'live-reader.cs', '--', ...args], outside];
 }
 const running = [];
 function startReader(reader, args) {

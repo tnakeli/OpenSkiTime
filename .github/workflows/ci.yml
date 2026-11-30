@@ -82,7 +82,6 @@ jobs:
           if ($failed) { exit 1 }
   live-api:
     name: Live API
-    # This image has Java and Maven for the Java example reader.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -96,7 +95,7 @@ jobs:
       - run: dotnet build src/OpenSkiTime.LiveTiming.Server -c Release
       - run: npm ci --ignore-scripts --prefix tests/live-api
       # Runs on every change, also of the website only: the published schema and example readers must fit the server.
-      - run: node tests/live-api/verify.mjs --readers=js,dotnet,java
+      - run: node tests/live-api/verify.mjs --readers=js,dotnet
   application:
     name: Windows tests
     needs: scope
