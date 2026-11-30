@@ -69,23 +69,35 @@ public class WalCheckpointTests
         // Writes from both channels land after the reader's snapshot.
         for (var i = 0; i < 20; i++) { lab.AppendPackets(i % 2 == 0 ? "A" : "B", 5); }
 
+        // A writer on a separate connection holds an open (uncommitted) transaction while PASSIVE runs.
+        using var writer = lab.Open();
+        var openWrite = writer.BeginTransaction();
+        for (var i = 0; i < 5; i++) { WalCheckpointLab.Execute(writer, "INSERT INTO RawPackets (Channel, Payload) VALUES ('B', zeroblob(1024))"); }
+
         using var checkpointer = lab.Open();
         var incomplete = WalCheckpointLab.Checkpoint(checkpointer, "PASSIVE");
-        _output.WriteLine($"with reader: log {incomplete.LogFrames}, checkpointed {incomplete.CheckpointedFrames}, busy {incomplete.Busy}");
+        _output.WriteLine($"with reader and open writer: log {incomplete.LogFrames}, checkpointed {incomplete.CheckpointedFrames}, busy {incomplete.Busy}");
+        Assert.False(incomplete.Busy); // PASSIVE neither waits for nor blocks the open writer
         Assert.True(incomplete.LogFrames > 0);
         Assert.True(incomplete.CheckpointedFrames < incomplete.LogFrames);
         Assert.False(incomplete.Complete);
 
-        // PASSIVE never blocks writers: a further acknowledged write still succeeds and adds frames.
+        // The writer commits and adds frames; the reader still pins its snapshot, so PASSIVE stays incomplete.
+        openWrite.Commit();
+        openWrite.Dispose();
+        var afterCommit = WalCheckpointLab.Checkpoint(checkpointer, "PASSIVE");
+        Assert.False(afterCommit.Complete);
+
+        // A further acknowledged write still succeeds while the snapshot is pinned and adds frames.
         lab.AppendPackets("B", 5);
-        Assert.True(WalCheckpointLab.Checkpoint(checkpointer, "PASSIVE").LogFrames > incomplete.LogFrames);
+        Assert.True(WalCheckpointLab.Checkpoint(checkpointer, "PASSIVE").LogFrames > afterCommit.LogFrames);
 
         snapshot.Rollback();
         snapshot.Dispose();
         var complete = WalCheckpointLab.Checkpoint(checkpointer, "PASSIVE");
         _output.WriteLine($"after reader: log {complete.LogFrames}, checkpointed {complete.CheckpointedFrames}, busy {complete.Busy}");
         Assert.True(complete.Complete);
-        Assert.Equal(1 + 20 * 5 + 5, WalCheckpointLab.CountPackets(checkpointer));
+        Assert.Equal(1 + 20 * 5 + 5 + 5, WalCheckpointLab.CountPackets(checkpointer));
     }
 
     [Fact]

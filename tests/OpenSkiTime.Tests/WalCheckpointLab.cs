@@ -188,12 +188,23 @@ internal static class WalBenchmark
             {
                 token.WaitHandle.WaitOne(interval);
                 if (token.IsCancellationRequested) { break; }
-                using var connection = lab.Open();
-                var result = WalCheckpointLab.Checkpoint(connection, "PASSIVE");
+                CheckpointResult result;
+                try
+                {
+                    using var connection = lab.Open();
+                    result = WalCheckpointLab.Checkpoint(connection, "PASSIVE");
+                }
+                catch (SqliteException ex) when (ex.SqliteErrorCode is 5 or 6)
+                {
+                    // BUSY/LOCKED while setting up the checkpoint connection counts as a busy attempt, not a crash.
+                    result = new(true, -1, -1, ex.SqliteErrorCode);
+                }
+
                 Interlocked.Increment(ref passiveRuns);
-                if (result.ErrorCode is not null) { Interlocked.Increment(ref passiveBusy); }
+                if (result.Busy) { Interlocked.Increment(ref passiveBusy); } // returned Busy flag or thrown BUSY/LOCKED
                 else if (!result.Complete)
                 {
+                    // Incomplete with known frame counts, e.g. frames pinned by a reader snapshot.
                     Interlocked.Increment(ref passiveIncomplete);
                     Interlocked.Add(ref passiveRemaining, result.RemainingFrames);
                 }

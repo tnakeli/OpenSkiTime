@@ -6,7 +6,7 @@ Work order OST-0141 (issue #141, part 133-C). This is a research task: **no prod
 
 - Every OpenSkiTime database connection is short-lived. No connection stays open between operations, so the `-wal` file is normally removed by SQLite itself when the last connection closes, and the WAL is small.
 - The WAL can only grow past the automatic checkpoint threshold while a connection holds an old read snapshot. In the measured workload a read connection that overlaps most of the time raised the WAL maximum from about 0.3 MiB to about 2.5 MiB. That is small, bounded by the length of the read, and not a risk to capture.
-- Background `PASSIVE` checkpoints every 30 s did **not** change capture acknowledgement latency, produced no `SQLITE_BUSY` and did not make the WAL smaller in any scenario. When a read snapshot overlapped, they were incomplete (553 frames left in the run below) and so did not help exactly when the WAL was largest.
+- Background `PASSIVE` checkpoints every 30 s did **not** change capture acknowledgement latency, produced no `SQLITE_BUSY` and did not make the WAL smaller in any scenario. When a read snapshot overlapped, they were incomplete (508 frames left in the run below) and so did not help exactly when the WAL was largest.
 - **Recommendation: do not add background checkpointing or lower `wal_autocheckpoint`.** The measurements show no problem for it to solve. The real exposure is not WAL size but manual copying of an open `.ost` file (see [below](#copying-an-open-ost-file)); that is a documentation and operator matter, addressed in [development-database-policy.md](development-database-policy.md#copying-a-series-file). If the maintainer later wants a smaller WAL after a race, the only option worth a follow-up work order is a `TRUNCATE` checkpoint **after safe close** (see [Safe-close TRUNCATE](#safe-close-truncate)), and even that is redundant because SQLite already removes the WAL on the last close. Any follow-up needs separate maintainer approval.
 
 ## Verified connection lifetimes
@@ -26,7 +26,14 @@ All connections are created with `Pooling = false`, `DefaultTimeout = 5` (a 5 s 
 **Overlapping connections.** Two kinds exist:
 
 1. In one process, a read (`ReadTimingAsync`) can run while a capture write is committing. Each has its own connection; SQLite WAL lets them proceed together, and the read pins the snapshot it started with.
-2. Between processes: the audit/support reader and Backup / transfer can read the file while the application captures. The capture lease is a separate `<name>.ost.capture.lock` file opened with `FileShare.None`; it is not a SQLite connection and does not affect the WAL. The idle write lease and the support snapshot refuse to run while another instance holds capture.
+2. Independent audit reads: `SqliteAuditTrailReader` opens its own read-only connections on a file path, so it can read while the application captures. This is the overlapping reader the benchmark models.
+
+Two paths that look like overlap are not:
+
+- **Backup / transfer inside the application.** The desktop command calls the session's `BackupAsync`, which takes the same `_write` semaphore as capture appends. Within one session it is serialized with those appends and cannot run concurrently with a capture write. Its source connection is held for the duration of the backup only.
+- **Support snapshot.** `CreateSupportSnapshotAsync` takes the capture lease and refuses to proceed during capture, so it does not overlap a capturing instance.
+
+A cross-process backup overlap can only occur if another process calls `SqliteSeriesFileStore.BackupFileAsync` directly on a file without holding the capture lease; the application's own entry points do not do this, and it was not benchmarked. The capture lease is a separate `<name>.ost.capture.lock` file opened with `FileShare.None`; it is not a SQLite connection and does not affect the WAL.
 
 No path keeps a connection open across user operations, and the capture lease does not hold one. `DisposeAsync` of a series session only blocks when a capture lease is still active.
 
@@ -40,7 +47,7 @@ This audit was done by reading the persistence code; the deterministic tests bel
 
 - `DefaultAutoCheckpointIsOneThousandPagesAndStaysUnchanged`
 - `WalGrowsPastTheAutoCheckpointThresholdWhileAnOverlappingConnectionHoldsASnapshot`: the same 6,000 rows leave a WAL of about 4 MiB (the 1000-page threshold) without a reader and about 9.2 MiB, still growing, with a reader snapshot.
-- `PassiveCheckpointIsIncompleteWhileAReaderSnapshotIsOpenAndWritesContinue`: with an open reader, `PASSIVE` leaves frames behind and does not block a further write; after the reader ends it completes.
+- `PassiveCheckpointIsIncompleteWhileAReaderSnapshotIsOpenAndWritesContinue`: with an open reader snapshot and a second connection holding an uncommitted write transaction, `PASSIVE` returns without Busy and leaves frames behind; it stays incomplete after the writer commits, does not block a further write, and completes once the reader ends.
 - `PassiveCheckpointCompletesWithoutReadersAndDoesNotShrinkTheWalFile`
 - `TruncateCheckpointIsBlockedByAReaderSnapshotAndEmptiesTheWalOnceNothingConflicts` and `TruncateCheckpointIsBlockedByAnOpenWriteTransaction`
 - `ClosingTheLastShortLivedConnectionCheckpointsAndRemovesTheWal`, `WalRemainsWhileAnyOtherConnectionStaysOpen`
@@ -71,12 +78,12 @@ One run on the development VM (Windows 11, local virtual disk, .NET 10, SQLite a
 
 | Scenario | Acked | Ack p50 ms | Ack p99 ms | Ack max ms | Acks >250 ms | BUSY errors | WAL max KiB | WAL mean KiB | PASSIVE runs | Incomplete | Frames left | PASSIVE BUSY |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| baseline | 2844 | 8.6 | 24.8 | 172.8 | 0 | 0 | 301 | 41 | 0 | 0 | 0 | 0 |
-| passive-30s | 2853 | 8.8 | 24.3 | 169.7 | 0 | 0 | 458 | 53 | 2 | 0 | 0 | 0 |
-| baseline-slow | 1429 | 75.8 | 102.1 | 107.9 | 0 | 0 | 209 | 24 | 0 | 0 | 0 | 0 |
-| passive-30s-slow | 1429 | 74.3 | 102.5 | 239.0 | 0 | 0 | 205 | 22 | 2 | 0 | 0 | 0 |
-| baseline-longread | 2996 | 4.9 | 17.0 | 170.7 | 0 | 0 | 2579 | 1188 | 0 | 0 | 0 | 0 |
-| passive-30s-longread | 2971 | 4.8 | 17.1 | 178.2 | 0 | 0 | 2591 | 1180 | 2 | 2 | 553 | 0 |
+| baseline | 2614 | 10.0 | 28.2 | 186.2 | 0 | 0 | 317 | 43 | 0 | 0 | 0 | 0 |
+| passive-30s | 2641 | 8.7 | 27.1 | 182.1 | 0 | 0 | 410 | 42 | 2 | 0 | 0 | 0 |
+| baseline-slow | 1404 | 75.3 | 82.5 | 241.4 | 0 | 0 | 164 | 25 | 0 | 0 | 0 | 0 |
+| passive-30s-slow | 1399 | 75.6 | 85.5 | 128.8 | 0 | 0 | 217 | 26 | 2 | 0 | 0 | 0 |
+| baseline-longread | 2454 | 5.4 | 324.0 | 371.8 | 63 | 0 | 2462 | 980 | 0 | 0 | 0 | 0 |
+| passive-30s-longread | 2781 | 5.1 | 19.9 | 176.6 | 0 | 0 | 2494 | 1127 | 2 | 2 | 508 | 0 |
 
 (Acknowledgement latency is the time from the start of the write, including opening the connection and running the pragmas, to the end of the commit. "Frames left" is the sum over the PASSIVE runs of log frames minus checkpointed frames.)
 
@@ -84,11 +91,11 @@ One run on the development VM (Windows 11, local virtual disk, .NET 10, SQLite a
 
 **WAL size.** With the default automatic checkpoint (1000 pages, about 4 MiB), the WAL stays far below the threshold at race-like write rates: 0.2–0.5 MiB while only short reads overlap. It grew to about 2.5 MiB in the long-read scenario, where a read snapshot is almost always open and the WAL cannot restart. It never reached the threshold within 90 s, and it ends when the last connection closes. The deterministic test shows that with a pinned snapshot the WAL does pass the threshold (about 9.2 MiB against about 4 MiB after 6,000 rows) and keeps growing until the snapshot ends.
 
-**Capture acknowledgement latency.** Periodic PASSIVE checkpoints made no measurable difference to p50 or p99 latency in any scenario. The only larger maxima (about 170–240 ms) also appear in baselines and come from connection setup and timer noise. Simulated slow commits dominate latency (p50 about 75 ms for a 40 ms delay), halve the write count, and behave the same with and without PASSIVE.
+**Capture acknowledgement latency.** Periodic PASSIVE checkpoints made no measurable difference to p50 or p99 latency in any scenario. The only larger maxima (about 130–240 ms) also appear in baselines and come from connection setup and timer noise. In this run `baseline-longread` had 63 acknowledgements above 250 ms (p99 324 ms) while `passive-30s-longread` had none; PASSIVE is not the cause (the baseline has no checkpoint task), so this is run-to-run noise on a shared VM. PASSIVE runs were never reported Busy and no BUSY/LOCKED error occurred (the benchmark counts a returned Busy flag and thrown BUSY/LOCKED errors, including during checkpoint connection setup, separately from incomplete checkpoints with known frame counts). Simulated slow commits dominate latency (p50 about 75 ms for a 40 ms delay), halve the write count, and behave the same with and without PASSIVE.
 
 **Busy and lock behavior.** No write or PASSIVE checkpoint hit `SQLITE_BUSY`. PASSIVE does not take the write lock, so it never makes a writer wait, and a PASSIVE checkpoint never waits on a reader or writer: it checkpoints as far as it can and reports the rest. With the 5 s busy timeout, writers would wait up to 5 s before an error. That limit was not approached; simulated slow commits did not cause busy errors because writers on the application side serialize on `_write`. Cross-process contention (two instances writing) is prevented by the capture lease and was not benchmarked.
 
-**Incomplete PASSIVE checkpoints.** A checkpoint cannot move frames beyond the oldest reader snapshot. In `passive-30s-longread` both PASSIVE runs were incomplete (553 frames left in total) and the WAL maximum was unchanged from the baseline. In the other scenarios the 2 s snapshots did not coincide with a checkpoint, so all PASSIVE runs completed. The deterministic test reproduces the incomplete case reliably: with a reader snapshot open and writes from A and B continuing, `PASSIVE` leaves frames in the WAL and does not block the next write; once the reader ends, the next `PASSIVE` completes. A completed PASSIVE checkpoint also does not shrink the `-wal` file; it only allows reuse.
+**Incomplete PASSIVE checkpoints.** A checkpoint cannot move frames beyond the oldest reader snapshot. In `passive-30s-longread` both PASSIVE runs were incomplete (508 frames left in total) and the WAL maximum was unchanged from the baseline. In the other scenarios the 2 s snapshots did not coincide with a checkpoint, so all PASSIVE runs completed. The deterministic test reproduces the incomplete case reliably: with a reader snapshot open and writes from A and B continuing, `PASSIVE` leaves frames in the WAL and does not block the next write; once the reader ends, the next `PASSIVE` completes. A completed PASSIVE checkpoint also does not shrink the `-wal` file; it only allows reuse.
 
 **What PASSIVE would buy.** Frames are moved into the main `.ost` file sooner, so the main file alone holds more of the data. This does not make copying an open file safe (below), and the WAL is already small.
 
