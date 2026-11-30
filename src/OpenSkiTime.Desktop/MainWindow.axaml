@@ -59,6 +59,9 @@
                      Classes="titleText" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
         </Grid>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch" IsEnabled="{Binding !IsDrawBusy}">
+          <!-- Passive: never takes focus; hidden unless a check found a newer version. -->
+          <Button Name="UpdateChipButton" Content="{Binding UpdateChipText}" Command="{Binding ShowAboutCommand}" Classes="updateChip"
+                  Focusable="False" IsTabStop="False" IsVisible="{Binding IsUpdateChipVisible}" ToolTip.Tip="Open Settings &gt; About" />
           <Border Classes="titleDivider" />
           <DropDownButton Name="FileMenuButton" Content="File" Classes="titleMenu" ToolTip.Tip="New, open, backup and close the event series file" />
           <Border Classes="titleDivider" />

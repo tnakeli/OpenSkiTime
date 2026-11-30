@@ -277,7 +277,7 @@ public partial class DesktopWorkflowTests
             tabs.SelectedIndex = 4; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.Equal("OpenSkiTime", window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Name == "AboutProductText").Text);
             Assert.Contains("Version " + ProductInfo.Version, window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Name == "AboutVersionText").Text, StringComparison.Ordinal);
-            var links = window.GetVisualDescendants().OfType<HyperlinkButton>().Select(x => x.NavigateUri!.ToString()).ToArray();
+            var links = window.GetVisualDescendants().OfType<HyperlinkButton>().Where(x => x.NavigateUri is not null).Select(x => x.NavigateUri!.ToString()).ToArray();
             foreach (var url in new[] { ProductInfo.RepositoryUrl, ProductInfo.LicenseUrl, ProductInfo.ThirdPartyNoticesUrl, ProductInfo.IssuesUrl, ProductInfo.SecurityReportUrl, ProductInfo.PrivacyUrl, ProductInfo.WebsiteUrl })
             { Assert.Contains(url, links); }
             tabs.SelectedIndex = 3; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
