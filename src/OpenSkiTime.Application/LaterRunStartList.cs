@@ -13,18 +13,26 @@ public static class LaterRunStartList
     }
 
     private static bool HasTimingInput(TimingReplayData data, ITimingDecoderFactory? decoders)
-        => data.Audit.Any(x => x.After.Kind != DecisionKind.StartOrder)
-            || (decoders is not null && data.Sessions.Any(session => TimingReplay.HasDecodedImpulse(session,
+    {
+        if (data.Audit.Any(x => x.After.Kind != DecisionKind.StartOrder)) { return true; }
+        RequireDecoderForPackets(data, decoders);
+        return decoders is not null && data.Sessions.Any(session => TimingReplay.HasDecodedImpulse(session,
                 data.Packets.Where(p => p.SessionId == session.Id && p.Protocol != TimingReplay.TransportStatus)
-                    .OrderBy(p => p.Sequence), decoders, includeLogicalChannels: true)));
+                    .OrderBy(p => p.Sequence), decoders, includeLogicalChannels: true));
+    }
+
+    private static void RequireDecoderForPackets(TimingReplayData data, ITimingDecoderFactory? decoders)
+    {
+        if (decoders is null && data.Packets.Any(x => x.Protocol != TimingReplay.TransportStatus))
+        { throw new DomainValidationException("The timing decoder is unavailable. Reopen the event with timing support to check the recorded device input."); }
+    }
 
     // An opened device and a queue move alone leave manually supplied results in charge.
     public static TimingSnapshot? RestoreSource(TimingReplayData data, ITimingDecoderFactory? decoders)
     {
         ArgumentNullException.ThrowIfNull(data);
         if (data.Sessions.Count == 0) { return null; }
-        if (decoders is null && data.Packets.Any(x => x.Protocol != TimingReplay.TransportStatus))
-        { throw new DomainValidationException("The timing decoder is unavailable. Reopen the event with timing support to check the previous run."); }
+        RequireDecoderForPackets(data, decoders);
         if (!HasTimingInput(data, decoders)) { return null; }
         return decoders is not null ? TimingReplay.Restore(data, decoders)
             : TimingEngine.Replay(data.List, [], data.Audit, 0, 1, data.Forerunners);

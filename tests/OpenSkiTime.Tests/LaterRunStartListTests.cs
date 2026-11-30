@@ -27,6 +27,23 @@ public sealed class LaterRunStartListTests
     }
 
     [Fact]
+    public void UndecodedPacketsRequireTimingSupportUnlessTimingHasAlreadyBegun()
+    {
+        var list = TimingRulesTests.List();
+        var session = TimingRulesTests.Session(list);
+        var packet = TimingRulesTests.Packet(session, 1, "0001 C0 12:01:00.0000\r");
+        var data = new TimingReplayData(list, [session], [packet], []);
+
+        var error = Assert.Throws<DomainValidationException>(() => LaterRunStartList.TimingHasBegun(data, null));
+        Assert.Contains("The timing decoder is unavailable", error.Message);
+        Assert.False(LaterRunStartList.TimingHasBegun(data with
+        {
+            Packets = [packet with { Protocol = "transport-status" }],
+        }, null));
+        Assert.True(LaterRunStartList.TimingHasBegun(data with { List = list with { StartedAt = TimingRulesTests.At } }, null));
+    }
+
+    [Fact]
     public void ClubRunThreeUsesRunTwoAndReplaysOnlyApplicableChanges()
     {
         var first = TimingRulesTests.List(3);

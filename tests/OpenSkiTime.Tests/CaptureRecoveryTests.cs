@@ -287,6 +287,7 @@ public sealed class CaptureRecoveryTests : IDisposable
     [InlineData("changed order")]
     [InlineData("incomplete")]
     [InlineData("queue move")]
+    [InlineData("heartbeat")]
     public async Task LaterRunOperationsUseTheCurrentEffectiveOrder(string change)
     {
         var path = PathFor("effective-order.ost");
@@ -344,12 +345,22 @@ public sealed class CaptureRecoveryTests : IDisposable
                     await timing.MoveWaitingAsync(3, 1, "Operator");
                     Assert.Equal(DecisionKind.StartOrder, Assert.Single((await workspace.ReadTimingAsync(second.Id)).Audit).After.Kind);
                 }
+                if (change == "heartbeat")
+                {
+                    await timing.SelectRunAsync(second.Id);
+                    var deviceCheck = new PortSource();
+                    await timing.StartAsync(deviceCheck, SimulatorOptions(), "Operator");
+                    await deviceCheck.SendAsync("alge-ascii/v1", "COM3", "12:00:00.0000\r");
+                    await TimingStorageTests.UntilAsync(() => timing.SavedPackets == 1 && timing.Pending == 0);
+                    await timing.StopAsync();
+                    Assert.Single((await workspace.ReadTimingAsync(second.Id)).Packets);
+                }
                 await editor.Timing.CorrectStatusesAsync([2], TimingStatus.DSQ, "Jury", change);
                 break;
         }
         Assert.NotEqual(TimingReplay.InputVersion(prior), TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id)));
 
-        if (change is "changed order" or "incomplete" or "queue move")
+        if (change is "changed order" or "incomplete" or "queue move" or "heartbeat")
         {
             var expected = change == "incomplete" ? "Run 1 is incomplete. Finish or classify these bibs in Timing: 1."
                 : "Run 1 timing changed and the Run 2 start order no longer matches. Bib 2 1:00.20 → DSQ. Recreate the Run 2 start list in Start lists.";
@@ -362,7 +373,26 @@ public sealed class CaptureRecoveryTests : IDisposable
             var rejectedCapture = await Assert.ThrowsAsync<DomainValidationException>(() =>
                 timing.StartAsync(new SimulatorTimingSource(), change == "queue move" ? AlgeOptions() : SimulatorOptions(), "Operator"));
             Assert.Equal(expected, rejectedCapture.Message);
-            Assert.Empty((await workspace.ReadTimingAsync(second.Id)).Sessions);
+            var oldRun = await workspace.ReadTimingAsync(second.Id);
+            Assert.Equal(change == "heartbeat" ? 1 : 0, oldRun.Sessions.Count);
+            if (change is "queue move" or "heartbeat")
+            {
+                var desk = await workspace.ReadStartListsAsync(first.Plan.CompetitionId);
+                Assert.False(desk.Revisions.Single(x => x.Id == second.Id).HasCapture);
+                var updated = await workspace.ReadTimingAsync(first.Id);
+                var recreated = FisStartOrder.SecondRun(updated.List, TimingReplay.Restore(updated, decoders).ToRunFinishes());
+                var replay = LaterRunStartList.ReplayChanges(recreated, second.Plan);
+                Assert.Empty(replay.Unreplayed);
+                var revised = await workspace.SaveStartListAsync(request with { Plan = replay.Plan, ExpectedRevision = desk.SeriesRevision });
+                var next = revised.Revisions.Where(x => x.Plan.RunNumber == 2).MaxBy(x => x.Revision)!;
+                Assert.NotEqual(second.Id, next.Id);
+                Assert.Equal([3, 1], next.Plan.Entries.Select(x => x.Bib));
+                Assert.Equal(oldRun.Audit.Count, (await workspace.ReadTimingAsync(second.Id)).Audit.Count);
+                await timing.SelectRunAsync(next.Id);
+                await timing.StartAsync(new SimulatorTimingSource(), AlgeOptions(), "Operator");
+                Assert.True(timing.IsActive);
+                await timing.StopAsync();
+            }
             if (change == "changed order")
             {
                 await timing.SelectRunAsync(first.Id);

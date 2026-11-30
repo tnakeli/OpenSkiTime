@@ -225,6 +225,9 @@ public sealed class TimingActionTargetTests
 
             var later = vm.DrawRevision;
             var viewTiming = viewWorkspace.Timing!;
+            await viewTiming.SelectRunAsync(later.Id);
+            await viewTiming.MoveWaitingAsync(2, 1, "Operator");
+            Assert.Equal(DecisionKind.StartOrder, Assert.Single((await viewWorkspace.ReadTimingAsync(later.Id)).Audit).After.Kind);
             await viewTiming.SelectRunAsync(later.Plan.SourceListId!.Value);
             await viewTiming.CorrectStatusesAsync([3], TimingStatus.DSQ, "Jury", "Synthetic disqualification");
             File.Delete(dialogs.ExportPath!);
@@ -236,6 +239,12 @@ public sealed class TimingActionTargetTests
             await vm.OpenDrawRunCommand.ExecuteAsync(destination);
             Assert.Equal(expected, vm.DrawHelp);
             Assert.False(vm.CanExportDraw);
+            Assert.False(vm.DrawRevision!.HasCapture);
+            await viewTiming.SelectRunAsync(later.Id);
+            var options = new CaptureOptions("ALGE", "Synthetic", s_date);
+            var refused = await Assert.ThrowsAsync<DomainValidationException>(() =>
+                viewTiming.StartAsync(new SimulatorTimingSource(), options, "Operator"));
+            Assert.Equal(expected, refused.Message);
             await vm.PrepareDrawCommand.ExecuteAsync(null);
             Assert.Equal(later.Id, vm.DrawRevision!.Id);
             Assert.Contains("Move bib 3 to position 3", Assert.Single(dialogs.UnreplayedChanges!), StringComparison.Ordinal);
@@ -245,6 +254,10 @@ public sealed class TimingActionTargetTests
             Assert.NotEqual(later.Id, vm.DrawRevision!.Id);
             Assert.Equal([2, 1], vm.DrawStartListRows.Select(x => x.Entry.Bib));
             Assert.True(vm.CanExportDraw);
+            await viewTiming.SelectRunAsync(vm.DrawRevision.Id);
+            await viewTiming.StartAsync(new SimulatorTimingSource(), options, "Operator");
+            Assert.True(viewTiming.IsActive);
+            await viewTiming.StopAsync();
         }
         finally { Directory.Delete(folder, true); }
     }

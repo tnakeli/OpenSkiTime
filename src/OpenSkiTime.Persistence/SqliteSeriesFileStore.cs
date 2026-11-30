@@ -427,7 +427,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
 internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDecoderFactory? decoders = null) : ISeriesFileSession
 {
     private readonly ITimingDecoderFactory? _inputDecoders = decoders;
-    // Workspace fallback for source replay. The configured input decoder still governs storage locks.
+    // Workspace fallback for replay and redraw validation. Training/real separation uses the configured input decoder.
     private ITimingDecoderFactory? _replayDecoders = decoders;
 
     private readonly SemaphoreSlim _write = new(1, 1);

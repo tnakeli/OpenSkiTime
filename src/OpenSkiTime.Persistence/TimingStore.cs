@@ -178,13 +178,13 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
                 // A run that is training already goes on as training, whatever was decided in it before.
                 if (options[0].Simulation && !training && TimingReplay.HasRealInput(recorded, _inputDecoders))
                 { throw new DomainValidationException("This run has real times or decisions. Simulator and replay are off for this run."); }
-                if (!await HasTimingInputAsync(db, listId, ct))
+                var timingHasBegun = LaterRunStartList.TimingHasBegun(recorded, _replayDecoders);
+                if (!timingHasBegun && !HasActiveCapture(recorded))
                 {
                     await ValidateStartPlanAsync(db, list.Plan, ct);
                 }
-                // Queue decisions and device checks still protect the existing redraw rules.
                 // Only genuine timing allows a raced order to continue after a prior-run correction.
-                if (!LaterRunStartList.TimingHasBegun(recorded, _replayDecoders))
+                if (!timingHasBegun)
                 {
                     await ValidateTimingSourceAsync(db, list.Plan, ct);
                 }
@@ -217,23 +217,13 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
         finally { _captureOwnership.Release(); }
     }
 
-    private async Task<bool> HasImpulsesAsync(SeriesDbContext db, CaptureSession session, CancellationToken ct)
-    {
-        var packets = await db.RawPackets.AsNoTracking().Where(x => x.SessionId == session.Id).OrderBy(x => x.Sequence).ToArrayAsync(ct);
-        return TimingReplay.HasImpulses(session, packets.Select(x => new RawTimingPacket(x.SessionId, x.Sequence, x.ReceivedAt,
-            x.Protocol, x.Source, x.Stream, x.Bytes)), _inputDecoders);
-    }
+    private bool HasActiveCapture(TimingReplayData data) => data.Sessions.Any(x => _activeCaptureIds.Contains(x.Id));
 
     // A run whose starting order can no longer change: started, being captured now, or holding timing input.
     private async Task<bool> HasTimingInputAsync(SeriesDbContext db, Guid listId, CancellationToken ct)
     {
-        if (await db.StartLists.AnyAsync(x => x.Id == listId && x.StartedAt != null, ct)
-            || await db.TimingAudit.AnyAsync(x => x.ListId == listId, ct)) { return true; }
-        foreach (var row in await db.Captures.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct))
-        {
-            if (_activeCaptureIds.Contains(row.Id) || await HasImpulsesAsync(db, ToCapture(row), ct)) { return true; }
-        }
-        return false;
+        var recorded = await ReadTimingAsync(db, listId, ct);
+        return HasActiveCapture(recorded) || LaterRunStartList.TimingHasBegun(recorded, _replayDecoders);
     }
 
     public async Task SetTrainingAsideAsync(Guid listId, long expectedRevision, string operatorName, DateTimeOffset at, CancellationToken ct = default)
