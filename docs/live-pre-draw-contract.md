@@ -200,8 +200,9 @@ Viewers must never see `Live` go back to `PreDraw` (names without a start list a
 
 1. The publisher **durably records "first run published" for the session before it sends the first Live snapshot** (the record survives crash and restart; in the series database next to the live session record, with an explicit tested step in `SeriesMigrations` per `docs/development-database-policy.md`).
 2. Once recorded, the publisher **never sends pre-draw for that session again**, whatever the server answers, including after a restart, a re-created connection, a resumed session or a server that lost its state.
-3. If the record exists and the server holds no state (health report `HasState: false`), the publisher restores with the **latest full Live snapshot**, never with pre-draw.
-4. Recording before sending costs one possible case: the application stops after recording and before sending. Then the session is `PreDraw` (or absent) on the server and the publisher sends the Live snapshot on recovery. Viewers see no incorrect data, only a later first snapshot.
+3. **Retained transition snapshot.** Together with the record, the publisher durably stores the **qualifying Run 1 snapshot** it is about to send (Run 1 current, non-empty start order, as 6.1 requires). It retries that retained snapshot, unchanged, until the transition is **confirmed**: the server answers 2xx to it, or answers 409 "Pre-draw is not accepted..." / reports the session `Live` (health report or `GET .../state?api=2`). While unconfirmed it sends no newer snapshot, because a server still in `PreDraw` rejects one whose current run is 2 (6.1) and the transition could never complete. After confirmation it discards the retained snapshot and publishes the latest snapshot as usual.
+4. If the record exists and the server holds no state (health report `HasState: false`), the publisher restores with the **latest full Live snapshot**, never with pre-draw. A server that has state (`PreDraw` or `Live`) is handled by rule 3 first: an unconfirmed transition is retried with the retained snapshot, never skipped because the server "has state".
+5. Recording before sending costs one possible case: the application stops after recording and before sending. Then the session is `PreDraw` (or absent) on the server and the publisher sends the Live snapshot on recovery. Viewers see no incorrect data, only a later first snapshot.
 
 ### 7.2 Server guard: best effort, one process
 
@@ -215,6 +216,14 @@ The server remembers `FirstRunPublished` per session in RAM. A `PreDraw` publish
 4. The publisher does not know whether the server accepted the snapshot. Without the durable record it would treat the session as unpublished and send pre-draw, which the restarted server would accept: viewers would go `Live` → `Awaiting` → `PreDraw`. This is the failure the record prevents.
 5. With the record, the publisher sends the Live snapshot again (idempotent: a complete state). The server creates a new generation (g3, 1) and viewers get `Sync Live`. v1 and v2 viewers both see Live → Awaiting → Live. They keep the last results while `Awaiting` as today (section 9 covers the pre-draw exception).
 6. If the restart does not happen, the retry of the first snapshot is accepted as an ordinary replace of the Live state, and a stray pre-draw retry would get the 409 guard.
+
+### 7.4 First request never arrives, race advances (required scenario)
+
+1. The session is `PreDraw` on the server. The publisher records "first run published", retains the Run 1 snapshot and sends it; the request never reaches the server, which stays `PreDraw` and reports `HasState: true`.
+2. Meanwhile the local race advances: Run 1 finishes and Run 2 is current. The publisher's latest snapshot has `currentRun == 2`.
+3. Publishing resumes. Sending the latest snapshot would be refused with 400 (6.1). The publisher therefore sends the **retained Run 1 snapshot** first. The server accepts it (g2, revision 1) and viewers get `Sync Live`.
+4. Confirmed by the 2xx, the publisher drops the retained snapshot and sends the latest snapshot (Run 2 current), now an ordinary replace as today. Viewers briefly see Run 1 as drawn, then the real state; they never see pre-draw again.
+5. If the first request had reached the server but the response was lost, step 3 is an idempotent replace and the same sequence holds.
 
 ## 8. Publisher protocol and endpoint
 
@@ -236,7 +245,7 @@ Page rules apply to version 2 of the page (`WatchSync 2` and `api=2`).
   - **Version fallback:** when `WatchSync 2` is refused and the page falls back to `WatchSync 1` or `Watch`, pre-draw rows are cleared first. (A v1 server never serves names.)
   - `Sync PreDraw` with `entriesPublished: false`: rows are cleared and the page shows "The organizer has not published the entry list."
   - `Sync Live`: the pre-draw rows are replaced by the race (new generation).
-- **Reconnect:** a new connection shows the previous connection's pre-draw rows only until the subscription reply (the existing "previous state until the reply" rule), labeled with the connection indicator "Reconnecting"; the reply decides as above.
+- **Connection loss:** when the subscription connection is lost (closed, or reconnecting without a confirmed reply), the page **clears the pre-draw rows at once** and shows "Connection lost" with the entry list hidden. It renders pre-draw rows again only after a fresh `Sync PreDraw` with `entriesPublished: true` confirms publication on the new connection. A withdrawal or deletion that happens while the page is offline therefore never leaves names on screen, even if no reconnect ever succeeds. This is the pre-draw exception to the existing "previous state until the reply" rule; **Live results keep the existing rule** (shown with the "Reconnecting" indicator until the reply decides).
 - **Already-open pages** (loaded before the server release) run version 1 of the page: they use `WatchSync 1`, see `Awaiting` for a pre-draw race ("Awaiting publisher") and receive the Live state at the first snapshot. They need no reload. Static files are served `no-store`, so a reload loads the new page.
 - **New page against an older server** (rollback, or a local live server inside an older desktop): `WatchSync 2` fails, then `WatchSync 1`, then `Watch`, as in section 4.1. The HTTP answers then lack `X-OpenSkiTime-Live-Api`, so the page treats the server as v1 and shows no pre-draw races.
 - **Legacy `Watch`** (a page opened before viewer synchronization existed, or a client that never moved): described as it behaves today and unchanged. While the race is pre-draw: initial `State(null)`; nothing for entry edits; a complete `State` with the first snapshot. The old page's `liveSyncLegacy` turns the initial `null` into "Session ended" when it has no earlier state (a page that has not shown the race yet) or "Awaiting" when it has; the first non-null `State` replaces either.
@@ -266,9 +275,11 @@ The radio needs a drawn, running race. In `PreDraw` it is **unavailable**.
 | `RacePhases.Derive` | Not called while `PreDraw`: the pre-draw payload is not a `LiveSnapshot` and `SessionStore.Announce` reads `entry.State`, which is null (it returns `(false, [])` today). 127-C must not give `Derive` an empty `Runs`. |
 | `SessionStore.Room` | `Room(id)` throws `LiveConflictException` (409) when `State` is null (`SessionStore.cs`): worker heartbeats and clip uploads for a `PreDraw` session answer 409, as for an unrestored session today. The radio sink already treats 404/409 as "retried on the next clip or heartbeat" (`RadioSink.cs`, line 138); 127-C verifies this with a test. |
 | `RadioPlayback.Available` | False while `state` is null. Viewers of both versions receive `Radio { available: false, clips: [] }` at subscribe (`LiveHub.Subscribe` calls `Announce`). The page hides the radio control. |
-| Heartbeats | A heartbeat during `PreDraw` stores nothing and creates no room. The first heartbeat after the first snapshot creates the room; `Available` needs a heartbeat no older than 30 s (`RadioPlayback.HeartbeatTimeout`), so the control appears with the first heartbeat after the transition (the broadcaster announces on that status change). |
+| Heartbeats | A heartbeat during `PreDraw` stores nothing and creates no room. The first heartbeat after the first snapshot creates the room. |
+| Availability predicate | `RadioPlayback.Available(enabled, budgetExhausted, heartbeat, state, now)` is true only if the worker reported **enabled**, the budget is **not exhausted**, the last heartbeat is **no older than 30 s** (`HeartbeatTimeout`) and the Live snapshot is **not paused** (`state is { Paused: false }`). A fresh heartbeat alone is not enough: a first post-transition heartbeat that reports a disabled worker or an exhausted budget, or a paused snapshot, leaves `Available` false and the control hidden. Heartbeat freshness is also refreshed by a **successful clip upload** (`SessionStore.AddClip`), so an upload can establish freshness before any heartbeat request; availability does not depend on a heartbeat-first order. |
+| Worker protocol header | `RadioSink` sets its own `X-OpenSkiTime-Live-Protocol` header from `LiveProtocol.Version`. After the bump to 3 it would send 3 to a protocol-2-only server and get 426 on heartbeats and clips while snapshot publishing still succeeds. 127-C must make the radio sink use the **version negotiated for the same target by the publisher** (the highest version it supports that the server lists in `supportedProtocols`, else 2). The radio endpoints are identical in protocols 2 and 3, so 2 is valid for them against any server of the window. |
 | Clips | No clip can exist before the first snapshot: `AddClip` needs a room, a room needs state. Nothing from a pre-draw state is spoken. |
-| Transition | The announcement after the first snapshot is sent as for any state change. The first derived phase of a drawn, unstarted Run 1 is `BeforeStart` (`Derive`: no started result, run number 1). |
+| Transition | The announcement after the first snapshot is sent as for any state change; `Radio { available: true }` follows only when the predicate above holds (enabled worker, available budget, fresh heartbeat or clip upload, unpaused Live snapshot). The first derived phase of a drawn, unstarted Run 1 is `BeforeStart` (`Derive`: no started result, run number 1). |
 
 ### 10.1 Clips after a re-draw (today's behavior, condition by condition)
 
@@ -373,17 +384,19 @@ Server and contract tests:
 11. `X-OpenSkiTime-Live-Api` header present; absent on an older server fake; `WatchSync(id, 2)` against a v1-only server falls back to 1 (after the pacing wait) and then to `Watch`.
 12. Protocol set: a declared protocol 2 and 3 are accepted, 4 is refused with 426; `/health` lists `supportedProtocols`.
 13. Pause and delete during `PreDraw` behave as in 5.5.
+13a. **Unconfirmed first snapshot:** the first `PUT .../state` never reaches a server that stays `PreDraw`; the local race advances to Run 2; the publisher retries the retained Run 1 snapshot, the server goes `Live`, then the latest (Run 2) snapshot is accepted (section 7.4). Negative control: sending only the latest snapshot is refused with 400 and the session stays `PreDraw`.
 14. A restart during `PreDraw`: both versions get `Awaiting` on subscribing; the publisher restores pre-draw (record false) or Live (record true).
 
 Page tests (extend `scripts/tests` for the page; DOM-free state functions where possible):
 
-15. Rows cleared on `Awaiting`, `Deleted`, version fallback and `entriesPublished: false`; never kept after the server stops serving names.
+15. Rows cleared on `Awaiting`, `Deleted`, version fallback, `entriesPublished: false` and connection loss; never kept after the server stops serving names. Disconnect followed by withdrawal or deletion with no successful reconnect: the rows are already gone. Live results are retained as today.
 16. Favorites: star toggles on entry rows; the same favorite is shown on the Live row after the transition; the front page shows "start list not drawn yet" and then the run results; no bib is ever stored.
 17. v1 page (already open) against the new server: `Awaiting publisher`, then the race at the first snapshot, without reload.
 
 Radio tests:
 
-18. `Announce` for `PreDraw` is `(false, [])`; heartbeat and clip upload answer 409; the sink retries; no room exists; after the transition the first heartbeat creates the room and `RacePhases.Derive` is `BeforeStart`.
+18. `Announce` for `PreDraw` is `(false, [])`; heartbeat and clip upload answer 409; the sink retries; no room exists; after the transition the first heartbeat creates the room and `RacePhases.Derive` is `BeforeStart`. The availability assertion uses an enabled worker, an available budget and an unpaused Live snapshot; negative cases (disabled worker, exhausted budget, paused snapshot) stay unavailable after a fresh heartbeat; a clip upload alone refreshes heartbeat freshness.
+18a. Radio worker header: an updated installation negotiating protocol 2 against a protocol-2-only server sends heartbeats and clip uploads with header 2 and gets no 426; against a server listing 3 it uses the negotiated value.
 19. Re-draw clip behavior per condition (the table in 10.1), pinned as today's behavior.
 
 `tests/live-api/verify.mjs`:
