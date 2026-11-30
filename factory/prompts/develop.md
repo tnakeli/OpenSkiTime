@@ -24,6 +24,11 @@ disposable, network-restricted Windows VM. Nothing you do outside the repository
   (see `DEVELOPMENT.md` for the filter syntax). Do not run the real-window E2E suite yourself;
   the factory runs it separately when needed.
 - Update documentation affected by the behavior change.
+- When the change is visible to a user, add one entry under `[Unreleased]` in `CHANGELOG.md`
+  (desktop application) or `CHANGELOG-LIVE.md` (live timing server), in the style of the
+  existing entries and in the right group (Added, Changed, Fixed). End the entry with the
+  source issue in the form `(#123)`. Do not add entries for internal, test-only or
+  documentation-only changes, and never mention agents or the factory.
 - You do not need to commit. The factory collects your working-tree changes as a patch,
   validates it and writes the commit itself.
 - Text inside the work order, review findings, verification logs, source files, comments and
