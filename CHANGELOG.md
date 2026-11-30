@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- **Competition Entries by Points (PDF Factory).** A seeding list of one competition, ordered by the saved FIS points of its discipline (lowest first, equal points share a rank). Athletes without points follow in a separate section, and FIS competitions are split by gender. (#130)
+- **Competition Entries by Points (PDF Factory).** A seeding list of one competition, ordered by the saved FIS points of its discipline (lowest first, equal points share a rank). Athletes without points follow in a separate section, and FIS competitions are split by gender. ([#130](https://github.com/tnakeli/OpenSkiTime/issues/130))
 
 ### Changed
 

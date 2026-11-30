@@ -10,7 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- The race list and race pages now have a favicon (`favicon.svg`, `favicon.ico`) and an iPhone home-screen icon (`apple-touch-icon.png`), served by the live server itself and cached by browsers for a day. (#128)
+- The race list and race pages now have a favicon (`favicon.svg`, `favicon.ico`) and an iPhone home-screen icon (`apple-touch-icon.png`), served by the live server itself and cached by browsers for a day. ([#128](https://github.com/tnakeli/OpenSkiTime/issues/128))
 
 ## [0.11.0] - 2026-11-25
 
