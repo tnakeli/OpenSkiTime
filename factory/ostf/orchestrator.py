@@ -584,6 +584,10 @@ class Orchestrator(TriageMixin, PipelineMixin):
         record["errors"] = {}
         if task:
             task["verify_failures"] = 0
+            # A task stopped at the review iteration limit gets one more round; otherwise the
+            # retry would conclude the same review and stop again at once.
+            if task.get("iteration", 0) >= self.cfg.max_review_iterations:
+                task["iteration"] = max(0, self.cfg.max_review_iterations - 1)
         record.pop("blocked_reason", None)
         record.pop("blocked_from", None)
         self.audit.event("task_retried", work_order=record["work_order"], resume=resume,

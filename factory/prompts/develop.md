@@ -17,7 +17,9 @@ disposable, network-restricted Windows VM. Nothing you do outside the repository
 - Binary files are accepted only for the types in the work order's `allow_binary_extensions`
   (image files); create them with tools available here and never download anything.
 - Add or update tests that prove the acceptance criteria with independent expected values.
-  Use synthetic data only.
+  Use synthetic data only. Any e-mail address in code, tests or documentation must use an
+  example domain (`example.com`, `example.org`); the factory rejects patches with other
+  addresses.
 - Build and run the relevant tests on this Windows machine, for example
   `dotnet build OpenSkiTime.slnx -c Release` and
   `dotnet test tests/OpenSkiTime.Tests -c Release --filter-class "*YourTests*"`

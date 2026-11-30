@@ -838,6 +838,25 @@ class RetryTests(Scenario):
         self.w.tick()
         self.assertEqual(self.w.run_until("awaiting_ci"), "awaiting_ci")
 
+    def test_retry_after_the_review_limit_gives_one_more_round(self):
+        high = {"severity": "high", "file": "general", "line": 0, "title": "Late retry overwrites",
+                "failure_scenario": "A delayed copy arrives last.", "recommendation": "Reject it."}
+        self.w.backend.script["review"] = agent_result(review("request_changes", [high]))
+        rounds = iter(range(100))
+        self.w.backend.script["develop"] = lambda r: agent_result(completion(), {
+            "patch.diff": new_file_patch(f"tests/OpenSkiTime.Tests/Round{next(rounds)}Tests.cs",
+                                         ["public class RoundTests {}"]).encode()})(r)
+        self.triage_and_approve()
+        self.assertEqual(self.w.run_until("blocked", limit=60), "blocked")
+        self.assertIn("review iterations", self.w.record()["blocked_reason"])
+        developed = len([r for r in self.w.backend.requests if r.role == "develop"])
+        self.w.backend.script["review"] = agent_result(review())
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retry OST-0042")
+        self.assertEqual(self.w.run_until("awaiting_ci", limit=30), "awaiting_ci")
+        # The findings went back to the developer for one more round.
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "develop"]), developed + 1)
+
     def test_retry_is_refused_outside_a_blocked_task(self):
         self.w.run_until("proposed")
         self.w.clock.advance(60)
