@@ -296,7 +296,9 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
         for (var attempt = 0; ; attempt++)
         {
             SelectRow(grid, bib);
-            try { app.WaitUntil(() => app.Window.FindAllDescendants(app.By.ByControlType(ControlType.Text)).Any(x => x.Name.StartsWith(identity, StringComparison.Ordinal)), $"bib {bib} selected", TimeSpan.FromSeconds(3)); break; }
+            // The selected-racer line is not rendered by the application (SelectedTimingIdentity has no view binding),
+            // so the selection is verified on the row itself: it must be the only selected row of the grid.
+            try { app.WaitUntil(() => IsOnlySelected(grid, bib), $"bib {bib} selected", TimeSpan.FromSeconds(3)); break; }
             catch (TimeoutException) when (attempt < 2) { }
         }
         app.Click(status);
@@ -318,15 +320,36 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
             row = app.Retry(Find);
         }
         row ??= app.Retry(Find);
-        var cell = row.FindAllDescendants(app.By.ByAutomationId("CellTextBlock")).ElementAt(column);
         if (FastImpulses && row.Patterns.SelectionItem.IsSupported) { row.Patterns.SelectionItem.Pattern.Select(); }
         else if (DesktopApp.PhysicalInput)
         {
-            var bounds = cell.BoundingRectangle;
+            // Bring the row into view and let the grid settle (timing impulses refresh and re-sort it), then re-read the
+            // bounds right before the click so a stale rectangle is never used.
+            if (row.Patterns.ScrollItem.IsSupported) { try { row.Patterns.ScrollItem.Pattern.ScrollIntoView(); } catch (COMException) { } }
+            System.Drawing.Rectangle bounds = default;
+            app.WaitUntil(() =>
+            {
+                var currentCell = Find()?.FindAllDescendants(app.By.ByAutomationId("CellTextBlock")).ElementAtOrDefault(column);
+                if (currentCell is null || currentCell.IsOffscreen) { return false; }
+                var read = currentCell.BoundingRectangle;
+                var stable = read == bounds && read.Width > 0 && read.Height > 0;
+                bounds = read;
+                return stable;
+            }, $"row of bib {bib} stable in {grid}");
             Mouse.Click(new System.Drawing.Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2));
         }
         else if (row.Patterns.SelectionItem.IsSupported) { row.Patterns.SelectionItem.Pattern.Select(); }
         Pause(200);
+    }
+
+    // True when the grid's row of this bib is selected and no other row is.
+    private bool IsOnlySelected(string grid, int bib)
+    {
+        var column = grid == "RankingGrid" ? 2 : 1;
+        var selected = app.ById(grid).FindAllDescendants(app.By.ByControlType(ControlType.DataItem))
+            .Where(r => r.Patterns.SelectionItem.PatternOrDefault?.IsSelected.ValueOrDefault == true).ToArray();
+        return selected.Length == 1
+            && selected[0].FindAllDescendants(app.By.ByAutomationId("CellTextBlock")).ElementAtOrDefault(column)?.Name == bib.ToString(CultureInfo.InvariantCulture);
     }
 
     // Ranking column filter on BIB; an empty value clears it (the filter button clears an active filter).
@@ -345,6 +368,7 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
     public void Disqualify(int bib, SyntheticRun plan)
     {
         SelectRow("RankingGrid", bib);
+        app.WaitUntil(() => IsOnlySelected("RankingGrid", bib), $"bib {bib} selected in the ranking", TimeSpan.FromSeconds(5));
         var toggle = app.ById("EditClassificationToggle");
         if (toggle.Patterns.Toggle.PatternOrDefault?.ToggleState.ValueOrDefault != FlaUI.Core.Definitions.ToggleState.On) { DesktopApp.Invoke(toggle); }
         Pause(400);
