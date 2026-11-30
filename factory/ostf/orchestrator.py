@@ -72,6 +72,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
         self._busy: set[str] = set()
         self._in_use: set[int] = set()
         self._running_families: dict[str, int] = {}
+        self._running_roles: dict[str, int] = {}
         self._workers: list[threading.Thread] = []
 
     # ---------------------------------------------------------------------------------
@@ -112,8 +113,9 @@ class Orchestrator(TriageMixin, PipelineMixin):
         if not self._backend_status[0]:
             return f"execution disabled: {self._backend_status[1]}"
         if not self.parallel:
-            if self.golden_refresh_due():
-                self._guard(None, self.refresh_golden, 0)
+            # A failed preparation (for example a git outage) falls through to normal work and
+            # is tried again on the next tick.
+            if self.golden_refresh_due() and self._guard(None, self.refresh_golden, 0):
                 return "golden refresh"
             for state, step in (("verifying", self.verify), ("reviewing", self.review),
                                 ("developing", self.develop), ("approved", self.start)):
@@ -138,16 +140,22 @@ class Orchestrator(TriageMixin, PipelineMixin):
     def _dispatch_all(self, unchecked: set[str]) -> str:
         """Start steps in priority order while VM slots are free. A step runs in its worker
         thread under the lock until its VM job starts; then the next one is considered."""
-        started, acted = [], False
+        started: list[str] = []
+        acted = False
         if self.golden_refresh_due():
             for slot in self._free_slots():
                 if self._refresh_wanted(slot):
-                    self._dispatch(None, self.refresh_golden, slot, slot=slot)
-                    started.append(f"golden refresh {slot}")
+                    outcome = self._dispatch(None, self.refresh_golden, slot, slot=slot)
+                    if outcome == "running":
+                        started.append(f"golden refresh {slot}")
+                    elif outcome:
+                        acted = True
             if started:
                 return "; ".join(started)
-            if any(self._refresh_wanted(s) for s in range(self.backend.slots)):
-                return "busy"  # wait for the VMs to finish, then refresh before new work
+            if any(self._refresh_wanted(s) for s in self._usable_slots()):
+                # Wait for the running jobs to end, then refresh before new work. A failed
+                # preparation is retried at the next poll.
+                return "busy"
         for state, step in (("verifying", self.verify), ("reviewing", self.review),
                             ("developing", self.develop), ("approved", self.start)):
             for record in self.store.records():
@@ -246,7 +254,15 @@ class Orchestrator(TriageMixin, PipelineMixin):
         # A four-hour window at night: a factory started during the day does not refresh then.
         if (self._local_now().hour - hour) % 24 >= 4:
             return False
-        return any(self._refresh_wanted(s) for s in range(getattr(self.backend, "slots", 1)))
+        return any(self._refresh_wanted(s) for s in self._usable_slots())
+
+    def _usable_slots(self) -> set[int]:
+        """VMs that passed their host check or are running a job; an unavailable VM never holds
+        up the others."""
+        ready = getattr(self.backend, "ready_slots", None)
+        if ready is None:
+            ready = range(getattr(self.backend, "slots", 1))
+        return set(ready) | self._in_use
 
     def _refresh_wanted(self, slot: int) -> bool:
         if self.cfg.vm.refresh_hour >= 24:
@@ -679,13 +695,15 @@ class Orchestrator(TriageMixin, PipelineMixin):
         if not ignore_busy and not self.family_free(family):
             return False
         budget = state["budget"]
-        if budget.get("day") != self.clock.today():
-            return True
-        if budget.get("runs", {}).get(family, 0) >= fam.daily_runs:
+        today = budget.get("day") == self.clock.today()
+        # Jobs running in other VMs are not charged yet; count them already.
+        running = self._running_families.get(family, 0)
+        total = (budget.get("total", 0) if today else 0) + sum(self._running_roles.values())
+        if (budget.get("runs", {}).get(family, 0) if today else 0) + running >= fam.daily_runs:
             return False
-        if budget.get("minutes", {}).get(family, 0) >= fam.daily_minutes:
+        if today and budget.get("minutes", {}).get(family, 0) >= fam.daily_minutes:
             return False
-        if budget.get("total", 0) >= self.cfg.daily_runs_total:
+        if total >= self.cfg.daily_runs_total:
             return False
         return True
 
@@ -817,8 +835,10 @@ class Orchestrator(TriageMixin, PipelineMixin):
             if record is not None:
                 self._busy.add(record["work_order"])
                 self._local.busy.add(record["work_order"])
+            # Running jobs count against the daily budgets until they are charged.
             if request.family:
                 self._running_families[request.family] = self._running_families.get(request.family, 0) + 1
+            self._running_roles[request.role] = self._running_roles.get(request.role, 0) + 1
 
             def locked_cancel() -> bool:
                 with self.lock:
@@ -833,6 +853,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
                 self.lock.acquire()
                 if request.family:
                     self._running_families[request.family] -= 1
+                self._running_roles[request.role] -= 1
         if request.family:
             self._charge(request.family, result.seconds)
             log = (result.outputs.get("log.txt", b"") + result.outputs.get("agent-output.txt", b""))

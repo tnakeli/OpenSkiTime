@@ -50,7 +50,8 @@ class TriageMixin:
     def triage_next(self, unchecked: set[str] = frozenset()) -> bool:
         """Triage at most one issue (pending records first, then newly discovered issues).
         Records whose comments could not be read this tick are skipped."""
-        if self._triage_budget_used() >= self.cfg.triage_daily_limit:
+        running = getattr(self, "_running_roles", {}).get("triage", 0)
+        if self._triage_budget_used() + running >= self.cfg.triage_daily_limit:
             return False
         if self.pick_family("triage", order=TRIAGE_ORDER) is None:
             return False

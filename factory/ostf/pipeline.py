@@ -124,6 +124,8 @@ class PipelineMixin:
         if not task.get("pr_number") or self.dry_run:
             return False
         now = self.clock.now()
+        if task.get("pending_merge") and self._adopt_pending_merge(record):
+            return True
         last = task.get("master_checked_at")
         if last and (now - parse_github_time(last)).total_seconds() < self.MASTER_CHECK_SECONDS:
             return False
@@ -137,31 +139,72 @@ class PipelineMixin:
             return True
         self.git.fetch()
         base = self.git.rev(f"origin/{self.cfg.base_branch}")
-        message = (f"{record['work_order']}: merge {self.cfg.base_branch} into the task branch\n\n"
-                   f"Work-Order: {record['work_order']} r{task['revision']} sha256:{task['sha256']}\n")
+        # Recorded before the push, so a crash after it can adopt the pushed merge commit.
+        task["pending_merge"] = {"base": base, "head": task["head_sha"]}
+        self.store.save_record(record)
         try:
             head = self.git.merge_base_branch(
-                task["branch"], task["head_sha"], base, message, self._author(),
-                lambda entries: validate_name_status(entries, work_order, self.cfg.policy))
+                task["branch"], task["head_sha"], base, self._merge_message(record, task),
+                self._author(), self._merge_validator(work_order))
         except MergeConflict as conflict:
+            task.pop("pending_merge", None)
             self.block(record, f"the pull request conflicts with {self.cfg.base_branch}",
                        [f"conflict: {p}" for p in conflict.paths[:30]]
                        + ["Resolve the conflict in the pull request yourself, or revoke this work "
                           "order and approve a new revision that starts from the current master."])
             return True
+        except GitError:
+            task.pop("pending_merge", None)
+            self.store.save_record(record)
+            raise
+        self._finish_merge(record, head, base)
+        return True
+
+    def _merge_message(self, record: dict[str, Any], task: dict[str, Any]) -> str:
+        return (f"{record['work_order']}: merge {self.cfg.base_branch} into the task branch\n\n"
+                f"Work-Order: {record['work_order']} r{task['revision']} sha256:{task['sha256']}\n")
+
+    def _merge_validator(self, work_order: dict[str, Any]):
+        return lambda entries: validate_name_status(entries, work_order, self.cfg.policy)
+
+    def _finish_merge(self, record: dict[str, Any], head: str, base: str) -> None:
+        """Persist the merged head first; only then tell the maintainer."""
+        task = record["task"]
         old = task["head_sha"]
         task["head_sha"] = head
         task["base_sha"] = base
-        task["ci_since"] = iso(now)
+        task["ci_since"] = iso(self.clock.now())
+        task.pop("pending_merge", None)
         self.audit.event("master_merged", work_order=record["work_order"], old=old, sha=head,
                          base=base)
+        self.set_state(record, "awaiting_ci", f"merged {self.cfg.base_branch} to resolve a conflict")
         self.post(task["pr_number"],
                   f"Merged `{self.cfg.base_branch}` (`{base}`) into this branch because GitHub "
                   "reported a conflict with it. Changelog entries from both sides were kept; no "
                   f"other line conflicted. The reviewed change (reviews of `{old}`) is otherwise "
                   f"unchanged. Required checks run again on `{head}`.")
-        self.set_state(record, "awaiting_ci", f"merged {self.cfg.base_branch} to resolve a conflict")
-        return True
+
+    def _adopt_pending_merge(self, record: dict[str, Any]) -> bool:
+        """After an interrupted master sync: adopt the pushed commit only if it is exactly the
+        factory's merge of the recorded base into the recorded head and passes validation."""
+        task = record["task"]
+        pending = task["pending_merge"]
+        remote = self.git.remote_sha(task["branch"])
+        if remote and remote != task["head_sha"] and pending.get("head") == task["head_sha"]:
+            self.git.fetch()
+            parents = self.git.git("rev-list", "--parents", "-n", "1", remote).split()[1:]
+            work_order = self._work_order(record)
+            if work_order is None:
+                return True
+            if (parents == [task["head_sha"], pending["base"]]
+                    and self.git.head_message(remote).strip() == self._merge_message(record, task).strip()
+                    and not self.git.checked_changes(self._merge_validator(work_order),
+                                                     pending["base"], remote)):
+                self._finish_merge(record, remote, pending["base"])
+                return True
+        task.pop("pending_merge", None)
+        self.store.save_record(record)
+        return False
 
     # Start -------------------------------------------------------------------------------
     def start(self, record: dict[str, Any]) -> bool:

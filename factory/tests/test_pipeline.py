@@ -1210,6 +1210,31 @@ class MasterSyncTests(Scenario):
         self.assertIn("conflicts with master", record["blocked_reason"])
         self.assertEqual(self.w.git.remote_sha(record["task"]["branch"]), head)
 
+    def test_an_interrupted_master_sync_adopts_its_pushed_merge(self):
+        self.assertEqual(self.to_ready(), "ready")
+        old = self.w.record()["task"]["head_sha"]
+        master = self.push_to_master({"docs/other.md": "other\n"})
+        self.mark_dirty()
+        finish = self.w.orch._finish_merge
+
+        def crash(*args):
+            raise OSError("power cut after the push")
+
+        self.w.orch._finish_merge = crash
+        self.w.tick(700)
+        record = self.w.record()
+        self.assertEqual(record["task"]["head_sha"], old)
+        self.assertEqual(record["task"]["pending_merge"], {"base": master, "head": old})
+        pushed = self.w.git.remote_sha(record["task"]["branch"])
+        self.assertNotEqual(pushed, old)
+        self.w.orch._finish_merge = finish
+        self.w.gh.pulls[record["task"]["pr_number"]]["mergeable_state"] = "clean"
+        self.w.tick(60)
+        record = self.w.record()
+        self.assertEqual(record["state"], "awaiting_ci")
+        self.assertEqual(record["task"]["head_sha"], pushed)
+        self.assertNotIn("pending_merge", record["task"])
+
     def test_master_check_is_rate_limited(self):
         self.assertEqual(self.to_ready(), "ready")
         calls = []

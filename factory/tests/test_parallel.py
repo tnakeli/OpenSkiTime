@@ -190,6 +190,38 @@ class ParallelTests(unittest.TestCase):
         orch._running_families["claude"] = 1
         self.assertTrue(orch.family_ready("claude", "develop"))  # a token login is shared safely
 
+    def test_running_jobs_count_against_the_daily_budgets(self):
+        cfg = make_config(self.w.root / "home", daily_runs_total=2)
+        orch = Orchestrator(cfg, self.w.store, self.w.gh, self.w.git, self.backend, None,
+                            self.w.audit, self.w.clock, None, self.w.matcher)
+        orch._running_roles = {"verify": 1}
+        self.assertTrue(orch.family_ready("claude", "triage"))
+        orch._running_roles = {"verify": 1, "triage": 1}
+        self.assertFalse(orch.family_ready("claude", "triage"))
+        orch._running_roles = {}
+        cfg = make_config(self.w.root / "home", families={
+            "claude": {"enabled": True, "roles": ["develop", "triage"], "daily_runs": 1}})
+        orch = Orchestrator(cfg, self.w.store, self.w.gh, self.w.git, self.backend, None,
+                            self.w.audit, self.w.clock, None, self.w.matcher)
+        orch._running_families = {"claude": 1}
+        self.assertFalse(orch.family_ready("claude", "develop"))
+
+    def test_an_unavailable_vm_does_not_hold_up_the_nightly_refresh(self):
+        self.backend.ready_slots = [0, 1]
+        self.backend.blocking = ()
+        self.backend.script["refresh"] = RunResult("ok")
+        cfg = make_config(self.w.root / "home", vm={"refresh_hour": START.astimezone().hour})
+        orch = Orchestrator(cfg, self.w.store, self.w.gh, self.w.git, self.backend, self.proxy,
+                            self.w.audit, self.w.clock, None, self.w.matcher)
+        self.w.orch = orch
+        self.backend.available = lambda: (True, "2 of 3 ready")
+        orch.tick()
+        orch.wait_for_workers(10)
+        refreshed = sorted(s for s, r in zip(self.backend.slots_used, self.backend.requests) if r.role == "refresh")
+        self.assertEqual(refreshed, [0, 1])
+        self.assertFalse(orch.golden_refresh_due())
+        self.assertNotEqual(orch.tick(), "busy")
+
 
 class GoldenRefreshTests(unittest.TestCase):
     def setUp(self):

@@ -52,6 +52,10 @@ function Test-OstfHost {
         return $checks
     }
     $checks.Add((New-OstfCheck 'vm' $true "$($Vm.name), generation $($machine.Generation)"))
+    if (-not (Get-VMSnapshot -VMName $Vm.name -Name $Vm.checkpoint -ErrorAction SilentlyContinue) -and
+        $machine.State -ne 'Running') {
+        Repair-OstfCheckpoint $Vm  # only when 'clean' is missing after an interrupted refresh
+    }
     $checkpoint = Get-VMSnapshot -VMName $Vm.name -Name $Vm.checkpoint -ErrorAction SilentlyContinue
     $checks.Add((New-OstfCheck 'clean checkpoint' ($null -ne $checkpoint) $Vm.checkpoint))
     $nics = @(Get-VMNetworkAdapter -VMName $Vm.name)
@@ -99,6 +103,7 @@ function Reset-OstfVm {
     Import-Module Hyper-V
     $machine = Get-VM -Name $Vm.name
     if ($machine.State -ne 'Off') { Stop-VM -VM $machine -TurnOff -Force }
+    Repair-OstfCheckpoint $Vm
     Restore-VMSnapshot -VMName $Vm.name -Name $Vm.checkpoint -Confirm:$false
 }
 
@@ -189,13 +194,33 @@ function Initialize-OstfGuest($AdminSession, [hashtable] $Job) {
 }
 
 function Update-OstfCheckpoint([hashtable] $Vm) {
-    # Replace 'clean' with the running VM's current state. The new checkpoint exists before the
-    # old one is removed, so a failure never leaves the VM without a clean checkpoint.
+    # Replace 'clean' with the running VM's current state: take '<clean>-next', rename the old
+    # one to '<clean>-old', promote '-next', then remove '-old'. Repair-OstfCheckpoint finishes
+    # or undoes an interrupted promotion, so the VM always ends up with a 'clean' checkpoint.
     $next = "$($Vm.checkpoint)-next"
+    $old = "$($Vm.checkpoint)-old"
+    Repair-OstfCheckpoint $Vm
     Get-VMSnapshot -VMName $Vm.name -Name $next -ErrorAction SilentlyContinue | Remove-VMSnapshot
     Checkpoint-VM -Name $Vm.name -SnapshotName $next
-    Get-VMSnapshot -VMName $Vm.name -Name $Vm.checkpoint -ErrorAction SilentlyContinue | Remove-VMSnapshot
+    Get-VMSnapshot -VMName $Vm.name -Name $Vm.checkpoint | Rename-VMSnapshot -NewName $old
     Get-VMSnapshot -VMName $Vm.name -Name $next | Rename-VMSnapshot -NewName $Vm.checkpoint
+    Get-VMSnapshot -VMName $Vm.name -Name $old | Remove-VMSnapshot
+}
+
+function Repair-OstfCheckpoint([hashtable] $Vm) {
+    $names = @(Get-VMSnapshot -VMName $Vm.name -ErrorAction SilentlyContinue | ForEach-Object Name)
+    $next = "$($Vm.checkpoint)-next"
+    $old = "$($Vm.checkpoint)-old"
+    if ($names -notcontains $Vm.checkpoint) {
+        # Interrupted between the renames: '-next' is complete (it was taken first), else '-old'.
+        $candidate = if ($names -contains $next) { $next } elseif ($names -contains $old) { $old } else { $null }
+        if ($candidate) { Get-VMSnapshot -VMName $Vm.name -Name $candidate | Rename-VMSnapshot -NewName $Vm.checkpoint }
+    }
+    if (@(Get-VMSnapshot -VMName $Vm.name -Name $Vm.checkpoint -ErrorAction SilentlyContinue).Count -gt 0) {
+        foreach ($extra in $next, $old) {
+            Get-VMSnapshot -VMName $Vm.name -Name $extra -ErrorAction SilentlyContinue | Remove-VMSnapshot
+        }
+    }
 }
 
 function Receive-OstfOutputs($AdminSession, [hashtable] $Job, [hashtable] $CredentialMap, [switch] $KeepSession) {
