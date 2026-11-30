@@ -73,6 +73,7 @@ public sealed partial class MainViewModel
     private Gender? _drawGender;
     private Timing.TimingSnapshot? _sourceTiming;
     private string? _sourceTimingVersion;
+    private string? _drawSourceError;
     public bool HasCapturedRunInput => _sourceTiming is not null;
     public bool IsDrawFis => DrawCompetition?.Values.RaceType == RaceType.Fis;
     // Local races are also drawn by FIS points; show them whenever the list has any, so equal-points emphasis is explained.
@@ -151,15 +152,9 @@ public sealed partial class MainViewModel
             : DrawRun == 1 ? _drawPointsIssue
             : DrawRun != 2 ? $"Start lists for Run {DrawRun} are not supported."
             : _sourceRun is null ? "Draw Run 1 before preparing Run 2."
-            : _sourceTiming is { Complete: false } ? "Run 1 is incomplete. Finish or classify every starter in Timing."
+            : _sourceTiming is { Complete: false } incomplete ? LaterRunStartList.IncompleteMessage(DrawRun - 1, incomplete)
             : string.Empty;
-    // A list that has been raced can always be exported. Before that, only changed Run 1 results block it: other audited
-    // Run 1 changes (an ignored stray impulse, a queue reorder) leave the starting order valid.
-    public bool CanExportDraw => DrawRevision is not null && !IsDrawBusy && !HasUnsavedRunInput
-        && (_sourceTiming is null || DrawRunStarted || DrawRevision.HasCapture
-            // A flexible list ordered without results does not depend on the run before, complete or not.
-            || (DrawRevision.Plan.Setup is not null && DrawRevision.Plan.SourceResults.Count == 0)
-            || (_sourceTiming.Complete && DrawRevision.Plan.SourceResults.SequenceEqual(_sourceTiming.ToRunFinishes())));
+    public bool CanExportDraw => DrawRevision is not null && !IsDrawBusy && !HasUnsavedRunInput && _drawSourceError is null;
     public bool HasDrawSource => _sourceRun is not null;
     public bool CanEditDrawResults => HasDrawSource && !DrawRunStarted && !IsDrawBusy;
     public string DrawActionLabel => IsFirstDrawRun ? DrawRevision is null ? "Draw" : "Draw again" : "Create start list";
@@ -316,6 +311,7 @@ public sealed partial class MainViewModel
         _sourceRun = null;
         _sourceTiming = null;
         _sourceTimingVersion = null;
+        _drawSourceError = null;
         DrawHasChangedEntries = false;
         DrawRunStarted = false;
         DrawEntryIssue = string.Empty;
@@ -367,10 +363,15 @@ public sealed partial class MainViewModel
             if (DrawRun > 1 && _sourceRun is not null)
             {
                 var captured = await workspace.ReadTimingAsync(_sourceRun.Id);
-                if (captured.Sessions.Count > 0 && TimingReplay.HasInput(captured, new Devices.AlgeDecoderFactory()))
+                _sourceTiming = LaterRunStartList.RestoreSource(captured, new Devices.AlgeDecoderFactory());
+                if (_sourceTiming is not null)
                 {
-                    _sourceTiming = TimingReplay.Restore(captured, new Devices.AlgeDecoderFactory());
                     _sourceTimingVersion = TimingReplay.InputVersion(captured);
+                    if (lists.FirstOrDefault() is { } saved && LaterRunStartList.UsesSourceResults(saved.Plan)
+                        && !await HasDrawTimingBegunAsync(saved))
+                    {
+                        _drawSourceError = LaterRunStartList.Validate(saved.Plan, captured.List, _sourceTiming);
+                    }
                 }
             }
             FirstDrawGroup = first?.Plan.Options.FirstGroup ?? 15;
@@ -440,21 +441,24 @@ public sealed partial class MainViewModel
         }
         else
         {
-            DrawState = DrawRun == 1 ? "Waiting for draw" : "Waiting for Run 1 results";
+            DrawState = DrawRun == 1 ? "Waiting for draw" : $"Waiting for Run {DrawRun - 1} results";
             DrawHelp = DrawRun == 1 ? "FIS standard draw: first group, points order, then competitors without points."
-                : _sourceRun is null ? "Draw Run 1 before preparing the next run." : "Enter Run 1 times/statuses and choose the reversal, then create the start list. Bibs stay unchanged.";
+                : _sourceRun is null ? $"Draw Run {DrawRun - 1} before preparing Run {DrawRun}."
+                : $"Enter Run {DrawRun - 1} times and statuses, then create the start list. Bibs stay unchanged.";
             DrawListInfo = string.Empty;
         }
         if (DrawEntryIssue.Length > 0) { DrawHelp = DrawEntryIssue; }
         ShowDrawPointsList();
         if (_drawPreviewSource is { } preview) { LoadDrawPreview(preview.Competition, preview.Desk, preview.Entered); }
         else { DrawPreviewRows.Clear(); OnPropertyChanged(nameof(ShowDrawPreview)); }
-        if (DrawRun > 1 && _sourceTiming is { } measuredSource)
+        if (_drawSourceError is { } sourceError) { DrawHelp = sourceError; }
+        else if (DrawRevision is null && _sourceTiming is { } measuredSource)
         {
-            DrawHelp = !measuredSource.Complete ? "Run 1 is incomplete. Finish or classify every starter in Timing."
-                : DrawRevision is { } saved && !(saved.Plan.Setup is not null && saved.Plan.SourceResults.Count == 0) && !saved.Plan.SourceResults.SequenceEqual(measuredSource.ToRunFinishes())
-                    ? "Run 1 timing changed after this starting order was created. Recreate the start list before racing."
-                    : "Run 1 results loaded from Timing. Choose the reversal and create the start list.";
+            if (measuredSource.Complete)
+            { DrawHelp = $"Run {DrawRun - 1} results loaded from Timing. Choose the starting order and create the start list."; }
+            else if (IsFlexDraw && DrawBlocks.All(x => !x.IsReverseResults))
+            { DrawHelp = "Choose the starting order and create the start list."; }
+            else { DrawHelp = LaterRunStartList.IncompleteMessage(DrawRun - 1, measuredSource); }
         }
         DrawContext = DrawCompetition is { } c
             ? $"{c.Values.ShortLabel}  /  Run {DrawRun} of {c.Values.RunCount}{CompetitionCodexLabel(c.Values)}"
@@ -513,12 +517,37 @@ public sealed partial class MainViewModel
                 if (DrawRun != 2 || _sourceRun is null) { throw new DomainValidationException("This profile currently supports Run 2 only."); }
                 plan = FisStartOrder.SecondRun(_sourceRun, _sourceTiming?.ToRunFinishes() ?? DrawResults.Select(x => x.Read()).ToArray(), DrawReverseCount);
             }
-            await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Environment.UserName,
+            if (await ReplayDrawChangesAsync(plan) is not { } recreated) { return; }
+            await workspace.SaveStartListAsync(new(recreated, _drawDesk.SeriesRevision, Environment.UserName,
                 DrawRun == 1 ? "Draw" : "Run 2 start order", DateTimeOffset.UtcNow, _sourceTimingVersion));
             await LoadDrawAsync();
             SetStatus(DrawRun == 1 && IsDrawFis && DrawPointsListText.Length > 0 ? "Start list saved. " + DrawPointsListText : "Start list saved.");
         });
         IsDrawBusy = false;
+    }
+
+    private async Task<StartListPlan?> ReplayDrawChangesAsync(StartListPlan plan)
+    {
+        if (plan.RunNumber == 1 || DrawRevision is not { } previous) { return plan; }
+        var (recreated, unreplayed) = LaterRunStartList.ReplayChanges(plan, previous.Plan);
+        if (unreplayed.Count > 0 && !await dialogs.ConfirmUnreplayedStartListChangesAsync(unreplayed))
+        { return null; }
+        return recreated;
+    }
+
+    private async Task<bool> HasDrawTimingBegunAsync(StartListRevision list)
+        => list.StartedAt is not null || (list.HasCapture
+            && LaterRunStartList.TimingHasBegun(await workspace.ReadTimingAsync(list.Id), new Devices.AlgeDecoderFactory()));
+
+    private async Task ValidateDrawExportAsync(StartListRevision list)
+    {
+        if (!LaterRunStartList.UsesSourceResults(list.Plan)) { return; }
+        var decoders = new Devices.AlgeDecoderFactory();
+        var target = await workspace.ReadTimingAsync(list.Id);
+        if (LaterRunStartList.TimingHasBegun(target, decoders)) { return; }
+        var source = await workspace.ReadTimingAsync(list.Plan.SourceListId!.Value);
+        if (LaterRunStartList.Validate(list.Plan, source.List, LaterRunStartList.RestoreSource(source, decoders)) is { } error)
+        { throw new DomainValidationException(error); }
     }
 
     private IReadOnlyList<int>? SkippedBibsOrNull() => FisStartOrder.ParseBibList(DrawSkippedBibsText) is { Count: > 0 } bibs ? bibs : null;
@@ -607,7 +636,7 @@ public sealed partial class MainViewModel
             var results = RunResultInput.ParseTsv(text, _sourceRun).ToDictionary(x => x.CompetitorId);
             foreach (var row in DrawResults)
             { var result = results[row.CompetitorId]; row.Time = RunResultInput.FormatTime(result.Hundredths); row.Status = result.Status.ToString(); }
-            SetStatus("Run 1 input pasted. Review it before preparing Run 2; no timing data was changed.");
+            SetStatus($"Run {DrawRun - 1} input pasted. Review it before preparing Run {DrawRun}.");
         });
     }
 
@@ -619,6 +648,7 @@ public sealed partial class MainViewModel
             if (!CanExportDraw || DrawRevision is not { } revision) { return; }
             var path = await dialogs.ChooseStartListExportAsync($"{SafeFileName(DrawCompetition!.Values.ShortLabel)}-run{DrawRun}", false);
             if (path is null) { return; }
+            await ValidateDrawExportAsync(revision);
             await ExportFile.WriteTextAsync(path, StartListExchange.ToTsv(revision));
             SetStatus("Start list exported as TSV.");
         });
@@ -632,6 +662,7 @@ public sealed partial class MainViewModel
             if (!CanExportDraw || DrawRevision is not { } revision) { return; }
             var path = await dialogs.ChooseStartListExportAsync($"{SafeFileName(DrawCompetition!.Values.ShortLabel)}-run{DrawRun}", true);
             if (path is null) { return; }
+            await ValidateDrawExportAsync(revision);
             var display = revision with { Plan = revision.Plan with { Competition = DrawCompetition.Values } };
             await ExportFile.WriteTextAsync(path, StartListExchange.ToPrintHtml(display));
             SetStatus($"Print-ready start list saved to {path}. Open it in a browser and print with Ctrl+P.");

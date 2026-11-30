@@ -10,6 +10,7 @@ public interface IFileDialogs
     Task<string?> ChooseBackupAsync(string suggestedName);
     Task<bool> ConfirmRemoveAsync(string competitionName);
     Task<bool> ConfirmDiscardChangesAsync(int changeCount);
+    Task<bool> ConfirmUnreplayedStartListChangesAsync(IReadOnlyList<string> changes) => Task.FromResult(false);
     Task<string?> ChooseStartListExportAsync(string suggestedName, bool print);
     Task<string?> ChooseResultXmlExportAsync(string suggestedName);
     Task<string?> ChoosePdfExportAsync(string title, string suggestedName);
@@ -117,23 +118,29 @@ public sealed class AvaloniaFileDialogs(Window owner) : IFileDialogs
             $"Discard all {changeCount} unsaved changes? This includes edits and pasted data made since the last save.",
             "Discard all", "Keep changes");
 
-    private async Task<bool> ConfirmAsync(string title, string message, string actionLabel, string cancelLabel)
+    public Task<bool> ConfirmUnreplayedStartListChangesAsync(IReadOnlyList<string> changes)
+        => ConfirmAsync("Review unreplayed start-list changes",
+            "These changes could not be applied to the recreated list. Review them before saving.\n\n" + string.Join("\n", changes),
+            "Save start list", "Cancel", scrollMessage: true);
+
+    private async Task<bool> ConfirmAsync(string title, string message, string actionLabel, string cancelLabel, bool scrollMessage = false)
     {
         var prompt = new Window
         {
-            Title = title, Width = 440, Height = 170,
+            Title = title, Width = 440, Height = scrollMessage ? 340 : 170,
             CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
         };
         var action = new Button { Content = actionLabel, Classes = { "dangerAction" } };
         var cancel = new Button { Content = cancelLabel, Classes = { "secondaryAction" } };
         action.Click += (_, _) => prompt.Close(true);
         cancel.Click += (_, _) => prompt.Close(false);
+        var text = new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         prompt.Content = new StackPanel
         {
             Margin = new Avalonia.Thickness(18), Spacing = 16,
             Children =
             {
-                new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                scrollMessage ? new ScrollViewer { Content = text, MaxHeight = 245 } : text,
                 new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8,
                     HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
                     Children = { cancel, action } },

@@ -194,7 +194,6 @@ public sealed class TimingStorageTests
         var plan = FisStartOrder.SecondRun(capture.List, completed.ToRunFinishes());
         Assert.Equal([2, 1], plan.Entries.Select(x => x.Bib));
         var revision = (await workspace.ReadAsync()).Revision;
-        await Assert.ThrowsAsync<DomainValidationException>(() => workspace.SaveStartListAsync(new(plan, revision, "Operator", "Stale input", TimingRulesTests.At)));
         var desk = await workspace.SaveStartListAsync(new(plan, revision, "Operator", "Timing input", TimingRulesTests.At, TimingReplay.InputVersion(capture)));
         var second = desk.Revisions.Single(x => x.Plan.RunNumber == 2);
         Assert.NotNull(second.SourceTimingVersion);

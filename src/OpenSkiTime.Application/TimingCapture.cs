@@ -81,6 +81,9 @@ public sealed record TimingAuditChange(TimingDecision Before, TimingDecision Aft
 
 public interface ITimingStore
 {
+    // A workspace can supply its decoder to a store that replays results during writes.
+    void SetReplayDecoderWhenMissing(ITimingDecoderFactory factory) { }
+
     Task<TimingReplayData> ReadTimingAsync(Guid listId, CancellationToken ct = default);
     Task<CaptureSession> BeginCaptureAsync(Guid listId, CaptureOptions options, string operatorName, DateTimeOffset at, CancellationToken ct = default);
     Task<CaptureSession> SwitchCaptureAsync(Guid previousSessionId, Guid listId, CaptureOptions options, string operatorName, DateTimeOffset at, CancellationToken ct = default)

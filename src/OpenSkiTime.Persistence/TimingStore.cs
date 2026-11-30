@@ -51,6 +51,9 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
         catch (IOException ex) { throw new SeriesFileException("Another instance is capturing timing in this event file. Use that instance.", ex); }
     }
 
+    void ITimingStore.SetReplayDecoderWhenMissing(ITimingDecoderFactory factory)
+        => _replayDecoders ??= factory;
+
     public async Task<TimingReplayData> ReadTimingAsync(Guid listId, CancellationToken ct = default)
     {
         CheckOpen();
@@ -59,27 +62,37 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
             await using var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
             await db.Database.UseTransactionAsync(transaction, ct);
-            var row = await db.StartLists.SingleOrDefaultAsync(x => x.Id == listId, ct)
-                ?? throw new DomainValidationException("Draw and save a start list before timing this run.");
-            var list = await ReadListAsync(db, row, ct);
-            // The draw preserves its original competition snapshot. Timing positions are
-            // operational configuration and may be edited after the draw, so use the
-            // current count when replaying or continuing this run.
-            var currentIntermediateCount = await db.Competitions.AsNoTracking()
-                .Where(x => x.Id == list.Plan.CompetitionId).Select(x => x.IntermediateCount).SingleAsync(ct);
-            list = list with { Plan = list.Plan with
-            { Competition = list.Plan.Competition with { IntermediateCount = currentIntermediateCount } } };
-            var sessions = (await db.Captures.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct))
-                .OrderBy(x => x.StartedAt).ThenBy(x => x.Id).Select(ToCapture).ToArray();
-            var ids = sessions.Select(x => x.Id).ToArray();
-            var raw = await db.RawPackets.AsNoTracking().Where(x => ids.Contains(x.SessionId)).ToArrayAsync(ct);
-            var audit = await db.TimingAudit.AsNoTracking().Where(x => x.ListId == listId).OrderBy(x => x.Id).ToArrayAsync(ct);
-            var forerunners = await SavedForerunnersAsync(db, list.Plan.CompetitionId, list.Plan.RunNumber, ct);
-            return new(list, sessions, raw.Select(x => new RawTimingPacket(x.SessionId, x.Sequence, x.ReceivedAt,
-                x.Protocol, x.Source, x.Stream, x.Bytes)).ToArray(), audit.Select(ToAudit).ToArray(), forerunners);
+            return await ReadTimingAsync(db, listId, ct);
         }
         catch (Exception ex) when (ex is SqliteException or JsonException or IOException or UnauthorizedAccessException)
         { throw new SeriesFileException("Timing data could not be read. Preserve this file and check storage.", ex); }
+    }
+
+    private static async Task<TimingReplayData> ReadTimingAsync(SeriesDbContext db, Guid listId, CancellationToken ct)
+    {
+        var row = await db.StartLists.SingleOrDefaultAsync(x => x.Id == listId, ct)
+            ?? throw new DomainValidationException("Draw and save a start list before timing this run.");
+        return await ReadTimingAsync(db, await ReadListAsync(db, row, ct), ct);
+    }
+
+    private static async Task<TimingReplayData> ReadTimingAsync(SeriesDbContext db, StartListRevision list, CancellationToken ct)
+    {
+        var listId = list.Id;
+        // The draw preserves its original competition snapshot. Timing positions are
+        // operational configuration and may be edited after the draw, so use the
+        // current count when replaying or continuing this run.
+        var currentIntermediateCount = await db.Competitions.AsNoTracking()
+            .Where(x => x.Id == list.Plan.CompetitionId).Select(x => x.IntermediateCount).SingleAsync(ct);
+        list = list with { Plan = list.Plan with
+        { Competition = list.Plan.Competition with { IntermediateCount = currentIntermediateCount } } };
+        var sessions = (await db.Captures.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct))
+            .OrderBy(x => x.StartedAt).ThenBy(x => x.Id).Select(ToCapture).ToArray();
+        var ids = sessions.Select(x => x.Id).ToArray();
+        var raw = await db.RawPackets.AsNoTracking().Where(x => ids.Contains(x.SessionId)).ToArrayAsync(ct);
+        var audit = await db.TimingAudit.AsNoTracking().Where(x => x.ListId == listId).OrderBy(x => x.Id).ToArrayAsync(ct);
+        var forerunners = await SavedForerunnersAsync(db, list.Plan.CompetitionId, list.Plan.RunNumber, ct);
+        return new(list, sessions, raw.Select(x => new RawTimingPacket(x.SessionId, x.Sequence, x.ReceivedAt,
+            x.Protocol, x.Source, x.Stream, x.Bytes)).ToArray(), audit.Select(ToAudit).ToArray(), forerunners);
     }
 
     public async Task<CaptureSession> BeginCaptureAsync(Guid listId, CaptureOptions options, string operatorName, DateTimeOffset at, CancellationToken ct = default)
@@ -157,22 +170,23 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
                         return attempt.Next.Select(id => ToCapture(committed.Single(x => x.Id == id))).ToArray();
                     }
                 }
-                var old = await db.Captures.Where(x => x.ListId == listId).ToArrayAsync(ct);
                 // Only received input decides the kind of a run; a session opened with the wrong source leaves no trace in it.
-                var recorded = old.Length == 0 && !options[0].Simulation ? null : await ReadTimingAsync(listId, ct);
-                var training = recorded is not null && TimingReplay.HasTrainingInput(recorded);
+                var recorded = await ReadTimingAsync(db, list, ct);
+                var training = TimingReplay.HasTrainingInput(recorded);
                 if (!options[0].Simulation && training)
                 { throw new DomainValidationException("This run has training times (simulator, replay or test import). Set them aside to use real timing."); }
                 // A run that is training already goes on as training, whatever was decided in it before.
-                if (options[0].Simulation && !training && TimingReplay.HasRealInput(recorded!, inputDecoders))
+                if (options[0].Simulation && !training && TimingReplay.HasRealInput(recorded, _inputDecoders))
                 { throw new DomainValidationException("This run has real times or decisions. Simulator and replay are off for this run."); }
-                // Validate a list until it holds timing input. From then on it can no longer be redrawn, so refusing to
-                // continue (for example after a later Run 1 correction) would strand the run; the start list view still
-                // reports a changed source.
                 if (!await HasTimingInputAsync(db, listId, ct))
                 {
                     await ValidateStartPlanAsync(db, list.Plan, ct);
-                    await ValidateTimingSourceAsync(db, listRow, list.Plan, ct);
+                }
+                // Queue decisions and device checks still protect the existing redraw rules.
+                // Only genuine timing allows a raced order to continue after a prior-run correction.
+                if (!LaterRunStartList.TimingHasBegun(recorded, _replayDecoders))
+                {
+                    await ValidateTimingSourceAsync(db, list.Plan, ct);
                 }
                 var startedAt = attempt?.At ?? at;
                 foreach (var previousId in previousSessionIds)
@@ -207,7 +221,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
     {
         var packets = await db.RawPackets.AsNoTracking().Where(x => x.SessionId == session.Id).OrderBy(x => x.Sequence).ToArrayAsync(ct);
         return TimingReplay.HasImpulses(session, packets.Select(x => new RawTimingPacket(x.SessionId, x.Sequence, x.ReceivedAt,
-            x.Protocol, x.Source, x.Stream, x.Bytes)), inputDecoders);
+            x.Protocol, x.Source, x.Stream, x.Bytes)), _inputDecoders);
     }
 
     // A run whose starting order can no longer change: started, being captured now, or holding timing input.
@@ -237,7 +251,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             var sessions = (await db.Captures.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct)).Select(ToCapture).ToArray();
             if (!sessions.Any(x => x.Options.Simulation)) { throw new DomainValidationException("This run has no training times."); }
             if (sessions.Any(x => _activeCaptureIds.Contains(x.Id))) { throw new DomainValidationException("Leave the Timing view before setting training times aside."); }
-            if (TimingReplay.HasRealInput(await ReadTimingAsync(listId, ct), inputDecoders))
+            if (TimingReplay.HasRealInput(await ReadTimingAsync(listId, ct), _inputDecoders))
             { throw new DomainValidationException("This run has real times or decisions. They cannot be set aside."); }
             var next = new StartListRow { Id = Guid.NewGuid(), RunId = row.RunId, Revision = row.Revision + 1, CreatedAt = at, ApprovedAt = row.ApprovedAt,
                 Operator = operatorName.Trim(), Reason = $"Real timing: training times set aside with revision {row.Revision}",

@@ -424,8 +424,12 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         row.Name, row.Location, row.Organizer, row.StartDate, row.EndDate, row.Nation, row.Season);
 }
 
-internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDecoderFactory? inputDecoders = null) : ISeriesFileSession
+internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDecoderFactory? decoders = null) : ISeriesFileSession
 {
+    private readonly ITimingDecoderFactory? _inputDecoders = decoders;
+    // Workspace fallback for source replay. The configured input decoder still governs storage locks.
+    private ITimingDecoderFactory? _replayDecoders = decoders;
+
     private readonly SemaphoreSlim _write = new(1, 1);
     private bool _disposed;
     public string FilePath { get; } = filePath;

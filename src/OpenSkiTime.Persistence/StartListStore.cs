@@ -38,13 +38,7 @@ internal sealed partial class SqliteSeriesFileSession
             if (string.IsNullOrWhiteSpace(request.Operator) || string.IsNullOrWhiteSpace(request.Reason))
             { throw new DomainValidationException("Enter the operator and reason for this start-list revision."); }
             await ValidateStartPlanAsync(db, plan, ct);
-            // A flexible later-run list ordered without results (reverse or same order) does not depend on the timing of the run before.
-            if (plan.SourceListId is { } timingSourceId && !ResultsIndependent(plan) && await HasCapturedSourceAsync(db, timingSourceId, ct))
-            {
-                var timing = await ReadTimingAsync(timingSourceId, ct);
-                if (!TimingReplay.InputVersionMatches(request.ExpectedTimingVersion, TimingReplay.InputVersion(timing)))
-                { throw new DomainValidationException("Run 1 timing changed. Reload its results before creating the next start list."); }
-            }
+            await ValidateTimingSourceAsync(db, plan, ct);
             // Only the current revision counts: an earlier one is superseded, with any training times set aside on it.
             var current = await db.StartLists.AsNoTracking().Where(x => db.Runs.Any(r => r.Id == x.RunId
                 && r.CompetitionId == plan.CompetitionId && r.Number == plan.RunNumber)).ToArrayAsync(ct);
@@ -88,7 +82,11 @@ internal sealed partial class SqliteSeriesFileSession
             { throw new DomainValidationException("Only the current start list can be marked started, once."); }
             var list = await ReadListAsync(db, row, ct);
             await ValidateStartPlanAsync(db, list.Plan, ct);
-            await ValidateTimingSourceAsync(db, row, list.Plan, ct);
+            if (LaterRunStartList.UsesSourceResults(list.Plan)
+                && !LaterRunStartList.TimingHasBegun(await ReadTimingAsync(db, list, ct), _replayDecoders))
+            {
+                await ValidateTimingSourceAsync(db, list.Plan, ct);
+            }
             row.StartedAt = at;
             row.StartedBy = operatorName.Trim();
             return list.Plan.CompetitionId;
@@ -105,23 +103,14 @@ internal sealed partial class SqliteSeriesFileSession
             { StartedAt = row.StartedAt, StartedBy = row.StartedBy, SourceTimingVersion = row.SourceTimingVersion };
     }
 
-    // The run before was timed here, so its results are the input of the next start list. A view that was only opened
-    // leaves external (pasted) results in charge.
-    private async Task<bool> HasCapturedSourceAsync(SeriesDbContext db, Guid listId, CancellationToken ct)
-        => await db.Captures.AnyAsync(x => x.ListId == listId, ct)
-            && TimingReplay.HasInput(await ReadTimingAsync(listId, ct), inputDecoders);
-
-    private async Task ValidateTimingSourceAsync(SeriesDbContext db, StartListRow row, StartListPlan plan, CancellationToken ct)
+    private async Task ValidateTimingSourceAsync(SeriesDbContext db, StartListPlan plan, CancellationToken ct)
     {
-        if (plan.SourceListId is { } id && !ResultsIndependent(plan) && await HasCapturedSourceAsync(db, id, ct))
-        {
-            if (!TimingReplay.InputVersionMatches(row.SourceTimingVersion, TimingReplay.InputVersion(await ReadTimingAsync(id, ct))))
-            { throw new DomainValidationException("Run 1 timing changed. Recreate the next start list before starting this run."); }
-        }
+        if (!LaterRunStartList.UsesSourceResults(plan)) { return; }
+        var source = await ReadTimingAsync(db, plan.SourceListId!.Value, ct);
+        var snapshot = LaterRunStartList.RestoreSource(source, _replayDecoders);
+        if (LaterRunStartList.Validate(plan, source.List, snapshot) is { } error)
+        { throw new DomainValidationException(error); }
     }
-
-
-    private static bool ResultsIndependent(StartListPlan plan) => plan.Setup is not null && plan.SourceResults.Count == 0;
 
     // A run's field is stored in the Gender column; "Other" is the list for all genders.
     internal static Gender RunField(Gender? gender) => gender ?? Gender.Other;

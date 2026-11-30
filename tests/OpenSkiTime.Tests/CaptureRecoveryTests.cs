@@ -1,5 +1,7 @@
 using System.Text;
+using System.Text.Json;
 using System.Threading.Channels;
+using Microsoft.Data.Sqlite;
 using OpenSkiTime.Application;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
@@ -253,6 +255,7 @@ public sealed class CaptureRecoveryTests : IDisposable
         await timing.SelectRunAsync(second.Id);
         var refused = await Assert.ThrowsAsync<DomainValidationException>(() => timing.StartAsync(new SimulatorTimingSource(), SimulatorOptions(), "Operator"));
         Assert.Contains("Run 1 timing changed", refused.Message, StringComparison.Ordinal);
+        Assert.Contains($"Bib {first.Plan.Entries[0].Bib} 1:00.01 → DSQ", refused.Message, StringComparison.Ordinal);
         Assert.False(timing.IsActive);
         async Task<StartListRevision> RedrawAsync()
         {
@@ -277,7 +280,161 @@ public sealed class CaptureRecoveryTests : IDisposable
         await timing.StopAsync();
     }
 
+    [Theory]
+    [InlineData("ignored impulse")]
+    [InlineData("status round trip")]
+    [InlineData("same order")]
+    [InlineData("changed order")]
+    [InlineData("incomplete")]
+    [InlineData("queue move")]
+    public async Task LaterRunOperationsUseTheCurrentEffectiveOrder(string change)
+    {
+        var path = PathFor("effective-order.ost");
+        var decoders = new AlgeDecoderFactory();
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(decoders), decoders);
+        var first = await TimingStorageTests.SeedAsync(workspace, path, 3);
+        var timing = workspace.Timing!;
+        await workspace.MarkRunStartedAsync(first.Id, (await workspace.ReadAsync()).Revision, "Starter", TimingRulesTests.At);
+        await timing.SelectRunAsync(first.Id);
+        var source = new SimulatorTimingSource();
+        await timing.StartAsync(source, SimulatorOptions(), "Operator");
+        await source.PulseAsync(1, TimeSpan.FromHours(12).Ticks);
+        await ProcessedAsync(timing, 1);
+        await timing.StopAsync();
+        foreach (var entry in first.Plan.Entries)
+        {
+            await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: entry.Entrant.CompetitorId, Hundredths: 6000 + entry.Bib * 10),
+                "Operator", "Synthetic result");
+        }
+        var prior = await workspace.ReadTimingAsync(first.Id);
+        var plan = FisStartOrder.SecondRun(prior.List, timing.Snapshot!.ToRunFinishes());
+        plan = FisStartOrder.Apply(plan, new(StartListChangeKind.Move, "Start penalty", first.Plan.Entries[0].Entrant.CompetitorId, 2));
+        Assert.Equal([3, 1, 2], plan.Entries.Select(x => x.Bib));
+        var request = new SaveStartList(plan, (await workspace.ReadAsync()).Revision, "Operator", "Later run",
+            TimingRulesTests.At, TimingReplay.InputVersion(prior));
+        var saved = await workspace.SaveStartListAsync(request);
+        var second = saved.Revisions.Single(x => x.Plan.RunNumber == 2);
+
+        // Use another file session to commit a correction after the first session has read and saved its preview.
+        await using var editor = new SeriesWorkspace(new SqliteSeriesFileStore(decoders), decoders);
+        await editor.OpenAsync(path);
+        await editor.Timing!.SelectRunAsync(first.Id);
+        var bibOne = first.Plan.Entries.Single(x => x.Bib == 1).Entrant.CompetitorId;
+        switch (change)
+        {
+            case "ignored impulse":
+                var unassigned = Assert.Single(editor.Timing.Snapshot!.Observations);
+                Assert.Equal("Unassigned", unassigned.State);
+                await editor.Timing.CorrectAsync(new(DecisionKind.Assignment, ObservationKey: unassigned.Observation.Key, Ignored: true), "Jury", change);
+                break;
+            case "status round trip":
+                await editor.Timing.CorrectStatusesAsync([1], TimingStatus.DSQ, "Jury", change);
+                await editor.Timing.CorrectStatusesAsync([1], null, "Jury", change);
+                break;
+            case "same order":
+                await editor.Timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: bibOne, Hundredths: 6011), "Jury", change);
+                break;
+            case "incomplete":
+                await editor.Timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: bibOne), "Jury", change);
+                break;
+            default:
+                if (change == "queue move")
+                {
+                    await timing.SelectRunAsync(second.Id);
+                    await timing.MoveWaitingAsync(3, 1, "Operator");
+                    Assert.Equal(DecisionKind.StartOrder, Assert.Single((await workspace.ReadTimingAsync(second.Id)).Audit).After.Kind);
+                }
+                await editor.Timing.CorrectStatusesAsync([2], TimingStatus.DSQ, "Jury", change);
+                break;
+        }
+        Assert.NotEqual(TimingReplay.InputVersion(prior), TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id)));
+
+        if (change is "changed order" or "incomplete" or "queue move")
+        {
+            var expected = change == "incomplete" ? "Run 1 is incomplete. Finish or classify these bibs in Timing: 1."
+                : "Run 1 timing changed and the Run 2 start order no longer matches. Bib 2 1:00.20 → DSQ. Recreate the Run 2 start list in Start lists.";
+            var rejectedSave = await Assert.ThrowsAsync<DomainValidationException>(() => workspace.SaveStartListAsync(request with { ExpectedRevision = saved.SeriesRevision }));
+            Assert.Equal(expected, rejectedSave.Message);
+            var rejectedStart = await Assert.ThrowsAsync<DomainValidationException>(() => workspace.MarkRunStartedAsync(second.Id, saved.SeriesRevision, "Starter", TimingRulesTests.At));
+            Assert.Equal(expected, rejectedStart.Message);
+            await timing.SelectRunAsync(second.Id);
+            // An empty real-device connection leaves a queue-only audit classified as real by the separate training guard.
+            var rejectedCapture = await Assert.ThrowsAsync<DomainValidationException>(() =>
+                timing.StartAsync(new SimulatorTimingSource(), change == "queue move" ? AlgeOptions() : SimulatorOptions(), "Operator"));
+            Assert.Equal(expected, rejectedCapture.Message);
+            Assert.Empty((await workspace.ReadTimingAsync(second.Id)).Sessions);
+            if (change == "changed order")
+            {
+                await timing.SelectRunAsync(first.Id);
+                await timing.StartAsync(new SimulatorTimingSource(), SimulatorOptions(), "Operator");
+                var rejectedSwitch = await Assert.ThrowsAsync<DomainValidationException>(() => timing.SelectRunAsync(second.Id));
+                Assert.Equal(expected, rejectedSwitch.Message);
+                Assert.Equal(first.Id, timing.ListId);
+                Assert.True(timing.IsActive);
+                await timing.StopAsync();
+            }
+        }
+        else
+        {
+            var revised = await workspace.SaveStartListAsync(request with { ExpectedRevision = saved.SeriesRevision });
+            var next = revised.Revisions.Where(x => x.Plan.RunNumber == 2).MaxBy(x => x.Revision)!;
+            Assert.Equal([3, 1, 2], next.Plan.Entries.Select(x => x.Bib));
+            await timing.SelectRunAsync(next.Id);
+            await timing.StartAsync(new SimulatorTimingSource(), SimulatorOptions(), "Operator");
+            await timing.StopAsync();
+            await workspace.MarkRunStartedAsync(next.Id, revised.SeriesRevision, "Starter", TimingRulesTests.At);
+        }
+    }
+
     private static CaptureOptions SimulatorOptions() => new("Test", "Synthetic", TimingRulesTests.Date, Simulation: true);
+
+    [Fact]
+    public async Task CaptureChecksTheCorrectionCommittedByACompetingWriter()
+    {
+        var path = PathFor("concurrent.ost");
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, path, 2);
+        await workspace.MarkRunStartedAsync(first.Id, (await workspace.ReadAsync()).Revision, "Starter", TimingRulesTests.At);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        await timing.StartAsync(new SimulatorTimingSource(), SimulatorOptions(), "Operator");
+        await timing.StopAsync();
+        foreach (var entry in first.Plan.Entries)
+        {
+            await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: entry.Entrant.CompetitorId, Hundredths: 6000 + entry.Bib),
+                "Operator", "Synthetic time");
+        }
+        var prior = await workspace.ReadTimingAsync(first.Id);
+        var saved = await workspace.SaveStartListAsync(new(FisStartOrder.SecondRun(prior.List, timing.Snapshot!.ToRunFinishes()),
+            (await workspace.ReadAsync()).Revision, "Operator", "Run 2", TimingRulesTests.At, TimingReplay.InputVersion(prior)));
+        var second = saved.Revisions.Single(x => x.Plan.RunNumber == 2);
+        await timing.SelectRunAsync(second.Id);
+
+        // Hold a pending audit row at the storage boundary so the competing capture cannot read it until commit.
+        await using var db = await SqliteSeriesFileStore.NewContextAsync(path, SqliteOpenMode.ReadWrite, CancellationToken.None);
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var competitor = first.Plan.Entries.Single(e => e.Bib == 2).Entrant.CompetitorId;
+        var before = new TimingDecision(DecisionKind.Status, CompetitorId: competitor);
+        db.TimingAudit.Add(new TimingAuditRow
+        {
+            ListId = first.Id, At = TimingRulesTests.At, Operator = "Jury", Reason = "Synthetic correction",
+            BeforeJson = JsonSerializer.Serialize(before), AfterJson = JsonSerializer.Serialize(before with { Status = TimingStatus.DSQ }),
+        });
+        await db.SaveChangesAsync();
+        var invoked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var capture = Task.Run(async () =>
+        {
+            invoked.SetResult();
+            return await Record.ExceptionAsync(() => timing.StartAsync(new SimulatorTimingSource(), SimulatorOptions(), "Operator"));
+        });
+        await invoked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.NotSame(capture, await Task.WhenAny(capture, Task.Delay(75)));
+        await transaction.CommitAsync();
+        var refused = Assert.IsType<DomainValidationException>(await capture.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Contains("Bib 2 1:00.02 → DSQ", refused.Message, StringComparison.Ordinal);
+        Assert.Empty((await workspace.ReadTimingAsync(second.Id)).Sessions);
+    }
+
     [Fact]
     public async Task OverlappingStopCallsShareOneStop()
     {
@@ -309,6 +466,8 @@ public sealed class CaptureRecoveryTests : IDisposable
         await TimingStorageTests.UntilAsync(() => timing.Snapshot!.Observations.Any(x => x.Observation.Kind == ObservationKind.Impulse));
         var live = timing.Snapshot!.Observations.Select(x => (x.Observation.Key, x.Observation.Kind)).ToArray();
         Assert.Contains(timing.Snapshot.Observations, x => x.Observation.Message.StartsWith("Incomplete device line", StringComparison.Ordinal));
+        await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: first.Plan.Entries.Single().Entrant.CompetitorId, Hundredths: 6000),
+            "Operator", "Synthetic result");
         var plan = FisStartOrder.SecondRun(first,
             first.Plan.Entries.Select(x => new RunFinish(x.Entrant.CompetitorId, FinishStatus.Finished, 6000)).ToArray());
         var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision, "Operator", "Run 2",

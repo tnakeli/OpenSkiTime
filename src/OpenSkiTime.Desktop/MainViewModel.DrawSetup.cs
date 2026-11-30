@@ -125,8 +125,8 @@ public sealed partial class MainViewModel
     private string FlexDrawBlockReason => DrawBlocks.Count == 0 ? "There are no starters to order."
         : DrawRun > 1 && _sourceRun is null ? $"Draw Run {DrawRun - 1} before preparing Run {DrawRun}."
         : DrawRun > 1 && !IsRunAvailable(_drawDesk ?? new(0, []), DrawRun) ? $"Run {DrawRun - 1} has not started yet."
-        : DrawRun > 1 && _sourceTiming is { Complete: false } && DrawBlocks.Any(x => x.IsReverseResults)
-            ? $"Run {DrawRun - 1} is incomplete. Finish or classify every starter in Timing, or order the blocks by start order."
+        : DrawRun > 1 && _sourceTiming is { Complete: false } incomplete && DrawBlocks.Any(x => x.IsReverseResults)
+            ? LaterRunStartList.IncompleteMessage(DrawRun - 1, incomplete) + " You can also order the blocks by start order."
         : string.Empty;
 
     private static Dictionary<Guid, string> ResolveDrawClasses(CompetitorDeskDetails desk, IEnumerable<CompetitorDetails> entrants, out string issue)
@@ -346,7 +346,8 @@ public sealed partial class MainViewModel
             else if (setup.UsesResults(DrawRun)) { results = DrawResults.Select(x => x.Read()).ToArray(); }
             plan = FlexStartOrder.LaterRun(source, results, setup);
         }
-        await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Environment.UserName,
+        if (await ReplayDrawChangesAsync(plan) is not { } recreated) { return; }
+        await workspace.SaveStartListAsync(new(recreated, _drawDesk.SeriesRevision, Environment.UserName,
             DrawRun == 1 ? "Draw" : $"Run {DrawRun} start order", DateTimeOffset.UtcNow, plan.SourceResults.Count > 0 ? _sourceTimingVersion : null));
         await LoadDrawAsync();
         SetStatus("Start list saved.");

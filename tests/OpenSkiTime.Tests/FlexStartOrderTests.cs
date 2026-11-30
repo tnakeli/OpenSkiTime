@@ -3,6 +3,7 @@ using OpenSkiTime.Application;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Persistence;
+using OpenSkiTime.Timing;
 using Xunit;
 
 namespace OpenSkiTime.Tests;
@@ -274,15 +275,17 @@ public sealed class FlexStartOrderTests
         }
         finally { Directory.Delete(root, recursive: true); }
     }
-    [Fact]
-    public async Task MixedClubRaceIsSavedReplayedAndTransferredThroughManyRuns()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MixedClubRaceIsSavedReplayedAndTransferredThroughManyRuns(bool useRunTwoResults)
     {
         var root = Path.Combine(Path.GetTempPath(), "openskitime-flex-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
             var race = s_race with { RunCount = 3 };
-            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
             var series = await workspace.CreateAsync(Path.Combine(root, "mixed.ost"), new("Synthetic", "Test", "Test", race.Date, race.Date, "FIN", "2026/27"));
             series = await workspace.SaveCompetitionAsync(null, race, series.Revision);
             var competitionId = series.Competitions[0].Id;
@@ -311,9 +314,37 @@ public sealed class FlexStartOrderTests
             await Assert.ThrowsAsync<DomainValidationException>(() => workspace.SaveStartListAsync(new(plan, desk.SeriesRevision, "Operator", "Redraw", s_at)));
             var secondStored = desk.Revisions.Single(x => x.Plan.RunNumber == 2);
             desk = await workspace.MarkRunStartedAsync(secondStored.Id, desk.SeriesRevision, "Starter", s_at);
-            var third = FlexStartOrder.LaterRun(desk.Revisions.Single(x => x.Plan.RunNumber == 2), [], new([Block("N10", "", later: new(LaterRunKind.SameOrder)), Block("M10", "", later: new(LaterRunKind.SameOrder))]));
-            desk = await workspace.SaveStartListAsync(new(third, desk.SeriesRevision, "Operator", "Run 3", s_at));
+            var timing = workspace.Timing!;
+            var options = new CaptureOptions("Test", "Synthetic", race.Date, Simulation: true);
+            await timing.SelectRunAsync(secondStored.Id);
+            await timing.StartAsync(new SimulatorTimingSource(), options, "Operator");
+            await timing.StopAsync();
+            foreach (var entry in secondStored.Plan.Entries)
+            {
+                await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: entry.Entrant.CompetitorId, Hundredths: 6000),
+                    "Operator", "Synthetic time");
+            }
+            var prior = await workspace.ReadTimingAsync(secondStored.Id);
+            var third = FlexStartOrder.LaterRun(prior.List, useRunTwoResults ? timing.Snapshot!.ToRunFinishes() : [],
+                new([Block("N10", "", later: new(LaterRunKind.SameOrder)), Block("M10", "", later: new(LaterRunKind.SameOrder))]));
+            Assert.Equal([4, 3, 2, 1, 8, 7, 6, 5], third.Entries.Select(x => x.Bib));
+            desk = await workspace.SaveStartListAsync(new(third, desk.SeriesRevision, "Operator", "Run 3", s_at,
+                useRunTwoResults ? TimingReplay.InputVersion(prior) : null));
             Assert.Equal(3, desk.Revisions.Count);
+            var thirdStored = desk.Revisions.Single(x => x.Plan.RunNumber == 3);
+            await timing.CorrectStatusesAsync([4], TimingStatus.DNS, "Operator", "Corrected classification");
+            await timing.SelectRunAsync(thirdStored.Id);
+            if (useRunTwoResults)
+            {
+                var error = await Assert.ThrowsAsync<DomainValidationException>(() => timing.StartAsync(new SimulatorTimingSource(), options, "Operator"));
+                Assert.Equal("Run 2 timing changed and the Run 3 start order no longer matches. Bib 4 1:00.00 → DNS. Recreate the Run 3 start list in Start lists.", error.Message);
+            }
+            else
+            {
+                await timing.StartAsync(new SimulatorTimingSource(), options, "Operator");
+                await timing.StopAsync();
+                await workspace.MarkRunStartedAsync(thirdStored.Id, desk.SeriesRevision, "Starter", s_at);
+            }
             var copy = Path.Combine(root, "transferred.ost");
             await workspace.BackupAsync(copy);
             await workspace.OpenAsync(copy);

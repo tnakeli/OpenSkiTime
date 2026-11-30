@@ -139,9 +139,16 @@ public static class TimingReplay
         ArgumentNullException.ThrowIfNull(session); ArgumentNullException.ThrowIfNull(packets);
         var device = packets.Where(x => x.Protocol != TransportStatus).OrderBy(x => x.Sequence);
         if (session.Options.Simulation || factory is null) { return device.Any(); }
+        return HasDecodedImpulse(session, device, factory);
+    }
+
+    internal static bool HasDecodedImpulse(CaptureSession session, IEnumerable<RawTimingPacket> packets, ITimingDecoderFactory factory,
+        bool includeLogicalChannels = false)
+    {
         var decoders = new StreamDecoders();
         var superseded = new List<TimingObservation>();
-        return device.Any(x => Decode(decoders.For(factory, session, x, superseded), x).Any(o => o.PhysicalChannel is not null));
+        return packets.Any(x => Decode(decoders.For(factory, session, x, superseded), x)
+            .Any(o => o.PhysicalChannel is not null || (includeLogicalChannels && o.Kind == ObservationKind.Impulse)));
     }
 
     internal const string TransportStatus = "transport-status";

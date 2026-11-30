@@ -201,11 +201,49 @@ public sealed class TimingActionTargetTests
                 await timing.CorrectAsync(new(DecisionKind.Assignment, stray, Ignored: true), "Test", "Stray beam interruption");
             }
             await using var viewWorkspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(viewWorkspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            var dialogs = new Dialogs(path) { ExportPath = Path.Combine(folder, "run2.tsv") };
+            using var vm = new MainViewModel(viewWorkspace, dialogs, fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
             await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(x => x.Id == competition.Id), 2));
+            var destination = new DrawDestination(vm.Competitions.Single(x => x.Id == competition.Id), 2);
+            await vm.OpenDrawRunCommand.ExecuteAsync(destination);
             Assert.False(vm.IsError, vm.StatusMessage);
             Assert.NotNull(vm.DrawRevision);
+            Assert.True(vm.CanExportDraw);
+            await vm.ExportDrawCommand.ExecuteAsync(null);
+            Assert.True(File.Exists(dialogs.ExportPath));
+
+            vm.SelectedDrawRow = vm.DrawStartListRows.Single(x => x.Entry.Bib == 3);
+            vm.DrawMoveToPosition = "3";
+            vm.DrawMoveReason = "Start penalty";
+            await vm.MoveDrawEntryCommand.ExecuteAsync(null);
+            Assert.False(vm.IsError, vm.StatusMessage);
+            Assert.Equal([2, 1, 3], vm.DrawStartListRows.Select(x => x.Entry.Bib));
+            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.IsError, vm.StatusMessage);
+            Assert.Equal([2, 1, 3], vm.DrawStartListRows.Select(x => x.Entry.Bib));
+            Assert.Single(vm.DrawRevision!.Plan.Changes!);
+
+            var later = vm.DrawRevision;
+            var viewTiming = viewWorkspace.Timing!;
+            await viewTiming.SelectRunAsync(later.Plan.SourceListId!.Value);
+            await viewTiming.CorrectStatusesAsync([3], TimingStatus.DSQ, "Jury", "Synthetic disqualification");
+            File.Delete(dialogs.ExportPath!);
+            // The export command rechecks even if the change was committed after the view loaded.
+            await vm.ExportDrawCommand.ExecuteAsync(null);
+            Assert.False(File.Exists(dialogs.ExportPath));
+            var expected = "Run 1 timing changed and the Run 2 start order no longer matches. Bib 3 1:00.03 → DSQ. Recreate the Run 2 start list in Start lists.";
+            Assert.Equal(expected, vm.StatusMessage);
+            await vm.OpenDrawRunCommand.ExecuteAsync(destination);
+            Assert.Equal(expected, vm.DrawHelp);
+            Assert.False(vm.CanExportDraw);
+            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.Equal(later.Id, vm.DrawRevision!.Id);
+            Assert.Contains("Move bib 3 to position 3", Assert.Single(dialogs.UnreplayedChanges!), StringComparison.Ordinal);
+            dialogs.SaveWithoutUnreplayedChanges = true;
+            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.IsError, vm.StatusMessage);
+            Assert.NotEqual(later.Id, vm.DrawRevision!.Id);
+            Assert.Equal([2, 1], vm.DrawStartListRows.Select(x => x.Entry.Bib));
             Assert.True(vm.CanExportDraw);
         }
         finally { Directory.Delete(folder, true); }
@@ -267,12 +305,20 @@ public sealed class TimingActionTargetTests
 
     private sealed class Dialogs(string path) : IFileDialogs
     {
+        public string? ExportPath { get; init; }
+        public IReadOnlyList<string>? UnreplayedChanges { get; private set; }
+        public bool SaveWithoutUnreplayedChanges { get; set; }
         public Task<string?> ChooseNewAsync(string suggestedName) => Task.FromResult<string?>(path);
         public Task<string?> ChooseOpenAsync() => Task.FromResult<string?>(path);
         public Task<string?> ChooseBackupAsync(string suggestedName) => Task.FromResult<string?>(path + ".backup");
         public Task<bool> ConfirmRemoveAsync(string competitionName) => Task.FromResult(false);
         public Task<bool> ConfirmDiscardChangesAsync(int changeCount) => Task.FromResult(false);
-        public Task<string?> ChooseStartListExportAsync(string suggestedName, bool print) => Task.FromResult<string?>(null);
+        public Task<string?> ChooseStartListExportAsync(string suggestedName, bool print) => Task.FromResult(ExportPath);
+        public Task<bool> ConfirmUnreplayedStartListChangesAsync(IReadOnlyList<string> changes)
+        {
+            UnreplayedChanges = changes;
+            return Task.FromResult(SaveWithoutUnreplayedChanges);
+        }
         public Task<string?> ChooseResultXmlExportAsync(string suggestedName) => Task.FromResult<string?>(null);
         public Task<string?> ChoosePdfExportAsync(string title, string suggestedName) => Task.FromResult<string?>(null);
     }

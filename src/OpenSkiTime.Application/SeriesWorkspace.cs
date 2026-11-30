@@ -118,7 +118,11 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
             }
 
             _session = replacement;
-            if (timingDecoders is not null && replacement is ITimingStore timingStore) { Timing = new(timingStore, timingDecoders); }
+            if (timingDecoders is not null && replacement is ITimingStore timingStore)
+            {
+                timingStore.SetReplayDecoderWhenMissing(timingDecoders);
+                Timing = new(timingStore, timingDecoders);
+            }
             if (timingDecoders is not null && replacement is IAuxiliaryTimingStore auxiliaryStore) { Auxiliary = new(auxiliaryStore, timingDecoders); }
             return details;
         }
