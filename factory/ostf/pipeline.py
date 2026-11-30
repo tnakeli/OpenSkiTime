@@ -250,6 +250,37 @@ class PipelineMixin:
         return True
 
     # Verify ------------------------------------------------------------------------------
+    def verify_request(self, record: dict[str, Any], run_id: str, head: str, patch: bytes,
+                       e2e: bool | None = None) -> RunRequest:
+        """The VM job that applies `patch` to `head`, builds and runs the tests (also `replay`)."""
+        task = record["task"]
+        phases: tuple[tuple[str, str], ...] = (("restore", "restore"), ("test", "none"))
+        timeout = self.cfg.timeouts.verify
+        if task.get("e2e") if e2e is None else e2e:
+            phases += (("e2e", "none"),)
+            # A failed real-window run is repeated on the unpatched commit (see _verify_summary).
+            timeout += 2 * self.cfg.timeouts.e2e
+        return RunRequest(
+            run_id=run_id, role="verify", family=None, head_sha=head, base_sha=head,
+            bundle=self._bundle(record, head), files={"patch.diff": patch}, profile="restore",
+            timeout=timeout, phases=phases)
+
+    def review_request(self, record: dict[str, Any], work_order: dict[str, Any], run_id: str,
+                       family: str, changed: list[str]) -> RunRequest:
+        """The read-only VM job in which `family` reviews the task head (also `replay`)."""
+        task = record["task"]
+        head = task["head_sha"]
+        adapter = adapter_for(self.cfg.family(family))
+        env, files = self.credentials_for(family)
+        timeout = self.cfg.timeouts.review
+        return RunRequest(
+            run_id=run_id, role="review", family=family,
+            head_sha=head, base_sha=task["base_sha"], bundle=self._bundle(record, head),
+            files=review_inputs(work_order, changed, self.git.diff(task["base_sha"], head),
+                                file_tools_only=family == "gemini"),
+            profile=f"llm-{family}", timeout=timeout,
+            command=adapter.command("review", timeout), secret_env=env, credential_files=files)
+
     def verify(self, record: dict[str, Any]) -> bool:
         work_order = self._work_order(record)
         if work_order is None:
@@ -258,18 +289,8 @@ class PipelineMixin:
         if not self.bump_attempt(record, "verify"):
             return True
         patch_path = self.store.artifact_path(record["work_order"], task["pending_patch"])
-        phases = (("restore", "restore"), ("test", "none"))
-        timeout = self.cfg.timeouts.verify
-        if task.get("e2e"):
-            phases += (("e2e", "none"),)
-            # A failed real-window run is repeated on the unpatched commit (see _verify_summary).
-            timeout += 2 * self.cfg.timeouts.e2e
-        request = RunRequest(
-            run_id=self.run_id(record, "verify"), role="verify", family=None,
-            head_sha=task["head_sha"], base_sha=task["head_sha"],
-            bundle=self._bundle(record, task["head_sha"]),
-            files={"patch.diff": patch_path.read_bytes()}, profile="restore", timeout=timeout,
-            phases=phases)
+        request = self.verify_request(record, self.run_id(record, "verify"), task["head_sha"],
+                                      patch_path.read_bytes())
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
@@ -402,15 +423,8 @@ class PipelineMixin:
         if not self.bump_attempt(record, "review"):
             return True
         adapter = adapter_for(self.cfg.family(family))
-        env, files = self.credentials_for(family)
-        timeout = self.cfg.timeouts.review
-        request = RunRequest(
-            run_id=self.run_id(record, f"review-{family}"), role="review", family=family,
-            head_sha=head, base_sha=task["base_sha"], bundle=self._bundle(record, head),
-            files=review_inputs(work_order, changed, self.git.diff(task["base_sha"], head),
-                                file_tools_only=family == "gemini"),
-            profile=f"llm-{family}", timeout=timeout,
-            command=adapter.command("review", timeout), secret_env=env, credential_files=files)
+        request = self.review_request(record, work_order, self.run_id(record, f"review-{family}"),
+                                      family, changed)
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
