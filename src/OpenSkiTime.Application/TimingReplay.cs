@@ -151,6 +151,12 @@ public static class TimingReplay
             .Any(o => o.PhysicalChannel is not null || (includeLogicalChannels && o.Kind == ObservationKind.Impulse)));
     }
 
+    public static bool HasDevicePackets(TimingReplayData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return data.Packets.Any(packet => packet.Protocol != TransportStatus);
+    }
+
     internal const string TransportStatus = "transport-status";
 
     public static string InputVersion(TimingReplayData data)

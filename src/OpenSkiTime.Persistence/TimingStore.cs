@@ -223,7 +223,10 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
     private async Task<bool> HasTimingInputAsync(SeriesDbContext db, Guid listId, CancellationToken ct)
     {
         var recorded = await ReadTimingAsync(db, listId, ct);
-        return HasActiveCapture(recorded) || LaterRunStartList.TimingHasBegun(recorded, _replayDecoders);
+        // Without replay support, any device data conservatively locks redraw.
+        return HasActiveCapture(recorded)
+            || (_replayDecoders is null && TimingReplay.HasDevicePackets(recorded))
+            || LaterRunStartList.TimingHasBegun(recorded, _replayDecoders);
     }
 
     public async Task SetTrainingAsideAsync(Guid listId, long expectedRevision, string operatorName, DateTimeOffset at, CancellationToken ct = default)

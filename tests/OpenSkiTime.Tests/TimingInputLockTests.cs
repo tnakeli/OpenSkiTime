@@ -76,6 +76,30 @@ public sealed class TimingInputLockTests : IDisposable
     }
 
     [Fact]
+    public async Task DecoderlessWorkspaceCanReadAnUnstartedListWithARecordedHeartbeat()
+    {
+        var path = PathFor("decoderless-heartbeat");
+        StartListRevision list;
+        await using (var workspace = Workspace())
+        {
+            list = await TimingStorageTests.SeedAsync(workspace, path, 1);
+            await workspace.Timing!.SelectRunAsync(list.Id);
+            await ReceiveAsync(workspace.Timing, simulation: false, "20:46:07.0  \r");
+            Assert.Single((await workspace.ReadTimingAsync(list.Id)).Packets);
+            Assert.False((await LatestAsync(workspace, list)).HasCapture);
+        }
+
+        await using var reopened = new SeriesWorkspace(new SqliteSeriesFileStore());
+        await reopened.OpenAsync(path);
+        var revision = Assert.Single((await reopened.ReadStartListsAsync(list.Plan.CompetitionId)).Revisions);
+        Assert.Equal(list.Id, revision.Id);
+        Assert.Null(revision.StartedAt);
+        Assert.True(revision.HasCapture);
+        var locked = await Assert.ThrowsAsync<DomainValidationException>(() => RedrawAsync(reopened, revision));
+        Assert.Contains("can no longer be redrawn", locked.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task WorkspaceDecoderDistinguishesHeartbeatsForRedrawWithoutChangingTrainingSeparation()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());

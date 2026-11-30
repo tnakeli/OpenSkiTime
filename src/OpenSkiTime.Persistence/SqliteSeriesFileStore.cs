@@ -6,8 +6,8 @@ using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Persistence;
 
-// The decoders tell device heartbeats from impulses when deciding whether a run has timing input. Without them every
-// device message counts as input.
+// The decoders tell heartbeats from impulses. Without them, the start-list capture indicator and redraw lock
+// treat device packets other than transport status as input. Later-run validation may require decoding.
 public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null) : ISeriesFileStore
 {
     public async Task<ISeriesFileSession> CreateAsync(string filePath, SeriesValues values,

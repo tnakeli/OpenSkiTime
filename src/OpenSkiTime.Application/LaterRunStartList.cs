@@ -23,7 +23,7 @@ public static class LaterRunStartList
 
     private static void RequireDecoderForPackets(TimingReplayData data, ITimingDecoderFactory? decoders)
     {
-        if (decoders is null && data.Packets.Any(x => x.Protocol != TimingReplay.TransportStatus))
+        if (decoders is null && TimingReplay.HasDevicePackets(data))
         { throw new DomainValidationException("The timing decoder is unavailable. Reopen the event with timing support to check the recorded device input."); }
     }
 
