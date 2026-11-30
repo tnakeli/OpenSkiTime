@@ -163,15 +163,16 @@ public sealed class TimingActionTargetTests
             void AssertOrder(params int[] bibs)
                 => Assert.Equal(bibs, grid.ItemsSource!.OfType<TimingTimestampRow>().Select(row => Assert.IsType<int>(row.Bib)));
 
-            void ClickHeader(string label, double x)
+            void ClickHeader(string label)
             {
                 var header = grid.GetVisualDescendants().OfType<DataGridColumnHeader>()
                     .Single(item => Equals(item.Content, label) && item.IsVisible);
-                var point = header.TranslatePoint(new Point(x, header.Bounds.Height / 2), window)!.Value;
+                var point = header.TranslatePoint(new Point(20, header.Bounds.Height / 2), window)!.Value;
                 window.MouseDown(point, MouseButton.Left);
                 window.MouseUp(point, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
+                Assert.False(view.FindControl<Border>("ManualTimestampEditor")!.IsVisible);
             }
 
             void AssertHeader(string active, string inactive)
@@ -188,16 +189,16 @@ public sealed class TimingActionTargetTests
             window.UpdateLayout();
             AssertOrder(order[3], order[2], order[1], order[0]);
             AssertHeader("START", "FINISH");
-            ClickHeader("START", 20);
+            ClickHeader("START");
             AssertOrder(order[1], startTie[0], startTie[1], order[3]);
             AssertHeader("START ↑", "FINISH");
-            ClickHeader("START", 55);
+            ClickHeader("START");
             AssertOrder(startTie[0], startTie[1], order[1], order[3]);
             AssertHeader("START ↓", "FINISH");
-            ClickHeader("FINISH", 20);
+            ClickHeader("FINISH");
             AssertOrder(finishTie[0], finishTie[1], order[1], order[2]);
             AssertHeader("FINISH ↑", "START");
-            ClickHeader("FINISH", 55);
+            ClickHeader("FINISH");
             AssertOrder(order[1], finishTie[0], finishTie[1], order[2]);
             AssertHeader("FINISH ↓", "START");
             Assert.Same(snapshot, timing.Snapshot);
@@ -246,6 +247,21 @@ public sealed class TimingActionTargetTests
             if (vm.ClassifyTimingCommand.ExecutionTask is { } classifying) { await classifying; }
             Assert.Equal(TimingStatus.DNF, timing.Snapshot!.Participants.Single(row => row.Bib == order[0]).Status);
             Assert.Equal(TimingStatus.Finished, timing.Snapshot!.Participants.Single(row => row.Bib == order[1]).Status);
+
+            var competitionId = vm.Competitions.Single().Id;
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            Assert.False(vm.IsError, vm.StatusMessage);
+            Assert.Empty(vm.TimestampRows);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            AssertHeader("START", "FINISH");
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(c => c.Id == competitionId), 1));
+            Assert.False(vm.IsError, vm.StatusMessage);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            AssertOrder(order[4], order[3], order[2], order[1], order[0]);
+            AssertHeader("START", "FINISH");
         }
         finally { window.Close(); }
     }

@@ -59,6 +59,7 @@ public sealed partial class TimingView : UserControl
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainViewModel.TimestampSort)) { UpdateTimestampSortHeaders(); }
         if (e.PropertyName == nameof(MainViewModel.HasTimingIntermediates)) { ConfigureColumns(); }
         if (e.PropertyName == nameof(MainViewModel.TimingRun)) { ConfigureRankingColumns(); }
         if (e.PropertyName == nameof(MainViewModel.TimingChannelStates)) { UpdateChannelVisibility(); }
@@ -121,7 +122,6 @@ public sealed partial class TimingView : UserControl
                 if (!grid.SelectedItems.Contains(row)) { grid.SelectedItems.Add(row); }
             }
             if (currentColumn is not null && grid.SelectedItem is not null) { grid.CurrentColumn = currentColumn; }
-            UpdateTimestampSortHeaders();
         }
         finally { _synchronizingSelection = false; }
     }

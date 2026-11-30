@@ -11,7 +11,12 @@ public sealed partial class MainViewModel
     private Guid _timingDragWorkspace = Guid.NewGuid();
     private TimingSnapshot? _timestampSnapshot;
     public ObservableCollection<TimingTimestampRow> TimestampRows { get; } = [];
-    internal (int CellIndex, ListSortDirection Direction)? TimestampSort { get; private set; }
+    private (int CellIndex, ListSortDirection Direction)? _timestampSort;
+    internal (int CellIndex, ListSortDirection Direction)? TimestampSort
+    {
+        get => _timestampSort;
+        private set => SetProperty(ref _timestampSort, value);
+    }
     [ObservableProperty] private bool _isTimingDragging;
     [ObservableProperty] private string _timingDropHint = "Drag a competitor to At start or a timestamp.";
     // A drag defers timestamp rows; rebuild them through RefreshTiming, which marks the change as a refresh so the

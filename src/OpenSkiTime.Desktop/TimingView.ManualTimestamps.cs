@@ -8,8 +8,8 @@ using Avalonia.VisualTree;
 
 namespace OpenSkiTime.Desktop;
 
-// Manual time entry from the TIMESTAMPS grid: double-click a START/INTERM/FINISH cell, header or the empty space below
-// it (or press F2 in that column) to type a missing time of day for that timing position.
+// Manual time entry from the TIMESTAMPS grid: double-click a time cell, an INTERM header or the empty space below
+// the rows (or press F2 in a time column) to type a missing time of day for that timing position.
 public sealed partial class TimingView
 {
     // Timing position (0 start, 1 finish, 2.. intermediates) of a TIMESTAMPS time cell, empty or not.
@@ -61,7 +61,9 @@ public sealed partial class TimingView
     {
         if (_viewModel is not { } vm || sender is not DataGrid grid || e.ClickCount != 2
             || !e.GetCurrentPoint(grid).Properties.IsLeftButtonPressed) { return; }
-        var cell = Ancestry(e.Source).OfType<Control>().FirstOrDefault(x => GetTimestampChannel(x) is not null);
+        var ancestors = Ancestry(e.Source).OfType<Control>().ToArray();
+        if (ancestors.OfType<DataGridColumnHeader>().Any(header => ChannelOf(header.Content) is 0 or 1)) { return; }
+        var cell = ancestors.FirstOrDefault(x => GetTimestampChannel(x) is not null);
         // Before the first timestamp there are no cells: the column under the pointer (header or empty space) decides.
         var channel = cell is not null ? GetTimestampChannel(cell) : ChannelAt(grid, e.GetPosition(grid).X);
         if (channel is null) { return; }
