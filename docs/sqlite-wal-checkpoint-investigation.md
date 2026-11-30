@@ -65,9 +65,12 @@ This audit was done by reading the persistence code; the deterministic tests bel
 
 ### Reproducing
 
-```
+In PowerShell:
+
+```powershell
 dotnet test tests/OpenSkiTime.Tests -c Release --filter-class "*WalCheckpointTests*"
-OPENSKITIME_WAL_BENCHMARK=1 dotnet test tests/OpenSkiTime.Tests -c Release --filter-class "*WalCheckpointBenchmarkTests*"
+$env:OPENSKITIME_WAL_BENCHMARK = '1'
+dotnet test tests/OpenSkiTime.Tests -c Release --filter-class "*WalCheckpointBenchmarkTests*"
 ```
 
 The benchmark takes about 9 minutes with the defaults. Optional environment variables: `OPENSKITIME_WAL_BENCHMARK_SECONDS` (per scenario, default 90), `OPENSKITIME_WAL_BENCHMARK_INTERVAL` (PASSIVE interval in seconds, default 30), `OPENSKITIME_WAL_BENCHMARK_SLOW_MS` (default 40), `OPENSKITIME_WAL_BENCHMARK_DIR` (an existing folder on the storage to test, for example a USB stick; a temporary subfolder is created and removed) and `OPENSKITIME_WAL_BENCHMARK_REPORT` (file that receives the table). The test output also prints the table. The benchmark asserts only that every acknowledged write is in the database; the numbers are for people to read.
@@ -95,7 +98,7 @@ One run on the development VM (Windows 11, local virtual disk, .NET 10, SQLite a
 
 **Busy and lock behavior.** No write or PASSIVE checkpoint hit `SQLITE_BUSY`. PASSIVE does not take the write lock, so it never makes a writer wait, and a PASSIVE checkpoint never waits on a reader or writer: it checkpoints as far as it can and reports the rest. With the 5 s busy timeout, writers would wait up to 5 s before an error. That limit was not approached; simulated slow commits did not cause busy errors because writers on the application side serialize on `_write`. Cross-process contention (two instances writing) is prevented by the capture lease and was not benchmarked.
 
-**Incomplete PASSIVE checkpoints.** A checkpoint cannot move frames beyond the oldest reader snapshot. In `passive-30s-longread` both PASSIVE runs were incomplete (508 frames left in total) and the WAL maximum was unchanged from the baseline. In the other scenarios the 2 s snapshots did not coincide with a checkpoint, so all PASSIVE runs completed. The deterministic test reproduces the incomplete case reliably: with a reader snapshot open and writes from A and B continuing, `PASSIVE` leaves frames in the WAL and does not block the next write; once the reader ends, the next `PASSIVE` completes. A completed PASSIVE checkpoint also does not shrink the `-wal` file; it only allows reuse.
+**Incomplete PASSIVE checkpoints.** A checkpoint cannot move frames beyond the oldest reader snapshot. In `passive-30s-longread` both PASSIVE runs were incomplete (542 frames left in total) and the WAL maximum was unchanged from the baseline. In the other scenarios the 2 s snapshots did not coincide with a checkpoint, so all PASSIVE runs completed. The deterministic test reproduces the incomplete case reliably: with a reader snapshot open and writes from A and B continuing, `PASSIVE` leaves frames in the WAL and does not block the next write; once the reader ends, the next `PASSIVE` completes. A completed PASSIVE checkpoint also does not shrink the `-wal` file; it only allows reuse.
 
 **What PASSIVE would buy.** Frames are moved into the main `.ost` file sooner, so the main file alone holds more of the data. This does not make copying an open file safe (below), and the WAL is already small.
 
