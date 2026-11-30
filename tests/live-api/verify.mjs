@@ -101,7 +101,7 @@ function command(reader, args) {
   if (reader === 'dotnet') return ['dotnet', ['run', 'live-reader.cs', '--', ...args], outside];
   if (!classpath) {
     const file = path.join(work, 'classpath.txt');
-    const maven = spawnSync('mvn', ['-q', '-B', '-f', path.join(here, 'pom.xml'), 'dependency:build-classpath', `-Dmdep.outputFile=${file}`],
+    const maven = spawnSync('mvn', ['-q', '-B', '-f', path.join(here, 'pom.xml'), 'org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath', `-Dmdep.outputFile=${file}`],
       { encoding: 'utf8', shell: process.platform === 'win32' });
     assert.equal(maven.status, 0, `Maven failed: ${maven.error ?? maven.stdout + maven.stderr}`);
     classpath = readFileSync(file, 'utf8').trim();
