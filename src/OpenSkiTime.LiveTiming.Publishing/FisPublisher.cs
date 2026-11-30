@@ -42,8 +42,11 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
         if (refresh || structural)
         {
             // A startlist clears that run's results (v53 p41). Restore every known run in ascending order.
-            await SendAsync(RaceInfo(snapshot), ct);
-            foreach (var run in snapshot.Runs.OrderBy(x => x.Number))
+            // A roster insertion during Run 1 only needs to replace that run. Replay its complete state after
+            // the start list, so the remote run retains all known results without resetting other runs.
+            var insertion = !refresh && _sent is { } sent && IsRunOneInsertion(sent, snapshot);
+            if (!insertion) { await SendAsync(RaceInfo(snapshot), ct); }
+            foreach (var run in snapshot.Runs.Where(x => !insertion || x.Number == 1).OrderBy(x => x.Number))
             {
                 await SendAsync(StartList(snapshot, run), ct);
                 await ActivateAsync(run.Number, ct, force: true);
@@ -77,6 +80,24 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
         var next = current.StartOrder.FirstOrDefault(bib => current.Results.FirstOrDefault(r => r.Bib == bib)?.Status is null or LiveStatus.Ready);
         if (next > 0) { await SendAsync(new XElement("raceevent", new XAttribute("timestamp", Stamp(snapshot.UpdatedAt)), new XElement("nextstart", new XAttribute("bib", next))), ct); }
         _sent = snapshot;
+    }
+
+    private static bool IsRunOneInsertion(LiveSnapshot before, LiveSnapshot after)
+    {
+        if (before.CurrentRun != 1 || after.CurrentRun != 1 || before.Competition != after.Competition
+            || after.Competitors.Length <= before.Competitors.Length || before.Runs.Length != after.Runs.Length)
+        { return false; }
+        var oldBibs = before.Competitors.Select(x => x.Bib).ToHashSet();
+        if (!before.Competitors.SequenceEqual(after.Competitors.Where(x => oldBibs.Contains(x.Bib)))) { return false; }
+        // A later timed run may depend on earlier standings, so use the ordinary full replay in that case.
+        foreach (var run in after.Runs.Where(x => x.Number != 1))
+        {
+            var old = before.Runs.FirstOrDefault(x => x.Number == run.Number);
+            if (old is null || old.ListCreatedAt != run.ListCreatedAt || !old.StartOrder.SequenceEqual(run.StartOrder)
+                || old.Results.Any(x => x.Status != LiveStatus.Ready) || run.Results.Any(x => x.Status != LiveStatus.Ready))
+            { return false; }
+        }
+        return true;
     }
     public Task KeepAliveAsync(CancellationToken ct) => SendAsync(new XElement("keepalive"), ct);
     public void Disconnect() { transport.Disconnect(); _activeRun = null; }

@@ -14,6 +14,9 @@ public sealed record PointsListSource(string Code, DateOnly ValidFrom, DateOnly 
 {
     // FIS requires the list valid on the race date. Another list may still be used; the start list records which one.
     public bool IsEffectiveOn(DateOnly date) => ValidFrom <= date && date <= ValidTo;
+    public bool IsSameEdition(PointsListSource? other) => other is not null
+        && string.Equals(Code, other.Code, StringComparison.OrdinalIgnoreCase)
+        && ValidFrom == other.ValidFrom && ValidTo == other.ValidTo;
     // The list of a non-FIS draw whose setup uses no points.
     public static PointsListSource None { get; } = new(string.Empty, DateOnly.MinValue, DateOnly.MaxValue);
     public bool IsNone => Code.Length == 0;
@@ -21,7 +24,10 @@ public sealed record PointsListSource(string Code, DateOnly ValidFrom, DateOnly 
 // SkippedBibs: bib numbers that are not handed out (missing or reserved bibs); assignment continues with the next number.
 public sealed record DrawOptions(int FirstGroup = 15, int ReverseCount = 30, int FirstBib = 1, IReadOnlyList<int>? SkippedBibs = null);
 // ImportOrder is appended so the numeric values stored in existing start lists keep their meaning.
-public enum StartListChangeKind { Move, AssignBibs, ImportOrder }
+public enum StartListChangeKind { Move, AssignBibs, ImportOrder, AddLateEntry }
+public sealed record LateStartEntry(DrawEntrant Entrant, int Bib, string Operator, DateTimeOffset At,
+    PointsListSource? PointsSource, bool MissingPointsAcknowledged, string? JuryReference,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? OtherEditionPoints = null);
 /// <summary>One starter of an imported order: the competitor and the bib the source gives them.</summary>
 public sealed record ImportedStart(Guid CompetitorId, int Bib);
 /// <summary>
@@ -33,7 +39,8 @@ public sealed record ImportedStart(Guid CompetitorId, int Bib);
 public sealed record StartListChange(StartListChangeKind Kind, string Reason, Guid? CompetitorId = null, int? ToPosition = null,
     int? FirstBib = null, IReadOnlyList<int>? SkippedBibs = null,
     // Omitted when null, so saved plans and approved-result fingerprints without an imported order are unchanged.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ImportedStart>? Order = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ImportedStart>? Order = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LateStartEntry? LateEntry = null);
 public enum FinishStatus { Finished, DNS, DNF, DSQ, NPS }
 public sealed record RunFinish(Guid CompetitorId, FinishStatus Status, long? Hundredths);
 // Gender: the field of the list; null is a list for all genders (non-FIS races). Setup: the flexible start order of a
@@ -49,6 +56,8 @@ public sealed record StartListRevision(Guid Id, int Revision, DateTimeOffset Cre
     public string? StartedBy { get; init; }
     public string? SourceTimingVersion { get; init; }
     public bool HasCapture { get; init; }
+    [JsonIgnore]
+    public bool SourceNeedsRebuild { get; init; }
 }
 
 public static class FisStartOrder
@@ -173,8 +182,43 @@ public static class FisStartOrder
         var entries = plan.Entries.OrderBy(x => x.Position).ToList();
         if (change.Order is not null && change.Kind != StartListChangeKind.ImportOrder)
         { throw new DomainValidationException("Only an imported order lists every starter."); }
+        if (change.LateEntry is not null && change.Kind != StartListChangeKind.AddLateEntry)
+        { throw new DomainValidationException("Only a late-entry change supplies a new entrant."); }
         switch (change.Kind)
         {
+            case StartListChangeKind.AddLateEntry:
+                if (plan.RunNumber != 1 || change.LateEntry is not { } late || change.CompetitorId is not null
+                    || change.FirstBib is not null || change.SkippedBibs is not null
+                    || change.ToPosition is not { } insertion || insertion < 1 || insertion > entries.Count + 1)
+                { throw new DomainValidationException("Choose a valid Run 1 insertion position for the late entrant."); }
+                if (late.Bib is < 1 or > 99999 || ReservedBibs(plan).Contains(late.Bib)
+                    || entries.Any(x => x.Bib == late.Bib || x.Entrant.CompetitorId == late.Entrant.CompetitorId))
+                { throw new DomainValidationException("The athlete is already entered or the bib is unavailable."); }
+                var athlete = late.Entrant.Athlete;
+                if (late.Entrant.CompetitorId == Guid.Empty || string.IsNullOrWhiteSpace(athlete.Surname)
+                    || string.IsNullOrWhiteSpace(athlete.FirstName) || (plan.Gender is { } gender && athlete.Gender != gender)
+                    || string.IsNullOrWhiteSpace(late.Operator) || late.At == default || late.Entrant.Points < 0)
+                { throw new DomainValidationException("Check the athlete, field, operator and time of the late entry."); }
+                if (late.Entrant.Points is not null && (late.PointsSource is null || late.PointsSource.IsNone))
+                { throw new DomainValidationException("Record the actual list edition for the athlete's points."); }
+                if (plan.Competition.RaceType == RaceType.Fis
+                    && (string.IsNullOrWhiteSpace(athlete.FederationCode) || athlete.BirthYear is null
+                        || string.IsNullOrWhiteSpace(athlete.Nation) || string.IsNullOrWhiteSpace(late.JuryReference)
+                        || (late.Entrant.Points is null && !late.MissingPointsAcknowledged)))
+                { throw new DomainValidationException("Complete the FIS identity, record the Jury reference and acknowledge missing points."); }
+                if (plan.Competition.RaceType == RaceType.Fis && late.Entrant.Points is not null
+                    && !plan.PointsList.IsSameEdition(late.PointsSource))
+                { throw new DomainValidationException("Use discipline points from the draw edition for the race."); }
+                if (late.OtherEditionPoints is { } otherPoints && (late.Entrant.Points is not null || otherPoints < 0
+                    || late.PointsSource is null || late.PointsSource.IsNone || plan.PointsList.IsSameEdition(late.PointsSource)))
+                { throw new DomainValidationException("The points recorded from another edition do not match the late-entry provenance."); }
+                if (athlete.FederationCode is { } code && entries.Any(x =>
+                    string.Equals(x.Entrant.Athlete.FederationCode, code, StringComparison.OrdinalIgnoreCase)))
+                { throw new DomainValidationException("This code is already on the start list."); }
+                if (insertion != DefaultLatePosition(plan, late.Entrant.Class) && string.IsNullOrWhiteSpace(late.JuryReference))
+                { throw new DomainValidationException("Record the Jury reference for a non-standard start position."); }
+                entries.Insert(insertion - 1, new(insertion, late.Bib, late.Entrant, "Late entry"));
+                break;
             case StartListChangeKind.Move:
                 var moved = entries.FirstOrDefault(x => x.Entrant.CompetitorId == change.CompetitorId)
                     ?? throw new DomainValidationException("The competitor to move is not on this start list.");
@@ -222,6 +266,36 @@ public static class FisStartOrder
         var result = plan with { Changes = null };
         foreach (var change in changes ?? []) { result = Apply(result, change); }
         return result;
+    }
+
+    public static IEnumerable<DrawEntrant> BaseEntrants(StartListPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        var added = (plan.Changes ?? []).Where(x => x.Kind == StartListChangeKind.AddLateEntry)
+            .Select(x => x.LateEntry?.Entrant.CompetitorId).ToHashSet();
+        return plan.Entries.Where(x => !added.Contains(x.Entrant.CompetitorId)).Select(x => x.Entrant);
+    }
+
+    public static int DefaultLatePosition(StartListPlan plan, string category)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        if (plan.Setup is not { } setup) { return plan.Entries.Count + 1; }
+        var block = setup.BlockOf(category) ?? throw new DomainValidationException("Choose a class covered by the start order.");
+        var preceding = setup.Blocks.TakeWhile(x => x != block).Append(block).ToHashSet();
+        return (plan.Entries.Where(x => setup.BlockOf(x.Entrant.Class) is { } b && preceding.Contains(b))
+            .Max(x => (int?)x.Position) ?? 0) + 1;
+    }
+
+    public static int DefaultLateBib(StartListPlan plan, IEnumerable<int> otherFieldBibs)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return Bibs((plan.Entries.Max(x => (int?)x.Bib) ?? 0) + 1, ReservedBibs(plan).Concat(otherFieldBibs).ToArray(), 1)[0];
+    }
+
+    private static IReadOnlyList<int> ReservedBibs(StartListPlan plan)
+    {
+        var assignment = plan.Changes?.LastOrDefault(x => x.Kind == StartListChangeKind.AssignBibs);
+        return (assignment is null ? plan.Options.SkippedBibs : assignment.SkippedBibs) ?? [];
     }
 
     // Entrants sharing identical FIS points with at least one other entrant; the draw decides their order (ICR 621.3).

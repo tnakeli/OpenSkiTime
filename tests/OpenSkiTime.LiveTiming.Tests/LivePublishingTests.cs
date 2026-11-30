@@ -18,6 +18,36 @@ namespace OpenSkiTime.LiveTiming.Tests;
 public sealed class LivePublishingTests
 {
     [Fact]
+    public async Task LateEntryReplacesStandaloneSnapshotAndRestoresExistingFisResults()
+    {
+        var requests = new ConcurrentQueue<string>();
+        await using var server = await StartFakeServer(requests, Session);
+        using var standalone = new StandalonePublisher(server.Endpoint);
+        var transport = new RecordingTransport();
+        await using var fis = new FisPublisher(transport, "synthetic-test-secret");
+        var state = RunOne(SyntheticRace.Create(3), (1, 5200));
+        await fis.PublishAsync(state, true, CancellationToken.None);
+        await standalone.PublishAsync(state, false, CancellationToken.None);
+        var mark = transport.Messages.Count;
+        requests.Clear();
+        var extra = SyntheticRace.Create(4);
+        var run = state.Runs[0];
+        state = state with
+        {
+            Version = state.Version + 1,
+            Competitors = [.. state.Competitors, extra.Competitors[3]],
+            Runs = [run with { StartOrder = [1, 4, 2, 3], Results = [.. run.Results, extra.Runs[0].Results[3]] }],
+        };
+        await standalone.PublishAsync(state, false, CancellationToken.None);
+        Assert.Equal(["state"], requests.ToArray());
+        await fis.PublishAsync(state, false, CancellationToken.None);
+        var startList = Assert.Single(transport.Messages.Skip(mark).SelectMany(x => x.Root!.Elements("startlist")));
+        Assert.Equal(["1", "4", "2", "3"], startList.Elements("racer").Select(x => x.Element("bib")!.Value));
+        Assert.Equal(("52.00", "0.00", "1"), Values(Assert.Single(transport.Events(mark, "finish"))));
+        Assert.Equal("4", Assert.Single(transport.Events(mark, "nextstart")).Attribute("bib")!.Value);
+    }
+
+    [Fact]
     public async Task FisResendsARunTwoFinishWhenOnlyTheCombinedStandingsMoved()
     {
         var transport = new RecordingTransport();

@@ -130,7 +130,7 @@ The example uses the production domain code and a separately written verificatio
 
 Obtain an organiser-provided backup and identify the competition, run and start-list revision to be verified. Race files contain personal data and should not be published alongside this verification guide.
 
-Read that revision's `StartLists.PlanJson` and the associated `StartListEntries.EntryJson` rows in start order. `PlanJson` contains `Seed`, `RuleVersion`, `Competition`, `Gender`, `PointsList` and `Options`; the saved athlete draw inputs are in the `EntryJson` rows. The current competitor table or an ordinary TSV start-list export does not replace those original inputs.
+Read that revision's `StartLists.PlanJson` and the associated `StartListEntries.EntryJson` rows in start order. `PlanJson` contains `Seed`, `RuleVersion`, `Competition`, `Gender`, `PointsList` and `Options`; the saved athlete draw inputs are in the `EntryJson` rows. Exclude competitors named in `AddLateEntry` changes when reconstructing the original draw. Apply the recorded changes in order after the draw to reproduce the operated list, including each late entrant's bib, position and points provenance. The current competitor table or an ordinary TSV start-list export does not replace those original inputs.
 
 With the saved plan and entries loaded, replay Run 1 using the same algorithm version:
 

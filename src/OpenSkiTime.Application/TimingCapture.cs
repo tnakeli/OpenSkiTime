@@ -345,6 +345,29 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         finally { _state.Release(); }
     }
 
+    internal async Task<DeskMutationResult<StartListRevision>> AddLateCompetitorAsync(Guid listId,
+        Func<TimingSnapshot?, CancellationToken, Task<DeskMutationResult<StartListRevision>>> commit, CancellationToken ct)
+    {
+        await _state.WaitAsync(ct);
+        try
+        {
+            if (IsActive && _list?.Id != listId)
+            { throw new DomainValidationException("Select the active timing run before adding a competitor."); }
+            var saved = await commit(IsActive ? _snapshot : null, ct);
+            if (_list?.Id == listId)
+            {
+                var previousHead = _snapshot is null || RaceFlow.Waiting(_snapshot) is not { Count: > 0 } waiting ? null : waiting[0];
+                _list = saved.Value with { Plan = saved.Value.Plan with
+                { Competition = saved.Value.Plan.Competition with { IntermediateCount = _list.Plan.Competition.IntermediateCount } } };
+                Rebuild();
+                if (_followOrder && previousHead?.Bib == _expected[0]) { _expected[0] = 0; }
+                AdvanceQueues();
+            }
+            return saved;
+        }
+        finally { _state.Release(); }
+    }
+
     public async Task RefreshIntermediateCountAsync(CancellationToken ct = default)
     {
         var listId = _list?.Id ?? throw new DomainValidationException("Choose a timing run first.");

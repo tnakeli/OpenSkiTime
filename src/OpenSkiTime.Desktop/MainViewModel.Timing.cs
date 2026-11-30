@@ -248,7 +248,7 @@ public sealed partial class MainViewModel
 
     private void NotifyTiming()
     {
-        foreach (var name in new[] { nameof(IsTimingSimulator), nameof(CanRetryBackupClock), nameof(HasTimingRun), nameof(TimingContext),
+        foreach (var name in new[] { nameof(IsTimingSimulator), nameof(CanRetryBackupClock), nameof(HasTimingRun), nameof(CanAddTimingCompetitor), nameof(TimingContext),
             nameof(TimingCaptureLabel), nameof(TimingDeviceHelp), nameof(WindowTitle), nameof(CanPrepareNextTimedRun), nameof(ShowTimingTotal), nameof(PrepareNextRunLabel) }) { OnPropertyChanged(name); }
     }
 

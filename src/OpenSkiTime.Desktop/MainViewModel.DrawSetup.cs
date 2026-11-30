@@ -322,12 +322,12 @@ public sealed partial class MainViewModel
         var ids = desk.Participations.Where(x => x.CompetitionId == competition.Id && x.Participates).Select(x => x.CompetitorId).ToHashSet();
         var field = DrawFieldGender;
         var starters = desk.Competitors.Where(x => ids.Contains(x.Id) && (field is null || x.Values.Gender == field)).ToArray();
-        var classes = ResolveDrawClasses(desk, starters, out var issue);
-        if (issue.Length > 0) { throw new DomainValidationException(issue); }
         var setup = ReadDrawSetup(drawAllAgain && DrawRun == 1);
         StartListPlan plan;
         if (DrawRun == 1)
         {
+            var classes = ResolveDrawClasses(desk, starters, out var issue);
+            if (issue.Length > 0) { throw new DomainValidationException(issue); }
             var discipline = CompetitorFisPoints.DisciplineCode(competition.Values.Discipline);
             var entrants = starters.Select(x => new DrawEntrant(x.Id, x.Values, desk.FisPointsOf(x.Id)?.For(discipline), classes[x.Id])).ToArray();
             var listCode = entrants.Where(x => x.Points is not null).Select(x => desk.FisPointsOf(x.CompetitorId)!.ListCode)
@@ -347,7 +347,7 @@ public sealed partial class MainViewModel
             plan = FlexStartOrder.LaterRun(source, results, setup);
         }
         await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Environment.UserName,
-            DrawRun == 1 ? "Draw" : $"Run {DrawRun} start order", DateTimeOffset.UtcNow, plan.SourceResults.Count > 0 ? _sourceTimingVersion : null));
+            StartListSaveReason(), DateTimeOffset.UtcNow, plan.SourceResults.Count > 0 ? _sourceTimingVersion : null));
         await LoadDrawAsync();
         SetStatus("Start list saved.");
     }

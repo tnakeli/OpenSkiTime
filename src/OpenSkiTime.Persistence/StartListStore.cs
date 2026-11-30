@@ -14,6 +14,8 @@ internal sealed partial class SqliteSeriesFileSession
         try
         {
             await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
+            await using var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
+            await db.Database.UseTransactionAsync(transaction, ct);
             var series = await db.Series.AsNoTracking().SingleAsync(ct);
             var runIds = await db.Runs.Where(x => x.CompetitionId == competitionId).Select(x => x.Id).ToArrayAsync(ct);
             var lists = await db.StartLists.AsNoTracking().Where(x => runIds.Contains(x.RunId)).ToListAsync(ct);
@@ -23,6 +25,16 @@ internal sealed partial class SqliteSeriesFileSession
             var revisions = new List<StartListRevision>();
             foreach (var list in lists)
             { revisions.Add((await ReadListAsync(db, list, ct)) with { HasCapture = capturedIds.Contains(list.Id) }); }
+            var latest = revisions.GroupBy(x => (x.Plan.Gender, x.Plan.RunNumber))
+                .ToDictionary(x => x.Key, x => x.MaxBy(y => y.Revision)!);
+            foreach (var list in revisions.OrderBy(x => x.Plan.RunNumber).ToArray())
+            {
+                if (list.Plan.RunNumber == 1 || !latest.TryGetValue((list.Plan.Gender, list.Plan.RunNumber - 1), out var source)
+                    || !LateSourceChanged(list, source)) { continue; }
+                var stale = list with { SourceNeedsRebuild = true };
+                revisions[revisions.IndexOf(list)] = stale;
+                if (latest[(list.Plan.Gender, list.Plan.RunNumber)].Id == list.Id) { latest[(list.Plan.Gender, list.Plan.RunNumber)] = stale; }
+            }
             return new(series.Revision, revisions.OrderBy(x => x.Plan.RunNumber).ThenBy(x => x.Revision).ToArray());
         }
         catch (Exception ex) when (ex is SqliteException or JsonException or IOException or UnauthorizedAccessException)
@@ -37,7 +49,7 @@ internal sealed partial class SqliteSeriesFileSession
         {
             if (string.IsNullOrWhiteSpace(request.Operator) || string.IsNullOrWhiteSpace(request.Reason))
             { throw new DomainValidationException("Enter the operator and reason for this start-list revision."); }
-            await ValidateStartPlanAsync(db, plan, ct);
+            await ValidateStartPlanAsync(db, plan, ct, savingRevision: true);
             // A flexible later-run list ordered without results (reverse or same order) does not depend on the timing of the run before.
             if (plan.SourceListId is { } timingSourceId && !ResultsIndependent(plan) && await HasCapturedSourceAsync(db, timingSourceId, ct))
             {
@@ -56,6 +68,12 @@ internal sealed partial class SqliteSeriesFileSession
             var field = RunField(plan.Gender);
             var run = await db.Runs.SingleOrDefaultAsync(x => x.CompetitionId == plan.CompetitionId
                 && x.Gender == field && x.Number == plan.RunNumber, ct);
+            var previousPlan = current.Where(x => x.RunId == run?.Id).MaxBy(x => x.Revision);
+            var previousChanges = previousPlan is null ? null : StoredJson.Read<StartListPlan>(previousPlan.PlanJson, "start-list plan").Changes;
+            static string LateHistory(IReadOnlyList<StartListChange>? changes) =>
+                JsonSerializer.Serialize((changes ?? []).Where(x => x.Kind == StartListChangeKind.AddLateEntry));
+            if (LateHistory(previousChanges) != LateHistory(plan.Changes))
+            { throw new DomainValidationException("Use Add competitor to record a late entry. Recorded late entries must be preserved."); }
             if (run is null)
             {
                 run = new RunRow { Id = Guid.NewGuid(), CompetitionId = plan.CompetitionId, Gender = field, Number = plan.RunNumber };
@@ -126,7 +144,34 @@ internal sealed partial class SqliteSeriesFileSession
     // A run's field is stored in the Gender column; "Other" is the list for all genders.
     internal static Gender RunField(Gender? gender) => gender ?? Gender.Other;
 
-    private static async Task ValidateStartPlanAsync(SeriesDbContext db, StartListPlan plan, CancellationToken ct)
+    private static bool LateSourceChanged(StartListRevision list, StartListRevision source)
+    {
+        if (source.SourceNeedsRebuild || list.Plan.SourceListId != source.Id) { return true; }
+        var late = (source.Plan.Changes ?? []).Where(x => x.LateEntry is not null)
+            .Select(x => x.LateEntry!.Entrant.CompetitorId);
+        var known = ResultsIndependent(list.Plan)
+            ? list.Plan.Entries.Select(x => x.Entrant.CompetitorId).ToHashSet()
+            : list.Plan.SourceResults.Select(x => x.CompetitorId).ToHashSet();
+        return late.Any(x => !known.Contains(x));
+    }
+
+    private static async Task<bool> HasStaleLateSourceAsync(SeriesDbContext db, StartListRevision list, CancellationToken ct)
+    {
+        while (list.Plan.SourceListId is not null)
+        {
+            var plan = list.Plan;
+            var field = RunField(plan.Gender);
+            var row = await db.StartLists.Where(x => db.Runs.Any(r => r.Id == x.RunId && r.CompetitionId == plan.CompetitionId
+                && r.Gender == field && r.Number == plan.RunNumber - 1)).OrderByDescending(x => x.Revision).FirstOrDefaultAsync(ct);
+            if (row is null) { return true; }
+            var source = await ReadListAsync(db, row, ct);
+            if (LateSourceChanged(list, source)) { return true; }
+            list = source;
+        }
+        return false;
+    }
+
+    private static async Task ValidateStartPlanAsync(SeriesDbContext db, StartListPlan plan, CancellationToken ct, bool savingRevision = false)
     {
         var competition = await db.Competitions.SingleOrDefaultAsync(x => x.Id == plan.CompetitionId, ct)
             ?? throw new DomainValidationException("Select an existing competition.");
@@ -137,8 +182,13 @@ internal sealed partial class SqliteSeriesFileSession
         if (!flexible && plan.Gender is null) { throw new DomainValidationException("The FIS draw needs Men or Women."); }
         var field = RunField(plan.Gender);
         // A later revision of a run would invalidate the bibs and order behind the run after it.
-        if (await db.Runs.AnyAsync(x => x.CompetitionId == plan.CompetitionId && x.Gender == field && x.Number > plan.RunNumber, ct))
-        { throw new DomainValidationException($"Run {plan.RunNumber + 1} already references this list. Run {plan.RunNumber} can no longer be redrawn."); }
+        if (savingRevision && await db.Runs.AnyAsync(x => x.CompetitionId == plan.CompetitionId && x.Gender == field && x.Number > plan.RunNumber, ct))
+        {
+            var current = await db.StartLists.Where(x => db.Runs.Any(r => r.Id == x.RunId && r.CompetitionId == plan.CompetitionId
+                && r.Gender == field && r.Number == plan.RunNumber)).OrderByDescending(x => x.Revision).FirstAsync(ct);
+            if (plan.RunNumber == 1 || !await HasStaleLateSourceAsync(db, await ReadListAsync(db, current, ct), ct))
+            { throw new DomainValidationException($"Run {plan.RunNumber + 1} already references this list. Run {plan.RunNumber} can no longer be redrawn."); }
+        }
         StartListPlan expected;
         if (plan.RunNumber == 1)
         {
@@ -155,16 +205,18 @@ internal sealed partial class SqliteSeriesFileSession
                 { throw new DomainValidationException("These bibs are already used by the other field in this competition. Choose a different first bib in Draw settings."); }
             }
             expected = plan.Setup is { } setup
-                ? FlexStartOrder.FirstRun(plan.CompetitionId, plan.Competition, plan.Gender, plan.Entries.Select(x => x.Entrant).ToArray(),
+                ? FlexStartOrder.FirstRun(plan.CompetitionId, plan.Competition, plan.Gender, FisStartOrder.BaseEntrants(plan).ToArray(),
                     plan.PointsList, plan.Options, setup)
                 : FisStartOrder.FirstRun(plan.CompetitionId, plan.Competition, plan.Gender!.Value,
-                    plan.Entries.Select(x => x.Entrant).ToArray(), plan.PointsList, plan.Options, plan.Seed);
+                    FisStartOrder.BaseEntrants(plan).ToArray(), plan.PointsList, plan.Options, plan.Seed);
         }
         else
         {
             var source = await db.StartLists.SingleOrDefaultAsync(x => x.Id == plan.SourceListId, ct)
                 ?? throw new DomainValidationException("The source start list is missing.");
             var previous = await ReadListAsync(db, source, ct);
+            if (await HasStaleLateSourceAsync(db, previous, ct))
+            { throw new DomainValidationException("Recreate the affected start lists in run order before using this list."); }
             if (previous.StartedAt is null && !await db.Runs.AnyAsync(x => x.CompetitionId == plan.CompetitionId && x.Gender == field
                 && x.Number == plan.RunNumber, ct))
             { throw new DomainValidationException($"Mark Run {plan.RunNumber - 1} started before preparing Run {plan.RunNumber}."); }

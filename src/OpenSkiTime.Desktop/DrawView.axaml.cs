@@ -27,6 +27,15 @@ public partial class DrawView : UserControl
 
     private DataGrid? StartListGrid => this.FindControl<DataGrid>("DrawStartListGrid");
 
+    private async void AddCompetitor_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (_model is { } vm && sender is Button button && TopLevel.GetTopLevel(this) is Window owner)
+        {
+            await vm.ShowLateEntryAsync(owner, fromTiming: false);
+            button.Focus();
+        }
+    }
+
     // Drawing again (or moving a competitor, assigning bibs) reloads the start list. The list keeps the rows it showed at the
     // top, so the operator does not lose their place among the starters.
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)

@@ -9,6 +9,12 @@ Reviewed 2026-09-27 against the supplied PDFs and the [FIS Timing & Data library
 
 The attached PDF SHA-256 values, in the order above: `1a6f5bacef70e98cf3b02d128753106ebef7c5f63176c7e81e5943428ff6c57f`, `2ac0971f9f6291f6e945622c61e524acadcef4517e8c228b3d88954e9d346078`. PDFs and extracted material remain outside Git. Requirements below are paraphrased; page numbers identify the authoritative text/examples.
 
+## Late entries and Jury decisions
+
+The July 2026 ICR Book IV review below records the normal Run 1 draw under 621.3 and Run 2 ordering under 621.11.1–621.11.3. OpenSkiTime treats a post-draw addition as an exceptional change to the saved start order. The operator records the Jury decision or reference and the reason for the omission or placement. The default last position is an operator proposal. The recorded decision supplies the authority for accepting the entrant and the selected placement.
+
+Save the actual list edition and discipline points with the entrant when verified data is available. The official penalty uses numeric points from the draw edition. If only another edition is available, the audit records its actual value and edition, and the operator acknowledges the absence of points for this race. Run 2 derives eligibility and order from actual Run 1 results under the normal reversal rules. The Timing and Data booklet precision rules still apply to every impulse, and the late-entry transaction keeps the original impulses and assignments. Review the Jury interpretation for the specific competition against the applicable ICR and any event-specific regulations.
+
 ## Numeric contract
 
 | Requirement | Implementation / finding |

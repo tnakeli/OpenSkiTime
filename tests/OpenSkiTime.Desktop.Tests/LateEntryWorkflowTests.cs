@@ -1,0 +1,160 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using OpenSkiTime.Application;
+using OpenSkiTime.Desktop;
+using OpenSkiTime.Devices;
+using OpenSkiTime.Domain;
+using OpenSkiTime.Persistence;
+using Xunit;
+
+namespace OpenSkiTime.Tests;
+
+public partial class DesktopWorkflowTests
+{
+    [AvaloniaFact]
+    public async Task LateEntryDialogAuditsOfflinePointsWhenTheSavedDisciplineIsBlank()
+    {
+        var folder = Directory.CreateTempSubdirectory("ost-late-points-ui-").FullName;
+        try
+        {
+            var date = new DateOnly(2026, 9, 27);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var series = await workspace.CreateAsync(Path.Combine(folder, "points.ost"),
+                new("Synthetic", "Test", "Club", date, date, "FIN", "2026/27"));
+            series = await workspace.SaveCompetitionAsync(null,
+                new("Synthetic slalom", "SL", date, Discipline.Slalom, RaceType.Fis, 2, 0, "9989"), series.Revision);
+            var race = Assert.Single(series.Competitions);
+            var first = await workspace.SaveDeskRowAsync(null, new("Fixture", "Original", 2000, "990010", "FIN", "Club", Gender.Female),
+                race.Id, true, null, series.Revision);
+            var athlete = new CompetitorValues("EXTRA", "Synthetic", 2001, "990011", "FIN", "Club", Gender.Female);
+            var registered = await workspace.SaveDeskRowAsync(null, athlete, race.Id, false, null, first.Revision);
+            var official = new FisPointsListInfo("DRAW", "Draw edition", date, date);
+            var savedPoints = new CompetitorFisPoints(official.Code, null, null, null, 82m, null);
+            var registeredPoints = await workspace.ApplyDeskBatchAsync(new(series.Id, registered.Revision,
+                [new(registered.Value.Id, athlete, [], savedPoints, true)], [], [official]));
+            var plan = FisStartOrder.FirstRun(race.Id, race.Values, Gender.Female,
+                [new(first.Value.Id, first.Value.Values, null)], official.ToSource(), new(), "fixed-seed");
+            var startList = Assert.Single((await workspace.SaveStartListAsync(new(plan, registeredPoints.Revision,
+                "Timer", "Initial draw", DateTimeOffset.UnixEpoch))).Revisions);
+            var offlineAthlete = new FisAthlete("990011", "EXTRA", "Synthetic", 2001, Gender.Female, "FIN", "Club", null,
+                new Dictionary<string, decimal> { ["SL"] = 62.5m });
+            var archive = new FisPointsList("ARCHIVE", "Archive edition", date.AddDays(-7), date.AddDays(-7), date.AddDays(-1),
+                new Dictionary<string, FisAthlete> { [offlineAthlete.Code] = offlineAthlete });
+            var owner = new Window();
+            owner.Show();
+            try
+            {
+                var dialog = new LateEntryDialog(startList, await workspace.ReadCompetitorDeskAsync(), archive, [], "Timer", false,
+                    request => workspace.AddLateCompetitorAsync(request));
+                var dialogResult = dialog.ShowDialog<DeskMutationResult<StartListRevision>?>(owner);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                async Task WaitUntil(Func<bool> predicate)
+                {
+                    while (!predicate()) { await Task.Delay(10, timeout.Token); }
+                }
+                dialog.FindControl<TextBox>("LateSearch")!.Text = offlineAthlete.Code;
+                var results = dialog.FindControl<ListBox>("LateMatches")!;
+                await WaitUntil(() => results.Items.Count == 2);
+                results.SelectedIndex = 0; // The existing registration precedes the matched offline record.
+                dialog.FindControl<TextBox>("LateReason")!.Text = "Omitted competitor";
+                dialog.FindControl<TextBox>("LateJuryReference")!.Text = "Jury minute 8";
+                var acknowledgement = dialog.FindControl<CheckBox>("LateMissingPoints")!;
+                Assert.True(acknowledgement.IsVisible);
+                Assert.Contains("ARCHIVE", dialog.FindControl<TextBlock>("LatePointsStatus")!.Text, StringComparison.Ordinal);
+                var save = dialog.FindControl<Button>("SaveLateCompetitor")!;
+                save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await WaitUntil(() => !string.IsNullOrEmpty(dialog.FindControl<TextBlock>("LateError")!.Text));
+                Assert.Contains("acknowledge missing points", dialog.FindControl<TextBlock>("LateError")!.Text, StringComparison.Ordinal);
+                Assert.False(dialogResult.IsCompleted);
+                acknowledgement.IsChecked = true;
+                save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.NotNull(await dialogResult.WaitAsync(timeout.Token));
+
+                var stored = await workspace.ReadStartListsAsync(race.Id);
+                var late = Assert.Single(Assert.Single(stored.Revisions).Plan.Changes!).LateEntry!;
+                Assert.Equal(registered.Value.Id, late.Entrant.CompetitorId);
+                Assert.Null(late.Entrant.Points);
+                Assert.Equal(62.5m, late.OtherEditionPoints);
+                Assert.Equal("ARCHIVE", late.PointsSource!.Code);
+                Assert.Equal(savedPoints, (await workspace.ReadCompetitorDeskAsync()).FisPointsOf(registered.Value.Id));
+            }
+            finally { owner.Close(); }
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(RaceType.Club)]
+    [InlineData(RaceType.Fis)]
+    public async Task AddCompetitorUsesTheSameDialogFromStartListsAndActiveTiming(RaceType raceType)
+    {
+        var folder = Directory.CreateTempSubdirectory("ost-late-entry-ui-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "synthetic.ost");
+            var date = new DateOnly(2026, 9, 27);
+            var cache = new FisLocalStore(folder);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var series = await workspace.CreateAsync(path, new("Synthetic", "Test", "Club", date, date, "FIN", "2026/27"));
+            series = await workspace.SaveCompetitionAsync(null,
+                new("Synthetic slalom", "SL", date, Discipline.Slalom, raceType, 2, 0, "9989"), series.Revision);
+            var competition = Assert.Single(series.Competitions);
+            var saved = await workspace.SaveDeskRowAsync(null, new("Fixture", "Original", 2000, "990010", "FIN", "Club", Gender.Female),
+                competition.Id, true, null, series.Revision);
+            DrawEntrant[] entries = [new(saved.Value.Id, saved.Value.Values, null, raceType == RaceType.Club ? "All" : "")];
+            var plan = raceType == RaceType.Fis
+                ? FisStartOrder.FirstRun(competition.Id, competition.Values, Gender.Female, entries,
+                    new("SYNTH", date, date), new(), "fixed-seed")
+                : FlexStartOrder.FirstRun(competition.Id, competition.Values, null, entries,
+                    PointsListSource.None, new(), new([new("All", ["All"], new(), new(), "fixed-seed")]));
+            await workspace.SaveStartListAsync(new(plan, saved.Revision, "Timer", "Initial draw", DateTimeOffset.UnixEpoch));
+            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = path, NewPath = path, BackupPath = path + ".bak" },
+                fisStore: cache, recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            var window = new MainWindow { DataContext = vm, Width = 1366, Height = 900, WindowState = WindowState.Normal };
+            window.Show();
+            try
+            {
+                async Task AddFrom(string buttonName, string athleteCode, string expectedBib)
+                {
+                    window.UpdateLayout();
+                    var button = Assert.Single(window.GetVisualDescendants().OfType<Button>(), x => x.Name == buttonName);
+                    Assert.True(button.IsVisible);
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await WaitTimingAsync(vm, () => window.OwnedWindows.OfType<LateEntryDialog>().Any());
+                    var dialog = Assert.IsType<LateEntryDialog>(Assert.Single(window.OwnedWindows));
+                    void Set(string name, string value) => dialog.FindControl<TextBox>(name)!.Text = value;
+                    Assert.Equal(expectedBib, dialog.FindControl<TextBox>("LateBib")!.Text);
+                    Set("LateSurname", "Extra" + expectedBib);
+                    Set("LateFirstName", "Synthetic");
+                    Set("LateYear", "2001");
+                    Set("LateCode", athleteCode);
+                    Set("LateNation", "FIN");
+                    Set("LateOperator", "Timer");
+                    Set("LateReason", "Omitted competitor");
+                    Set("LateJuryReference", "Minute 07");
+                    dialog.FindControl<ComboBox>("LateGender")!.SelectedItem = Gender.Female;
+                    dialog.FindControl<CheckBox>("LateMissingPoints")!.IsChecked = true;
+                    dialog.FindControl<Button>("SaveLateCompetitor")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await WaitTimingAsync(vm, () => window.OwnedWindows.Count == 0);
+                }
+
+                await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+                await AddFrom("DrawAddCompetitorButton", "990011", "2");
+                await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+                UseSimulatorTiming(vm, 2);
+                await vm.StartTimingAsync();
+                Assert.True(vm.IsTimingConnected, vm.StatusMessage);
+                await AddFrom("TimingAddCompetitorButton", "990012", "3");
+                await WaitTimingAsync(vm, () => vm.AtStartRows.Count == 3);
+                Assert.Equal([3, 2, 1], vm.AtStartRows.Select(x => x.Bib));
+                Assert.True(workspace.Timing!.IsActive);
+                await workspace.Timing.StopAsync();
+            }
+            finally { window.Close(); }
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+}

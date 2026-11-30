@@ -40,7 +40,8 @@ public static class LiveSnapshotMapper
         // Forerunners are published with their progress only, never a time or a rank.
         var forerunners = snapshot.Forerunners.Select(x => new LiveForerunner(x.ForerunnerLetter!, x.Entry.Entrant.Athlete.Surname,
             x.Entry.Entrant.Athlete.FirstName, x.Entry.Entrant.Athlete.Nation ?? "", Enum.Parse<LiveStatus>(x.Status.ToString()))).ToArray();
-        return new(list.Plan.RunNumber, list.CreatedAt,
+        var orderAt = list.Plan.Changes?.LastOrDefault(x => x.LateEntry is not null)?.LateEntry?.At ?? list.CreatedAt;
+        return new(list.Plan.RunNumber, orderAt,
             snapshot.StartOrder.Count > 0 ? snapshot.StartOrder.ToArray() : list.Plan.Entries.OrderBy(x => x.Position).Select(x => x.Bib).ToArray(), results,
             forerunners.Length == 0 ? null : forerunners);
     }

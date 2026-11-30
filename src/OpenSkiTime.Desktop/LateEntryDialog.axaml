@@ -1,0 +1,69 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:OpenSkiTime.Desktop" x:Class="OpenSkiTime.Desktop.LateEntryDialog"
+        x:CompileBindings="False" Title="Add competitor" Width="680" SizeToContent="Height"
+        CanResize="False" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="12" Spacing="{DynamicResource FormGap}">
+    <Border Classes="card">
+      <StackPanel Spacing="{DynamicResource FormGap}">
+        <Grid Classes="cardHeader"><TextBlock Classes="cardTitle" Text="Find competitor" /></Grid>
+        <TextBox Name="LateSearch" PlaceholderText="Search series or offline FIS list by code or name" TextChanged="SearchChanged" />
+        <ListBox Name="LateMatches" MaxHeight="120" SelectionChanged="MatchSelected">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                <local:CompetitorNameBlock Surname="{Binding Surname}" FirstName="{Binding FirstName}" />
+                <TextBlock Grid.Column="1" Text="{Binding Code}" />
+                <TextBlock Grid.Column="2" Text="{Binding Source}" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Name="LateLookupStatus" Classes="supportingText" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+    <Border Classes="card">
+      <StackPanel Spacing="{DynamicResource FormGap}">
+        <Grid Classes="cardHeader" ColumnDefinitions="*,Auto">
+          <TextBlock Classes="cardTitle" Text="Competitor" />
+          <Button Grid.Column="1" Content="Enter manually" Classes="secondaryAction" Click="Manual_Click" />
+        </Grid>
+        <StackPanel Name="LateIdentityFields" Spacing="{DynamicResource FormGap}">
+          <local:FormRow>
+            <StackPanel Grid.ColumnSpan="5" Classes="field"><TextBlock Classes="fieldLabel" Text="SURNAME" /><TextBox Name="LateSurname" /></StackPanel>
+            <StackPanel Grid.Column="5" Grid.ColumnSpan="5" Classes="field"><TextBlock Classes="fieldLabel" Text="FIRST NAME" /><TextBox Name="LateFirstName" /></StackPanel>
+            <StackPanel Grid.Column="10" Grid.ColumnSpan="2" Classes="field"><TextBlock Classes="fieldLabel" Text="BIRTH YEAR" /><TextBox Name="LateYear" /></StackPanel>
+          </local:FormRow>
+          <local:FormRow>
+            <StackPanel Grid.ColumnSpan="3" Classes="field"><TextBlock Classes="fieldLabel" Text="CODE" /><TextBox Name="LateCode" /></StackPanel>
+            <StackPanel Grid.Column="3" Grid.ColumnSpan="2" Classes="field"><TextBlock Classes="fieldLabel" Text="NATION" /><TextBox Name="LateNation" /></StackPanel>
+            <StackPanel Grid.Column="5" Grid.ColumnSpan="5" Classes="field"><TextBlock Classes="fieldLabel" Text="CLUB" /><TextBox Name="LateClub" /></StackPanel>
+            <StackPanel Grid.Column="10" Grid.ColumnSpan="2" Classes="field"><TextBlock Classes="fieldLabel" Text="GENDER" /><ComboBox Name="LateGender" /></StackPanel>
+          </local:FormRow>
+      </StackPanel>
+      <TextBlock Name="LatePointsStatus" Classes="supportingText" TextWrapping="Wrap" />
+      <CheckBox Name="LateMissingPoints" Content="Proceed without verified discipline points" />
+      </StackPanel>
+    </Border>
+    <Border Classes="card">
+      <StackPanel Spacing="{DynamicResource FormGap}">
+        <Grid Classes="cardHeader"><TextBlock Classes="cardTitle" Text="Start position and decision" /></Grid>
+        <local:FormRow>
+          <StackPanel Grid.ColumnSpan="5" Classes="field"><TextBlock Classes="fieldLabel" Text="CLASS" /><ComboBox Name="LateClass" SelectionChanged="ClassChanged" /></StackPanel>
+          <StackPanel Grid.Column="5" Grid.ColumnSpan="2" Classes="field"><TextBlock Classes="fieldLabel" Text="BIB" /><TextBox Name="LateBib" /></StackPanel>
+          <StackPanel Grid.Column="7" Grid.ColumnSpan="2" Classes="field"><TextBlock Classes="fieldLabel" Text="POSITION" /><TextBox Name="LatePosition" /></StackPanel>
+          <StackPanel Grid.Column="9" Grid.ColumnSpan="3" Classes="field"><TextBlock Classes="fieldLabel" Text="OPERATOR" /><TextBox Name="LateOperator" /></StackPanel>
+        </local:FormRow>
+        <local:FormRow>
+          <StackPanel Grid.ColumnSpan="7" Classes="field"><TextBlock Classes="fieldLabel" Text="REASON" /><TextBox Name="LateReason" /></StackPanel>
+          <StackPanel Grid.Column="7" Grid.ColumnSpan="5" Classes="field"><TextBlock Classes="fieldLabel" Text="JURY DECISION / REFERENCE" /><TextBox Name="LateJuryReference" /></StackPanel>
+        </local:FormRow>
+        <TextBlock Name="LateDownstream" Classes="supportingText" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+    <TextBlock Name="LateError" Classes="supportingText attention" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{DynamicResource FormGap}">
+      <Button Content="Cancel" Classes="secondaryAction" IsCancel="True" Click="Cancel_Click" />
+      <Button Name="SaveLateCompetitor" Content="Save" Classes="primaryAction" IsDefault="True" Click="Save_Click" />
+    </StackPanel>
+  </StackPanel>
+</Window>

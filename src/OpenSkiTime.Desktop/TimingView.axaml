@@ -84,10 +84,12 @@
     <RowDefinition Height="*" MinHeight="120" />
    </Grid.RowDefinitions>
    <Border Name="StartDropTarget" Classes="racePane"><Grid RowDefinitions="Auto,Auto,*">
-    <Grid Classes="paneHeader" ColumnDefinitions="*,Auto">
+    <Grid Classes="paneHeader" ColumnDefinitions="*,Auto,Auto">
      <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="AT START" Classes="raceHeadingText" /><Border Classes="chip"><TextBlock Text="{Binding AtStartRows.Count}" /></Border></StackPanel>
      <!-- Quick forerunner entry: they start before the competitors and are shown in Results. -->
-     <ToggleButton Grid.Column="1" Name="ForerunnersToggle" Content="Forerunners" Classes="secondaryAction" IsChecked="{Binding ShowForerunnerEditor}"
+     <Button Grid.Column="1" Name="TimingAddCompetitorButton" Content="Add competitor…" Classes="secondaryAction" Click="AddCompetitor_Click"
+             IsVisible="{Binding CanAddTimingCompetitor}" />
+     <ToggleButton Grid.Column="2" Name="ForerunnersToggle" Content="Forerunners" Classes="secondaryAction" IsChecked="{Binding ShowForerunnerEditor}"
                    MinHeight="24" Padding="10,1" FontSize="{DynamicResource LabelSize}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip.Tip="{Binding ForerunnerSummary}" />
     </Grid>
     <Grid Grid.Row="1">
