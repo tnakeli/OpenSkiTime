@@ -90,6 +90,10 @@ python factory.py stop --now    # cancel the running VM job, restore the VM, exi
 
 `start` takes a single-instance lock, restores the VM once at startup (crash recovery) and resumes every task from its persisted state. Each step is repeatable: a publish interrupted after the push is detected through the `Factory-Run` trailer. A run cancelled by `stop --now` does not count as a failed attempt, and GitHub, git transport or network outages never block a work order. Other step errors block a work order only when they repeat on consecutive attempts; a new approval or a re-triage starts the count again.
 
+### Diagnosing a step
+
+`python factory.py replay OST-0042 verify|review [--family codex] [--patch file] [--e2e|--no-e2e]` runs one step of a work order again in the VM, exactly as the pipeline builds it, and saves the outputs and a summary under `staging/replay/`. It changes nothing: no state, attempts, branch, pull request or GitHub comment. `verify` uses the pending patch or, after publication, the branch's whole change on its base commit; `review` refuses a family that contributed code. Agent runs still count against the provider's budget and trigger cooldowns. The factory must be stopped first, because a replay needs the VM; use it to reproduce a blocked step in minutes instead of waiting for the next full pipeline round.
+
 ## Learnings
 
 Developers may report learnings; they appear in the ready summary. The maintainer curates useful ones into [learnings.md](learnings.md). Prefer turning a lesson into a regression test, a validation rule or a clearer acceptance criterion over adding prompt text. Changes to trusted instructions (`AGENTS.md`, `factory/prompts`) always go through a normal maintainer-reviewed pull request; the factory cannot make them.
