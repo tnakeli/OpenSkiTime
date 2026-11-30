@@ -724,12 +724,17 @@ class E2EBaselineTests(Scenario):
                                              baseline_failure=stop))
         self.assertTrue(same["passed"])
         self.assertEqual(same["e2e_preexisting_failure"], stop)
+        # The VM stops the suite at a varying racer; the same kind of failure is still the environment's.
+        self.assertTrue(_verify_summary(self.with_e2e(
+            exit_code=2, failure="System.TimeoutException : Timed out waiting for: bib 15 selected",
+            baseline_exit_code=2,
+            baseline_failure="System.TimeoutException : Timed out waiting for: bib 13 selected"))["passed"])
         # The unpatched run passes: the change broke the suite.
         self.assertFalse(_verify_summary(self.with_e2e(exit_code=2, failure=stop, baseline_exit_code=0,
                                                        baseline_failure=""))["passed"])
-        # Both fail, but at a different point: the change may have caused the earlier failure.
+        # Both fail, but differently: the change may have caused its own failure.
         self.assertFalse(_verify_summary(self.with_e2e(
-            exit_code=2, failure="Timed out waiting for: bib 1 selected", baseline_exit_code=2,
+            exit_code=2, failure="Timed out waiting for: 2 racer(s) shown in RunningGrid", baseline_exit_code=2,
             baseline_failure=stop))["passed"])
         # No baseline run, or no failure line to compare.
         self.assertFalse(_verify_summary(self.with_e2e(exit_code=2, failure=stop))["passed"])

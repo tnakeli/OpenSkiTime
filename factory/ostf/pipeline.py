@@ -8,6 +8,7 @@ repeated safely after a crash.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from . import render
@@ -568,7 +569,7 @@ class PipelineMixin:
         e2e_failure = (task.get("verification") or {}).get("e2e_preexisting_failure")
         if e2e_failure:
             parts.append("The real-window E2E suite also fails without this change in the factory VM, "
-                         "at the same point, so it does not verify this change. Run it yourself if the "
+                         "with the same kind of failure, so it does not verify this change. Run it yourself if the "
                          "change affects the desktop workflow:\n" + render.fence(e2e_failure, 600))
         if task.get("missing_reviewers"):
             parts.append(f"This change touches a protected area, and {', '.join(task['missing_reviewers'])} "
@@ -613,6 +614,11 @@ def _findings_text(summary: str, findings: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def _failure_kind(message: str) -> str:
+    """A failure message with its numbers removed, for comparing where two runs stopped."""
+    return re.sub(r"\d+", "#", message).strip()
+
+
 def _verify_summary(raw: bytes) -> dict[str, Any]:
     """Untrusted numbers from the VM, reduced to a small validated summary."""
     try:
@@ -645,10 +651,13 @@ def _verify_summary(raw: bytes) -> dict[str, Any]:
             failure = render.clean(phase.get("failure"), 300) if isinstance(phase.get("failure"), str) else ""
             baseline = phase.get("baseline_failure")
             baseline = render.clean(baseline, 300) if isinstance(baseline, str) else None
-            # The suite also fails without the patch, and at the same point: the environment's
-            # failure, not the change's. A different failure point still counts.
+            # The suite also fails without the patch, with the same kind of failure: the
+            # environment's, not the change's. Numbers are ignored because the VM's failure point
+            # varies between runs ("bib 3 selected", "bib 15 selected"); a different message
+            # still counts against the change.
             explained = (item.get("exit_code") not in (0, None) and bool(failure)
-                         and item.get("baseline_exit_code") not in (0, None) and baseline == failure)
+                         and item.get("baseline_exit_code") not in (0, None) and baseline is not None
+                         and _failure_kind(baseline) == _failure_kind(failure))
             if explained:
                 e2e_preexisting = failure
             elif item.get("exit_code") != 0:

@@ -19,10 +19,13 @@ function Invoke-E2E([string] $Label) {
             Set-Content -LiteralPath $output
         $code = $LASTEXITCODE
         Get-Content -LiteralPath $output -Tail 200 | Add-Content -LiteralPath $log
-        # The first exception line after the failed test names where the run stopped.
+        # The first non-empty line after the failed test is the exception that stopped the run.
         $lines = @(Get-Content -LiteralPath $output)
-        for ($i = 0; $i -lt $lines.Count; $i++) {
-            if ($lines[$i] -match '^\s*failed\s' -and $i + 1 -lt $lines.Count) { $failure = $lines[$i + 1].Trim(); break }
+        $start = -1
+        for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^\s*failed\s') { $start = $i; break } }
+        if ($start -ge 0) {
+            $failure = @($lines[($start + 1)..($lines.Count - 1)] | Where-Object { $_.Trim() } | Select-Object -First 1) -join ''
+            $failure = $failure.Trim()
         }
     }
     else { $failure = 'build failed' }
