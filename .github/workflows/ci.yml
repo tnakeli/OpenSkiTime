@@ -61,6 +61,7 @@ jobs:
       - run: node website/build.mjs
       - run: node website/check.mjs
       - run: node --test scripts/tests/*.test.mjs
+      - run: node --test website/tests/*.test.mjs
   factory:
     name: Factory
     # The agent factory is development tooling (standard-library Python and PowerShell 7), tested on the Windows image it runs on.
