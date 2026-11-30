@@ -22,8 +22,17 @@ internal sealed partial class SqliteSeriesFileSession : ILateEntryStore
 
             var list = await ReadListAsync(db, row, ct);
             var plan = list.Plan;
+            var approvedDrafts = await (from approval in db.Set<ApprovedTimingReportRow>()
+                join draft in db.Set<TimingReportRow>()
+                    on new { approval.CompetitionId, Revision = approval.DraftRevision } equals new { draft.CompetitionId, draft.Revision }
+                where approval.CompetitionId == run.CompetitionId
+                select draft).ToArrayAsync(ct);
+            if (approvedDrafts.Any(x => Report(x).Values.Header.Gender == (plan.Gender == Gender.Male ? "M" : "W")))
+            { throw new DomainValidationException("This field has an approved timing report. Refer the proposed correction to the Jury."); }
+
             var competition = await db.Competitions.SingleAsync(x => x.Id == run.CompetitionId, ct);
-            if (!Values(competition).HasSameStartOrderRules(plan.Competition))
+            var competitionValues = Values(competition);
+            if (!competitionValues.HasSameStartOrderRules(plan.Competition))
             { throw new DomainValidationException("Competition rules changed. Review the start list before adding a competitor."); }
 
             var laterLists = await db.StartLists.Where(x => db.Runs.Any(r => r.Id == x.RunId
@@ -47,8 +56,15 @@ internal sealed partial class SqliteSeriesFileSession : ILateEntryStore
                     && string.Equals(x.FirstName, athlete.FirstName, StringComparison.OrdinalIgnoreCase)
                     && (x.BirthYear is null || athlete.BirthYear is null || x.BirthYear == athlete.BirthYear))))
             { throw new DomainValidationException("An existing competitor matches this code or name. Select that competitor or resolve the conflict in Competitors."); }
-            if (athlete.Gender is null)
+            if (athlete.Gender is not { } gender)
             { throw new DomainValidationException("Select the competitor's gender."); }
+            var calendarGender = competitionValues.Calendar?.Gender;
+            if (!CompetitionGenderRule.Allows(calendarGender, gender))
+            {
+                throw new DomainValidationException(CompetitionGenderRule.Violation(
+                    $"{athlete.Surname} {athlete.FirstName}".Trim(), gender, competition.ShortLabel,
+                    CompetitionGenderRule.Required(calendarGender)!.Value) + " Nothing was saved.");
+            }
             var competitorId = competitor?.Id ?? Guid.NewGuid();
 
             var otherLists = await db.StartLists.Where(x => db.Runs.Any(r => r.Id == x.RunId
@@ -80,7 +96,8 @@ internal sealed partial class SqliteSeriesFileSession : ILateEntryStore
                 || (incomingPoints is not null && incomingPoints.ListCode != incomingList!.Code))
             { throw new DomainValidationException("The selected FIS points and edition do not match."); }
             var existingList = saved.Lists.FirstOrDefault(x => string.Equals(x.Code, incomingList?.Code, StringComparison.OrdinalIgnoreCase));
-            if (existingList is not null && existingList != incomingList)
+            if (existingList is not null && !JsonElement.DeepEquals(JsonSerializer.SerializeToElement(existingList),
+                JsonSerializer.SerializeToElement(incomingList)))
             { throw new DomainValidationException("The loaded FIS edition conflicts with the edition saved in this series."); }
             var priorPoints = saved.Points.GetValueOrDefault(competitorId);
             var points = incomingPoints ?? priorPoints;
@@ -140,6 +157,6 @@ internal sealed partial class SqliteSeriesFileSession : ILateEntryStore
                     existingList is null ? [incomingList!] : [], ct);
             }
             return list with { Plan = updated, HasCapture = hasCapture };
-        }, request.ExpectedRevision, ct, allowCaptureOwner: activeTiming is not null);
+        }, request.ExpectedRevision, ct, allowCaptureOwner: true);
 }
 

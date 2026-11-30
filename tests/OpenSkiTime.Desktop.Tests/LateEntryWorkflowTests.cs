@@ -6,7 +6,9 @@ using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
+using OpenSkiTime.LiveTiming;
 using OpenSkiTime.Persistence;
+using OpenSkiTime.Timing;
 using Xunit;
 
 namespace OpenSkiTime.Tests;
@@ -20,8 +22,10 @@ public partial class DesktopWorkflowTests
         try
         {
             var date = new DateOnly(2026, 9, 27);
-            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            var series = await workspace.CreateAsync(Path.Combine(folder, "points.ost"),
+            var path = Path.Combine(folder, "points.ost");
+            var decoders = new AlgeDecoderFactory();
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(decoders), decoders);
+            var series = await workspace.CreateAsync(path,
                 new("Synthetic", "Test", "Club", date, date, "FIN", "2026/27"));
             series = await workspace.SaveCompetitionAsync(null,
                 new("Synthetic slalom", "SL", date, Discipline.Slalom, RaceType.Fis, 2, 0, "9989"), series.Revision);
@@ -42,6 +46,15 @@ public partial class DesktopWorkflowTests
                 new Dictionary<string, decimal> { ["SL"] = 62.5m });
             var archive = new FisPointsList("ARCHIVE", "Archive edition", date.AddDays(-7), date.AddDays(-7), date.AddDays(-1),
                 new Dictionary<string, FisAthlete> { [offlineAthlete.Code] = offlineAthlete });
+            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = path, NewPath = path, BackupPath = path + ".bak" },
+                fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(race, 1));
+            Assert.False(vm.IsError, vm.StatusMessage);
+            await workspace.Timing!.CorrectAsync(new(DecisionKind.Time, CompetitorId: first.Value.Id, Hundredths: 5275),
+                "Timer", "Synthetic result");
+            vm.LiveTimeZone = "UTC";
+            await vm.BuildLiveSnapshotAsync();
             var owner = new Window();
             owner.Show();
             try
@@ -79,6 +92,12 @@ public partial class DesktopWorkflowTests
                 Assert.Equal(62.5m, late.OtherEditionPoints);
                 Assert.Equal("ARCHIVE", late.PointsSource!.Code);
                 Assert.Equal(savedPoints, (await workspace.ReadCompetitorDeskAsync()).FisPointsOf(registered.Value.Id));
+                // The timing workspace has committed, but the view model has not received the dialog result.
+                await vm.BuildLiveSnapshotAsync();
+                var published = vm.PublishedLiveSnapshot!;
+                Assert.Equal([1, 2], published.Competitors.Select(x => x.Bib).Order());
+                var result = Assert.Single(Assert.Single(published.Runs).Results, x => x.Bib == 1);
+                Assert.Equal((LiveStatus.Finished, 5275L), (result.Status, result.Hundredths!.Value));
             }
             finally { owner.Close(); }
         }
@@ -150,6 +169,7 @@ public partial class DesktopWorkflowTests
                 await AddFrom("TimingAddCompetitorButton", "990012", "3");
                 await WaitTimingAsync(vm, () => vm.AtStartRows.Count == 3);
                 Assert.Equal([3, 2, 1], vm.AtStartRows.Select(x => x.Bib));
+                await WaitTimingAsync(vm, () => vm.VisibleCompetitors.Any(x => x.FederationCode == "990012"));
                 Assert.True(workspace.Timing!.IsActive);
                 await workspace.Timing.StopAsync();
             }

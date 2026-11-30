@@ -171,6 +171,8 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
                 // reports a changed source.
                 if (!await HasTimingInputAsync(db, listId, ct))
                 {
+                    if (await HasStaleLateSourceAsync(db, list, ct))
+                    { throw new DomainValidationException("The source start list changed. Recreate this run's start list before starting capture."); }
                     await ValidateStartPlanAsync(db, list.Plan, ct);
                     await ValidateTimingSourceAsync(db, listRow, list.Plan, ct);
                 }
@@ -316,7 +318,10 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             if (version != expectedVersion) { throw new SeriesConflictException(); }
             var changes = (await db.TimingAudit.Where(x => x.ListId == listId).OrderBy(x => x.Id).ToArrayAsync(ct)).Select(ToAudit).ToArray();
             var list = await db.StartLists.SingleAsync(x => x.Id == listId, ct);
-            var entries = (await ReadListAsync(db, list, ct)).Plan.Entries;
+            var revision = await ReadListAsync(db, list, ct);
+            if (version == 0 && await HasStaleLateSourceAsync(db, revision, ct) && !await HasTimingInputAsync(db, listId, ct))
+            { throw new DomainValidationException("The source start list changed. Recreate this run's start list before making timing changes."); }
+            var entries = revision.Plan.Entries;
             var run = await db.Runs.AsNoTracking().SingleAsync(x => x.Id == list.RunId, ct);
             HashSet<int>? forerunnerKeys = null;
             // Forerunners are not in the start list: they must be saved for this run in the race information.
@@ -355,9 +360,13 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
                 }
                 else if (after.Kind == DecisionKind.StartOrder)
                 {
-                    if (after.StartOrder is { } order && !TimingEngine.ParseStartOrder(order).Order()
-                        .SequenceEqual(entries.Select(x => x.Bib).Order()))
-                    { throw new DomainValidationException("The start order must include every starter exactly once."); }
+                    if (after.StartOrder is { } order)
+                    {
+                        var bibs = reversesId is null ? TimingEngine.ParseStartOrder(order)
+                            : TimingEngine.OperatedStartOrder(revision.Plan, order);
+                        if (!bibs.Order().SequenceEqual(entries.Select(x => x.Bib).Order()))
+                        { throw new DomainValidationException("The start order must include every starter exactly once."); }
+                    }
                 }
                 else if (after.CompetitorId is { } id && TimingForerunner.KeyOfId(id) is { } key)
                 {

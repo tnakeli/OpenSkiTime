@@ -25,7 +25,7 @@ public sealed partial class MainViewModel
             request => workspace.AddLateCompetitorAsync(request));
         var saved = await dialog.ShowDialog<DeskMutationResult<StartListRevision>?>(owner);
         if (saved is null) { return; }
-        if (_current is not null) { _current = _current with { Revision = saved.Revision }; }
+        if (_current is not null) { _current = _current with { Revision = Math.Max(_current.Revision, saved.Revision) }; }
         if (_timingList?.Id == saved.Value.Id)
         {
             _timingList = saved.Value with { Plan = saved.Value.Plan with
@@ -33,6 +33,7 @@ public sealed partial class MainViewModel
             RefreshTiming();
             PollLiveTiming();
         }
+        if (!HasDeskDrafts) { await LoadCompetitorDeskAsync(); }
         if (!fromTiming) { await LoadDrawAsync(); }
         SetStatus(downstream ? "Competitor added. Recreate the affected later start lists before timing them." : "Competitor added to the start list.");
     });

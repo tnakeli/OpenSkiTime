@@ -227,6 +227,14 @@ public sealed class TimingReportTests
                 Assert.Contains("Simulation", failure.Message, StringComparison.Ordinal); return;
             }
             var approved = await workspace.ApproveTimingReportAsync(request);
+            var approvedSeriesRevision = (await workspace.ReadAsync()).Revision;
+            var rejectedLateEntry = await Assert.ThrowsAsync<DomainValidationException>(() => workspace.AddLateCompetitorAsync(
+                new(list.Id, approvedSeriesRevision, null,
+                    new("Late", "Synthetic", 2001, "990001", "FIN", "Test", Gender.Female), "", 99, list.Plan.Entries.Count + 1,
+                    "op", "Omitted competitor", TimingRulesTests.At, "Jury 01", true)));
+            Assert.Contains("approved timing report", rejectedLateEntry.Message, StringComparison.Ordinal);
+            Assert.Equal(draft.SourceFingerprint,
+                TimingReportProjection.Fingerprint([await workspace.ReadTimingAsync(list.Id)]));
             Assert.True(workspace.Timing.IsActive);
             Assert.All(auxiliarySources.Keys, role => Assert.True(workspace.Auxiliary.State(role).IsActive));
             Assert.Equal(TimingReportXml.Create(draft, "test"), approved.Xml);

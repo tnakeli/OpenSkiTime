@@ -296,14 +296,16 @@ public sealed partial class MainViewModel
         // Timing that was left a moment ago has stopped before the run is read again.
         await TimingListeningTask;
         var timing = workspace.Timing ?? throw new SeriesFileException("Timing is unavailable in this workspace.");
+        var lists = await workspace.ReadStartListsAsync(destination.Competition.Id);
+        var list = lists.Revisions.Where(x => x.Plan.RunNumber == destination.Run).MaxBy(x => x.Revision)
+            ?? throw new DomainValidationException("Draw and save this run's start list first.");
+        if (list.SourceNeedsRebuild && !list.HasCapture)
+        { throw new DomainValidationException("The source start list changed. Recreate this run's start list in Start lists before opening Timing."); }
         var entering = !IsTimingSection;
         SwitchSection(WorkspaceSection.Timing);
         if (!IsTimingSection) { return; }
         if (entering && timing.IsActive && timing.ListId is not null && _timingList is not null)
         { await HoldTimingChannelsAsync(timing); }
-        var lists = await workspace.ReadStartListsAsync(destination.Competition.Id);
-        var list = lists.Revisions.Where(x => x.Plan.RunNumber == destination.Run).MaxBy(x => x.Revision)
-            ?? throw new DomainValidationException("Draw and save this run's start list first.");
         var changingRun = timing.ListId != list.Id;
         var currentCompetition = Competitions.Single(x => x.Id == destination.Competition.Id);
         if (changingRun || !timing.IsActive) { await SelectTimingRunAsync(timing, list.Id); }

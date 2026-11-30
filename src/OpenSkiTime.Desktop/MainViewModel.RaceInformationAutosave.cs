@@ -90,12 +90,12 @@ public sealed partial class MainViewModel
                     if (workspace.FilePath != key.Item1) { continue; }
                     // For the timing run, the save and timing's forerunner change happen together under the capture
                     // state gate (see SaveTimingForerunnersAsync).
-                    var revision = 0L;
-                    async Task Save(CancellationToken token) => revision = await workspace.SaveRaceInformationAsync(key.Item2, draft.Values, current.Revision, DateTimeOffset.UtcNow, token);
-                    if (TimingCompetition?.Id == key.Item2 && workspace.Timing is { ListId: { } listId } timing
-                        && draft.Values.Runs.FirstOrDefault(x => x.Number == TimingRun) is { } runInformation)
-                    { await timing.SetForerunnersAsync(listId, (runInformation.Forerunners ?? []).Select(ToTiming).ToArray(), Save); }
-                    else { await Save(CancellationToken.None); }
+                    var at = DateTimeOffset.UtcNow;
+                    var revision = TimingCompetition?.Id == key.Item2 && workspace.Timing?.ListId is { } listId
+                        && draft.Values.Runs.FirstOrDefault(x => x.Number == TimingRun) is { } runInformation
+                        ? await workspace.SaveRaceInformationWithForerunnersAsync(key.Item2, draft.Values, current.Revision, at,
+                            listId, (runInformation.Forerunners ?? []).Select(ToTiming).ToArray())
+                        : await workspace.SaveRaceInformationAsync(key.Item2, draft.Values, current.Revision, at);
                     if (_current is not null && workspace.FilePath == key.Item1) { _current = _current with { Revision = Math.Max(_current.Revision, revision) }; }
                     if (_pendingInformation.TryGetValue(key, out var latest) && latest.Generation == draft.Generation)
                     { _pendingInformation.Remove(key); _informationErrors.Remove(key); }

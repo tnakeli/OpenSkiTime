@@ -120,10 +120,8 @@ public sealed partial class MainViewModel
         // The save and the queue change happen together under the capture state gate: no impulse is attributed while
         // the save runs, and timing changes only after it committed (a failed save leaves timing unchanged).
         EnsureSameRun();
-        var timing = workspace.Timing ?? throw new DomainValidationException("The timing run changed. Nothing was saved.");
-        var revision = 0L;
-        await timing.SetForerunnersAsync(listId, runners.Select(ToTiming).ToArray(), async token =>
-            revision = await workspace.SaveRaceInformationAsync(competition.Id, updated, current.Revision, DateTimeOffset.UtcNow, token));
+        var revision = await workspace.SaveRaceInformationWithForerunnersAsync(competition.Id, updated, current.Revision,
+            DateTimeOffset.UtcNow, listId, runners.Select(ToTiming).ToArray());
         if (_current is not null) { _current = _current with { Revision = Math.Max(_current.Revision, revision) }; }
         // A Results draft queued meanwhile carries these forerunners too, so its later save cannot bring back the old
         // ones; a new generation makes an autosave already writing the older copy save again.

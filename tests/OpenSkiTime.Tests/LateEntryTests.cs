@@ -14,6 +14,133 @@ public sealed class LateEntryTests
     private static readonly CompetitorValues s_athlete = new("Late", "Synthetic", 2001, "990001", "FIN", "Test", Gender.Female);
 
     [Fact]
+    public async Task MatchingOfflineEditionWithPenaltyRulesCanBeReusedDuringAuxiliaryOnlyCapture()
+    {
+        using var dir = new TemporaryDirectory();
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var list = await TimingStorageTests.SeedAsync(workspace, dir.File("auxiliary.ost"), 2);
+        var desk = await workspace.ReadCompetitorDeskAsync();
+        var date = TimingRulesTests.Date;
+        var edition = new FisPointsListInfo(list.Plan.PointsList.Code, "Synthetic official edition",
+            list.Plan.PointsList.ValidFrom, list.Plan.PointsList.ValidTo,
+            new(2027, [new("FIS", 0, 20m, 999m)], [new("SL", Gender.Female, 730, 165m, 0m, [0m, 1m, 2m, 3m, 4m])]));
+        var original = desk.Competitors[0];
+        var batch = await workspace.ApplyDeskBatchAsync(new(desk.SeriesId, desk.Revision,
+            [new(original.Id, original.Values, [], new(edition.Code, null, null, 1m, null, null), true)], [], [edition]));
+        var auxiliary = workspace.Auxiliary!;
+        var source = new SimulatorTimingSource();
+        await auxiliary.StartAsync(list.Id, AuxiliaryTimingRole.B, source, new("Test", "Synthetic B", date, Simulation: true), "Timer");
+        Assert.False(workspace.Timing!.IsActive);
+        var request = new AddLateCompetitor(list.Id, batch.Revision, null, s_athlete, "", 8, 3,
+            "Timer", "Omitted competitor", TimingRulesTests.At, "Minute 01", false,
+            new(edition.Code, null, null, 42.75m, null, null), edition);
+        await Assert.ThrowsAsync<DomainValidationException>(() => workspace.AddLateCompetitorAsync(request with
+        {
+            PointsList = edition with { PenaltyRules = edition.PenaltyRules! with
+            {
+                Disciplines = [edition.PenaltyRules!.Disciplines[0] with { Adders = [0m, 1m, 2m, 3m, 5m] }]
+            } }
+        }));
+        var saved = await workspace.AddLateCompetitorAsync(request);
+        Assert.Equal([1, 2, 8], saved.Value.Plan.Entries.Select(x => x.Bib));
+        var added = Assert.Single(saved.Value.Plan.Changes!).LateEntry!;
+        Assert.Equal(42.75m, added.Entrant.Points);
+        var registration = await workspace.ReadCompetitorDeskAsync();
+        Assert.Equal(42.75m, registration.FisPointsOf(added.Entrant.CompetitorId)!.Sl);
+        Assert.Equal([0m, 1m, 2m, 3m, 4m], registration.PointsList(edition.Code)!.PenaltyRules!.Disciplines[0].Adders);
+        await source.PulseAsync(0, TimeSpan.FromHours(10).Ticks);
+        await TimingStorageTests.UntilAsync(() => auxiliary.State(AuxiliaryTimingRole.B).SavedPackets == 1);
+        await auxiliary.StopAsync(AuxiliaryTimingRole.B);
+        Assert.Single((await workspace.ReadAuxiliaryTimingAsync(list.Id)).Packets);
+    }
+
+    [Fact]
+    public async Task ClubAllGenderListStillEnforcesTheCalendarEntryRestriction()
+    {
+        using var dir = new TemporaryDirectory();
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var date = TimingRulesTests.Date;
+        var race = new CompetitionValues("Synthetic slalom", "SL", date, Discipline.Slalom, RaceType.Club, 1, 0,
+            Calendar: new(2027, "Test", "FIN", "FIS", "W"));
+        var series = await workspace.CreateAsync(dir.File("calendar.ost"), new("Synthetic", "Test", "Club", date, date, "FIN", "2026/27"), [race]);
+        var competition = Assert.Single(series.Competitions);
+        var athlete = await workspace.SaveDeskRowAsync(null, s_athlete with { Surname = "Original", FederationCode = "990100" },
+            competition.Id, true, null, series.Revision);
+        var plan = FlexStartOrder.FirstRun(competition.Id, competition.Values, null,
+            [new(athlete.Value.Id, athlete.Value.Values, null, "All")], PointsListSource.None, new(),
+            new([new("All", ["All"], new(), new(), "fixture")]));
+        var lists = await workspace.SaveStartListAsync(new(plan, athlete.Revision, "Timer", "Initial list", TimingRulesTests.At));
+        var list = Assert.Single(lists.Revisions);
+        var request = new AddLateCompetitor(list.Id, lists.SeriesRevision, null, s_athlete, "All", 2, 2,
+            "Timer", "Late registration", TimingRulesTests.At, null, true);
+        await Assert.ThrowsAsync<DomainValidationException>(() => workspace.AddLateCompetitorAsync(
+            request with { Athlete = s_athlete with { Gender = Gender.Male } }));
+        var saved = await workspace.AddLateCompetitorAsync(request);
+        Assert.Equal([1, 2], saved.Value.Plan.Entries.Select(x => x.Bib));
+        Assert.Equal(2, (await workspace.ReadCompetitorDeskAsync()).Competitors.Count);
+    }
+
+    [Fact]
+    public async Task UndoReplaysAQueueDecisionThatPredatesTheLateBib()
+    {
+        using var dir = new TemporaryDirectory();
+        var decoders = new AlgeDecoderFactory();
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(decoders), decoders);
+        var list = await TimingStorageTests.SeedAsync(workspace, dir.File("undo.ost"), 3);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(list.Id);
+        await timing.MoveWaitingAsync(1, 1, "Timer");
+        await timing.MoveWaitingAsync(1, 1, "Timer");
+        var firstMoves = timing.Snapshot!.Audit.ToArray();
+        var revision = (await workspace.ReadAsync()).Revision;
+        await workspace.AddLateCompetitorAsync(new(list.Id, revision, null, s_athlete, "", 8, 4,
+            "Timer", "Omitted competitor", TimingRulesTests.At, "Minute 01", true));
+        await timing.MoveWaitingAsync(8, -1, "Timer");
+        Assert.Equal([2, 3, 8, 1], timing.Snapshot!.StartOrder);
+        await timing.UndoAsync(timing.Snapshot.Audit[^1].Id, "Timer", "Restore previous queue");
+        Assert.Equal([2, 3, 1, 8], timing.Snapshot!.StartOrder);
+        await timing.UndoAsync(firstMoves[^1].Id, "Timer", "Restore earlier queue");
+        Assert.Equal([2, 1, 3, 8], timing.Snapshot!.StartOrder);
+        var durable = await workspace.ReadTimingAsync(list.Id);
+        Assert.Equal(firstMoves, durable.Audit.Take(2));
+        Assert.Equal(firstMoves[^1].Id, durable.Audit[^1].ReversesId);
+        Assert.Equal([2, 1, 3, 8], TimingReplay.Restore(durable, new AlgeDecoderFactory()).StartOrder);
+    }
+
+    [Fact]
+    public async Task ConcurrentForerunnerAndLateEntrySavesSerializeAndTheStaleEditCanBeRetried()
+    {
+        using var dir = new TemporaryDirectory();
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var list = await TimingStorageTests.SeedAsync(workspace, dir.File("concurrent.ost"), 2);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(list.Id);
+        var revision = (await workspace.ReadAsync()).Revision;
+        var request = new AddLateCompetitor(list.Id, revision, null, s_athlete, "", 8, 3,
+            "Timer", "Omitted competitor", TimingRulesTests.At, "Minute 01", true);
+        var information = RaceInformation.Empty(list.Plan.Competition);
+        information = information with { Runs = information.Runs.Select(x => x.Number == 1
+            ? x with { Forerunners = [new("A", new("Synthetic", "Forerunner", "FIN"))] } : x).ToArray() };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        Task SaveForerunner(long expected) => workspace.SaveRaceInformationWithForerunnersAsync(list.Plan.CompetitionId,
+            information, expected, TimingRulesTests.At, list.Id, [new("A", "Synthetic", "Forerunner", "FIN")], timeout.Token);
+        async Task<bool> TrySave(Task save)
+        {
+            try { await save; return true; }
+            catch (SeriesConflictException) { return false; }
+        }
+        var added = Task.Run(() => TrySave(workspace.AddLateCompetitorAsync(request, timeout.Token)), timeout.Token);
+        var forerunner = Task.Run(() => TrySave(SaveForerunner(revision)), timeout.Token);
+        var outcomes = await Task.WhenAll(added, forerunner);
+        Assert.NotEqual(outcomes[0], outcomes[1]);
+        var next = (await workspace.ReadAsync(timeout.Token)).Revision;
+        if (!await added) { await workspace.AddLateCompetitorAsync(request with { ExpectedRevision = next }, timeout.Token); }
+        if (!await forerunner) { await SaveForerunner(next); }
+        Assert.Equal([1, 2, 8], timing.Snapshot!.StartOrder);
+        Assert.Equal("A", Assert.Single(timing.Snapshot.Forerunners).ForerunnerLetter);
+    }
+
+    [Fact]
     public async Task StorageFailureAfterStagingAnInsertionRollsBackEveryTable()
     {
         using var dir = new TemporaryDirectory();
@@ -176,6 +303,16 @@ public sealed class LateEntryTests
         Assert.Equal(90m, late.OtherEditionPoints);
         await Assert.ThrowsAsync<DomainValidationException>(() =>
             workspace.MarkRunStartedAsync(oldSecond.Id, desk.SeriesRevision, "Timer", TimingRulesTests.At));
+        await workspace.Timing!.SelectRunAsync(oldSecond.Id);
+        var blocked = await Assert.ThrowsAsync<DomainValidationException>(() =>
+            workspace.Timing.CorrectStatusesAsync([oldSecond.Plan.Entries[0].Bib], TimingStatus.DNS, "Timer", "Did not start"));
+        Assert.Contains("Recreate", blocked.Message, StringComparison.Ordinal);
+        var captureBlocked = await Assert.ThrowsAsync<DomainValidationException>(() => workspace.Timing.StartAsync(
+            new SimulatorTimingSource(), new("Test", "Synthetic", TimingRulesTests.Date, Simulation: true), "Timer"));
+        Assert.Contains("Recreate", captureBlocked.Message, StringComparison.Ordinal);
+        var untouched = await workspace.ReadTimingAsync(oldSecond.Id);
+        Assert.Empty(untouched.Audit);
+        Assert.Empty(untouched.Sessions);
         var replacement = FisStartOrder.SecondRun(added.Value, [.. finishes, new(reuse.Value.Id, FinishStatus.Finished, 5800)]);
         var rebuilt = await workspace.SaveStartListAsync(new(replacement, added.Revision, "Timer", "Jury 02 rebuild", TimingRulesTests.At));
         Assert.Equal(JsonSerializer.Serialize(oldSecond.Plan), JsonSerializer.Serialize(rebuilt.Revisions.Single(x => x.Id == oldSecond.Id).Plan));
