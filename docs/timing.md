@@ -70,6 +70,7 @@ Passwords remain in memory unless **Remember password** is selected. On Windows,
 - A storage failure keeps pending input in memory, shows **CAPTURE NOT SAVED**, and blocks close/file switching. Restore writable storage and use **Retry storage**, then disconnect. The bounded queue applies backpressure; hardware buffers can still fill during a prolonged fault.
 - An unexpected application exit is detected on reopening and shown as an unresolved observation. Committed input and corrections replay; data still in a device/OS buffer or not durably committed may need recovery from device memory/independent timing. This is not a zero-loss guarantee for power failure or a failed disk.
 - Disconnect before transferring the series. Use **Backup / transfer** for a consistent SQLite copy, including raw input and audit. Keep one authoritative event copy; no merging of independently timed copies is provided.
+- Do not copy a live `.ost` file or its `-wal` file by hand. An online backup service writes verified standalone snapshots beside capture without interrupting it, and its backups hold complete personal race data that stays local; see [Backups](backups.md).
 
 ## Optional B and hand evidence
 

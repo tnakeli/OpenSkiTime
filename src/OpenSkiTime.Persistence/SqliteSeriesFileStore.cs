@@ -178,7 +178,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
     /// Checks a file read-only and returns its schema version. A file of the current version must have exactly the current
     /// schema; an older supported version is returned for upgrade. Unsupported files are rejected without being changed.
     /// </summary>
-    private static async Task<int> VerifyFormatAsync(string path, CancellationToken ct)
+    internal static async Task<int> VerifyFormatAsync(string path, CancellationToken ct)
     {
         await using var connection = new SqliteConnection(ConnectionString(path, SqliteOpenMode.ReadOnly));
         await connection.OpenAsync(ct);
@@ -366,7 +366,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
     }
 
     // A consistent single-file copy through SQLite's backup API, written to a temporary file and moved into place.
-    private static async Task CopyDatabaseAsync(string source, string destination, CancellationToken ct, bool verify = false)
+    internal static async Task CopyDatabaseAsync(string source, string destination, CancellationToken ct, bool verify = false, bool online = false)
     {
         var parent = Path.GetDirectoryName(Path.GetFullPath(destination))!;
         var temporary = Path.Combine(parent, $".{Path.GetFileName(destination)}.{Guid.NewGuid():N}.tmp");
@@ -377,6 +377,14 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             {
                 await from.OpenAsync(ct);
                 await to.OpenAsync(ct);
+                // An online copy runs beside writers that open and close the file all the time. Reading first makes this connection join the
+                // WAL (waiting for any recovery) so the backup step itself is not refused as busy.
+                if (online)
+                {
+                    await using var warm = from.CreateCommand();
+                    warm.CommandText = "SELECT count(*) FROM sqlite_master";
+                    await warm.ExecuteScalarAsync(ct);
+                }
                 from.BackupDatabase(to);
             }
 

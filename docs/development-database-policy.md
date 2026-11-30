@@ -39,3 +39,7 @@ PDF Factory uses an optional extension table for embedded branding and generatio
 ## Format history before versioning
 
 Development formats before the baseline were not upgraded. Version 2 added competition course length. Version 3 removed local race codes and limited race types to FIS and Club. Version 4 added independently journalled B/hand capture and timing-report evidence, drafts and revisions. Version 5 added saved FIS points: `CompetitorFisPoints` (one JSON row per competitor, foreign key to `Competitors` with cascade delete) and `FisPointsLists` (identity, validity and penalty rules of each list the points came from). Version 6, the baseline, raised the limit of runs per competition from 9 to 99 and lets a start list cover all genders: the `Runs.Gender` column stores `Other` for the list of a Club race that holds every class.
+
+## Online backups
+
+Besides the copy saved before an upgrade and **Backup / transfer**, `SeriesBackupService` publishes verified standalone copies of an open series through the same backup API, with per-series folders, deterministic retention and no capture lock held. See [Backups](backups.md), including why a live `.ost` file and its WAL must not be copied directly. The service changes no schema.
