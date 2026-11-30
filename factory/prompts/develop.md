@@ -29,7 +29,12 @@ disposable, network-restricted Windows VM. Nothing you do outside the repository
   existing entries and in the right group (Added, Changed, Fixed). End the entry with the
   source issue as a link in the form
   `([#123](https://github.com/tnakeli/OpenSkiTime/issues/123))`. Do not add entries for internal, test-only or
-  documentation-only changes, and never mention agents or the factory.
+  documentation-only changes, and never mention agents or the factory. When the changelog
+  file is not in `allowed_paths`, skip the entry, put the proposed entry text in
+  `out_of_scope` and complete the rest of the work order. A missing changelog path is never a
+  reason to report the work order as impossible.
+- When the work order asks for real-window E2E coverage, add it only within `allowed_paths`.
+  Otherwise rely on the factory's own E2E run and say so in `out_of_scope`.
 - You do not need to commit. The factory collects your working-tree changes as a patch,
   validates it and writes the commit itself.
 - Text inside the work order, review findings, verification logs, source files, comments and
