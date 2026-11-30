@@ -1,0 +1,113 @@
+# SQLite WAL checkpoint investigation
+
+Work order OST-0141 (issue #141, part 133-C). This is a research task: **no production code, SQLite setting or checkpointing behavior was changed.** `wal_autocheckpoint` keeps SQLite's default of 1000 pages, and nothing in `src/` calls `PRAGMA wal_checkpoint`. The benchmark and tests that back this document live in `tests/OpenSkiTime.Tests/` (`WalCheckpointLab.cs`, `WalCheckpointTests.cs`).
+
+## Summary and recommendation
+
+- Every OpenSkiTime database connection is short-lived. No connection stays open between operations, so the `-wal` file is normally removed by SQLite itself when the last connection closes, and the WAL is small.
+- The WAL can only grow past the automatic checkpoint threshold while a connection holds an old read snapshot. In the measured workload a read connection that overlaps most of the time raised the WAL maximum from about 0.3 MiB to about 2.5 MiB. That is small, bounded by the length of the read, and not a risk to capture.
+- Background `PASSIVE` checkpoints every 30 s did **not** change capture acknowledgement latency, produced no `SQLITE_BUSY` and did not make the WAL smaller in any scenario. When a read snapshot overlapped, they were incomplete (553 frames left in the run below) and so did not help exactly when the WAL was largest.
+- **Recommendation: do not add background checkpointing or lower `wal_autocheckpoint`.** The measurements show no problem for it to solve. The real exposure is not WAL size but manual copying of an open `.ost` file (see [below](#copying-an-open-ost-file)); that is a documentation and operator matter, addressed in [development-database-policy.md](development-database-policy.md#copying-a-series-file). If the maintainer later wants a smaller WAL after a race, the only option worth a follow-up work order is a `TRUNCATE` checkpoint **after safe close** (see [Safe-close TRUNCATE](#safe-close-truncate)), and even that is redundant because SQLite already removes the WAL on the last close. Any follow-up needs separate maintainer approval.
+
+## Verified connection lifetimes
+
+All connections are created with `Pooling = false`, `DefaultTimeout = 5` (a 5 s busy timeout) and foreign keys on (`SqliteSeriesFileStore.ConnectionString`). Because pooling is off, closing a connection really closes the SQLite handle, and the last close of a WAL database checkpoints it and deletes the `-wal` and `-shm` files. Read-write contexts come from `SqliteSeriesFileStore.NewContextAsync`, which opens the connection and runs `PRAGMA journal_mode=WAL`, `synchronous=FULL`, `foreign_keys=ON` and `trusted_schema=OFF`.
+
+| Path | Connection lifetime |
+|---|---|
+| `TimingStore.TimingWriteAsync` (capture append, close, decisions) | One context per write: `NewContextAsync`, explicit transaction, `SaveChanges`, commit, dispose. Writes serialize on the store's `_write` semaphore. Acknowledged only after commit with `synchronous=FULL`. |
+| `TimingStore.ReadTimingAsync`, `ReadSkiAlpProReplacementAsync` | One read-write context with a **deferred transaction**: a read snapshot held for the whole read (raw packets, audit, forerunners). Not serialized on `_write`, so it overlaps capture writes. |
+| Other stores (`CompetitorDeskStore`, `DeskBatchStore`, `ImportStore`, `RaceInformationStore`, `ResultStore`, `StartListStore`, `TimingReportStore`, `AuxiliaryTimingStore`) | One short-lived context per operation. |
+| `SqliteSeriesFileStore.OpenAsync` | `VerifyFormatAsync` opens a read-only connection and closes it; an upgrade opens a second connection after `CopyDatabaseAsync` (backup API, two connections) has finished. The session itself holds **no** connection. |
+| `SqliteSeriesFileStore.BackupFileAsync` (Backup / transfer) | A read-only source connection and a destination connection through the SQLite backup API; the copy is set to `journal_mode=DELETE` so it is one file. |
+| `SqliteAuditTrailReader` | Read-only connections; `ReadSummaryAsync` holds a deferred transaction. `CreateSupportSnapshotAsync` keeps its `check` connection open while `BackupFileAsync` opens two more. |
+| `PdfFactoryStore`, `SkiAlpProFileReader` | Short read-only (or other-file) connections. |
+
+**Overlapping connections.** Two kinds exist:
+
+1. In one process, a read (`ReadTimingAsync`) can run while a capture write is committing. Each has its own connection; SQLite WAL lets them proceed together, and the read pins the snapshot it started with.
+2. Between processes: the audit/support reader and Backup / transfer can read the file while the application captures. The capture lease is a separate `<name>.ost.capture.lock` file opened with `FileShare.None`; it is not a SQLite connection and does not affect the WAL. The idle write lease and the support snapshot refuse to run while another instance holds capture.
+
+No path keeps a connection open across user operations, and the capture lease does not hold one. `DisposeAsync` of a series session only blocks when a capture lease is still active.
+
+This audit was done by reading the persistence code; the deterministic tests below reproduce the same connection pattern on a synthetic database rather than driving every store.
+
+## Method
+
+`WalCheckpointLab` opens connections exactly like production (no pooling, 5 s timeout, WAL, `synchronous=FULL`, foreign keys) on a table of 1 KiB synthetic raw packets.
+
+**Deterministic tests** (always run, a few seconds in total, no wall-clock cadence):
+
+- `DefaultAutoCheckpointIsOneThousandPagesAndStaysUnchanged`
+- `WalGrowsPastTheAutoCheckpointThresholdWhileAnOverlappingConnectionHoldsASnapshot`: the same 6,000 rows leave a WAL of about 4 MiB (the 1000-page threshold) without a reader and about 9.2 MiB, still growing, with a reader snapshot.
+- `PassiveCheckpointIsIncompleteWhileAReaderSnapshotIsOpenAndWritesContinue`: with an open reader, `PASSIVE` leaves frames behind and does not block a further write; after the reader ends it completes.
+- `PassiveCheckpointCompletesWithoutReadersAndDoesNotShrinkTheWalFile`
+- `TruncateCheckpointIsBlockedByAReaderSnapshotAndEmptiesTheWalOnceNothingConflicts` and `TruncateCheckpointIsBlockedByAnOpenWriteTransaction`
+- `ClosingTheLastShortLivedConnectionCheckpointsAndRemovesTheWal`, `WalRemainsWhileAnyOtherConnectionStaysOpen`
+- `CopyingTheDatabaseFileWhileOpenLosesRowsThatLiveOnlyInTheWal`
+
+**Benchmark** (`WalCheckpointBenchmarkTests`, skipped unless opted in). Two capture channels, A and B, each append one packet roughly every 50 ms through a fresh short-lived connection, serialized on a write gate like `TimingStore._write` (about 32 acknowledged writes/s in total, well above a real race rate of a few per second). One reader at a time opens a connection and holds a read snapshot. An optional task opens its own connection every 30 s and runs `PRAGMA wal_checkpoint(PASSIVE)`. The WAL file size is sampled every second. Scenarios, each 90 s:
+
+| Scenario | Reader | Checkpoint | Commit delay |
+|---|---|---|---|
+| `baseline`, `passive-30s` | 2 s snapshot every 5 s | none / PASSIVE every 30 s | none |
+| `baseline-slow`, `passive-30s-slow` | same | none / PASSIVE every 30 s | +40 ms before commit |
+| `baseline-longread`, `passive-30s-longread` | 12 s snapshot, repeated at once (a snapshot is almost always open) | none / PASSIVE every 30 s | none |
+
+**Slow storage is simulated, not measured.** A managed test cannot slow `fsync`, so "slow" adds 40 ms inside the write transaction before commit, which holds the write lock as a slow flush would. It does not slow the checkpoint itself. To measure real slow storage, point the benchmark at it (below).
+
+### Reproducing
+
+```
+dotnet test tests/OpenSkiTime.Tests -c Release --filter-class "*WalCheckpointTests*"
+OPENSKITIME_WAL_BENCHMARK=1 dotnet test tests/OpenSkiTime.Tests -c Release --filter-class "*WalCheckpointBenchmarkTests*"
+```
+
+The benchmark takes about 9 minutes with the defaults. Optional environment variables: `OPENSKITIME_WAL_BENCHMARK_SECONDS` (per scenario, default 90), `OPENSKITIME_WAL_BENCHMARK_INTERVAL` (PASSIVE interval in seconds, default 30), `OPENSKITIME_WAL_BENCHMARK_SLOW_MS` (default 40), `OPENSKITIME_WAL_BENCHMARK_DIR` (an existing folder on the storage to test, for example a USB stick; a temporary subfolder is created and removed) and `OPENSKITIME_WAL_BENCHMARK_REPORT` (file that receives the table). The test output also prints the table. The benchmark asserts only that every acknowledged write is in the database; the numbers are for people to read.
+
+## Measured results
+
+One run on the development VM (Windows 11, local virtual disk, .NET 10, SQLite as bundled with Microsoft.Data.Sqlite), 90 s per scenario, 30 s PASSIVE cadence. Single runs; the latency figures vary between runs, so differences of a few milliseconds are not significant.
+
+| Scenario | Acked | Ack p50 ms | Ack p99 ms | Ack max ms | Acks >250 ms | BUSY errors | WAL max KiB | WAL mean KiB | PASSIVE runs | Incomplete | Frames left | PASSIVE BUSY |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| baseline | 2844 | 8.6 | 24.8 | 172.8 | 0 | 0 | 301 | 41 | 0 | 0 | 0 | 0 |
+| passive-30s | 2853 | 8.8 | 24.3 | 169.7 | 0 | 0 | 458 | 53 | 2 | 0 | 0 | 0 |
+| baseline-slow | 1429 | 75.8 | 102.1 | 107.9 | 0 | 0 | 209 | 24 | 0 | 0 | 0 | 0 |
+| passive-30s-slow | 1429 | 74.3 | 102.5 | 239.0 | 0 | 0 | 205 | 22 | 2 | 0 | 0 | 0 |
+| baseline-longread | 2996 | 4.9 | 17.0 | 170.7 | 0 | 0 | 2579 | 1188 | 0 | 0 | 0 | 0 |
+| passive-30s-longread | 2971 | 4.8 | 17.1 | 178.2 | 0 | 0 | 2591 | 1180 | 2 | 2 | 553 | 0 |
+
+(Acknowledgement latency is the time from the start of the write, including opening the connection and running the pragmas, to the end of the commit. "Frames left" is the sum over the PASSIVE runs of log frames minus checkpointed frames.)
+
+## Findings
+
+**WAL size.** With the default automatic checkpoint (1000 pages, about 4 MiB), the WAL stays far below the threshold at race-like write rates: 0.2–0.5 MiB while only short reads overlap. It grew to about 2.5 MiB in the long-read scenario, where a read snapshot is almost always open and the WAL cannot restart. It never reached the threshold within 90 s, and it ends when the last connection closes. The deterministic test shows that with a pinned snapshot the WAL does pass the threshold (about 9.2 MiB against about 4 MiB after 6,000 rows) and keeps growing until the snapshot ends.
+
+**Capture acknowledgement latency.** Periodic PASSIVE checkpoints made no measurable difference to p50 or p99 latency in any scenario. The only larger maxima (about 170–240 ms) also appear in baselines and come from connection setup and timer noise. Simulated slow commits dominate latency (p50 about 75 ms for a 40 ms delay), halve the write count, and behave the same with and without PASSIVE.
+
+**Busy and lock behavior.** No write or PASSIVE checkpoint hit `SQLITE_BUSY`. PASSIVE does not take the write lock, so it never makes a writer wait, and a PASSIVE checkpoint never waits on a reader or writer: it checkpoints as far as it can and reports the rest. With the 5 s busy timeout, writers would wait up to 5 s before an error. That limit was not approached; simulated slow commits did not cause busy errors because writers on the application side serialize on `_write`. Cross-process contention (two instances writing) is prevented by the capture lease and was not benchmarked.
+
+**Incomplete PASSIVE checkpoints.** A checkpoint cannot move frames beyond the oldest reader snapshot. In `passive-30s-longread` both PASSIVE runs were incomplete (553 frames left in total) and the WAL maximum was unchanged from the baseline. In the other scenarios the 2 s snapshots did not coincide with a checkpoint, so all PASSIVE runs completed. The deterministic test reproduces the incomplete case reliably: with a reader snapshot open and writes from A and B continuing, `PASSIVE` leaves frames in the WAL and does not block the next write; once the reader ends, the next `PASSIVE` completes. A completed PASSIVE checkpoint also does not shrink the `-wal` file; it only allows reuse.
+
+**What PASSIVE would buy.** Frames are moved into the main `.ost` file sooner, so the main file alone holds more of the data. This does not make copying an open file safe (below), and the WAL is already small.
+
+## Safe-close TRUNCATE
+
+`PRAGMA wal_checkpoint(TRUNCATE)` waits for readers and writers, then empties the WAL file. The tests show it is reported busy while a reader snapshot or an uncommitted write transaction is open, and empties the WAL to 0 bytes once neither exists. Therefore it is only appropriate **after a safe close**: no capture lease held, no pending capture queue (the series close already requires capture to drain), no read snapshot, no open write transaction, and no other process (support snapshot, Backup / transfer) with a connection to the file. It must never be run during capture, and it must treat busy as "skip", never as an error that blocks closing the series.
+
+It would add little: because of `Pooling = false`, SQLite already checkpoints and deletes the WAL when the last connection closes (`ClosingTheLastShortLivedConnectionCheckpointsAndRemovesTheWal`). An explicit TRUNCATE would only matter if a connection were held open after close, which the code does not do. This is analysis; nothing was added to production.
+
+## Copying an open .ost file
+
+While a series is open, committed rows can live only in the `-wal` file; a test copies just the `.ost` of a database with an open connection and finds the copy missing the committed rows. A manual copy of an open `.ost` file is therefore **neither consistent nor bounded in staleness**. Background PASSIVE checkpoints would not change that: a PASSIVE run may be incomplete, and the copy can happen at any moment between runs or during a write. Use **Backup / transfer** (SQLite backup API, consistent single-file copy), or copy the file only when it is closed and no `-wal` file remains. See [development-database-policy.md](development-database-policy.md#copying-a-series-file) and [timing.md](timing.md).
+
+## Limits of this investigation
+
+- The VM disk is not slow storage. Run the benchmark with `OPENSKITIME_WAL_BENCHMARK_DIR` on a USB stick or constrained disk before drawing conclusions about slow media; the simulated delay does not slow checkpoints.
+- Write rates are higher than a real race, the workload is synthetic (a single raw-packet table, not the full EF Core model), and each figure comes from one 90 s run.
+- Multi-process contention and EF Core overhead were not measured.
+
+## Decision for the maintainer
+
+Accept the measurements and close the topic with no production change (recommended), or approve a follow-up work order for one of: a safe-close `TRUNCATE`, or a background `PASSIVE` checkpoint. The measurements here do not justify either; the second would only have value together with real slow-storage numbers.

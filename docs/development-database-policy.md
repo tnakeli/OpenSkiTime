@@ -39,3 +39,13 @@ PDF Factory uses an optional extension table for embedded branding and generatio
 ## Format history before versioning
 
 Development formats before the baseline were not upgraded. Version 2 added competition course length. Version 3 removed local race codes and limited race types to FIS and Club. Version 4 added independently journalled B/hand capture and timing-report evidence, drafts and revisions. Version 5 added saved FIS points: `CompetitorFisPoints` (one JSON row per competitor, foreign key to `Competitors` with cascade delete) and `FisPointsLists` (identity, validity and penalty rules of each list the points came from). Version 6, the baseline, raised the limit of runs per competition from 9 to 99 and lets a start list cover all genders: the `Runs.Gender` column stores `Other` for the list of a Club race that holds every class.
+
+## Copying a series file
+
+The application opens each `.ost` file in SQLite WAL mode. While a series is open, or while the application has just stopped abnormally, committed rows can exist only in the side file `<name>.ost-wal`, and the main `.ost` file is not a complete database on its own. Manually copying an open `.ost` file (with Explorer, `copy`, a sync client or a backup tool) is therefore neither consistent nor bounded in staleness: the copy can lack committed rows, including raw timing input, for an unpredictable length of time, and a copy of the `.ost` without its `-wal` file can miss data that the original contains. Do not use such a copy as a transfer or backup.
+
+- **Backup / transfer** is the supported way to copy an open series. It uses SQLite's backup API, produces a consistent single-file copy including the committed data, raw input and audit history, and verifies it.
+- A **closed file** may be copied manually only when no OpenSkiTime process has it open and no `-wal` or `-shm` file remains next to it (a normal close removes them).
+- Do not copy, move or delete the `-wal` and `-shm` files of an open or unexpectedly stopped series; open it with OpenSkiTime again so that SQLite can recover them.
+
+The measurements behind this guidance, and the evaluation of background checkpointing, are in [SQLite WAL checkpoint investigation](sqlite-wal-checkpoint-investigation.md).
