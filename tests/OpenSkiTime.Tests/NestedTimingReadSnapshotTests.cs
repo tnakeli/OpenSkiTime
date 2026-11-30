@@ -97,6 +97,33 @@ public sealed class NestedTimingReadSnapshotTests : IDisposable
         await transaction.RollbackAsync();
     }
 
+    [Fact]
+    public async Task ContextScopedReadsAttachNoEntitiesAndKeepUnsavedTrackedChangesIntact()
+    {
+        var path = Path.Combine(_root, "no-tracking.ost");
+        await using var workspace = Workspace();
+        var list = await TimingStorageTests.SeedAsync(workspace, path, 2);
+
+        await using var clean = await SqliteSeriesFileStore.NewContextAsync(path, SqliteOpenMode.ReadWrite, CancellationToken.None);
+        await SqliteSeriesFileSession.ReadTimingAsync(clean, list.Id, CancellationToken.None);
+        await SqliteSeriesFileSession.ReadAuxiliaryTimingAsync(clean, list.Id, CancellationToken.None);
+        Assert.Empty(clean.ChangeTracker.Entries()); // a tracking query would attach lists, entries or captures
+
+        await using var outer = await SqliteSeriesFileStore.NewContextAsync(path, SqliteOpenMode.ReadWrite, CancellationToken.None);
+        await using var transaction = await outer.Database.BeginTransactionAsync();
+        var tracked = await outer.StartLists.SingleAsync(x => x.Id == list.Id);
+        tracked.StartedAt = TimingRulesTests.At; tracked.StartedBy = "Unsaved change"; // pending, not saved
+        Assert.Single(outer.ChangeTracker.Entries());
+
+        await SqliteSeriesFileSession.ReadTimingAsync(outer, list.Id, CancellationToken.None);
+        await SqliteSeriesFileSession.ReadAuxiliaryTimingAsync(outer, list.Id, CancellationToken.None);
+
+        Assert.Single(outer.ChangeTracker.Entries()); // nothing else attached
+        Assert.Equal(EntityState.Modified, outer.Entry(tracked).State);
+        Assert.Equal("Unsaved change", tracked.StartedBy);
+        Assert.Equal(TimingRulesTests.At, tracked.StartedAt);
+        await transaction.RollbackAsync();
+    }
 
     private sealed class LineSource(string[] lines) : ITimingSource
     {
