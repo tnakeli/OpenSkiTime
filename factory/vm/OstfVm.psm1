@@ -74,10 +74,13 @@ function Test-OstfPortAcl([hashtable] $Vm) {
     # With several VMs on the internal switch, port ACLs on each VM's adapter allow IP traffic
     # only to and from the host address, so one VM cannot reach another.
     $acls = @(Get-VMNetworkAdapterAcl -VMName $Vm.name -ErrorAction SilentlyContinue)
+    # Hyper-V stores a 'Both' rule as one inbound and one outbound entry.
     $has = {
         param($action, $address)
-        @($acls | Where-Object { $_.Action -eq $action -and $_.Direction -eq 'Both' -and
-                "$($_.RemoteAddress)" -in @($address, "$address/32", "$address/128") }).Count -gt 0
+        $matching = @($acls | Where-Object { "$($_.Action)" -eq $action -and
+                "$($_.RemoteAddress)" -in @($address, "$address/32", "$address/128") })
+        $directions = @($matching | ForEach-Object { "$($_.Direction)" })
+        ($directions -contains 'Both') -or (($directions -contains 'Inbound') -and ($directions -contains 'Outbound'))
     }
     (& $has 'Allow' $Vm.host_ip) -and (& $has 'Deny' '0.0.0.0/0') -and (& $has 'Deny' '::/0')
 }
