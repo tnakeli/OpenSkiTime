@@ -1097,21 +1097,23 @@ class ReviewTests(Scenario):
 
 
 class SchedulingTests(Scenario):
-    def test_conflicting_tasks_wait(self):
+    def test_tasks_in_the_same_folder_do_not_wait_for_each_other(self):
         self.w.gh.add_issue(43, "Another", "text", labels=["needs-triage"])
         self.w.run_until("proposed")
         self.w.run_until("proposed", wo="OST-0043")
         self.w.approve_latest()
         self.w.approve_latest(number=43, wo="OST-0043")
-        for _ in range(4):
+        for _ in range(15):
             self.w.tick()
-        states = {self.w.record()["state"], self.w.record("OST-0043")["state"]}
-        self.assertIn("approved", states)
-        self.assertEqual(len({r.run_id.split("-develop")[0] for r in self.w.backend.requests if r.role == "develop"}), 1)
+        started = {r.run_id.split("-develop")[0] for r in self.w.backend.requests if r.role == "develop"}
+        self.assertEqual(started, {"ost-0042", "ost-0043"})
+        self.assertFalse(any("task_waiting" in line for line in self.audit_lines()))
 
-    def test_merged_ready_pull_request_no_longer_conflicts(self):
+    def test_a_named_file_waits_until_the_task_that_changed_it_is_closed(self):
         self.to_ready()
         self.w.gh.add_issue(43, "Another", "text", labels=["needs-triage"])
+        self.w.backend.script["triage"] = agent_result(triage(
+            allowed=("tests/OpenSkiTime.Tests/DuplicateImpulseTests.cs", "CHANGELOG.md")))
         self.w.run_until("proposed", wo="OST-0043")
         self.w.approve_latest(number=43, wo="OST-0043")
         self.w.tick()
@@ -1119,6 +1121,104 @@ class SchedulingTests(Scenario):
         self.w.gh.pulls[self.w.record()["task"]["pr_number"]]["state"] = "closed"
         self.w.tick()
         self.assertNotEqual(self.w.record("OST-0043")["state"], "approved")
+
+    def test_a_changelog_named_by_both_tasks_never_makes_one_wait(self):
+        self.to_ready()
+        self.w.gh.add_issue(43, "Another", "text", labels=["needs-triage"])
+        self.w.backend.script["triage"] = agent_result(triage(
+            allowed=("tests/OpenSkiTime.Tests/", "CHANGELOG.md")))
+        self.w.run_until("proposed", wo="OST-0043")
+        self.w.approve_latest(number=43, wo="OST-0043")
+        self.w.tick()
+        self.assertNotEqual(self.w.record("OST-0043")["state"], "approved")
+
+    def audit_lines(self) -> list[str]:
+        return (self.w.store.root / "audit.jsonl").read_text(encoding="utf-8").splitlines()
+
+
+class MasterSyncTests(Scenario):
+    """A pull request that GitHub reports as conflicting gets master merged into its branch."""
+
+    def push_to_master(self, files: dict[str, str]) -> str:
+        work = self.w.root / "master-change"
+        if not work.exists():
+            run_git(self.w.root, "clone", str(self.w.origin), str(work))
+        run_git(work, "pull", "--quiet", "origin", "master")
+        for name, content in files.items():
+            path = work / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8", newline="\n")
+        run_git(work, "add", "-A")
+        run_git(work, "-c", "user.name=Other", "-c", "user.email=other@example.invalid", "commit",
+                "-m", "another change")
+        run_git(work, "push", "origin", "HEAD:master")
+        return run_git(work, "rev-parse", "HEAD").strip()
+
+    def mark_dirty(self):
+        self.w.gh.pulls[self.w.record()["task"]["pr_number"]]["mergeable_state"] = "dirty"
+
+    def test_a_clean_ready_pull_request_is_left_alone(self):
+        self.assertEqual(self.to_ready(), "ready")
+        head = self.w.record()["task"]["head_sha"]
+        self.w.gh.pulls[self.w.record()["task"]["pr_number"]]["mergeable_state"] = "clean"
+        self.w.tick(700)
+        self.assertEqual(self.w.record()["state"], "ready")
+        self.assertEqual(self.w.record()["task"]["head_sha"], head)
+
+    def test_master_is_merged_into_a_conflicting_ready_pull_request(self):
+        self.assertEqual(self.to_ready(), "ready")
+        old = self.w.record()["task"]["head_sha"]
+        master = self.push_to_master({"docs/other.md": "other\n"})
+        self.mark_dirty()
+        self.w.tick(700)
+        task = self.w.record()["task"]
+        self.assertEqual(self.w.record()["state"], "awaiting_ci")
+        self.assertEqual(task["base_sha"], master)
+        self.assertNotEqual(task["head_sha"], old)
+        parents = run_git(self.w.root / "master-change", "fetch", "origin") or ""
+        parents = run_git(self.w.root / "master-change", "rev-list", "--parents", "-n", "1",
+                          task["head_sha"]).split()[1:]
+        self.assertEqual(parents, [old, master])
+        self.assertTrue(any("Merged `master`" in c for c in self.w.gh.factory_comments(task["pr_number"])))
+        self.w.pass_ci()
+        self.assertEqual(self.w.run_until("ready"), "ready")
+        self.assertEqual(len(self.w.gh.ready), 1)  # already ready for review; not marked twice
+
+    def test_changelog_entries_from_both_sides_are_kept(self):
+        patch = (new_file_patch("tests/OpenSkiTime.Tests/DuplicateImpulseTests.cs", ["public class D {}"])
+                 + new_file_patch("CHANGELOG.md", ["# Changelog", "", "- Task entry"]))
+        self.w.backend.script["triage"] = agent_result(triage(allowed=("tests/OpenSkiTime.Tests/", "CHANGELOG.md")))
+        self.w.backend.script["develop"] = agent_result(completion(), {"patch.diff": patch.encode()})
+        self.assertEqual(self.to_ready(), "ready")
+        self.push_to_master({"CHANGELOG.md": "# Changelog\n\n- Other entry\n"})
+        self.mark_dirty()
+        self.w.tick(700)
+        self.assertEqual(self.w.record()["state"], "awaiting_ci")
+        text = run_git(self.w.root / "master-change", "fetch", "origin") or ""
+        text = run_git(self.w.root / "master-change", "show", f"{self.w.record()['task']['head_sha']}:CHANGELOG.md")
+        self.assertIn("- Task entry", text)
+        self.assertIn("- Other entry", text)
+
+    def test_a_real_conflict_stops_the_task(self):
+        self.assertEqual(self.to_ready(), "ready")
+        head = self.w.record()["task"]["head_sha"]
+        self.push_to_master({"tests/OpenSkiTime.Tests/DuplicateImpulseTests.cs": "public class Other {}\n"})
+        self.mark_dirty()
+        self.w.tick(700)
+        record = self.w.record()
+        self.assertEqual(record["state"], "blocked")
+        self.assertIn("conflicts with master", record["blocked_reason"])
+        self.assertEqual(self.w.git.remote_sha(record["task"]["branch"]), head)
+
+    def test_master_check_is_rate_limited(self):
+        self.assertEqual(self.to_ready(), "ready")
+        calls = []
+        original = self.w.gh.get_pull
+        self.w.gh.get_pull = lambda n: calls.append(n) or original(n)
+        self.w.tick(700)
+        self.w.tick(60)
+        self.w.tick(60)
+        self.assertEqual(len(calls), 1)
 
     def test_github_outages_never_block_a_work_order(self):
         from ostf.github import GitHubError

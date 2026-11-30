@@ -60,7 +60,22 @@ function Test-OstfHost {
                 (($nics | ForEach-Object { "$($_.Name)->$($_.SwitchName)" }) -join ', ')))
     $guestService = Get-VMIntegrationService -VMName $Vm.name | Where-Object { $_.Name -like '*Guest Service*' }
     $checks.Add((New-OstfCheck 'guest service interface off' ($null -eq $guestService -or -not $guestService.Enabled)))
+    if ($Vm.ContainsKey('isolated') -and $Vm.isolated) {
+        $checks.Add((New-OstfCheck 'port ACLs keep VMs apart' (Test-OstfPortAcl $Vm) $Vm.vm_ip))
+    }
     $checks
+}
+
+function Test-OstfPortAcl([hashtable] $Vm) {
+    # With several VMs on the internal switch, port ACLs on each VM's adapter allow IP traffic
+    # only to and from the host address, so one VM cannot reach another.
+    $acls = @(Get-VMNetworkAdapterAcl -VMName $Vm.name -ErrorAction SilentlyContinue)
+    $has = {
+        param($action, $address)
+        @($acls | Where-Object { $_.Action -eq $action -and $_.Direction -eq 'Both' -and
+                "$($_.RemoteAddress)" -in @($address, "$address/32", "$address/128") }).Count -gt 0
+    }
+    (& $has 'Allow' $Vm.host_ip) -and (& $has 'Deny' '0.0.0.0/0') -and (& $has 'Deny' '::/0')
 }
 
 function Assert-OstfIsolation([hashtable] $Vm) {
@@ -69,6 +84,9 @@ function Assert-OstfIsolation([hashtable] $Vm) {
     $nics = @(Get-VMNetworkAdapter -VMName $Vm.name)
     if ($nics.Count -ne 1 -or $nics[0].SwitchName -ne $Vm.switch) {
         throw 'the VM must have exactly one network adapter, connected to the internal switch'
+    }
+    if ($Vm.ContainsKey('isolated') -and $Vm.isolated -and -not (Test-OstfPortAcl $Vm)) {
+        throw 'the VM adapter lacks the port ACLs that keep VMs apart (New-OstfPool.ps1 -AclOnly)'
     }
     $guestService = Get-VMIntegrationService -VMName $Vm.name | Where-Object { $_.Name -like '*Guest Service*' }
     if ($guestService -and $guestService.Enabled) { throw 'the Guest Service Interface must be disabled' }
@@ -117,11 +135,18 @@ function Stop-OstfAgentProcesses($AdminSession) {
 function Initialize-OstfGuest($AdminSession, [hashtable] $Job) {
     Invoke-Command -Session $AdminSession -ArgumentList $script:GuestRoot {
         param($root)
-        foreach ($name in 'in', 'out', 'work', 'cred') {
+        foreach ($name in 'in', 'out', 'cred') {
             $path = Join-Path $root $name
             if (Test-Path $path) { Remove-Item $path -Recurse -Force }
             New-Item -ItemType Directory -Path $path | Out-Null
         }
+        # work\repo is the golden image's built checkout of master (see warm.ps1); keeping it
+        # makes builds incremental. Everything else in work goes.
+        $work = Join-Path $root 'work'
+        if (-not (Test-Path $work)) { New-Item -ItemType Directory -Path $work | Out-Null }
+        Get-ChildItem -LiteralPath $work -Force | Where-Object { $_.Name -ne 'repo' } | Remove-Item -Recurse -Force
+        $repo = Get-Item -LiteralPath (Join-Path $work 'repo') -Force -ErrorAction SilentlyContinue
+        if ($repo -and ($repo.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Remove-Item -LiteralPath $repo.FullName -Force }
     }
     $inputs = Join-Path $Job.in_dir '*'
     if (Test-Path $inputs) {
@@ -153,15 +178,28 @@ function Initialize-OstfGuest($AdminSession, [hashtable] $Job) {
     Invoke-Command -Session $AdminSession -ArgumentList $script:GuestRoot {
         param($root)
         & icacls (Join-Path $root 'in') /inheritance:r /grant:r 'ostf-admin:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' 'ostf-agent:(OI)(CI)RX' | Out-Null
-        foreach ($name in 'out', 'work', 'cred') {
+        # Re-applying the work folder's ACL would walk the whole built checkout; the golden image
+        # already has it from the refresh run that created the checkout.
+        $names = if (Test-Path (Join-Path $root 'work\repo')) { 'out', 'cred' } else { 'out', 'work', 'cred' }
+        foreach ($name in $names) {
             & icacls (Join-Path $root $name) /inheritance:r /grant:r 'ostf-admin:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' 'ostf-agent:(OI)(CI)M' | Out-Null
         }
     }
     $map
 }
 
-function Receive-OstfOutputs($AdminSession, [hashtable] $Job, [hashtable] $CredentialMap) {
-    Stop-OstfAgentProcesses $AdminSession
+function Update-OstfCheckpoint([hashtable] $Vm) {
+    # Replace 'clean' with the running VM's current state. The new checkpoint exists before the
+    # old one is removed, so a failure never leaves the VM without a clean checkpoint.
+    $next = "$($Vm.checkpoint)-next"
+    Get-VMSnapshot -VMName $Vm.name -Name $next -ErrorAction SilentlyContinue | Remove-VMSnapshot
+    Checkpoint-VM -Name $Vm.name -SnapshotName $next
+    Get-VMSnapshot -VMName $Vm.name -Name $Vm.checkpoint -ErrorAction SilentlyContinue | Remove-VMSnapshot
+    Get-VMSnapshot -VMName $Vm.name -Name $next | Rename-VMSnapshot -NewName $Vm.checkpoint
+}
+
+function Receive-OstfOutputs($AdminSession, [hashtable] $Job, [hashtable] $CredentialMap, [switch] $KeepSession) {
+    if (-not $KeepSession) { Stop-OstfAgentProcesses $AdminSession }
     $listing = Invoke-Command -Session $AdminSession -ArgumentList $script:GuestRoot {
         param($root)
         $out = Get-Item -LiteralPath (Join-Path $root 'out') -Force
@@ -230,7 +268,8 @@ function Invoke-OstfRun {
         $credentialMap = Initialize-OstfGuest $admin $Job
         $agent = New-OstfSession $vm 'ostf-agent' $Job.guest.agent_password 120
         $phaseFailed = $false
-        if ($Job.role -eq 'verify') {
+        if ($Job.role -in 'verify', 'refresh') {
+            $phaseScript = if ($Job.role -eq 'refresh') { 'C:\ostf\bin\warm.ps1' } else { 'C:\ostf\bin\verify.ps1' }
             foreach ($phase in @($Job.phases)) {
                 [Console]::Out.WriteLine("OSTF-PHASE $($Job.nonce) $phase")
                 if ([Console]::In.ReadLine() -ne 'continue') { throw 'phase handshake failed' }
@@ -244,15 +283,32 @@ function Invoke-OstfRun {
                     } 2>$null 3>$null 4>$null 5>$null 6>$null
                 }
                 else {
-                    $code = Invoke-Command -Session $agent -ArgumentList $phase, $Job.timeout {
-                        param($name, $timeout)
-                        & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -File 'C:\ostf\bin\verify.ps1' -Phase $name -TimeoutSeconds $timeout *> $null
+                    $code = Invoke-Command -Session $agent -ArgumentList $phaseScript, $phase, $Job.timeout {
+                        param($script, $name, $timeout)
+                        & 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -File $script -Phase $name -TimeoutSeconds $timeout *> $null
                         $LASTEXITCODE
                     } 2>$null 3>$null 4>$null 5>$null 6>$null
                 }
                 $code = @($code)
                 if ($code.Count -ne 1 -or $code[0] -isnot [int] -or $code[0] -ne 0) { $phaseFailed = $true; break }
             }
+        }
+        if ($Job.role -eq 'refresh') {
+            # The log comes back for diagnosis; the agent's desktop session keeps running because
+            # the checkpoint must capture it (the real-window tests need an interactive desktop).
+            $null = Receive-OstfOutputs $admin $Job @{} -KeepSession
+            if ($phaseFailed) {
+                return @{ status = 'failed'; exit_code = 1; detail = 'the golden refresh build failed; the old checkpoint stays'; credentials = @{} }
+            }
+            Invoke-Command -Session $admin -ArgumentList $script:GuestRoot {
+                param($root)
+                foreach ($name in 'in', 'out', 'cred') { Get-ChildItem -LiteralPath (Join-Path $root $name) -Force | Remove-Item -Recurse -Force }
+                Get-ChildItem -LiteralPath (Join-Path $root 'work') -Force | Where-Object { $_.Name -ne 'repo' } | Remove-Item -Recurse -Force
+            }
+            foreach ($session in @($agent, $admin)) { Remove-PSSession $session -ErrorAction SilentlyContinue }
+            $agent = $null; $admin = $null
+            Update-OstfCheckpoint $vm
+            return @{ status = 'ok'; exit_code = 0; detail = 'golden checkpoint refreshed'; credentials = @{} }
         }
         else {
             Invoke-Command -Session $agent -ArgumentList $Job.secret_env {

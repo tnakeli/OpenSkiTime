@@ -103,7 +103,25 @@ Inside the VM, set the static address as printed by `Setup-OstfGuest.ps1` (the i
 pwsh -File "$app\vm\Set-OstfGolden.ps1" -Mode Seal
 ```
 
-The VM is now on `ostf-internal` with a `clean` checkpoint taken at the auto-logon desktop. Every factory run restores it before and after use. To update tools or the warm cache later, run `-Mode Open`, update, and `-Mode Seal` again.
+The VM is now on `ostf-internal` with a `clean` checkpoint taken at the auto-logon desktop. Every factory run restores it before and after use. To update tools later, run `-Mode Open`, update, and `-Mode Seal` again. The built checkout of master is refreshed every night by the factory (`[vm] refresh_hour`).
+
+### Parallel VMs (optional)
+
+With the factory stopped, copy the sealed VM into a pool. The guest admin password goes on standard input:
+
+```powershell
+pwsh -File "$app\vm\New-OstfPool.ps1" -Names ostf-agent-2, ostf-agent-3 -Addresses 172.31.250.11, 172.31.250.12
+```
+
+The script shuts the VM down and copies it. Each copy gets its own address inside the guest and its own MAC address. Every VM in the pool gets dynamic memory (6 GB at start, 4 to 10 GB) and port ACLs that allow traffic only to and from the host, and each one is sealed with its own `clean` checkpoint. Then list the pool in `config.toml`:
+
+```toml
+[vm]
+names = ["ostf-agent", "ostf-agent-2", "ostf-agent-3"]
+vm_ips = ["172.31.250.10", "172.31.250.11", "172.31.250.12"]
+```
+
+`doctor` checks the port ACLs of every VM. A VM that fails its host check is left out until it passes again.
 
 ## 8. Verify
 

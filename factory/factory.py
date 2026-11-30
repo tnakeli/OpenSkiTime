@@ -163,22 +163,27 @@ def cmd_start(args) -> int:
         orchestrator.recover()
         previous = None
         while True:
+            orchestrator.wake.clear()
             result = orchestrator.tick()
             if result != previous:
                 orchestrator.audit.event("tick", result=result)
                 previous = result
             if result == "stopped" or args.once:
                 break
-            if result not in ("idle", "paused") and not result.startswith("execution disabled"):
+            if result not in ("idle", "paused", "busy") and not result.startswith("execution disabled"):
                 continue  # more work may be ready immediately
+            # Sleep until the next poll, a finished VM job (a slot is free again) or a stop.
             for _ in range(cfg.poll_seconds):
-                if store.flag("STOP").exists():
+                if store.flag("STOP").exists() or orchestrator.wake.wait(1):
                     break
-                time.sleep(1)
     except KeyboardInterrupt:
         print("Interrupted; shutting down.")
     finally:
         if orchestrator is not None:
+            if orchestrator.active_runs():
+                # A graceful stop lets running VM jobs finish ('stop --now' cancels them).
+                orchestrator.audit.event("factory_stopping", running=orchestrator.active_runs())
+                orchestrator.wait_for_workers()
             if orchestrator.proxy is not None:
                 orchestrator.proxy.stop()
             orchestrator.audit.event("factory_stop")

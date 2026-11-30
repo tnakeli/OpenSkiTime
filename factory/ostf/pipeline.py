@@ -15,6 +15,7 @@ from . import render
 from .agents import adapter_for
 from .backend import RunRequest
 from .clock import iso, parse_github_time
+from .gitops import GitError, MergeConflict
 from .policy import touches_prefix, validate_name_status, validate_patch
 from .prompts import develop_inputs, review_inputs
 from .schemas import SchemaError, validate as validate_schema
@@ -80,7 +81,15 @@ class PipelineMixin:
                 self.audit.event("pr_update_failed", work_order=record["work_order"], error=str(error))
 
     def _conflicting(self, record: dict[str, Any], work_order: dict[str, Any]) -> str | None:
-        mine = [p.lower() for p in work_order["allowed_paths"]]
+        """Another open task that already changed a file this work order names explicitly.
+
+        Folders never make a task wait: parallel tasks in one folder usually change different
+        files, and when GitHub reports a conflict the factory merges master into the branch
+        (sync_with_master). Changelog files merge without conflicts and never count."""
+        mine = {p.lower() for p in work_order["allowed_paths"]
+                if not p.endswith("/") and not _is_changelog(p)}
+        if not mine:
+            return None
         for other in self.store.records():
             if other["work_order"] == record["work_order"] or other["state"] not in (
                     "developing", "verifying", "publishing", "reviewing", "awaiting_ci", "ready"):
@@ -89,15 +98,70 @@ class PipelineMixin:
                 pull = (other.get("task") or {}).get("pr_number")
                 if not pull or self.gh.get_pull(pull).get("state") != "open":
                     continue  # merged or closed: no longer a conflict
-            try:
-                theirs = [p.lower() for p in self.approved_work_order(other)["allowed_paths"]]
-            except (WorkOrderError, OSError, ValueError):
+            task = other.get("task") or {}
+            if not (task.get("base_sha") and task.get("head_sha")):
                 continue
-            for a in mine:
-                for b in theirs:
-                    if a.startswith(b) or b.startswith(a):
-                        return other["work_order"]
+            try:
+                theirs = {p.lower() for _s, p in self.git.changed_files(task["base_sha"],
+                                                                        task["head_sha"])}
+            except GitError:
+                continue
+            if mine & theirs:
+                return other["work_order"]
         return None
+
+    # Master sync -------------------------------------------------------------------------
+    MASTER_CHECK_SECONDS = 600
+
+    def sync_ready(self, record: dict[str, Any]) -> bool:
+        return self.sync_with_master(record)
+
+    def sync_with_master(self, record: dict[str, Any]) -> bool:
+        """When GitHub reports that the pull request conflicts with master (another change was
+        merged first), merge master into the task branch. Changelog entries are combined; any
+        other conflict stops the task for the maintainer. Checked every ten minutes."""
+        task = record.get("task") or {}
+        if not task.get("pr_number") or self.dry_run:
+            return False
+        now = self.clock.now()
+        last = task.get("master_checked_at")
+        if last and (now - parse_github_time(last)).total_seconds() < self.MASTER_CHECK_SECONDS:
+            return False
+        task["master_checked_at"] = iso(now)
+        self.store.save_record(record)
+        pull = self.gh.get_pull(task["pr_number"])
+        if pull.get("state") != "open" or pull.get("mergeable_state") != "dirty":
+            return False
+        work_order = self._work_order(record)
+        if work_order is None:
+            return True
+        self.git.fetch()
+        base = self.git.rev(f"origin/{self.cfg.base_branch}")
+        message = (f"{record['work_order']}: merge {self.cfg.base_branch} into the task branch\n\n"
+                   f"Work-Order: {record['work_order']} r{task['revision']} sha256:{task['sha256']}\n")
+        try:
+            head = self.git.merge_base_branch(
+                task["branch"], task["head_sha"], base, message, self._author(),
+                lambda entries: validate_name_status(entries, work_order, self.cfg.policy))
+        except MergeConflict as conflict:
+            self.block(record, f"the pull request conflicts with {self.cfg.base_branch}",
+                       [f"conflict: {p}" for p in conflict.paths[:30]]
+                       + ["Resolve the conflict in the pull request yourself, or revoke this work "
+                          "order and approve a new revision that starts from the current master."])
+            return True
+        old = task["head_sha"]
+        task["head_sha"] = head
+        task["base_sha"] = base
+        task["ci_since"] = iso(now)
+        self.audit.event("master_merged", work_order=record["work_order"], old=old, sha=head,
+                         base=base)
+        self.post(task["pr_number"],
+                  f"Merged `{self.cfg.base_branch}` (`{base}`) into this branch because GitHub "
+                  "reported a conflict with it. Changelog entries from both sides were kept; no "
+                  f"other line conflicted. The reviewed change (reviews of `{old}`) is otherwise "
+                  f"unchanged. Required checks run again on `{head}`.")
+        self.set_state(record, "awaiting_ci", f"merged {self.cfg.base_branch} to resolve a conflict")
+        return True
 
     # Start -------------------------------------------------------------------------------
     def start(self, record: dict[str, Any]) -> bool:
@@ -178,7 +242,8 @@ class PipelineMixin:
         task = record["task"]
         family = task["developer"]
         if not self.family_ready(family, "develop"):
-            if task["contributors"]:
+            if task["contributors"] or self.family_ready(family, "develop", ignore_busy=True):
+                # Keep the author family (or wait while it runs in another VM).
                 return False  # keep the same author family; wait for its cooldown
             alternative = self.pick_family("develop", order=DEVELOP_ORDER,
                                            exclude={family} | self._developers_without_reviewer())
@@ -373,7 +438,8 @@ class PipelineMixin:
         pinned = [r for r in task.get("reviewers") or [] if r in eligible]
         sensitive = work_order["risk_level"] == "high" or any(
             is_sensitive(p, self.cfg.policy) for p in changed)
-        ready = [f for f in eligible if self.family_ready(f, "review")]
+        # Running in another VM is not "unavailable": the review waits for it.
+        ready = [f for f in eligible if self.family_ready(f, "review", ignore_busy=True)]
         if sensitive:
             # Every independent family reviews protected changes when it can (AGENTS.md: both
             # reviewers when possible). A family that is unavailable (cooldown, budget) is
@@ -409,6 +475,8 @@ class PipelineMixin:
         if not pending:
             return self._conclude_review(record, work_order)
         family = next((f for f in pending if self.family_ready(f, "review")), None)
+        if family is None and any(self.family_ready(f, "review", ignore_busy=True) for f in pending):
+            return False  # the reviewer runs in another VM; wait for it
         if family is None:
             # Swap only an unavailable reviewer, never because of what a reviewer found.
             spare = [f for f in self._eligible_reviewers(task)
@@ -509,6 +577,8 @@ class PipelineMixin:
         if work_order is None:
             return True
         task = record["task"]
+        if self.sync_with_master(record):
+            return True
         remote = self.git.remote_sha(task["branch"])
         if remote != task["head_sha"]:
             # Reviews and checks are bound to the published commit; a moved branch voids them.
@@ -556,7 +626,9 @@ class PipelineMixin:
         if self.git.remote_sha(task["branch"]) != task["head_sha"]:
             self.block(record, "the task branch changed while CI was checked")
             return True
-        self.gh.mark_ready(task["pr_node_id"])
+        if not task.get("marked_ready"):
+            self.gh.mark_ready(task["pr_node_id"])
+            task["marked_ready"] = True
         self.set_state(record, "ready", "independent review and CI passed")
         self.post(task["pr_number"], *self._ready_summary(record, work_order))
         self.audit.event("task_completed", work_order=record["work_order"], sha=task["head_sha"])
@@ -600,6 +672,10 @@ class PipelineMixin:
                          + render.fence("\n".join(completion["learnings"]), 3000))
         parts.append("The factory never merges. Merge, request changes, or revoke the work order.")
         return parts
+
+
+def _is_changelog(path: str) -> bool:
+    return path.rsplit("/", 1)[-1].lower().startswith("changelog")
 
 
 def normalize_findings(findings: list[dict[str, Any]], changed: list[str]) -> list[dict[str, Any]]:

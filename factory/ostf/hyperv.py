@@ -82,13 +82,24 @@ class HyperVBackend:
         self._popen = popen
         self._monotonic = monotonic
         self._available: tuple[float, tuple[bool, str]] | None = None
+        self.pool = config.vm.pool
+        # Slots (indexes into the pool) whose VM passed the last host check.
+        self.ready_slots: list[int] = []
+
+    @property
+    def slots(self) -> int:
+        return len(self.pool)
+
+    def address(self, slot: int) -> str:
+        return self.pool[slot][1]
 
     # Job transport ---------------------------------------------------------------------
-    def _vm(self) -> dict[str, Any]:
+    def _vm(self, slot: int = 0) -> dict[str, Any]:
         vm = self.config.vm
-        return {"name": vm.name, "checkpoint": vm.checkpoint, "switch": vm.switch,
-                "host_ip": vm.host_ip, "vm_ip": vm.vm_ip, "proxy_port": vm.proxy_port,
-                "boot_timeout": vm.boot_timeout_seconds}
+        name, address = self.pool[slot]
+        return {"name": name, "checkpoint": vm.checkpoint, "switch": vm.switch,
+                "host_ip": vm.host_ip, "vm_ip": address, "proxy_port": vm.proxy_port,
+                "boot_timeout": vm.boot_timeout_seconds, "isolated": len(self.pool) > 1}
 
     def _guest_credentials(self) -> dict[str, str]:
         admin = self.secrets.get_text("guest_admin_password")
@@ -138,38 +149,63 @@ class HyperVBackend:
         return result
 
     # Backend API -------------------------------------------------------------------------
+    def _check_slot(self, slot: int) -> tuple[bool, str]:
+        try:
+            result = self._simple({"action": "test-host", "vm": self._vm(slot)}, 180)
+        except (OSError, ValueError) as error:
+            return False, f"cannot run the Hyper-V host check: {error}"
+        checks = (result or {}).get("checks") or []
+        failed = [c for c in checks if not c.get("ok")]
+        if not checks:
+            return False, "the Hyper-V host check returned no result"
+        if failed:
+            return False, "; ".join(f"{c.get('name')}: {c.get('detail')}" for c in failed)
+        return True, "ready"
+
     def available(self) -> tuple[bool, str]:
+        """Ready when at least one VM passes its host check; the others are left out."""
         now = self._monotonic()
         if self._available and now - self._available[0] < 600:
             return self._available[1]
-        try:
-            result = self._simple({"action": "test-host", "vm": self._vm()}, 180)
-        except (OSError, ValueError) as error:
-            verdict = (False, f"cannot run the Hyper-V host check: {error}")
-        else:
-            checks = (result or {}).get("checks") or []
-            failed = [c for c in checks if not c.get("ok")]
-            if not checks:
-                verdict = (False, "the Hyper-V host check returned no result")
-            elif failed:
-                verdict = (False, "; ".join(f"{c.get('name')}: {c.get('detail')}" for c in failed))
+        ready, problems = [], []
+        for slot, (name, _address) in enumerate(self.pool):
+            ok, reason = self._check_slot(slot)
+            if ok:
+                ready.append(slot)
             else:
-                verdict = (True, "Hyper-V VM ready")
+                problems.append(f"{name}: {reason}" if len(self.pool) > 1 else reason)
+        self.ready_slots = ready
+        if not ready:
+            verdict = (False, "; ".join(problems))
+        elif problems:
+            self.audit("vm_unavailable", problems=problems)
+            verdict = (True, f"{len(ready)} of {len(self.pool)} Hyper-V VMs ready")
+        else:
+            verdict = (True, "Hyper-V VM ready" if len(self.pool) == 1
+                       else f"{len(ready)} Hyper-V VMs ready")
         self._available = (now, verdict)
         return verdict
 
     def host_checks(self) -> list[dict[str, Any]]:
-        result = self._simple({"action": "test-host", "vm": self._vm()}, 180)
-        return (result or {}).get("checks") or []
+        checks = []
+        for slot, (name, _address) in enumerate(self.pool):
+            result = self._simple({"action": "test-host", "vm": self._vm(slot)}, 180)
+            for check in (result or {}).get("checks") or []:
+                if len(self.pool) > 1:
+                    check = dict(check, name=f"{name}: {check.get('name')}")
+                checks.append(check)
+        return checks
 
-    def reset(self) -> None:
-        self._simple({"action": "reset", "vm": self._vm()}, self.config.vm.boot_timeout_seconds + 120)
+    def reset(self, slot: int | None = None) -> None:
+        for index in range(len(self.pool)) if slot is None else (slot,):
+            self._simple({"action": "reset", "vm": self._vm(index)},
+                         self.config.vm.boot_timeout_seconds + 120)
 
     def run(self, request: RunRequest, cancel: Callable[[], bool],
-            set_profile: Callable[[str], None]) -> RunResult:
+            set_profile: Callable[[str], None], slot: int = 0) -> RunResult:
         stage = self.config.staging_dir / request.run_id
         try:
-            return self._run_staged(request, cancel, set_profile, stage)
+            return self._run_staged(request, cancel, set_profile, stage, slot)
         finally:
             # Whatever happened (including a failure to start PowerShell), the proxy is closed
             # and the transfer folder, which held credentials, is removed.
@@ -177,7 +213,7 @@ class HyperVBackend:
             shutil.rmtree(stage, ignore_errors=True)
 
     def _run_staged(self, request: RunRequest, cancel: Callable[[], bool],
-                    set_profile: Callable[[str], None], stage: Path) -> RunResult:
+                    set_profile: Callable[[str], None], stage: Path, slot: int = 0) -> RunResult:
         if stage.exists():
             shutil.rmtree(stage)
         in_dir, out_dir = stage / "in", stage / "out"
@@ -189,7 +225,7 @@ class HyperVBackend:
             shutil.copyfile(request.bundle, in_dir / "repo.bundle")
         job = {
             "action": "run",
-            "vm": self._vm(),
+            "vm": self._vm(slot),
             "run_id": request.run_id,
             "role": request.role,
             "family": request.family or "",
@@ -259,7 +295,7 @@ class HyperVBackend:
                 proc.kill()
                 proc.wait(timeout=30)
                 try:
-                    self.reset()
+                    self.reset(slot)
                 except Exception as error:  # noqa: BLE001 - reported, the next run resets again
                     self.audit("vm_reset_failed", error=str(error))
         if status not in ("ok", "failed", "timeout", "cancelled", "usage_limit", "infra_error"):
@@ -280,12 +316,13 @@ class HyperVBackend:
         return RunResult(status, outputs, exit_code if isinstance(exit_code, int) else None,
                          self._monotonic() - started, detail, credentials)
 
-    def probe(self, profile_hosts: list[str], set_profile: Callable[[str], None]) -> dict[str, Any]:
+    def probe(self, profile_hosts: list[str], set_profile: Callable[[str], None],
+              slot: int = 0) -> dict[str, Any]:
         """Isolation probes inside the VM (doctor --isolation)."""
         set_profile("probe")
         try:
             result = self._simple({
-                "action": "probe", "vm": self._vm(), "guest": self._guest_credentials(),
+                "action": "probe", "vm": self._vm(slot), "guest": self._guest_credentials(),
                 "allowed_host": profile_hosts[0] if profile_hosts else "",
             }, self.config.vm.boot_timeout_seconds * 2 + 600)
         finally:

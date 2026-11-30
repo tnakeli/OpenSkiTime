@@ -84,11 +84,13 @@ class EgressProxy:
         self._address_check = address_check
         self._connector = connector
         self._allowed_ports = allowed_ports
-        self._profile = "none"
-        self._hosts: tuple[str, ...] = ()
+        # Profiles by client address. None is the default for every client without its own
+        # profile (one VM); with parallel VMs each VM address gets its own and the default
+        # stays 'none', so an unknown address reaches nothing.
+        self._profiles: dict[str | None, tuple[str, tuple[str, ...]]] = {None: ("none", ())}
+        self._generations: dict[str | None, int] = {None: 0}
         self._lock = threading.Lock()
-        self._tunnels: set[socket.socket] = set()
-        self._generation = 0
+        self._tunnels: dict[socket.socket, str] = {}
         # The VM can open many connections; the host keeps a fixed number of handler threads
         # and a bounded number of audit writes so the guest cannot exhaust the orchestrator.
         self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
@@ -98,24 +100,42 @@ class EgressProxy:
         self._thread: threading.Thread | None = None
 
     # Control -------------------------------------------------------------------------
-    def set_profile(self, name: str, hosts: Iterable[str]) -> None:
+    def set_profile(self, name: str, hosts: Iterable[str], client: str | None = None) -> None:
+        """Set the profile of one client address, or the default profile (client None)."""
+        hosts = tuple(h.lower() for h in hosts)
         with self._lock:
-            self._profile = name
-            self._hosts = tuple(h.lower() for h in hosts)
-            self._generation += 1
-            tunnels, self._tunnels = self._tunnels, set()
-        # A profile change also ends every open tunnel, so a connection opened under a wider
-        # profile cannot outlive it.
-        for sock in tunnels:
+            self._profiles[client] = (name, hosts)
+            # A default change also invalidates every client (see _generation).
+            self._generations[client] = self._generations.get(client, 0) + 1
+            closing = [s for s, owner in self._tunnels.items() if client is None or owner == client]
+            for sock in closing:
+                self._tunnels.pop(sock, None)
+        # A profile change also ends the client's open tunnels, so a connection opened under a
+        # wider profile cannot outlive it.
+        for sock in closing:
             try:
                 sock.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
-        self._audit("proxy_profile", profile=name, hosts=list(self._hosts))
+        fields = {"client": client} if client else {}
+        self._audit("proxy_profile", profile=name, hosts=list(hosts), **fields)
+
+    def _profile_of(self, client: str | None) -> tuple[str, tuple[str, ...]]:
+        """The client's own profile, else the default. Call with the lock held."""
+        return self._profiles.get(client) or self._profiles[None]
+
+    def _generation(self, client: str | None) -> int:
+        """Changes when the client's profile or the default changes. Call with the lock held."""
+        own = self._generations.get(client, 0) if client is not None else 0
+        return own + self._generations[None]
 
     @property
     def profile(self) -> str:
-        return self._profile
+        return self._profiles[None][0]
+
+    def profile_for(self, client: str) -> str:
+        with self._lock:
+            return self._profile_of(client)[0]
 
     def start(self) -> None:
         proxy = self
@@ -162,11 +182,11 @@ class EgressProxy:
         self._audit("proxy_denied", client=client, reason=reason, suppressed_before=suppressed)
 
     # Request handling ------------------------------------------------------------------
-    def decide(self, head: bytes) -> tuple[str, int, str]:
+    def decide(self, head: bytes, client: str | None = None) -> tuple[str, int, str]:
         """Return (host, port, address) for an allowed request or raise ProxyDenied."""
         host, port = parse_connect(head)
         with self._lock:
-            hosts, profile = self._hosts, self._profile
+            profile, hosts = self._profile_of(client)
         if port not in self._allowed_ports:
             raise ProxyDenied(f"port {port} is not allowed")
         if not host_allowed(host, hosts):
@@ -197,11 +217,13 @@ class EgressProxy:
 
     def _handle(self, conn: socket.socket, client: tuple) -> None:
         host = "?"
+        source = str(client[0])
         try:
             head = self._read_head(conn)
             with self._lock:
-                generation = self._generation
-            host, port, address = self.decide(head)
+                generation = self._generation(source)
+                profile = self._profile_of(source)[0]
+            host, port, address = self.decide(head, source)
             upstream = self._connector((address, port), timeout=15)
         except ProxyDenied as denied:
             self._deny_audit(str(client[0]), str(denied))
@@ -214,9 +236,10 @@ class EgressProxy:
             conn.close()
             return
         with self._lock:
-            stale = generation != self._generation
+            stale = generation != self._generation(source)
             if not stale:
-                self._tunnels.update((conn, upstream))
+                self._tunnels[conn] = source
+                self._tunnels[upstream] = source
         if stale:
             # The profile changed while the request was being authorized: decide again later.
             self._deny_audit(str(client[0]), "profile changed during setup")
@@ -226,14 +249,14 @@ class EgressProxy:
                 except OSError:
                     pass
             return
-        self._audit("proxy_allowed", host=host, profile=self._profile)
+        self._audit("proxy_allowed", host=host, profile=profile)
         _send(conn, b"HTTP/1.1 200 Connection Established\r\n\r\n")
         try:
             _relay(conn, upstream)
         finally:
             with self._lock:
-                self._tunnels.discard(conn)
-                self._tunnels.discard(upstream)
+                self._tunnels.pop(conn, None)
+                self._tunnels.pop(upstream, None)
 
 
 def _send(conn: socket.socket, data: bytes) -> None:
