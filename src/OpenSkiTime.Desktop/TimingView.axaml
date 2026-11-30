@@ -145,12 +145,12 @@
     <Grid Classes="paneHeader">
      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="TIMESTAMPS" Classes="raceHeadingText" /><TextBlock Text="· TIME OF DAY" Classes="raceHeadingNote" /></StackPanel>
     </Grid>
-    <DataGrid Grid.Row="1" Name="TimestampsGrid" Classes="raceGrid timingGrid" ItemsSource="{Binding TimestampRows}" SelectionChanged="SelectCompetitor" PointerPressed="SelectContextCompetitor" LoadingRow="MarkForerunnerRow"
-     AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" CanUserSortColumns="False" RowHeight="28" GridLinesVisibility="Horizontal"
+    <DataGrid Grid.Row="1" Name="TimestampsGrid" Classes="raceGrid timingGrid" ItemsSource="{Binding TimestampRows}" SelectionChanged="SelectCompetitor" PointerPressed="SelectContextCompetitor" LoadingRow="MarkForerunnerRow" Sorting="SortTimestampColumn"
+     AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" CanUserSortColumns="True" RowHeight="28" GridLinesVisibility="Horizontal"
      ToolTip.Tip="Drop a competitor on a timestamp to assign it. Double-click a START, INTERM or FINISH cell (or F2) to enter a missing time manually; m marks a manual time.">
      <DataGrid.Columns>
-      <DataGridTextColumn Header="BIB" Binding="{Binding BibText}" Width="56" />
-      <local:CompetitorNameColumn Header="COMPETITOR" Binding="{Binding Name}" PrefixPath="Prefix" Width="*" MinWidth="160" />
+      <DataGridTextColumn Header="BIB" Binding="{Binding BibText}" Width="56" CanUserSort="False" />
+      <local:CompetitorNameColumn Header="COMPETITOR" Binding="{Binding Name}" PrefixPath="Prefix" Width="*" MinWidth="160" CanUserSort="False" />
      </DataGrid.Columns>
     </DataGrid>
    </Grid></Border>

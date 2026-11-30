@@ -134,7 +134,14 @@ public partial class DesktopWorkflowTests
             Assert.False(editor.IsVisible);
 
             // A manual timestamp is rendered with a small m and assigned like any other timestamp.
+            var finishHeader = TimestampHeader(view, "FINISH");
+            var finishPoint = finishHeader.TranslatePoint(new Point(55, finishHeader.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(finishPoint, MouseButton.Left);
+            window.MouseUp(finishPoint, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
+            Assert.Contains(finishHeader.GetVisualDescendants().OfType<TextBlock>(), text => text.Text is "FINISH ↑" or "FINISH ↓");
+            Assert.NotNull(vm.TimestampRows[0].Cells[21]);
             Assert.Contains(grid.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "m" && t.Classes.Contains("manualTimestampMark"));
             var keys = workspace.Timing.Snapshot!.Observations.Select(o => o.Observation.Key).ToArray();
             await DropTimingRacer(view, vm.CreateTimingDrag(bib)!, keys[0]);
