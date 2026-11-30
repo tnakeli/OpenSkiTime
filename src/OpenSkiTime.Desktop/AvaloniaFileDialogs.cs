@@ -15,6 +15,8 @@ public interface IFileDialogs
     Task<string?> ChoosePdfExportAsync(string title, string suggestedName);
     Task<string?> ChooseDebugBundleAsync() => Task.FromResult<string?>(null);
     Task<string?> ChooseSkiAlpProFileAsync() => Task.FromResult<string?>(null);
+    Task<bool> ConfirmRedrawAsync() => Task.FromResult(true);
+    Task<bool> ConfirmRedrawBlockAsync() => Task.FromResult(true);
 }
 
 public sealed class AvaloniaFileDialogs(Window owner) : IFileDialogs
@@ -117,11 +119,23 @@ public sealed class AvaloniaFileDialogs(Window owner) : IFileDialogs
             $"Discard all {changeCount} unsaved changes? This includes edits and pasted data made since the last save.",
             "Discard all", "Keep changes");
 
+    public Task<bool> ConfirmRedrawAsync()
+        => ConfirmAsync("Draw again",
+            "Draw again replaces the saved Run 1 start list with a new draw. Bibs and the start order will change, "
+            + "and all recorded moves and bib changes are lost.",
+            "Draw again", "Keep start list");
+
+    public Task<bool> ConfirmRedrawBlockAsync()
+        => ConfirmAsync("Draw block again",
+            "Draw block again replaces the selected block with a new draw. Bibs and the start order of that block will change, "
+            + "and all recorded moves and bib changes are lost.",
+            "Draw block again", "Keep start list");
+
     private async Task<bool> ConfirmAsync(string title, string message, string actionLabel, string cancelLabel)
     {
         var prompt = new Window
         {
-            Title = title, Width = 440, Height = 170,
+            Title = title, Width = 440, Height = 200,
             CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
         };
         var action = new Button { Content = actionLabel, Classes = { "dangerAction" } };
