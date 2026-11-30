@@ -397,6 +397,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             }
 
             if (verify) { await VerifyFormatAsync(temporary, ct); }
+            ct.ThrowIfCancellationRequested(); // the move is the publication point: a cancelled copy is never published
             File.Move(temporary, destination);
         }
         finally

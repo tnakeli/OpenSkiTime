@@ -31,7 +31,7 @@ After a new backup is verified and published, the service prunes that series' fo
 - keep the **newest backup of each UTC hour** within the last 24 hours,
 - delete the rest of the series' own backups.
 
-The union is kept, so the newest backup is never deleted. Pruning never runs after a failed copy, so earlier valid backups survive any failure. **Only files whose names match the pattern above for this series are ever deleted.** Manual backups, files with other names, temporary files and other series' folders are never touched; do not store your own files with a name of this form in a backup folder.
+The union is kept, so the newest backup is never deleted. Pruning never runs after a failed copy, so earlier valid backups survive any failure. **Only files that the service itself published are ever deleted:** a file must match the name pattern above for this series and carry the ownership marker `<backup name>.ost.owner`, an empty file the service writes next to each verified backup (a crash before the marker is written leaves a backup that is never pruned). A manual copy, even one named like a backup, other files, temporary files and other series' folders are never touched, and neither is the live series file. The backup just published is never pruned, even after the clock moved backwards. If retention or the marker fails after publication, the backup is still reported as successful (without pruned files) and is not retried. Do not delete a `.owner` file unless you want that backup kept for good.
 
 ## Manual copy safety
 

@@ -266,7 +266,7 @@ public sealed class SeriesBackupServiceTests(ITestOutputHelper output) : IDispos
             time.Advance(TimeSpan.FromHours(30)); // even when the older backup would fall out of retention
             await Assert.ThrowsAsync<SeriesFileException>(() => service.RequestAsync());
             Assert.Equal(error is IOException ? 3 : 1, calls); // I/O failures retry up to the bound; permission errors do not
-            Assert.Equal([good.Path], Directory.EnumerateFiles(Path.GetDirectoryName(good.Path)!));
+            Assert.Equal([good.Path, good.Path + ".owner"], Directory.EnumerateFiles(Path.GetDirectoryName(good.Path)!).Order());
             Assert.Equal(before, File.ReadAllBytes(good.Path));
         }
         Assert.Same(good, service.LastResult);
@@ -354,9 +354,82 @@ public sealed class SeriesBackupServiceTests(ITestOutputHelper output) : IDispos
         for (var i = 0; i < 40; i++) { time.Advance(TimeSpan.FromHours(2)); await service.RequestAsync(); }
         foreach (var file in new[] { manual, foreign, sibling }) { Assert.Equal("keep " + Path.GetFileName(file), await File.ReadAllTextAsync(file)); }
         var own = Directory.EnumerateFiles(folder, $"{seed.SeriesId:N}_*.ost").Select(Path.GetFileName).Order().ToArray();
-        Assert.Equal(12, own.Length);
+        Assert.Equal(13, own.Length); // 12 kept plus the manual file named like a backup
         Assert.Contains(Path.GetFileName(service.LastResult!.Path), own);
-        Assert.DoesNotContain(Path.GetFileName(occupied), own);
+        Assert.Contains(Path.GetFileName(occupied), own); // a manual file named like a backup is never pruned
+    }
+
+    [Fact]
+    public async Task ABackupIsNeverPrunedAfterTheClockMovesBackward()
+    {
+        var seed = await SeedAsync("skew.ost");
+        await using var session = await new SqliteSeriesFileStore().OpenAsync(seed.Path);
+        var destination = Destination();
+        var time = new ManualTime(Noon.AddDays(2));
+        await using var service = new SeriesBackupService(session, Options(destination), time);
+        for (var i = 0; i < 14; i++) { time.Advance(TimeSpan.FromMinutes(1)); await service.RequestAsync(); }
+
+        time.Advance(TimeSpan.FromDays(-2)); // the clock is corrected: all twelve+ existing backups are now in the future
+        var result = await service.RequestAsync();
+
+        Assert.True(File.Exists(result.Path));
+        Assert.DoesNotContain(result.Path, result.Pruned);
+        await using var reopened = await new SqliteSeriesFileStore().OpenAsync(result.Path);
+        Assert.Equal(seed.SeriesId, (await reopened.ReadAsync()).Id);
+    }
+
+    [Fact]
+    public async Task RetentionNeverDeletesTheSourceFile()
+    {
+        var seed = await SeedAsync("source.ost");
+        await using var session = await new SqliteSeriesFileStore().OpenAsync(seed.Path);
+        var folder = Path.Combine(Destination(), seed.SeriesId.ToString("N"));
+        Directory.CreateDirectory(folder);
+        // A live series file stored in the backup folder under a backup-like name, marked as owned, must still survive.
+        var live = Path.Combine(folder, $"{seed.SeriesId:N}_20200101T000000000Z.ost");
+        File.Copy(seed.Path, live);
+        await File.WriteAllBytesAsync(live + ".owner", []);
+        await using var inFolder = await new SqliteSeriesFileStore().OpenAsync(live);
+        var time = new ManualTime(Noon);
+        await using var service = new SeriesBackupService(inFolder, Options(Path.GetDirectoryName(folder)!), time);
+        for (var i = 0; i < 14; i++) { time.Advance(TimeSpan.FromDays(2)); await service.RequestAsync(); }
+        Assert.True(File.Exists(live));
+    }
+
+    [Fact]
+    public async Task FailureAfterPublicationNeitherRetriesNorFailsTheRequest()
+    {
+        var seed = await SeedAsync("post.ost");
+        await using var session = await new SqliteSeriesFileStore().OpenAsync(seed.Path);
+        var destination = Destination();
+        var calls = 0;
+        await using var service = new SeriesBackupService(session, Options(destination, 3), new ManualTime(Noon), (from, to, ct) =>
+        {
+            calls++;
+            Directory.CreateDirectory(to + ".owner"); // the ownership marker cannot be written
+            return SqliteSeriesFileStore.CopyDatabaseAsync(from, to, ct, verify: true, online: true);
+        });
+
+        var result = await service.RequestAsync();
+
+        Assert.Equal(1, calls);
+        Assert.True(File.Exists(result.Path));
+        Assert.Empty(result.Pruned);
+    }
+
+    [Fact]
+    public async Task ProductionCopyPublishesNothingWhenCancelledOrWhenTheDestinationIsGone()
+    {
+        var seed = await SeedAsync("production.ost");
+        var target = Path.Combine(Destination(), "copy.ost");
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SqliteSeriesFileStore.CopyDatabaseAsync(seed.Path, target, cancelled.Token, verify: true, online: true));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(target)!));
+
+        var gone = Path.Combine(PathFor("vanished"), "missing", "copy.ost");
+        await Assert.ThrowsAnyAsync<Exception>(() => SqliteSeriesFileStore.CopyDatabaseAsync(seed.Path, gone, CancellationToken.None, verify: true, online: true));
+        Assert.False(File.Exists(gone));
     }
 
     [Fact]
@@ -374,8 +447,8 @@ public sealed class SeriesBackupServiceTests(ITestOutputHelper output) : IDispos
         var other = await second.RequestAsync();
 
         Assert.NotEqual(one.SeriesId, two.SeriesId);
-        Assert.Equal(12, Directory.GetFiles(Path.Combine(destination, one.SeriesId.ToString("N"))).Length);
-        Assert.Equal([other.Path], Directory.GetFiles(Path.Combine(destination, two.SeriesId.ToString("N"))));
+        Assert.Equal(12, Directory.GetFiles(Path.Combine(destination, one.SeriesId.ToString("N")), "*.ost").Length);
+        Assert.Equal([other.Path], Directory.GetFiles(Path.Combine(destination, two.SeriesId.ToString("N")), "*.ost"));
     }
 
     [Fact]

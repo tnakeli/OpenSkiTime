@@ -44,8 +44,8 @@ public static class SeriesBackupRetention
 /// Publishes verified standalone copies of one series file through SQLite's backup API, one at a time on a single background job.
 /// It reads the file through its own read-only connection: it takes neither the capture ownership lease nor the session write
 /// lock, so timing capture never waits for a backup. Files are named "{SeriesId:N}_{UTC yyyyMMddTHHmmssfff}Z.ost" in one folder
-/// per series; retention touches only files with exactly that name for this series, so manual backups and unrelated files are
-/// never overwritten or deleted.
+/// per series; retention deletes only files with exactly that name for this series that also carry the service's ".owner" marker, so manual
+/// backups (even ones named like a service backup) and unrelated files are never overwritten or deleted.
 /// </summary>
 public sealed partial class SeriesBackupService : IAsyncDisposable
 {
@@ -152,8 +152,24 @@ public sealed partial class SeriesBackupService : IAsyncDisposable
         var at = _time.GetUtcNow();
         var path = FreePath(folder, id, at);
         await _copy(_session.FilePath, path, ct); // verified, then published without replacing any file
-        return new(path, at, attempt, Prune(folder, id, _time.GetUtcNow()));
+        // Publication ends the copy: nothing below may fail the request or make it retry (which would publish a second copy).
+        return new(path, at, attempt, FinishPublication(folder, id, path, at));
     }
+
+    // Marks the new file as the service's own and applies retention. An error leaves extra files behind; it never undoes the backup.
+    private List<string> FinishPublication(string folder, Guid id, string path, DateTimeOffset at)
+    {
+        try
+        {
+            File.WriteAllBytes(OwnerMarker(path), []);
+            var now = _time.GetUtcNow();
+            return Prune(folder, id, now < at ? at : now, path, _session.FilePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    // Retention deletes only files with this marker, which only the service writes after a verified publication.
+    private static string OwnerMarker(string backupPath) => backupPath + ".owner";
 
     private string PrepareFolder(Guid id)
     {
@@ -169,7 +185,7 @@ public sealed partial class SeriesBackupService : IAsyncDisposable
     {
         var name = $"{id:N}_{at.UtcDateTime.ToString("yyyyMMdd'T'HHmmssfff", CultureInfo.InvariantCulture)}Z";
         var candidate = Path.Combine(folder, name + ".ost");
-        for (var i = 2; File.Exists(candidate); i++) { candidate = Path.Combine(folder, $"{name}-{i}.ost"); }
+        for (var i = 2; File.Exists(candidate) || File.Exists(OwnerMarker(candidate)); i++) { candidate = Path.Combine(folder, $"{name}-{i}.ost"); }
         return candidate;
     }
 
@@ -189,18 +205,20 @@ public sealed partial class SeriesBackupService : IAsyncDisposable
     }
 
     // Runs only after the new backup is verified and published. A file that cannot be deleted stays; it never fails the backup.
-    private static List<string> Prune(string folder, Guid id, DateTimeOffset now)
+    private static List<string> Prune(string folder, Guid id, DateTimeOffset now, string justPublished, string sourcePath)
     {
+        var protectedPaths = new[] { justPublished, sourcePath }.Select(Path.GetFullPath).ToArray();
         var backups = new List<(string Path, DateTimeOffset At, int Sequence)>();
         foreach (var file in Directory.EnumerateFiles(folder, "*.ost"))
         {
-            if (TryParseName(Path.GetFileName(file), id, out var at, out var sequence)) { backups.Add((file, at, sequence)); }
+            if (TryParseName(Path.GetFileName(file), id, out var at, out var sequence) && File.Exists(OwnerMarker(file))) { backups.Add((file, at, sequence)); }
         }
         var ordered = backups.OrderBy(x => x.Sequence).ToArray(); // of one millisecond, the higher suffix is newer
         var pruned = new List<string>();
         foreach (var backup in SeriesBackupRetention.Prune(ordered, x => x.At, now))
         {
-            try { File.Delete(backup.Path); pruned.Add(backup.Path); }
+            if (protectedPaths.Contains(Path.GetFullPath(backup.Path), StringComparer.OrdinalIgnoreCase)) { continue; }
+            try { File.Delete(backup.Path); File.Delete(OwnerMarker(backup.Path)); pruned.Add(backup.Path); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         return pruned;
