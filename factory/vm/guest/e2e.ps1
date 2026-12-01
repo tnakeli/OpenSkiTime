@@ -27,6 +27,11 @@ function Invoke-E2E([string] $Label) {
             $failure = @($lines[($start + 1)..($lines.Count - 1)] | Where-Object { $_.Trim() } | Select-Object -First 1) -join ''
             $failure = $failure.Trim()
         }
+        elseif ($code -ne 0) {
+            # The test project itself did not compile: report the first compiler error.
+            $compile = @($lines | Where-Object { $_ -match ': error [A-Z]+\d+' } | Select-Object -First 1) -join ''
+            if ($compile) { $failure = "build failed: $($compile.Trim())" }
+        }
     }
     else { $failure = 'build failed' }
     @{ code = $code; failure = $failure }

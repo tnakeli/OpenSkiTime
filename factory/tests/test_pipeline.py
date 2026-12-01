@@ -740,6 +740,10 @@ class E2EBaselineTests(Scenario):
         self.assertFalse(_verify_summary(self.with_e2e(exit_code=2, failure=stop))["passed"])
         self.assertFalse(_verify_summary(self.with_e2e(exit_code=2, failure="", baseline_exit_code=2,
                                                        baseline_failure=""))["passed"])
+        # A suite that does not compile, even when the unpatched commit does not compile either.
+        broken = "build failed: UpdateCheckTests.cs(84,13): error CS0103: The name 'Assert' does not exist"
+        self.assertFalse(_verify_summary(self.with_e2e(exit_code=1, failure=broken, baseline_exit_code=1,
+                                                       baseline_failure=broken))["passed"])
 
     def test_a_preexisting_e2e_failure_reaches_ready_with_a_note(self):
         stop = "System.TimeoutException : Timed out waiting for: bib 3 selected"

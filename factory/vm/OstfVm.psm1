@@ -162,6 +162,15 @@ function Initialize-OstfGuest($AdminSession, [hashtable] $Job) {
         $repo = Get-Item -LiteralPath (Join-Path $work 'repo') -Force -ErrorAction SilentlyContinue
         if ($repo -and ($repo.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Remove-Item -LiteralPath $repo.FullName -Force }
     }
+    # The trusted guest scripts come from this deployed copy on every run, so a script change
+    # takes effect without sealing the golden image again. The agent can only read them.
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'guest') -Filter '*.ps1' -File) {
+        Copy-Item -ToSession $AdminSession -LiteralPath $file.FullName -Destination (Join-Path $script:GuestRoot "bin\$($file.Name)") -Force
+    }
+    Invoke-Command -Session $AdminSession -ArgumentList $script:GuestRoot {
+        param($root)
+        & icacls (Join-Path $root 'bin') /reset /T | Out-Null
+    }
     $inputs = Join-Path $Job.in_dir '*'
     if (Test-Path $inputs) {
         Copy-Item -ToSession $AdminSession -Path $inputs -Destination "$script:GuestRoot\in\" -Recurse

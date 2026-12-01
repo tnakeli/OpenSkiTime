@@ -107,6 +107,15 @@ try {
             $value.baseline_failed_tests = $baseline.failed_tests
             $new = @($result.failed_tests | Where-Object { $baseline.failed_tests -notcontains $_ })
             if ($baseline.build -eq 0 -and $result.failed_tests.Count -gt 0 -and $new.Count -eq 0) { $code = 0 }
+            # Put the patch back: the later phases (the real-window E2E suite) test the change,
+            # not the commit without it.
+            Write-Log '--- patch applied again after the baseline run ---'
+            git -C $repo reset --quiet --hard factory-head 2>&1 | ForEach-Object { Write-Log "$_" }
+            git -C $repo clean -fdq 2>&1 | ForEach-Object { Write-Log "$_" }
+            git -C $repo apply --index --whitespace=nowarn 'C:\ostf\in\patch.diff' 2>&1 | ForEach-Object { Write-Log "$_" }
+            if ($LASTEXITCODE -ne 0) { throw 'the patch does not apply again after the baseline run' }
+            & 'C:\ostf\bin\offline-assets.ps1' -Repo $repo
+            Invoke-Step 'dotnet' @('restore', 'OpenSkiTime.slnx') $TimeoutSeconds | Out-Null
         }
         $value.exit_code = $code
         Save-Phase $value
