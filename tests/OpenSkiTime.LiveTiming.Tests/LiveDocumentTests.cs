@@ -256,6 +256,41 @@ public sealed class LiveDocumentTests
     }
 
     [Fact]
+    public void RetriesOfStoredDocumentsTakeUploadSlotsAreConflictsWhenDuplicatedAndLeaveSlotsFree()
+    {
+        // 10 connections allow 5 uploads at once, retries of stored documents included.
+        var store = Store(settings: ("LiveTiming:MaxConnections", "10"));
+        var session = Published(store);
+        var pdfs = Enumerable.Range(1, 6).Select(i => Pdf(1000 + i, i)).ToArray();
+        store.SetDocuments(session.SessionId, Manifest(pdfs));
+        foreach (var pdf in pdfs) { store.AddDocument(session.SessionId, LiveDocuments.Id(pdf), pdf); }
+        var held = pdfs.Take(5).Select(x => store.ReserveUpload(session.SessionId, LiveDocuments.Id(x))).ToArray();
+        Assert.All(held, x => Assert.True(x.AlreadyStored));
+        Assert.Throws<LiveConflictException>(() => store.ReserveUpload(session.SessionId, LiveDocuments.Id(pdfs[0]))); // Duplicate retry.
+        Assert.Throws<LiveCapacityException>(() => store.ReserveUpload(session.SessionId, LiveDocuments.Id(pdfs[5]))); // No slot left.
+        held[0].Dispose();
+        using var freed = store.ReserveUpload(session.SessionId, LiveDocuments.Id(pdfs[5]));
+        Assert.True(freed.AlreadyStored);
+        foreach (var x in held) { x.Dispose(); }
+    }
+
+    [Fact]
+    public void AValidatedRetryIsOnlyAcknowledgedWhileTheDocumentIsStillStored()
+    {
+        var store = Store();
+        var session = Published(store);
+        var pdf = Pdf(2000, 1); var info = Info(pdf, fileName: "a.pdf");
+        store.SetDocuments(session.SessionId, new LiveDocumentManifest([info]));
+        store.AddDocument(session.SessionId, info.Id, pdf);
+        Assert.True(store.IsStored(session.SessionId, info));
+        // Removed and declared again while a retry streams: the copy is gone, so the retry must not be acknowledged.
+        store.SetDocuments(session.SessionId, new LiveDocumentManifest([]));
+        store.SetDocuments(session.SessionId, new LiveDocumentManifest([info]));
+        Assert.False(store.IsStored(session.SessionId, info));
+        Assert.Equal([info.Id], store.SetDocuments(session.SessionId, new LiveDocumentManifest([info])).Missing);
+    }
+
+    [Fact]
     public void AReservationKeepsItsExactSizeWhenTheManifestChangesAroundTheUpload()
     {
         var store = Store(settings: ("LiveTiming:DocumentMaxMegabytes", "1"));

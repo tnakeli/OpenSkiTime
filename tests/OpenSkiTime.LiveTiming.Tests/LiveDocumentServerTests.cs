@@ -404,6 +404,45 @@ public sealed class LiveDocumentServerTests
         Assert.Equal([Id(stored)], await Listed(http, server, session));
     }
 
+    [Fact]
+    public async Task StalledRetriesOfStoredDocumentsLeaveConnectionCapacityForResultPublishing()
+    {
+        // 10 connections: at most 5 may carry uploads, retries of stored documents included.
+        await using var server = new ServerProcess(environment: new Dictionary<string, string> { ["LiveTiming__MaxConnections"] = "10" }); await server.Start();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        var session = await Publish(http, server);
+        var pdfs = Enumerable.Range(1, 6).Select(i => Pdf(5000 + i, i)).ToArray();
+        (await Declare(http, server, session, session.PublisherToken, [.. pdfs.Select((x, i) => Info(x, fileName: $"d{i}.pdf"))])).EnsureSuccessStatusCode();
+        foreach (var pdf in pdfs) { Assert.Equal(HttpStatusCode.OK, await Upload(http, server, session, Id(pdf), pdf, session.PublisherToken)); }
+        using var stalled = new CancellationTokenSource();
+        var clients = new List<HttpClient>(); var retries = new List<Task<HttpResponseMessage>>();
+        try
+        {
+            foreach (var pdf in pdfs.Take(5))
+            {
+                var client = new HttpClient { Timeout = TimeSpan.FromSeconds(60) }; clients.Add(client);
+                var request = new HttpRequestMessage(HttpMethod.Put, Url(server, session, Id(pdf))) { Content = new StalledContent(pdf, stalled.Token) };
+                request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+                request.Headers.Authorization = new("Bearer", session.PublisherToken);
+                retries.Add(client.SendAsync(request));
+            }
+            await Task.Delay(1000);
+            // A sixth retry finds no upload slot, a duplicate of a held one is a conflict; neither holds a connection.
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, await Upload(http, server, session, Id(pdfs[5]), pdfs[5], session.PublisherToken));
+            Assert.Equal(HttpStatusCode.Conflict, await Upload(http, server, session, Id(pdfs[0]), pdfs[0], session.PublisherToken));
+            // A separate result publisher still connects and publishes.
+            using var results = new StandalonePublisher(server.Endpoint, session);
+            await results.PublishAsync(SyntheticRace.Create(3), false, CancellationToken.None);
+        }
+        finally
+        {
+            stalled.Cancel();
+            foreach (var retry in retries) { try { using var _ = await retry; } catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException) { /* Abandoned. */ } }
+            foreach (var client in clients) { client.Dispose(); }
+        }
+        Assert.Equal(pdfs.Select(Id).OrderBy(x => x), (await Listed(http, server, session)).OrderBy(x => x));
+    }
+
     private sealed class StalledContent(byte[] data, CancellationToken stop) : HttpContent
     {
         protected override async Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)

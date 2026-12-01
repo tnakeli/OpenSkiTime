@@ -52,7 +52,9 @@ public static class LiveDocumentEndpoints
                     if (received > declared.Bytes) { return Results.StatusCode(413); }
                     hash.AppendData(chunk, 0, got);
                 }
-                return received == declared.Bytes && Convert.ToHexStringLower(hash.GetHashAndReset()) == declared.Id ? Results.Ok() : Results.BadRequest();
+                if (received != declared.Bytes || Convert.ToHexStringLower(hash.GetHashAndReset()) != declared.Id) { return Results.BadRequest(); }
+                // The document may have been removed (and declared again) while the body streamed: success only for a copy that is still stored.
+                return store.IsStored(id, declared) ? Results.Ok() : Results.Conflict();
             }
             body = new byte[declared.Bytes]; head.CopyTo(body, 0);
             int count;
