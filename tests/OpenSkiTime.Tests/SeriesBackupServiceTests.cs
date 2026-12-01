@@ -339,6 +339,90 @@ public sealed class SeriesBackupServiceTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AByteIdenticalReplacementWithTheOriginalRecordInPlaceIsKept(bool duringTheCheck)
+    {
+        var (service, clock, _, directory) = await ServiceWithBackupsAsync(12);
+        await using (service)
+        {
+            var oldest = Backups(directory).First();
+            var bytes = await File.ReadAllBytesAsync(oldest, TestContext.Current.CancellationToken);
+            var written = File.GetLastWriteTimeUtc(oldest);
+            var created = File.GetCreationTimeUtc(oldest);
+            Task Replace(string file)
+            {
+                if (file != oldest) { return Task.CompletedTask; }
+                File.Move(oldest, oldest + ".original"); // the operator's own copy: same content, size and timestamps, another file
+                File.WriteAllBytes(oldest, bytes);
+                File.SetLastWriteTimeUtc(oldest, written);
+                File.SetCreationTimeUtc(oldest, created);
+                return Task.CompletedTask;
+            }
+            if (duringTheCheck) { service.AfterRetentionCheckHookForTesting = Replace; }
+            else { await Replace(oldest); }
+            clock.Advance(TimeSpan.FromMinutes(1));
+            var result = await Within(service.RequestBackupAsync());
+            Assert.True(File.Exists(oldest));
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(oldest, TestContext.Current.CancellationToken));
+            Assert.Equal(0, result.Pruned);
+            Assert.Equal(1, result.KeptUnproven);
+        }
+    }
+
+    [Fact]
+    public async Task TheBackupOfTheRequestSurvivesAClockThatMovedBackwards()
+    {
+        var path = _folder.PathFor("race.ost");
+        await SeedAsync(path);
+        var clock = new ManualClock(T0.AddMinutes(30));
+        await using var service = new SeriesBackupService(path, Options(1), clock);
+        for (var i = 0; i < 13; i++) { clock.Set(T0.AddMinutes(30).AddSeconds(i)); await Within(service.RequestBackupAsync()); }
+        clock.Set(T0.AddMinutes(30).AddSeconds(-30)); // the same hour, earlier than every backup so far
+
+        var result = await Within(service.RequestBackupAsync());
+        Assert.True(File.Exists(result.Path));
+        await using (await new SqliteSeriesFileStore().OpenAsync(result.Path, TestContext.Current.CancellationToken)) { }
+        Assert.Contains(result.Path, Backups(_folder.Backups));
+    }
+
+    [Fact]
+    public void FileIdentityUsesTheNativeLayoutAndTellsFilesApart()
+    {
+        Assert.Equal(52, System.Runtime.InteropServices.Marshal.SizeOf<OwnedFileHandle.ByHandleFileInformation>());
+        if (!OperatingSystem.IsWindows()) { return; }
+        var one = _folder.PathFor("one.bin");
+        var two = _folder.PathFor("two.bin");
+        File.WriteAllText(one, "same");
+        File.WriteAllText(two, "same");
+        using var first = OwnedFileHandle.Open(one)!;
+        using var again = OwnedFileHandle.Open(one)!;
+        using var other = OwnedFileHandle.Open(two)!;
+        Assert.NotNull(first.Identity);
+        Assert.Equal(first.Identity, again.Identity);
+        Assert.NotEqual(first.Identity, other.Identity);
+        Assert.NotEqual("00000000", first.Identity![..8]); // the volume serial number is read
+        Assert.True(first.IsStillAt(one));
+        Assert.False(first.IsStillAt(two));
+    }
+
+    [Fact]
+    public async Task AFailedPublicationRacingAnExistingFileLeavesNoRecordBehind()
+    {
+        var path = _folder.PathFor("race.ost");
+        await SeedAsync(path);
+        var id = await SeriesBackupService.ReadSeriesIdAsync(path, CancellationToken.None);
+        var clock = new ManualClock(T0);
+        await using var service = new SeriesBackupService(path, Options(1), clock);
+        var destination = Path.Combine(_folder.Backups, id.ToString("N"), SeriesBackupService.FileName(id, T0));
+        // Another process creates the destination after the name was chosen, before the copy is moved into place.
+        service.BeforePublishHookForTesting = (_, _) => { File.WriteAllText(destination, "manual"); return Task.CompletedTask; };
+        await Assert.ThrowsAsync<SeriesFileException>(() => Within(service.RequestBackupAsync()));
+        Assert.Equal("manual", await File.ReadAllTextAsync(destination, TestContext.Current.CancellationToken));
+        Assert.False(File.Exists(destination + ".owner"));
+    }
+
     [Fact]
     public async Task AnUntouchedOldBackupIsDeletedTogetherWithItsRecord()
     {
@@ -570,15 +654,21 @@ public sealed class SeriesBackupServiceTests : IDisposable
         await using var service = new SeriesBackupService(path, Options(), new ManualClock(T0));
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        service.AttemptHookForTesting = async (_, ct) => { entered.TrySetResult(); await release.Task.WaitAsync(Limit, ct); };
+        var attempts = 0;
+        service.AttemptHookForTesting = async (_, ct) => { Interlocked.Increment(ref attempts); entered.TrySetResult(); await release.Task.WaitAsync(Limit, ct); };
+        using var first = new CancellationTokenSource();
+        var running = service.RequestBackupAsync(first.Token); // occupies the running job
+        await Within(entered.Task);
+        // Both callers now share the one follow-up job.
         using var impatient = new CancellationTokenSource();
         var quitter = service.RequestBackupAsync(impatient.Token);
         var patient = service.RequestBackupAsync();
-        await Within(entered.Task);
         await impatient.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Within(quitter));
         release.SetResult();
-        Assert.True(File.Exists((await Within(patient)).Path));
+        Assert.True(File.Exists((await Within(running)).Path));
+        Assert.True(File.Exists((await Within(patient)).Path)); // the shared job was not cancelled by the one caller leaving
+        Assert.Equal(2, attempts);
     }
 
     [Fact]

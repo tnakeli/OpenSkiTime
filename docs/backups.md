@@ -22,7 +22,7 @@ A backup is a complete copy of the series: all competitors with their personal d
 - Default: the `Backups` folder in the user's local application data (`%LOCALAPPDATA%\OpenSkiTime\Backups`). The caller can supply another folder through `SeriesBackupOptions.DestinationDirectory`.
 - Every series has its own sub-folder named by its identity (`Series.Id`, 32 hexadecimal digits). Backups of different series never mix.
 - File name: `<series id>-<yyyyMMdd>-<HHmmssfff>.ost`, with the time in UTC. A name that is already taken moves to the next free millisecond; nothing is overwritten, including a manual backup that happens to use such a name.
-- Next to every backup the service writes `<name>.ost.owner`, a small text record (series id, length and SHA-256 of the published file). It is the proof that the service created that exact file. Do not edit or delete it by hand; a backup without a record is never removed by retention.
+- After a backup is published, the service writes `<name>.ost.owner`, a small text record (series id, length, SHA-256 and the file identity on its volume: volume serial number and file index of the published file). It is the proof that the service created that exact file instance. Do not edit or delete it by hand. A backup without a record, or whose record does not match the file, is never removed by retention. A crash between publication and the record leaves an extra backup, never a deleted one.
 
 ## Retention
 
@@ -33,9 +33,9 @@ After a backup was verified and published, the service prunes that series' folde
 
 The newest backup is always kept. Pruning never runs after a failed backup. Keeping an extra backup is acceptable; deleting the wrong file is not, so retention is conservative:
 
-- Only files with exactly this name format (ASCII digits only; other names are ignored, not errors), that belong to the same series and that have a matching `.owner` record are candidates. Manual backups, other series' files and everything else are never touched.
-- A candidate is deleted only after the service proved ownership on one open file instance: it opens the file with delete sharing, checks length and SHA-256 against the record, confirms that the path still leads to that same file and requests the deletion through that open handle. A file that was replaced or changed in the meantime, even with identical size and timestamps, is a different file instance or has different content, and is kept. If the proof cannot be completed (the file is in use, access is denied, anything unexpected), the file is kept. Deleting through a handle exists on Windows only; on other platforms nothing is deleted.
-- The result of a backup reports how many files were pruned and how many candidates were kept because ownership could not be proven.
+- Only files with exactly this name format (ASCII digits only; other names are ignored, not errors), that belong to the same series and that have a matching `.owner` record are candidates. Manual backups, other series' files and everything else are never touched. Only files that still match their record (same file identity and length) take part in the ranking; a stale record takes no retention slot.
+- A candidate is deleted only after the service proved ownership on one open file instance: it opens the file with delete sharing, checks file identity, length and SHA-256 against the record, confirms that the path still leads to that same file and requests the deletion through that open handle. A file that was replaced or changed in the meantime, even a byte-identical copy with identical size and timestamps, is a different file instance (another file identity) and is kept. If the proof cannot be completed (the file is in use, access is denied, anything unexpected), the file is kept. Deleting through a handle exists on Windows only; on other platforms nothing is deleted.
+- The result of a backup reports how many files were pruned and how many candidates were kept because ownership could not be proven. The backup published by the current request is never pruned, even when the system clock moved backwards.
 
 Leftover `.tmp` files of an interrupted copy are not cleaned up automatically.
 

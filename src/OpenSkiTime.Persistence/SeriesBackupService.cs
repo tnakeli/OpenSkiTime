@@ -53,7 +53,7 @@ public sealed class SeriesBackupService : IAsyncDisposable
     internal const int NewestToKeep = 12;
     internal static readonly TimeSpan HourlyWindow = TimeSpan.FromHours(24);
     private const string OwnerSuffix = ".owner";
-    private const string OwnerHeader = "openskitime-backup-owner/1";
+    private const string OwnerHeader = "openskitime-backup-owner/2";
 
     /// <summary>The default backup root: the "Backups" folder in the user's local application data.</summary>
     public static string DefaultDirectory => Path.Combine(
@@ -214,26 +214,37 @@ public sealed class SeriesBackupService : IAsyncDisposable
         Directory.CreateDirectory(directory);
 
         var createdAt = FreeTimestamp(directory, seriesId, _clock.GetUtcNow(), out var destination);
-        var ownerPath = destination + OwnerSuffix;
-        var ownerWritten = false;
+        OwnerRecord? owner = null;
+        OwnedFileHandle? held = null;
         try
         {
             await SqliteSeriesFileStore.CopyDatabaseAsync(_seriesFile, destination, ct, verify: false, async (temporary, token) =>
             {
                 if (BeforePublishHookForTesting is { } before) { await before(temporary, token).ConfigureAwait(false); }
-                var owner = await VerifyCopyAsync(temporary, seriesId, token).ConfigureAwait(false);
-                await WriteOwnerAsync(ownerPath, owner, token).ConfigureAwait(false);
-                ownerWritten = true;
+                owner = await VerifyCopyAsync(temporary, seriesId, token).ConfigureAwait(false);
+                // The verified file instance stays open (with delete sharing) while it is moved into place, so the
+                // published file can be proven to be this very instance.
+                held = OwnedFileHandle.Open(temporary);
             }).ConfigureAwait(false);
+
+            // The ownership record is written only after the copy is published, never before: a failed or raced
+            // publication leaves no record next to a file this service did not create.
+            if (owner is not null && held is { Identity: { } identity } && held.IsStillAt(destination))
+            {
+                await TryWriteOwnerAsync(destination + OwnerSuffix, owner with { Identity = identity }, ct).ConfigureAwait(false);
+            }
         }
-        catch
-        {
-            if (ownerWritten && !File.Exists(destination)) { TryDeleteOwnFile(ownerPath); }
-            throw;
-        }
+        finally { held?.Dispose(); }
 
         var (pruned, unproven) = await PruneAsync(directory, seriesId, destination, ct).ConfigureAwait(false);
         return new SeriesBackupResult(destination, createdAt, pruned, unproven);
+    }
+
+    // A backup without a record (no usable file identity, record not writable) is kept forever: only never deleting is safe.
+    private static async Task TryWriteOwnerAsync(string ownerPath, OwnerRecord owner, CancellationToken ct)
+    {
+        try { await WriteOwnerAsync(ownerPath, owner, ct).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     // The copy is published only when it is the current schema, opens like any series file, is a single file and
@@ -342,10 +353,10 @@ public sealed class SeriesBackupService : IAsyncDisposable
 
     // ---- Ownership records ------------------------------------------------------------------------------------------
 
-    internal sealed record OwnerRecord(string Sha256, long Length, Guid SeriesId);
+    internal sealed record OwnerRecord(string Sha256, long Length, Guid SeriesId, string? Identity = null);
 
     private static string OwnerText(OwnerRecord owner)
-        => $"{OwnerHeader}\nseries={owner.SeriesId:N}\nlength={owner.Length.ToString(CultureInfo.InvariantCulture)}\nsha256={owner.Sha256}\n";
+        => $"{OwnerHeader}\nseries={owner.SeriesId:N}\nlength={owner.Length.ToString(CultureInfo.InvariantCulture)}\nsha256={owner.Sha256}\nidentity={owner.Identity}\n";
 
     private static async Task WriteOwnerAsync(string ownerPath, OwnerRecord owner, CancellationToken ct)
     {
@@ -361,7 +372,7 @@ public sealed class SeriesBackupService : IAsyncDisposable
     internal static OwnerRecord? ParseOwner(string text)
     {
         var lines = text.Split('\n');
-        if (lines.Length != 5 || lines[0] != OwnerHeader || lines[4].Length != 0
+        if (lines.Length != 6 || lines[0] != OwnerHeader || lines[5].Length != 0 || !lines[4].StartsWith("identity=", StringComparison.Ordinal)
             || !lines[1].StartsWith("series=", StringComparison.Ordinal) || !lines[2].StartsWith("length=", StringComparison.Ordinal)
             || !lines[3].StartsWith("sha256=", StringComparison.Ordinal)
             || !Guid.TryParseExact(lines[1][7..], "N", out var id)
@@ -370,8 +381,11 @@ public sealed class SeriesBackupService : IAsyncDisposable
         {
             return null;
         }
-        return new OwnerRecord(sha, length, id);
+        return lines[4][9..] is { Length: 26 } identity && IsIdentityText(identity) ? new OwnerRecord(sha, length, id, identity) : null;
     }
+
+    private static bool IsIdentityText(string text) => text.Length == 26 && text[8] == '-' && text[17] == '-'
+        && text.Where((c, i) => i is not (8 or 17)).All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     private static OwnerRecord? ReadOwner(string backupPath)
     {
@@ -408,9 +422,11 @@ public sealed class SeriesBackupService : IAsyncDisposable
     private async Task<(int Pruned, int Unproven)> PruneAsync(string directory, Guid seriesId, string published, CancellationToken ct)
     {
         List<Candidate> owned;
+        int stale;
         try
         {
             owned = [];
+            stale = 0;
             foreach (var path in Directory.EnumerateFiles(directory, "*.ost"))
             {
                 var name = Path.GetFileName(path);
@@ -420,6 +436,11 @@ public sealed class SeriesBackupService : IAsyncDisposable
                 {
                     continue; // manual backups and every other file are never touched
                 }
+                if (!IsOwnInstance(path, owner))
+                {
+                    stale++; // a stale record: kept, and it takes no retention slot
+                    continue;
+                }
                 owned.Add(new Candidate(path, at));
             }
         }
@@ -428,13 +449,27 @@ public sealed class SeriesBackupService : IAsyncDisposable
         // Prune only around a backup that is really there: never when the new copy cannot be found again.
         if (!owned.Any(x => string.Equals(x.Path, published, StringComparison.OrdinalIgnoreCase))) { return (0, 0); }
         var kept = SelectKept(owned, _clock.GetUtcNow());
-        int pruned = 0, unproven = 0;
+        kept.Add(owned.First(x => string.Equals(x.Path, published, StringComparison.OrdinalIgnoreCase)).Path); // the backup of this request is never pruned, whatever the clock says
+        int pruned = 0, unproven = stale;
         foreach (var candidate in owned.Where(x => !kept.Contains(x.Path)))
         {
             ct.ThrowIfCancellationRequested();
             if (await DeleteOwnedAsync(candidate.Path, ct).ConfigureAwait(false)) { pruned++; } else { unproven++; }
         }
         return (pruned, unproven);
+    }
+
+    // Cheap proof for ranking: the file is the instance (identity) and size that were recorded at publication. Deletion
+    // additionally checks the content.
+    private static bool IsOwnInstance(string path, OwnerRecord owner)
+    {
+        try
+        {
+            using var handle = OwnedFileHandle.Open(path);
+            return handle is { Identity: { } identity } && string.Equals(identity, owner.Identity, StringComparison.Ordinal)
+                && handle.Length == owner.Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     // Deletes a backup only when this service can prove it created exactly this file. The file is opened once, with
@@ -448,7 +483,8 @@ public sealed class SeriesBackupService : IAsyncDisposable
             if (BeforeRetentionCheckHookForTesting is { } before) { await before(path).ConfigureAwait(false); }
             using var handle = OwnedFileHandle.Open(path);
             if (handle is null) { return false; }
-            if (ReadOwner(path) is not { } owner || handle.Length != owner.Length) { return false; }
+            if (ReadOwner(path) is not { } owner || handle.Length != owner.Length || handle.Identity is not { } identity
+                || !string.Equals(identity, owner.Identity, StringComparison.Ordinal)) { return false; }
             if (!string.Equals(handle.Sha256Hex(ct), owner.Sha256, StringComparison.Ordinal)) { return false; }
 
             if (AfterRetentionCheckHookForTesting is { } after) { await after(path).ConfigureAwait(false); }

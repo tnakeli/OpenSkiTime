@@ -20,11 +20,19 @@ internal sealed class OwnedFileHandle : IDisposable
 
     private OwnedFileHandle(SafeFileHandle handle, (uint, uint, uint) identity) { _handle = handle; _identity = identity; }
 
+    // Win32 FILETIME: two 32-bit values, so the struct below keeps the native 4-byte alignment (52 bytes in total).
     [StructLayout(LayoutKind.Sequential)]
-    private struct ByHandleFileInformation
+    internal struct FileTime
+    {
+        public uint LowDateTime, HighDateTime;
+    }
+
+    // Win32 BY_HANDLE_FILE_INFORMATION.
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct ByHandleFileInformation
     {
         public uint FileAttributes;
-        public long CreationTime, LastAccessTime, LastWriteTime;
+        public FileTime CreationTime, LastAccessTime, LastWriteTime;
         public uint VolumeSerialNumber, FileSizeHigh, FileSizeLow, NumberOfLinks, FileIndexHigh, FileIndexLow;
     }
 
@@ -37,7 +45,7 @@ internal sealed class OwnedFileHandle : IDisposable
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int informationClass, ref int information, int size);
+    private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int informationClass, ref byte information, int size);
 
     /// <summary>Opens a regular file (not a link, not a folder) for reading and deleting, or returns null.</summary>
     public static OwnedFileHandle? Open(string path)
@@ -60,6 +68,16 @@ internal sealed class OwnedFileHandle : IDisposable
     }
 
     private static bool TryIdentity(SafeFileHandle handle, out ByHandleFileInformation information) => GetFileInformationByHandle(handle, out information);
+
+    /// <summary>
+    /// The identity of the file instance on its volume (volume serial number and file index) as text, or null when the
+    /// file system does not provide a usable one. A file that is replaced by a copy gets another identity.
+    /// </summary>
+    public string? Identity => IdentityText(_identity);
+
+    private static string? IdentityText((uint Volume, uint High, uint Low) identity)
+        => identity.Volume == 0 || (identity.High == 0 && identity.Low == 0) ? null
+            : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{identity.Volume:x8}-{identity.High:x8}-{identity.Low:x8}");
 
     public long Length => RandomAccess.GetLength(_handle);
 
@@ -98,8 +116,8 @@ internal sealed class OwnedFileHandle : IDisposable
     /// <summary>Requests deletion of the held file instance. It takes effect when the handle is closed.</summary>
     public bool MarkForDeletion()
     {
-        var disposition = 1;
-        return SetFileInformationByHandle(_handle, 4, ref disposition, sizeof(int));
+        byte disposition = 1; // FILE_DISPOSITION_INFO is a single BOOLEAN
+        return SetFileInformationByHandle(_handle, 4, ref disposition, sizeof(byte));
     }
 
     public void Dispose() => _handle.Dispose();

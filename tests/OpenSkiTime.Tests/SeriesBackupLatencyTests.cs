@@ -51,18 +51,32 @@ public sealed class SeriesBackupLatencyTests(ITestOutputHelper output) : IDispos
         using var stop = new CancellationTokenSource();
         var completed = 0;
         var backupMilliseconds = new List<double>();
+        // Backup intervals (Stopwatch timestamps) are recorded to prove that backup I/O overlapped the measured writes.
+        var intervals = new List<(long Start, long End)>();
+        var firstBackupRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var backups = Task.Run(async () =>
         {
             while (!stop.IsCancellationRequested)
             {
                 var started = Stopwatch.GetTimestamp();
-                await service.RequestBackupAsync(CancellationToken.None);
-                lock (backupMilliseconds) { backupMilliseconds.Add(Stopwatch.GetElapsedTime(started).TotalMilliseconds); }
+                var request = service.RequestBackupAsync(CancellationToken.None);
+                firstBackupRunning.TrySetResult();
+                await request;
+                var ended = Stopwatch.GetTimestamp();
+                lock (backupMilliseconds) { backupMilliseconds.Add(Stopwatch.GetElapsedTime(started, ended).TotalMilliseconds); intervals.Add((started, ended)); }
                 Interlocked.Increment(ref completed);
             }
         }, CancellationToken.None);
         List<double> withBackups;
-        try { withBackups = await Within(AppendAsync(1 + 2 * packets)); }
+        var acknowledgementStart = 0L;
+        var acknowledgementEnd = 0L;
+        try
+        {
+            await Within(firstBackupRunning.Task); // a backup is in flight before the first measured write
+            acknowledgementStart = Stopwatch.GetTimestamp();
+            withBackups = await Within(AppendAsync(1 + 2 * packets));
+            acknowledgementEnd = Stopwatch.GetTimestamp();
+        }
         finally { await stop.CancelAsync(); }
         await Within(backups); // surfaces a failed backup instead of hiding it
 
@@ -80,5 +94,9 @@ public sealed class SeriesBackupLatencyTests(ITestOutputHelper output) : IDispos
         // Only facts are asserted: every acknowledged packet is in the file, and backups really ran during the measurement.
         Assert.Equal(3 * packets, (await store.ReadTimingAsync(list.Id)).Packets.Count);
         Assert.True(completed > 0, "No backup completed while the packets were written, so nothing was compared.");
+        // The backup case is only a comparison when backup I/O really overlapped the measured acknowledgements.
+        bool overlapped;
+        lock (backupMilliseconds) { overlapped = intervals.Any(x => x.Start < acknowledgementEnd && x.End > acknowledgementStart); }
+        Assert.True(overlapped, "No backup ran during the measured writes.");
     }
 }
