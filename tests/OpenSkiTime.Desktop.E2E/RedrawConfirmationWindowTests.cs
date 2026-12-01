@@ -78,6 +78,7 @@ public sealed class RedrawConfirmationWindowTests
             var revision = SeriesFileEvidence.LatestRevision(file, 1);
             Assert.Equal(12, drawn.Count);
 
+            ExpandSetup(app);
             SelectBlock(app, 0);
             app.Click("Draw block again");
             var dialog = app.Retry(() => app.Window.ModalWindows.FirstOrDefault(x => x.Title == "Draw block again"));
@@ -95,6 +96,7 @@ public sealed class RedrawConfirmationWindowTests
             Assert.Empty(app.Window.ModalWindows); // a single prompt: the full draw path does not ask again
             var redrawn = SeriesFileEvidence.StartOrder(file, 1);
             // The first block (class N10, six racers) is drawn again; the second block (positions 7-12) keeps its order and bibs.
+            Assert.All(drawn, x => Assert.NotEmpty(x.Code));
             Assert.Equal(SecondBlock(drawn), SecondBlock(redrawn));
         }
         catch
@@ -137,9 +139,12 @@ public sealed class RedrawConfirmationWindowTests
             office.OpenRun("Start lists", 1, "TR");
             app.WaitUntil(() => app.TryByName("Run started") is not null, "started run shown");
             var again = app.Retry(() => app.Window.FindAllDescendants(app.By.ByName("Draw again").And(app.By.ByControlType(ControlType.Button))).FirstOrDefault());
-            Assert.False(again.IsEnabled);
-            Assert.False(app.ById("DrawBlockAgainButton").IsEnabled);
+            Assert.True(again.IsEnabled); // the button stays active and reports why the run is locked
+            DesktopApp.Invoke(again);
+            app.WaitUntil(() => app.TryByName("Run 1 has started. Its starting order is locked.") is not null, "locked reason shown");
             Assert.Empty(app.Window.ModalWindows);
+            ExpandSetup(app);
+            Assert.False(app.ById("DrawBlockAgainButton").IsEnabled);
             Assert.Equal(revision, SeriesFileEvidence.LatestRevision(file, 1));
             Assert.Equal(order, SeriesFileEvidence.StartOrder(file, 1));
         }
@@ -149,6 +154,14 @@ public sealed class RedrawConfirmationWindowTests
             app.Screenshot(FullRaceWindowTests.Output("steps"), "redraw-locked-failure.png");
             throw;
         }
+    }
+
+    // The setup expander collapses once a list is saved; open it so the block grid and button are reachable.
+    private static void ExpandSetup(DesktopApp app)
+    {
+        if (app.Window.FindFirstDescendant(app.By.ByAutomationId("DrawSetupGrid")) is { IsOffscreen: false }) { return; }
+        DesktopApp.Invoke(app.ByName("Start order · first run"));
+        app.Retry(() => app.Window.FindFirstDescendant(app.By.ByAutomationId("DrawSetupGrid")) is { IsOffscreen: false } g ? g : null);
     }
 
     private static void SelectBlock(DesktopApp app, int index)
@@ -172,7 +185,7 @@ public sealed class RedrawConfirmationWindowTests
         revision = (await setup.SaveCategoryRuleAsync(null, new("M10", 2016, 2016, Gender.Male, 1), revision)).Revision;
         for (var i = 0; i < 12; i++)
         {
-            var athlete = new CompetitorValues("RACER" + i, "Young", 2016, null, null, "Club", i % 2 == 0 ? Gender.Female : Gender.Male);
+            var athlete = new CompetitorValues("RACER" + i, "Young", 2016, "SYN" + (100 + i), null, "Club", i % 2 == 0 ? Gender.Female : Gender.Male);
             revision = (await setup.SaveDeskRowAsync(null, athlete, competition.Id, true, null, revision)).Revision;
         }
     }
