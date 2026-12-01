@@ -46,6 +46,7 @@ Run 1 | 3 EXAMPLE Maria | DNS</code></pre>
 <tr><td><code>competition</code></td><td>Name, place, discipline, date, codex, gender, category, <code>intermediateCount</code> and <code>runCount</code>.</td></tr>
 <tr><td><code>competitors</code></td><td><code>bib</code>, <code>lastName</code>, <code>firstName</code>, <code>nation</code>, <code>club</code>, <code>fisCode</code> and, in a race with classes, <code>category</code>.</td></tr>
 <tr><td><code>currentRun</code></td><td>Number of the run being timed.</td></tr>
+<tr><td><code>announcements</code></td><td>Optional complete list of up to 10 active race announcements, newest first. Each item has an <code>id</code>, <code>text</code> (up to 250 Unicode characters without control characters), and <code>postedAt</code>. Render <code>text</code> as literal plain text. An omitted or empty list means no announcements.</td></tr>
 <tr><td><code>runs</code></td><td>Each run has a <code>number</code>, the <code>startOrder</code> (bibs), the <code>results</code> and possibly <code>forerunners</code>.</td></tr>
 <tr><td><code>updatedAt</code></td><td>Time of the latest update from the publisher.</td></tr>
 <tr><td><code>paused</code></td><td>The organizer has stopped publishing for now.</td></tr>
@@ -135,6 +136,7 @@ Run 1 | 3 EXAMPLE Maria | DNS</code></pre>
 <p>The server sends the messages of a race in order. A reader keeps the state with its <code>generation</code> and <code>revision</code>, and follows these rules:</p>
 <ol><li><b>Sync</b> is always the newest. <code>Live</code>: replace the state, generation and revision, whatever they were. <code>Awaiting</code>: forget the generation and revision but keep the state, as the publisher normally restores it. <code>Deleted</code>: drop the state and disconnect.</li>
 <li><b>Delta</b> applies only when its <code>generation</code> is yours and its <code>baseRevision</code> equals your <code>revision</code>. Ignore a delta of your generation whose <code>revision</code> is not newer than yours. Anything else is a gap.</li>
+<li><b>Announcements:</b> a post or clear arrives in a full <code>Sync</code>. Replace the whole announcement list on <code>Sync</code> and keep it through <code>Delta</code>. Announcements stay active until cleared.</li>
 <li><b>Applying a delta:</b> in each listed run, every row in <code>results</code> replaces the row with the same bib, or is added at the end. If <code>order</code> is given, put all rows in that order; it must list every row once. If <code>forerunners</code> is given, it replaces the list. Then take <code>version</code>, <code>updatedAt</code>, <code>paused</code> and <code>revision</code> from the delta. If a run is unknown or the order does not fit, change nothing and treat it as a gap.</li>
 <li><b>Beacon</b> should agree with what you have. If the status, generation or revision differs, treat it as a gap.</li>
 <li><b>After a gap</b> wait a random 0.5–5 seconds and send <code>Resync()</code>, at least 3 seconds after the previous one. Ignore deltas until the <code>Sync</code> arrives. If it has not arrived in 30 seconds, ask again at the next beacon.</li>

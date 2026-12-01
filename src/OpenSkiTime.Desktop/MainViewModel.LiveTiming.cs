@@ -153,11 +153,13 @@ public sealed partial class MainViewModel
             }
             runs.Add(LiveSnapshotMapper.MapRun(list, snapshot, zone, DateTimeOffset.UtcNow));
         }
+        var announcements = await Task.Run(() => workspace.ReadAnnouncementsAsync(race.Id));
         if (TimingCompetition?.Id != race.Id || _timingList?.Id != activeList.Id || _liveDisposed)
         { throw new LiveValidationException("Timing selection changed. Start live timing for the selected race."); }
         var competitors = LiveSnapshotMapper.Competitors(selected);
         var state = new LiveSnapshot(++_liveVersion, LiveCompetitionInfo(race, activeList),
-            competitors, activeList.Plan.RunNumber, LiveSnapshotMapper.WithTotals(runs, competitors), DateTimeOffset.UtcNow);
+            competitors, activeList.Plan.RunNumber, LiveSnapshotMapper.WithTotals(runs, competitors), DateTimeOffset.UtcNow)
+        { Announcements = ToLiveAnnouncements(announcements) };
         state.Validate(); _liveSnapshot = state; _liveLists = selected; _liveObservedTiming = current;
         _liveCompetitionId = race.Id; _livePanel?.Offer(race.Id, state);
     }
@@ -175,6 +177,7 @@ public sealed partial class MainViewModel
             var health = state.Channels.FirstOrDefault(x => x.Kind == channel.Kind);
             if (health is not null) { channel.Update(health); }
         }
+        UpdateAnnouncementAvailability();
         if (updateError) { LiveTimingError = state.Error; }
     }
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Optional state projection cannot interrupt capture.")]

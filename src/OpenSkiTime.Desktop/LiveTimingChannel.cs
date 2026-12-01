@@ -12,6 +12,9 @@ public sealed partial class LiveTimingChannel(MainViewModel owner, string label,
     public string Label { get; } = label;
     public bool IsFis => Kind is PublisherKind.FisTcp or PublisherKind.FisHttps;
     public bool IsStandalone => !IsFis;
+    internal bool HasAnnouncementSession => IsStandalone && !string.IsNullOrEmpty(_health.PublicUrl)
+        && _health.State is PublisherState.Running or PublisherState.Reconnecting;
+    internal bool? AnnouncementsSupported => _health.AnnouncementsSupported;
     public int? WorkerProcessId { get; private set; }
     public string IndicatorColor => Status == "Stopped" ? "#94A3B8" : Status == "Running" ? "#16A34A" : "#DC2626";
     public string Summary => $"{Label} · {Status}";

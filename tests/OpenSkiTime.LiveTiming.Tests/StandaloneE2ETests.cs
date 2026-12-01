@@ -94,6 +94,7 @@ public sealed class StandaloneE2ETests
         int[] order = [6,5,4,3,1];
         var second = new LiveRun(2,state.UpdatedAt,order,[.. order.Select(b => new LiveResult(b,LiveStatus.Ready,null,null,null,state.UpdatedAt))]);
         state = SyntheticRace.Update(state with { CurrentRun = 2, Runs = [.. state.Runs, second] },6,LiveStatus.Finished,5899);
+        state = state with { Announcements = [new(7, "Jury notice for run two", state.UpdatedAt)] };
         publisher.Offer(state);
         var options = new PublisherOptions(PublisherKind.Cloud, server.Endpoint, PublisherKey: server.PublisherKey);
         await publisher.StartAsync(ProcessFixture.Artifact("Worker"),options,ProcessFixture.Host);
@@ -122,6 +123,17 @@ public sealed class StandaloneE2ETests
         // All runs, competitors, results, intermediates and source ticks return; only the wire revision may differ.
         Assert.Equal(JsonSerializer.Serialize(before with { Version = 0 },LiveJson.Options),JsonSerializer.Serialize(restored with { Version = 0 },LiveJson.Options));
         Assert.Equal(2,restored.Runs.Length);
+        Assert.Equal("Jury notice for run two", Assert.Single(restored.Announcements!).Text);
+        Assert.True(publisher.Health.AnnouncementsSupported);
+        var logPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "OpenSkiTime", "LiveTimingLogs", $"publisher-{publisher.ProcessId}.log");
+        using (var stream = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (var reader = new StreamReader(stream))
+        {
+            var log = await reader.ReadToEndAsync();
+            Assert.Contains("Full snapshot publish HTTP 200", log, StringComparison.Ordinal);
+            Assert.DoesNotContain("Jury notice for run two", log, StringComparison.Ordinal);
+        }
         Assert.Equal(session.SessionId,publisher.ResumeSession!.SessionId);
         Assert.Equal(PublisherState.Running,publisher.Health.State); Assert.Null(publisher.Health.Error);
         Assert.DoesNotContain(PublisherState.Error,observed);

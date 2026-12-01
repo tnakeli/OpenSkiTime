@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Live race pages show organizer announcements on desktop and mobile. Posts and clears update the page immediately, and full Live API snapshots include active announcements. ([#145](https://github.com/tnakeli/OpenSkiTime/issues/145))
+
 - The race list and race pages now have a favicon (`favicon.svg`, `favicon.ico`) and an iPhone home-screen icon (`apple-touch-icon.png`), served by the live server itself and cached by browsers for a day. ([#128](https://github.com/tnakeli/OpenSkiTime/issues/128))
 
 ## [0.11.0] - 2026-11-25

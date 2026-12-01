@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Announcements…** in Timing posts and clears race notices while Local or Cloud live timing is running. Posts and clears stay in the series file with the operator and time, and the upgrade saves a backup of older series files. ([#145](https://github.com/tnakeli/OpenSkiTime/issues/145))
+
 - **Add competitor…** adds late or omitted entrants to a saved Club or FIS Run 1 list from Timing or Start lists. In Timing, it works before, during and after capture. The dialog supports saved competitors, offline FIS lookup and manual entry, and records the operator's reason and any required Jury decision. Recreate affected later start lists before timing those runs. ([#124](https://github.com/tnakeli/OpenSkiTime/issues/124))
 
 - **Competition Entries by Points (PDF Factory).** A seeding list of one competition, ordered by the saved FIS points of its discipline (lowest first, equal points share a rank). Athletes without points follow in a separate section, and FIS competitions are split by gender. ([#130](https://github.com/tnakeli/OpenSkiTime/issues/130))

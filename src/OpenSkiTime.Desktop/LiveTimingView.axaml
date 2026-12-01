@@ -12,5 +12,7 @@
     </Border>
    </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
   <Button Name="LiveTimingButton" Classes="secondaryAction" Content="Live timing…" Command="{Binding OpenLiveTimingCommand}" Padding="8,1" MinHeight="24" FontSize="12" ToolTip.Tip="Open the Live timing control panel" />
+  <Button Name="RaceAnnouncementsButton" Classes="secondaryAction" Content="Announcements…"
+          Command="{Binding OpenAnnouncementsCommand}" IsVisible="{Binding CanManageAnnouncements}" />
  </StackPanel>
 </UserControl>

@@ -18,6 +18,45 @@ namespace OpenSkiTime.LiveTiming.Tests;
 public sealed class LivePublishingTests
 {
     [Fact]
+    public async Task AnnouncementChangesForceStructuralPublishAndLegacyServerKeepsAcceptingResults()
+    {
+        var requests = new ConcurrentQueue<string>();
+        var logs = new List<string>();
+        await using var server = await StartFakeServer(requests, Session, supportsAnnouncements: false);
+        using var standalone = new StandalonePublisher(server.Endpoint, log: logs.Add);
+        var state = SyntheticRace.Create(10);
+        await standalone.PublishAsync(state, false, CancellationToken.None);
+        Assert.False(standalone.AnnouncementsSupported);
+        Assert.Contains("does not support announcements", standalone.AnnouncementNotice, StringComparison.Ordinal);
+
+        const string text = "Race desk notice 145";
+        var posted = SyntheticRace.Update(state, 1, LiveStatus.OnCourse) with
+        { Announcements = [new(1, text, state.UpdatedAt)] };
+        requests.Clear();
+        await standalone.PublishAsync(posted, false, CancellationToken.None);
+        Assert.Equal(["state"], requests.ToArray());
+        var changed = SyntheticRace.Update(posted, 2, LiveStatus.OnCourse);
+        requests.Clear();
+        await standalone.PublishAsync(changed, false, CancellationToken.None);
+        Assert.Equal(["event"], requests.ToArray());
+        requests.Clear();
+        await standalone.PublishAsync(SyntheticRace.Update(changed, 3, LiveStatus.OnCourse) with { Announcements = null },
+            false, CancellationToken.None);
+        Assert.Equal(["state"], requests.ToArray());
+        Assert.DoesNotContain(logs, line => line.Contains(text, StringComparison.Ordinal));
+
+        await using var worker = new PublisherProcess();
+        worker.Offer(posted);
+        await worker.StartAsync(ProcessFixture.Artifact("Worker"), new(PublisherKind.Cloud, server.Endpoint), ProcessFixture.Host);
+        await ProcessFixture.Until(() => worker.Health.State == PublisherState.Running);
+        Assert.False(worker.Health.AnnouncementsSupported);
+        Assert.Contains("does not support announcements", worker.Health.Notice, StringComparison.Ordinal);
+        worker.Offer(changed);
+        await ProcessFixture.Until(() => worker.Health.LastEvent == changed.UpdatedAt);
+        Assert.Equal(PublisherState.Running, worker.Health.State);
+    }
+
+    [Fact]
     public async Task LateEntryReplacesStandaloneSnapshotAndRestoresExistingFisResults()
     {
         var requests = new ConcurrentQueue<string>();
@@ -272,7 +311,7 @@ public sealed class LivePublishingTests
         => (finish.Element("time")!.Value, finish.Element("diff")!.Value, finish.Element("rank")!.Value);
     // Delays, keyed by request kind, model a server that answers late, such as one waking from scale-to-zero.
     private static async Task<FakeServer> StartFakeServer(ConcurrentQueue<string> requests, Func<IResult> session,
-        ConcurrentDictionary<string, TimeSpan>? delays = null)
+        ConcurrentDictionary<string, TimeSpan>? delays = null, bool supportsAnnouncements = true)
     {
         async Task Delay(string kind, HttpContext context) { if (delays?.TryGetValue(kind, out var delay) == true) { await Task.Delay(delay, context.RequestAborted); } }
         var port = ProcessFixture.Port();
@@ -280,6 +319,14 @@ public sealed class LivePublishingTests
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, port));
         var app = builder.Build();
+        if (supportsAnnouncements)
+        {
+            app.Use((context, next) =>
+            {
+                context.Response.Headers[LiveProtocol.AnnouncementsHeader] = "1";
+                return next(context);
+            });
+        }
         app.MapPost("/api/sessions", async (HttpContext context) => { requests.Enqueue("session"); await Delay("session", context); return session(); });
         app.MapPut("/api/sessions/{id:guid}/state", async (HttpContext context) => { requests.Enqueue("state"); await Delay("state", context); return Results.Ok(); });
         app.MapPost("/api/sessions/{id:guid}/events", async (HttpContext context) => { requests.Enqueue("event"); await Delay("event", context); return Results.Ok(); });

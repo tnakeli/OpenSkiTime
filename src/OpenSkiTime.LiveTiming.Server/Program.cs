@@ -73,6 +73,7 @@ app.Use(async (context, next) =>
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
     context.Response.Headers[LiveProtocol.Header] = LiveProtocol.Version.ToString(CultureInfo.InvariantCulture);
+    context.Response.Headers[LiveProtocol.AnnouncementsHeader] = "1";
     // A publisher declaring another protocol is refused before any mutation; requests without the header are treated as current.
     if (context.Request.Headers.TryGetValue(LiveProtocol.Header, out var declared)
         && declared.ToString() != LiveProtocol.Version.ToString(CultureInfo.InvariantCulture))

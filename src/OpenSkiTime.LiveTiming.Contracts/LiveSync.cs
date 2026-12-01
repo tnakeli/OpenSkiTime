@@ -45,13 +45,14 @@ public static class LiveSync
 
     /// <summary>
     /// The delta from <paramref name="before"/> to <paramref name="after"/>, or null when the full state must be sent: the
-    /// competition, competitor list, run set, current run, a run's start list or start order changed, a result row was
+    /// competition, announcements, competitor list, run set, current run, a run's start list or start order changed, a result row was
     /// removed, all forerunners were removed, or the delta would be more than half the size of the full state.
     /// </summary>
     public static LiveDelta? Delta(LiveSnapshot before, LiveSnapshot after, string generation, long baseRevision, long revision)
     {
         ArgumentNullException.ThrowIfNull(before); ArgumentNullException.ThrowIfNull(after); ArgumentNullException.ThrowIfNull(generation);
         if (before.Competition != after.Competition || before.CurrentRun != after.CurrentRun
+            || !(before.Announcements ?? []).SequenceEqual(after.Announcements ?? [])
             || !before.Competitors.SequenceEqual(after.Competitors) || before.Runs.Length != after.Runs.Length) { return null; }
         var runs = new List<LiveRunDelta>();
         for (var i = 0; i < after.Runs.Length; i++)

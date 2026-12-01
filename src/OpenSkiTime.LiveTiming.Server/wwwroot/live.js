@@ -195,6 +195,14 @@
     const focused = focusKey();
     get('results').replaceChildren(); get('runs').replaceChildren();
     get('filters').hidden = !next;
+    const announcements = next?.announcements ?? [];
+    const announcementList = get('announcements');
+    // Keep the live region stable while timing rows change.
+    if (announcementList.children.length !== announcements.length
+        || announcements.some((a, i) => announcementList.children[i]?.textContent !== a.text)) {
+      announcementList.replaceChildren(...announcements.map(a => element('li', '', a.text)));
+    }
+    announcementList.hidden = announcements.length === 0;
     if (!next) { liveRadio.update(id, null); get('name').textContent = 'Live timing unavailable'; get('metadata').textContent = ''; get('course').textContent = ended ? 'Session ended' : 'Awaiting publisher'; get('course').hidden = false; get('track').replaceChildren(); get('forerunners').hidden = true; get('summary').hidden = true; get('updated').textContent = ''; title(); return; }
     get('name').textContent = next.competition.name; title(next.competition.name);
     get('metadata').textContent = `${next.competition.place} · ${next.competition.discipline} · ${next.competition.date}`;

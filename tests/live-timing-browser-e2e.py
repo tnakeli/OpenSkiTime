@@ -389,6 +389,24 @@ def main():
                                                                'Run 2 2 starters · 1 finished · 0 DNS · 0 DNF · 0 DSQ · 1 on course'])
             # A phone gets stacked cells instead of the wide table: rank over bib over places gained, last name over first
             # name over nation and club, Run 1 over Run 2, total over difference. Neither the page nor the table scrolls sideways.
+            page.evaluate("window.announcementTestPage = true")
+            literal = '<b>Course inspection</b> ' + 'X' * 220
+            for width in (1100, 390):
+                page.set_viewport_size({'width': width, 'height': 844})
+                older = {'id': 1, 'text': 'Original notice', 'postedAt': '2026-10-02T09:00:00Z'}
+                newer = {'id': 2, 'text': literal, 'postedAt': '2026-10-02T09:01:00Z'}
+                for announcements, expected in (([older], ['Original notice']),
+                                                ([newer, older], [literal, 'Original notice']),
+                                                ([newer], [literal]), ([], [])):
+                    second['version'] += 1
+                    second['announcements'] = announcements
+                    request('PUT', f'/api/sessions/{sid}/state', second, token)
+                    expect(page.locator('#announcements li')).to_have_text(expected)
+                    expect(page.locator('#announcements b')).to_have_count(0)
+                    assert page.evaluate('document.documentElement.scrollWidth') <= width
+                    assert page.evaluate('window.announcementTestPage') is True
+                expect(page.locator('#announcements')).to_be_hidden()
+            second.pop('announcements')
             page.set_viewport_size({'width': 390, 'height': 844})
             expect(page.locator('.table')).to_have_class(re.compile('compact'))
             expect(page.locator('tr[data-bib="5"] td:not(.fav)').first.locator('.line')).to_have_text(['1', '5', '0'])
