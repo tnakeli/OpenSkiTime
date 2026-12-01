@@ -17,7 +17,7 @@ The schema version is stored in SQLite's `PRAGMA user_version`. The supported ba
 
 A change of the EF Core version that changes the generated table or index SQL also changes the schema and needs a migration (often only re-creating the affected objects).
 
-Version 2 adds the competition announcement and clearing tables and their indexes and triggers. Posts store the competition, plain text, operator and UTC ticks. Clears reference their posts and record the operator, UTC ticks and whether the action cleared all active posts. The rows are append-only and trigger-protected. Posting and clearing use a writer transaction so the active limit and audit history are enforced together. The v1 upgrade only adds schema objects and preserves existing race and timing data.
+Version 2 adds the competition announcement and clearing tables and their indexes and triggers. Posts store the competition, plain text, operator and UTC ticks. Clears reference their posts and record the operator, UTC ticks and whether the action cleared all active posts. The rows are append-only and trigger-protected. Posting and clearing use a writer transaction so the active limit and audit history are enforced together. Announcement writes share the timing writer lock. When capture is active, only the session that owns the capture lease can write announcements. The v1 upgrade only adds schema objects and preserves existing race and timing data.
 
 ## Opening and upgrading
 

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using OpenSkiTime.LiveTiming.Client;
 using OpenSkiTime.LiveTiming.Harness;
 using OpenSkiTime.LiveTiming.Publishing;
 using Xunit;
@@ -92,7 +93,35 @@ public sealed class FisE2ETests
         Assert.Contains(docs,d=>d.Root!.Element("keepalive") is not null);
         Assert.Equal(3,docs.Count(d=>d.Root!.Element("startlist")?.Attribute("runno")?.Value=="1"));
         Assert.Contains(docs,d=>d.Root!.Element("startlist")?.Attribute("runno")?.Value=="2");
-        await publisher.DisposeAsync(); stop.Cancel(); listener.Stop(); await server;
+        await publisher.DisposeAsync();
+
+        await using var worker = new PublisherProcess();
+        await worker.StartAsync(ProcessFixture.Artifact("Worker"),
+            new(PublisherKind.FisTcp, "127.0.0.1", "synthetic-test-secret", port), ProcessFixture.Host);
+        worker.Offer(state);
+        await ProcessFixture.Until(() => worker.Health.LastSuccessfulPublish is not null);
+        var beforeAnnouncement = worker.Health;
+        var wireCount = messages.Count;
+        var posted = state with
+        {
+            Version = state.Version + 1,
+            UpdatedAt = state.UpdatedAt.AddSeconds(1),
+            Announcements = [new(1, "Course hold", state.UpdatedAt)]
+        };
+        worker.Offer(posted);
+        await ProcessFixture.Until(() => !ReferenceEquals(beforeAnnouncement, worker.Health));
+        Assert.Equal(beforeAnnouncement.LastSuccessfulPublish, worker.Health.LastSuccessfulPublish);
+        Assert.Equal(beforeAnnouncement.LastConnected, worker.Health.LastConnected);
+        Assert.Equal(beforeAnnouncement.LastEvent, worker.Health.LastEvent);
+        Assert.Equal(wireCount, messages.Count);
+
+        var finished = SyntheticRace.Update(posted, 3, LiveStatus.Finished, 6200);
+        worker.Offer(finished);
+        await ProcessFixture.Until(() => worker.Health.LastSuccessfulPublish > beforeAnnouncement.LastSuccessfulPublish);
+        Assert.Contains(messages.Skip(wireCount).SelectMany(message => XDocument.Parse(message).Descendants("finish")),
+            finish => finish.Attribute("bib")?.Value == "3");
+        await worker.DisposeAsync();
+        stop.Cancel(); listener.Stop(); await server;
     }
     [Fact]
     public async Task HttpsRealTlsPostsRawUtf8ChecksSequenceAndRejectsProtocolErrors()

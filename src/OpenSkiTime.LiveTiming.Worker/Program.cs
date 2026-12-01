@@ -129,12 +129,17 @@ try
                         // Reported as progress rather than an error; a failure after the wake timeout reports the error again.
                         health = health with { Notice = WakingNotice, Error = null }; log.Write(WakingNotice); await SendHealth();
                     }
+                    if (fis is not null && !refresh && state is not null && published is not null
+                        && !ReferenceEquals(state, published) && AnnouncementOnly(published, state))
+                    {
+                        published = state;
+                    }
                     var publishing = state is not null && (refresh || !ReferenceEquals(state, published));
                     if (publishing && state is not null)
                     {
                         var sending = state with { Paused = false };
                         if (standalone is not null) { await standalone.PublishAsync(sending, refresh, current.Token); }
-                        if (fis is not null && (refresh || published is null || !AnnouncementOnly(published, sending)))
+                        if (fis is not null)
                         { await fis.PublishAsync(sending with { Announcements = null }, refresh, current.Token); }
                         published = state; refresh = false; retries = 0;
                         health = health with { State = PublisherState.Running, Error = null, Notice = standalone?.AnnouncementNotice, LastConnected = now,

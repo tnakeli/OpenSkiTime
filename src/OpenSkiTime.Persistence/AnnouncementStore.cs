@@ -71,10 +71,9 @@ internal sealed partial class SqliteSeriesFileSession : IAnnouncementStore
             }))
         { throw new SeriesFileException("Enter an operator and a valid announcement of up to 250 characters without control characters."); }
 
-        try
+        using var idleLease = _captureLease is null ? AcquireIdleWriteLease() : null;
+        return await TimingWriteAsync(async db =>
         {
-            await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             if (!await db.Competitions.AnyAsync(race => race.Id == competitionId, ct))
             { throw new SeriesFileException("The selected competition is unavailable."); }
 
@@ -102,12 +101,8 @@ internal sealed partial class SqliteSeriesFileSession : IAnnouncementStore
                 }
             }
 
-            var updated = await ReadAnnouncementsAsync(db, competitionId, ct);
-            await transaction.CommitAsync(ct);
-            return updated;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
-        { throw SqliteSeriesFileStore.FileError(ex); }
+            return await ReadAnnouncementsAsync(db, competitionId, ct);
+        }, ct);
     }
 
     private static async Task<CompetitionAnnouncement[]> ReadAnnouncementsAsync(SeriesDbContext db, Guid competitionId, CancellationToken ct)
