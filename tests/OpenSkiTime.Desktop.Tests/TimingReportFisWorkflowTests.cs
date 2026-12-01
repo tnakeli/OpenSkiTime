@@ -9,6 +9,7 @@ using OpenSkiTime.Desktop;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Persistence;
+using OpenSkiTime.Timing;
 using Xunit;
 
 namespace OpenSkiTime.Tests;
@@ -111,6 +112,72 @@ public partial class DesktopWorkflowTests
                     using var bitmap = new RenderTargetBitmap(new PixelSize(1280, 900), new Vector(96, 96));
                     bitmap.Render(window); bitmap.Save(Path.Combine(output, "timing-report-fis.png"), PngBitmapEncoderOptions.Default);
                 }
+            }
+            finally { window.Close(); }
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task TimingReportShowsApprovalBlockersAsABoundedScrollableListWithoutNamesOrPayloads()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "openskitime-report-blockers", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var file = Path.Combine(folder, "report.ost"); var date = new DateOnly(2026, 10, 3);
+            using var handler = new FisHandler(_ => throw new InvalidOperationException("A blocked report must never be sent."));
+            using var http = new HttpClient(handler);
+            var token = new ReportSettingsCredential(); token.Save(FisMemberToken);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var values = new CompetitionValues("Synthetic downhill", "DH", date, Discipline.Downhill, RaceType.Fis, 2, 0, "9991");
+            var series = await workspace.CreateAsync(file, new("Synthetic report", "Test slope", "Test club", date, date, "FIN", "2026/27"), [values]);
+            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+                fisStore: new FisLocalStore(folder, new ReportSettingsCredential(), token), recentSeriesStore: new RecentSeriesStore(folder),
+                reportDefaultsStore: new TimingReportDefaultsStore(folder), submissionHttp: http);
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.SelectReportCompetitionAsync(series.Competitions[0]);
+
+            // Synthetic blockers of two runs: incomplete bibs per run and 120 unresolved observations, with names and payloads that must not surface.
+            var noon = TimeSpan.FromHours(12).Ticks;
+            TimingResult Result(int bib, TimingStatus status) => new(new StartListEntry(bib, bib, new DrawEntrant(Guid.NewGuid(),
+                new CompetitorValues("PRIVATESURNAME", "Privatefirst", 2000, null, "FIN", null, Gender.Male), null), ""), status, null, null, null, null, "");
+            ObservationReview Observation(int i) => new(new TimingObservation($"k{i:000}", Guid.Empty, i, "device", $"k{i:000}", ObservationKind.Impulse, 1, noon + i * TimeSpan.TicksPerSecond,
+                3, null, false, "clock", "RAW-DEVICE-PAYLOAD operator Privatefirst"), null, false, null, "Unassigned");
+            var run1 = new TimingSnapshot(Guid.Empty, 0, [Result(4, TimingStatus.Ready), Result(9, TimingStatus.Finished), Result(2, TimingStatus.OnCourse)],
+                Enumerable.Range(0, 120).Select(Observation).ToArray(), []);
+            var run2 = new TimingSnapshot(Guid.Empty, 0, [Result(7, TimingStatus.Ready)], [], []);
+            var message = TimingReportReadiness.Evaluate([(2, run2), (1, run1)]).Describe();
+
+            Assert.True(vm.TryShowApprovalBlockers(message));
+            Assert.False(vm.TryShowApprovalBlockers("Timing report changed; review the latest draft."));
+            Assert.Equal(TimingReportReadiness.Headline, vm.ReportBlockedHeadlineForTest);
+            var lines = vm.ReportValidation.Split('\n');
+            Assert.Equal("Run 1 · Incomplete bibs (2): 2, 4", lines[0]);
+            Assert.Equal("Run 1 · Unassigned · Finish · 12:00:00.000 · Not assigned to a competitor", lines[1]);
+            Assert.Equal("… and 22 more.", lines[^1]);
+            Assert.DoesNotContain("PRIVATE", vm.ReportValidation, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("RAW-DEVICE-PAYLOAD", vm.ReportValidation, StringComparison.Ordinal);
+
+            var outcome = FisUploadOutcomes.Notice(FisUploadTone.Error, "XML not created", TimingReportReadiness.Headline, "Nothing was sent to FIS.", false, "LIVE", "", "", lines);
+            vm.ReportSubmissionOutcome = outcome;
+            var window = new Window { Width = 1280, Height = 900, Content = new TimingReportView { DataContext = vm } };
+            window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            try
+            {
+                var validation = window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Name == "TimingReportValidationText");
+                var validationScroll = validation.FindAncestorOfType<ScrollViewer>()!;
+                Assert.True(validationScroll.IsEffectivelyVisible);
+                Assert.Equal(200, validationScroll.MaxHeight);
+                Assert.True(validationScroll.Bounds.Height <= 200); Assert.True(validationScroll.Extent.Height > validationScroll.Viewport.Height);
+                Assert.True(validation.Bounds.Width <= validationScroll.Bounds.Width);
+                var problems = window.GetVisualDescendants().OfType<ScrollViewer>().Single(x => x.Name == "FisOutcomeProblems");
+                Assert.True(problems.IsEffectivelyVisible); Assert.True(problems.Bounds.Height <= 200); Assert.True(problems.Extent.Height > problems.Viewport.Height);
+                var save = window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "SaveTimingReportXmlButton");
+                var send = window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "SendTimingReportToFisButton");
+                Assert.True(save.IsEffectivelyVisible && send.IsEffectivelyVisible);
+                Assert.True(save.Bounds.Height <= 40 && send.Bounds.Height <= 40);
+                Assert.Empty(handler.Calls);
             }
             finally { window.Close(); }
         }

@@ -214,11 +214,13 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         IReadOnlyList<TimingReplayData> sources, ITimingDecoderFactory decoders, CancellationToken ct)
     {
         var images = await db.Set<TimingReportImageRow>().AsNoTracking().Where(x => x.CompetitionId == draft.CompetitionId).ToArrayAsync(ct);
-        foreach (var source in sources)
+        var snapshots = sources.Select(x => (Source: x, Snapshot: TimingReplay.Restore(x, decoders, ActiveReportSessions()))).ToArray();
+        // One policy for every run, shared with the desktop: explains which runs, observations and bibs block approval.
+        TimingReportReadiness.Evaluate(snapshots.Select(x => (x.Source.List.Plan.RunNumber, x.Snapshot))).ThrowIfBlocked();
+        if (snapshots.Any(x => !x.Snapshot.Complete || x.Snapshot.Unresolved > 0))
+        { throw new DomainValidationException(TimingReportReadiness.Headline); }
+        foreach (var (source, snapshot) in snapshots)
         {
-            var snapshot = TimingReplay.Restore(source, decoders, ActiveReportSessions());
-            if (!snapshot.Complete || snapshot.Unresolved > 0)
-            { throw new DomainValidationException("Resolve all A timing and classifications before approving the report."); }
             var projected = TimingReportProjection.FromTiming(source, snapshot);
             var report = draft.Runs.Single(x => x.Run == projected.Run);
             static bool SameA(TimingReportBib a, TimingReportBib b) => a.Bib == b.Bib && a.AStart == b.AStart

@@ -9,9 +9,11 @@
         <TextBlock Text="{Binding Hint}" Classes="supportingText" TextWrapping="Wrap" IsVisible="{Binding HasHint}" />
       </StackPanel>
     </Border>
-    <ItemsControl ItemsSource="{Binding Problems}" IsVisible="{Binding HasProblems}">
+    <ScrollViewer Name="FisOutcomeProblems" MaxHeight="200" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasProblems}">
+    <ItemsControl ItemsSource="{Binding Problems}">
       <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap" /></DataTemplate></ItemsControl.ItemTemplate>
-    </ItemsControl>
+        </ItemsControl>
+    </ScrollViewer>
     <local:FormRow IsVisible="{Binding HasSubmissionId}">
       <StackPanel Grid.Column="0" Grid.ColumnSpan="8" Classes="field">
         <TextBlock Text="SUBMISSION ID" Classes="fieldLabel" />
