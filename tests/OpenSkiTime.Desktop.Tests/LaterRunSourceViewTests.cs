@@ -77,6 +77,66 @@ public sealed class LaterRunSourceViewTests
         finally { Directory.Delete(folder, true); }
     }
 
+    // A prior-run correction that keeps the Run 2 order leaves the view without a warning and export possible, and recreating
+    // the list replays a manual move that still applies without asking the operator to confirm anything.
+    [AvaloniaFact]
+    public async Task OrderPreservingRun1CorrectionKeepsExportAndRecreationKeepsApplicableMove()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "openskitime-later-run-view-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var path = Path.Combine(folder, "race.ost");
+            var values = new CompetitionValues("Synthetic slalom", "SL1", s_date, Discipline.Slalom, RaceType.Club, 2, 0);
+            CompetitionDetails competition;
+            Guid movedCompetitor;
+            await using (var setup = new SeriesWorkspace(new SqliteSeriesFileStore(new AlgeDecoderFactory()), new AlgeDecoderFactory()))
+            {
+                var series = await setup.CreateAsync(path, new("Synthetic", "Test", "Club", s_date, s_date, "FIN", "2026/27"));
+                series = await setup.SaveCompetitionAsync(null, values, series.Revision);
+                competition = series.Competitions[0];
+                var revision = series.Revision;
+                var entrants = new List<DrawEntrant>();
+                for (var i = 1; i <= 3; i++)
+                {
+                    var athlete = new CompetitorValues("KEEPER" + i, "Racer", 2010, (930000 + i).ToString(System.Globalization.CultureInfo.InvariantCulture), "FIN", "Club", Gender.Female);
+                    var saved = await setup.SaveDeskRowAsync(null, athlete, competition.Id, true, null, revision);
+                    revision = saved.Revision; entrants.Add(new(saved.Value.Id, athlete, i * 10m));
+                }
+                var plan = FisStartOrder.FirstRun(competition.Id, values, Gender.Female, entrants, new("1327", s_date, s_date), new(), "keep-seed");
+                var first = (await setup.SaveStartListAsync(new(plan, revision, "Test", "Draw", DateTimeOffset.UnixEpoch))).Revisions[0];
+                first = (await setup.MarkRunStartedAsync(first.Id, (await setup.ReadAsync()).Revision, "Test", DateTimeOffset.UnixEpoch)).Revisions[0];
+                var timing = setup.Timing!;
+                await timing.SelectRunAsync(first.Id);
+                await timing.StartAsync(new SimulatorTimingSource(), new("Test", "Synthetic", s_date, Simulation: true), "Test");
+                await timing.StopAsync();
+                foreach (var entry in first.Plan.Entries)
+                { await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: entry.Entrant.CompetitorId, Hundredths: 6000 + entry.Bib), "Test", "Synthetic time"); }
+                var second = (await setup.SaveStartListAsync(new(FisStartOrder.SecondRun(first, timing.Snapshot!.ToRunFinishes()), (await setup.ReadAsync()).Revision,
+                    "Test", "Run 2", DateTimeOffset.UnixEpoch, TimingReplay.InputVersion(await setup.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+                movedCompetitor = second.Plan.Entries[0].Entrant.CompetitorId;
+                var moved = FisStartOrder.Apply(second.Plan, new(StartListChangeKind.Move, "Penalty", movedCompetitor, 3));
+                await setup.SaveStartListAsync(new(moved, (await setup.ReadAsync()).Revision, "Test", "Move", DateTimeOffset.UnixEpoch, second.SourceTimingVersion));
+                // The slowest starter stays the slowest: only a time changes, never the order.
+                var slowest = first.Plan.Entries.MaxBy(x => x.Bib)!;
+                await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: slowest.Entrant.CompetitorId, Hundredths: 6050), "Test", "Retimed");
+            }
+            await using var viewWorkspace = new SeriesWorkspace(new SqliteSeriesFileStore(new AlgeDecoderFactory()), new AlgeDecoderFactory());
+            using var vm = new MainViewModel(viewWorkspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(x => x.Id == competition.Id), 2));
+            Assert.NotNull(vm.DrawRevision);
+            Assert.True(vm.CanExportDraw);
+            Assert.DoesNotContain("results changed", vm.DrawHelp, StringComparison.Ordinal);
+            var listed = vm.DrawRevision!.Revision;
+            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.IsError, vm.StatusMessage);
+            Assert.Equal(listed + 1, vm.DrawRevision!.Revision);
+            Assert.Equal(3, vm.DrawRevision.Plan.Entries.Single(x => x.Entrant.CompetitorId == movedCompetitor).Position);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     // A saved Club list ordered without results does not depend on the run before: with that run only partly timed the view
     // keeps the saved-list status text and export stays possible, as save and capture start allow it.
     [AvaloniaFact]

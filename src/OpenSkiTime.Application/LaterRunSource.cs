@@ -43,14 +43,7 @@ public static class LaterRunSource
         var prior = source.Plan.RunNumber;
         var bibs = source.Plan.Entries.ToDictionary(x => x.Entrant.CompetitorId, x => x.Bib);
         foreach (var result in sourceTiming.Results) { bibs.TryAdd(result.CompetitorId, result.Bib); }
-        if (!sourceTiming.Complete)
-        {
-            var open = sourceTiming.Results.Where(x => x.Status is not (TimingStatus.Finished or TimingStatus.DNS or TimingStatus.DNF
-                or TimingStatus.DSQ or TimingStatus.NPS)).Select(x => x.Bib).Distinct().Order().ToArray();
-            var what = open.Length == 0 ? $"Run {prior} has no results" : $"Run {prior} is incomplete: {BibList(open)} without a result";
-            return new(LaterRunSourceState.Incomplete,
-                $"{what}. Finish or classify every starter in Timing, then recreate the Run {later.RunNumber} start list.", open);
-        }
+        if (!sourceTiming.Complete) { return Incomplete(sourceTiming, prior, later.RunNumber); }
         var current = sourceTiming.ToRunFinishes();
         StartListPlan? expected;
         try
@@ -62,18 +55,22 @@ public static class LaterRunSource
         }
         catch (DomainValidationException) { expected = null; }
         var saved = later.SourceResults.ToDictionary(x => x.CompetitorId);
-        // Official FIS results accept an audited reclassification only of a Run 1 finisher, once Run 2 has been timed. A change
-        // of a non-finisher's classification (for example DNF to DSQ) leaves the order intact but could never be assembled
-        // after Run 2, which can no longer be redrawn then; it is refused here, while the list can still be recreated.
-        if (later.Setup is null)
+        // An identical recalculated order passes, whatever else changed in a complete prior run ...
+        if (expected is not null && SameOrder(expected.Entries, later.Entries))
         {
-            var reclassified = current.Where(now => saved.TryGetValue(now.CompetitorId, out var was) && was != now
-                && was.Status != FinishStatus.Finished && bibs.ContainsKey(now.CompetitorId))
-                .Select(now => (Bib: bibs[now.CompetitorId], Previous: Describe(saved[now.CompetitorId]), Now: Describe(now))).ToArray();
-            if (reclassified.Length > 0) { return Changed(reclassified, prior, later.RunNumber); }
+            // ... except that official FIS results accept an audited reclassification only of a prior-run finisher, once the
+            // later run has been timed. A changed classification of a non-finisher (for example DNF to DSQ) leaves the order
+            // intact but could not be assembled afterwards, when the list can no longer be redrawn; it is refused here, while
+            // the list can still be recreated. (The result assembly lives outside this change.)
+            if (later.Setup is null)
+            {
+                var reclassified = current.Where(now => saved.TryGetValue(now.CompetitorId, out var was) && was != now
+                    && was.Status != FinishStatus.Finished && bibs.ContainsKey(now.CompetitorId))
+                    .Select(now => (Bib: bibs[now.CompetitorId], Previous: Describe(saved[now.CompetitorId]), Now: Describe(now))).ToArray();
+                if (reclassified.Length > 0) { return Changed(reclassified, prior, later.RunNumber, orderDiffers: false); }
+            }
+            return LaterRunSourceDecision.Valid;
         }
-        // An identical recalculated order passes, whatever else changed in a complete prior run.
-        if (expected is not null && SameOrder(expected.Entries, later.Entries)) { return LaterRunSourceDecision.Valid; }
         var differences = new List<(int Bib, string Previous, string Now)>();
         foreach (var now in current)
         {
@@ -88,6 +85,17 @@ public static class LaterRunSource
             $"The Run {later.RunNumber} start order no longer matches the Run {prior} results"
             + (moved.Length > 0 ? $" ({BibList(moved)} differ)" : string.Empty) + $". Recreate the Run {later.RunNumber} start list in Start lists.", moved);
     }
+    /// <summary>The bibs of a prior run that still need a time or classification, and the message that names them (bibs only).</summary>
+    public static LaterRunSourceDecision Incomplete(TimingSnapshot sourceTiming, int priorRun, int laterRun)
+    {
+        ArgumentNullException.ThrowIfNull(sourceTiming);
+        var open = sourceTiming.Results.Where(x => x.Status is not (TimingStatus.Finished or TimingStatus.DNS or TimingStatus.DNF
+            or TimingStatus.DSQ or TimingStatus.NPS)).Select(x => x.Bib).Distinct().Order().ToArray();
+        var what = open.Length == 0 ? $"Run {priorRun} has no results" : $"Run {priorRun} is incomplete: {BibList(open)} without a result";
+        return new(LaterRunSourceState.Incomplete,
+            $"{what}. Finish or classify every starter in Timing, then recreate the Run {laterRun} start list.", open);
+    }
+
 
     /// <summary>
     /// Replays the manual moves of the replaced list onto the recreated one, in their recorded order. A move that no longer
@@ -112,14 +120,17 @@ public static class LaterRunSource
         return new(plan, replayed, lost);
     }
 
-    private static LaterRunSourceDecision Changed(IEnumerable<(int Bib, string Previous, string Now)> differences, int prior, int laterRun)
+    private static LaterRunSourceDecision Changed(IEnumerable<(int Bib, string Previous, string Now)> differences, int prior, int laterRun,
+        bool orderDiffers = true)
     {
         var changed = differences.OrderBy(x => x.Bib).ToArray();
         var shown = string.Join("; ", changed.Take(MaxListed).Select(x => $"Bib {x.Bib} {x.Previous} → {x.Now}"));
         if (changed.Length > MaxListed) { shown += $"; and {changed.Length - MaxListed} more"; }
-        return new(LaterRunSourceState.OrderChanged,
-            $"Run {prior} results changed after the Run {laterRun} start list was created and its start order no longer matches: {shown}. "
-            + $"Recreate the Run {laterRun} start list in Start lists.", changed.Select(x => x.Bib).ToArray());
+        var what = orderDiffers
+            ? $"Run {prior} results changed after the Run {laterRun} start list was created and its start order no longer matches"
+            : $"Run {prior} classification changed after the Run {laterRun} start list was created";
+        return new(LaterRunSourceState.OrderChanged, $"{what}: {shown}. Recreate the Run {laterRun} start list in Start lists.",
+            changed.Select(x => x.Bib).ToArray());
     }
 
     public static bool SameOrder(IReadOnlyList<StartListEntry> expected, IReadOnlyList<StartListEntry> saved)

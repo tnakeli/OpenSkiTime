@@ -127,8 +127,8 @@ public sealed partial class MainViewModel
     private string FlexDrawBlockReason => DrawBlocks.Count == 0 ? "There are no starters to order."
         : DrawRun > 1 && _sourceRun is null ? $"Draw Run {DrawRun - 1} before preparing Run {DrawRun}."
         : DrawRun > 1 && !IsRunAvailable(_drawDesk ?? new(0, []), DrawRun) ? $"Run {DrawRun - 1} has not started yet."
-        : DrawRun > 1 && _sourceTiming is { Complete: false } && DrawBlocks.Any(x => x.IsReverseResults)
-            ? $"Run {DrawRun - 1} is incomplete. Finish or classify every starter in Timing, or order the blocks by start order."
+        : DrawRun > 1 && _sourceTiming is { Complete: false } flexIncomplete && DrawBlocks.Any(x => x.IsReverseResults)
+            ? LaterRunSource.Incomplete(flexIncomplete, DrawRun - 1, DrawRun).Message + " Or order the blocks by start order."
         : string.Empty;
 
     private static Dictionary<Guid, string> ResolveDrawClasses(CompetitorDeskDetails desk, IEnumerable<CompetitorDetails> entrants, out string issue)

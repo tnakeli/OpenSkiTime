@@ -441,6 +441,114 @@ public sealed class LaterRunSourceTests : IDisposable
         // see OrderChangingCorrectionBlocksSaveMarkStartedAndCaptureWithTheSameBibMessage and the queue-move test.
     }
 
+    private static long Count(string path, string table)
+    {
+        using var sql = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        sql.Open();
+        using var command = sql.CreateCommand();
+        command.CommandText = $"SELECT COUNT(*) FROM {table}";
+        return (long)command.ExecuteScalar()!;
+    }
+
+    // Observes which write commits first in the file. A save that was validated on the old order must never commit after the
+    // correction that changed it; when both commits are seen in the same poll nothing is asserted for that round.
+    [Fact]
+    public async Task ASaveNeverCommitsAfterTheOrderChangingCorrectionItWasValidatedBefore()
+    {
+        var decided = 0;
+        for (var round = 0; round < 6; round++)
+        {
+            var name = $"commit-order-{round}.ost";
+            var path = PathFor(name);
+            await using var workspace = NewWorkspace();
+            var race = await PrepareAsync(workspace, name);
+            await using var other = NewWorkspace();
+            await other.OpenAsync(path);
+            await other.Timing!.SelectRunAsync(race.First.Id);
+            var revision = (await workspace.ReadAsync()).Revision;
+            var audits = Count(path, "TimingAudit");
+            var lists = Count(path, "StartLists");
+            var first = "";
+            using var stop = new CancellationTokenSource();
+            var gate = new TaskCompletionSource();
+            var watcher = Task.Run(async () =>
+            {
+                while (!stop.IsCancellationRequested && first.Length == 0)
+                {
+                    var corrected = Count(path, "TimingAudit") > audits;
+                    var saved = Count(path, "StartLists") > lists;
+                    if (corrected && !saved) { first = "correction"; }
+                    else if (saved && !corrected) { first = "save"; }
+                    else if (saved && corrected) { first = "both"; }
+                    await Task.Yield();
+                }
+            });
+            var save = Task.Run(async () =>
+            {
+                await gate.Task;
+                try { await workspace.SaveStartListAsync(new(race.Second.Plan, revision, "Operator", "Same order", TimingRulesTests.At, race.Second.SourceTimingVersion)); return (Exception?)null; }
+                catch (Exception ex) when (ex is DomainValidationException or SeriesConflictException) { return ex; }
+            });
+            var correct = Task.Run(async () => { await gate.Task; await other.Timing.CorrectStatusesAsync([1], TimingStatus.DSQ, "Operator", "Jury decision"); });
+            gate.SetResult();
+            await correct;
+            var failure = await save;
+            await stop.CancelAsync();
+            await watcher;
+            if (first == "correction")
+            {
+                decided++;
+                Assert.NotNull(failure); // the correction committed first, so the save on the old order must be refused
+                Assert.Equal(race.Second.Revision, (await LatestRun2Async(workspace, race)).Revision);
+            }
+            else if (first == "save") { decided++; Assert.Null(failure); }
+            Assert.Contains("Bib 1 1:01.00 → DSQ", await AssertRun2RefusedAsync(workspace, race), StringComparison.Ordinal);
+        }
+        Assert.True(decided > 0, "No round observed which write committed first.");
+    }
+
+    [Fact]
+    public async Task IgnoredUnassignedRun1ImpulseDoesNotBlockRun2SaveMarkStartedOrCapture()
+    {
+        await using var workspace = NewWorkspace();
+        var race = await PrepareAsync(workspace, "unassigned-impulse.ost");
+        await workspace.Timing!.SelectRunAsync(race.First.Id);
+        var source = new LineSource([" 0001 C0 12:00:01.0000\r"]);
+        await workspace.Timing.HoldAllAsync();
+        await workspace.Timing.StartAsync(source, RealOptions(), "Operator");
+        await source.Delivered.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await TimingStorageTests.UntilAsync(() => workspace.Timing.Pending == 0);
+        await workspace.Timing.StopAsync();
+        // The impulse stays unassigned; ignoring it is an audit change of Run 1 that leaves every result as it was.
+        await CorrectRun1Async(workspace, race, async timing =>
+        {
+            var impulse = Assert.Single(timing.Snapshot!.Observations, x => x.Observation.Kind == ObservationKind.Impulse && x.State == "Unassigned").Observation;
+            await timing.CorrectAsync(new(DecisionKind.Assignment, ObservationKey: impulse.Key, Ignored: true), "Operator", "Not a starter");
+        });
+    }
+
+    [Fact]
+    public async Task SwitchingLiveCaptureFromRun1ToRun2FollowsTheSameDecision()
+    {
+        await using var workspace = NewWorkspace();
+        var race = await PrepareAsync(workspace, "switch.ost");
+        var list = await LatestRun2Async(workspace, race);
+        var slowest = race.First.Plan.Entries.Single(x => x.Bib == 4).Entrant.CompetitorId;
+        await CorrectRun1Async(workspace, race, t => t.CorrectAsync(new(DecisionKind.Time, CompetitorId: slowest, Hundredths: 6450), "Operator", "Retimed"));
+        // Order-preserving correction: the live switch to Run 2 is allowed.
+        await workspace.Timing!.StartAsync(new LineSource([]), RealOptions(), "Operator");
+        await workspace.Timing.SelectRunAsync(list.Id);
+        Assert.Equal(list.Id, workspace.Timing.Snapshot!.ListId);
+        await workspace.Timing.StopAsync();
+        // Order-changing correction: the switch is refused with the bib message, and a queue move on Run 2 changes nothing.
+        await CorrectRun1Async(workspace, race, t => t.CorrectStatusesAsync([1], TimingStatus.DSQ, "Operator", "Jury decision"));
+        await workspace.Timing.SelectRunAsync(race.First.Id);
+        await workspace.Timing.StartAsync(new LineSource([]), RealOptions(), "Operator");
+        var refused = await Assert.ThrowsAsync<DomainValidationException>(() => workspace.Timing.SelectRunAsync(list.Id));
+        Assert.Contains("Bib 1 1:01.00 → DSQ", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(race.First.Id, workspace.Timing.Snapshot!.ListId);
+    }
+
     [Fact]
     public async Task AnArbitraryOlderVersionCannotVouchForStaleResults()
     {
@@ -483,12 +591,50 @@ public sealed class LaterRunSourceTests : IDisposable
     }
 
     [Fact]
-    public void AMalformedSimulatorPacketIsNotTimingInput()
+    public void AMalformedSimulatorPacketIsNotActualTimingButStillCountsForTrainingSeparation()
     {
         var session = new CaptureSession(Guid.NewGuid(), Guid.NewGuid(), SimulatorOptions(), TimingRulesTests.At, null, true);
         RawTimingPacket Packet(string text) => new(session.Id, 1, TimingRulesTests.At, "alge-ascii/v1", "Synthetic", "1", System.Text.Encoding.ASCII.GetBytes(text));
-        Assert.False(TimingReplay.HasImpulses(session, [Packet("garbage\r")], new AlgeDecoderFactory()));
-        Assert.True(TimingReplay.HasImpulses(session, [Packet(" 0001 C0 12:00:00.0000 00\r")], new AlgeDecoderFactory()));
+        var decoders = new AlgeDecoderFactory();
+        // No decoded impulse: not actual timing, so it neither blocks a redraw of the later run nor counts as source timing ...
+        Assert.False(TimingReplay.HasPhysicalImpulses(session, [Packet("garbage\r")], decoders));
+        Assert.True(TimingReplay.HasPhysicalImpulses(session, [Packet(" 0001 C0 12:00:00.0000 00\r")], decoders));
+        Assert.True(TimingReplay.HasPhysicalImpulses(session, [Packet("garbage\r")], null));
+        // ... but a delivered packet still makes the revision training, which the redraw lock and set-aside path keep protecting.
+        Assert.True(TimingReplay.HasImpulses(session, [Packet("garbage\r")], decoders));
         Assert.True(TimingReplay.HasImpulses(session, [Packet("garbage\r")], null));
+    }
+
+    [Fact]
+    public void ReclassifiedNonFinisherTogetherWithAnOrderChangeNamesEveryChangedBib()
+    {
+        var source = TimingRulesTests.List(4);
+        (TimingStatus, long?) Result(StartListEntry e, TimingStatus bib4, bool dsqBib1)
+            => e.Bib == 4 ? (bib4, null) : e.Bib == 1 && dsqBib1 ? (TimingStatus.DSQ, null) : (TimingStatus.Finished, 6000 + e.Bib * 100L);
+        var dnf = Snapshot(source, e => Result(e, TimingStatus.DNF, false));
+        var later = FisStartOrder.SecondRun(source, dnf.ToRunFinishes());
+        var both = LaterRunSource.Evaluate(later, source, Snapshot(source, e => Result(e, TimingStatus.DSQ, true)));
+        Assert.True(both.Blocks);
+        Assert.Equal([1, 4], both.Bibs);
+        Assert.Contains("Bib 1 1:01.00 → DSQ", both.Message, StringComparison.Ordinal);
+        Assert.Contains("Bib 4 DNF → DSQ", both.Message, StringComparison.Ordinal);
+        Assert.Contains("start order no longer matches", both.Message, StringComparison.Ordinal);
+        // Only the non-finisher changed: the order is intact, and the message says so.
+        var only = LaterRunSource.Evaluate(later, source, Snapshot(source, e => Result(e, TimingStatus.DSQ, false)));
+        Assert.Equal([4], only.Bibs);
+        Assert.DoesNotContain("no longer matches", only.Message, StringComparison.Ordinal);
+        Assert.Contains("classification changed", only.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class LineSource(string[] lines) : ITimingSource
+    {
+        public TaskCompletionSource Delivered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
+        {
+            foreach (var line in lines) { await receive(new("alge-ascii/v1", "Synthetic", "1", System.Text.Encoding.ASCII.GetBytes(line))); }
+            Delivered.SetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+        }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

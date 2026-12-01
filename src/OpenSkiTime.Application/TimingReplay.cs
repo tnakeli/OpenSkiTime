@@ -134,7 +134,7 @@ public static class TimingReplay
     {
         ArgumentNullException.ThrowIfNull(data);
         return data.Audit.Any(a => a.After.Kind != DecisionKind.StartOrder)
-            || data.Sessions.Any(s => HasImpulses(s, data.Packets.Where(p => p.SessionId == s.Id), factory));
+            || data.Sessions.Any(s => HasPhysicalImpulses(s, data.Packets.Where(p => p.SessionId == s.Id), factory));
     }
 
     public static bool HasInput(TimingReplayData data, TimingSnapshot snapshot)
@@ -143,17 +143,17 @@ public static class TimingReplay
         return data.Audit.Count > 0 || HasTrainingInput(data) || snapshot.Observations.Any(x => x.Observation.PhysicalChannel is not null);
     }
 
-    // One predicate for every timing check: simulator and replay sessions are decoded like real ones. Without a decoder every
-    // device message counts, which only ever protects more than necessary.
+    // Training separation and the redraw lock count every delivered device message of a simulator or replay session, also a
+    // malformed one. Without a decoder every device message counts, which only ever protects more than necessary.
     public static bool HasImpulses(CaptureSession session, IEnumerable<RawTimingPacket> packets, ITimingDecoderFactory? factory)
     {
         ArgumentNullException.ThrowIfNull(session); ArgumentNullException.ThrowIfNull(packets);
-        return HasPhysicalImpulses(session, packets, factory);
+        return session.Options.Simulation ? packets.Any(x => x.Protocol != TransportStatus) : HasPhysicalImpulses(session, packets, factory);
     }
 
     /// <summary>
-    /// Whether a session holds at least one decoded physical impulse. Unlike <see cref="HasImpulses"/> a simulator or replay
-    /// session is decoded too, so a malformed packet that is preserved as raw input does not count as timing. Without a
+    /// Whether a session holds at least one decoded physical impulse. Unlike <see cref="HasImpulses"/>, which counts every delivered packet
+    /// for training separation, a simulator or replay session is decoded too, so a malformed packet preserved as raw input does not count as timing. Without a
     /// decoder every device message counts, which only ever protects more than necessary.
     /// </summary>
     public static bool HasPhysicalImpulses(CaptureSession session, IEnumerable<RawTimingPacket> packets, ITimingDecoderFactory? factory)

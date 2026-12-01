@@ -151,7 +151,7 @@ public sealed partial class MainViewModel
             : DrawRun == 1 ? _drawPointsIssue
             : DrawRun != 2 ? $"Start lists for Run {DrawRun} are not supported."
             : _sourceRun is null ? "Draw Run 1 before preparing Run 2."
-            : _sourceTiming is { Complete: false } ? "Run 1 is incomplete. Finish or classify every starter in Timing."
+            : _sourceTiming is { Complete: false } incomplete ? LaterRunSource.Incomplete(incomplete, DrawRun - 1, DrawRun).Message
             : string.Empty;
     // A list that has been raced can always be exported. Before that, only changed Run 1 results block it: other audited
     // Run 1 changes (an ignored stray impulse, a queue reorder) leave the starting order valid.
