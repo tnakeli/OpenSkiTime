@@ -88,7 +88,8 @@ public sealed class LiveDocumentServerTests
         Assert.Equal([Id(big)], await Listed(http, server, session));
         using var state = new HttpRequestMessage(HttpMethod.Put, $"{server.Endpoint}/api/sessions/{session.SessionId}/state") { Content = new ByteArrayContent(new byte[3 * Mib]) };
         state.Content.Headers.ContentType = new("application/json"); state.Headers.Authorization = new("Bearer", session.PublisherToken);
-        using var tooLarge = await http.SendAsync(state);
+        state.Headers.ExpectContinue = true; // the server refuses the declared length before the body is sent
+        using var tooLarge = await Uploads.SendAsync(state);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, tooLarge.StatusCode);
     }
 
