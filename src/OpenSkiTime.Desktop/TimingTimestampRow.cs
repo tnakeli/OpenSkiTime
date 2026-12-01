@@ -5,6 +5,8 @@ namespace OpenSkiTime.Desktop;
 
 public sealed record TimingTimestampCell(Guid ListId, ObservationReview Review, TimingDecision Decision)
 {
+    public TimingAudit? AssignmentAudit { get; init; }
+    public long? ObservationAuditId { get; init; }
     public string Key => Review.Observation.Key;
     public string Time => TimingTime.FormatTimeOfDay(Review.Observation.DeviceTicks);
     public int Channel => Review.Observation.Channel!.Value;
@@ -56,8 +58,14 @@ public sealed record TimingTimestampRow(string Key, int? Bib, string Name, IRead
         // mistaken for a device that sends nothing.
         var noRole = snapshot.Observations.Where(x => x.Observation is { Kind: ObservationKind.Impulse, DeviceTicks: not null, Channel: >= 100 }
             && x.DuplicateOf is null).ToArray();
-        TimingTimestampCell Cell(ObservationReview review) => new(snapshot.ListId, review,
-            TimingEngine.CurrentDecision(new(DecisionKind.Assignment, review.Observation.Key), snapshot.Audit));
+        var history = snapshot.Audit.ToLookup(x => x.After.ObservationKey, StringComparer.Ordinal);
+        TimingTimestampCell Cell(ObservationReview review)
+        {
+            var events = history[review.Observation.Key];
+            var assignment = events.LastOrDefault(x => x.After.Kind == DecisionKind.Assignment);
+            return new(snapshot.ListId, review, assignment?.After ?? new(DecisionKind.Assignment, review.Observation.Key))
+                { AssignmentAudit = assignment, ObservationAuditId = events.LastOrDefault()?.Id };
+        }
         IEnumerable<TimingTimestampCell?> Cells(Func<int, TimingTimestampCell?> get) => Enumerable.Range(0, 22)
             .Select(index => index == 0 ? get(0) : index == 21 ? get(1) : get(index + 1));
         var rows = new List<TimingTimestampRow>();

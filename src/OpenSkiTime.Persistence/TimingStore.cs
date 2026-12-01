@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using OpenSkiTime.Application;
@@ -320,6 +321,8 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
         { throw new DomainValidationException("Enter an operator and a reason for the timing change."); }
         if (edits.Count == 0 || edits.Select(x => TimingEngine.DecisionKey(x.After)).Distinct().Count() != edits.Count)
         { throw new DomainValidationException("A timing operation must change each target at most once."); }
+        if (edits.Any(x => x.BatchId == Guid.Empty))
+        { throw new DomainValidationException("A timing audit batch identifier must be non-empty when supplied."); }
         var rows = await TimingWriteAsync(async db =>
         {
             var version = await db.TimingAudit.Where(x => x.ListId == listId).MaxAsync(x => (long?)x.Id, ct) ?? 0;
@@ -383,7 +386,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
                 else if (!entries.Any(x => x.Entrant.CompetitorId == after.CompetitorId))
                 { throw new DomainValidationException("Unknown starter."); }
                 var result = new TimingAuditRow { ListId = listId, At = at, Operator = operatorName.Trim(), Reason = reason.Trim(),
-                    BeforeJson = JsonSerializer.Serialize(before), AfterJson = JsonSerializer.Serialize(after), ReversesId = reversesId };
+                    BeforeJson = JsonSerializer.Serialize(before), AfterJson = SerializeTimingDecision(after, edit.BatchId), ReversesId = reversesId };
                 db.TimingAudit.Add(result);
                 results.Add(result);
                 changes = [.. changes, new(0, listId, at, operatorName.Trim(), reason.Trim(), before, after, reversesId)];
@@ -435,6 +438,27 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
 
     private static CaptureSession ToCapture(CaptureRow row) => new(row.Id, row.ListId,
         StoredJson.Read<CaptureOptions>(row.OptionsJson, "capture settings"), row.StartedAt, row.StoppedAt, row.CleanStop);
-    private static TimingAudit ToAudit(TimingAuditRow row) => new(row.Id, row.ListId, row.At, row.Operator, row.Reason,
-        StoredJson.Read<TimingDecision>(row.BeforeJson, "timing audit decision"), StoredJson.Read<TimingDecision>(row.AfterJson, "timing audit decision"), row.ReversesId);
+    // Keep grouping in the existing journal payload, separate from the decision used by replay.
+    private static string SerializeTimingDecision(TimingDecision decision, Guid? batchId)
+    {
+        if (batchId is null) { return JsonSerializer.Serialize(decision); }
+        var json = JsonSerializer.SerializeToNode(decision)!.AsObject();
+        json[nameof(TimingAudit.BatchId)] = JsonValue.Create(batchId.Value);
+        return json.ToJsonString();
+    }
+
+    private static TimingAudit ToAudit(TimingAuditRow row)
+    {
+        var after = StoredJson.Read<TimingDecision>(row.AfterJson, "timing audit decision");
+        using var json = JsonDocument.Parse(row.AfterJson);
+        Guid? batchId = null;
+        if (json.RootElement.TryGetProperty(nameof(TimingAudit.BatchId), out var batch))
+        {
+            if (batch.ValueKind != JsonValueKind.String || !batch.TryGetGuid(out var id) || id == Guid.Empty)
+            { throw new SeriesFileException("The timing audit batch identifier is unreadable. Restore a verified backup."); }
+            batchId = id;
+        }
+        return new(row.Id, row.ListId, row.At, row.Operator, row.Reason,
+            StoredJson.Read<TimingDecision>(row.BeforeJson, "timing audit decision"), after, row.ReversesId) { BatchId = batchId };
+    }
 }

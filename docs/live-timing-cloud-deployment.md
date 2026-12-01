@@ -31,6 +31,7 @@ Upgrading an existing deployment: before deploying an image with publisher keys,
 
 - `GET /` lists every active session that has published state, linking to `/r/{sessionId}`. `GET /api/sessions` returns the same list as JSON (session ID, name, place, discipline, date, gender, category, FIS codex, update time and paused flag) without credentials.
 - `GET /.well-known/security.txt` returns an RFC 9116 contact. `LiveTiming__SecurityContact` overrides the default GitHub private vulnerability reporting URL for self-hosted servers; the expiry renews daily to 180 days ahead and the canonical URL uses the public base URL.
+- `GET /api/capabilities`, `GET /api/sessions/{id}/documents` and `GET /api/sessions/{id}/documents/{documentId}` are public: the optional features, and the list and PDF documents of a session (see [PDF documents](live-timing.md#pdf-documents)). Documents are RAM only and disappear with a restart, like the state. A PDF upload is the raw request body of at most 10 MiB; the server raises the body limit for that endpoint only after it has verified the session token, so `LiveTiming__MaxBodyBytes` needs no change.
 - Viewer pages link to the OpenSkiTime privacy statement. Self-hosted operators publishing for others should provide their own privacy information.
 
 ## Configuration
@@ -54,6 +55,8 @@ All application settings use ASP.NET Core configuration. Environment uses `__` f
 | `LiveTiming__TrustForwardedFor` | `false` | Set `true` only behind exactly one trusted ingress proxy that appends the client address to `X-Forwarded-For` (Azure Container Apps). The last entry is then used as the client address for limits. The Bicep template sets it. |
 | `LiveTiming__RadioMaxMegabytes` | `64`; clamped 1–1,024 | RAM for race radio clips across all sessions; beyond it the oldest clip of the session holding the most clip bytes is evicted, so one session's uploads cannot evict a session that holds less. Each session also keeps at most 32 clips and 8 MiB. Include it in memory sizing. |
 | `LiveTiming__RadioMusicMaxMegabytes` | `256`; clamped 0–4,096 | RAM for race radio background music across all sessions (at most 48 MB per session). It counts received tracks; a track beyond it is refused with 503; `0` disables music. Include it in memory sizing. |
+| `LiveTiming__DocumentMaxMegabytes` | `256`; clamped 1–4,096 | RAM for PDF documents across all sessions (each session: at most 20 documents, 10 MiB each, 50 MiB in total). It counts received bytes and uploads in flight; an upload beyond it is refused with 503 and no session's document is evicted. Include it in memory sizing. |
+| `LiveTiming__DocumentUploadSeconds` | `60`; clamped 5–600 | Time one PDF upload may take before the server drops it (408). |
 | `LiveTiming__SecurityContact` | GitHub private vulnerability reporting | `https:` or `mailto:` contact published in `/.well-known/security.txt`. |
 | `Logging__LogLevel__Default` | Image: `Warning` | Operational verbosity; never enable body/Authorization logging. |
 

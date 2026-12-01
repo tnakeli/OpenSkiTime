@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using OpenSkiTime.Application;
@@ -24,6 +25,144 @@ public sealed class TimingActionTargetTests
     private static readonly DateOnly s_date = new(2026, 9, 27);
     private static long At(int hour, int minute, int second) => s_date.ToDateTime(new TimeOnly(hour, minute, second)).Ticks
         - s_date.ToDateTime(TimeOnly.MinValue).Ticks;
+
+    [AvaloniaFact]
+    public async Task TimestampIgnoreConfirmsExactSelectionAndKeepsFocusDuringCapture()
+    {
+        var race = await RaceAsync(2);
+        try
+        {
+            var (vm, timing, source) = (race.Vm, race.Timing, race.Source);
+            vm.TimingOperator = "Timer";
+            await timing.HoldAllAsync();
+            await source.PulseAsync(0, At(12, 0, 0));
+            await source.PulseAsync(1, At(12, 0, 1));
+            await UntilAsync(() => timing.Snapshot!.Observations.Count == 2);
+            vm.RefreshTiming();
+            var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1366, Height = 850 };
+            window.Show();
+            try
+            {
+                var view = window.FindControl<TimingView>("TimingWorkspace")!;
+                var grid = view.FindControl<DataGrid>("TimestampsGrid")!;
+                var finish = vm.TimestampRows[0];
+                var start = vm.TimestampRows[1];
+                void Shortcut()
+                {
+                    grid.Focus();
+                    window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.Control);
+                    Dispatcher.UIThread.RunJobs();
+                }
+                void Press(IgnoreTimestampsDialog dialog, string name) =>
+                    dialog.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                string[] Items(IgnoreTimestampsDialog dialog) =>
+                    dialog.FindControl<ItemsControl>("IgnoreTimestampItems")!.ItemsSource!.Cast<string>().ToArray();
+
+                grid.SelectedItem = finish;
+                Shortcut();
+                var single = Assert.IsType<IgnoreTimestampsDialog>(view.TimestampIgnoreDialog);
+                Assert.StartsWith("Finish · 12:00:01.0000000 ·", Assert.Single(Items(single)), StringComparison.Ordinal);
+                single.FindControl<TextBox>("IgnoreTimestampOperator")!.Text = " ";
+                Press(single, "ConfirmTimestampIgnore");
+                Assert.True(single.FindControl<TextBlock>("IgnoreTimestampError")!.IsVisible);
+                Assert.Empty(timing.Snapshot!.Audit);
+                single.FindControl<TextBox>("IgnoreTimestampOperator")!.Text = "Timer";
+                Press(single, "ConfirmTimestampIgnore");
+                Assert.Same(single, view.TimestampIgnoreDialog);
+                Press(single, "CancelTimestampIgnore");
+                await UntilAsync(() => view.TimestampIgnoreDialog is null);
+                Assert.Empty((await race.Workspace.ReadTimingAsync(timing.ListId!.Value)).Audit);
+
+                grid.SelectedItems.Add(start);
+                await source.PulseAsync(1, At(12, 0, 2));
+                await UntilAsync(() => timing.Snapshot!.Observations.Count == 3);
+                vm.RefreshTiming();
+                Assert.Equal(new[] { finish.Key, start.Key }.Order(),
+                    grid.SelectedItems.OfType<TimingTimestampRow>().Select(x => x.Key).Order());
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var cell = grid.GetVisualDescendants().OfType<Border>().Single(x =>
+                    x.Tag is TimingTimestampCell stamp && stamp.Key == finish.Key && x.Bounds.Width > 0);
+                var point = cell.TranslatePoint(new Point(8, 8), window)!.Value;
+                window.MouseDown(point, MouseButton.Right);
+                window.MouseUp(point, MouseButton.Right);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(grid.ContextMenu!.IsOpen);
+                Assert.Equal(2, grid.SelectedItems.Count);
+                var ignore = grid.ContextMenu.Items.OfType<MenuItem>().Single(x => Equals(x.Header, "Ignore selected timestamps…"));
+                Assert.True(ignore.IsEnabled);
+                ignore.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                grid.ContextMenu.Close();
+                var bulk = Assert.IsType<IgnoreTimestampsDialog>(view.TimestampIgnoreDialog);
+                var labels = Items(bulk);
+                Assert.Equal(2, labels.Length);
+                Assert.Contains(labels, x => x.StartsWith("Start · 12:00:00.0000000 ·", StringComparison.Ordinal));
+                Assert.Contains(labels, x => x.StartsWith("Finish · 12:00:01.0000000 ·", StringComparison.Ordinal));
+                bulk.FindControl<TextBox>("IgnoreTimestampOperator")!.Text = "Timer";
+                bulk.FindControl<TextBox>("IgnoreTimestampReason")!.Text = "Synthetic stray impulses";
+                Press(bulk, "ConfirmTimestampIgnore");
+                await UntilAsync(() => view.TimestampIgnoreDialog is null);
+                Assert.False(vm.IsError, vm.StatusMessage);
+                Assert.True(grid.IsFocused || grid.IsKeyboardFocusWithin);
+                string[] ignoredStates = ["Ignored", "Ignored", "Unassigned"];
+                Assert.Equal(ignoredStates, timing.Snapshot!.Observations.Select(x => x.State));
+                Shortcut();
+                Assert.Null(view.TimestampIgnoreDialog);
+                Assert.True(vm.IsError);
+
+                grid.SelectedItems.Clear();
+                grid.SelectedItem = vm.TimestampRows.Single(x => x.Key == finish.Key);
+                grid.ContextMenu.Open(grid);
+                Dispatcher.UIThread.RunJobs();
+                var undo = grid.ContextMenu.Items.OfType<MenuItem>().Single(x => Equals(x.Header, "Undo timestamp ignore"));
+                Assert.True(undo.IsEnabled);
+                undo.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                grid.ContextMenu.Close();
+                await UntilAsync(() => timing.Snapshot!.Audit.Count == 4);
+                Assert.All(timing.Snapshot!.Observations, x => Assert.Equal("Unassigned", x.State));
+
+                grid.SelectedItems.Clear();
+                grid.SelectedItem = vm.TimestampRows.Single(x => x.Key == finish.Key);
+                grid.SelectedItems.Add(vm.TimestampRows.Single(x => x.Key == start.Key));
+                Shortcut();
+                var stale = Assert.IsType<IgnoreTimestampsDialog>(view.TimestampIgnoreDialog);
+                Assert.Equal(2, Items(stale).Length);
+                await timing.CorrectAsync(new(DecisionKind.Assignment, start.Key, Bib: race.Order[0]), "Timer", "Identified starter");
+                vm.RefreshTiming();
+                stale.FindControl<TextBox>("IgnoreTimestampOperator")!.Text = "Timer";
+                stale.FindControl<TextBox>("IgnoreTimestampReason")!.Text = "Synthetic stale selection";
+                Press(stale, "ConfirmTimestampIgnore");
+                await UntilAsync(() => view.TimestampIgnoreDialog is null);
+                Assert.True(vm.IsError);
+                Assert.Contains("selected timestamp changed", vm.StatusMessage, StringComparison.Ordinal);
+                Assert.Equal(5, (await race.Workspace.ReadTimingAsync(timing.ListId!.Value)).Audit.Count);
+                Assert.Equal("Unassigned", timing.Snapshot!.Observations.Single(x => x.Observation.Key == finish.Key).State);
+
+                grid.SelectedItems.Clear();
+                grid.SelectedItem = vm.TimestampRows.Single(x => x.Key == finish.Key);
+                var assigned = vm.TimestampRows.Single(x => x.Bib == race.Order[0]);
+                grid.SelectedItems.Add(assigned);
+                Shortcut();
+                Assert.Null(view.TimestampIgnoreDialog);
+                Assert.Contains("Select only unassigned", vm.StatusMessage, StringComparison.Ordinal);
+
+                grid.SelectedItems.Remove(assigned);
+                Shortcut();
+                var singleCommit = Assert.IsType<IgnoreTimestampsDialog>(view.TimestampIgnoreDialog);
+                Assert.Single(Items(singleCommit));
+                singleCommit.FindControl<TextBox>("IgnoreTimestampOperator")!.Text = "Timer";
+                singleCommit.FindControl<TextBox>("IgnoreTimestampReason")!.Text = "Synthetic finish impulse";
+                Press(singleCommit, "ConfirmTimestampIgnore");
+                await UntilAsync(() => view.TimestampIgnoreDialog is null);
+                Assert.False(vm.IsError, vm.StatusMessage);
+                Assert.Equal(finish.Key, timing.Snapshot!.Audit[^1].After.ObservationKey);
+                Assert.True(timing.Snapshot.Audit[^1].After.Ignored);
+                Assert.True(timing.IsActive);
+            }
+            finally { window.Close(); }
+        }
+        finally { await race.DisposeAsync(); }
+    }
 
     [AvaloniaFact]
     public async Task NextStartDnsClassifiesOnlyTheStarterTheScreenShowed()

@@ -12,6 +12,7 @@ var creationPerMinute = Math.Clamp(builder.Configuration.GetValue("LiveTiming:Cr
 var requestsPerMinute = Math.Clamp(builder.Configuration.GetValue("LiveTiming:RequestsPerMinute", 3000), 60, 100000);
 var maxConnections = Math.Clamp(builder.Configuration.GetValue("LiveTiming:MaxConnections", 1000), 10, 10000);
 var connectionsPerClient = Math.Clamp(builder.Configuration.GetValue("LiveTiming:ConnectionsPerClient", 200), 1, maxConnections);
+var documentUploadTimeout = TimeSpan.FromSeconds(Math.Clamp(builder.Configuration.GetValue("LiveTiming:DocumentUploadSeconds", 60), 5, 600));
 var trustForwardedFor = builder.Configuration.GetValue("LiveTiming:TrustForwardedFor", false);
 builder.WebHost.ConfigureKestrel(o =>
 {
@@ -180,6 +181,27 @@ app.MapPost("/api/sessions/{id:guid}/radio/clips", async (Guid id, RadioClipUplo
 });
 app.MapGet("/api/sessions/{id:guid}/radio/clips/{clipId:guid}", (Guid id, Guid clipId, SessionStore store) =>
     store.ClipAudio(id, clipId) is { } clip ? Results.Bytes(clip.Audio, clip.ContentType) : Results.NotFound());
+// Optional features, so a publisher can tell a server with PDF documents from an older one (which answers 404 here).
+app.MapGet("/api/capabilities", (SessionStore store) => Results.Ok(new LiveCapabilities(LiveProtocol.Version, store.DocumentCapability)));
+// PDF documents: RAM-only and content addressed, separate from result publishing. The publisher declares the complete manifest, then
+// uploads the bytes the server reports missing, one request each. Everything else here is public like the race view, but only
+// documents of the active manifest are served.
+app.MapPut("/api/sessions/{id:guid}/documents", (Guid id, LiveDocumentManifest manifest, HttpContext context, SessionStore store) =>
+    Authorize(context, store, id) is null ? Results.Unauthorized() : Results.Ok(store.SetDocuments(id, manifest)));
+app.MapGet("/api/sessions/{id:guid}/documents", (Guid id, SessionStore store) => Results.Ok(new LiveDocumentList(store.Documents(id))));
+app.MapPut("/api/sessions/{id:guid}/documents/{documentId}", (Guid id, string documentId, HttpContext context, SessionStore store) =>
+    LiveDocumentEndpoints.Upload(id, documentId, context, store, documentUploadTimeout));
+app.MapGet("/api/sessions/{id:guid}/documents/{documentId}", (Guid id, string documentId, HttpContext context, SessionStore store) =>
+{
+    // The buffer stays charged to the server-wide limit until the response ends, even when the document is removed meanwhile.
+    if (!LiveDocuments.IsId(documentId) || store.LeaseDocument(id, documentId) is not { } document) { return Results.NotFound(); }
+    context.Response.RegisterForDispose(document.Lease);
+    var headers = context.Response.Headers;
+    headers.ContentDisposition = LiveDocuments.ContentDisposition(document.Info.FileName);
+    headers.ContentSecurityPolicy = LiveDocuments.ContentSecurityPolicy;
+    headers.XContentTypeOptions = "nosniff";
+    return Results.Bytes(document.Bytes, LiveDocuments.ContentType, enableRangeProcessing: true);
+});
 app.MapDelete("/api/sessions/{id:guid}", Delete);
 app.MapDelete("/api/sessions/{id:guid}/data", Delete);
 app.MapHub<LiveHub>("/live").RequireRateLimiting("viewers");

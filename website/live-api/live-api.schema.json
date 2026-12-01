@@ -193,6 +193,49 @@
         "revision": { "type": "integer" }
       }
     },
+    "Document": {
+      "title": "Document",
+      "description": "One PDF document of a race, for example a start list. Documents are held in the server's memory only and disappear with the race.",
+      "type": "object",
+      "required": ["id", "title", "fileName", "bytes"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Lowercase hexadecimal SHA-256 of the file. The ID identifies the content: the same ID always names the same bytes." },
+        "title": { "type": "string", "description": "Title for display, one line of at most 100 characters." },
+        "fileName": { "type": "string", "description": "Suggested file name: ASCII letters, digits, dot, dash, underscore and space, ending in .pdf." },
+        "bytes": { "type": "integer", "minimum": 1, "description": "Size of the file; at most 10 MiB." }
+      }
+    },
+    "DocumentList": {
+      "title": "DocumentList",
+      "description": "The documents of a race that can be downloaded now, in the order the organizer gave them. Empty when there are none.",
+      "type": "object",
+      "required": ["documents"],
+      "properties": {
+        "documents": { "type": "array", "items": { "$ref": "#/$defs/Document" } }
+      }
+    },
+    "DocumentLimits": {
+      "title": "DocumentLimits",
+      "description": "The limits of PDF documents on this server.",
+      "type": "object",
+      "required": ["maxDocuments", "maxDocumentBytes", "maxSessionBytes", "maxServerBytes"],
+      "properties": {
+        "maxDocuments": { "type": "integer", "description": "Documents per race." },
+        "maxDocumentBytes": { "type": "integer", "description": "Size of one file." },
+        "maxSessionBytes": { "type": "integer", "description": "Total size of the documents of one race." },
+        "maxServerBytes": { "type": "integer", "description": "Total size of the documents of all races on the server." }
+      }
+    },
+    "Capabilities": {
+      "title": "Capabilities",
+      "description": "Optional features of the server. A server released before PDF documents has no such endpoint and answers 404.",
+      "type": "object",
+      "required": ["protocol", "documents"],
+      "properties": {
+        "protocol": { "type": "integer", "description": "The live protocol version of the server." },
+        "documents": { "oneOf": [{ "$ref": "#/$defs/DocumentLimits" }, { "type": "null" }], "description": "Limits of PDF documents; null when the server does not offer them." }
+      }
+    },
     "SessionStatus": {
       "title": "SessionStatus",
       "type": "string",

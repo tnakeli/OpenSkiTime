@@ -411,7 +411,12 @@ class PipelineMixin:
             return True
         if result.status == "timeout":
             return True
-        summary = _verify_summary(result.outputs.get("verify.json", b""))
+        # The environment's real-window failure seen earlier for this task: it explains the same
+        # failure when the commit without the patch cannot run the suite at all.
+        summary = _verify_summary(result.outputs.get("verify.json", b""),
+                                  known_e2e_failure=known_e2e_failure(task))
+        if summary["e2e_preexisting_failure"]:
+            task["known_e2e_failure"] = summary["e2e_preexisting_failure"]
         if result.status == "ok" and summary["passed"]:
             record["attempts"]["verify"] = 0
             task["verification_log"] = None
@@ -757,7 +762,14 @@ def _failure_kind(message: str) -> str:
     return re.sub(r"\d+", "#", message).strip()
 
 
-def _verify_summary(raw: bytes) -> dict[str, Any]:
+def known_e2e_failure(task: dict[str, Any]) -> str | None:
+    """The real-window failure an earlier verification of the task established as the
+    environment's (kept even when a later run passes)."""
+    return (task.get("known_e2e_failure")
+            or (task.get("verification") or {}).get("e2e_preexisting_failure") or None)
+
+
+def _verify_summary(raw: bytes, known_e2e_failure: str | None = None) -> dict[str, Any]:
     """Untrusted numbers from the VM, reduced to a small validated summary."""
     try:
         data = json.loads(raw.decode("utf-8")) if raw else {}
@@ -798,6 +810,16 @@ def _verify_summary(raw: bytes) -> dict[str, Any]:
                          and not failure.startswith("build failed")
                          and item.get("baseline_exit_code") not in (0, None) and baseline is not None
                          and _failure_kind(baseline) == _failure_kind(failure))
+            if (not explained and known_e2e_failure and failure
+                    and item.get("exit_code") not in (0, None)
+                    and not failure.startswith("build failed")
+                    and item.get("baseline_exit_code") not in (0, None)
+                    and (baseline is None or not baseline or baseline.startswith("build failed"))
+                    and _failure_kind(failure) == _failure_kind(known_e2e_failure)):
+                # The commit without the patch could not run the suite (for example it does not
+                # build), so the comparison falls back to the environment failure that an
+                # earlier verification of this task established.
+                explained = True
             if explained:
                 e2e_preexisting = failure
             elif item.get("exit_code") != 0:

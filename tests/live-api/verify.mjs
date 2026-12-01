@@ -280,6 +280,30 @@ try {
   await settled();
   assert.equal(mirror.paused, true);
 
+  // PDF documents: the public list and download of the session's active manifest, as documented. The server has no document
+  // for an ID the manifest does not list, and the bytes are served with their security headers.
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(200, 0x20), Buffer.from('\n%%EOF\n')]);
+  const documentId = crypto.createHash('sha256').update(pdf).digest('hex');
+  await call('PUT', '/documents', { documents: [{ id: documentId, title: 'Synthetic start list', fileName: 'start-list.pdf', bytes: pdf.length }] });
+  assert.deepEqual(await (await fetch(`${origin}/api/sessions/${session.sessionId}/documents`)).json(), { documents: [] }, 'Declared documents are listed once received');
+  const uploaded = await fetch(`${origin}/api/sessions/${session.sessionId}/documents/${documentId}`, { method: 'PUT', body: pdf,
+    headers: { Authorization: `Bearer ${session.publisherToken}`, 'Content-Type': 'application/pdf' } });
+  assert.equal(uploaded.status, 200);
+  const documents = await (await fetch(`${origin}/api/sessions/${session.sessionId}/documents`)).json();
+  assert.deepEqual(documents, { documents: [{ id: documentId, title: 'Synthetic start list', fileName: 'start-list.pdf', bytes: pdf.length }] });
+  received.push(['DocumentList', documents]);
+  const served = await fetch(`${origin}/api/sessions/${session.sessionId}/documents/${documentId}`);
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get('content-type'), 'application/pdf');
+  assert.equal(served.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(served.headers.get('content-disposition'), 'inline; filename="start-list.pdf"');
+  assert(served.headers.get('content-security-policy').startsWith("default-src 'none'"));
+  assert.deepEqual(Buffer.from(await served.arrayBuffer()), pdf);
+  assert.equal((await fetch(`${origin}/api/sessions/${session.sessionId}/documents/${'0'.repeat(64)}`)).status, 404);
+  const capabilities = await (await fetch(`${origin}/api/capabilities`)).json();
+  received.push(['Capabilities', capabilities]);
+  assert.equal(capabilities.documents.maxDocumentBytes, 10 * 1024 * 1024);
+
   // Everything the server sent is documented.
   received.push(['State', await (await fetch(`${origin}/api/sessions/${session.sessionId}/state`)).json()]);
   for (const race of await (await fetch(`${origin}/api/sessions`)).json()) received.push(['Race', race]);
@@ -287,7 +311,7 @@ try {
   await call('DELETE', '', undefined, 204);
   await until('the deletion', () => received.some(([type, x]) => type === 'SyncMessage' && x.status === 'Deleted'));
   const kinds = new Set(received.map(([type, x]) => type + (x.status ? ` ${x.status}` : '')));
-  for (const kind of ['SyncMessage Live', 'SyncMessage Awaiting', 'SyncMessage Deleted', 'DeltaMessage', 'BeaconMessage Live', 'State', 'Race'])
+  for (const kind of ['SyncMessage Live', 'SyncMessage Awaiting', 'SyncMessage Deleted', 'DeltaMessage', 'BeaconMessage Live', 'State', 'Race', 'DocumentList', 'Capabilities'])
     assert(kinds.has(kind), `No ${kind} was validated.`);
   for (const [type, message] of received) assert.deepEqual(validate(schema, type, message), [], JSON.stringify(message).slice(0, 2000));
 
