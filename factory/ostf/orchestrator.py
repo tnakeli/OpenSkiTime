@@ -28,7 +28,7 @@ from .triage import TriageMixin
 from .labels import FACTORY_LABELS, MANAGED_LABELS, STATE_LABELS
 from .workorder import WorkOrderError, WorkOrderStore, path_problem
 
-TERMINAL_STATES = ("blocked", "cancelled", "declined", "ready", "needs_info")
+TERMINAL_STATES = ("blocked", "cancelled", "declined", "ready", "needs_info", "merged")
 ACTIVE_STATES = ("approved", "developing", "verifying", "publishing", "reviewing", "awaiting_ci")
 COMMAND_STATES = ("triage", "proposed", "needs_info", "declined", "blocked", "cancelled",
                   "ready") + ACTIVE_STATES

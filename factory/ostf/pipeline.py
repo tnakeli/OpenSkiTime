@@ -132,6 +132,10 @@ class PipelineMixin:
         task["master_checked_at"] = iso(now)
         self.store.save_record(record)
         pull = self.gh.get_pull(task["pr_number"])
+        if record["state"] == "ready" and (pull.get("merged") or pull.get("merged_at")):
+            # Done: the record leaves every poll (comments, master sync, conflict checks).
+            self.set_state(record, "merged", f"pull request #{task['pr_number']} merged")
+            return True
         if pull.get("state") != "open" or pull.get("mergeable_state") != "dirty":
             return False
         work_order = self._work_order(record)

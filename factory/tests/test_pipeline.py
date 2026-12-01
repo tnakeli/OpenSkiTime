@@ -1260,6 +1260,25 @@ class MasterSyncTests(Scenario):
     def mark_dirty(self):
         self.w.gh.pulls[self.w.record()["task"]["pr_number"]]["mergeable_state"] = "dirty"
 
+    def test_a_merged_pull_request_takes_the_record_out_of_every_poll(self):
+        self.assertEqual(self.to_ready(), "ready")
+        number = self.w.record()["task"]["pr_number"]
+        self.w.gh.pulls[number].update({"state": "closed", "merged": True})
+        self.w.tick(700)
+        record = self.w.record()
+        self.assertEqual(record["state"], "merged")
+        reads = []
+        original = self.w.gh.list_issue_comments
+        self.w.gh.list_issue_comments = lambda n, since=None: (reads.append(n), original(n, since))[1]
+        pulls = []
+        original_pull = self.w.gh.get_pull
+        self.w.gh.get_pull = lambda n: (pulls.append(n), original_pull(n))[1]
+        for _ in range(3):
+            self.w.tick(700)
+        self.assertNotIn(42, reads)
+        self.assertNotIn(number, pulls)
+        self.assertEqual(self.w.record()["state"], "merged")
+
     def test_a_clean_ready_pull_request_is_left_alone(self):
         self.assertEqual(self.to_ready(), "ready")
         head = self.w.record()["task"]["head_sha"]
