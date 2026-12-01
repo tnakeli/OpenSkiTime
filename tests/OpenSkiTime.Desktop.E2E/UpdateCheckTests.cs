@@ -3,6 +3,7 @@ using System.Text;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
 using FlaUI.Core.WindowsAPI;
+using Xunit;
 
 namespace OpenSkiTime.Desktop.E2E;
 
@@ -58,14 +59,14 @@ public sealed class UpdateCheckTests
 
     private static string NewRoot() => Path.Combine(Path.GetTempPath(), "openskiti-e2e-update", Guid.NewGuid().ToString("N"));
 
-    private static void OpenAbout(DesktopApp app)
+    private static void OpenAbout(DesktopApp app, bool updatesEnabled = true)
     {
         app.Click("Settings");
         Thread.Sleep(300);
         app.Press(VirtualKeyShort.ESCAPE);
         Thread.Sleep(200);
         DesktopApp.Invoke(app.ByName("About", ControlType.TabItem));
-        app.ById("UpdateStatusText");
+        if (updatesEnabled) { app.ById("UpdateStatusText"); } else { app.ById("AboutProductText"); }
     }
 
     private static string Text(AutomationElement element) => element.Name ?? "";
@@ -143,12 +144,21 @@ public sealed class UpdateCheckTests
         var root = NewRoot();
         try
         {
-            // DesktopApp turns update checking off by default; the loopback server must stay untouched even after About opens.
-            using var app = DesktopApp.Launch(root);
-            OpenAbout(app);
-            Thread.Sleep(1500);
-            Assert.Equal(0, server.Requests);
-            Assert.Null(FindChip(app));
+            // The inherited environment points at the loopback server, but DesktopApp launches with updates off by default.
+            var inherited = Environment.GetEnvironmentVariable(DesktopApp.UpdateManifestVariable);
+            Environment.SetEnvironmentVariable(DesktopApp.UpdateManifestVariable, server.Url);
+            DesktopApp app;
+            try { app = DesktopApp.Launch(root); }
+            finally { Environment.SetEnvironmentVariable(DesktopApp.UpdateManifestVariable, inherited); }
+            using (app)
+            {
+                OpenAbout(app, updatesEnabled: false);
+                Thread.Sleep(1500);
+                Assert.Equal(0, server.Requests);
+                Assert.Null(FindChip(app));
+                Assert.Null(app.Window.FindFirstDescendant(app.By.ByAutomationId("UpdateStatusText")));
+                Assert.Null(app.Window.FindFirstDescendant(app.By.ByAutomationId("CheckForUpdatesButton")));
+            }
         }
         finally { DeleteRoot(root); }
     }

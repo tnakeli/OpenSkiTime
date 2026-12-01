@@ -152,6 +152,8 @@ public sealed class UpdateVersionTests
         $$"""{ "version": "0.6.0", "windowsInstaller": { "size": 5, "sha256": "sha256:{{Hash}}" } }""",
         $$"""{ "version": "0.6.0", "windowsInstaller": { "size": 5, "sha256": "{{Hash}}0" } }""",
         $$"""{ "version": "0.6.0", "windowsInstaller": { "size": 5, "sha256": "{{Hash[..63]}}g" } }""",
+        $$"""{ "version": "0.6.0", "windowsInstaller": { "size": 5, "sha256": "\ud800{{Hash[..63]}}" } }""",
+        $$"""{ "version": "\ud800", "windowsInstaller": { "size": 5, "sha256": "{{Hash}}" } }""",
         $$"""{ "version": "0.6.0", "windowsInstaller": { "size": 5, "sha256": " {{Hash[..63]}}" } }""",
         $$"""{ "version": "0.6.0", "windowsInstaller": { "size": 5, "sha256": "{{Hash}}" }""",
     };

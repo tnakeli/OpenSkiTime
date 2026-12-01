@@ -42,7 +42,7 @@ public sealed record UpdateManifest(ReleaseVersion Version, long InstallerSize, 
             error = "";
             return true;
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             error = "The update manifest is not valid JSON.";
             return false;

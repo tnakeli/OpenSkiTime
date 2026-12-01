@@ -190,6 +190,7 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
     [Theory]
     [InlineData("{ \"version\": \"0.6.0\" }")]
     [InlineData("<html>maintenance</html>")]
+    [InlineData("{ \"version\": \"\\ud800\", \"windowsInstaller\": { \"size\": 5, \"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\" } }")]
     public async Task InvalidManifestFailsTheCheck(string body)
     {
         var client = new UpdateClient(new HttpClient(FakeHandler.Json(body)), UpdateEndpoint.Default, "1.0.0");
