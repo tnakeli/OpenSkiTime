@@ -571,6 +571,8 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
     [AvaloniaFact]
     public async Task OfflineStartupLeavesTheChipHiddenAndTheStatusLineUntouchedWhileAboutSaysSo()
     {
+        // The startup status line is only the plain prompt on Windows; elsewhere it reports the missing credential storage.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The startup status line differs without Windows credential storage.");
         using var vm = Create(FakeHandler.Offline());
         var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
         window.Show();
