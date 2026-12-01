@@ -16,8 +16,7 @@ function Save-Status { $status | ConvertTo-Json | Set-Content -LiteralPath (Join
 
 try {
     if (Test-Path -LiteralPath (Join-Path $in 'repo.bundle')) {
-        git clone --quiet --no-hardlinks (Join-Path $in 'repo.bundle') $repo 2>&1 | ForEach-Object { Write-Log "$_" }
-        git -C $repo checkout --quiet -B factory-head $job.head_sha 2>&1 | ForEach-Object { Write-Log "$_" }
+        & 'C:\ostf\bin\checkout.ps1' -HeadSha $job.head_sha -Log $log
         git -C $repo branch -f factory-base $job.base_sha 2>&1 | ForEach-Object { Write-Log "$_" }
         git -C $repo remote remove origin 2>&1 | Out-Null
         & 'C:\ostf\bin\offline-assets.ps1' -Repo $repo
@@ -38,6 +37,8 @@ try {
         }
     }
     else {
+        # No repository for this role: an empty folder, never the golden image's checkout.
+        $repo = Join-Path $work 'empty-repo'
         New-Item -ItemType Directory -Path $repo | Out-Null
     }
     $schemaFile = Join-Path $in 'schema.json'

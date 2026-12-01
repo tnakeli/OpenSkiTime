@@ -17,12 +17,18 @@ disposable, network-restricted Windows VM. Nothing you do outside the repository
 - Binary files are accepted only for the types in the work order's `allow_binary_extensions`
   (image files); create them with tools available here and never download anything.
 - Add or update tests that prove the acceptance criteria with independent expected values.
-  Use synthetic data only.
+  Use synthetic data only. Any e-mail address in code, tests or documentation must use an
+  example domain (`example.com`, `example.org`); the factory rejects patches with other
+  addresses.
 - Build and run the relevant tests on this Windows machine, for example
   `dotnet build OpenSkiTime.slnx -c Release` and
   `dotnet test tests/OpenSkiTime.Tests -c Release --filter-class "*YourTests*"`
   (see `DEVELOPMENT.md` for the filter syntax). Do not run the real-window E2E suite yourself;
-  the factory runs it separately when needed.
+  the factory runs it separately when needed. The E2E project is not part of
+  `OpenSkiTime.slnx`: when you change anything under `tests/OpenSkiTime.Desktop.E2E/`, also
+  build it with `dotnet build tests/OpenSkiTime.Desktop.E2E -c Release` and fix every compiler
+  error (it has its own `using` directives; check the existing files instead of assuming the
+  unit test project's).
 - Update documentation affected by the behavior change.
 - When the change is visible to a user, add one entry under `[Unreleased]` in `CHANGELOG.md`
   (desktop application) or `CHANGELOG-LIVE.md` (live timing server), in the style of the

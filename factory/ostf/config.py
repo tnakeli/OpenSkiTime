@@ -113,6 +113,21 @@ class VmConfig:
     vm_ip: str = "172.31.250.10"
     proxy_port: int = 8443
     boot_timeout_seconds: int = 300
+    # Parallel VMs: one name and one internal address per VM (the first pair replaces
+    # name/vm_ip). Empty lists mean the single VM above.
+    names: tuple[str, ...] = ()
+    vm_ips: tuple[str, ...] = ()
+    # Local hour (0-23) for the nightly golden refresh: every VM's 'clean' checkpoint gets the
+    # latest master branch, restored and built, so verification builds are incremental.
+    # 24 turns the refresh off.
+    refresh_hour: int = 24
+
+    @property
+    def pool(self) -> tuple[tuple[str, str], ...]:
+        """(name, address) of every VM the factory may run jobs in."""
+        if not self.names:
+            return ((self.name, self.vm_ip),)
+        return tuple(zip(self.names, self.vm_ips))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -303,6 +318,20 @@ def parse_config(data: dict[str, Any]) -> Config:
     if "nuget_hosts" in data:
         simple["nuget_hosts"] = tuple(str(h).lower() for h in data["nuget_hosts"])
 
+    vm = _build(VmConfig, data.get("vm") or {}, "vm")
+    if len(vm.names) != len(vm.vm_ips):
+        raise ConfigError("vm.names and vm.vm_ips must have the same length")
+    if len(set(n.lower() for n in vm.names)) != len(vm.names) or len(set(vm.vm_ips)) != len(vm.vm_ips):
+        raise ConfigError("vm.names and vm.vm_ips must not repeat")
+    for name in vm.names:
+        if not re.match(r"^[A-Za-z0-9][A-Za-z0-9-]{0,62}$", name):
+            raise ConfigError(f"vm.names: invalid VM name {name!r}")
+    for address in vm.vm_ips:
+        if not re.match(r"^\d{1,3}(\.\d{1,3}){3}$", address) or address == vm.host_ip:
+            raise ConfigError(f"vm.vm_ips: invalid VM address {address!r}")
+    if vm.refresh_hour > 24:
+        raise ConfigError("vm.refresh_hour must be 0-23, or 24 to turn the refresh off")
+
     return Config(
         repo=repo,
         maintainer_ids=tuple(ids),
@@ -315,7 +344,7 @@ def parse_config(data: dict[str, Any]) -> Config:
         triage_since=str(since),
         triage_daily_limit=int(triage.get("daily_limit", 6)),
         timeouts=_build(Timeouts, data.get("timeouts") or {}, "timeouts"),
-        vm=_build(VmConfig, data.get("vm") or {}, "vm"),
+        vm=vm,
         policy=_policy(data.get("policy") or {}),
         provider_hosts=provider_hosts,
         **simple,

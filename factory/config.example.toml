@@ -43,6 +43,12 @@ host_ip = "172.31.250.1"
 vm_ip = "172.31.250.10"
 proxy_port = 8443
 boot_timeout_seconds = 300
+# Parallel VMs (vm/New-OstfPool.ps1): one name and one internal address each. Leave both out
+# for the single VM above.
+# names = ["ostf-agent", "ostf-agent-2", "ostf-agent-3"]
+# vm_ips = ["172.31.250.10", "172.31.250.11", "172.31.250.12"]
+# Nightly golden refresh at this local hour (0-23); 24 turns it off.
+refresh_hour = 3
 
 [policy]
 # Factory-protected paths are built in and can only be extended:

@@ -22,6 +22,12 @@ class GitError(RuntimeError):
         self.transient = transient
 
 
+class MergeConflict(GitError):
+    def __init__(self, paths: list[str]):
+        super().__init__("merge conflict in " + ", ".join(paths[:10]))
+        self.paths = paths
+
+
 # Network and server-side failures of git transport: retried on the next tick, never blocking.
 _TRANSIENT_GIT = re.compile(
     r"(?i)could not resolve host|unable to access|failed to connect|connection (reset|refused|timed out)"
@@ -166,6 +172,48 @@ class Git:
         sha = self.rev("HEAD")
         # Plain push: never forced, so it fails if the branch moved.
         self.git("push", "origin", f"HEAD:refs/heads/{branch}")
+        return sha
+
+    def merge_base_branch(self, branch: str, expected_head: str, base_sha: str, message: str,
+                          author: tuple[str, str],
+                          validate: Callable[[list[tuple[str, str]]], list[str]],
+                          push: bool = True) -> str:
+        """Merge the base branch commit into the task branch and push the merge commit (with
+        push=False only the local merge is made, to compare it with a pushed one).
+
+        Changelog files merge with git's built-in union driver (both sides' new entries stay).
+        Any other conflict aborts the merge and raises MergeConflict with the paths. The merged
+        branch is validated against the base like a patch: only the task's own allowed paths
+        may differ from it."""
+        if not (_BRANCH.match(branch) and _SHA.match(expected_head) and _SHA.match(base_sha)):
+            raise GitError("invalid branch, head or base")
+        if push:
+            remote = self.remote_sha(branch)
+            if remote != expected_head:
+                raise GitError(f"remote branch head {remote} is not the expected {expected_head}")
+            self.fetch()
+        self._clean_checkout(expected_head, "factory-merge" if not push else branch)
+        info = self.workdir / ".git" / "info"
+        info.mkdir(parents=True, exist_ok=True)
+        (info / "attributes").write_text("CHANGELOG*.md merge=union\n", encoding="utf-8")
+        name, email = author
+        self.git("-c", f"user.name={name}", "-c", f"user.email={email}", "merge", "--no-ff",
+                 "--no-edit", "-m", message, base_sha, check=False)
+        conflicts = [p for p in self.git("diff", "--name-only", "--diff-filter=U", "-z").split("\0") if p]
+        parents = self.git("rev-list", "--parents", "-n", "1", "HEAD").split()[1:]
+        if conflicts or parents != [expected_head, base_sha]:
+            self.git("merge", "--abort", check=False)
+            self.git("reset", "--hard")
+            if conflicts:
+                raise MergeConflict(conflicts)
+            raise GitError("merging the base branch did not create a merge commit")
+        violations = self.checked_changes(validate, base_sha, "HEAD")
+        if violations:
+            self.git("reset", "--hard", expected_head)
+            raise GitError("post-merge validation failed: " + "; ".join(violations))
+        sha = self.rev("HEAD")
+        if push:
+            self.git("push", "origin", f"HEAD:refs/heads/{branch}")
         return sha
 
     def raw_changes(self, *spec: str) -> list[tuple[str, str, str, str]]:

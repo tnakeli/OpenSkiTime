@@ -26,7 +26,7 @@ The orchestrator never executes agent-generated code, commands or scripts. Agent
 | `ostf/approval.py` | Command parsing and approval verification (pure functions). |
 | `ostf/render.py` | Safe rendering of everything published on GitHub. |
 | `ostf/policy.py` | Patch parser and output validation. |
-| `ostf/github.py` | REST client with a closed operation set (no merge, release, delete or settings calls) and a read-only wrapper for dry runs. |
+| `ostf/github.py` | REST client with a closed operation set (no merge, release, delete or settings calls) and a read-only wrapper for dry runs. When GitHub reports an exhausted rate limit, it sends no request until the limit resets; the loop waits meanwhile, and the failure never blocks a work order. |
 | `ostf/gitops.py` | Trusted publishing clone: apply, re-validate, commit, push (never forced). |
 | `ostf/proxy.py` | Deny-by-default CONNECT proxy for the VM. |
 | `ostf/hyperv.py`, `vm/*.ps1` | Hyper-V backend: restore checkpoint, stage files over PowerShell Direct, run, collect, restore. |
@@ -47,7 +47,23 @@ Each run:
 5. Stops every `ostf-agent` process, lists the output folder, refuses reparse points, unexpected names and oversized files, and copies the rest to the host as data.
 6. Turns the VM off and restores the checkpoint again.
 
-Phase 1 runs one VM, so all runs are serialized. That is the required behavior until isolation and conflict handling are proven, and it also serializes the real-window tests.
+### Parallel VMs
+
+The factory can run a pool of identical VMs (`[vm] names` and `vm_ips`, created with `vm/New-OstfPool.ps1`), one job per VM at a time:
+
+- The orchestrator's logic stays serial. It runs under one lock that a worker thread releases only while its VM job runs, so state files, the trusted git clone and GitHub writes never interleave. A work order with a running job is left alone by everything else until the job ends.
+- Each VM has its own address. The egress proxy keeps one profile per VM address, and an unknown address gets the `none` profile.
+- Port ACLs on each VM's adapter allow IP traffic only to and from the host address, so the VMs on the shared Internal switch cannot reach each other.
+- A family whose login is a refreshable credential file (Codex `auth.json`) runs in one VM at a time, because two runs would refresh the same token. Families with a token in the environment (Claude) or a login in the golden image (Gemini) can run in several VMs. A family that runs in another VM is busy, not unavailable: reviews and developers wait for it instead of being swapped.
+- Each VM runs its own real-window tests on its own interactive desktop.
+
+With a single VM (no `names`), every job runs in sequence as before.
+
+### Nightly golden refresh
+
+At `[vm] refresh_hour` (local time, within four hours) the factory refreshes each VM once a night when master has changed. It restores `clean`, checks out the latest master into `C:\ostf\work\repo`, restores packages (NuGet only), builds the solution and the real-window suite in Release with no network (`vm/guest/warm.ps1`), and checkpoints that state as the new `clean`. The new checkpoint exists before the old one is removed. A failed refresh keeps the old checkpoint until the next night. Only the trusted master branch runs during a refresh.
+
+Every later run reuses that checkout. It fetches the commit from the bundle, checks it out and removes untracked files, but keeps ignored build outputs, so builds are incremental (`vm/guest/checkout.ps1`).
 
 ## Why a Windows VM
 
