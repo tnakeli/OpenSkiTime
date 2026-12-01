@@ -24,8 +24,13 @@ public sealed class TimestampTransferTests
         await timing.StartAsync(source, new("Simulator", "Test", TimingRulesTests.Date, Simulation: true)
             { IntermediateChannels = [2] }, "Operator");
         var bib = list.Plan.Entries[0].Bib;
+        var alreadyWaiting = await Assert.ThrowsAsync<DomainValidationException>(() =>
+            timing.MoveToStartAsync(list.Id, bib, null, [], "Operator"));
+        Assert.Contains("already waiting", alreadyWaiting.Message, StringComparison.Ordinal);
+        Assert.Empty((await workspace.ReadTimingAsync(list.Id)).Audit);
         await Pulse(timing, source, 0, 0);
         await Pulse(timing, source, 2, 10);
+        var onCourse = timing.Snapshot!.Results.Single();
         await Pulse(timing, source, 1, 40);
         if (classified)
         { await timing.CorrectAsync(new(DecisionKind.Status, CompetitorId: list.Plan.Entries[0].Entrant.CompetitorId,
@@ -33,6 +38,10 @@ public sealed class TimestampTransferTests
         var before = await workspace.ReadTimingAsync(list.Id);
         var result = timing.Snapshot!.Results.Single();
         var originalKeys = timing.Snapshot.Observations.Where(x => x.Bib == bib).Select(x => x.Observation.Key).ToArray();
+        await Assert.ThrowsAsync<DomainValidationException>(() => timing.MoveToStartAsync(Guid.NewGuid(), bib, result.StartKey,
+            originalKeys, "Operator"));
+        await Assert.ThrowsAsync<DomainValidationException>(() => timing.MoveToStartAsync(list.Id, bib, result.StartKey,
+            originalKeys, "Operator", expectedResult: onCourse));
         await Assert.ThrowsAsync<DomainValidationException>(() => timing.MoveToStartAsync(list.Id, bib, result.StartKey,
             [], "Operator"));
         Assert.Equal(before.Audit, (await workspace.ReadTimingAsync(list.Id)).Audit);
@@ -52,6 +61,50 @@ public sealed class TimestampTransferTests
         Assert.Equal(3000, workspace.Timing.Snapshot!.Results.Single().Hundredths);
         Assert.All(workspace.Timing.Snapshot.Observations.Where(x => originalKeys.Contains(x.Observation.Key)),
             x => Assert.Equal("Ignored", x.State));
+    }
+
+    [Fact]
+    public async Task ReturnToStartAffectsOnlyTheTargetInTheSelectedRun()
+    {
+        using var folder = new TestFolder();
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, folder.File, 2);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        await timing.FollowStartOrderAsync(true);
+        var options = new CaptureOptions("Simulator", "Test", TimingRulesTests.Date, Simulation: true);
+        var source = new SimulatorTimingSource();
+        await timing.StartAsync(source, options, "Operator");
+        await Pulse(timing, source, 0, 0);
+        await Pulse(timing, source, 1, 30);
+        await Pulse(timing, source, 0, 40);
+        await Pulse(timing, source, 1, 75);
+        await timing.StopAsync();
+
+        var firstBefore = await workspace.ReadTimingAsync(first.Id);
+        var plan = FisStartOrder.SecondRun(firstBefore.List, timing.Snapshot!.ToRunFinishes());
+        var revision = (await workspace.ReadAsync()).Revision;
+        var lists = await workspace.SaveStartListAsync(new(plan, revision, "Operator", "Timing input",
+            TimingRulesTests.At, TimingReplay.InputVersion(firstBefore)));
+        var second = lists.Revisions.Single(x => x.Plan.RunNumber == 2);
+        await timing.SelectRunAsync(second.Id);
+        await timing.FollowStartOrderAsync(true);
+        var secondSource = new SimulatorTimingSource();
+        await timing.StartAsync(secondSource, options, "Operator");
+        await Pulse(timing, secondSource, 0, 120);
+        await Pulse(timing, secondSource, 1, 150);
+        await Pulse(timing, secondSource, 0, 160);
+        var target = timing.Snapshot!.Results.Single(x => x.Status == TimingStatus.OnCourse);
+        var other = timing.Snapshot.Results.Single(x => x.Status == TimingStatus.Finished);
+        var assigned = timing.Snapshot.Observations.Where(x => x.Bib == target.Bib).Select(x => x.Observation.Key).ToArray();
+
+        await timing.MoveToStartAsync(second.Id, target.Bib, target.StartKey, assigned, "Operator", expectedResult: target);
+        Assert.Equal(TimingStatus.Ready, timing.Snapshot!.Results.Single(x => x.Bib == target.Bib).Status);
+        Assert.Equal(3000, timing.Snapshot.Results.Single(x => x.Bib == other.Bib).Hundredths);
+        Assert.Equal(other.FinishKey, timing.Snapshot.Results.Single(x => x.Bib == other.Bib).FinishKey);
+        var firstAfter = await workspace.ReadTimingAsync(first.Id);
+        Assert.Equal(firstBefore.Audit, firstAfter.Audit);
+        Assert.Equal(firstBefore.Packets.Select(x => Convert.ToHexString(x.Bytes)), firstAfter.Packets.Select(x => Convert.ToHexString(x.Bytes)));
     }
 
     [Theory]

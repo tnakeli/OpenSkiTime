@@ -796,19 +796,25 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     }
 
     public async Task MoveToStartAsync(Guid listId, int bib, string? expectedStart,
-        IReadOnlyList<string> expectedAssignedKeys, string operatorName, CancellationToken ct = default)
+        IReadOnlyList<string> expectedAssignedKeys, string operatorName, TimingResult? expectedResult = null,
+        CancellationToken ct = default)
     {
         await _state.WaitAsync(ct);
         try
         {
-            if (_snapshot?.ListId != listId) { throw new DomainValidationException("The active run changed. Drag the competitor again."); }
+            if (_snapshot?.ListId != listId) { throw new DomainValidationException("The active run changed. Check the current run and try again."); }
             var result = _snapshot.Participants.SingleOrDefault(x => x.Bib == bib);
             if (result is null || result.StartKey != expectedStart)
-            { throw new DomainValidationException("The competitor's start changed. Drag the competitor again."); }
+            { throw new DomainValidationException("The competitor's start changed. Check the current row and try again."); }
+            if (result.Status == TimingStatus.Ready)
+            { throw new DomainValidationException("The competitor is already waiting at start."); }
+            if (expectedResult is not null && (result.Status != expectedResult.Status
+                || result.FinishKey != expectedResult.FinishKey || result.Hundredths != expectedResult.Hundredths))
+            { throw new DomainValidationException("The competitor's timing changed. Check the current row and try again."); }
             var assigned = _snapshot.Observations.Where(x => x.Bib == bib && !x.Ignored && x.DuplicateOf is null
                 && x.Observation.Kind == ObservationKind.Impulse).ToArray();
             if (!assigned.Select(x => x.Observation.Key).Order().SequenceEqual(expectedAssignedKeys.Order()))
-            { throw new DomainValidationException("The competitor received new timing while dragging. Check it and drag again."); }
+            { throw new DomainValidationException("The competitor received new timing. Check the current row and try again."); }
             var changes = assigned.Select(x => new TimingAuditChange(
                 TimingEngine.CurrentDecision(new(DecisionKind.Assignment, x.Observation.Key), _audit),
                 new(DecisionKind.Assignment, x.Observation.Key, Ignored: true))).ToList();
