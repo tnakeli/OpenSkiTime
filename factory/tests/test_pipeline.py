@@ -757,9 +757,29 @@ class E2EBaselineTests(Scenario):
             baseline_failure=broken), known_e2e_failure=known)["passed"])
         self.assertFalse(_verify_summary(self.with_e2e(exit_code=1, failure=broken, baseline_exit_code=1,
                                                        baseline_failure=broken), known_e2e_failure=broken)["passed"])
+        # A missing or zero exit code is never explained by the known failure.
+        self.assertFalse(_verify_summary(self.with_e2e(failure=later, baseline_exit_code=1,
+                                                       baseline_failure=broken), known_e2e_failure=known)["passed"])
+        clean = _verify_summary(self.with_e2e(exit_code=0, failure=later, baseline_exit_code=1,
+                                              baseline_failure=broken), known_e2e_failure=known)
+        self.assertTrue(clean["passed"])
+        self.assertEqual(clean["e2e_preexisting_failure"], "")
         # A baseline that ran and passed still counts the failure against the change.
         self.assertFalse(_verify_summary(self.with_e2e(exit_code=2, failure=later, baseline_exit_code=0,
                                                        baseline_failure=""), known_e2e_failure=known)["passed"])
+
+    def test_the_known_environment_failure_survives_a_clean_verification(self):
+        from ostf.pipeline import known_e2e_failure
+
+        stop = "System.TimeoutException : Timed out waiting for: bib 3 selected"
+        self.assertEqual(known_e2e_failure({"known_e2e_failure": stop,
+                                            "verification": {"e2e_preexisting_failure": ""}}), stop)
+        self.assertEqual(known_e2e_failure({"verification": {"e2e_preexisting_failure": stop}}), stop)
+        self.assertIsNone(known_e2e_failure({}))
+        self.w.backend.script["verify"] = RunResult("ok", {"verify.json": self.with_e2e(
+            exit_code=2, failure=stop, baseline_exit_code=2, baseline_failure=stop)})
+        self.to_ready()
+        self.assertEqual(self.w.record()["task"]["known_e2e_failure"], stop)
 
     def test_a_preexisting_e2e_failure_reaches_ready_with_a_note(self):
         stop = "System.TimeoutException : Timed out waiting for: bib 3 selected"

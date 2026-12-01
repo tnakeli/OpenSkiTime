@@ -25,7 +25,7 @@ class ReplayError(Exception):
 def replay(orch, work_order_id: str, step: str, family: str | None = None,
            patch: bytes | None = None, e2e: bool | None = None) -> dict[str, Any]:
     """Run `step` for `work_order_id` and return a summary; outputs go to the staging folder."""
-    from .pipeline import _findings_text, _verify_summary, normalize_findings
+    from .pipeline import _findings_text, _verify_summary, known_e2e_failure, normalize_findings
 
     if step not in STEPS:
         raise ReplayError(f"unknown step {step!r}; use one of {', '.join(STEPS)}")
@@ -78,7 +78,8 @@ def replay(orch, work_order_id: str, step: str, family: str | None = None,
                                "seconds": round(result.seconds), "detail": result.detail[:500],
                                "outputs": str(out)}
     if step == "verify":
-        summary["verification"] = _verify_summary(result.outputs.get("verify.json", b""))
+        summary["verification"] = _verify_summary(result.outputs.get("verify.json", b""),
+                                                  known_e2e_failure=known_e2e_failure(task))
     elif result.status == "ok":
         text = result.outputs.get("agent-output.txt", b"").decode("utf-8", "replace")
         try:
