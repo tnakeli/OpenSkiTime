@@ -29,6 +29,11 @@ disposable, network-restricted Windows VM. Nothing you do outside the repository
   build it with `dotnet build tests/OpenSkiTime.Desktop.E2E -c Release` and fix every compiler
   error (it has its own `using` directives; check the existing files instead of assuming the
   unit test project's).
+- When a check cannot run in this VM because a tool, browser, package or interactive session
+  is missing (for example Playwright, Java, the Live API reader dependencies or the
+  real-window suite), list it under the tests you ran as not run with the reason, and finish
+  the work order. A missing tool is never a reason for `status: "blocked"`; the factory and
+  the maintainer run those checks separately.
 - Update documentation affected by the behavior change.
 - When the change is visible to a user, add one entry under `[Unreleased]` in `CHANGELOG.md`
   (desktop application) or `CHANGELOG-LIVE.md` (live timing server), in the style of the
