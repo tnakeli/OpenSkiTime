@@ -52,7 +52,9 @@ public sealed class UpdateClient(HttpClient http, UpdateEndpoint endpoint, strin
         ? endpoint : throw new ArgumentException("The update manifest address must be https:// or http://127.0.0.1 without a query string.", nameof(endpoint));
 
     public static HttpClient CreateHttpClient()
-        => new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = true }) { Timeout = Timeout.InfiniteTimeSpan };
+        // MaxResponseDrainSize = 0: disposing an unread (oversized) response closes the connection instead of reading more of the body.
+        => new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = true, MaxResponseDrainSize = 0 })
+        { Timeout = Timeout.InfiniteTimeSpan };
 
     /// <summary>Returns the validated manifest; throws <see cref="UpdateCheckException"/> for any failure and
     /// <see cref="OperationCanceledException"/> when <paramref name="cancellationToken"/> is cancelled.</summary>

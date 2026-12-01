@@ -10,10 +10,14 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
 {
     private readonly string[] _preRelease;
 
-    private ReleaseVersion(ulong major, ulong minor, ulong patch, string[] preRelease)
+    private ReleaseVersion(ulong major, ulong minor, ulong patch, string[] preRelease, bool hasBuildMetadata)
     {
-        Major = major; Minor = minor; Patch = patch; _preRelease = preRelease;
+        Major = major; Minor = minor; Patch = patch; _preRelease = preRelease; HasBuildMetadata = hasBuildMetadata;
     }
+
+    /// <summary>True when the parsed text carried "+metadata". It is ignored by precedence and equality but is not
+    /// part of <see cref="Text"/>, so production offers reject it rather than link to a different tag.</summary>
+    public bool HasBuildMetadata { get; }
 
     public ulong Major { get; }
     public ulong Minor { get; }
@@ -32,6 +36,7 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
         if (string.IsNullOrEmpty(value) || value.Length > 128) { return false; }
         var rest = value;
         var plus = rest.IndexOf('+');
+        var hasMetadata = plus >= 0;
         if (plus >= 0)
         {
             if (!AreIdentifiers(rest[(plus + 1)..], numericWithoutLeadingZero: false)) { return false; }
@@ -49,7 +54,7 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
         var core = rest.Split('.');
         if (core.Length != 3 || !TryCore(core[0], out var major) || !TryCore(core[1], out var minor) || !TryCore(core[2], out var patch))
         { return false; }
-        version = new ReleaseVersion(major, minor, patch, preRelease);
+        version = new ReleaseVersion(major, minor, patch, preRelease, hasMetadata);
         return true;
     }
 

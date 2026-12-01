@@ -164,6 +164,42 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
         Assert.True(counting.Delivered <= UpdateManifest.MaxBytes + 1, "The client must stop reading after the limit.");
     }
 
+    [Fact]
+    public async Task ProductionHandlerClosesTheConnectionOnAnOversizedResponseWithoutDrainingIt()
+    {
+        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var serverSawClose = Task.Run(async () =>
+            {
+                using var socket = await listener.AcceptTcpClientAsync();
+                var stream = socket.GetStream();
+                var request = new byte[4096];
+                _ = await stream.ReadAsync(request);
+                var head = System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n");
+                await stream.WriteAsync(head);
+                var chunk = System.Text.Encoding.ASCII.GetBytes("10000\r\n").Concat(new byte[0x10000]).Concat("\r\n"u8.ToArray()).ToArray();
+                // Keep sending 64 KB chunks; a draining client would keep reading, a closing client resets or ends the connection.
+                var sent = 0;
+                try
+                {
+                    while (sent < 64 * 1024 * 1024) { await stream.WriteAsync(chunk); sent += 0x10000; }
+                }
+                catch (IOException) { }
+                return sent;
+            });
+            using var http = UpdateClient.CreateHttpClient();
+            var endpoint = new UpdateEndpoint(new Uri($"http://127.0.0.1:{port}/updates/v1/latest.json"), Rehearsal: true);
+            await Assert.ThrowsAsync<UpdateCheckException>(() => new UpdateClient(http, endpoint, "1.0.0").CheckAsync(CancellationToken.None));
+            var sent = await serverSawClose.WaitAsync(TimeSpan.FromSeconds(20));
+            // Socket buffers absorb a few MB at most; the unlimited stream above proves the client did not keep draining.
+            Assert.True(sent < 64 * 1024 * 1024, "The connection must be closed instead of drained.");
+        }
+        finally { listener.Stop(); }
+    }
+
     private sealed class CountingStream(int length) : Stream
     {
         public long Delivered { get; private set; }

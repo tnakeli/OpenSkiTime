@@ -10,7 +10,8 @@ public static class UpdateOffer
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(offered);
-        return offered.IsNewerThan(current) && (allowPreRelease || !offered.IsPreRelease);
+        // Production offers only a plain vX.Y.Z release: build metadata would make the release tag differ from the version.
+        return offered.IsNewerThan(current) && (allowPreRelease || (!offered.IsPreRelease && !offered.HasBuildMetadata));
     }
 
     public static bool IsOffered(string currentVersion, UpdateManifest manifest, bool allowPreRelease = false)

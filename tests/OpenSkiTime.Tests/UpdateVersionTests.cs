@@ -210,6 +210,18 @@ public sealed class UpdateVersionTests
         Assert.Equal(expected, UpdateOffer.IsOffered(ReleaseVersion.Parse(current), manifest.Version, rehearsal));
     }
 
+    [Theory]
+    [InlineData("0.6.0+build.7", false, false)]
+    [InlineData("0.6.0+build.7", true, true)]
+    [InlineData("0.5.2+build.7", false, false)]
+    public void ProductionRejectsBuildMetadataBecauseTheTagWouldDiffer(string offered, bool rehearsal, bool expected)
+    {
+        Assert.True(UpdateManifest.TryParse(Valid(offered), out var manifest, out var error), error);
+        Assert.True(manifest.Version.HasBuildMetadata);
+        Assert.False(ReleaseVersion.Parse("0.6.0").HasBuildMetadata);
+        Assert.Equal(expected, UpdateOffer.IsOffered("0.5.2", manifest, rehearsal));
+    }
+
     [Fact]
     public void UnparsableCurrentVersionIsNeverOffered()
     {
