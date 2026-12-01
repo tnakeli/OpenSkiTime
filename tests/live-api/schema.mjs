@@ -23,6 +23,13 @@ function check(root, schema, value, at, errors) {
       if (!rule.includes(value)) errors.push(`${at}: ${JSON.stringify(value)} is not allowed`);
     } else if (keyword === 'minimum') {
       if (typeof value === 'number' && value < rule) errors.push(`${at}: ${value} is below ${rule}`);
+    } else if (keyword === 'minLength' || keyword === 'maxLength') {
+      if (typeof value === 'string') {
+        const length = [...value].length;
+        if (keyword === 'minLength' ? length < rule : length > rule) errors.push(`${at}: length violates ${keyword} ${rule}`);
+      }
+    } else if (keyword === 'maxItems') {
+      if (Array.isArray(value) && value.length > rule) errors.push(`${at}: too many items (maximum ${rule})`);
     } else if (keyword === 'pattern') {
       if (typeof value === 'string' && !new RegExp(rule, 'u').test(value)) errors.push(`${at}: ${value} does not match ${rule}`);
     } else if (keyword === 'items') {

@@ -63,6 +63,13 @@ public sealed class LiveTimingLayoutTests
         vm.LiveChannels[1].Update(new(PublisherKind.Cloud, failed, 101)); panel.Channels[1].Update(new(PublisherKind.Cloud, failed, 101));
         Assert.DoesNotContain("Waking", vm.LiveChannels[1].Detail, StringComparison.Ordinal);
         Assert.Equal("Publish/health failed.", panel.Channels[1].Detail);
+        const string unsupported = "This live timing server does not support announcements. Update the server to publish them.";
+        var older = waking with { State = PublisherState.Running, AnnouncementsSupported = false, Notice = unsupported };
+        vm.LiveChannels[1].Update(new(PublisherKind.Cloud, older, 101));
+        panel.Channels[1].Update(new(PublisherKind.Cloud, older, 101));
+        Assert.False(vm.LiveChannels[1].AnnouncementsSupported);
+        Assert.Contains(unsupported, vm.LiveChannels[1].StatusToolTip, StringComparison.Ordinal);
+        Assert.Equal(unsupported, panel.Channels[1].Detail);
     }
     [AvaloniaTheory]
     [InlineData(760, 560)]

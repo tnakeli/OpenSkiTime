@@ -22,6 +22,11 @@ public sealed class StandalonePublisher : IDisposable
     public static readonly TimeSpan CloudRequestTimeout = TimeSpan.FromSeconds(15);
     /// <summary>Cloud timeout until the server answers: a scale-to-zero cold start (image pull, container start) takes up to minutes.</summary>
     public static readonly TimeSpan CloudWakeTimeout = TimeSpan.FromMinutes(2);
+    public bool? AnnouncementsSupported { get; private set; }
+    public string? AnnouncementNotice => AnnouncementsSupported == false
+        ? "This live timing server does not support announcements. Update the server to publish them."
+        : null;
+
     /// <summary>
     /// True while the next request waits for a server that has not answered yet (first contact or after a failure) and
     /// may get the longer wake timeout. Status displays use it to report a waking server instead of an error.
@@ -84,6 +89,7 @@ public sealed class StandalonePublisher : IDisposable
             || snapshot.Runs.Any(r => _sent.Runs.FirstOrDefault(p => p.Number == r.Number)?.Results.Any(p => !r.Results.Any(x => x.Bib == p.Bib)) == true)
             || !_sent.Competitors.SequenceEqual(snapshot.Competitors) || _sent.Runs.Length != snapshot.Runs.Length
             || snapshot.Runs.Any(r => !_sent.Runs.Any(p => p.Number == r.Number && p.StartOrder.SequenceEqual(r.StartOrder)))
+            || !(_sent.Announcements ?? []).SequenceEqual(snapshot.Announcements ?? [])
             // Result events carry no forerunners, so any forerunner change goes out with the full state.
             || snapshot.Runs.Any(r => !(_sent.Runs.FirstOrDefault(p => p.Number == r.Number)?.Forerunners ?? []).SequenceEqual(r.Forerunners ?? []));
         // One changed row is an event. Several (a new leader moves every rank and gap) replace the state at once: viewers
@@ -177,6 +183,11 @@ public sealed class StandalonePublisher : IDisposable
         {
             var response = await send(timeout.Token);
             _answered = response.StatusCode is not (HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout);
+            if (response.IsSuccessStatusCode)
+            {
+                AnnouncementsSupported = response.Headers.TryGetValues(LiveProtocol.AnnouncementsHeader, out var values)
+                    && values.Contains("1", StringComparer.Ordinal);
+            }
             return response;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

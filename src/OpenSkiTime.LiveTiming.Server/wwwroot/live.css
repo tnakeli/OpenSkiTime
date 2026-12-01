@@ -207,3 +207,10 @@ footer .viewers::before { content: ""; display: inline-block; width: 8px; height
 /* A class heading in the results of a race with classes. */
 tr.group td { padding: 10px 8px 4px; font-weight: 700; border-top: 2px solid var(--border); background: var(--surface-head); }
 tr.group .count { margin-left: 8px; font-weight: 400; color: var(--text-2); font-variant-numeric: tabular-nums; }
+#announcements {
+  margin: 0 0 .75rem;
+  padding-inline-start: 1.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#announcements li { padding-block: .2rem; }

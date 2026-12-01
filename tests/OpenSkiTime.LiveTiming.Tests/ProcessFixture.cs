@@ -34,6 +34,7 @@ internal static class ProcessFixture
 internal sealed class ServerProcess(int maxSessions = 100, IReadOnlyDictionary<string, string>? environment = null) : IAsyncDisposable
 {
     private Process? _process;
+    public System.Collections.Concurrent.ConcurrentQueue<string> Log { get; } = new();
     private readonly string _key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
     public string Endpoint { get; } = $"http://127.0.0.1:{ProcessFixture.Port()}";
     public string SigningKey => _key;
@@ -55,7 +56,8 @@ internal sealed class ServerProcess(int maxSessions = 100, IReadOnlyDictionary<s
         start.Environment["LiveTiming__PublisherKeys"] = "test-publisher:" + LivePublisherKey.Hash(PublisherKey);
         foreach (var (name, value) in environment ?? new Dictionary<string, string>()) { start.Environment[name] = value; }
         _process = Process.Start(start)!;
-        _process.OutputDataReceived += (_,_) => { }; _process.ErrorDataReceived += (_,_) => { };
+        void Capture(object _, DataReceivedEventArgs entry) { if (entry.Data is { } line) { Log.Enqueue(line); } }
+        _process.OutputDataReceived += Capture; _process.ErrorDataReceived += Capture;
         _process.BeginOutputReadLine(); _process.BeginErrorReadLine();
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(1) };
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));

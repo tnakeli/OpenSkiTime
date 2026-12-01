@@ -1,0 +1,42 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:OpenSkiTime.Desktop" x:Class="OpenSkiTime.Desktop.AnnouncementDialog"
+        x:CompileBindings="False" Title="Race announcements" Width="560" Height="420"
+        WindowStartupLocation="CenterOwner">
+  <Grid Name="Editor" Margin="12" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="{DynamicResource FormGap}">
+    <Border Classes="card">
+      <StackPanel Spacing="{DynamicResource FormGap}">
+        <Grid Classes="cardHeader"><TextBlock Classes="cardTitle" Text="Race announcements" /></Grid>
+        <local:FormRow>
+          <StackPanel Grid.ColumnSpan="8" Classes="field">
+            <TextBlock Classes="fieldLabel" Text="ANNOUNCEMENT" />
+            <TextBox Name="AnnouncementText" AutomationProperties.Name="Announcement" PlaceholderText="Up to 250 characters" />
+          </StackPanel>
+          <StackPanel Grid.Column="8" Grid.ColumnSpan="4" Classes="field">
+            <TextBlock Classes="fieldLabel" Text="OPERATOR" />
+            <TextBox Name="AnnouncementOperator" AutomationProperties.Name="Announcement operator" />
+          </StackPanel>
+        </local:FormRow>
+      </StackPanel>
+    </Border>
+    <ListBox Grid.Row="1" Name="ActiveAnnouncements" AutomationProperties.Name="Active announcements"
+             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBox.ItemTemplate>
+        <DataTemplate><TextBlock Text="{Binding Text}" TextWrapping="Wrap" /></DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <StackPanel Grid.Row="2">
+      <TextBlock Classes="supportingText attention" Text="{Binding AnnouncementServerNotice}" TextWrapping="Wrap" />
+      <TextBlock Name="AnnouncementStatus" Classes="supportingText" TextWrapping="Wrap" />
+    </StackPanel>
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto">
+      <StackPanel Orientation="Horizontal" Spacing="{DynamicResource FormGap}">
+        <Button Name="ClearSelectedAnnouncement" Classes="dangerAction" Content="Clear selected" Click="ClearSelected" />
+        <Button Name="ClearAllAnnouncements" Classes="dangerAction" Content="Clear all" Click="ClearAll" />
+      </StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{DynamicResource FormGap}">
+        <Button Content="Close" Classes="secondaryAction" IsCancel="True" Click="CloseDialog" />
+        <Button Name="PostAnnouncement" Content="Post" Classes="primaryAction" IsDefault="True" Click="Post" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

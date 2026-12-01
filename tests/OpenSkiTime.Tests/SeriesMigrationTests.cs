@@ -1,6 +1,9 @@
+using System.Text;
 using Microsoft.Data.Sqlite;
 using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
+using OpenSkiTime.Devices;
+using OpenSkiTime.Timing;
 using OpenSkiTime.Persistence;
 using Xunit;
 
@@ -38,27 +41,129 @@ public sealed class SeriesMigrationTests : IDisposable
     // The schema a file has after the probe migration, taken from a migrated copy of a fresh file.
     private async Task<string[]> ProbeSchemaAsync()
     {
-        var copy = await CreateAsync("probe-schema.ost");
+        var copy = await CreateBaselineAsync("probe-schema.ost");
         await ScalarAsync(copy, Probe);
         await using var connection = new SqliteConnection($"Data Source={copy};Pooling=False");
         await connection.OpenAsync();
         return await SqliteSeriesFileStore.SchemaAsync(connection, CancellationToken.None);
     }
 
+    private async Task<string> CreateBaselineAsync(string name, int version = 1)
+    {
+        var path = await CreateAsync(name);
+        await SetBaselineAsync(path, version);
+        return path;
+    }
+
+    private static Task<object?> SetBaselineAsync(string path, int version = 1) => ScalarAsync(path, $"""
+            DROP TABLE CompetitionAnnouncementClears;
+            DROP TABLE CompetitionAnnouncements;
+            PRAGMA user_version = {version};
+            """);
+
     private string[] Backups() => Directory.GetFiles(_root, "*-backup-*.ost");
 
-    [Fact]
-    public async Task NewFilesRecordTheCurrentVersionAndBaselineFilesOpenUnchanged()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task NewFilesRecordTheCurrentVersionAndBaselineFilesUpgradeWithBackup(int baselineVersion)
     {
         var path = await CreateAsync("current.ost");
         Assert.Equal((long)SeriesMigrations.Current, await ScalarAsync(path, "PRAGMA user_version"));
-        // Files saved before versions were recorded (user_version 0) are the release baseline and open without an upgrade.
-        await ScalarAsync(path, "PRAGMA user_version = 0");
+        path = await CreateBaselineAsync("baseline.ost", baselineVersion);
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         Assert.Equal("Levi Weekend", (await workspace.OpenAsync(path)).Values.Name);
         await workspace.CloseAsync();
-        Assert.Equal(0L, await ScalarAsync(path, "PRAGMA user_version"));
-        Assert.Empty(Backups());
+        Assert.Equal(2L, await ScalarAsync(path, "PRAGMA user_version"));
+        var backup = Assert.Single(Backups());
+        Assert.Equal((long)baselineVersion, await ScalarAsync(backup, "PRAGMA user_version"));
+        Assert.Equal("Slalom", await ScalarAsync(backup, "SELECT Name FROM Competitions"));
+        Assert.Equal(0L, await ScalarAsync(backup, "SELECT count(*) FROM sqlite_schema WHERE name = 'CompetitionAnnouncements'"));
+        Assert.Equal("Slalom", Assert.Single((await workspace.OpenAsync(path)).Competitions).Values.Name);
+    }
+
+    [Fact]
+    public async Task UpgradePreservesCapturedBytesAndManualTimingAudit()
+    {
+        var path = Path.Combine(_root, "captured.ost");
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var list = await TimingStorageTests.SeedAsync(workspace, path, 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(list.Id);
+        var source = new SimulatorTimingSource();
+        await timing.StartAsync(source, new("Simulator", "Synthetic", TimingRulesTests.Date, Simulation: true), "Timer");
+        await timing.ArmAsync(1, null);
+        await source.PulseAsync(0, TimeSpan.FromHours(12).Ticks + 11234567);
+        await TimingStorageTests.UntilAsync(() => timing.Snapshot!.Results[0].Status == TimingStatus.OnCourse);
+        await timing.StopAsync();
+        var competitor = Assert.Single(timing.Snapshot!.Results).CompetitorId;
+        await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: competitor, Hundredths: 6015),
+            "Race desk", "Verified backup");
+        var before = await workspace.ReadTimingAsync(list.Id);
+        Assert.Contains("12:00:01.1234567", Encoding.ASCII.GetString(Assert.Single(before.Packets).Bytes), StringComparison.Ordinal);
+        Assert.Contains(before.Audit, a => a.Operator == "Race desk" && a.Reason == "Verified backup");
+        await workspace.CloseAsync();
+        await SetBaselineAsync(path);
+
+        await workspace.OpenAsync(path);
+        var after = await workspace.ReadTimingAsync(list.Id);
+        Assert.Equal(before.Audit.ToArray(), after.Audit.ToArray());
+        Assert.Equal(before.Sessions.ToArray(), after.Sessions.ToArray());
+        Assert.Equal(before.Packets.Select(p => (p.SessionId, p.Sequence, p.ReceivedAt, Convert.ToHexString(p.Bytes))),
+            after.Packets.Select(p => (p.SessionId, p.Sequence, p.ReceivedAt, Convert.ToHexString(p.Bytes))));
+        await workspace.Timing!.SelectRunAsync(list.Id);
+        Assert.Equal(6015, Assert.Single(workspace.Timing.Snapshot!.Results).Hundredths);
+        Assert.Single(Backups());
+    }
+
+    [Fact]
+    public async Task AnnouncementsAndImmutableClearsSurviveUpgradeReopenAndTransfer()
+    {
+        var path = await CreateBaselineAsync("announcements.ost");
+        var transfer = Path.Combine(_root, "transfer.ost");
+        var at = new DateTimeOffset(2026, 1, 10, 9, 0, 0, TimeSpan.Zero);
+        const string literal = "<b>Jury update</b>";
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        var race = Assert.Single((await workspace.OpenAsync(path)).Competitions).Id;
+        Assert.Empty(await workspace.ReadAnnouncementsAsync(race));
+        await Assert.ThrowsAsync<SeriesFileException>(() => workspace.ChangeAnnouncementsAsync(race,
+            new(AnnouncementAction.Post, "Race desk", at, "invalid\ntext")));
+        var first = Assert.Single(await workspace.ChangeAnnouncementsAsync(race,
+            new(AnnouncementAction.Post, "Race desk", at, literal)));
+        for (var i = 1; i < 10; i++)
+        {
+            await workspace.ChangeAnnouncementsAsync(race, new(AnnouncementAction.Post, "Race desk", at, $"Notice {i}"));
+        }
+        await Assert.ThrowsAsync<SeriesFileException>(() => workspace.ChangeAnnouncementsAsync(race,
+            new(AnnouncementAction.Post, "Race desk", at, "Over the limit")));
+        Assert.Equal(Enumerable.Range(1, 9).Reverse().Select(i => $"Notice {i}").Append(literal),
+            (await workspace.ReadAnnouncementsAsync(race)).Select(a => a.Text));
+        Assert.Equal(9, (await workspace.ChangeAnnouncementsAsync(race,
+            new(AnnouncementAction.Clear, "Chief of race", at.AddMinutes(1), Id: first.Id))).Length);
+        await workspace.BackupAsync(transfer);
+        await workspace.CloseAsync();
+        await workspace.OpenAsync(transfer);
+        Assert.Equal(9, (await workspace.ReadAnnouncementsAsync(race)).Length);
+        Assert.Empty(await workspace.ChangeAnnouncementsAsync(race,
+            new(AnnouncementAction.ClearAll, "Jury", at.AddHours(1))));
+        await workspace.CloseAsync();
+        await workspace.OpenAsync(transfer);
+        Assert.Empty(await workspace.ReadAnnouncementsAsync(race));
+        Assert.Equal(10L, await ScalarAsync(transfer, "SELECT count(*) FROM CompetitionAnnouncements"));
+        Assert.Equal("Race desk", await ScalarAsync(transfer, "SELECT Operator FROM CompetitionAnnouncements WHERE Id = 1"));
+        Assert.Equal(at.UtcTicks, await ScalarAsync(transfer, "SELECT PostedTicks FROM CompetitionAnnouncements WHERE Id = 1"));
+        Assert.Equal("Chief of race", await ScalarAsync(transfer, "SELECT Operator FROM CompetitionAnnouncementClears WHERE ClearAll = 0"));
+        Assert.Equal(at.AddMinutes(1).UtcTicks, await ScalarAsync(transfer, "SELECT ClearedTicks FROM CompetitionAnnouncementClears WHERE ClearAll = 0"));
+        Assert.Equal(9L, await ScalarAsync(transfer, "SELECT count(*) FROM CompetitionAnnouncementClears WHERE ClearAll = 1 AND Operator = 'Jury'"));
+        foreach (var sql in new[]
+        {
+            "UPDATE CompetitionAnnouncements SET Text = 'changed'",
+            "DELETE FROM CompetitionAnnouncements",
+            "UPDATE CompetitionAnnouncementClears SET Operator = 'changed'",
+            "DELETE FROM CompetitionAnnouncementClears",
+            "INSERT OR REPLACE INTO CompetitionAnnouncementClears SELECT AnnouncementId, ClearedTicks, Operator, ClearAll FROM CompetitionAnnouncementClears"
+        })
+        { await Assert.ThrowsAsync<SqliteException>(() => ScalarAsync(transfer, sql)); }
     }
 
     [Fact]
@@ -77,7 +182,7 @@ public sealed class SeriesMigrationTests : IDisposable
     public async Task UpgradeKeepsTheDataAndLeavesABackupOfTheOriginal()
     {
         var expected = await ProbeSchemaAsync();
-        var path = await CreateAsync("upgrade.ost");
+        var path = await CreateBaselineAsync("upgrade.ost");
         var original = await File.ReadAllBytesAsync(path);
         var backup = await SqliteSeriesFileStore.MigrateAsync(path, 1, [new(1, "Probe table and column", Probe)], 2, [expected], CancellationToken.None);
         Assert.Equal(2L, await ScalarAsync(path, "PRAGMA user_version"));
@@ -86,8 +191,7 @@ public sealed class SeriesMigrationTests : IDisposable
         // The backup is a complete copy of the file as it was, and opens with this version.
         Assert.Equal(Path.Combine(_root, Assert.Single(Backups())), backup);
         Assert.StartsWith(Path.Combine(_root, "upgrade.v1-backup-"), backup, StringComparison.Ordinal);
-        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-        Assert.Equal("Slalom", Assert.Single((await workspace.OpenAsync(backup)).Competitions).Values.Name);
+        Assert.Equal("Slalom", await ScalarAsync(backup, "SELECT Name FROM Competitions"));
         Assert.NotEqual(original, await File.ReadAllBytesAsync(path));
     }
 
@@ -95,7 +199,7 @@ public sealed class SeriesMigrationTests : IDisposable
     public async Task FailedUpgradeChangesNothingAndLeavesNoBackup()
     {
         var expected = await ProbeSchemaAsync();
-        var path = await CreateAsync("tampered.ost");
+        var path = await CreateBaselineAsync("tampered.ost");
         await ScalarAsync(path, "CREATE TRIGGER Tamper AFTER INSERT ON RawTimingPackets BEGIN SELECT 1; END");
         var original = await File.ReadAllBytesAsync(path);
         var error = await Assert.ThrowsAsync<SeriesFileException>(() =>
@@ -107,9 +211,22 @@ public sealed class SeriesMigrationTests : IDisposable
     }
 
     [Fact]
+    public async Task TamperedBaselineFailsTheRealUpgradeWithoutChangingTheFile()
+    {
+        var path = await CreateBaselineAsync("tampered-baseline.ost");
+        await ScalarAsync(path, "DROP TRIGGER RawTimingPackets_NoUpdate");
+        var original = await File.ReadAllBytesAsync(path);
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        await Assert.ThrowsAsync<SeriesFileException>(() => workspace.OpenAsync(path));
+        Assert.Equal(original, await File.ReadAllBytesAsync(path));
+        Assert.Equal(1L, await ScalarAsync(path, "PRAGMA user_version"));
+        Assert.Empty(Backups());
+    }
+
+    [Fact]
     public async Task MissingUpgradeStepIsRejectedWithoutChangingTheFile()
     {
-        var path = await CreateAsync("gap.ost");
+        var path = await CreateBaselineAsync("gap.ost");
         var original = await File.ReadAllBytesAsync(path);
         await Assert.ThrowsAsync<SeriesFileException>(() =>
             SqliteSeriesFileStore.MigrateAsync(path, 1, [new(2, "Second step only", Probe)], 3, [], CancellationToken.None));

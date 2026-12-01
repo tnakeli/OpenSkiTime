@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
@@ -14,6 +15,57 @@ namespace OpenSkiTime.LiveTiming.Tests;
 public sealed class LiveSyncE2ETests
 {
     private static readonly Dictionary<string, string> s_fastBeacon = new() { ["LiveTiming__SyncBeaconSeconds"] = "1" };
+
+    [Fact]
+    public async Task AnnouncementValidationAndFullSyncWorkThroughServerWithoutLoggingText()
+    {
+        await using var server = new ServerProcess(environment: new Dictionary<string, string>
+            { ["Logging__LogLevel__Default"] = "Information" });
+        await server.Start();
+        using var http = new HttpClient { BaseAddress = new(server.Endpoint), Timeout = TimeSpan.FromSeconds(10) };
+        var session = await Create(server, http);
+        var path = $"api/sessions/{session.SessionId}/state";
+        var state = SyntheticRace.Create(20);
+        using var initial = await http.PutAsJsonAsync(path, state, LiveJson.Options);
+        initial.EnsureSuccessStatusCode();
+        Assert.Equal("1", Assert.Single(initial.Headers.GetValues(LiveProtocol.AnnouncementsHeader)));
+        await using var viewer = await HubViewer.ConnectAsync(server.Endpoint);
+        await viewer.WatchAsync(session.SessionId, sync: true);
+        await viewer.WaitAsync(m => m.Target == "Sync");
+
+        const string marker = "<b>Jury announcement log sentinel</b>";
+        var post = new LiveAnnouncement(1, marker, state.UpdatedAt);
+        foreach (var invalid in new LiveAnnouncement[][]
+        {
+            [null!], [post with { Id = 0 }], [post with { PostedAt = default }],
+            [post with { Text = marker + "\n" }], [post with { Text = "  " }],
+            [post with { Text = new string('a', 251) }], [post, post],
+            [post, post with { Id = 2 }],
+            Enumerable.Range(1, 11).Reverse().Select(id => post with { Id = id }).ToArray()
+        })
+        {
+            using var rejected = await http.PutAsJsonAsync(path, state with { Announcements = invalid }, LiveJson.Options);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+            Assert.DoesNotContain(marker, await rejected.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+        Assert.Null((await Read(http, session)).Announcements);
+        var changed = SyntheticRace.Update(state, 1, LiveStatus.OnCourse) with { Announcements = [post] };
+        using var posted = await http.PutAsJsonAsync(path, changed, LiveJson.Options);
+        posted.EnsureSuccessStatusCode();
+        var sync = (await viewer.WaitAsync(m => m.Target == "Sync" && m.Argument.GetProperty("revision").GetInt64() == 2))
+            .Argument.Deserialize<LiveSyncState>(LiveJson.Options)!;
+        Assert.Equal(post, Assert.Single(sync.State!.Announcements!));
+        Assert.Equal(LiveStatus.OnCourse, sync.State.Runs[0].Results.Single(r => r.Bib == 1).Status);
+        using var cleared = await http.PutAsJsonAsync(path, changed with { Version = changed.Version + 1, Announcements = null }, LiveJson.Options);
+        cleared.EnsureSuccessStatusCode();
+        var clear = (await viewer.WaitAsync(m => m.Target == "Sync" && m.Argument.GetProperty("revision").GetInt64() == 3))
+            .Argument.Deserialize<LiveSyncState>(LiveJson.Options)!;
+        Assert.Null(clear.State!.Announcements);
+        Assert.DoesNotContain(viewer.Messages, m => m.Target == "Delta");
+        await server.Kill();
+        Assert.NotEmpty(server.Log);
+        Assert.DoesNotContain(server.Log, line => line.Contains("Jury announcement log sentinel", StringComparison.Ordinal));
+    }
 
     [Fact]
     public async Task EveryViewerConvergesInRevisionOrderUnderConcurrentPublishesAndSubscriptions()

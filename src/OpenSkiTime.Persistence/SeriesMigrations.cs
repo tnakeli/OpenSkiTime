@@ -22,7 +22,8 @@ internal static class SeriesMigrations
     /// Upgrades in order: entry i upgrades version Baseline + i. Append a migration whenever the EF model, the history
     /// triggers or the FIS points schema change, and change the code that creates new files in the same commit.
     /// </summary>
-    public static readonly SeriesMigration[] All = [];
+    public static readonly SeriesMigration[] All =
+        [new(Baseline, "Competition announcements and clearing history", SqliteSeriesFileSession.AnnouncementSchema)];
 
     public static int Current => Baseline + All.Length;
 }

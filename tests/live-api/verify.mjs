@@ -190,6 +190,23 @@ try {
   await expect('Race | Synthetic slalom | 40 competitors');
   for (const reader of readers) assert.deepEqual(await list(reader), [`${session.sessionId} | 2026-11-24 | SL | Synthetic slalom`], reader);
 
+  const announcement = { id: 1, text: '<b>Course update</b>', postedAt: at(1) };
+  state.announcements = [announcement];
+  const posted = await call('PUT', '/state', { ...state, version: ++state.version });
+  assert.equal(posted.headers.get('x-openskitime-live-announcements'), '1');
+  await settled();
+  assert.equal(mirror.announcements.length, 1);
+  assert.equal(mirror.announcements[0].id, announcement.id);
+  assert.equal(mirror.announcements[0].text, announcement.text);
+  assert.equal(Date.parse(mirror.announcements[0].postedAt), Date.parse(announcement.postedAt));
+  await until('post sent as Sync', () => received.some(([type, message]) =>
+    type === 'SyncMessage' && message.state?.announcements?.[0]?.id === announcement.id));
+  delete state.announcements;
+  await publishState();
+  await settled();
+  await until('clear sent as Sync', () => received.some(([type, message]) =>
+    type === 'SyncMessage' && message.state?.version === state.version && !message.state.announcements));
+
   const split = hundredths => ({ intermediates: [{ number: 1, hundredths, at: at(2), sourceTicks: '639000000000000000' }] });
   await publishRow(1, { status: 'OnCourse', startedAt: at(1), startSourceTicks: '639000000000000000' });
   await expect(`Run 1 | 1 ${name(1)} | OnCourse`);

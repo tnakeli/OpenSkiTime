@@ -34,8 +34,18 @@
         "competitors": { "type": "array", "items": { "$ref": "#/$defs/Competitor" } },
         "currentRun": { "type": "integer", "description": "Number of the run being timed." },
         "runs": { "type": "array", "items": { "$ref": "#/$defs/Run" } },
+        "announcements": { "type": "array", "maxItems": 10, "items": { "$ref": "#/$defs/Announcement" }, "description": "Complete active list, newest first by postedAt, then descending id. Omitted when empty or unsupported." },
         "updatedAt": { "type": "string", "format": "date-time" },
         "paused": { "type": "boolean", "description": "The organizer has stopped publishing for now." }
+      }
+    },
+    "Announcement": {
+      "type": "object",
+      "required": ["id", "text", "postedAt"],
+      "properties": {
+        "id": { "type": "integer", "minimum": 1, "description": "Stable identifier within the series." },
+        "text": { "type": "string", "minLength": 1, "maxLength": 250, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+(?![\\s\\S])", "description": "Nonblank plain text. Render it as literal text." },
+        "postedAt": { "type": "string", "format": "date-time" }
       }
     },
     "Competition": {

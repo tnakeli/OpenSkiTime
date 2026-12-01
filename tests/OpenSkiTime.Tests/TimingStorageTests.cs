@@ -156,6 +156,13 @@ public sealed partial class TimingStorageTests
         var details = await other.ReadAsync();
         await Assert.ThrowsAsync<SeriesFileException>(() => other.SaveSeriesAsync(details.Values, details.Revision));
         await Assert.ThrowsAsync<SeriesFileException>(() => ((ITimingStore)other).BeginCaptureAsync(list.Id, Options(), "Other", TimingRulesTests.At));
+        var competition = list.Plan.CompetitionId;
+        var post = new AnnouncementChange(AnnouncementAction.Post, "Race desk", TimingRulesTests.At, Text: "Course hold");
+        var announcements = (IAnnouncementStore)other;
+        var blocked = await Assert.ThrowsAsync<SeriesFileException>(() => announcements.ChangeAnnouncementsAsync(competition, post, default));
+        Assert.Contains("Another instance is capturing timing", blocked.Message, StringComparison.Ordinal);
+        Assert.Empty(await announcements.ReadAnnouncementsAsync(competition, default));
+        Assert.Equal("Course hold", Assert.Single(await workspace.ChangeAnnouncementsAsync(competition, post)).Text);
         await workspace.CreateAsync(folder.PathFor("two.ost"), details.Values);
         Assert.Null(workspace.Timing!.ListId);
         Assert.Empty((await workspace.ReadAsync()).Competitions);
@@ -163,6 +170,9 @@ public sealed partial class TimingStorageTests
         Assert.Equal(100, original.Packets.Count);
         Assert.True(original.Sessions[0].CleanStop);
         Assert.All(original.Packets, x => Assert.Equal("garbage\r", Encoding.ASCII.GetString(x.Bytes)));
+        Assert.Equal("Course hold", Assert.Single(await announcements.ReadAnnouncementsAsync(competition, default)).Text);
+        var clear = new AnnouncementChange(AnnouncementAction.ClearAll, "Race desk", TimingRulesTests.At.AddSeconds(1));
+        Assert.Empty(await announcements.ChangeAnnouncementsAsync(competition, clear, default));
     }
 
     [Fact]

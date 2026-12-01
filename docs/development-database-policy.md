@@ -4,7 +4,7 @@ Each event series is one portable SQLite `.ost` file. `SqliteSeriesFileStore.Cre
 
 ## Schema versions
 
-The schema version is stored in SQLite's `PRAGMA user_version`. The supported baseline is version 1: the schema of format marker `OpenSkiTime.Development/6`, the first schema released for real race use. Files saved before versions were recorded have `user_version` 0 and are treated as version 1; they open without being changed. The format marker `OpenSkiTime.Development/6` is now a fixed file-type marker (the `CK_Series_Format` check constraint contains it) and does not change with later versions.
+The schema version is stored in SQLite's `PRAGMA user_version`. The supported baseline is version 1: the schema of format marker `OpenSkiTime.Development/6`, the first schema released for real race use. Files saved before versions were recorded have `user_version` 0 and are treated as version 1; they upgrade from version 1. The format marker `OpenSkiTime.Development/6` is now a fixed file-type marker (the `CK_Series_Format` check constraint contains it) and does not change with later versions.
 
 `SeriesMigrations.All` lists the upgrades in order; entry *i* upgrades version `Baseline + i` to the next version, and `SeriesMigrations.Current` is the newest version.
 
@@ -17,6 +17,8 @@ The schema version is stored in SQLite's `PRAGMA user_version`. The supported ba
 
 A change of the EF Core version that changes the generated table or index SQL also changes the schema and needs a migration (often only re-creating the affected objects).
 
+Version 2 adds the competition announcement and clearing tables and their indexes and triggers. Posts store the competition, plain text, operator and UTC ticks. Clears reference their posts and record the operator, UTC ticks and whether the action cleared all active posts. The rows are append-only and trigger-protected. Posting and clearing use a writer transaction so the active limit and audit history are enforced together. Announcement writes share the timing writer lock. When capture is active, only the session that owns the capture lease can write announcements. The v1 upgrade only adds schema objects and preserves existing race and timing data.
+
 ## Opening and upgrading
 
 Opening a file first checks it read-only: one `Series` row with the format marker, the version, and `PRAGMA integrity_check`. Then:
@@ -28,7 +30,7 @@ Opening a file first checks it read-only: one `Series` row with the format marke
 
 Opening never calls `EnsureCreated` or adds missing tables outside an upgrade. Connections use `PRAGMA trusted_schema=OFF`. Malformed JSON stored in a file is reported as a recoverable file error. No operator database is reset as an error-recovery action.
 
-Tests cover creation with the current version, baseline files opening unchanged, rejection of newer, incompatible and tampered files without modification, a successful upgrade with backup and preserved data, a failed upgrade leaving the file unchanged without a backup, a missing upgrade step, backup/reopen, immutable history and interrupted-capture replay.
+Tests cover creation with the current version, baseline files upgrading with a backup, rejection of newer, incompatible and tampered files without modification, a successful upgrade with backup and preserved data, a failed upgrade leaving the file unchanged without a backup, a missing upgrade step, backup/reopen, immutable history and interrupted-capture replay.
 
 ## JSON values and optional extensions
 

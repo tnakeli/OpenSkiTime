@@ -129,14 +129,21 @@ try
                         // Reported as progress rather than an error; a failure after the wake timeout reports the error again.
                         health = health with { Notice = WakingNotice, Error = null }; log.Write(WakingNotice); await SendHealth();
                     }
+                    if (fis is not null && !refresh && state is not null && published is not null
+                        && !ReferenceEquals(state, published) && AnnouncementOnly(published, state))
+                    {
+                        published = state;
+                    }
                     var publishing = state is not null && (refresh || !ReferenceEquals(state, published));
                     if (publishing && state is not null)
                     {
                         var sending = state with { Paused = false };
                         if (standalone is not null) { await standalone.PublishAsync(sending, refresh, current.Token); }
-                        if (fis is not null) { await fis.PublishAsync(sending, refresh, current.Token); }
+                        if (fis is not null)
+                        { await fis.PublishAsync(sending with { Announcements = null }, refresh, current.Token); }
                         published = state; refresh = false; retries = 0;
-                        health = health with { State = PublisherState.Running, Error = null, Notice = null, LastConnected = now,
+                        health = health with { State = PublisherState.Running, Error = null, Notice = standalone?.AnnouncementNotice, LastConnected = now,
+                            AnnouncementsSupported = standalone?.AnnouncementsSupported,
                             LastSuccessfulPublish = DateTimeOffset.UtcNow, LastEvent = state.UpdatedAt,
                             PublicUrl = standalone?.Session?.PublicUrl, ExpiresAt = standalone?.Session?.ExpiresAt };
                         log.Write("Authoritative state published"); await SendHealth();
@@ -150,7 +157,8 @@ try
                     {
                         if (standalone is not null && await standalone.HealthAsync(current.Token))
                         {
-                            health = health with { State = PublisherState.Running, Error = null, Notice = null, LastConnected = now,
+                            health = health with { State = PublisherState.Running, Error = null, Notice = standalone.AnnouncementNotice, LastConnected = now,
+                                AnnouncementsSupported = standalone.AnnouncementsSupported,
                                 Server = standalone.Stats, RoundTripMs = standalone.RoundTripMs };
                         }
                         else if (standalone is not null)
@@ -198,6 +206,15 @@ return 0;
 
 // A waking notice belongs to a running attempt; a stopped publisher never reports one.
 Task SendHealth() => writer.WriteLineAsync(JsonSerializer.Serialize(new WorkerOutput(running ? health : health with { Notice = null }, standalone is null ? options?.ResumeSession : standalone.Session), LiveJson.Options));
+static bool AnnouncementOnly(LiveSnapshot previous, LiveSnapshot current)
+{
+    if ((previous.Announcements ?? []).SequenceEqual(current.Announcements ?? [])) { return false; }
+    var before = previous with { Announcements = null, Version = current.Version, UpdatedAt = current.UpdatedAt, Paused = current.Paused };
+    var after = current with { Announcements = null };
+    return JsonSerializer.SerializeToUtf8Bytes(before, LiveJson.Options).AsSpan()
+        .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(after, LiveJson.Options));
+}
+
 static Process StartLocalServer(PublisherOptions options, string signingKey, string publisherKey)
 {
     var endpoint = new Uri(options.Endpoint);

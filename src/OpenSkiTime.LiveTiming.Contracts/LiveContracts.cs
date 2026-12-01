@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -37,9 +39,13 @@ public sealed record LiveRun(int Number, DateTimeOffset ListCreatedAt, int[] Sta
     LiveForerunner[]? Forerunners = null);
 public sealed record LiveCompetition(string Name, string Place, string Discipline, DateOnly Date,
     bool IsFis, string Codex, string Gender, string Category, int IntermediateCount, string Slope = "", int RunCount = 0);
+public sealed record LiveAnnouncement(long Id, string Text, DateTimeOffset PostedAt);
 public sealed record LiveSnapshot(long Version, LiveCompetition Competition, LiveCompetitor[] Competitors,
     int CurrentRun, LiveRun[] Runs, DateTimeOffset UpdatedAt, bool Paused = false)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LiveAnnouncement[]? Announcements { get; init; }
+
     public void Validate(int maxCompetitors = 2000)
     {
         if (Version < 0 || Competition is null || Competitors is null || Runs is null
@@ -48,6 +54,14 @@ public sealed record LiveSnapshot(long Version, LiveCompetition Competition, Liv
             || Runs.Any(x => x is null) || UpdatedAt == default
             || !Runs.Any(x => x.Number == CurrentRun) || Runs.Select(x => x.Number).Distinct().Count() != Runs.Length)
         { throw new LiveValidationException("Invalid live competition snapshot."); }
+        if (Announcements is { } announcements)
+        {
+            if (announcements.Length > 10 || announcements.Any(a => a is null || a.Id <= 0
+                    || a.PostedAt.UtcTicks == 0 || !ValidAnnouncementText(a.Text))
+                || announcements.Select(a => a.Id).Distinct().Count() != announcements.Length
+                || !announcements.SequenceEqual(announcements.OrderByDescending(a => a.PostedAt).ThenByDescending(a => a.Id)))
+            { throw new LiveValidationException("Invalid live announcements."); }
+        }
         foreach (var text in new[] { Competition.Name, Competition.Place, Competition.Discipline, Competition.Codex,
                      Competition.Gender, Competition.Category, Competition.Slope }) { ValidateText(text); }
         if (Competitors.Any(x => x is null || x.Bib is < 1 or > 99999)
@@ -87,6 +101,20 @@ public sealed record LiveSnapshot(long Version, LiveCompetition Competition, Liv
             || r.Splits.Select(x => x.Number).Distinct().Count() != r.Splits.Length)
         { throw new LiveValidationException("Invalid live result."); }
     }
+    private static bool ValidAnnouncementText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) { return false; }
+        var remaining = text.AsSpan();
+        var count = 0;
+        while (!remaining.IsEmpty)
+        {
+            if (Rune.DecodeFromUtf16(remaining, out var rune, out var consumed) != OperationStatus.Done
+                || Rune.IsControl(rune) || ++count > 250) { return false; }
+            remaining = remaining[consumed..];
+        }
+        return true;
+    }
+
     private static void ValidateText(string text)
     { if (text is null || text.Length > 320 || text.Any(char.IsControl)) { throw new LiveValidationException("Invalid live text."); } }
 }
@@ -102,6 +130,7 @@ public sealed record PublisherHealth(PublisherState State, string Endpoint = "",
 {
     /// <summary>Progress that is not an error, such as waiting for a cloud server to wake from scale-to-zero.</summary>
     public string? Notice { get; init; }
+    public bool? AnnouncementsSupported { get; init; }
     /// <summary>Latest load report of a standalone live timing server, and the publisher's round trip for fetching it.</summary>
     public LiveServerStats? Server { get; init; }
     public int? RoundTripMs { get; init; }
@@ -133,6 +162,7 @@ public static class LiveProtocol
     // 2: race radio clip upload, radio status and the SignalR "Radio" announcement.
     public const int Version = 2;
     public const string Header = "X-OpenSkiTime-Live-Protocol";
+    public const string AnnouncementsHeader = "X-OpenSkiTime-Live-Announcements";
 }
 public static class LiveJson
 {
