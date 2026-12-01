@@ -4,7 +4,7 @@
 
 ```text
 issue ──(needs-triage)──> triage ──> proposed work order ──(/factory approve … sha256:…)──> approved
-approved ──> developing ──> verifying ──> publishing ──> reviewing ──┬──> awaiting_ci ──> ready (maintainer merges)
+approved ──> developing ──> verifying ──> publishing ──> reviewing ──┬──> awaiting_ci ──> ready (maintainer merges) ──> merged
                 ▲                                                    │
                 └──────── findings or failed checks (iteration limit)┘
 any state ──(/factory revoke)──> cancelled          failures beyond limits ──> blocked (needs-human)
@@ -20,7 +20,7 @@ any state ──(/factory revoke)──> cancelled          failures beyond limi
 8. **Review.** A reviewer from another model family reviews the exact pushed commit in a fresh VM, with the branch diff as a file, and the factory posts `OpenSkiTime factory review: <family> at <sha>` with its findings. Gemini reviews use file tools only. A new commit invalidates earlier reviews. Valid critical, high or medium findings, or a change request, go back to the developer, up to `max_review_iterations`.
 9. **CI.** All required checks must pass on the head commit, and the branch must still point at the reviewed commit. A failure goes back to the developer within the same iteration limit; a branch moved outside the factory blocks the task.
    - **Master sync.** While a task waits for CI or for the maintainer, the factory checks every ten minutes whether GitHub reports its pull request as conflicting with master, which happens when another change was merged first. If it does, the factory merges master into the task branch. Changelog files merge with git's union driver, so both sides' entries stay. The merged branch is validated against master like a patch, and the factory pushes it, posts what it did and waits for CI on the new commit. Any other conflict blocks the task for the maintainer.
-10. **Ready.** The factory marks the PR ready, labels it `needs-human` and posts a summary naming the developer, the reviewers and the reviewed commit, the manual checks from the work order and proposed learnings. The maintainer merges, requests changes or revokes.
+10. **Ready.** The factory marks the PR ready, labels it `needs-human` and posts a summary naming the developer, the reviewers and the reviewed commit, the manual checks from the work order and proposed learnings. The maintainer merges, requests changes or revokes. Once the pull request is merged, the work order becomes `merged` and the factory stops polling it.
 
 ## Commands
 

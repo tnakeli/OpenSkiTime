@@ -14,6 +14,7 @@ STATE_LABELS = {
     "ready": ["needs-human"],
     "blocked": ["agent:blocked", "needs-human"],
     "cancelled": ["agent:blocked"],
+    "merged": [],
 }
 FACTORY_LABELS = {
     "needs-triage": ("fbca04", "Waiting for factory triage"),

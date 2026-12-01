@@ -270,7 +270,7 @@ def cmd_status(args) -> int:
     print(f"Factory {VERSION}: {'running' if running else 'not running'}"
           f"{', paused' if store.flag('PAUSE').exists() else ''}"
           f"{', stop requested' if store.flag('STOP').exists() else ''}")
-    active = [r for r in store.records() if r["state"] not in ("cancelled", "ready", "declined")]
+    active = [r for r in store.records() if r["state"] not in ("cancelled", "ready", "declined", "merged")]
     print(f"Open work orders: {len(active)}")
     for record in active:
         print(f"  {record['work_order']}  #{record['issue']:<5} {record['state']:<12} "
