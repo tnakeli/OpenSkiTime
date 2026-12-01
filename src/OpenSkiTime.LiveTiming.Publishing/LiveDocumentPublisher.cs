@@ -88,6 +88,7 @@ public sealed class LiveDocumentPublisher : IDisposable
         { throw new LiveValidationException("The documents exceed the limits of the live timing server."); }
         using var declared = await SendAsync(token => _http.PutAsJsonAsync(_sessionPath, manifest, LiveJson.Options, token), RequestTimeout, ct);
         _log($"Document manifest HTTP {(int)declared.StatusCode}, {manifest.Documents.Length} documents");
+        if (declared.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed) { await ServerLostDocumentsAsync(ct); }
         if (declared.StatusCode == HttpStatusCode.Conflict) { throw new IOException("The live timing server has no published state for this session yet; publish the results first."); }
         Ensure(declared);
         LiveDocumentManifestReply? reply;
@@ -104,22 +105,53 @@ public sealed class LiveDocumentPublisher : IDisposable
             // When results are still pending afterwards no upload starts; the rest is reported as deferred for the next synchronization.
             for (var waited = 0; waited < 100 && _resultsPending(); waited++) { await Task.Delay(50, ct); }
             if (_resultsPending()) { deferred.AddRange(missing[i..]); break; }
-            await UploadAsync(wanted[missing[i]], ct);
+            // An upload that is running when results become pending is cancelled and retried by the next synchronization.
+            if (!await UploadAsync(wanted[missing[i]], ct)) { deferred.AddRange(missing[i..]); break; }
             uploaded.Add(missing[i]);
         }
         var held = manifest.Documents.Select(x => x.Id).Except(uploaded).Except(deferred);
         return new([.. uploaded], [.. held], [.. deferred]);
     }
-    private async Task UploadAsync(LiveDocument document, CancellationToken ct)
+    private async Task<bool> UploadAsync(LiveDocument document, CancellationToken ct)
     {
         using var content = new ByteArrayContent(document.Content);
         content.Headers.ContentType = new MediaTypeHeaderValue(LiveDocuments.ContentType);
         // Expect: 100-continue lets the server refuse (credential, listing, limits) before the megabytes are sent.
         using var request = new HttpRequestMessage(HttpMethod.Put, $"{_sessionPath}/{document.Id}") { Content = content };
         request.Headers.ExpectContinue = true;
-        using var response = await SendAsync(token => _http.SendAsync(request, token), _uploadTimeout, ct);
-        _log($"Document upload HTTP {(int)response.StatusCode}, {document.Content.Length} bytes");
-        Ensure(response);
+        // The upload yields to results: when results become pending while it runs, it is cancelled (false) so the uplink is free.
+        using var yield = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var watchStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var watcher = Task.Run(async () =>
+        {
+            try
+            {
+                while (!_resultsPending()) { await Task.Delay(50, watchStop.Token); }
+                yield.Cancel();
+            }
+            catch (OperationCanceledException) { /* The upload ended. */ }
+        }, CancellationToken.None);
+        try
+        {
+            using var response = await SendAsync(token => _http.SendAsync(request, token), _uploadTimeout, yield.Token);
+            _log($"Document upload HTTP {(int)response.StatusCode}, {document.Content.Length} bytes");
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed) { await ServerLostDocumentsAsync(ct); }
+            Ensure(response);
+            return true;
+        }
+        catch (OperationCanceledException) when (yield.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            _log("Document upload yielded to pending results");
+            return false;
+        }
+        finally { watchStop.Cancel(); await watcher; }
+    }
+    // A document endpoint answering 404/405 may mean the server was rolled back to a release without documents: forget the cached
+    // capability and ask again, which reports an unsupported server explicitly. A server that still offers documents stays an HTTP error.
+    private async Task ServerLostDocumentsAsync(CancellationToken ct)
+    {
+        _capability = null;
+        await NegotiateAsync(ct);
     }
     // The whole exchange, including a slow body, is bounded; running out of time is a network failure to retry, not cancellation.
     private static async Task<HttpResponseMessage> SendAsync(Func<CancellationToken, Task<HttpResponseMessage>> send, TimeSpan limit, CancellationToken ct)

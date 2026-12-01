@@ -469,4 +469,60 @@ public sealed class LiveDocumentServerTests
         sync = await documents.SyncAsync([document], CancellationToken.None);
         Assert.Equal([document.Id], sync.Uploaded); Assert.Empty(sync.Deferred!);
     }
+
+    [Fact]
+    public async Task AnActiveUploadYieldsWhenResultsBecomePendingAndIsRetriedAfterwards()
+    {
+        await using var server = new ServerProcess(); await server.Start();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        var session = await Publish(http, server);
+        var pending = false;
+        var large = new LiveDocument("Large start list", "large.pdf", Pdf(10 * Mib, 9));
+        using var documents = new LiveDocumentPublisher(server.Endpoint, session, uploadTimeout: TimeSpan.FromSeconds(60),
+            resultsPending: () => pending, handler: new TrickleHandler(TimeSpan.FromMilliseconds(50)));
+        var clock = Stopwatch.StartNew();
+        var sync = documents.SyncAsync([large], CancellationToken.None);
+        await Task.Delay(1000);
+        Assert.False(sync.IsCompleted);
+        pending = true; // A snapshot becomes due while the upload fills the uplink.
+        var result = await sync;
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(6), $"The upload held the uplink for {clock.Elapsed.TotalSeconds:0.0} s after results became pending.");
+        Assert.Empty(result.Uploaded); Assert.Equal([large.Id], result.Deferred!);
+        Assert.Empty(await Listed(http, server, session)); // The cancelled upload stored nothing.
+        pending = false;
+        using var retry = new LiveDocumentPublisher(server.Endpoint, session);
+        Assert.Equal([large.Id], (await retry.SyncAsync([large], CancellationToken.None)).Uploaded);
+        Assert.Equal([large.Id], await Listed(http, server, session));
+    }
+
+    [Fact]
+    public async Task ARollbackToAServerWithoutDocumentsIsReportedExplicitlyToALongRunningPublisher()
+    {
+        var port = ProcessFixture.Port();
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, port));
+        var app = builder.Build();
+        var session = new LiveSession(Guid.NewGuid(), "synthetic-token", DateTimeOffset.UtcNow.AddDays(1), "http://localhost/r/x");
+        var rolledBack = false;
+        var document = new LiveDocument("Start list", "start-list.pdf", Pdf(100, 1));
+        app.MapGet("/api/capabilities", () => rolledBack ? Results.NotFound()
+            : Results.Json(new LiveCapabilities(LiveProtocol.Version, new LiveDocumentCapability(20, 10 * Mib, 50 * Mib, 256 * Mib)), LiveJson.Options));
+        app.MapPut("/api/sessions/{id:guid}/documents", (Guid id) => rolledBack ? Results.NotFound()
+            : Results.Json(new LiveDocumentManifestReply([]), LiveJson.Options));
+        app.MapPost("/api/sessions", () => Results.Ok(session));
+        app.MapPut("/api/sessions/{id:guid}/state", () => Results.Ok());
+        await app.StartAsync();
+        try
+        {
+            var endpoint = $"http://127.0.0.1:{port}";
+            using var publisher = new StandalonePublisher(endpoint);
+            using var documents = new LiveDocumentPublisher(endpoint, session);
+            Assert.Equal([document.Id], (await documents.SyncAsync([document], CancellationToken.None)).AlreadyStored);
+            rolledBack = true;
+            await Assert.ThrowsAsync<LiveDocumentsUnsupportedException>(() => documents.SyncAsync([document], CancellationToken.None));
+            await publisher.PublishAsync(SyntheticRace.Create(3), false, CancellationToken.None);
+        }
+        finally { await app.StopAsync(); await app.DisposeAsync(); }
+    }
 }
