@@ -19,7 +19,8 @@ public sealed class App : Avalonia.Application, IDisposable
             _workspace = new SeriesWorkspace(new SqliteSeriesFileStore(new Devices.AlgeDecoderFactory()), new Devices.AlgeDecoderFactory());
             var window = new MainWindow();
             _viewModel = new MainViewModel(_workspace, new AvaloniaFileDialogs(window),
-                new AvaloniaEntryExchange(window), timingPreferencesStore: new TimingPreferencesStore());
+                new AvaloniaEntryExchange(window), timingPreferencesStore: new TimingPreferencesStore(),
+                updateClient: CreateUpdateClient(), installedCopy: UpdateClient.IsInstalledCopy());
             _viewModel.LoadTimingPreferences();
             _viewModel.LoadUiPreferences();
             window.DataContext = _viewModel;
@@ -29,6 +30,11 @@ public sealed class App : Avalonia.Application, IDisposable
 
         base.OnFrameworkInitializationCompleted();
     }
+
+    // OPENSKITIME_UPDATE_MANIFEST=off (tests, automation) means no client and therefore no update request at all.
+    private static UpdateClient? CreateUpdateClient()
+        => UpdateEndpoint.FromEnvironment() is { } endpoint
+            ? new UpdateClient(UpdateClient.CreateHttpClient(), endpoint, ProductInfo.Version) : null;
 
     private void OnExit(object? sender, ControlledApplicationLifetimeExitEventArgs e)
     {

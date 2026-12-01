@@ -488,6 +488,30 @@
       <Setter Property="Margin" Value="4,9" />
       <Setter Property="Background" Value="{DynamicResource NavyBorderBrush}" />
     </Style>
+    <Style Selector="Button.updateChip">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Height" Value="{DynamicResource UpdateChipHeight}" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Margin" Value="0,0,8,0" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ChipRadius}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource NavyBorderBrush}" />
+      <Setter Property="Background" Value="{DynamicResource OnNavyAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnNavyTextBrush}" />
+      <Setter Property="FontSize" Value="{DynamicResource LabelSize}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.updateChip /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource OnNavyAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnNavyTextBrush}" />
+    </Style>
+    <Style Selector="Button.updateChip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource OnNavyAccentHoverBrush}" />
+    </Style>
+    <Style Selector="Button.updateChip:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentPressedBrush}" />
+    </Style>
     <Style Selector="DropDownButton.titleMenu">
       <Setter Property="VerticalAlignment" Value="Stretch" />
       <Setter Property="MinHeight" Value="0" />

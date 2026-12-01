@@ -15,6 +15,7 @@ namespace OpenSkiTime.Desktop.E2E;
 public sealed class DesktopApp : IDisposable
 {
     public const string EnableVariable = "OPENSKITIME_DESKTOP_E2E";
+    public const string UpdateManifestVariable = "OPENSKITIME_UPDATE_MANIFEST";
     private readonly FlaUI.Core.Application _application;
     public UIA3Automation Automation { get; } = new();
     public string LocalData { get; }
@@ -47,7 +48,10 @@ public sealed class DesktopApp : IDisposable
         return directory?.FullName ?? throw new DirectoryNotFoundException("Repository root not found.");
     }
 
-    public static DesktopApp Launch(string root, Action<string>? prepareLocalData = null, int width = 1920, int height = 1080)
+    // Update checking is off (OPENSKITIME_UPDATE_MANIFEST=off) so no test reaches the real update server; an update test passes its
+    // own value for the variable in environment.
+    public static DesktopApp Launch(string root, Action<string>? prepareLocalData = null, int width = 1920, int height = 1080,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         PrepareInteractiveDesktop();
         var localData = Path.Combine(root, "local-data");
@@ -55,6 +59,8 @@ public sealed class DesktopApp : IDisposable
         prepareLocalData?.Invoke(localData);
         var start = new ProcessStartInfo(Executable()) { UseShellExecute = false, WorkingDirectory = root };
         start.Environment["OPENSKITIME_LOCAL_DATA"] = localData;
+        start.Environment[UpdateManifestVariable] = "off";
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>()) { start.Environment[name] = value; }
         var application = FlaUI.Core.Application.Launch(start);
         var automation = new UIA3Automation();
         var window = Retry(() => application.GetMainWindow(automation, TimeSpan.FromSeconds(2)), TimeSpan.FromSeconds(60))

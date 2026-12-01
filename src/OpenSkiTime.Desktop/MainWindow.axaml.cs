@@ -34,6 +34,7 @@ public partial class MainWindow : Window
             if (!await vm.FlushRaceInformationAsync()) { return; }
             if (await vm.StopTimingForCloseAsync()) { _timingCloseReady = true; Close(); }
         };
+        Opened += (_, _) => _ = (DataContext as MainViewModel)?.ScheduleStartupUpdateCheck();
         AddHandler(KeyDownEvent, OnGridKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(TextInputEvent, OnGridTextInput, handledEventsToo: true);
         AddHandler(PointerPressedEvent, OnGridPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);

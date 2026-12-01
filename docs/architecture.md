@@ -36,13 +36,13 @@ All project names below have the `OpenSkiTime.` prefix. Source is under `src/`; 
 |---|---|
 | `Domain` | Race models, validation and draw rules. No infrastructure dependencies. |
 | `Timing` | Deterministic timing replay, associations, classification, backup comparisons and results. Depends on Domain; no UI, database, network or device I/O. |
-| `Application` | Use cases, series/capture workspaces, import preview/application and typed storage/device/report contracts. Depends on Domain and Timing. |
+| `Application` | Use cases, series/capture workspaces, import preview/application, typed storage/device/report contracts and the deterministic update model (`Updates`: release version precedence, manifest parsing, offer rule). Depends on Domain and Timing. |
 | `Persistence` | EF Core/SQLite adapters; transactions, format checks, raw history, revisions and backup. |
 | `Devices` | Transport adapters and protocol decoding behind application contracts. |
 | `TimyUsbHost` | Separate Windows .NET Framework 4.8 process isolating the vendor USB interface. Vendor drivers/SDK are separate prerequisites. |
 | `Recognition` | Local Tesseract receipt/screen OCR behind application contracts. |
 | `Reporting` | QuestPDF rendering from application snapshots. |
-| `Desktop` | Avalonia operator UI, composition of adapters, navigation and local preferences. |
+| `Desktop` | Avalonia operator UI, composition of adapters, navigation, local preferences and the update check (`UpdateClient`). |
 | `LiveTiming.Contracts` | Shared typed IPC, publishing and viewer models. |
 | `LiveTiming.Client` | Private process/IPC clients and Windows Credential Manager integration. |
 | `LiveTiming.ControlPanel` | Separate Avalonia UI for channels, worker lifecycle and publishing status. |
@@ -344,6 +344,8 @@ Advanced-mode inspection uses `IAuditTrailReader` / `SqliteAuditTrailReader` ove
 The advanced-mode Ski-Alp-Pro test import reads foreign event files read-only (`SkiAlpProFileReader`), builds a complete import without I/O (`SkiAlpProImport`) and applies it in one transaction (`ISkiAlpProImportStore`). Imported impulses use the raw protocol `ski-alp-pro/v1` (`SkiAlpProDecoder`) in simulation sessions. See [Update from Ski-Alp-Pro](ski-alp-pro-import.md).
 
 Preferences, recent-file history, local category presets and downloaded FIS caches are separate local files, generally under `%LOCALAPPDATA%/OpenSkiTime`. Setting the `OPENSKITIME_LOCAL_DATA` environment variable redirects these desktop files to another directory; automated tests and demonstrations use it so they never read or overwrite an operator's own FIS cache or preferences. Live worker logs and the Timy SDK folder keep their fixed locations. Relevant athlete/rule context is captured in race/start-list snapshots. Publishing credentials use Windows Credential Manager and are not portable series content. Original receipts are retained separately by the operator when needed; generated PDFs are separate artifacts. Credentials, downloaded FIS lists and personal race data do not belong in Git or committed fixtures.
+
+Update checking is a separate, optional online integration that never blocks startup, rendering or capture. `OpenSkiTime.Application/Updates` holds the deterministic part (`ReleaseVersion`, `UpdateManifest`, `UpdateOffer`; no I/O). `UpdateClient` in `OpenSkiTime.Desktop` fetches the manifest from openskiti.me with one HTTPS GET, and `MainViewModel.Updates.cs` runs it off the UI thread about 30 seconds after the main window opens, when Settings > About opens and on **Check now**. A failed check shows only in About. Nothing is downloaded or installed yet. `OPENSKITIME_UPDATE_MANIFEST` is for developers and automation: `off` disables checks and the E2E harness sets it by default. See [Updates](updates.md).
 
 ## 4. Azure and GitHub architecture
 

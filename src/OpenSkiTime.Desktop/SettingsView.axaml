@@ -205,6 +205,12 @@
       <StackPanel Spacing="6">
        <TextBlock Name="AboutProductText" Text="{Binding ProductInfoName}" FontSize="{DynamicResource TitleSize}" FontWeight="SemiBold"/>
        <TextBlock Name="AboutVersionText" Text="{Binding ProductInfoVersionLine}" TextWrapping="Wrap" Classes="supportingText"/>
+       <WrapPanel IsVisible="{Binding IsUpdateCheckingEnabled}" ItemSpacing="{DynamicResource FormGap}" LineSpacing="{DynamicResource FormGap}">
+        <TextBlock Name="UpdateStatusText" Text="{Binding UpdateStatusText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        <Button Name="CheckForUpdatesButton" Content="Check now" Command="{Binding CheckForUpdatesCommand}" Classes="secondaryAction"/>
+        <HyperlinkButton Name="UpdateReleaseNotesLink" Content="What's new" NavigateUri="{Binding UpdateReleaseNotesUri}" IsVisible="{Binding IsUpdateAvailable}" VerticalAlignment="Center"/>
+        <HyperlinkButton Name="UpdateDownloadPageLink" Content="Download page" NavigateUri="{Binding UpdateDownloadPageUri}" IsVisible="{Binding ShowUpdateDownloadPageLink}" VerticalAlignment="Center"/>
+       </WrapPanel>
        <TextBlock Text="Open-source alpine ski race timing. Local race operation works offline; online integrations are optional." TextWrapping="Wrap"/>
       </StackPanel>
      </Border>
@@ -243,7 +249,7 @@
         </WrapPanel>
         <StackPanel Spacing="{DynamicResource FormGap}">
          <Grid Classes="cardHeader"><TextBlock Text="Privacy" Classes="cardTitle"/></Grid>
-         <TextBlock Text="Event series, timing data and audit history stay in your local .ost files. Data leaves this computer only through integrations you start, such as FIS services or live timing." TextWrapping="Wrap" Classes="supportingText"/>
+         <TextBlock Text="Event series, timing data and audit history stay in your local .ost files. Race data leaves this computer only through integrations you start, such as FIS services or live timing. OpenSkiTime checks openskiti.me for new versions without sending race data." TextWrapping="Wrap" Classes="supportingText"/>
         </StackPanel>
        </DockPanel>
       </Border>
