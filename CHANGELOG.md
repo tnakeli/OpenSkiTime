@@ -17,6 +17,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- **Timing report: actionable approval errors.** When **Save to XML** or **Send to FIS** is stopped because the timing is not ready, the report lists each blocking run with its unfinished bibs and every unresolved observation with its channel, time of day and reason, instead of one general message. Missing fields are listed with them, and a run without started or finished capture is named too. The list shows every blocker, scrolls inside its panel and shows no competitor names or raw device data. ([#143](https://github.com/tnakeli/OpenSkiTime/issues/143))
+
 - **Competitors can be saved unfinished.** A name in capitals that cannot be split into surname and first name (from regs.fissi.fi or a paste) is now a note on the row and no longer blocks **Save**. A Code change on a name match still needs **Match checked**.
 - **Update from FIS list** also updates unsaved rows, so competitors just read from regs.fissi.fi get their names, clubs and points from the FIS list before the first **Save**.
 - **Competitors fill the window.** The grid takes the free height, so its header and horizontal scroll bar stay in view and the mouse wheel no longer scrolls the page under it. Scroll bars are always visible and Shift with the mouse wheel scrolls sideways. The update and category tools below the grid open one at a time, warnings fold into one line, and a row to check shows ⚠. Points columns of disciplines without a competition in the series are hidden.

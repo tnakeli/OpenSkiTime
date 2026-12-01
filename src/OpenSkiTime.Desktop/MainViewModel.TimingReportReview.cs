@@ -91,8 +91,11 @@ public sealed partial class MainViewModel
     // Creates the timing report XML of the current report and stores it as an immutable revision in the event file. When the
     // saved report and the latest XML revision are already current, they are reused, so sending twice adds nothing.
     // Returns null when required fields are missing; ReportValidation then lists them.
+    private string _reportBlockedHeadline = DefaultReportBlockedHeadline;
+    private const string DefaultReportBlockedHeadline = "Complete the listed fields before creating XML.";
     private async Task<ApprovedTimingReport?> EnsureReportXmlAsync()
     {
+        _reportBlockedHeadline = DefaultReportBlockedHeadline;
         if (_reportDraft is null || _reportFile != workspace.FilePath) { throw new DomainValidationException("Open the timing report of this series first."); }
         // Another window may have saved a newer report since this one was loaded.
         if ((await workspace.ReadTimingReportAsync(_reportDraft.CompetitionId))?.Revision != _reportSaved?.Revision)
@@ -105,15 +108,37 @@ public sealed partial class MainViewModel
             && System.Text.Json.JsonSerializer.Serialize(current) == System.Text.Json.JsonSerializer.Serialize(_reportSaved.Values);
         if (unchanged) { ReportValidation = string.Join("\n", TimingReportXml.Validate(current)); _current = await workspace.ReadAsync(); }
         else { await SaveReportCoreAsync(); }
-        if (ReportValidation.Length > 0) { return null; }
+        // Missing fields do not hide what blocks the timing: the event file reports readiness before it checks the fields.
+        var fieldErrors = ReportValidation;
         // The event file decides in one transaction whether this XML is a new revision or the latest one again, after the
         // same checks of the draft, the timing and the series revision, so a reused revision is never older than the data.
-        var approved = await workspace.ApproveTimingReportAsync(new(_reportDraft!.CompetitionId, _reportSaved!.Revision,
-            _current!.Revision, TimingOperator, DateTimeOffset.UtcNow, ReportSoftwareVersion));
+        ApprovedTimingReport approved;
+        try
+        {
+            approved = await workspace.ApproveTimingReportAsync(new(_reportDraft!.CompetitionId, _reportSaved!.Revision,
+                _current!.Revision, TimingOperator, DateTimeOffset.UtcNow, ReportSoftwareVersion));
+        }
+        // The event file explains what blocks approval (shared readiness check): show it as the list of blockers, not as one error.
+        catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Blockers) { ShowApprovalBlockers(ex.Message, fieldErrors); return null; }
+        // The event file found the same missing fields that ReportValidation already lists: the headline stays one sentence.
+        catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Fields)
+        { if (fieldErrors.Length == 0) { ReportValidation = ex.Message; } return null; }
+        // The missing fields are already listed; any other refusal of the event file (changed timing, simulation) joins them in the list, not the headline.
+        catch (DomainValidationException ex) when (fieldErrors.Length > 0) { ReportValidation = fieldErrors + "\n" + ex.Message; return null; }
         if (ReportApprovals.All(x => x.Id != approved.Id)) { ReportApprovals.Insert(0, approved); }
         SelectedReportApproval = ReportApprovals.First(x => x.Id == approved.Id);
         _current = await workspace.ReadAsync();
         return approved;
+    }
+
+    // The event file words an approval refusal through the shared readiness check: a headline, then one line per blocker.
+    // The headline goes to the status, the lines to the scrollable list, so a long list never widens the status area.
+    // Missing report fields stay listed above the blockers.
+    private void ShowApprovalBlockers(string message, string fieldErrors)
+    {
+        var lines = message.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        if (fieldErrors.Length == 0) { _reportBlockedHeadline = lines[0]; ReportValidation = string.Join("\n", lines.Skip(1)); }
+        else { ReportValidation = fieldErrors + "\n" + message; }
     }
 
     [RelayCommand]
@@ -125,7 +150,7 @@ public sealed partial class MainViewModel
         await GuardAsync(async () =>
         {
             var approval = await EnsureReportXmlAsync();
-            if (approval is null) { ReportStatus = "Complete the listed fields before creating XML."; return; }
+            if (approval is null) { ReportStatus = _reportBlockedHeadline; SetStatus(ReportStatus, true); return; }
             var path = await dialogs.ChooseResultXmlExportAsync(Path.GetFileNameWithoutExtension(approval.XmlFileName) + "-timing-report.xml");
             if (path is null) { ReportXmlSavedNote = ""; ReportStatus = $"Timing report XML revision {approval.Revision} is saved in the event file."; return; }
             await ExportFile.WriteAsync(path, approval.Xml);
@@ -180,7 +205,7 @@ public sealed partial class MainViewModel
             }
             if (approval is null)
             {
-                PublishReport(key, FisUploadOutcomes.Notice(FisUploadTone.Error, "XML not created", "Complete these fields first:", "Nothing was sent to FIS.", test, mode, "", "",
+                PublishReport(key, FisUploadOutcomes.Notice(FisUploadTone.Error, "XML not created", _reportBlockedHeadline == DefaultReportBlockedHeadline ? "Complete these fields first:" : _reportBlockedHeadline, "Nothing was sent to FIS.", test, mode, "", "",
                     ReportValidation.Split('\n', StringSplitOptions.RemoveEmptyEntries)));
                 return;
             }
