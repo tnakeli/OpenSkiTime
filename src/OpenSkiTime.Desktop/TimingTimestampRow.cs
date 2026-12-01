@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Desktop;
@@ -34,6 +35,15 @@ public sealed record TimingTimestampRow(string Key, int? Bib, string Name, IRead
     public string FirstName { get; init; } = "";
     public bool IsForerunner => ForerunnerLetter is not null;
     public string BibText => ForerunnerLetter is { } letter ? $"F · {letter}" : Bib?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+    internal static IEnumerable<TimingTimestampRow> SortByTime(IEnumerable<TimingTimestampRow> rows, int cellIndex, ListSortDirection direction)
+    {
+        long? Ticks(TimingTimestampRow row) => row.Cells[cellIndex]?.Review.Observation.DeviceTicks;
+        var withMissingLast = rows.OrderBy(row => Ticks(row) is null);
+        var byTime = direction == ListSortDirection.Ascending
+            ? withMissingLast.ThenBy(Ticks) : withMissingLast.ThenByDescending(Ticks);
+        return byTime.ThenBy(row => row.Key, StringComparer.Ordinal);
+    }
 
     public static IReadOnlyList<TimingTimestampRow> Create(TimingSnapshot snapshot, int intermediateCount)
     {

@@ -112,8 +112,10 @@ public partial class DesktopWorkflowTests
             Assert.False(editor.IsVisible);
             Assert.Equal(2, vm.TimestampRows.Count);
 
-            // Escape cancels without saving; the column header also opens the editor.
-            DoubleClick(window, TimestampHeader(view, "FINISH"), new Point(10, 5));
+            // Escape cancels without saving after opening the editor from the space below FINISH.
+            var finishHeader = TimestampHeader(view, "FINISH");
+            var finishX = finishHeader.TranslatePoint(new Point(finishHeader.Bounds.Width / 2, 0), grid)!.Value.X;
+            DoubleClick(window, grid, new Point(finishX, grid.Bounds.Height - 8));
             Assert.True(editor.IsVisible);
             Assert.Equal("Finish", vm.ManualTimestampPosition);
             window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
@@ -134,7 +136,13 @@ public partial class DesktopWorkflowTests
             Assert.False(editor.IsVisible);
 
             // A manual timestamp is rendered with a small m and assigned like any other timestamp.
+            var finishPoint = finishHeader.TranslatePoint(new Point(55, finishHeader.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(finishPoint, MouseButton.Left);
+            window.MouseUp(finishPoint, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
+            Assert.Contains(finishHeader.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "FINISH ↑");
+            Assert.NotNull(vm.TimestampRows[0].Cells[21]);
             Assert.Contains(grid.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "m" && t.Classes.Contains("manualTimestampMark"));
             var keys = workspace.Timing.Snapshot!.Observations.Select(o => o.Observation.Key).ToArray();
             await DropTimingRacer(view, vm.CreateTimingDrag(bib)!, keys[0]);

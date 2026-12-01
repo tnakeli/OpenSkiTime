@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Timing;
@@ -10,6 +11,12 @@ public sealed partial class MainViewModel
     private Guid _timingDragWorkspace = Guid.NewGuid();
     private TimingSnapshot? _timestampSnapshot;
     public ObservableCollection<TimingTimestampRow> TimestampRows { get; } = [];
+    private (int CellIndex, ListSortDirection Direction)? _timestampSort;
+    internal (int CellIndex, ListSortDirection Direction)? TimestampSort
+    {
+        get => _timestampSort;
+        private set => SetProperty(ref _timestampSort, value);
+    }
     [ObservableProperty] private bool _isTimingDragging;
     [ObservableProperty] private string _timingDropHint = "Drag a competitor to At start or a timestamp.";
     // A drag defers timestamp rows; rebuild them through RefreshTiming, which marks the change as a refresh so the
@@ -22,6 +29,23 @@ public sealed partial class MainViewModel
         if (IsTimingDragging || ReferenceEquals(snapshot, _timestampSnapshot)) { return; }
         _timestampSnapshot = snapshot;
         var rows = snapshot is null ? [] : TimingTimestampRow.Create(snapshot, TimingCheckpoints.Count);
+        if (TimestampSort is { } sort)
+        {
+            rows = TimingTimestampRow.SortByTime(rows, sort.CellIndex, sort.Direction).ToArray();
+        }
+        UpdateTimestampRows(rows);
+    }
+
+    internal void SortTimestamps(int cellIndex)
+    {
+        var direction = TimestampSort == (cellIndex, ListSortDirection.Ascending)
+            ? ListSortDirection.Descending : ListSortDirection.Ascending;
+        TimestampSort = (cellIndex, direction);
+        UpdateTimestampRows(TimingTimestampRow.SortByTime(TimestampRows, cellIndex, direction).ToArray());
+    }
+
+    private void UpdateTimestampRows(IReadOnlyList<TimingTimestampRow> rows)
+    {
         while (TimestampRows.Count > rows.Count) { TimestampRows.RemoveAt(TimestampRows.Count - 1); }
         for (var i = 0; i < rows.Count; i++)
         {

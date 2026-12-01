@@ -17,6 +17,7 @@ public sealed partial class TimingView : UserControl
 {
     private MainViewModel? _viewModel;
     private bool _synchronizingSelection;
+    private (string Key, int? Bib)[] _timestampSelection = [];
     private (DataGrid Grid, int[] Bibs)? _contextSelection;
     private static readonly string[] GridNames = ["AtStartGrid", "RunningGrid", "TimestampsGrid", "LatestFinishersGrid", "RankingGrid"];
     private TimingAction[] _actions = [];
@@ -42,9 +43,9 @@ public sealed partial class TimingView : UserControl
     {
         if (!ReferenceEquals(_viewModel, vm)) { InstallRankingColumnControls(vm); }
         if (_viewModel is not null) { _viewModel.PropertyChanged -= OnViewModelChanged; }
-        if (!ReferenceEquals(_viewModel, vm)) { _splitCount = -1; }
+        if (!ReferenceEquals(_viewModel, vm)) { _splitCount = -1; _timestampSelection = []; }
         _viewModel = vm;
-        if (vm is not null) { vm.PropertyChanged += OnViewModelChanged; BuildActions(vm); ConfigureColumns(); SynchronizeSelection(); SyncDialogs(); }
+        if (vm is not null) { vm.PropertyChanged += OnViewModelChanged; BuildActions(vm); ConfigureColumns(); UpdateTimestampSortHeaders(); SynchronizeSelection(); SyncDialogs(); }
     }
 
     private async void AddCompetitor_Click(object? sender, RoutedEventArgs e)
@@ -58,6 +59,7 @@ public sealed partial class TimingView : UserControl
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainViewModel.TimestampSort)) { UpdateTimestampSortHeaders(); }
         if (e.PropertyName == nameof(MainViewModel.HasTimingIntermediates)) { ConfigureColumns(); }
         if (e.PropertyName == nameof(MainViewModel.TimingRun)) { ConfigureRankingColumns(); }
         if (e.PropertyName == nameof(MainViewModel.TimingChannelStates)) { UpdateChannelVisibility(); }
@@ -81,13 +83,61 @@ public sealed partial class TimingView : UserControl
                 var grid = this.FindControl<DataGrid>(name)!;
                 var selected = _viewModel?.SelectedTimingBibs ?? [];
                 var items = name == "TimestampsGrid"
-                    ? grid.ItemsSource?.OfType<TimingTimestampRow>().Where(x => x.Bib is { } bib && selected.Contains(bib)).Cast<object>().ToArray() ?? []
+                    ? TimestampSelection(grid, selected)
                     : grid.ItemsSource?.OfType<TimingGridRow>().Where(x => selected.Contains(x.Bib)).Cast<object>().ToArray() ?? [];
                 grid.SelectedItems.Clear();
                 foreach (var item in items) { grid.SelectedItems.Add(item); }
             }
         }
         finally { _synchronizingSelection = false; }
+    }
+
+    private object[] TimestampSelection(DataGrid grid, IReadOnlyList<int> selected)
+    {
+        var rows = grid.ItemsSource?.OfType<TimingTimestampRow>().ToArray() ?? [];
+        // A bib can have several timestamp rows, and an unassigned row has no bib to synchronize.
+        var exact = _timestampSelection.Join(rows, key => key, row => (row.Key, row.Bib), (_, row) => row)
+            .Where(row => row.Bib is { } bib ? selected.Contains(bib) : selected.Count == 0).ToArray();
+        var matchedBibs = exact.Select(row => row.Bib).ToHashSet();
+        return exact.Concat(rows.Where(row => row.Bib is { } bib && selected.Contains(bib) && !matchedBibs.Contains(bib)))
+            .Cast<object>().ToArray();
+    }
+
+    private void SortTimestampColumn(object? sender, DataGridColumnEventArgs e)
+    {
+        e.Handled = true;
+        if (_viewModel is not { } vm || sender is not DataGrid grid
+            || ChannelOf(e.Column.Header) is not (0 or 1) || vm.IsTimingDragging) { return; }
+        var selected = grid.SelectedItems.OfType<TimingTimestampRow>().ToArray();
+        var active = grid.SelectedItem;
+        var currentColumn = grid.CurrentColumn;
+        _synchronizingSelection = true;
+        try
+        {
+            vm.SortTimestamps(ChannelOf(e.Column.Header) == 0 ? 0 : 21);
+            grid.SelectedItems.Clear();
+            if (active is not null) { grid.SelectedItem = active; }
+            foreach (var row in selected)
+            {
+                if (!grid.SelectedItems.Contains(row)) { grid.SelectedItems.Add(row); }
+            }
+            if (currentColumn is not null && grid.SelectedItem is not null) { grid.CurrentColumn = currentColumn; }
+        }
+        finally { _synchronizingSelection = false; }
+    }
+
+    private void UpdateTimestampSortHeaders()
+    {
+        foreach (var column in this.FindControl<DataGrid>("TimestampsGrid")!.Columns.Where(c => c.CanUserSort))
+        {
+            var index = ChannelOf(column.Header) == 0 ? 0 : 21;
+            column.HeaderTemplate = _viewModel?.TimestampSort is { } sort && sort.CellIndex == index
+                ? new FuncDataTemplate<string>((header, _) => new TextBlock
+                {
+                    Text = header + (sort.Direction == ListSortDirection.Ascending ? " ↑" : " ↓")
+                })
+                : null;
+        }
     }
 
     private void ScrollToNext()
@@ -154,7 +204,7 @@ public sealed partial class TimingView : UserControl
     {
         return new DataGridTemplateColumn
             {
-                Header = header, Width = new DataGridLength(150), Tag = tag,
+                Header = header, Width = new DataGridLength(150), Tag = tag, CanUserSort = index is 0 or 21,
                 CellTemplate = new FuncDataTemplate<TimingTimestampRow>((row, _) =>
                 {
                     var cell = row?.Cells.ElementAtOrDefault(index);
@@ -241,6 +291,8 @@ public sealed partial class TimingView : UserControl
     {
         if (_synchronizingSelection || sender is not DataGrid grid
             || DataContext is not MainViewModel { IsRefreshingTimingUi: false } vm) { return; }
+        _timestampSelection = grid.Name == "TimestampsGrid"
+            ? grid.SelectedItems.OfType<TimingTimestampRow>().Select(row => (row.Key, row.Bib)).ToArray() : [];
         var bibs = grid.SelectedItems.OfType<object>().Select(BibOf).OfType<int>().Distinct().ToArray();
         var active = e.AddedItems.OfType<object>().Select(BibOf).OfType<int>().LastOrDefault();
         vm.SelectTimingBibs(bibs, active == 0 ? bibs.FirstOrDefault() : active);

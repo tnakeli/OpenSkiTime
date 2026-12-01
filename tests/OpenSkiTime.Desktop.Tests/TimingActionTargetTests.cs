@@ -1,8 +1,12 @@
 using System.Globalization;
 using System.Reflection;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
 using OpenSkiTime.Devices;
@@ -109,6 +113,157 @@ public sealed class TimingActionTargetTests
             window.Close();
         }
         finally { await race.DisposeAsync(); }
+    }
+
+    [AvaloniaFact]
+    public async Task TimestampHeadersSortFullPrecisionRowsAndKeepSelectionThroughLiveRefresh()
+    {
+        await using var race = await RaceAsync(5);
+        var (vm, timing, source, order) = (race.Vm, race.Timing, race.Source, race.Order);
+        var start = At(12, 0, 0);
+        var finish = At(12, 1, 0);
+        await timing.FollowStartOrderAsync(false);
+        await source.PulseAsync(0, start + 1);
+        await source.PulseAsync(0, start + 2);
+        await source.PulseAsync(1, finish + 1);
+        await source.PulseAsync(1, finish + 2);
+        await UntilAsync(() => timing.Snapshot!.Observations.Count == 4);
+        var fixtureBibs = new[] { order[1], order[0], order[0], order[1] };
+        foreach (var (review, bib) in timing.Snapshot!.Observations.Zip(fixtureBibs))
+        {
+            Assert.Equal(ObservationKind.Impulse, review.Observation.Kind);
+            await timing.CorrectAsync(new(DecisionKind.Assignment, review.Observation.Key, Bib: bib), "Test", "Synthetic assignment");
+        }
+        // A second device impulse at exactly the same channel/time is treated as a device correction.
+        // Use operator-entered times to exercise genuinely equal values on separate rows.
+        async Task AssignManualTime(int channel, string time, int bib)
+        {
+            var key = await timing.AddManualTimestampAsync(timing.ListId!.Value, channel, time, "Test", "Synthetic tie");
+            await timing.CorrectAsync(new(DecisionKind.Assignment, key, Bib: bib), "Test", "Synthetic assignment");
+        }
+        await AssignManualTime(0, "12:00:00.0000002", order[2]);
+        await AssignManualTime(1, "12:01:00.0000001", order[3]);
+        vm.RefreshTiming();
+
+        var view = new TimingView { DataContext = vm };
+        var window = new Window { Width = 1600, Height = 900, Content = view };
+        window.Show();
+        try
+        {
+            var grid = view.FindControl<DataGrid>("TimestampsGrid")!;
+            var ranking = view.FindControl<DataGrid>("RankingGrid")!;
+            var selected = vm.TimestampRows.Single(row => row.Bib == order[1]);
+            grid.SelectedItem = selected;
+            var finishColumn = grid.Columns.Single(column => Equals(column.Header, "FINISH"));
+            grid.CurrentColumn = finishColumn;
+            var snapshot = timing.Snapshot;
+            var startTie = new[] { order[0], order[2] }.Order().ToArray();
+            var finishTie = new[] { order[0], order[3] }.Order().ToArray();
+
+            void AssertOrder(params int[] bibs)
+                => Assert.Equal(bibs, grid.ItemsSource!.OfType<TimingTimestampRow>().Select(row => Assert.IsType<int>(row.Bib)));
+
+            void ClickHeader(string label)
+            {
+                var header = grid.GetVisualDescendants().OfType<DataGridColumnHeader>()
+                    .Single(item => Equals(item.Content, label) && item.IsVisible);
+                var point = header.TranslatePoint(new Point(20, header.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                Assert.False(view.FindControl<Border>("ManualTimestampEditor")!.IsVisible);
+            }
+
+            void AssertHeader(string active, string inactive)
+            {
+                var texts = grid.GetVisualDescendants().OfType<DataGridColumnHeader>()
+                    .Where(header => header.IsVisible)
+                    .SelectMany(header => header.GetVisualDescendants().OfType<TextBlock>())
+                    .Select(text => text.Text).ToArray();
+                Assert.Contains(active, texts);
+                Assert.Contains(inactive, texts);
+            }
+
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            AssertOrder(order[3], order[2], order[1], order[0]);
+            AssertHeader("START", "FINISH");
+            ClickHeader("START");
+            AssertOrder(order[1], startTie[0], startTie[1], order[3]);
+            AssertHeader("START ↑", "FINISH");
+            ClickHeader("START");
+            AssertOrder(startTie[0], startTie[1], order[1], order[3]);
+            AssertHeader("START ↓", "FINISH");
+            ClickHeader("FINISH");
+            AssertOrder(finishTie[0], finishTie[1], order[1], order[2]);
+            AssertHeader("FINISH ↑", "START");
+            ClickHeader("FINISH");
+            AssertOrder(order[1], finishTie[0], finishTie[1], order[2]);
+            AssertHeader("FINISH ↓", "START");
+            Assert.Same(snapshot, timing.Snapshot);
+            Assert.Same(selected, grid.SelectedItem);
+            Assert.Equal(order[1], Assert.IsType<TimingGridRow>(ranking.SelectedItem).Bib);
+            var midnight = s_date.ToDateTime(TimeOnly.MinValue).Ticks;
+            Assert.Equal(midnight + start + 1, selected.Cells[0]!.Review.Observation.DeviceTicks);
+            Assert.Equal(midnight + finish + 2, selected.Cells[21]!.Review.Observation.DeviceTicks);
+
+            await source.PulseAsync(1, finish);
+            await UntilAsync(() => timing.Snapshot!.Observations.Count == 7);
+            var live = timing.Snapshot!.Observations.Single(row => row.Observation.DeviceTicks == midnight + finish);
+            await timing.CorrectAsync(new(DecisionKind.Assignment, live.Observation.Key, Bib: order[4]),
+                "Test", "Synthetic assignment");
+            vm.RefreshTiming();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            AssertOrder(order[1], finishTie[0], finishTie[1], order[4], order[2]);
+            AssertHeader("FINISH ↓", "START");
+            Assert.Equal(selected.Key, Assert.IsType<TimingTimestampRow>(grid.SelectedItem).Key);
+            Assert.Equal(order, timing.Snapshot!.StartOrder);
+
+            Assert.Same(finishColumn, grid.CurrentColumn);
+            grid.Focus();
+            window.KeyPressQwerty(PhysicalKey.F2, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.ShowManualTimestampEditor);
+            Assert.Equal("Finish", vm.ManualTimestampPosition);
+            vm.CancelManualTimestampCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+
+            var target = vm.TimestampRows.Single(row => row.Bib == order[0]);
+            grid.ScrollIntoView(target, finishColumn);
+            window.UpdateLayout();
+            var targetCell = grid.GetVisualDescendants().OfType<Border>().Single(border =>
+                ReferenceEquals(border.Tag, target.Cells[21]) && border.Bounds.Width > 0);
+            var targetPoint = targetCell.TranslatePoint(new Point(8, 8), window)!.Value;
+            window.MouseDown(targetPoint, MouseButton.Right);
+            window.MouseUp(targetPoint, MouseButton.Right);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(grid.ContextMenu!.IsOpen);
+            Assert.Equal(new[] { order[0] }, vm.SelectedTimingBibs);
+            grid.ContextMenu.Close();
+            grid.Focus();
+            window.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.Control);
+            if (vm.ClassifyTimingCommand.ExecutionTask is { } classifying) { await classifying; }
+            Assert.Equal(TimingStatus.DNF, timing.Snapshot!.Participants.Single(row => row.Bib == order[0]).Status);
+            Assert.Equal(TimingStatus.Finished, timing.Snapshot!.Participants.Single(row => row.Bib == order[1]).Status);
+
+            var competitionId = vm.Competitions.Single().Id;
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            Assert.False(vm.IsError, vm.StatusMessage);
+            Assert.Empty(vm.TimestampRows);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            AssertHeader("START", "FINISH");
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(c => c.Id == competitionId), 1));
+            Assert.False(vm.IsError, vm.StatusMessage);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            AssertOrder(order[4], order[3], order[2], order[1], order[0]);
+            AssertHeader("START", "FINISH");
+        }
+        finally { window.Close(); }
     }
 
     [AvaloniaFact]
