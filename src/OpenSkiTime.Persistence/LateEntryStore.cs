@@ -88,7 +88,7 @@ internal sealed partial class SqliteSeriesFileSession : ILateEntryStore
             { throw new DomainValidationException("Timing changed. Review the waiting queue and try again."); }
             if (snapshot is null && (hasCapture || auditVersion != 0))
             {
-                snapshot = TimingReplay.Restore(await ReadTimingAsync(row.Id, ct), inputDecoders
+                snapshot = TimingReplay.Restore(await ReadTimingAsync(db, row.Id, ct), inputDecoders
                     ?? throw new SeriesFileException("Timing replay is unavailable."));
             }
             var started = snapshot is null ? [] : snapshot.Results.Where(x => HasStartEvidence(x, snapshot.Audit)).ToArray();

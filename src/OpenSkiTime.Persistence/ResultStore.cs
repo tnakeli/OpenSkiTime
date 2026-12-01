@@ -58,10 +58,10 @@ internal sealed partial class SqliteSeriesFileSession : IResultStore
                 || (competition.RunCount == 2) != (request.SecondListId is not null))
             { throw new DomainValidationException("Include the final run before approving results."); }
             request.Information?.Validate(competition.RunCount);
-            var first = await ReadTimingAsync(request.FirstListId, ct);
+            var first = await ReadTimingAsync(db, request.FirstListId, ct);
             if (first.List.Plan.CompetitionId != request.CompetitionId || first.List.Plan.RunNumber != 1)
             { throw new DomainValidationException("Choose this competition's Run 1 start list."); }
-            TimingReplayData? second = request.SecondListId is { } id ? await ReadTimingAsync(id, ct) : null;
+            TimingReplayData? second = request.SecondListId is { } id ? await ReadTimingAsync(db, id, ct) : null;
             if (second is not null && (second.List.Plan.CompetitionId != request.CompetitionId || second.List.Plan.RunNumber != 2))
             { throw new DomainValidationException("Choose this competition's Run 2 start list."); }
             if (first.Sessions.Count == 0 || first.Sessions.Any(x => x.StoppedAt is null)

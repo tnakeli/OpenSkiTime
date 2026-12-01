@@ -51,3 +51,23 @@ The application opens each `.ost` file in SQLite WAL mode. While a series is ope
 - Do not copy, move or delete the `-wal` and `-shm` files of an open or unexpectedly stopped series; open it with OpenSkiTime again so that SQLite can recover them.
 
 The measurements behind this guidance, and the evaluation of background checkpointing, are in [SQLite WAL checkpoint investigation](sqlite-wal-checkpoint-investigation.md).
+
+## Timing reads inside write transactions
+
+Desk writes (`WriteDeskAsync`) and timing writes (`TimingWriteAsync`) open their transaction with `BeginTransactionAsync`, which Microsoft.Data.Sqlite starts as `BEGIN IMMEDIATE`. The writer lock is therefore taken before the first read: no other connection or process can commit between the validation reads and the commit, and the transaction's reads and writes share one snapshot. (A second writer waits and then fails with a busy error; WAL readers are not blocked and see the last commit.) The public `ReadTimingAsync` and `ReadAuxiliaryTimingAsync` open their own connection with a deferred read transaction, so called from inside such a transaction they would use an independent snapshot that does not contain the outer transaction's uncommitted changes.
+
+Every nested read now goes through the outer `SeriesDbContext` and its transaction, using the internal `ReadTimingAsync(SeriesDbContext, …)` and `ReadAuxiliaryTimingAsync(SeriesDbContext, …)`. These helpers use `AsNoTracking()` for every query, so rows the outer transaction tracks and mutates (for example `StartListRow.StartedAt`) are neither replaced nor put in conflict. The public methods wrap the same helpers, so their results are unchanged. Per call site:
+
+| Call site | Analysis | Result |
+| --- | --- | --- |
+| `SaveStartListAsync` (`HasCapturedSourceAsync` and the input-version check) | Decides whether the next start list may be built from the run before. Reads precede any outer change; the writer lock excludes a concurrent Backup / transfer commit. | Read through the outer context. |
+| `MarkRunStartedAsync` (`ValidateTimingSourceAsync`) | Validates the source timing version, then sets `StartedAt` on the tracked row. | Read through the outer context; the tracked row is untouched by the `AsNoTracking` read. |
+| `HasCapturedSourceAsync`, `ValidateTimingSourceAsync` | Shared by the two callers above and by `BeginCaptureCoreAsync`. | Take the caller's context. |
+| `ApproveResultAsync` | The source fingerprint and the stopped-capture checks must describe the same data that is approved. | Read first and second run through the outer context. |
+| `ApproveTimingReportAsync` | Compares the report fingerprint with the timing of the latest start lists, which the transaction tracks. | Read through the outer context with `AsNoTracking()`. |
+| `VerifyReportEvidenceAsync` | Auxiliary evidence is compared with the same transaction's report. | `ReadAuxiliaryTimingAsync` through the outer context. |
+| `BeginCaptureCoreAsync` | Decides training versus real input before the new capture rows are added; the capture lease excludes another capturing process, the writer lock any other writer. | Read through the outer context, so a later reordering that adds rows first still validates against them. |
+| `SetTrainingAsideAsync` | Refuses when real input exists, then adds a new start-list revision. | Read through the outer context. |
+| `LateEntryStore.AddLateCompetitorAsync` | Without an in-memory snapshot, restores timing to validate the late position while the tracked `StartListRow` is open; the reads precede any flush. | Read through the outer context with `AsNoTracking()`. |
+
+No path was found where today's order let a concurrent writer change the data between validation and commit, because of the writer lock above; the change keeps behavior identical for the current order, removes the extra connection per validation and makes the validated state exactly the committed state (including the transaction's own pending rows). Short-lived connections, `synchronous=FULL`, capture lease semantics and the `.ost` schema are unchanged. `NestedTimingReadSnapshotTests` covers the writer lock, the helper staying on its transaction snapshot while a second connection sees a later capture commit, and the helper seeing the outer transaction's uncommitted change without overwriting a tracked row.

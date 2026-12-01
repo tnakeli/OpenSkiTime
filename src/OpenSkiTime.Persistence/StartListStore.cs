@@ -53,7 +53,7 @@ internal sealed partial class SqliteSeriesFileSession
             // A flexible later-run list ordered without results (reverse or same order) does not depend on the timing of the run before.
             if (plan.SourceListId is { } timingSourceId && !ResultsIndependent(plan) && await HasCapturedSourceAsync(db, timingSourceId, ct))
             {
-                var timing = await ReadTimingAsync(timingSourceId, ct);
+                var timing = await ReadTimingAsync(db, timingSourceId, ct);
                 if (!TimingReplay.InputVersionMatches(request.ExpectedTimingVersion, TimingReplay.InputVersion(timing)))
                 { throw new DomainValidationException("Run 1 timing changed. Reload its results before creating the next start list."); }
             }
@@ -127,13 +127,13 @@ internal sealed partial class SqliteSeriesFileSession
     // leaves external (pasted) results in charge.
     private async Task<bool> HasCapturedSourceAsync(SeriesDbContext db, Guid listId, CancellationToken ct)
         => await db.Captures.AnyAsync(x => x.ListId == listId, ct)
-            && TimingReplay.HasInput(await ReadTimingAsync(listId, ct), inputDecoders);
+            && TimingReplay.HasInput(await ReadTimingAsync(db, listId, ct), inputDecoders);
 
     private async Task ValidateTimingSourceAsync(SeriesDbContext db, StartListRow row, StartListPlan plan, CancellationToken ct)
     {
         if (plan.SourceListId is { } id && !ResultsIndependent(plan) && await HasCapturedSourceAsync(db, id, ct))
         {
-            if (!TimingReplay.InputVersionMatches(row.SourceTimingVersion, TimingReplay.InputVersion(await ReadTimingAsync(id, ct))))
+            if (!TimingReplay.InputVersionMatches(row.SourceTimingVersion, TimingReplay.InputVersion(await ReadTimingAsync(db, id, ct))))
             { throw new DomainValidationException("Run 1 timing changed. Recreate the next start list before starting this run."); }
         }
     }
