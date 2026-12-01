@@ -79,6 +79,9 @@ public partial class DesktopWorkflowTests
             // Save to XML says what is missing instead of writing a file.
             await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
             Assert.Contains("Complete the listed fields", vm.ReportStatus, StringComparison.Ordinal);
+            // Another refusal of the event file stays visible next to the missing fields, and the status bar shows an error.
+            Assert.Contains("Include every competition run before approving.", vm.ReportStatus, StringComparison.Ordinal);
+            Assert.True(vm.IsError);
 
             // The view shows the verdict, the shared test mode card and the response button; the raw text is hidden.
             var window = new Window { Width = 1280, Height = 900, Content = new TimingReportView { DataContext = vm } };

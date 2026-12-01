@@ -120,8 +120,8 @@ public sealed partial class MainViewModel
         }
         // The event file explains what blocks approval (shared readiness check): show it as the list of blockers, not as one error.
         catch (DomainValidationException ex) when (TryShowApprovalBlockers(ex.Message, fieldErrors)) { return null; }
-        // Only the missing fields stop the XML: they are already listed.
-        catch (DomainValidationException) when (fieldErrors.Length > 0) { return null; }
+        // The missing fields are already listed; any other refusal of the event file (changed timing, interrupted capture) is kept next to them.
+        catch (DomainValidationException ex) when (fieldErrors.Length > 0) { _reportBlockedHeadline = DefaultReportBlockedHeadline + " " + ex.Message; return null; }
         if (ReportApprovals.All(x => x.Id != approved.Id)) { ReportApprovals.Insert(0, approved); }
         SelectedReportApproval = ReportApprovals.First(x => x.Id == approved.Id);
         _current = await workspace.ReadAsync();
@@ -149,7 +149,7 @@ public sealed partial class MainViewModel
         await GuardAsync(async () =>
         {
             var approval = await EnsureReportXmlAsync();
-            if (approval is null) { ReportStatus = _reportBlockedHeadline; return; }
+            if (approval is null) { ReportStatus = _reportBlockedHeadline; SetStatus(ReportStatus, true); return; }
             var path = await dialogs.ChooseResultXmlExportAsync(Path.GetFileNameWithoutExtension(approval.XmlFileName) + "-timing-report.xml");
             if (path is null) { ReportXmlSavedNote = ""; ReportStatus = $"Timing report XML revision {approval.Revision} is saved in the event file."; return; }
             await ExportFile.WriteAsync(path, approval.Xml);
