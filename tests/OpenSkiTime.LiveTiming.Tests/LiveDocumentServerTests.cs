@@ -52,9 +52,15 @@ public sealed class LiveDocumentServerTests
         request.Headers.ExpectContinue = true;
         request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
         if (token is not null) { request.Headers.Authorization = new("Bearer", token); }
-        using var response = await http.SendAsync(request);
+        using var response = await Uploads.SendAsync(request);
         return response.StatusCode;
     }
+    // The client waits for the server's answer to Expect: 100-continue far longer than the default second, so a slow
+    // runner never starts sending a body that the server refuses (which would end in a broken pipe instead of the status).
+    private static readonly HttpClient Uploads = new(new SocketsHttpHandler { Expect100ContinueTimeout = TimeSpan.FromSeconds(30) })
+    {
+        Timeout = TimeSpan.FromSeconds(60),
+    };
     private static async Task<string[]> Listed(HttpClient http, ServerProcess server, LiveSession session)
         => (await http.GetFromJsonAsync<LiveDocumentList>(Url(server, session), LiveJson.Options))!.Documents.Select(x => x.Id).ToArray();
     private static async Task<HttpStatusCode> Fetch(HttpClient http, ServerProcess server, LiveSession session, string id) => (await http.GetAsync(Url(server, session, id))).StatusCode;
