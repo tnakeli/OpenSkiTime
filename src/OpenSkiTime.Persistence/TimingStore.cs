@@ -321,6 +321,8 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
         { throw new DomainValidationException("Enter an operator and a reason for the timing change."); }
         if (edits.Count == 0 || edits.Select(x => TimingEngine.DecisionKey(x.After)).Distinct().Count() != edits.Count)
         { throw new DomainValidationException("A timing operation must change each target at most once."); }
+        if (edits.Any(x => x.BatchId == Guid.Empty))
+        { throw new DomainValidationException("A timing audit batch identifier must be non-empty when supplied."); }
         var rows = await TimingWriteAsync(async db =>
         {
             var version = await db.TimingAudit.Where(x => x.ListId == listId).MaxAsync(x => (long?)x.Id, ct) ?? 0;

@@ -12,6 +12,37 @@ namespace OpenSkiTime.Tests;
 public sealed partial class TimingStorageTests
 {
     [Fact]
+    public async Task StoreRejectsEmptyBatchIdWithoutWritingAnyAuditRows()
+    {
+        using var folder = new Folder();
+        var file = folder.PathFor("empty-batch.ost");
+        var files = new SqliteSeriesFileStore();
+        await using var workspace = new SeriesWorkspace(files, new AlgeDecoderFactory());
+        var list = await SeedAsync(workspace, file, 1);
+        await workspace.CloseAsync();
+
+        await using var session = await files.OpenAsync(file);
+        var store = (ITimingStore)session;
+        var key = ManualTimestamp.KeyPrefix + Guid.NewGuid().ToString("N");
+        var manualTime = new TimingDecision(DecisionKind.ManualTime, key);
+        var assignment = new TimingDecision(DecisionKind.Assignment, key);
+        TimingAuditChange[] edits =
+        [
+            new(manualTime, manualTime with { Timestamp = new(0, TimeSpan.FromHours(12).Ticks, 2, "Synthetic") }),
+            new(assignment, assignment with { Bib = list.Plan.Entries.Single().Bib }) { BatchId = Guid.Empty }
+        ];
+
+        await Assert.ThrowsAsync<DomainValidationException>(() =>
+            store.AppendTimingAuditBatchAsync(list.Id, 0, edits, "Timer", "Enter missing start", TimingRulesTests.At));
+        Assert.Empty((await store.ReadTimingAsync(list.Id)).Audit);
+
+        edits[1] = edits[1] with { BatchId = null };
+        var saved = await store.AppendTimingAuditBatchAsync(list.Id, 0, edits, "Timer", "Enter missing start", TimingRulesTests.At);
+        Assert.Equal(2, saved.Count);
+        Assert.Equal(saved, (await store.ReadTimingAsync(list.Id)).Audit);
+    }
+
+    [Fact]
     public async Task IgnoreAndUndoAreAtomicAndReplayWithLiveCapture()
     {
         using var folder = new Folder();
