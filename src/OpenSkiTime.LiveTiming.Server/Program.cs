@@ -188,52 +188,13 @@ app.MapGet("/api/capabilities", (SessionStore store) => Results.Ok(new LiveCapab
 app.MapPut("/api/sessions/{id:guid}/documents", (Guid id, LiveDocumentManifest manifest, HttpContext context, SessionStore store) =>
     Authorize(context, store, id) is null ? Results.Unauthorized() : Results.Ok(store.SetDocuments(id, manifest)));
 app.MapGet("/api/sessions/{id:guid}/documents", (Guid id, SessionStore store) => Results.Ok(new LiveDocumentList(store.Documents(id))));
-// One PDF as the raw request body. The session token is checked and the document must be listed before the body limit is raised to
-// the declared size (at most 10 MiB) and any byte is read, so an unauthorized request never gets the larger limit.
-app.MapPut("/api/sessions/{id:guid}/documents/{documentId}", async (Guid id, string documentId, HttpContext context, SessionStore store) =>
-{
-    if (Authorize(context, store, id) is null) { return Results.Unauthorized(); }
-    if (!LiveDocuments.IsId(documentId)) { return Results.BadRequest(); }
-    if (store.DocumentSlot(id, documentId) is not { } declared) { return Results.Conflict(); }
-    if (!string.Equals(context.Request.ContentType, LiveDocuments.ContentType, StringComparison.OrdinalIgnoreCase)) { return Results.StatusCode(415); }
-    if (context.Request.ContentLength is { } length && length != declared.Bytes) { return Results.StatusCode(length > declared.Bytes ? 413 : 400); }
-    // Server-wide capacity (stored documents plus uploads in flight) is reserved before the limit is raised, the buffer is allocated
-    // or any byte is read, so an over-capacity upload is refused at once (also for Expect: 100-continue). The reservation is released
-    // on every exit; a stored document needs no upload.
-    using var reservation = store.ReserveUpload(id, documentId);
-    if (reservation is null) { return Results.Ok(); }
-    if (context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
-    { limit.MaxRequestBodySize = declared.Bytes; }
-    // A slow or stalled upload is dropped after a bounded time; nothing is stored for it.
-    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
-    deadline.CancelAfter(documentUploadTimeout);
-    byte[] body; var received = 0;
-    try
-    {
-        // The %PDF- prefix is read first, so a request that is not a PDF never allocates the full buffer.
-        var head = new byte[Math.Min("%PDF-"u8.Length, declared.Bytes)];
-        while (received < head.Length)
-        {
-            var read = await context.Request.Body.ReadAsync(head.AsMemory(received), deadline.Token);
-            if (read == 0) { return Results.BadRequest(); }
-            received += read;
-        }
-        if (!LiveDocuments.HasPdfPrefix(head)) { return Results.BadRequest(); }
-        body = new byte[declared.Bytes]; head.CopyTo(body, 0);
-        int count;
-        while (received < body.Length && (count = await context.Request.Body.ReadAsync(body.AsMemory(received), deadline.Token)) > 0) { received += count; }
-        // Exactly the declared size is expected: any further byte makes the upload too large.
-        if (received == body.Length && await context.Request.Body.ReadAsync(new byte[1], deadline.Token) > 0) { return Results.StatusCode(413); }
-    }
-    catch (OperationCanceledException) when (!context.RequestAborted.IsCancellationRequested) { return Results.StatusCode(408); }
-    catch (BadHttpRequestException ex) when (ex.StatusCode == 413) { return Results.StatusCode(413); }
-    if (received != body.Length) { return Results.BadRequest(); }
-    store.AddDocument(id, documentId, body);
-    return Results.Ok();
-});
+app.MapPut("/api/sessions/{id:guid}/documents/{documentId}", (Guid id, string documentId, HttpContext context, SessionStore store) =>
+    LiveDocumentEndpoints.Upload(id, documentId, context, store, documentUploadTimeout));
 app.MapGet("/api/sessions/{id:guid}/documents/{documentId}", (Guid id, string documentId, HttpContext context, SessionStore store) =>
 {
-    if (!LiveDocuments.IsId(documentId) || store.Document(id, documentId) is not { } document) { return Results.NotFound(); }
+    // The buffer stays charged to the server-wide limit until the response ends, even when the document is removed meanwhile.
+    if (!LiveDocuments.IsId(documentId) || store.LeaseDocument(id, documentId) is not { } document) { return Results.NotFound(); }
+    context.Response.RegisterForDispose(document.Lease);
     var headers = context.Response.Headers;
     headers.ContentDisposition = LiveDocuments.ContentDisposition(document.Info.FileName);
     headers.ContentSecurityPolicy = LiveDocuments.ContentSecurityPolicy;

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using OpenSkiTime.LiveTiming.Harness;
 using OpenSkiTime.LiveTiming.Server;
@@ -237,7 +238,7 @@ public sealed class LiveDocumentTests
         var first = Published(store, "a"); var second = Published(store, "b");
         var a = Pdf(600_000, 1); var b = Pdf(600_000, 2); var c = Pdf(400_000, 3);
         store.SetDocuments(first.SessionId, Manifest(a, c)); store.SetDocuments(second.SessionId, Manifest(b));
-        var reserved = store.ReserveUpload(first.SessionId, LiveDocuments.Id(a))!;
+        var reserved = store.ReserveUpload(first.SessionId, LiveDocuments.Id(a));
         // A second upload that would overshoot the limit together with the one in flight is refused at once, nothing is evicted.
         Assert.Throws<LiveCapacityException>(() => store.ReserveUpload(second.SessionId, LiveDocuments.Id(b)));
         // The same document twice at once is a conflict; a document that fits next to the first is accepted.
@@ -247,10 +248,108 @@ public sealed class LiveDocumentTests
         store.AddDocument(first.SessionId, LiveDocuments.Id(a), a);
         reserved.Dispose();
         Assert.Throws<LiveCapacityException>(() => store.ReserveUpload(second.SessionId, LiveDocuments.Id(b)));
-        Assert.Null(store.ReserveUpload(first.SessionId, LiveDocuments.Id(a))); // Stored: nothing to upload.
+        using (var stored = store.ReserveUpload(first.SessionId, LiveDocuments.Id(a))) { Assert.True(stored.AlreadyStored); } // Stored: nothing to upload.
         // A failed upload releases its share: after the stored document is removed the other session fits.
         store.SetDocuments(first.SessionId, new LiveDocumentManifest([]));
         using var again = store.ReserveUpload(second.SessionId, LiveDocuments.Id(b));
         Assert.NotNull(again);
+    }
+
+    [Fact]
+    public void AReservationKeepsItsExactSizeWhenTheManifestChangesAroundTheUpload()
+    {
+        var store = Store(settings: ("LiveTiming:DocumentMaxMegabytes", "1"));
+        var first = Published(store, "a"); var second = Published(store, "b");
+        var big = Pdf(900_000, 1); var other = Pdf(600_000, 2);
+        store.SetDocuments(first.SessionId, Manifest(big)); store.SetDocuments(second.SessionId, Manifest(other));
+        using var reservation = store.ReserveUpload(first.SessionId, LiveDocuments.Id(big));
+        Assert.Equal(900_000, reservation.Declared.Bytes);
+        // The publisher declares the same ID with a tiny size while the body streams in: the reserved 900,000 bytes stay counted.
+        store.SetDocuments(first.SessionId, new LiveDocumentManifest([new(LiveDocuments.Id(big), "Start list", "start-list.pdf", 5)]));
+        Assert.Throws<LiveCapacityException>(() => store.ReserveUpload(second.SessionId, LiveDocuments.Id(other)));
+        Assert.Throws<LiveValidationException>(() => store.AddDocument(first.SessionId, LiveDocuments.Id(big), big));
+        Assert.Null(store.Document(first.SessionId, LiveDocuments.Id(big)));
+        // Declared again with the real size, the commit is accepted and the limit still holds for everyone else.
+        store.SetDocuments(first.SessionId, Manifest(big));
+        store.AddDocument(first.SessionId, LiveDocuments.Id(big), big);
+        Assert.Throws<LiveCapacityException>(() => store.ReserveUpload(second.SessionId, LiveDocuments.Id(other)));
+        Assert.Equal(big, store.Document(first.SessionId, LiveDocuments.Id(big))!.Value.Bytes);
+    }
+
+    [Fact]
+    public void ARemovedDocumentStaysChargedToTheServerLimitUntilItsDownloadEnds()
+    {
+        var store = Store(settings: ("LiveTiming:DocumentMaxMegabytes", "1"));
+        var session = Published(store);
+        var a = Pdf(600_000, 1); var b = Pdf(600_000, 2);
+        store.SetDocuments(session.SessionId, Manifest(a)); store.AddDocument(session.SessionId, LiveDocuments.Id(a), a);
+        var download = store.LeaseDocument(session.SessionId, LiveDocuments.Id(a))!.Value;
+        store.SetDocuments(session.SessionId, Manifest(b));
+        Assert.Null(store.Document(session.SessionId, LiveDocuments.Id(a)));
+        // The response still holds the buffer: the replacement does not fit next to it.
+        Assert.Throws<LiveCapacityException>(() => store.ReserveUpload(session.SessionId, LiveDocuments.Id(b)));
+        download.Lease.Dispose(); download.Lease.Dispose(); // Releasing twice is harmless.
+        using var fits = store.ReserveUpload(session.SessionId, LiveDocuments.Id(b));
+        Assert.False(fits.AlreadyStored);
+    }
+
+    private sealed class LimitFeature : Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature
+    {
+        public bool IsReadOnly => false;
+        public long? MaxRequestBodySize { get => _limit; set { _limit = value; Changes++; } }
+        public int Changes { get; private set; }
+        private long? _limit = 2 * 1024 * 1024;
+    }
+    private static (Microsoft.AspNetCore.Http.DefaultHttpContext Context, LimitFeature Limit) UploadRequest(string? token, byte[] body)
+    {
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext(); var limit = new LimitFeature();
+        context.Features.Set<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>(limit);
+        context.Request.ContentType = "application/pdf"; context.Request.ContentLength = body.Length; context.Request.Body = new MemoryStream(body);
+        if (token is not null) { context.Request.Headers.Authorization = "Bearer " + token; }
+        return (context, limit);
+    }
+
+    [Fact]
+    public async Task TheBodyLimitIsNotTouchedBeforeAuthorizationAndIsRaisedOnlyToTheDeclaredSize()
+    {
+        var store = Store(); var session = Published(store); var stranger = Published(store, "b");
+        var pdf = Pdf(3 * 1024 * 1024, 1);
+        store.SetDocuments(session.SessionId, Manifest(pdf));
+        foreach (var token in new[] { null, "not-a-token", stranger.PublisherToken })
+        {
+            var (context, limit) = UploadRequest(token, pdf);
+            var result = await LiveDocumentEndpoints.Upload(session.SessionId, LiveDocuments.Id(pdf), context, store, TimeSpan.FromSeconds(30));
+            Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.UnauthorizedHttpResult>(result);
+            Assert.Equal(0, limit.Changes); Assert.Equal(2 * 1024 * 1024, limit.MaxRequestBodySize);
+        }
+        var (authorized, raised) = UploadRequest(session.PublisherToken, pdf);
+        await LiveDocumentEndpoints.Upload(session.SessionId, LiveDocuments.Id(pdf), authorized, store, TimeSpan.FromSeconds(30));
+        Assert.Equal(pdf.Length, raised.MaxRequestBodySize);
+        Assert.Equal(pdf, store.Document(session.SessionId, LiveDocuments.Id(pdf))!.Value.Bytes);
+    }
+
+    [Fact]
+    public async Task ARepeatedUploadOfAStoredDocumentIsValidatedLikeTheFirstOne()
+    {
+        var store = Store(); var session = Published(store);
+        var pdf = Pdf(5000, 1); var id = LiveDocuments.Id(pdf);
+        store.SetDocuments(session.SessionId, Manifest(pdf));
+        async Task<int> Put(byte[] body)
+        {
+            var (context, _) = UploadRequest(session.PublisherToken, body);
+            IResult result;
+            try { result = await LiveDocumentEndpoints.Upload(session.SessionId, id, context, store, TimeSpan.FromSeconds(30)); }
+            catch (LiveValidationException) { return 400; } // The server maps this to 400.
+            return ((Microsoft.AspNetCore.Http.IStatusCodeHttpResult)result).StatusCode ?? 200;
+        }
+        var wrongHash = Pdf(5000, 2); var notPdf = new byte[5000]; new Random(4).NextBytes(notPdf);
+        // Before and after the document is stored, the same bodies get the same refusals and a valid retry is accepted.
+        for (var round = 0; round < 2; round++)
+        {
+            Assert.Equal(400, await Put(wrongHash)); Assert.Equal(400, await Put(notPdf)); Assert.Equal(400, await Put(pdf[..4999]));
+            Assert.Equal(413, await Put([.. pdf, 0]));
+            Assert.Equal(200, await Put(pdf));
+        }
+        Assert.Equal(pdf, store.Document(session.SessionId, id)!.Value.Bytes);
     }
 }

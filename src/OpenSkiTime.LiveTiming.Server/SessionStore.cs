@@ -357,36 +357,54 @@ public sealed class SessionStore
     {
         lock (_gate) { Prune(); return _sessions.GetValueOrDefault(id)?.Documents?.Manifest.FirstOrDefault(x => x.Id == documentId); }
     }
-    /// <summary>A reserved share of the server-wide document memory for one upload in flight; disposing releases it.</summary>
+    /// <summary>
+    /// A reserved share of the server-wide document memory for one upload in flight; disposing releases it. Declared is the manifest
+    /// entry the reservation was made for, and the only size the upload may use. AlreadyStored: the document is stored already, so
+    /// nothing is reserved and the body is only validated.
+    /// </summary>
     public sealed class UploadReservation : IDisposable
     {
         private readonly SessionStore _store; private readonly (Guid, string) _key; private readonly long _bytes; private int _released;
-        internal UploadReservation(SessionStore store, (Guid, string) key, long bytes) { _store = store; _key = key; _bytes = bytes; }
+        internal UploadReservation(SessionStore store, (Guid, string) key, LiveDocumentInfo declared, bool stored)
+        { _store = store; _key = key; Declared = declared; AlreadyStored = stored; _bytes = stored ? 0 : declared.Bytes; }
+        public LiveDocumentInfo Declared { get; }
+        public bool AlreadyStored { get; }
         public void Dispose()
         {
+            if (AlreadyStored) { return; }
             if (Interlocked.Exchange(ref _released, 1) == 0) { lock (_store._gate) { _store._uploads.Remove(_key); _store._uploadBytes -= _bytes; } }
         }
     }
-    private readonly HashSet<(Guid, string)> _uploads = [];
+    // The exact bytes reserved for each upload in flight, so a manifest change cannot make a release or commit use another size.
+    private readonly Dictionary<(Guid, string), long> _uploads = [];
     private long _uploadBytes;
+    // Buffers held by running downloads. A removed document stays charged to the server-wide limit until its last download ends.
+    private readonly Dictionary<byte[], int> _leases = new(ReferenceEqualityComparer.Instance);
+    // Stored documents plus buffers that were removed but are still being sent. Called under the store lock.
+    private long DocumentBytesInUse()
+    {
+        var stored = _sessions.Values.Sum(x => x.Documents?.Bytes.Values.Sum(b => (long)b.Length) ?? 0);
+        if (_leases.Count == 0) { return stored; }
+        var live = new HashSet<byte[]>(_sessions.Values.SelectMany(x => x.Documents is { } d ? d.Bytes.Values : Enumerable.Empty<byte[]>()), ReferenceEqualityComparer.Instance);
+        return stored + _leases.Keys.Where(x => !live.Contains(x)).Sum(x => (long)x.Length);
+    }
     /// <summary>
-    /// Reserves server-wide capacity for an upload before its buffer is allocated or any byte is read: stored documents plus all
-    /// uploads in flight never exceed the limit (503 otherwise, nothing evicted). Null when the document is already stored (nothing
-    /// to upload); 409 when the same document is already being uploaded.
+    /// Looks up the manifest entry and reserves exactly its byte count in one locked step, before the buffer is allocated or any byte is
+    /// read: stored documents plus all uploads in flight never exceed the limit (503 otherwise, nothing evicted). 409 when the document
+    /// is not listed or is already being uploaded. A stored document returns a reservation with AlreadyStored and reserves nothing.
     /// </summary>
-    public UploadReservation? ReserveUpload(Guid id, string documentId)
+    public UploadReservation ReserveUpload(Guid id, string documentId)
     {
         lock (_gate)
         {
             Prune();
-            var declared = _sessions.GetValueOrDefault(id)?.Documents is { } room ? room.Manifest.FirstOrDefault(x => x.Id == documentId) : null;
-            if (declared is null) { throw new LiveConflictException(); }
-            if (_sessions[id].Documents!.Bytes.ContainsKey(documentId)) { return null; }
-            if (_uploads.Contains((id, documentId))) { throw new LiveConflictException(); }
-            var stored = _sessions.Values.Sum(x => x.Documents?.Bytes.Values.Sum(b => (long)b.Length) ?? 0);
-            if (stored + _uploadBytes + declared.Bytes > _documentBytes) { throw new LiveCapacityException(); }
-            _uploads.Add((id, documentId)); _uploadBytes += declared.Bytes;
-            return new(this, (id, documentId), declared.Bytes);
+            var room = _sessions.GetValueOrDefault(id)?.Documents;
+            if (room?.Manifest.FirstOrDefault(x => x.Id == documentId) is not { } declared) { throw new LiveConflictException(); }
+            if (room.Bytes.ContainsKey(documentId)) { return new(this, (id, documentId), declared, true); }
+            if (_uploads.ContainsKey((id, documentId))) { throw new LiveConflictException(); }
+            if (DocumentBytesInUse() + _uploadBytes + declared.Bytes > _documentBytes) { throw new LiveCapacityException(); }
+            _uploads[(id, documentId)] = declared.Bytes; _uploadBytes += declared.Bytes;
+            return new(this, (id, documentId), declared, false);
         }
     }
     /// <summary>
@@ -405,10 +423,10 @@ public sealed class SessionStore
             // The manifest may have changed while the body was read: the bytes must still be the declared document.
             if (_sessions.GetValueOrDefault(id)?.Documents is not { } room || room.Manifest.All(x => x != declared)) { throw new LiveConflictException(); }
             if (room.Bytes.ContainsKey(documentId)) { return; }
-            var stored = _sessions.Values.Sum(x => x.Documents?.Bytes.Values.Sum(b => (long)b.Length) ?? 0);
-            // This upload's own reservation is part of _uploadBytes when it has one; other uploads in flight must still fit.
-            var others = _uploadBytes - (_uploads.Contains((id, documentId)) ? data.Length : 0);
-            if (stored + others + data.Length > _documentBytes) { throw new LiveCapacityException(); }
+            // This upload's own reservation is part of _uploadBytes at the size that was reserved; other uploads in flight must still fit.
+            var reserved = _uploads.GetValueOrDefault((id, documentId));
+            if (reserved != 0 && reserved != data.Length) { throw new LiveConflictException(); }
+            if (DocumentBytesInUse() + _uploadBytes - reserved + data.Length > _documentBytes) { throw new LiveCapacityException(); }
             room.Bytes[documentId] = data;
         }
     }
@@ -429,6 +447,31 @@ public sealed class SessionStore
             Prune();
             return _sessions.GetValueOrDefault(id)?.Documents is { } room && room.Manifest.FirstOrDefault(x => x.Id == documentId) is { } info
                 && room.Bytes.TryGetValue(documentId, out var bytes) ? (info, bytes) : null;
+        }
+    }
+    /// <summary>
+    /// Like Document, for a download: the buffer stays charged to the server-wide limit until the lease is disposed, even when the
+    /// document is removed meanwhile. The caller must dispose the lease when the response ends or aborts.
+    /// </summary>
+    public (LiveDocumentInfo Info, byte[] Bytes, IDisposable Lease)? LeaseDocument(Guid id, string documentId)
+    {
+        lock (_gate)
+        {
+            if (Document(id, documentId) is not { } found) { return null; }
+            _leases[found.Bytes] = _leases.GetValueOrDefault(found.Bytes) + 1;
+            return (found.Info, found.Bytes, new Lease(this, found.Bytes));
+        }
+    }
+    private sealed class Lease(SessionStore store, byte[] bytes) : IDisposable
+    {
+        private int _released;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) != 0) { return; }
+            lock (store._gate)
+            {
+                if (store._leases.GetValueOrDefault(bytes) <= 1) { store._leases.Remove(bytes); } else { store._leases[bytes]--; }
+            }
         }
     }
     /// <summary>Every live session, with or without published state.</summary>

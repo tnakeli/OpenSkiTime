@@ -12,8 +12,10 @@ import re
 from pathlib import Path
 import secrets
 import socket
+import struct
 import subprocess
 import time
+import zlib
 import datetime
 import urllib.request
 from playwright.sync_api import sync_playwright, expect
@@ -48,7 +50,43 @@ def minimal_pdf():
     return out + b'trailer\n<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n' % (len(objects) + 1, xref)
 
 
-def check_pdf(page, base, sid, token, request):
+def gray_pixels(png, low=196, high=212):
+    """Counts pixels with equal red, green and blue in [low, high] in an 8-bit RGB or RGBA PNG (stdlib only)."""
+    position, data, width, height, channels = 8, b'', 0, 0, 0
+    while position < len(png):
+        length, kind = struct.unpack('>I4s', png[position:position + 8])
+        chunk = png[position + 8:position + 8 + length]
+        if kind == b'IHDR':
+            width, height, depth, color, _, _, interlace = struct.unpack('>IIBBBBB', chunk)
+            assert depth == 8 and color in (2, 6) and interlace == 0, 'unexpected screenshot format'
+            channels = 3 if color == 2 else 4
+        elif kind == b'IDAT':
+            data += chunk
+        position += length + 12
+    raw, stride, count = zlib.decompress(data), width * channels, 0
+    previous = bytearray(stride)
+    for row in range(height):
+        start = row * (stride + 1)
+        filter_type, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
+        for i in range(stride):
+            left = line[i - channels] if i >= channels else 0
+            up, corner = previous[i], previous[i - channels] if i >= channels else 0
+            if filter_type == 1:
+                line[i] = (line[i] + left) & 255
+            elif filter_type == 2:
+                line[i] = (line[i] + up) & 255
+            elif filter_type == 3:
+                line[i] = (line[i] + (left + up) // 2) & 255
+            elif filter_type == 4:
+                estimate = left + up - corner
+                nearest = min((abs(estimate - left), left), (abs(estimate - up), up), (abs(estimate - corner), corner))[1]
+                line[i] = (line[i] + nearest) & 255
+        count += sum(1 for x in range(0, stride, channels) if low <= line[x] <= high and line[x] == line[x + 1] == line[x + 2])
+        previous = line
+    return count
+
+
+def check_pdf(page, base, sid, token, request, require_viewer=True, browser_label='chromium'):
     """A document served by the live server carries its security headers and opens in the browser's PDF viewer.
 
     The headers are read by the browser itself. Where the browser has a built-in PDF viewer (navigator.pdfViewerEnabled; headless
@@ -88,9 +126,22 @@ def check_pdf(page, base, sid, token, request):
             assert len(viewer.frames) >= 2, 'The built-in PDF viewer did not open the served document'
             viewer.wait_for_timeout(1000)
             assert not problems, f'The served document raised browser errors or Content-Security-Policy violations: {problems}'
+            # The page must actually render: the synthetic page is a mid-gray square (0.8 g), which neither an error page nor an
+            # empty viewer shows. The viewer's own frames cannot be inspected, so the embed is read back as pixels.
+            rendered = 0
+            for _ in range(50):
+                rendered = gray_pixels(viewer.locator('embed').screenshot())
+                if rendered > 1000:
+                    break
+                viewer.wait_for_timeout(200)
+            assert rendered > 1000, f'The PDF viewer opened but did not render the synthetic page ({rendered} gray pixels)'
             viewer_checked = True
+            print(f'PDF viewer check passed in {browser_label} (navigator.pdfViewerEnabled, {rendered} gray pixels rendered).')
         finally:
             viewer.close()
+    elif require_viewer:
+        raise AssertionError(f'{browser_label} has no built-in PDF viewer, so viewer compatibility cannot be checked; '
+                             'use a browser configuration with one (the default launches Chromium with channel "chromium") or pass --allow-no-pdf-viewer.')
     else:
         print('SKIPPED: this browser has no built-in PDF viewer; the served PDF headers were checked, viewer compatibility was not.')
     unlisted = page.evaluate("async url => (await fetch(url.replace(/[0-9a-f]{64}$/, '0'.repeat(64)))).status", url)
@@ -102,6 +153,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--dotnet', default='dotnet')
     parser.add_argument('--configuration', default='Debug')
+    parser.add_argument('--allow-no-pdf-viewer', action='store_true', help='skip, instead of fail, the PDF viewer check when the browser has none')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     assembly = root / 'src/OpenSkiTime.LiveTiming.Server/bin' / args.configuration / 'net10.0/OpenSkiTime.LiveTiming.Server.dll'
@@ -149,7 +201,13 @@ def main():
                  'updatedAt': '2026-10-02T09:00:00Z', 'paused': False}
         request('PUT', f'/api/sessions/{sid}/state', state, token)
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
+            # Chromium's new headless mode (channel "chromium") has the built-in PDF viewer; the old headless shell has none.
+            browser_label = 'chromium (new headless, built-in PDF viewer)'
+            try:
+                browser = playwright.chromium.launch(channel='chromium')
+            except Exception:
+                browser = playwright.chromium.launch()
+                browser_label = 'chromium (default headless)'
             # A desktop viewer first; the phone layout is checked further down.
             context = browser.new_context(viewport={'width': 1100, 'height': 844})
             # The browser may contact only this offline service.
@@ -545,7 +603,7 @@ def main():
             expect(front.locator('#favorites')).to_be_hidden()
             expect(page.locator('tr[data-bib="2"] button.star')).to_have_attribute('aria-pressed', 'false')
             front.close()
-            pdf_viewer_checked = check_pdf(page, base, sid, token, request)
+            pdf_viewer_checked = check_pdf(page, base, sid, token, request, not args.allow_no_pdf_viewer, browser_label)
             # Deleted while the page was offline: on reconnecting it is told so and clears the results, instead of keeping
             # them as waiting for the publisher.
             blocked['on'] = True
