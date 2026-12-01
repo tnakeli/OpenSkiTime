@@ -24,7 +24,11 @@ disposable, network-restricted Windows VM. Nothing you do outside the repository
   `dotnet build OpenSkiTime.slnx -c Release` and
   `dotnet test tests/OpenSkiTime.Tests -c Release --filter-class "*YourTests*"`
   (see `DEVELOPMENT.md` for the filter syntax). Do not run the real-window E2E suite yourself;
-  the factory runs it separately when needed.
+  the factory runs it separately when needed. The E2E project is not part of
+  `OpenSkiTime.slnx`: when you change anything under `tests/OpenSkiTime.Desktop.E2E/`, also
+  build it with `dotnet build tests/OpenSkiTime.Desktop.E2E -c Release` and fix every compiler
+  error (it has its own `using` directives; check the existing files instead of assuming the
+  unit test project's).
 - Update documentation affected by the behavior change.
 - When the change is visible to a user, add one entry under `[Unreleased]` in `CHANGELOG.md`
   (desktop application) or `CHANGELOG-LIVE.md` (live timing server), in the style of the
