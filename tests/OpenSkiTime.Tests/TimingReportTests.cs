@@ -386,6 +386,36 @@ public sealed class TimingReportTests
         finally { if (Directory.Exists(folder)) { Directory.Delete(folder, true); } }
     }
 
+    [Fact]
+    public async Task ApprovalNamesAPublishedRunThatNeverStartedCapture()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "openskitime-timing-report", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var date = new DateOnly(2026, 10, 3);
+            var series = await workspace.CreateAsync(Path.Combine(folder, "race.ost"), new("Test", "Ruka", "Club", date, date, "FIN", "2026-27"),
+                [new("Downhill", "DH", date, Discipline.Downhill, RaceType.Fis, 1, 0, "9991")]);
+            var competition = series.Competitions[0];
+            var athlete = new CompetitorValues("SYNTHETIC", "Racer", 2000, "900001", "FIN", "Club", Gender.Male);
+            var saved = await workspace.SaveDeskRowAsync(null, athlete, competition.Id, true, null, series.Revision);
+            var plan = FisStartOrder.FirstRun(competition.Id, competition.Values, Gender.Male, [new(saved.Value.Id, athlete, 10)],
+                new("1327", date, date), new(), "test");
+            var list = Assert.Single((await workspace.SaveStartListAsync(new(plan, saved.Revision, "op", "test", DateTimeOffset.UtcNow))).Revisions);
+            var draft = ValidDraft() with { CompetitionId = competition.Id, SourceFingerprint = "synthetic" };
+            draft = draft with { Header = draft.Header with { Discipline = "DH" } };
+            var revision = await workspace.SaveTimingReportAsync(draft, (await workspace.ReadAsync()).Revision, "op", "Synthetic draft", DateTimeOffset.UtcNow);
+            var stored = (await workspace.ReadTimingReportAsync(competition.Id))!;
+            var failure = await Assert.ThrowsAsync<DomainValidationException>(() => workspace.ApproveTimingReportAsync(
+                new ApproveTimingReportRequest(competition.Id, stored.Revision, revision, "op", DateTimeOffset.UtcNow, "test")));
+            Assert.Equal("Resolve all A timing and classifications before approving the report.\nRun 1 · No timing capture was started for this run.", failure.Message);
+            Assert.Equal(TimingReportApprovalFailureKind.Blockers, TimingReportApprovalFailure.KindOf(failure));
+            Assert.Empty(await workspace.ReadApprovedTimingReportsAsync(competition.Id));
+        }
+        finally { if (Directory.Exists(folder)) { Directory.Delete(folder, true); } }
+    }
+
     private static async Task Until(Func<bool> condition)
         => await TimingStorageTests.UntilAsync(condition);
 

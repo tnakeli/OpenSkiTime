@@ -48,6 +48,20 @@ public sealed class TimingReportReadinessTests
     }
 
     [Fact]
+    public void RunsWithoutUsableCaptureAreListedWithBlockersOfTheOtherRuns()
+    {
+        var run1 = Snapshot([Result(1, 5, TimingStatus.Finished)], Review("u", "Unassigned", 0, Noon));
+        var readiness = TimingReportReadiness.Evaluate([(1, run1)],
+            [(3, TimingReportCaptureIssue.Interrupted, 4), (2, TimingReportCaptureIssue.NotStarted, 0)]);
+        Assert.Equal([1, 2, 3], readiness.Runs.Select(x => x.Run));
+        Assert.Equal(Headline + "\nRun 1 · Unassigned · Start · 12:00:00.0000000 · Not assigned to a competitor"
+            + "\nRun 2 · No timing capture was started for this run.\nRun 2 · No starters in the start list.", readiness.Describe().Split("\nRun 3")[0]);
+        Assert.EndsWith("\nRun 3 · Timing capture was interrupted; resolve it in Timing.", readiness.Describe(), StringComparison.Ordinal);
+        Assert.Equal(TimingReportApprovalFailureKind.Blockers, TimingReportApprovalFailure.KindOf(Assert.Throws<DomainValidationException>(readiness.ThrowIfBlocked)));
+        Assert.Equal(TimingReportApprovalFailureKind.Other, TimingReportApprovalFailure.KindOf(new DomainValidationException("x")));
+    }
+
+    [Fact]
     public void RunWithoutStartersIsReportedAsBlocked()
     {
         var readiness = TimingReportReadiness.Evaluate([(2, Snapshot([]))]);

@@ -182,15 +182,22 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
             var lists = await db.StartLists.Where(x => runIds.Contains(x.RunId)).ToArrayAsync(ct);
             var latest = lists.GroupBy(x => x.RunId).Select(x => x.MaxBy(y => y.Revision)!).ToArray();
             var sources = new List<TimingReplayData>();
+            var captureIssues = new List<(int Run, TimingReportCaptureIssue Issue, int Starters)>();
             foreach (var list in latest)
             {
                 var data = await ReadTimingAsync(db, list.Id, ct);
                 if ((data.List.Plan.Gender == Gender.Male ? "M" : "W") != draft.Header.Gender) { continue; }
-                if (data.Sessions.Count == 0 || data.Sessions.Any(x => (!x.CleanStop || x.StoppedAt is null) && !_activeCaptureIds.Contains(x.Id)))
-                { throw new DomainValidationException("Resolve interrupted timing capture before approving the timing report."); }
-                if (TimingReplay.UsesTraining(data))
+                // A run without usable capture is reported together with the other blockers instead of hiding them.
+                if (data.Sessions.Count == 0) { captureIssues.Add((data.List.Plan.RunNumber, TimingReportCaptureIssue.NotStarted, data.List.Plan.Entries.Count)); continue; }
+                if (data.Sessions.Any(x => (!x.CleanStop || x.StoppedAt is null) && !_activeCaptureIds.Contains(x.Id)))
+                { captureIssues.Add((data.List.Plan.RunNumber, TimingReportCaptureIssue.Interrupted, data.List.Plan.Entries.Count)); }
+                else if (TimingReplay.UsesTraining(data))
                 { throw new DomainValidationException("Simulation timing cannot be certified as an official timing report."); }
                 sources.Add(data);
+            }
+            if (captureIssues.Count > 0)
+            {
+                TimingReportReadiness.Evaluate(sources.Select(x => (x.List.Plan.RunNumber, TimingReplay.Restore(x, decoders, ActiveReportSessions()))), captureIssues).ThrowIfBlocked();
             }
             if (sources.Count != competition.RunCount || draft.SourceFingerprint != TimingReportProjection.Fingerprint(sources))
             { throw new DomainValidationException("Timing data changed since report review. Refresh A data and review again."); }

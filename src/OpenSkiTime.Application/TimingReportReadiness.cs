@@ -6,6 +6,28 @@ namespace OpenSkiTime.Application;
 
 public enum TimingReportBlockerKind { Unassigned, Review }
 
+// Why the timing capture of a run cannot be used: no capture session exists for its published start list, or one did not stop cleanly.
+public enum TimingReportCaptureIssue { None, NotStarted, Interrupted }
+
+// How the event file tells the desktop which kind of refusal an approval error is, without parsing its text.
+public enum TimingReportApprovalFailureKind { Other, Blockers, Fields }
+
+public static class TimingReportApprovalFailure
+{
+    private const string Key = "OpenSkiTime.TimingReportApprovalFailure";
+    public static DomainValidationException Tag(DomainValidationException exception, TimingReportApprovalFailureKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        exception.Data[Key] = kind.ToString();
+        return exception;
+    }
+    public static TimingReportApprovalFailureKind KindOf(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return exception.Data[Key] is string text && Enum.TryParse<TimingReportApprovalFailureKind>(text, out var kind) ? kind : TimingReportApprovalFailureKind.Other;
+    }
+}
+
 // One unresolved observation of a run. Only run, channel, time of day and a fixed reason text: never the device message,
 // operator or any person name.
 public sealed record TimingReportObservationBlocker(int Run, TimingReportBlockerKind Kind, string Channel, string TimeOfDay, string Reason)
@@ -15,7 +37,7 @@ public sealed record TimingReportObservationBlocker(int Run, TimingReportBlocker
 
 // Everything that keeps one run from approval: starters without a final classification (bibs only) and unresolved observations.
 public sealed record TimingReportRunBlockers(int Run, bool IsBlocked, bool HasNoStarters, IReadOnlyList<int> IncompleteBibs,
-    IReadOnlyList<TimingReportObservationBlocker> Observations);
+    IReadOnlyList<TimingReportObservationBlocker> Observations, TimingReportCaptureIssue CaptureIssue = TimingReportCaptureIssue.None);
 
 // The one policy for "the A timing of a run is ready for the timing report": the same test as before
 // (TimingSnapshot.Complete and no TimingSnapshot.Unresolved), now with the reasons. Used by the event file when approving and by the desktop.
@@ -30,10 +52,22 @@ public sealed class TimingReportReadiness
 
     // Runs are reported in run order, blockers inside a run in a fixed order (starting order for bibs, time of day for observations).
     public static TimingReportReadiness Evaluate(IEnumerable<(int Run, TimingSnapshot Snapshot)> runs)
+        => Evaluate(runs, []);
+
+    // Capture issues are merged with the snapshots of the runs that have one. A run without a capture session has no snapshot:
+    // its starters come from the published start list.
+    public static TimingReportReadiness Evaluate(IEnumerable<(int Run, TimingSnapshot Snapshot)> runs,
+        IEnumerable<(int Run, TimingReportCaptureIssue Issue, int Starters)> captureIssues)
     {
         ArgumentNullException.ThrowIfNull(runs);
-        var blocked = runs.OrderBy(x => x.Run).Select(x => Evaluate(x.Run, x.Snapshot)).Where(x => x.IsBlocked).ToArray();
-        return new(blocked);
+        ArgumentNullException.ThrowIfNull(captureIssues);
+        var snapshots = runs.ToArray();
+        var issues = captureIssues.Where(x => x.Issue != TimingReportCaptureIssue.None).ToDictionary(x => x.Run);
+        var evaluated = snapshots.Select(x => Evaluate(x.Run, x.Snapshot) with
+            { CaptureIssue = issues.TryGetValue(x.Run, out var issue) ? issue.Issue : TimingReportCaptureIssue.None })
+            .Concat(issues.Values.Where(i => snapshots.All(r => r.Run != i.Run))
+                .Select(i => new TimingReportRunBlockers(i.Run, true, i.Starters == 0, [], [], i.Issue)));
+        return new(evaluated.Where(x => x.IsBlocked || x.CaptureIssue != TimingReportCaptureIssue.None).OrderBy(x => x.Run).ToArray());
     }
 
     public static TimingReportRunBlockers Evaluate(int run, TimingSnapshot snapshot)
@@ -57,7 +91,7 @@ public sealed class TimingReportReadiness
     // Throws the approval error with the full explanation when any run is blocked.
     public void ThrowIfBlocked()
     {
-        if (!IsReady) { throw new DomainValidationException(Describe()); }
+        if (!IsReady) { throw TimingReportApprovalFailure.Tag(new DomainValidationException(Describe()), TimingReportApprovalFailureKind.Blockers); }
     }
 
     // First line: the general rule. Then, per run in order, its incomplete bibs and each unresolved observation.
@@ -67,6 +101,8 @@ public sealed class TimingReportReadiness
         var lines = new List<string>();
         foreach (var run in Runs)
         {
+            if (run.CaptureIssue == TimingReportCaptureIssue.NotStarted) { lines.Add($"Run {run.Run} · No timing capture was started for this run."); }
+            if (run.CaptureIssue == TimingReportCaptureIssue.Interrupted) { lines.Add($"Run {run.Run} · Timing capture was interrupted; resolve it in Timing."); }
             if (run.HasNoStarters) { lines.Add($"Run {run.Run} · No starters in the start list."); }
             if (run.IncompleteBibs.Count > 0)
             {
