@@ -127,6 +127,16 @@ public static class TimingReplay
         return data.Audit.Count > 0 || data.Sessions.Any(s => HasImpulses(s, data.Packets.Where(p => p.SessionId == s.Id), factory));
     }
 
+    // Whether a run holds actual timing that later runs take their results from: an impulse from any channel, or a decision
+    // other than a pre-start queue move (also without any capture session, for results entered by corrections). An empty
+    // session and queue-only activity are not timing, so pasted results stay in charge there. Shared by store and desktop.
+    public static bool HasSourceTiming(TimingReplayData data, ITimingDecoderFactory? factory)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return data.Audit.Any(a => a.After.Kind != DecisionKind.StartOrder)
+            || data.Sessions.Any(s => HasImpulses(s, data.Packets.Where(p => p.SessionId == s.Id), factory));
+    }
+
     public static bool HasInput(TimingReplayData data, TimingSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(data); ArgumentNullException.ThrowIfNull(snapshot);

@@ -310,6 +310,7 @@ public sealed partial class MainViewModel
     private async Task LoadDrawAsync()
     {
         var load = ++_drawLoad;
+        _confirmedMoveLoss = null; // a confirmation only holds for the view it was shown in
         HasUnsavedRunInput = false;
         var competition = DrawCompetition;
         DrawEntries.Clear();
@@ -370,7 +371,7 @@ public sealed partial class MainViewModel
             if (DrawRun > 1 && _sourceRun is not null)
             {
                 var captured = await workspace.ReadTimingAsync(_sourceRun.Id);
-                if (captured.Sessions.Count > 0 && TimingReplay.HasInput(captured, new Devices.AlgeDecoderFactory()))
+                if (TimingReplay.HasSourceTiming(captured, new Devices.AlgeDecoderFactory()))
                 {
                     _sourceTiming = TimingReplay.Restore(captured, new Devices.AlgeDecoderFactory());
                     _sourceTimingVersion = TimingReplay.InputVersion(captured);
@@ -462,9 +463,14 @@ public sealed partial class MainViewModel
         else { DrawPreviewRows.Clear(); OnPropertyChanged(nameof(ShowDrawPreview)); }
         if (DrawRun > 1 && _sourceTiming is { } measuredSource)
         {
-            DrawHelp = DrawRevision is not null && SourceDecision is { Blocks: true } decision ? decision.Message
-                : !measuredSource.Complete ? $"Run {DrawRun - 1} is incomplete. Finish or classify every starter in Timing."
-                : $"Run {DrawRun - 1} results loaded from Timing. Choose the reversal and create the start list.";
+            // A saved list keeps its own status text unless the shared decision blocks it; the creation prompts are for a
+            // draft, where an incomplete run only matters when the chosen rules use its results.
+            if (DrawRevision is not null) { if (SourceDecision is { Blocks: true } decision) { DrawHelp = decision.Message; } }
+            else
+            {
+                DrawHelp = !measuredSource.Complete && !DraftIgnoresResults ? $"Run {DrawRun - 1} is incomplete. Finish or classify every starter in Timing."
+                    : $"Run {DrawRun - 1} results loaded from Timing. Choose the reversal and create the start list.";
+            }
         }
         DrawContext = DrawCompetition is { } c
             ? $"{c.Values.ShortLabel}  /  Run {DrawRun} of {c.Values.RunCount}{CompetitionCodexLabel(c.Values)}"
@@ -541,7 +547,7 @@ public sealed partial class MainViewModel
         if (DrawRevision is not { } old || !(old.Plan.Changes ?? []).Any(x => x.Kind == StartListChangeKind.Move)) { return plan; }
         var replay = LaterRunSource.ReplayMoves(plan, old.Plan);
         if (!replay.HasUnreplayable) { return replay.Plan; }
-        var key = old.Id.ToString("N") + ":" + string.Join("|", replay.Unreplayable);
+        var key = old.Id.ToString("N") + ":" + string.Join("|", replay.Unreplayable) + ":" + string.Join(",", replay.Plan.Entries.Select(x => x.Bib));
         if (_confirmedMoveLoss == key) { return replay.Plan; }
         _confirmedMoveLoss = key;
         throw new DomainValidationException("These manual moves no longer apply to the recreated start order and would be dropped: "

@@ -122,6 +122,8 @@ public sealed partial class MainViewModel
     public string DrawSetupTitle => DrawRun == 1 ? "Start order · first run" : $"Start order · run {DrawRun}";
     private Gender? DrawFieldGender => _drawField switch { "Men" => Gender.Male, "Women" => Gender.Female, _ => null };
 
+    private bool DraftIgnoresResults => IsFlexDraw && DrawBlocks.Count > 0 && !DrawBlocks.Any(x => x.IsReverseResults);
+
     private string FlexDrawBlockReason => DrawBlocks.Count == 0 ? "There are no starters to order."
         : DrawRun > 1 && _sourceRun is null ? $"Draw Run {DrawRun - 1} before preparing Run {DrawRun}."
         : DrawRun > 1 && !IsRunAvailable(_drawDesk ?? new(0, []), DrawRun) ? $"Run {DrawRun - 1} has not started yet."

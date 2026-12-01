@@ -77,6 +77,54 @@ public sealed class LaterRunSourceViewTests
         finally { Directory.Delete(folder, true); }
     }
 
+    // A saved Club list ordered without results does not depend on the run before: with that run only partly timed the view
+    // keeps the saved-list status text and export stays possible, as save and capture start allow it.
+    [AvaloniaFact]
+    public async Task ResultIndependentClubListIgnoresAnIncompleteRunBefore()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "openskitime-later-run-view-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var path = Path.Combine(folder, "club.ost");
+            var values = new CompetitionValues("Synthetic club race", "CL1", s_date, Discipline.GiantSlalom, RaceType.Club, 2, 0);
+            CompetitionDetails competition;
+            await using (var setup = new SeriesWorkspace(new SqliteSeriesFileStore(new AlgeDecoderFactory()), new AlgeDecoderFactory()))
+            {
+                var series = await setup.CreateAsync(path, new("Synthetic", "Test", "Club", s_date, s_date, "FIN", "2026/27"));
+                series = await setup.SaveCompetitionAsync(null, values, series.Revision);
+                competition = series.Competitions[0];
+                var revision = series.Revision;
+                var entrants = new List<DrawEntrant>();
+                for (var i = 1; i <= 3; i++)
+                {
+                    var athlete = new CompetitorValues("CLUBBER" + i, "Racer", 2014, (950000 + i).ToString(System.Globalization.CultureInfo.InvariantCulture), "FIN", "Club", Gender.Female);
+                    var saved = await setup.SaveDeskRowAsync(null, athlete, competition.Id, true, null, revision);
+                    revision = saved.Revision; entrants.Add(new(saved.Value.Id, athlete, null, "N10"));
+                }
+                var same = new StartOrderSetup([new("N10", ["N10"], new(), new(LaterRunKind.SameOrder), "seed")]);
+                var plan = FlexStartOrder.FirstRun(competition.Id, values, null, entrants, PointsListSource.None, new(), same);
+                var first = (await setup.SaveStartListAsync(new(plan, revision, "Test", "Draw", DateTimeOffset.UnixEpoch))).Revisions[0];
+                first = (await setup.MarkRunStartedAsync(first.Id, (await setup.ReadAsync()).Revision, "Test", DateTimeOffset.UnixEpoch)).Revisions[0];
+                var timing = setup.Timing!;
+                await timing.SelectRunAsync(first.Id);
+                // Only the first starter has a result: Run 1 stays incomplete.
+                await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: first.Plan.Entries[0].Entrant.CompetitorId, Hundredths: 6000), "Test", "Synthetic time");
+                await setup.SaveStartListAsync(new(FlexStartOrder.LaterRun(first, [], same), (await setup.ReadAsync()).Revision,
+                    "Test", "Run 2", DateTimeOffset.UnixEpoch, null));
+            }
+            await using var viewWorkspace = new SeriesWorkspace(new SqliteSeriesFileStore(new AlgeDecoderFactory()), new AlgeDecoderFactory());
+            using var vm = new MainViewModel(viewWorkspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(x => x.Id == competition.Id), 2));
+            Assert.NotNull(vm.DrawRevision);
+            Assert.True(vm.CanExportDraw);
+            Assert.DoesNotContain("incomplete", vm.DrawHelp, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("loaded from Timing", vm.DrawHelp, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     private sealed class Dialogs(string path) : IFileDialogs
     {
         public Task<string?> ChooseNewAsync(string suggestedName) => Task.FromResult<string?>(path);

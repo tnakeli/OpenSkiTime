@@ -61,9 +61,17 @@ public static class LaterRunSource
             expected = FisStartOrder.WithChanges(fresh, later.Changes);
         }
         catch (DomainValidationException) { expected = null; }
-        if (expected is not null && SameOrder(expected.Entries, later.Entries)) { return LaterRunSourceDecision.Valid; }
-
         var saved = later.SourceResults.ToDictionary(x => x.CompetitorId);
+        if (expected is not null && SameOrder(expected.Entries, later.Entries))
+        {
+            // The official results of the later run compare the classifications saved with the list: a starter who was not
+            // a finisher and is now classified differently would strand them although the order is the same.
+            var reclassified = current.Where(now => saved.TryGetValue(now.CompetitorId, out var was) && was != now
+                && was.Status != FinishStatus.Finished && bibs.ContainsKey(now.CompetitorId)).ToArray();
+            return reclassified.Length == 0 ? LaterRunSourceDecision.Valid
+                : Changed(reclassified.Select(x => (bibs[x.CompetitorId], Describe(saved[x.CompetitorId]), Describe(x))), prior, later.RunNumber);
+        }
+
         var differences = new List<(int Bib, string Previous, string Now)>();
         foreach (var now in current)
         {
@@ -71,15 +79,7 @@ public static class LaterRunSource
             if (!saved.TryGetValue(now.CompetitorId, out var was)) { differences.Add((bib, "no result", Describe(now))); }
             else if (was != now) { differences.Add((bib, Describe(was), Describe(now))); }
         }
-        var changed = differences.OrderBy(x => x.Bib).ToArray();
-        if (changed.Length > 0)
-        {
-            var shown = string.Join("; ", changed.Take(MaxListed).Select(x => $"Bib {x.Bib} {x.Previous} → {x.Now}"));
-            if (changed.Length > MaxListed) { shown += $"; and {changed.Length - MaxListed} more"; }
-            return new(LaterRunSourceState.OrderChanged,
-                $"Run {prior} results changed after the Run {later.RunNumber} start list was created and its start order no longer matches: {shown}. "
-                + $"Recreate the Run {later.RunNumber} start list in Start lists.", changed.Select(x => x.Bib).ToArray());
-        }
+        if (differences.Count > 0) { return Changed(differences, prior, later.RunNumber); }
         var moved = expected is null ? [] : expected.Entries.Where(e => !later.Entries.Any(x => x.Entrant.CompetitorId == e.Entrant.CompetitorId
             && x.Position == e.Position && x.Bib == e.Bib)).Select(x => x.Bib).Distinct().Order().ToArray();
         return new(LaterRunSourceState.OrderChanged,
@@ -108,6 +108,16 @@ public static class LaterRunSource
             }
         }
         return new(plan, replayed, lost);
+    }
+
+    private static LaterRunSourceDecision Changed(IEnumerable<(int Bib, string Previous, string Now)> differences, int prior, int laterRun)
+    {
+        var changed = differences.OrderBy(x => x.Bib).ToArray();
+        var shown = string.Join("; ", changed.Take(MaxListed).Select(x => $"Bib {x.Bib} {x.Previous} → {x.Now}"));
+        if (changed.Length > MaxListed) { shown += $"; and {changed.Length - MaxListed} more"; }
+        return new(LaterRunSourceState.OrderChanged,
+            $"Run {prior} results changed after the Run {laterRun} start list was created and its start order no longer matches: {shown}. "
+            + $"Recreate the Run {laterRun} start list in Start lists.", changed.Select(x => x.Bib).ToArray());
     }
 
     public static bool SameOrder(IReadOnlyList<StartListEntry> expected, IReadOnlyList<StartListEntry> saved)

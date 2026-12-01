@@ -306,29 +306,126 @@ public sealed class LaterRunSourceTests : IDisposable
         await workspace.Timing.StopAsync();
     }
 
+
+    // ---- classification of prior-run input, reclassification and saved versions --------------------------------------
+
     [Fact]
-    public async Task ConcurrentCorrectionAndSaveLeaveOnlyAListThatMatchesCommittedResults()
+    public void ReclassifiedNonFinisherBlocksEvenWhenTheOrderIsTheSame()
+    {
+        var source = TimingRulesTests.List(4);
+        (TimingStatus, long?) Bib4(StartListEntry e, TimingStatus status)
+            => e.Bib == 4 ? (status, null) : (TimingStatus.Finished, 6000 + e.Bib * 100L);
+        var dnfSource = Snapshot(source, e => Bib4(e, TimingStatus.DNF));
+        var later = FisStartOrder.SecondRun(source, dnfSource.ToRunFinishes());
+        Assert.False(LaterRunSource.Evaluate(later, source, dnfSource).Blocks);
+        // DNF to DSQ leaves the Run 2 order alone, but the official results would refuse the changed classification.
+        var dsq = LaterRunSource.Evaluate(later, source, Snapshot(source, e => Bib4(e, TimingStatus.DSQ)));
+        Assert.Equal(LaterRunSourceState.OrderChanged, dsq.State);
+        Assert.Equal([4], dsq.Bibs);
+        Assert.Contains("Bib 4 DNF → DSQ", dsq.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ManualResultsWithoutADeviceSessionAreGuardedAndQueueOnlyActivityIsNotTiming()
+    {
+        // Results entered by corrections only, with no capture session at all: a rank-changing correction still blocks Run 2.
+        await using var workspace = NewWorkspace();
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("manual.ost"), 4);
+        await workspace.MarkRunStartedAsync(first.Id, (await workspace.ReadAsync()).Revision, "Operator", TimingRulesTests.At);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        foreach (var entry in first.Plan.Entries)
+        { await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: entry.Entrant.CompetitorId, Hundredths: 6000 + entry.Bib * 100), "Operator", "Synthetic time"); }
+        Assert.Empty((await workspace.ReadTimingAsync(first.Id)).Sessions);
+        var started = (await workspace.ReadStartListsAsync(first.Plan.CompetitionId)).Revisions.Single();
+        var second = (await workspace.SaveStartListAsync(new(FisStartOrder.SecondRun(started, timing.Snapshot!.ToRunFinishes()),
+            (await workspace.ReadAsync()).Revision, "Operator", "Run 2", TimingRulesTests.At,
+            TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        await timing.CorrectStatusesAsync([1], TimingStatus.DSQ, "Operator", "Jury decision");
+        var refused = await Assert.ThrowsAsync<DomainValidationException>(
+            async () => await workspace.MarkRunStartedAsync(second.Id, (await workspace.ReadAsync()).Revision, "Operator", TimingRulesTests.At));
+        Assert.Contains("Bib 1 1:01.00 → DSQ", refused.Message, StringComparison.Ordinal);
+
+        // Pasted results with an empty session and a queue move on the run before are not timing: nothing guards the list.
+        await using var pasted = NewWorkspace();
+        var run1 = await TimingStorageTests.SeedAsync(pasted, PathFor("pasted.ost"), 4);
+        await pasted.MarkRunStartedAsync(run1.Id, (await pasted.ReadAsync()).Revision, "Operator", TimingRulesTests.At);
+        await pasted.Timing!.SelectRunAsync(run1.Id);
+        await pasted.Timing.StartAsync(new SimulatorTimingSource(), RealOptions(), "Operator");
+        await pasted.Timing.StopAsync();
+        await pasted.Timing.MoveWaitingAsync(run1.Plan.Entries[1].Bib, 1, "Operator");
+        var data = await pasted.ReadTimingAsync(run1.Id);
+        Assert.NotEmpty(data.Audit);
+        Assert.False(TimingReplay.HasSourceTiming(data, new AlgeDecoderFactory()));
+        var external = run1.Plan.Entries.Select(e => new RunFinish(e.Entrant.CompetitorId, FinishStatus.Finished, 6000 + e.Bib * 100)).ToArray();
+        var saved = (await pasted.SaveStartListAsync(new(FisStartOrder.SecondRun((await pasted.ReadStartListsAsync(run1.Plan.CompetitionId)).Revisions.Single(), external),
+            (await pasted.ReadAsync()).Revision, "Operator", "Run 2", TimingRulesTests.At, null))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        await pasted.MarkRunStartedAsync(saved.Id, (await pasted.ReadAsync()).Revision, "Operator", TimingRulesTests.At);
+    }
+
+    [Fact]
+    public async Task SaveNeedsTheVersionOfTheCapturedResultsItWasBuiltFrom()
     {
         await using var workspace = NewWorkspace();
-        var race = await PrepareAsync(workspace, "concurrent.ost");
-        var list = race.Second;
-        await using var other = NewWorkspace();
-        await other.OpenAsync(PathFor("concurrent.ost"));
+        var race = await PrepareAsync(workspace, "versions.ost");
+        var plan = race.Second.Plan;
         var revision = (await workspace.ReadAsync()).Revision;
-        var save = workspace.SaveStartListAsync(new(list.Plan, revision, "Operator", "Same order", TimingRulesTests.At, list.SourceTimingVersion));
-        var correct = Task.Run(async () =>
+        var missing = await Assert.ThrowsAsync<DomainValidationException>(
+            () => workspace.SaveStartListAsync(new(plan, revision, "Operator", "No version", TimingRulesTests.At, null)));
+        Assert.Contains("Reload the Run 1 results", missing.Message, StringComparison.Ordinal);
+        // An order-preserving correction after the list was saved: results that lag behind may not carry the newest version.
+        var slowest = race.First.Plan.Entries.Single(x => x.Bib == 4).Entrant.CompetitorId;
+        await CorrectRun1Async(workspace, race, t => t.CorrectAsync(new(DecisionKind.Time, CompetitorId: slowest, Hundredths: 6450), "Operator", "Retimed"));
+        var newest = TimingReplay.InputVersion(await workspace.ReadTimingAsync(race.First.Id));
+        revision = (await workspace.ReadAsync()).Revision;
+        var misaligned = await Assert.ThrowsAsync<DomainValidationException>(
+            () => workspace.SaveStartListAsync(new(plan, revision, "Operator", "Stale results", TimingRulesTests.At, newest)));
+        Assert.Contains("do not match the committed timing", misaligned.Message, StringComparison.Ordinal);
+        // The older version stays valid.
+        await workspace.SaveStartListAsync(new(plan, revision, "Operator", "Same results", TimingRulesTests.At, race.Second.SourceTimingVersion));
+    }
+
+    [Fact]
+    public async Task ConcurrentCorrectionAgainstSaveIsDecidedOnCommittedData()
+    {
+        for (var round = 0; round < 3; round++)
         {
+            var name = $"concurrent-save-{round}.ost";
+            await using var workspace = NewWorkspace();
+            var race = await PrepareAsync(workspace, name);
+            await using var other = NewWorkspace();
+            await other.OpenAsync(PathFor(name));
             await other.Timing!.SelectRunAsync(race.First.Id);
-            await other.Timing.CorrectStatusesAsync([1], TimingStatus.DSQ, "Operator", "Jury decision");
-        });
-        foreach (var task in new[] { save, correct })
-        {
-            try { await task; }
-            catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException) { }
+            var revision = (await workspace.ReadAsync()).Revision;
+            var gate = new TaskCompletionSource();
+            var save = Task.Run(async () =>
+            {
+                await gate.Task;
+                try { await workspace.SaveStartListAsync(new(race.Second.Plan, revision, "Operator", "Same order", TimingRulesTests.At, race.Second.SourceTimingVersion)); return (Exception?)null; }
+                catch (Exception ex) when (ex is DomainValidationException or SeriesConflictException) { return ex; }
+            });
+            var correct = Task.Run(async () =>
+            {
+                await gate.Task;
+                await other.Timing.CorrectStatusesAsync([1], TimingStatus.DSQ, "Operator", "Jury decision");
+            });
+            gate.SetResult();
+            await correct; // the correction always commits
+            var failure = await save;
+            var latest = await LatestRun2Async(workspace, race);
+            // A save either committed before the correction (a new revision) or was refused on the committed correction; it
+            // never leaves a revision that was written after it from stale results.
+            if (failure is null) { Assert.Equal(race.Second.Revision + 1, latest.Revision); }
+            else
+            {
+                Assert.Equal(race.Second.Revision, latest.Revision);
+                Assert.True(failure is SeriesConflictException || failure.Message.Contains("Bib 1", StringComparison.Ordinal), failure.Message);
+            }
+            var message = await AssertRun2RefusedAsync(workspace, race);
+            Assert.Contains("Bib 1 1:01.00 → DSQ", message, StringComparison.Ordinal);
         }
-        // Whichever commit came first, a list is only usable while its order matches the committed results: here the
-        // correction changed the order, so the latest list is refused everywhere.
-        var message = await AssertRun2RefusedAsync(workspace, race);
-        Assert.Contains("Bib 1", message, StringComparison.Ordinal);
+        // Capture start and corrections in different processes exclude each other through the capture lease (the second one
+        // is refused with "Another instance is capturing"), so that boundary is decided sequentially on committed data:
+        // see OrderChangingCorrectionBlocksSaveMarkStartedAndCaptureWithTheSameBibMessage and the queue-move test.
     }
 }

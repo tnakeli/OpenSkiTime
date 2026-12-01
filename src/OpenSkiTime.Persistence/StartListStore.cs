@@ -52,7 +52,7 @@ internal sealed partial class SqliteSeriesFileSession
             await ValidateStartPlanAsync(db, plan, ct, savingRevision: true);
             // The order recalculated from the committed results of the run before must match this list (a flexible list ordered
             // without results does not depend on them).
-            await ValidateTimingSourceAsync(db, plan, request.ExpectedTimingVersion, ct);
+            await ValidateTimingSourceAsync(db, plan, request.ExpectedTimingVersion, ct, savingRevision: true);
             // Only the current revision counts: an earlier one is superseded, with any training times set aside on it.
             var current = await db.StartLists.AsNoTracking().Where(x => db.Runs.Any(r => r.Id == x.RunId
                 && r.CompetitionId == plan.CompetitionId && r.Number == plan.RunNumber)).ToArrayAsync(ct);
@@ -122,11 +122,11 @@ internal sealed partial class SqliteSeriesFileSession
     // The run before was timed here, so its results are the input of the next start list; a view that was only opened
     // leaves external (pasted) results in charge. Reads and decides on the caller's transaction, atomically with the write.
     // Without a decoder factory the results cannot be recalculated, so only the audit version of the run before is compared.
-    private async Task ValidateTimingSourceAsync(SeriesDbContext db, StartListPlan plan, string? savedVersion, CancellationToken ct)
+    private async Task ValidateTimingSourceAsync(SeriesDbContext db, StartListPlan plan, string? savedVersion, CancellationToken ct, bool savingRevision = false)
     {
         if (plan.SourceListId is not { } id || ResultsIndependent(plan)) { return; }
         var data = await ReadTimingAsync(db, id, ct);
-        if (data.Sessions.Count == 0 || !TimingReplay.HasInput(data, inputDecoders)) { return; }
+        if (!TimingReplay.HasSourceTiming(data, inputDecoders)) { return; }
         if (inputDecoders is null)
         {
             if (!TimingReplay.InputVersionMatches(savedVersion, TimingReplay.InputVersion(data)))
@@ -136,6 +136,15 @@ internal sealed partial class SqliteSeriesFileSession
         var snapshot = TimingReplay.Restore(data, inputDecoders, _activeCaptureIds.ToHashSet());
         var decision = LaterRunSource.Evaluate(plan, data.List, snapshot);
         if (decision.Blocks) { throw new DomainValidationException(decision.Message); }
+        if (!savingRevision) { return; }
+        // A saved list records the audit version its results were read at. Without it, or with the newest version next to
+        // results that already lag behind it, a later audited time correction could not be told from an unexplained change
+        // when the official results are assembled.
+        var run = data.List.Plan.RunNumber;
+        if (savedVersion is null)
+        { throw new DomainValidationException($"Reload the Run {run} results before saving this start list."); }
+        if (TimingReplay.InputVersionMatches(savedVersion, TimingReplay.InputVersion(data)) && !plan.SourceResults.SequenceEqual(snapshot.ToRunFinishes()))
+        { throw new DomainValidationException($"The saved Run {run} results do not match the committed timing. Reload the results before saving this start list."); }
     }
 
 
