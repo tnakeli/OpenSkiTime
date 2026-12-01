@@ -14,18 +14,14 @@ public sealed record TimingReportObservationBlocker(int Run, TimingReportBlocker
 }
 
 // Everything that keeps one run from approval: starters without a final classification (bibs only) and unresolved observations.
-public sealed record TimingReportRunBlockers(int Run, bool HasNoStarters, IReadOnlyList<int> IncompleteBibs,
-    IReadOnlyList<TimingReportObservationBlocker> Observations)
-{
-    public bool IsBlocked => HasNoStarters || IncompleteBibs.Count > 0 || Observations.Count > 0;
-}
+public sealed record TimingReportRunBlockers(int Run, bool IsBlocked, bool HasNoStarters, IReadOnlyList<int> IncompleteBibs,
+    IReadOnlyList<TimingReportObservationBlocker> Observations);
 
 // The one policy for "the A timing of a run is ready for the timing report": the same test as before
-// (TimingSnapshot.Complete and no TimingSnapshot.Unresolved), now with the reasons. Used by the event file when approving.
+// (TimingSnapshot.Complete and no TimingSnapshot.Unresolved), now with the reasons. Used by the event file when approving and by the desktop.
 public sealed class TimingReportReadiness
 {
     public const string Headline = "Resolve all A timing and classifications before approving the report.";
-    public const int DefaultMaxLines = 100;
 
     public IReadOnlyList<TimingReportRunBlockers> Runs { get; }
     public bool IsReady => Runs.Count == 0;
@@ -43,17 +39,19 @@ public sealed class TimingReportReadiness
     public static TimingReportRunBlockers Evaluate(int run, TimingSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        // The canonical TimingSnapshot predicates decide, applied to one result or one observation at a time, so these lists cannot
+        // disagree with TimingSnapshot.Complete and TimingSnapshot.Unresolved.
         var incomplete = snapshot.Results
-            .Where(x => x.Status is not (TimingStatus.Finished or TimingStatus.DNS or TimingStatus.DNF or TimingStatus.DSQ or TimingStatus.NPS))
+            .Where(x => !(snapshot with { Results = [x] }).Complete)
             .OrderBy(x => x.Entry.Position).ThenBy(x => x.Bib).Select(x => x.Bib).ToArray();
         var badSplits = snapshot.Results.Concat(snapshot.Forerunners).SelectMany(x => x.Splits)
             .Where(x => x.ObservationKey is not null && x.Hundredths is null).Select(x => x.ObservationKey!).ToHashSet(StringComparer.Ordinal);
-        var observations = snapshot.Observations.Where(x => x.State is "Unassigned" or "Review")
+        var observations = snapshot.Observations.Where(x => (snapshot with { Observations = [x] }).Unresolved > 0)
             .OrderBy(x => x.Observation.DeviceTicks is null).ThenBy(x => x.Observation.DeviceTicks).ThenBy(x => x.Observation.Key, StringComparer.Ordinal)
             .Select(x => new TimingReportObservationBlocker(run, x.State == "Review" ? TimingReportBlockerKind.Review : TimingReportBlockerKind.Unassigned,
                 ChannelLabel(x.Observation), TimeOfDay(x.Observation), Reason(x, badSplits)))
             .ToArray();
-        return new(run, snapshot.Results.Count == 0, incomplete, observations);
+        return new(run, !snapshot.Complete || snapshot.Unresolved > 0, snapshot.Results.Count == 0, incomplete, observations);
     }
 
     // Throws the approval error with the full explanation when any run is blocked.
@@ -63,8 +61,8 @@ public sealed class TimingReportReadiness
     }
 
     // First line: the general rule. Then, per run in order, its incomplete bibs and each unresolved observation.
-    // At most maxLines detail lines are written; the rest is counted so a very long list stays readable.
-    public string Describe(int maxLines = DefaultMaxLines)
+    // Every blocker is listed, so no later run is hidden; the desktop keeps the list in a scrollable panel.
+    public string Describe()
     {
         var lines = new List<string>();
         foreach (var run in Runs)
@@ -77,9 +75,7 @@ public sealed class TimingReportReadiness
             }
             lines.AddRange(run.Observations.Select(x => x.Describe()));
         }
-        var shown = lines.Take(Math.Max(1, maxLines)).ToList();
-        if (lines.Count > shown.Count) { shown.Add(string.Create(CultureInfo.InvariantCulture, $"… and {lines.Count - shown.Count} more.")); }
-        return string.Join("\n", shown.Prepend(Headline));
+        return string.Join("\n", lines.Prepend(Headline));
     }
 
     private static string ChannelLabel(TimingObservation observation)

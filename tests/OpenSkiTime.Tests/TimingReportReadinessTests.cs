@@ -108,19 +108,20 @@ public sealed class TimingReportReadinessTests
     }
 
     [Fact]
-    public void LongListsAreBoundedDeterministicAndCountTheRest()
+    public void LongListsAreCompleteDeterministicAndKeepLaterRunsReachable()
     {
         var observations = Enumerable.Range(0, 250).Select(i => Review($"k{i:000}", "Unassigned", 1, Noon + i * TimeSpan.TicksPerSecond, 3)).ToArray();
         var results = new[] { Result(1, 1, TimingStatus.Finished) };
-        var readiness = TimingReportReadiness.Evaluate([(1, Snapshot(results, observations))]);
-        Assert.Equal(250, readiness.Runs.Single().Observations.Count);
+        var run2 = Snapshot([Result(1, 5, TimingStatus.Ready)], []);
+        var readiness = TimingReportReadiness.Evaluate([(2, run2), (1, Snapshot(results, observations))]);
+        Assert.Equal(250, readiness.Runs[0].Observations.Count);
         var lines = readiness.Describe().Split('\n');
-        Assert.Equal(1 + 100 + 1, lines.Length);
-        Assert.Equal("… and 150 more.", lines[^1]);
+        Assert.Equal(1 + 250 + 1, lines.Length);
         Assert.Equal("Run 1 · Unassigned · Finish · 12:00:00.000 · Not assigned to a competitor", lines[1]);
-        Assert.Equal("Run 1 · Unassigned · Finish · 12:01:39.000 · Not assigned to a competitor", lines[100]);
-        Assert.Equal(7, readiness.Describe(5).Split('\n').Length);
-        Assert.Equal(readiness.Describe(), TimingReportReadiness.Evaluate([(1, Snapshot(results, observations.Reverse().ToArray()))]).Describe());
+        Assert.Equal("Run 1 · Unassigned · Finish · 12:04:09.000 · Not assigned to a competitor", lines[250]);
+        Assert.Equal("Run 2 · Incomplete bibs (1): 5", lines[^1]);
+        Assert.DoesNotContain(lines, x => x.Contains("more.", StringComparison.Ordinal));
+        Assert.Equal(readiness.Describe(), TimingReportReadiness.Evaluate([(1, Snapshot(results, observations.Reverse().ToArray())), (2, run2)]).Describe());
     }
 
     [Fact]

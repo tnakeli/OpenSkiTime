@@ -194,8 +194,11 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
             }
             if (sources.Count != competition.RunCount || draft.SourceFingerprint != TimingReportProjection.Fingerprint(sources))
             { throw new DomainValidationException("Timing data changed since report review. Refresh A data and review again."); }
+            // Readiness first, for every run: the operator learns what blocks the timing before any missing report field.
+            var snapshots = sources.Select(x => (Source: x, Snapshot: TimingReplay.Restore(x, decoders, ActiveReportSessions()))).ToArray();
+            TimingReportReadiness.Evaluate(snapshots.Select(x => (x.Source.List.Plan.RunNumber, x.Snapshot))).ThrowIfBlocked();
             var xml = TimingReportXml.Create(draft, request.SoftwareVersion);
-            await VerifyReportEvidenceAsync(db, draft, sources, decoders, ct);
+            await VerifyReportEvidenceAsync(db, draft, snapshots, decoders, ct);
             // The latest revision is exactly this XML for the same timing: it is the revision to use again.
             var newest = await db.Set<ApprovedTimingReportRow>().AsNoTracking().Where(x => x.CompetitionId == request.CompetitionId)
                 .OrderByDescending(x => x.Revision).FirstOrDefaultAsync(ct);
@@ -210,15 +213,11 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         }
         finally { _captureOwnership.Release(); }
     }
-    private async Task VerifyReportEvidenceAsync(SeriesDbContext db, TimingReportDraft draft,
-        IReadOnlyList<TimingReplayData> sources, ITimingDecoderFactory decoders, CancellationToken ct)
+    private static async Task VerifyReportEvidenceAsync(SeriesDbContext db, TimingReportDraft draft,
+        IReadOnlyList<(TimingReplayData Source, TimingSnapshot Snapshot)> snapshots, ITimingDecoderFactory decoders, CancellationToken ct)
     {
+        // The snapshots already passed the shared readiness check (TimingReportReadiness) in the approval transaction.
         var images = await db.Set<TimingReportImageRow>().AsNoTracking().Where(x => x.CompetitionId == draft.CompetitionId).ToArrayAsync(ct);
-        var snapshots = sources.Select(x => (Source: x, Snapshot: TimingReplay.Restore(x, decoders, ActiveReportSessions()))).ToArray();
-        // One policy for every run, shared with the desktop: explains which runs, observations and bibs block approval.
-        TimingReportReadiness.Evaluate(snapshots.Select(x => (x.Source.List.Plan.RunNumber, x.Snapshot))).ThrowIfBlocked();
-        if (snapshots.Any(x => !x.Snapshot.Complete || x.Snapshot.Unresolved > 0))
-        { throw new DomainValidationException(TimingReportReadiness.Headline); }
         foreach (var (source, snapshot) in snapshots)
         {
             var projected = TimingReportProjection.FromTiming(source, snapshot);

@@ -108,7 +108,8 @@ public sealed partial class MainViewModel
             && System.Text.Json.JsonSerializer.Serialize(current) == System.Text.Json.JsonSerializer.Serialize(_reportSaved.Values);
         if (unchanged) { ReportValidation = string.Join("\n", TimingReportXml.Validate(current)); _current = await workspace.ReadAsync(); }
         else { await SaveReportCoreAsync(); }
-        if (ReportValidation.Length > 0) { return null; }
+        // Missing fields do not hide what blocks the timing: the event file reports readiness before it checks the fields.
+        var fieldErrors = ReportValidation;
         // The event file decides in one transaction whether this XML is a new revision or the latest one again, after the
         // same checks of the draft, the timing and the series revision, so a reused revision is never older than the data.
         ApprovedTimingReport approved;
@@ -118,10 +119,9 @@ public sealed partial class MainViewModel
                 _current!.Revision, TimingOperator, DateTimeOffset.UtcNow, ReportSoftwareVersion));
         }
         // The event file explains what blocks approval (shared readiness check): show it as the list of blockers, not as one error.
-        catch (DomainValidationException ex) when (TryShowApprovalBlockers(ex.Message))
-        {
-            return null;
-        }
+        catch (DomainValidationException ex) when (TryShowApprovalBlockers(ex.Message, fieldErrors)) { return null; }
+        // Only the missing fields stop the XML: they are already listed.
+        catch (DomainValidationException) when (fieldErrors.Length > 0) { return null; }
         if (ReportApprovals.All(x => x.Id != approved.Id)) { ReportApprovals.Insert(0, approved); }
         SelectedReportApproval = ReportApprovals.First(x => x.Id == approved.Id);
         _current = await workspace.ReadAsync();
@@ -130,14 +130,13 @@ public sealed partial class MainViewModel
 
     // The event file words an approval refusal through the shared readiness check: a headline, then one line per blocker.
     // The headline goes to the status, the lines to the scrollable list, so a long list never widens the status area.
-    internal string ReportBlockedHeadlineForTest => _reportBlockedHeadline;
-
-    internal bool TryShowApprovalBlockers(string message)
+    // Missing report fields stay listed above the blockers.
+    private bool TryShowApprovalBlockers(string message, string fieldErrors)
     {
         if (!message.StartsWith(TimingReportReadiness.Headline, StringComparison.Ordinal)) { return false; }
         var lines = message.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        _reportBlockedHeadline = lines[0];
-        ReportValidation = string.Join("\n", lines.Skip(1));
+        if (fieldErrors.Length == 0) { _reportBlockedHeadline = lines[0]; ReportValidation = string.Join("\n", lines.Skip(1)); }
+        else { ReportValidation = fieldErrors + "\n" + message; }
         return true;
     }
 
