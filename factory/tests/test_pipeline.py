@@ -744,6 +744,22 @@ class E2EBaselineTests(Scenario):
         broken = "build failed: UpdateCheckTests.cs(84,13): error CS0103: The name 'Assert' does not exist"
         self.assertFalse(_verify_summary(self.with_e2e(exit_code=1, failure=broken, baseline_exit_code=1,
                                                        baseline_failure=broken))["passed"])
+        # The unpatched commit cannot run the suite: the environment failure seen earlier for the
+        # task explains the same kind of failure, and nothing else.
+        known = "System.TimeoutException : Timed out waiting for: bib 8 selected"
+        later = "System.TimeoutException : Timed out waiting for: bib 10 selected"
+        self.assertTrue(_verify_summary(self.with_e2e(exit_code=2, failure=later, baseline_exit_code=1,
+                                                      baseline_failure=broken), known_e2e_failure=known)["passed"])
+        self.assertFalse(_verify_summary(self.with_e2e(exit_code=2, failure=later, baseline_exit_code=1,
+                                                       baseline_failure=broken))["passed"])
+        self.assertFalse(_verify_summary(self.with_e2e(
+            exit_code=2, failure="Timed out waiting for: 2 racer(s) shown in RunningGrid", baseline_exit_code=1,
+            baseline_failure=broken), known_e2e_failure=known)["passed"])
+        self.assertFalse(_verify_summary(self.with_e2e(exit_code=1, failure=broken, baseline_exit_code=1,
+                                                       baseline_failure=broken), known_e2e_failure=broken)["passed"])
+        # A baseline that ran and passed still counts the failure against the change.
+        self.assertFalse(_verify_summary(self.with_e2e(exit_code=2, failure=later, baseline_exit_code=0,
+                                                       baseline_failure=""), known_e2e_failure=known)["passed"])
 
     def test_a_preexisting_e2e_failure_reaches_ready_with_a_note(self):
         stop = "System.TimeoutException : Timed out waiting for: bib 3 selected"
