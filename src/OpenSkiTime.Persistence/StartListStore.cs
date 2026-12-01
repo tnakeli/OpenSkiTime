@@ -21,7 +21,7 @@ internal sealed partial class SqliteSeriesFileSession
             var lists = await db.StartLists.AsNoTracking().Where(x => runIds.Contains(x.RunId)).ToListAsync(ct);
             var listIds = lists.Select(x => x.Id).ToArray();
             var capturedIds = new HashSet<Guid>();
-            foreach (var id in listIds) { if (await HasTimingInputAsync(db, id, ct)) { capturedIds.Add(id); } }
+            foreach (var id in listIds) { if (await HasTimingInputAsync(db, id, ct, queueMovesLock: false)) { capturedIds.Add(id); } }
             var revisions = new List<StartListRevision>();
             foreach (var list in lists)
             { revisions.Add((await ReadListAsync(db, list, ct)) with { HasCapture = capturedIds.Contains(list.Id) }); }
@@ -50,19 +50,15 @@ internal sealed partial class SqliteSeriesFileSession
             if (string.IsNullOrWhiteSpace(request.Operator) || string.IsNullOrWhiteSpace(request.Reason))
             { throw new DomainValidationException("Enter the operator and reason for this start-list revision."); }
             await ValidateStartPlanAsync(db, plan, ct, savingRevision: true);
-            // A flexible later-run list ordered without results (reverse or same order) does not depend on the timing of the run before.
-            if (plan.SourceListId is { } timingSourceId && !ResultsIndependent(plan) && await HasCapturedSourceAsync(db, timingSourceId, ct))
-            {
-                var timing = await ReadTimingAsync(db, timingSourceId, ct);
-                if (!TimingReplay.InputVersionMatches(request.ExpectedTimingVersion, TimingReplay.InputVersion(timing)))
-                { throw new DomainValidationException("Run 1 timing changed. Reload its results before creating the next start list."); }
-            }
+            // The order recalculated from the committed results of the run before must match this list (a flexible list ordered
+            // without results does not depend on them).
+            await ValidateTimingSourceAsync(db, plan, request.ExpectedTimingVersion, ct, savingRevision: true);
             // Only the current revision counts: an earlier one is superseded, with any training times set aside on it.
             var current = await db.StartLists.AsNoTracking().Where(x => db.Runs.Any(r => r.Id == x.RunId
                 && r.CompetitionId == plan.CompetitionId && r.Number == plan.RunNumber)).ToArrayAsync(ct);
             var locked = false;
             foreach (var row in current.GroupBy(x => x.RunId).Select(x => x.MaxBy(y => y.Revision)!))
-            { locked |= await HasTimingInputAsync(db, row.Id, ct); }
+            { locked |= await HasTimingInputAsync(db, row.Id, ct, queueMovesLock: false); }
             if (locked)
             { throw new DomainValidationException("Timing capture has begun for this run. Its start list can no longer be redrawn."); }
             var field = RunField(plan.Gender);
@@ -106,7 +102,7 @@ internal sealed partial class SqliteSeriesFileSession
             { throw new DomainValidationException("Only the current start list can be marked started, once."); }
             var list = await ReadListAsync(db, row, ct);
             await ValidateStartPlanAsync(db, list.Plan, ct);
-            await ValidateTimingSourceAsync(db, row, list.Plan, ct);
+            await ValidateTimingSourceAsync(db, list.Plan, row.SourceTimingVersion, ct);
             row.StartedAt = at;
             row.StartedBy = operatorName.Trim();
             return list.Plan.CompetitionId;
@@ -123,19 +119,38 @@ internal sealed partial class SqliteSeriesFileSession
             { StartedAt = row.StartedAt, StartedBy = row.StartedBy, SourceTimingVersion = row.SourceTimingVersion };
     }
 
-    // The run before was timed here, so its results are the input of the next start list. A view that was only opened
-    // leaves external (pasted) results in charge.
-    private async Task<bool> HasCapturedSourceAsync(SeriesDbContext db, Guid listId, CancellationToken ct)
-        => await db.Captures.AnyAsync(x => x.ListId == listId, ct)
-            && TimingReplay.HasInput(await ReadTimingAsync(db, listId, ct), inputDecoders);
-
-    private async Task ValidateTimingSourceAsync(SeriesDbContext db, StartListRow row, StartListPlan plan, CancellationToken ct)
+    // The run before was timed here, so its results are the input of the next start list; a view that was only opened
+    // leaves external (pasted) results in charge. Reads and decides on the caller's transaction, atomically with the write.
+    // Without a decoder factory the results cannot be recalculated, so only the audit version of the run before is compared.
+    private async Task ValidateTimingSourceAsync(SeriesDbContext db, StartListPlan plan, string? savedVersion, CancellationToken ct, bool savingRevision = false)
     {
-        if (plan.SourceListId is { } id && !ResultsIndependent(plan) && await HasCapturedSourceAsync(db, id, ct))
+        if (plan.SourceListId is not { } id || ResultsIndependent(plan)) { return; }
+        var data = await ReadTimingAsync(db, id, ct);
+        if (!TimingReplay.HasSourceTiming(data, inputDecoders)) { return; }
+        if (inputDecoders is null)
         {
-            if (!TimingReplay.InputVersionMatches(row.SourceTimingVersion, TimingReplay.InputVersion(await ReadTimingAsync(db, id, ct))))
-            { throw new DomainValidationException("Run 1 timing changed. Recreate the next start list before starting this run."); }
+            if (!TimingReplay.InputVersionMatches(savedVersion, TimingReplay.InputVersion(data)))
+            { throw new DomainValidationException($"Run {data.List.Plan.RunNumber} timing changed. Recreate the next start list before starting this run."); }
+            return;
         }
+        var snapshot = TimingReplay.Restore(data, inputDecoders, _activeCaptureIds.ToHashSet());
+        var decision = LaterRunSource.Evaluate(plan, data.List, snapshot);
+        if (decision.Blocks) { throw new DomainValidationException(decision.Message); }
+        if (!savingRevision) { return; }
+        // A saved list records the audit version its results were read at. Without it, or with the newest version next to
+        // results that already lag behind it, a later audited time correction could not be told from an unexplained change
+        // when the official results are assembled.
+        var run = data.List.Plan.RunNumber;
+        if (savedVersion is null)
+        { throw new DomainValidationException($"Reload the Run {run} results before saving this start list."); }
+        if (!TimingReplay.InputVersionPlausible(savedVersion, TimingReplay.InputVersion(data)))
+        { throw new DomainValidationException($"The Run {run} results version is not valid. Reload the results before saving this start list."); }
+        // The results must be those of the version they claim: the current ones, or what the run's audit replayed up to that
+        // version gives. An arbitrary older version cannot vouch for other results.
+        var atVersion = TimingReplay.InputVersionMatches(savedVersion, TimingReplay.InputVersion(data)) ? snapshot
+            : TimingReplay.Restore(TimingReplay.AtVersion(data, savedVersion)!, inputDecoders, _activeCaptureIds.ToHashSet());
+        if (!atVersion.Complete || !plan.SourceResults.SequenceEqual(atVersion.ToRunFinishes()))
+        { throw new DomainValidationException($"The saved Run {run} results do not match the committed timing at the recorded version. Reload the results before saving this start list."); }
     }
 
 

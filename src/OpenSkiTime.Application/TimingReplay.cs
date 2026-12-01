@@ -127,21 +127,45 @@ public static class TimingReplay
         return data.Audit.Count > 0 || data.Sessions.Any(s => HasImpulses(s, data.Packets.Where(p => p.SessionId == s.Id), factory));
     }
 
+    // Whether a run holds actual timing that later runs take their results from: an impulse from any channel, or a decision
+    // other than a pre-start queue move (also without any capture session, for results entered by corrections). An empty
+    // session and queue-only activity are not timing, so pasted results stay in charge there. Shared by store and desktop.
+    public static bool HasSourceTiming(TimingReplayData data, ITimingDecoderFactory? factory)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return data.Audit.Any(a => a.After.Kind != DecisionKind.StartOrder)
+            || data.Sessions.Any(s => HasPhysicalImpulses(s, data.Packets.Where(p => p.SessionId == s.Id), factory));
+    }
+
     public static bool HasInput(TimingReplayData data, TimingSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(data); ArgumentNullException.ThrowIfNull(snapshot);
         return data.Audit.Count > 0 || HasTrainingInput(data) || snapshot.Observations.Any(x => x.Observation.PhysicalChannel is not null);
     }
 
-    // Without a decoder every device message counts, which only ever protects more than necessary.
+    // Training separation and the redraw lock count every delivered device message of a simulator or replay session, also a
+    // malformed one. Without a decoder every device message counts, which only ever protects more than necessary.
     public static bool HasImpulses(CaptureSession session, IEnumerable<RawTimingPacket> packets, ITimingDecoderFactory? factory)
     {
         ArgumentNullException.ThrowIfNull(session); ArgumentNullException.ThrowIfNull(packets);
+        return session.Options.Simulation ? packets.Any(x => x.Protocol != TransportStatus) : HasPhysicalImpulses(session, packets, factory);
+    }
+
+    /// <summary>
+    /// Whether a session holds at least one decoded physical impulse. Unlike <see cref="HasImpulses"/>, which counts every delivered packet
+    /// for training separation, a simulator or replay session is decoded too, so a malformed packet preserved as raw input does not count as timing. Without a
+    /// decoder every device message counts, which only ever protects more than necessary.
+    /// </summary>
+    public static bool HasPhysicalImpulses(CaptureSession session, IEnumerable<RawTimingPacket> packets, ITimingDecoderFactory? factory)
+    {
+        ArgumentNullException.ThrowIfNull(session); ArgumentNullException.ThrowIfNull(packets);
         var device = packets.Where(x => x.Protocol != TransportStatus).OrderBy(x => x.Sequence);
-        if (session.Options.Simulation || factory is null) { return device.Any(); }
+        if (factory is null) { return device.Any(); }
         var decoders = new StreamDecoders();
         var superseded = new List<TimingObservation>();
-        return device.Any(x => Decode(decoders.For(factory, session, x, superseded), x).Any(o => o.PhysicalChannel is not null));
+        // Ski-Alp-Pro impulses carry no physical channel yet, so the observation kind counts as well.
+        return device.Any(x => Decode(decoders.For(factory, session, x, superseded), x)
+            .Any(o => o.PhysicalChannel is not null || o.Kind == ObservationKind.Impulse));
     }
 
     internal const string TransportStatus = "transport-status";
@@ -160,5 +184,34 @@ public static class TimingReplay
         // Older lists included raw packet counts/session closure before the audit suffix.
         return saved == current || (saved is not null && current.StartsWith("results/v2:audit=", StringComparison.Ordinal) && !saved.StartsWith("results/", StringComparison.Ordinal)
             && saved.EndsWith(current["results/v2".Length..], StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Whether a saved version names a real audit position of the run: the trailing <c>audit=N</c> of the current and the
+    /// older formats must parse and must not be newer than the run's latest audit entry.
+    /// </summary>
+    public static bool InputVersionPlausible(string? saved, string current)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        return AuditPosition(saved) is { } was && AuditPosition(current) is { } now && was <= now;
+    }
+
+    /// <summary>
+    /// The timing of a run as it stood at a saved audit version: the audit entries up to that position replayed over the
+    /// same input. Binds a saved version to the results recorded with it, so a version cannot vouch for other results.
+    /// Null when the version names no audit position.
+    /// </summary>
+    public static TimingReplayData? AtVersion(TimingReplayData data, string? version)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return AuditPosition(version) is { } position ? data with { Audit = data.Audit.Where(x => x.Id <= position).ToArray() } : null;
+    }
+
+    private static long? AuditPosition(string? version)
+    {
+        const string marker = "audit=";
+        var at = version?.LastIndexOf(marker, StringComparison.Ordinal) ?? -1;
+        return at >= 0 && long.TryParse(version![(at + marker.Length)..], System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : null;
     }
 }

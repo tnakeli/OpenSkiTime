@@ -151,15 +151,18 @@ public sealed partial class MainViewModel
             : DrawRun == 1 ? _drawPointsIssue
             : DrawRun != 2 ? $"Start lists for Run {DrawRun} are not supported."
             : _sourceRun is null ? "Draw Run 1 before preparing Run 2."
-            : _sourceTiming is { Complete: false } ? "Run 1 is incomplete. Finish or classify every starter in Timing."
+            : _sourceTiming is { Complete: false } incomplete ? LaterRunSource.Incomplete(incomplete, DrawRun - 1, DrawRun).Message
             : string.Empty;
     // A list that has been raced can always be exported. Before that, only changed Run 1 results block it: other audited
     // Run 1 changes (an ignored stray impulse, a queue reorder) leave the starting order valid.
     public bool CanExportDraw => DrawRevision is { SourceNeedsRebuild: false } && !IsDrawBusy && !HasUnsavedRunInput
         && (_sourceTiming is null || DrawRunStarted || DrawRevision.HasCapture
-            // A flexible list ordered without results does not depend on the run before, complete or not.
-            || (DrawRevision.Plan.Setup is not null && DrawRevision.Plan.SourceResults.Count == 0)
-            || (_sourceTiming.Complete && DrawRevision.Plan.SourceResults.SequenceEqual(_sourceTiming.ToRunFinishes())));
+            // The same decision as save and start: only a changed starting order or an incomplete run before blocks.
+            || !SourceDecision.Blocks);
+    // Shared with save, mark started and capture start: the saved order against the order recalculated from the committed results.
+    private LaterRunSourceDecision SourceDecision => DrawRevision is { } saved && DrawRun > 1 && _sourceRun is { } source
+        ? LaterRunSource.Evaluate(saved.Plan, source, _sourceTiming) : LaterRunSourceDecision.Valid;
+    private string? _confirmedMoveLoss;
     public bool HasDrawSource => _sourceRun is not null;
     public bool CanEditDrawResults => HasDrawSource && !DrawRunStarted && !IsDrawBusy;
     public string DrawActionLabel => IsFirstDrawRun ? DrawRevision is null ? "Draw" : "Draw again" : "Create start list";
@@ -307,6 +310,7 @@ public sealed partial class MainViewModel
     private async Task LoadDrawAsync()
     {
         var load = ++_drawLoad;
+        _confirmedMoveLoss = null; // a confirmation only holds for the view it was shown in
         HasUnsavedRunInput = false;
         var competition = DrawCompetition;
         DrawEntries.Clear();
@@ -367,7 +371,7 @@ public sealed partial class MainViewModel
             if (DrawRun > 1 && _sourceRun is not null)
             {
                 var captured = await workspace.ReadTimingAsync(_sourceRun.Id);
-                if (captured.Sessions.Count > 0 && TimingReplay.HasInput(captured, new Devices.AlgeDecoderFactory()))
+                if (TimingReplay.HasSourceTiming(captured, new Devices.AlgeDecoderFactory()))
                 {
                     _sourceTiming = TimingReplay.Restore(captured, new Devices.AlgeDecoderFactory());
                     _sourceTimingVersion = TimingReplay.InputVersion(captured);
@@ -459,10 +463,14 @@ public sealed partial class MainViewModel
         else { DrawPreviewRows.Clear(); OnPropertyChanged(nameof(ShowDrawPreview)); }
         if (DrawRun > 1 && _sourceTiming is { } measuredSource)
         {
-            DrawHelp = !measuredSource.Complete ? "Run 1 is incomplete. Finish or classify every starter in Timing."
-                : DrawRevision is { } saved && !(saved.Plan.Setup is not null && saved.Plan.SourceResults.Count == 0) && !saved.Plan.SourceResults.SequenceEqual(measuredSource.ToRunFinishes())
-                    ? "Run 1 timing changed after this starting order was created. Recreate the start list before racing."
-                    : "Run 1 results loaded from Timing. Choose the reversal and create the start list.";
+            // A saved list keeps its own status text unless the shared decision blocks it; the creation prompts are for a
+            // draft, where an incomplete run only matters when the chosen rules use its results.
+            if (DrawRevision is not null) { if (SourceDecision is { Blocks: true } decision) { DrawHelp = decision.Message; } }
+            else
+            {
+                DrawHelp = !measuredSource.Complete && !DraftIgnoresResults ? $"Run {DrawRun - 1} is incomplete. Finish or classify every starter in Timing."
+                    : $"Run {DrawRun - 1} results loaded from Timing. Choose the reversal and create the start list.";
+            }
         }
         DrawContext = DrawCompetition is { } c
             ? $"{c.Values.ShortLabel}  /  Run {DrawRun} of {c.Values.RunCount}{CompetitionCodexLabel(c.Values)}"
@@ -524,7 +532,7 @@ public sealed partial class MainViewModel
             else
             {
                 if (DrawRun != 2 || _sourceRun is null) { throw new DomainValidationException("This profile currently supports Run 2 only."); }
-                plan = FisStartOrder.SecondRun(_sourceRun, _sourceTiming?.ToRunFinishes() ?? DrawResults.Select(x => x.Read()).ToArray(), DrawReverseCount);
+                plan = ReplayManualMoves(FisStartOrder.SecondRun(_sourceRun, _sourceTiming?.ToRunFinishes() ?? DrawResults.Select(x => x.Read()).ToArray(), DrawReverseCount));
             }
             await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Environment.UserName,
                 StartListSaveReason(), DateTimeOffset.UtcNow, _sourceTimingVersion));
@@ -532,6 +540,20 @@ public sealed partial class MainViewModel
             SetStatus(DrawRun == 1 && IsDrawFis && DrawPointsListText.Length > 0 ? "Start list saved. " + DrawPointsListText : "Start list saved.");
         });
         IsDrawBusy = false;
+    }
+
+    // Recreating a later-run list keeps the manual moves of the list it replaces where they still apply. A move that cannot
+    // be replayed is named by bib; the operator reviews it and creates the list again to confirm, so nothing is dropped silently.
+    private StartListPlan ReplayManualMoves(StartListPlan plan)
+    {
+        if (DrawRevision is not { } old || !(old.Plan.Changes ?? []).Any(x => x.Kind == StartListChangeKind.Move)) { return plan; }
+        var replay = LaterRunSource.ReplayMoves(plan, old.Plan);
+        if (!replay.HasUnreplayable) { return replay.Plan; }
+        var key = old.Id.ToString("N") + ":" + string.Join("|", replay.Unreplayable) + ":" + string.Join(",", replay.Plan.Entries.Select(x => x.Bib));
+        if (_confirmedMoveLoss == key) { return replay.Plan; }
+        _confirmedMoveLoss = key;
+        throw new DomainValidationException("These manual moves no longer apply to the recreated start order and would be dropped: "
+            + string.Join("; ", replay.Unreplayable) + ". Create the start list again to confirm, then make them again if needed.");
     }
 
     private IReadOnlyList<int>? SkippedBibsOrNull() => FisStartOrder.ParseBibList(DrawSkippedBibsText) is { Count: > 0 } bibs ? bibs : null;

@@ -346,7 +346,7 @@ public sealed partial class MainViewModel
             var previous = await workspace.ReadTimingAsync(previousId);
             _previousTiming = TimingReplay.Restore(previous, new AlgeDecoderFactory());
             // A start list made without results (later runs ordered by start order) has no external results to show.
-            if (!TimingReplay.HasInput(previous, _previousTiming) && list.Plan.SourceResults.Count > 0)
+            if (!TimingReplay.HasSourceTiming(previous, new AlgeDecoderFactory()) && list.Plan.SourceResults.Count > 0)
             {
                 // M4/external Run 1 inputs remain the authoritative snapshot behind this start list.
                 _previousTiming = _previousTiming with { Results = _previousTiming.Results.Select(row =>
