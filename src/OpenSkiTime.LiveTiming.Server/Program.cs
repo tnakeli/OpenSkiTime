@@ -12,6 +12,7 @@ var creationPerMinute = Math.Clamp(builder.Configuration.GetValue("LiveTiming:Cr
 var requestsPerMinute = Math.Clamp(builder.Configuration.GetValue("LiveTiming:RequestsPerMinute", 3000), 60, 100000);
 var maxConnections = Math.Clamp(builder.Configuration.GetValue("LiveTiming:MaxConnections", 1000), 10, 10000);
 var connectionsPerClient = Math.Clamp(builder.Configuration.GetValue("LiveTiming:ConnectionsPerClient", 200), 1, maxConnections);
+var documentUploadTimeout = TimeSpan.FromSeconds(Math.Clamp(builder.Configuration.GetValue("LiveTiming:DocumentUploadSeconds", 60), 5, 600));
 var trustForwardedFor = builder.Configuration.GetValue("LiveTiming:TrustForwardedFor", false);
 builder.WebHost.ConfigureKestrel(o =>
 {
@@ -179,6 +180,59 @@ app.MapPost("/api/sessions/{id:guid}/radio/clips", async (Guid id, RadioClipUplo
 });
 app.MapGet("/api/sessions/{id:guid}/radio/clips/{clipId:guid}", (Guid id, Guid clipId, SessionStore store) =>
     store.ClipAudio(id, clipId) is { } clip ? Results.Bytes(clip.Audio, clip.ContentType) : Results.NotFound());
+// Optional features, so a publisher can tell a server with PDF documents from an older one (which answers 404 here).
+app.MapGet("/api/capabilities", (SessionStore store) => Results.Ok(new LiveCapabilities(LiveProtocol.Version, store.DocumentCapability)));
+// PDF documents: RAM-only and content addressed, separate from result publishing. The publisher declares the complete manifest, then
+// uploads the bytes the server reports missing, one request each. Everything else here is public like the race view, but only
+// documents of the active manifest are served.
+app.MapPut("/api/sessions/{id:guid}/documents", (Guid id, LiveDocumentManifest manifest, HttpContext context, SessionStore store) =>
+    Authorize(context, store, id) is null ? Results.Unauthorized() : Results.Ok(store.SetDocuments(id, manifest)));
+app.MapGet("/api/sessions/{id:guid}/documents", (Guid id, SessionStore store) => Results.Ok(new LiveDocumentList(store.Documents(id))));
+// One PDF as the raw request body. The session token is checked and the document must be listed before the body limit is raised to
+// the declared size (at most 10 MiB) and any byte is read, so an unauthorized request never gets the larger limit.
+app.MapPut("/api/sessions/{id:guid}/documents/{documentId}", async (Guid id, string documentId, HttpContext context, SessionStore store) =>
+{
+    if (Authorize(context, store, id) is null) { return Results.Unauthorized(); }
+    if (!LiveDocuments.IsId(documentId)) { return Results.BadRequest(); }
+    if (store.DocumentSlot(id, documentId) is not { } declared) { return Results.Conflict(); }
+    if (!string.Equals(context.Request.ContentType, LiveDocuments.ContentType, StringComparison.OrdinalIgnoreCase)) { return Results.StatusCode(415); }
+    if (context.Request.ContentLength is { } length && length != declared.Bytes) { return Results.StatusCode(length > declared.Bytes ? 413 : 400); }
+    if (context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+    { limit.MaxRequestBodySize = declared.Bytes; }
+    // A slow or stalled upload is dropped after a bounded time; nothing is stored for it.
+    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+    deadline.CancelAfter(documentUploadTimeout);
+    var body = new byte[declared.Bytes]; var received = 0;
+    try
+    {
+        int count;
+        while ((count = await context.Request.Body.ReadAsync(body.AsMemory(received), deadline.Token)) > 0)
+        {
+            received += count;
+            if (received == body.Length)
+            {
+                // Exactly the declared size is expected: any further byte makes the upload too large.
+                var extra = new byte[1];
+                if (await context.Request.Body.ReadAsync(extra, deadline.Token) > 0) { return Results.StatusCode(413); }
+                break;
+            }
+        }
+    }
+    catch (OperationCanceledException) when (!context.RequestAborted.IsCancellationRequested) { return Results.StatusCode(408); }
+    catch (BadHttpRequestException ex) when (ex.StatusCode == 413) { return Results.StatusCode(413); }
+    if (received != body.Length) { return Results.BadRequest(); }
+    store.AddDocument(id, documentId, body);
+    return Results.Ok();
+});
+app.MapGet("/api/sessions/{id:guid}/documents/{documentId}", (Guid id, string documentId, HttpContext context, SessionStore store) =>
+{
+    if (!LiveDocuments.IsId(documentId) || store.Document(id, documentId) is not { } document) { return Results.NotFound(); }
+    var headers = context.Response.Headers;
+    headers.ContentDisposition = LiveDocuments.ContentDisposition(document.Info.FileName);
+    headers.ContentSecurityPolicy = LiveDocuments.ContentSecurityPolicy;
+    headers.XContentTypeOptions = "nosniff";
+    return Results.Bytes(document.Bytes, LiveDocuments.ContentType, enableRangeProcessing: true);
+});
 app.MapDelete("/api/sessions/{id:guid}", Delete);
 app.MapDelete("/api/sessions/{id:guid}/data", Delete);
 app.MapHub<LiveHub>("/live").RequireRateLimiting("viewers");
