@@ -28,7 +28,7 @@ public sealed class StandalonePublisher : IDisposable
     /// </summary>
     public bool Waking => !_answered && _wakeTimeout > _requestTimeout;
     public StandalonePublisher(string endpoint, LiveSession? resumeSession = null, Action<string>? log = null, string? publisherKey = null,
-        TimeSpan? requestTimeout = null, TimeSpan? wakeTimeout = null)
+        TimeSpan? requestTimeout = null, TimeSpan? wakeTimeout = null, HttpMessageHandler? handler = null)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         _log = log ?? (_ => { });
@@ -38,7 +38,7 @@ public sealed class StandalonePublisher : IDisposable
         var uri = new Uri(endpoint.TrimEnd('/') + "/");
         if (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback))
         { throw new LiveValidationException("Cloud publishing requires HTTPS (HTTP permitted only on loopback)."); }
-        _http = new(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = uri, Timeout = Timeout.InfiniteTimeSpan };
+        _http = new(handler ?? new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = uri, Timeout = Timeout.InfiniteTimeSpan };
         _http.DefaultRequestHeaders.Add(LiveProtocol.Header, LiveProtocol.Version.ToString(CultureInfo.InvariantCulture));
         if (resumeSession is not null && resumeSession.ExpiresAt > DateTimeOffset.UtcNow)
         {
@@ -49,6 +49,7 @@ public sealed class StandalonePublisher : IDisposable
     public async Task PublishAsync(LiveSnapshot snapshot, bool refresh, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        using var priority = ResultPublishingPriority.Begin(_http.BaseAddress!);
         snapshot.Validate();
         if (Session?.ExpiresAt <= DateTimeOffset.UtcNow)
         { Session = null; _sent = null; _http.DefaultRequestHeaders.Authorization = null; }

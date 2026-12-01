@@ -50,6 +50,8 @@ public sealed class SessionStore
     private readonly long _documentBytes;
     // At most half of the server's connections may carry a PDF upload (a stored-document retry included), so result publishing always finds a free one.
     private readonly int _maxUploads;
+    private readonly int _maxDownloads;
+    private int _downloads;
     public SessionStore(IConfiguration config, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(config); ArgumentNullException.ThrowIfNull(time);
@@ -68,7 +70,10 @@ public sealed class SessionStore
         _radioBytes = Math.Clamp(config.GetValue("LiveTiming:RadioMaxMegabytes", 64), 1, 1024) * 1024L * 1024L;
         _musicBytes = Math.Clamp(config.GetValue("LiveTiming:RadioMusicMaxMegabytes", 256), 0, 4096) * 1024L * 1024L;
         _documentBytes = Math.Clamp(config.GetValue("LiveTiming:DocumentMaxMegabytes", LiveDocuments.DefaultServerBytes / (1024 * 1024)), 1, 4096) * 1024L * 1024L;
-        _maxUploads = Math.Max(1, Math.Clamp(config.GetValue("LiveTiming:MaxConnections", 1000), 10, 10000) / 2);
+        var maxConnections = LiveDocumentEndpoints.MaxConnections(config);
+        _maxUploads = maxConnections / 2;
+        // Keep the remaining connections available for results and other requests.
+        _maxDownloads = maxConnections / 4;
     }
     public LiveSession Create(string publicBase, string publisher)
     {
@@ -472,6 +477,8 @@ public sealed class SessionStore
         lock (_gate)
         {
             if (Document(id, documentId) is not { } found) { return null; }
+            if (_downloads >= _maxDownloads) { throw new LiveCapacityException(); }
+            _downloads++;
             _leases[found.Bytes] = _leases.GetValueOrDefault(found.Bytes) + 1;
             return (found.Info, found.Bytes, new Lease(this, found.Bytes));
         }
@@ -484,6 +491,7 @@ public sealed class SessionStore
             if (Interlocked.Exchange(ref _released, 1) != 0) { return; }
             lock (store._gate)
             {
+                store._downloads--;
                 if (store._leases.GetValueOrDefault(bytes) <= 1) { store._leases.Remove(bytes); } else { store._leases[bytes]--; }
             }
         }

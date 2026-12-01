@@ -20,8 +20,8 @@ public sealed record LiveDocumentSync(string[] Uploaded, string[] AlreadyStored,
 
 /// <summary>
 /// Content-addressed PDF transport to a standalone live server, separate from <see cref="StandalonePublisher"/>: it has its own
-/// connection and its own timeouts, so a large or slow upload can never delay a result snapshot or event. Uploads wait while the
-/// caller reports results to publish (<c>resultsPending</c>), and every upload is bounded by <c>uploadTimeout</c>. Use after the
+/// connection and its own timeouts. Uploads yield to result publishing in the same process targeting the same endpoint, or
+/// when the caller reports pending results (<c>resultsPending</c>). Every upload is bounded by <c>uploadTimeout</c>. Use after the
 /// state was published: the server holds documents only for a session with state, so after a server restart publish the state
 /// again, then call <see cref="SyncAsync"/>; the server names the missing documents and only those are uploaded again.
 /// </summary>
@@ -33,7 +33,8 @@ public sealed class LiveDocumentPublisher : IDisposable
     private readonly HttpClient _http;
     private readonly string _sessionPath;
     private readonly TimeSpan _uploadTimeout;
-    private readonly Func<bool> _resultsPending;
+    private readonly Uri _endpoint;
+    private readonly Func<bool>? _resultsPending;
     private readonly Action<string> _log;
     private LiveDocumentCapability? _capability;
     public LiveDocumentPublisher(string endpoint, LiveSession session, Action<string>? log = null, TimeSpan? uploadTimeout = null,
@@ -41,9 +42,10 @@ public sealed class LiveDocumentPublisher : IDisposable
     {
         ArgumentNullException.ThrowIfNull(endpoint); ArgumentNullException.ThrowIfNull(session);
         _log = log ?? (_ => { });
-        _resultsPending = resultsPending ?? (() => false);
         _uploadTimeout = uploadTimeout is { } timeout && timeout > TimeSpan.Zero ? (timeout < MaxUploadTimeout ? timeout : MaxUploadTimeout) : DefaultUploadTimeout;
         var uri = new Uri(endpoint.TrimEnd('/') + "/");
+        _endpoint = uri;
+        _resultsPending = resultsPending;
         if (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback))
         { throw new LiveValidationException("Cloud publishing requires HTTPS (HTTP permitted only on loopback)."); }
         if (string.IsNullOrWhiteSpace(session.PublisherToken) || session.PublisherToken.Any(char.IsControl)) { throw new LiveValidationException("Missing session credential."); }
@@ -103,8 +105,8 @@ public sealed class LiveDocumentPublisher : IDisposable
         {
             // Results come first: a pending result is the caller's to publish, and uploads wait their turn (at most a few seconds).
             // When results are still pending afterwards no upload starts; the rest is reported as deferred for the next synchronization.
-            for (var waited = 0; waited < 100 && _resultsPending(); waited++) { await Task.Delay(50, ct); }
-            if (_resultsPending()) { deferred.AddRange(missing[i..]); break; }
+            for (var waited = 0; waited < 100 && ResultsPending(); waited++) { await Task.Delay(50, ct); }
+            if (ResultsPending()) { deferred.AddRange(missing[i..]); break; }
             // An upload that is running when results become pending is cancelled and retried by the next synchronization.
             if (!await UploadAsync(wanted[missing[i]], ct)) { deferred.AddRange(missing[i..]); break; }
             uploaded.Add(missing[i]);
@@ -122,17 +124,10 @@ public sealed class LiveDocumentPublisher : IDisposable
         // The upload yields to results: when results become pending while it runs, it is cancelled (false) so the uplink is free.
         using var yield = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var watchStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var watcher = Task.Run(async () =>
-        {
-            try
-            {
-                while (!_resultsPending()) { await Task.Delay(50, watchStop.Token); }
-                yield.Cancel();
-            }
-            catch (OperationCanceledException) { /* The upload ended. */ }
-        }, CancellationToken.None);
+        var watcher = YieldToResultsAsync(yield, watchStop.Token);
         try
         {
+            yield.Token.ThrowIfCancellationRequested();
             using var response = await SendAsync(token => _http.SendAsync(request, token), _uploadTimeout, yield.Token);
             _log($"Document upload HTTP {(int)response.StatusCode}, {document.Content.Length} bytes");
             if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed) { await ServerLostDocumentsAsync(ct); }
@@ -145,6 +140,33 @@ public sealed class LiveDocumentPublisher : IDisposable
             return false;
         }
         finally { watchStop.Cancel(); await watcher; }
+    }
+
+    private bool ResultsPending() => ResultPublishingPriority.IsActive(_endpoint) || _resultsPending?.Invoke() == true;
+
+    private async Task YieldToResultsAsync(CancellationTokenSource upload, CancellationToken stop)
+    {
+        var publication = ResultPublishingPriority.WaitForPublicationAsync(_endpoint, stop);
+        try
+        {
+            if (_resultsPending is null) { await publication; }
+            else
+            {
+                while (!publication.IsCompleted && !_resultsPending())
+                {
+                    await Task.WhenAny(publication, Task.Delay(50, stop));
+                    stop.ThrowIfCancellationRequested();
+                }
+            }
+            if (!stop.IsCancellationRequested) { upload.Cancel(); }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { /* The upload ended. */ }
+        finally
+        {
+            // If the caller signalled queued work first, keep the watcher alive until its registration is removed.
+            try { await publication; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        }
     }
     // A document endpoint answering 404/405 may mean the server was rolled back to a release without documents: forget the cached
     // capability and ask again, which reports an unsupported server explicitly. A server that still offers documents stays an HTTP error.

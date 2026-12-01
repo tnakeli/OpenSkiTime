@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - The race list and race pages now have a favicon (`favicon.svg`, `favicon.ico`) and an iPhone home-screen icon (`apple-touch-icon.png`), served by the live server itself and cached by browsers for a day. ([#128](https://github.com/tnakeli/OpenSkiTime/issues/128))
 
+### Fixed
+
+- PDF uploads yield to live result publishing by default. The server caps concurrent PDF downloads and returns HTTP 503 when all download slots are in use, leaving connection capacity for results. ([#200](https://github.com/tnakeli/OpenSkiTime/issues/200))
+
 ## [0.11.0] - 2026-11-25
 
 Live protocol: 2
