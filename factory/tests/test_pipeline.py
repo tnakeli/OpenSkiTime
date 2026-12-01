@@ -6,7 +6,7 @@ import unittest
 from helpers import (MAINTAINER, OUTSIDER, VERIFY_OK, World, agent_result, completion, new_file_patch,
                      review, run_git, triage)
 from ostf.backend import RunResult
-from ostf.github import ReadOnlyGitHub
+from ostf.github import GitHubError, ReadOnlyGitHub
 from ostf.render import MARKER
 from ostf.state import Store
 
@@ -740,6 +740,46 @@ class E2EBaselineTests(Scenario):
         self.assertFalse(_verify_summary(self.with_e2e(exit_code=2, failure=stop))["passed"])
         self.assertFalse(_verify_summary(self.with_e2e(exit_code=2, failure="", baseline_exit_code=2,
                                                        baseline_failure=""))["passed"])
+        # A suite that does not compile, even when the unpatched commit does not compile either.
+        broken = "build failed: UpdateCheckTests.cs(84,13): error CS0103: The name 'Assert' does not exist"
+        self.assertFalse(_verify_summary(self.with_e2e(exit_code=1, failure=broken, baseline_exit_code=1,
+                                                       baseline_failure=broken))["passed"])
+        # The unpatched commit cannot run the suite: the environment failure seen earlier for the
+        # task explains the same kind of failure, and nothing else.
+        known = "System.TimeoutException : Timed out waiting for: bib 8 selected"
+        later = "System.TimeoutException : Timed out waiting for: bib 10 selected"
+        self.assertTrue(_verify_summary(self.with_e2e(exit_code=2, failure=later, baseline_exit_code=1,
+                                                      baseline_failure=broken), known_e2e_failure=known)["passed"])
+        self.assertFalse(_verify_summary(self.with_e2e(exit_code=2, failure=later, baseline_exit_code=1,
+                                                       baseline_failure=broken))["passed"])
+        self.assertFalse(_verify_summary(self.with_e2e(
+            exit_code=2, failure="Timed out waiting for: 2 racer(s) shown in RunningGrid", baseline_exit_code=1,
+            baseline_failure=broken), known_e2e_failure=known)["passed"])
+        self.assertFalse(_verify_summary(self.with_e2e(exit_code=1, failure=broken, baseline_exit_code=1,
+                                                       baseline_failure=broken), known_e2e_failure=broken)["passed"])
+        # A missing or zero exit code is never explained by the known failure.
+        self.assertFalse(_verify_summary(self.with_e2e(failure=later, baseline_exit_code=1,
+                                                       baseline_failure=broken), known_e2e_failure=known)["passed"])
+        clean = _verify_summary(self.with_e2e(exit_code=0, failure=later, baseline_exit_code=1,
+                                              baseline_failure=broken), known_e2e_failure=known)
+        self.assertTrue(clean["passed"])
+        self.assertEqual(clean["e2e_preexisting_failure"], "")
+        # A baseline that ran and passed still counts the failure against the change.
+        self.assertFalse(_verify_summary(self.with_e2e(exit_code=2, failure=later, baseline_exit_code=0,
+                                                       baseline_failure=""), known_e2e_failure=known)["passed"])
+
+    def test_the_known_environment_failure_survives_a_clean_verification(self):
+        from ostf.pipeline import known_e2e_failure
+
+        stop = "System.TimeoutException : Timed out waiting for: bib 3 selected"
+        self.assertEqual(known_e2e_failure({"known_e2e_failure": stop,
+                                            "verification": {"e2e_preexisting_failure": ""}}), stop)
+        self.assertEqual(known_e2e_failure({"verification": {"e2e_preexisting_failure": stop}}), stop)
+        self.assertIsNone(known_e2e_failure({}))
+        self.w.backend.script["verify"] = RunResult("ok", {"verify.json": self.with_e2e(
+            exit_code=2, failure=stop, baseline_exit_code=2, baseline_failure=stop)})
+        self.to_ready()
+        self.assertEqual(self.w.record()["task"]["known_e2e_failure"], stop)
 
     def test_a_preexisting_e2e_failure_reaches_ready_with_a_note(self):
         stop = "System.TimeoutException : Timed out waiting for: bib 3 selected"
@@ -838,6 +878,25 @@ class RetryTests(Scenario):
         self.w.tick()
         self.assertEqual(self.w.run_until("awaiting_ci"), "awaiting_ci")
 
+    def test_retry_after_the_review_limit_gives_one_more_round(self):
+        high = {"severity": "high", "file": "general", "line": 0, "title": "Late retry overwrites",
+                "failure_scenario": "A delayed copy arrives last.", "recommendation": "Reject it."}
+        self.w.backend.script["review"] = agent_result(review("request_changes", [high]))
+        rounds = iter(range(100))
+        self.w.backend.script["develop"] = lambda r: agent_result(completion(), {
+            "patch.diff": new_file_patch(f"tests/OpenSkiTime.Tests/Round{next(rounds)}Tests.cs",
+                                         ["public class RoundTests {}"]).encode()})(r)
+        self.triage_and_approve()
+        self.assertEqual(self.w.run_until("blocked", limit=60), "blocked")
+        self.assertIn("review iterations", self.w.record()["blocked_reason"])
+        developed = len([r for r in self.w.backend.requests if r.role == "develop"])
+        self.w.backend.script["review"] = agent_result(review())
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retry OST-0042")
+        self.assertEqual(self.w.run_until("awaiting_ci", limit=30), "awaiting_ci")
+        # The findings went back to the developer for one more round.
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "develop"]), developed + 1)
+
     def test_retry_is_refused_outside_a_blocked_task(self):
         self.w.run_until("proposed")
         self.w.clock.advance(60)
@@ -854,6 +913,50 @@ class RetryTests(Scenario):
         self.w.gh.user_comment(42, "/factory retry OST-0042", user_id=OUTSIDER)
         self.w.tick()
         self.assertEqual(self.w.record()["state"], "blocked")
+
+    def test_retry_returns_a_blocked_proposal_to_approval(self):
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+        record = self.w.record()
+        # As the comment reader blocked proposals before the rate limit was recognised.
+        record["history"].append({"state": "blocked", "note": "process_commands failed repeatedly",
+                                  "ts": record["history"][-1]["ts"]})
+        record["state"] = "blocked"
+        record["blocked_reason"] = "process_commands failed repeatedly"
+        self.w.store.save_record(record)
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retry OST-0042")
+        self.w.tick()
+        record = self.w.record()
+        self.assertEqual(record["state"], "proposed")
+        self.assertNotIn("blocked_reason", record)
+        self.assertFalse(record.get("approval"))
+        self.w.approve_latest()
+        self.w.tick()
+        self.assertNotEqual(self.w.record()["state"], "proposed")
+
+
+class RateLimitTests(Scenario):
+    def test_a_rate_limited_comment_read_never_blocks_a_work_order(self):
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+
+        def limited(number, since=None):
+            raise GitHubError("GET comments failed with HTTP 403: API rate limit exceeded", 403,
+                              rate_limited=True)
+
+        self.w.gh.list_issue_comments = limited
+        for _ in range(6):
+            self.w.tick()
+        record = self.w.record()
+        self.assertEqual(record["state"], "proposed")
+        self.assertFalse(record.get("errors"))
+
+    def test_the_tick_waits_while_the_rate_limit_is_exhausted(self):
+        requests = len(self.w.backend.requests)
+        self.w.gh.rate_limited_until = lambda: 1.0
+        self.assertEqual(self.w.tick(), "rate limited")
+        self.assertEqual(len(self.w.backend.requests), requests)
+        self.w.gh.rate_limited_until = lambda: 0.0
+        self.assertNotEqual(self.w.tick(), "rate limited")
 
 
 class CredentialTests(unittest.TestCase):
@@ -1097,21 +1200,23 @@ class ReviewTests(Scenario):
 
 
 class SchedulingTests(Scenario):
-    def test_conflicting_tasks_wait(self):
+    def test_tasks_in_the_same_folder_do_not_wait_for_each_other(self):
         self.w.gh.add_issue(43, "Another", "text", labels=["needs-triage"])
         self.w.run_until("proposed")
         self.w.run_until("proposed", wo="OST-0043")
         self.w.approve_latest()
         self.w.approve_latest(number=43, wo="OST-0043")
-        for _ in range(4):
+        for _ in range(15):
             self.w.tick()
-        states = {self.w.record()["state"], self.w.record("OST-0043")["state"]}
-        self.assertIn("approved", states)
-        self.assertEqual(len({r.run_id.split("-develop")[0] for r in self.w.backend.requests if r.role == "develop"}), 1)
+        started = {r.run_id.split("-develop")[0] for r in self.w.backend.requests if r.role == "develop"}
+        self.assertEqual(started, {"ost-0042", "ost-0043"})
+        self.assertFalse(any("task_waiting" in line for line in self.audit_lines()))
 
-    def test_merged_ready_pull_request_no_longer_conflicts(self):
+    def test_a_named_file_waits_until_the_task_that_changed_it_is_closed(self):
         self.to_ready()
         self.w.gh.add_issue(43, "Another", "text", labels=["needs-triage"])
+        self.w.backend.script["triage"] = agent_result(triage(
+            allowed=("tests/OpenSkiTime.Tests/DuplicateImpulseTests.cs", "CHANGELOG.md")))
         self.w.run_until("proposed", wo="OST-0043")
         self.w.approve_latest(number=43, wo="OST-0043")
         self.w.tick()
@@ -1119,6 +1224,152 @@ class SchedulingTests(Scenario):
         self.w.gh.pulls[self.w.record()["task"]["pr_number"]]["state"] = "closed"
         self.w.tick()
         self.assertNotEqual(self.w.record("OST-0043")["state"], "approved")
+
+    def test_a_changelog_named_by_both_tasks_never_makes_one_wait(self):
+        self.to_ready()
+        self.w.gh.add_issue(43, "Another", "text", labels=["needs-triage"])
+        self.w.backend.script["triage"] = agent_result(triage(
+            allowed=("tests/OpenSkiTime.Tests/", "CHANGELOG.md")))
+        self.w.run_until("proposed", wo="OST-0043")
+        self.w.approve_latest(number=43, wo="OST-0043")
+        self.w.tick()
+        self.assertNotEqual(self.w.record("OST-0043")["state"], "approved")
+
+    def audit_lines(self) -> list[str]:
+        return (self.w.store.root / "audit.jsonl").read_text(encoding="utf-8").splitlines()
+
+
+class MasterSyncTests(Scenario):
+    """A pull request that GitHub reports as conflicting gets master merged into its branch."""
+
+    def push_to_master(self, files: dict[str, str]) -> str:
+        work = self.w.root / "master-change"
+        if not work.exists():
+            run_git(self.w.root, "clone", str(self.w.origin), str(work))
+        run_git(work, "pull", "--quiet", "origin", "master")
+        for name, content in files.items():
+            path = work / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8", newline="\n")
+        run_git(work, "add", "-A")
+        run_git(work, "-c", "user.name=Other", "-c", "user.email=other@example.invalid", "commit",
+                "-m", "another change")
+        run_git(work, "push", "origin", "HEAD:master")
+        return run_git(work, "rev-parse", "HEAD").strip()
+
+    def mark_dirty(self):
+        self.w.gh.pulls[self.w.record()["task"]["pr_number"]]["mergeable_state"] = "dirty"
+
+    def test_a_clean_ready_pull_request_is_left_alone(self):
+        self.assertEqual(self.to_ready(), "ready")
+        head = self.w.record()["task"]["head_sha"]
+        self.w.gh.pulls[self.w.record()["task"]["pr_number"]]["mergeable_state"] = "clean"
+        self.w.tick(700)
+        self.assertEqual(self.w.record()["state"], "ready")
+        self.assertEqual(self.w.record()["task"]["head_sha"], head)
+
+    def test_master_is_merged_into_a_conflicting_ready_pull_request(self):
+        self.assertEqual(self.to_ready(), "ready")
+        old = self.w.record()["task"]["head_sha"]
+        master = self.push_to_master({"docs/other.md": "other\n"})
+        self.mark_dirty()
+        self.w.tick(700)
+        task = self.w.record()["task"]
+        self.assertEqual(self.w.record()["state"], "awaiting_ci")
+        self.assertEqual(task["base_sha"], master)
+        self.assertNotEqual(task["head_sha"], old)
+        parents = run_git(self.w.root / "master-change", "fetch", "origin") or ""
+        parents = run_git(self.w.root / "master-change", "rev-list", "--parents", "-n", "1",
+                          task["head_sha"]).split()[1:]
+        self.assertEqual(parents, [old, master])
+        self.assertTrue(any("Merged `master`" in c for c in self.w.gh.factory_comments(task["pr_number"])))
+        self.w.pass_ci()
+        self.assertEqual(self.w.run_until("ready"), "ready")
+        self.assertEqual(len(self.w.gh.ready), 1)  # already ready for review; not marked twice
+
+    def test_changelog_entries_from_both_sides_are_kept(self):
+        patch = (new_file_patch("tests/OpenSkiTime.Tests/DuplicateImpulseTests.cs", ["public class D {}"])
+                 + new_file_patch("CHANGELOG.md", ["# Changelog", "", "- Task entry"]))
+        self.w.backend.script["triage"] = agent_result(triage(allowed=("tests/OpenSkiTime.Tests/", "CHANGELOG.md")))
+        self.w.backend.script["develop"] = agent_result(completion(), {"patch.diff": patch.encode()})
+        self.assertEqual(self.to_ready(), "ready")
+        self.push_to_master({"CHANGELOG.md": "# Changelog\n\n- Other entry\n"})
+        self.mark_dirty()
+        self.w.tick(700)
+        self.assertEqual(self.w.record()["state"], "awaiting_ci")
+        text = run_git(self.w.root / "master-change", "fetch", "origin") or ""
+        text = run_git(self.w.root / "master-change", "show", f"{self.w.record()['task']['head_sha']}:CHANGELOG.md")
+        self.assertIn("- Task entry", text)
+        self.assertIn("- Other entry", text)
+
+    def test_a_real_conflict_stops_the_task(self):
+        self.assertEqual(self.to_ready(), "ready")
+        head = self.w.record()["task"]["head_sha"]
+        self.push_to_master({"tests/OpenSkiTime.Tests/DuplicateImpulseTests.cs": "public class Other {}\n"})
+        self.mark_dirty()
+        self.w.tick(700)
+        record = self.w.record()
+        self.assertEqual(record["state"], "blocked")
+        self.assertIn("conflicts with master", record["blocked_reason"])
+        self.assertEqual(self.w.git.remote_sha(record["task"]["branch"]), head)
+
+    def test_an_interrupted_master_sync_adopts_its_pushed_merge(self):
+        self.assertEqual(self.to_ready(), "ready")
+        old = self.w.record()["task"]["head_sha"]
+        master = self.push_to_master({"docs/other.md": "other\n"})
+        self.mark_dirty()
+        finish = self.w.orch._finish_merge
+
+        def crash(*args):
+            raise OSError("power cut after the push")
+
+        self.w.orch._finish_merge = crash
+        self.w.tick(700)
+        record = self.w.record()
+        self.assertEqual(record["task"]["head_sha"], old)
+        self.assertEqual(record["task"]["pending_merge"], {"base": master, "head": old})
+        pushed = self.w.git.remote_sha(record["task"]["branch"])
+        self.assertNotEqual(pushed, old)
+        self.w.orch._finish_merge = finish
+        self.w.gh.pulls[record["task"]["pr_number"]]["mergeable_state"] = "clean"
+        self.w.tick(60)
+        record = self.w.record()
+        self.assertEqual(record["state"], "awaiting_ci")
+        self.assertEqual(record["task"]["head_sha"], pushed)
+        self.assertNotIn("pending_merge", record["task"])
+
+    def test_a_pushed_merge_with_a_different_tree_is_not_adopted(self):
+        self.assertEqual(self.to_ready(), "ready")
+        record = self.w.record()
+        task = record["task"]
+        master = self.push_to_master({"docs/other.md": "other\n"})
+        work = self.w.root / "master-change"
+        run_git(work, "fetch", "--quiet", "origin")
+        run_git(work, "checkout", "--quiet", "-B", "forged", task["head_sha"])
+        message = self.w.orch._merge_message(record, task)
+        run_git(work, "-c", "user.name=X", "-c", "user.email=x@example.invalid", "merge", "--no-ff",
+                "-m", message, master)
+        (work / "tests/OpenSkiTime.Tests/DuplicateImpulseTests.cs").write_text("// changed\n", encoding="utf-8")
+        run_git(work, "add", "-A")
+        run_git(work, "-c", "user.name=X", "-c", "user.email=x@example.invalid", "commit", "--amend",
+                "--no-edit")
+        run_git(work, "push", "--quiet", "origin", f"forged:{task['branch']}")
+        task["pending_merge"] = {"base": master, "head": task["head_sha"]}
+        self.w.store.save_record(record)
+        self.w.tick(60)
+        record = self.w.record()
+        self.assertNotIn("pending_merge", record["task"])
+        self.assertEqual(record["task"]["head_sha"], task["head_sha"])
+
+    def test_master_check_is_rate_limited(self):
+        self.assertEqual(self.to_ready(), "ready")
+        calls = []
+        original = self.w.gh.get_pull
+        self.w.gh.get_pull = lambda n: calls.append(n) or original(n)
+        self.w.tick(700)
+        self.w.tick(60)
+        self.w.tick(60)
+        self.assertEqual(len(calls), 1)
 
     def test_github_outages_never_block_a_work_order(self):
         from ostf.github import GitHubError

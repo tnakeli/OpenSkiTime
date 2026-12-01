@@ -77,7 +77,12 @@ public sealed record RawTimingPacket(Guid SessionId, long Sequence, DateTimeOffs
 // next run's start list) sees their impulses and review state the same way; they never enter the results.
 public sealed record TimingReplayData(StartListRevision List, IReadOnlyList<CaptureSession> Sessions,
     IReadOnlyList<RawTimingPacket> Packets, IReadOnlyList<TimingAudit> Audit, IReadOnlyList<TimingForerunner>? Forerunners = null);
-public sealed record TimingAuditChange(TimingDecision Before, TimingDecision After, long? ReversesId = null);
+public sealed record TimingAuditChange(TimingDecision Before, TimingDecision After, long? ReversesId = null)
+{
+    public Guid? BatchId { get; init; }
+}
+
+public sealed record TimestampIgnoreTarget(ObservationReview Review, long? ObservationAuditId);
 
 public interface ITimingStore
 {
@@ -176,7 +181,8 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     private ClockContinuity _continuity = new();
     private readonly List<CaptureSession> _sessions = [];
     private StartListRevision? _list;
-    private sealed record TimingProjection(StartListRevision List, TimingSnapshot Snapshot);
+    private long _runSelectionVersion;
+    private sealed record TimingProjection(StartListRevision List, TimingSnapshot Snapshot, long RunSelectionVersion);
     private TimingProjection? _projection;
     private TimingSnapshot? _snapshot => Snapshot;
     private ITimingSource[] _sources = [];
@@ -227,6 +233,13 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     public TimingSnapshot? Snapshot => Volatile.Read(ref _projection)?.Snapshot;
     public (StartListRevision List, TimingSnapshot Snapshot)? ReadProjection()
         => Volatile.Read(ref _projection) is { } projection ? (projection.List, projection.Snapshot) : null;
+    // Read the displayed observations and their run selection together. A live switch can publish a new run at any time.
+    public TimingSnapshot? ReadSnapshot(out long runSelectionVersion)
+    {
+        var projection = Volatile.Read(ref _projection);
+        runSelectionVersion = projection?.RunSelectionVersion ?? 0;
+        return projection?.Snapshot;
+    }
     public bool IsSimulation => HasTrainingInput || (IsActive && ActiveCaptureOptions.Any(x => x.Simulation));
     // The selected run holds training input (TimingReplay.HasTrainingInput); an opened session alone does not count.
     public bool HasTrainingInput => Volatile.Read(ref _hasTrainingInput);
@@ -282,6 +295,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         await _state.WaitAsync(ct);
         try
         {
+            _runSelectionVersion++;
             _list = data.List; _forerunners = data.Forerunners ?? [];
             _observations.Clear(); _audit.Clear(); _decoders.Clear(); _continuity.Clear(); _delivered.Clear(); _sessions.Clear();
             _audit.AddRange(data.Audit); _sessions.AddRange(data.Sessions);
@@ -525,6 +539,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     if (next.Length != sessions.Length) { throw new SeriesFileException("The timing store did not switch every device session."); }
                     foreach (var o in _observations.Where(x => x.DeviceTicks is not null && x.ClockId.Length > 0))
                     { _previousRunInput[o.ClockId] = Math.Max(_previousRunInput.GetValueOrDefault(o.ClockId, long.MinValue), o.DeviceTicks!.Value); }
+                    _runSelectionVersion++;
                     _list = data.List; _forerunners = data.Forerunners ?? []; _observations.Clear(); _audit.Clear(); _sessions.Clear(); _decoders.Clear();
                     _continuity = continuity;
                     _delivered.Clear(); _delivered.UnionWith(data.Packets.Where(x => x.Protocol != TimingReplay.TransportStatus).Select(x => x.SessionId));
@@ -612,7 +627,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     {
         Volatile.Write(ref _hasTrainingInput, TimingReplay.HasTrainingInput(_sessions, s => _delivered.Contains(s.Id)));
         if (_list is { } list)
-        { Volatile.Write(ref _projection, new(list, TimingEngine.Replay(list, _observations, _audit, 0, 1, _forerunners))); }
+        { Volatile.Write(ref _projection, new(list, TimingEngine.Replay(list, _observations, _audit, 0, 1, _forerunners), _runSelectionVersion)); }
     }
 
     // An uncertain commit (saved, then a storage error reported) makes the retry meet a newer durable audit. Reload it
@@ -1035,12 +1050,68 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         _audit.Add(change); Rebuild();
     }
 
+    public async Task IgnoreTimestampsAsync(Guid listId, long runSelectionVersion, IReadOnlyList<TimestampIgnoreTarget> targets,
+        string operatorName, string reason, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(targets);
+        await _state.WaitAsync(ct);
+        try
+        {
+            if (_snapshot?.ListId != listId || _runSelectionVersion != runSelectionVersion)
+            { throw new DomainValidationException("The active run changed. Select timestamps in the current run and try again."); }
+            if (string.IsNullOrWhiteSpace(operatorName) || string.IsNullOrWhiteSpace(reason))
+            { throw new DomainValidationException("Enter an operator and a reason to ignore timestamps."); }
+            if (targets.Count == 0 || targets.Select(x => x.Review.Observation.Key).Distinct().Count() != targets.Count
+                || targets.Any(x => x.Review.State != "Unassigned"))
+            { throw new DomainValidationException("Select only unassigned start, finish or intermediate timestamps."); }
+
+            var current = _snapshot.Observations.ToDictionary(x => x.Observation.Key, StringComparer.Ordinal);
+            var history = _audit.ToLookup(x => x.After.ObservationKey, StringComparer.Ordinal);
+            var batchId = Guid.NewGuid();
+            var changes = new List<TimingAuditChange>(targets.Count);
+            foreach (var target in targets)
+            {
+                var key = target.Review.Observation.Key;
+                if (current.GetValueOrDefault(key) != target.Review || history[key].LastOrDefault()?.Id != target.ObservationAuditId)
+                { throw new DomainValidationException("A selected timestamp changed. Review the current selection and try again."); }
+                var after = new TimingDecision(DecisionKind.Assignment, key, Ignored: true);
+                TimingEngine.ValidateDecision(after, _snapshot);
+                var before = history[key].LastOrDefault(x => x.After.Kind == DecisionKind.Assignment)?.After
+                    ?? new(DecisionKind.Assignment, key);
+                changes.Add(new(before, after) { BatchId = batchId });
+            }
+            var saved = await store.AppendTimingAuditBatchAsync(listId, _snapshot.AuditVersion, changes,
+                operatorName, reason, DateTimeOffset.UtcNow, ct: ct);
+            _audit.AddRange(saved);
+            Rebuild();
+        }
+        finally { _state.Release(); }
+    }
+
     public async Task UndoAsync(long auditId, string operatorName, string reason, CancellationToken ct = default)
     {
         await _state.WaitAsync(ct);
         try
         {
             var action = _audit.SingleOrDefault(x => x.Id == auditId) ?? throw new DomainValidationException("Select a change to undo.");
+            if (action.BatchId is { } batchId && _snapshot is { } snapshot)
+            {
+                var batch = _audit.Where(x => x.BatchId == batchId).ToArray();
+                var reversalId = Guid.NewGuid();
+                var changes = new List<TimingAuditChange>(batch.Length);
+                foreach (var member in batch)
+                {
+                    if (_audit.Any(x => x.Id > member.Id && x.After.ObservationKey == member.After.ObservationKey))
+                    { throw new DomainValidationException("A timestamp in this batch changed later. Review its audit history before correcting it."); }
+                    TimingEngine.ValidateDecision(member.Before, snapshot);
+                    changes.Add(new(member.After, member.Before, member.Id) { BatchId = reversalId });
+                }
+                var saved = await store.AppendTimingAuditBatchAsync(snapshot.ListId, snapshot.AuditVersion, changes,
+                    operatorName, reason, DateTimeOffset.UtcNow, ct: ct);
+                _audit.AddRange(saved);
+                Rebuild();
+                return;
+            }
             if (TimingEngine.CurrentDecision(action.After, _audit) != action.After)
             { throw new DomainValidationException("A later change affects the same value. Undo the later change first."); }
             await AppendDecisionAsync(action.Before, operatorName, reason, action.Id);

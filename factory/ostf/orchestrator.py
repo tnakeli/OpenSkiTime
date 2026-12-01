@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+import threading
 from typing import Any
 
 from . import render
@@ -61,17 +62,41 @@ class Orchestrator(TriageMixin, PipelineMixin):
         self._last_master_check: dt.datetime | None = None
         self._backend_status: tuple[bool, str] = (False, "not checked")
         self._last_step_failed = False
+        # Parallel VMs. Orchestrator logic stays serial under one lock; a worker thread releases
+        # it only while its VM job runs (see execute), so state, git and GitHub writes never
+        # interleave. Records with a running worker are skipped by everything else.
+        self.parallel = getattr(backend, "slots", 1) > 1
+        self.lock = threading.Lock()
+        self.wake = threading.Event()
+        self._local = threading.local()
+        self._busy: set[str] = set()
+        self._in_use: set[int] = set()
+        self._running_families: dict[str, int] = {}
+        self._running_roles: dict[str, int] = {}
+        self._workers: list[threading.Thread] = []
 
     # ---------------------------------------------------------------------------------
     # Tick
     # ---------------------------------------------------------------------------------
     def tick(self) -> str:
+        if not self.parallel:
+            return self._tick()
+        with self.lock:
+            return self._tick()
+
+    def _tick(self) -> str:
         if self.store.flag("STOP").exists():
             return "stopped"
         if self.store.flag("PAUSE").exists():
             return "paused"
-        unchecked: set[str] = set()
+        limited = getattr(self.gh, "rate_limited_until", None)
+        if callable(limited) and limited():
+            # Every GitHub step would fail until the limit resets; running VM jobs continue.
+            return "rate limited"
+        unchecked: set[str] = set(self._busy)
         for record in self.store.records():
+            if record["work_order"] in unchecked:
+                continue
             if record["state"] in COMMAND_STATES:
                 self._guard(record, self.process_commands, record)
                 if self._last_step_failed:
@@ -86,19 +111,208 @@ class Orchestrator(TriageMixin, PipelineMixin):
                 self._guard(record, self.check_ci, record)
             elif record["state"] == "publishing":
                 self._guard(record, self.publish, record)
+            elif record["state"] == "ready":
+                self._guard(record, self.sync_ready, record)
         self._backend_status = self.backend.available()
         if not self._backend_status[0]:
             return f"execution disabled: {self._backend_status[1]}"
+        if not self.parallel:
+            # A failed preparation (for example a git outage) falls through to normal work and
+            # is tried again on the next tick.
+            if self.golden_refresh_due() and self._guard(None, self.refresh_golden, 0):
+                return "golden refresh"
+            for state, step in (("verifying", self.verify), ("reviewing", self.review),
+                                ("developing", self.develop), ("approved", self.start)):
+                for record in self.store.records():
+                    if record["work_order"] in unchecked:
+                        continue
+                    if record["state"] == state and self._guard(record, step, record):
+                        return f"{record['work_order']}: {step.__name__}"
+            if self._guard(None, self.triage_next, unchecked):
+                return "triage"
+            return "idle"
+        return self._dispatch_all(unchecked)
+
+    # ---------------------------------------------------------------------------------
+    # Parallel VMs
+    # ---------------------------------------------------------------------------------
+    def _free_slots(self) -> list[int]:
+        ready = getattr(self.backend, "ready_slots", None)
+        slots = ready if ready is not None else range(getattr(self.backend, "slots", 1))
+        return [s for s in slots if s not in self._in_use]
+
+    def _dispatch_all(self, unchecked: set[str]) -> str:
+        """Start steps in priority order while VM slots are free. A step runs in its worker
+        thread under the lock until its VM job starts; then the next one is considered."""
+        started: list[str] = []
+        acted = False
+        if self.golden_refresh_due():
+            for slot in self._free_slots():
+                if self._refresh_wanted(slot):
+                    outcome = self._dispatch(None, self.refresh_golden, slot, slot=slot)
+                    if outcome == "running":
+                        started.append(f"golden refresh {slot}")
+                    elif outcome:
+                        acted = True
+            if started:
+                return "; ".join(started)
+            if any(self._refresh_wanted(s) for s in self._usable_slots()):
+                # Wait for the running jobs to end, then refresh before new work. A failed
+                # preparation is retried at the next poll.
+                return "busy"
         for state, step in (("verifying", self.verify), ("reviewing", self.review),
                             ("developing", self.develop), ("approved", self.start)):
             for record in self.store.records():
-                if record["work_order"] in unchecked:
+                if not self._free_slots():
+                    break
+                if record["work_order"] in unchecked or record["work_order"] in self._busy:
                     continue
-                if record["state"] == state and self._guard(record, step, record):
-                    return f"{record['work_order']}: {step.__name__}"
-        if self._guard(None, self.triage_next, unchecked):
-            return "triage"
-        return "idle"
+                current = self.store.load_record(record["work_order"]) or record
+                if current["state"] != state:
+                    continue
+                outcome = self._dispatch(current, step, current)
+                if outcome == "running":
+                    started.append(f"{record['work_order']}: {step.__name__}")
+                elif outcome:
+                    acted = True
+        while self._free_slots():
+            outcome = self._dispatch(None, self.triage_next, unchecked | self._busy)
+            if outcome == "running":
+                started.append("triage")
+            else:
+                acted = acted or bool(outcome)
+                break
+        if started:
+            return "; ".join(started)
+        if acted:
+            return "progress"
+        return "busy" if self._in_use else "idle"
+
+    def _dispatch(self, record: dict | None, step, *args, slot: int | None = None):
+        """Run `step` in a worker thread holding a VM slot. Returns 'running' when the step's VM
+        job has started (the worker continues in the background), otherwise the step's result.
+        Called with the lock held; the lock is held again on return."""
+        slot = self._free_slots()[0] if slot is None else slot
+        self._in_use.add(slot)
+        wo = record["work_order"] if record else None
+        if wo:
+            self._busy.add(wo)
+        handoff = threading.Event()
+        outcome: dict[str, Any] = {}
+
+        def worker() -> None:
+            self._local.slot = slot
+            self._local.handoff = handoff
+            self._local.busy = {wo} if wo else set()
+            self.lock.acquire()
+            try:
+                outcome["result"] = self._guard(record, step, *args)
+            finally:
+                self._busy.difference_update(self._local.busy)
+                self._in_use.discard(slot)
+                self._local.handoff = None
+                outcome["done"] = True
+                handoff.set()
+                self.lock.release()
+                self.wake.set()
+
+        thread = threading.Thread(target=worker, name=f"factory-{wo or step.__name__}-{slot}",
+                                  daemon=True)
+        self._workers = [t for t in self._workers if t.is_alive()] + [thread]
+        thread.start()
+        self.lock.release()
+        try:
+            handoff.wait()
+        finally:
+            self.lock.acquire()
+        return outcome["result"] if outcome.get("done") else "running"
+
+    def wait_for_workers(self, timeout: float | None = None) -> None:
+        for thread in list(self._workers):
+            thread.join(timeout)
+
+    def active_runs(self) -> int:
+        return len(self._in_use)
+
+    def family_free(self, family: str) -> bool:
+        """False while a family whose login is a refreshable credential file runs elsewhere:
+        two runs would refresh the same token and one of them would lose its login."""
+        return not (self.cfg.family(family).credential_files
+                    and self._running_families.get(family, 0) > 0)
+
+    # ---------------------------------------------------------------------------------
+    # Nightly golden refresh
+    # ---------------------------------------------------------------------------------
+    def _local_now(self) -> dt.datetime:
+        return self.clock.now().astimezone()
+
+    def _night(self) -> str:
+        """The night a refresh belongs to: the local date at the start of its window."""
+        hour = min(self.cfg.vm.refresh_hour, 23)
+        return (self._local_now() - dt.timedelta(hours=hour)).date().isoformat()
+
+    def golden_refresh_due(self) -> bool:
+        hour = self.cfg.vm.refresh_hour
+        if hour >= 24 or self.dry_run:
+            return False
+        # A four-hour window at night: a factory started during the day does not refresh then.
+        if (self._local_now().hour - hour) % 24 >= 4:
+            return False
+        return any(self._refresh_wanted(s) for s in self._usable_slots())
+
+    def _usable_slots(self) -> set[int]:
+        """VMs that passed their host check or are running a job; an unavailable VM never holds
+        up the others."""
+        ready = getattr(self.backend, "ready_slots", None)
+        if ready is None:
+            ready = range(getattr(self.backend, "slots", 1))
+        return set(ready) | self._in_use
+
+    def _refresh_wanted(self, slot: int) -> bool:
+        if self.cfg.vm.refresh_hour >= 24:
+            return False
+        golden = self.store.load_global().get("golden") or {}
+        entry = golden.get(self._vm_name(slot)) or {}
+        today = self._night()
+        # One attempt per night; a failed refresh keeps the old checkpoint until the next night.
+        return entry.get("day") != today
+
+    def _vm_name(self, slot: int) -> str:
+        pool = getattr(self.backend, "pool", None)
+        return pool[slot][0] if pool else self.cfg.vm.name
+
+    def refresh_golden(self, slot: int) -> bool:
+        """Rebuild the VM's 'clean' checkpoint on the latest master (vm/guest/warm.ps1)."""
+        name = self._vm_name(slot)
+        self.git.fetch()
+        head = self.git.rev(f"origin/{self.cfg.base_branch}")
+        state = self.store.load_global()
+        golden = state.setdefault("golden", {})
+        previous = golden.get(name) or {}
+        today = self._night()
+        if previous.get("sha") == head and previous.get("status") == "ok":
+            golden[name] = dict(previous, day=today)
+            self.store.save_global(state)
+            self.audit.event("golden_refresh_skipped", vm=name, sha=head, reason="master unchanged")
+            return True
+        golden[name] = dict(previous, day=today)  # counted as tonight's attempt before it runs
+        self.store.save_global(state)
+        bundle = self.cfg.staging_dir / "bundles" / f"golden-{slot}.bundle"
+        self.git.bundle(self.cfg.base_branch, head, bundle)
+        stamp = self.clock.now().strftime("%Y%m%dT%H%M%S")
+        request = RunRequest(
+            run_id=f"golden-{slot}-{stamp}", role="refresh", family=None, head_sha=head,
+            base_sha=head, bundle=bundle, files={}, profile="restore",
+            timeout=self.cfg.timeouts.verify, phases=(("restore", "restore"), ("build", "none")))
+        result = self.execute(None, request)
+        state = self.store.load_global()
+        state.setdefault("golden", {})[name] = {
+            "day": today, "sha": head if result.status == "ok" else previous.get("sha"),
+            "status": result.status, "at": iso(self.clock.now())}
+        self.store.save_global(state)
+        self.audit.event("golden_refresh", vm=name, sha=head, status=result.status,
+                         detail=result.detail[:300])
+        return True
 
     def _guard(self, record: dict | None, func, *args) -> bool:
         """Run one step; a failure blocks only that record and never stops the loop."""
@@ -132,11 +346,16 @@ class Orchestrator(TriageMixin, PipelineMixin):
             return False
 
     def recover(self) -> None:
-        """Called once at startup: make sure no VM run survived an orchestrator crash."""
+        """Called once at startup: make sure no VM run survived an orchestrator crash (every VM
+        of the pool is turned off and restored)."""
+        # Reset first: a VM left running by a crash (for example in the middle of a golden
+        # refresh) fails its host check until it is turned off and its checkpoint repaired.
+        try:
+            self.backend.reset()
+        except Exception as error:  # noqa: BLE001 - reported; the host check below decides
+            self.audit.event("recover_reset_failed", error=str(error))
         ok, reason = self.backend.available()
         self.audit.event("recover", backend=reason)
-        if ok:
-            self.backend.reset()
 
     # ---------------------------------------------------------------------------------
     # Records, labels and comments
@@ -173,7 +392,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
 
     def block(self, record: dict[str, Any], reason: str, details: list[str] | None = None) -> None:
         record["blocked_reason"] = reason[:1000]
-        if record["state"] in ACTIVE_STATES:
+        if record["state"] in ACTIVE_STATES or record["state"] == "proposed":
             record["blocked_from"] = record["state"]
         self.set_state(record, "blocked", reason)
         retry = (f"`/factory retry {record['work_order']}` to continue from where it stopped "
@@ -352,6 +571,19 @@ class Orchestrator(TriageMixin, PipelineMixin):
 
     def _cmd_retry(self, record, command, comment) -> None:
         """Continue a blocked task from the step that stopped, under its existing approval."""
+        if record["state"] == "blocked" and _blocked_from_proposal(record) and not record.get("revoked"):
+            # A proposal stopped by a failure (for example reading its comments): it waits for
+            # the maintainer's decision again; any approval still needs the hash.
+            record["errors"] = {}
+            record.pop("blocked_reason", None)
+            record.pop("blocked_from", None)
+            self.audit.event("task_retried", work_order=record["work_order"], resume="proposed",
+                             comment_id=comment["id"])
+            self.set_state(record, "proposed", "retry requested by maintainer")
+            self._consume(comment)
+            self.post(record["issue"], f"{record['work_order']} is waiting for approval of its "
+                      "latest proposed revision again.")
+            return
         resume = record.get("blocked_from") or last_active_state(record)
         task = record.get("task") or {}
         if (record["state"] != "blocked" or resume not in ACTIVE_STATES or not record.get("approval")
@@ -369,6 +601,10 @@ class Orchestrator(TriageMixin, PipelineMixin):
         record["errors"] = {}
         if task:
             task["verify_failures"] = 0
+            # A task stopped at the review iteration limit gets one more round; otherwise the
+            # retry would conclude the same review and stop again at once.
+            if task.get("iteration", 0) >= self.cfg.max_review_iterations:
+                task["iteration"] = max(0, self.cfg.max_review_iterations - 1)
         record.pop("blocked_reason", None)
         record.pop("blocked_from", None)
         self.audit.event("task_retried", work_order=record["work_order"], resume=resume,
@@ -471,7 +707,9 @@ class Orchestrator(TriageMixin, PipelineMixin):
     # ---------------------------------------------------------------------------------
     # Families, budgets and runs
     # ---------------------------------------------------------------------------------
-    def family_ready(self, family: str, role: str) -> bool:
+    def family_ready(self, family: str, role: str, ignore_busy: bool = False) -> bool:
+        """Enabled, out of cooldown, within budget and (unless ignore_busy) not running in
+        another VM with a login that only one run may use at a time."""
         fam = self.cfg.family(family)
         if not fam.enabled or role not in fam.roles:
             return False
@@ -479,14 +717,18 @@ class Orchestrator(TriageMixin, PipelineMixin):
         until = state["cooldowns"].get(family)
         if until and parse_github_time(until) > self.clock.now():
             return False
+        if not ignore_busy and not self.family_free(family):
+            return False
         budget = state["budget"]
-        if budget.get("day") != self.clock.today():
-            return True
-        if budget.get("runs", {}).get(family, 0) >= fam.daily_runs:
+        today = budget.get("day") == self.clock.today()
+        # Jobs running in other VMs are not charged yet; count them already.
+        running = self._running_families.get(family, 0)
+        total = (budget.get("total", 0) if today else 0) + sum(self._running_roles.values())
+        if (budget.get("runs", {}).get(family, 0) if today else 0) + running >= fam.daily_runs:
             return False
-        if budget.get("minutes", {}).get(family, 0) >= fam.daily_minutes:
+        if today and budget.get("minutes", {}).get(family, 0) >= fam.daily_minutes:
             return False
-        if budget.get("total", 0) >= self.cfg.daily_runs_total:
+        if total >= self.cfg.daily_runs_total:
             return False
         return True
 
@@ -517,16 +759,18 @@ class Orchestrator(TriageMixin, PipelineMixin):
         self.store.save_global(state)
         self.audit.event("provider_cooldown", family=family, until=iso(until), reason=reason)
 
-    def set_profile(self, name: str) -> None:
+    def set_profile(self, name: str, client: str | None = None) -> None:
+        """Proxy profile of one VM address (parallel VMs), or of the single VM."""
         if self.proxy is None:
             return
+        fields = {"client": client} if client else {}
         if name == "none":
-            self.proxy.set_profile("none", ())
+            self.proxy.set_profile("none", (), **fields)
             return
         profiles = self.cfg.proxy_profiles()
         if name not in profiles:
             raise ValueError(f"unknown proxy profile {name}")
-        self.proxy.set_profile(name, profiles[name])
+        self.proxy.set_profile(name, profiles[name], **fields)
 
     def _stop_now(self) -> bool:
         flag = self.store.flag("STOP")
@@ -595,13 +839,49 @@ class Orchestrator(TriageMixin, PipelineMixin):
             except Exception:  # noqa: BLE001 - a GitHub outage must not stop the run
                 return False
 
+        slot = getattr(self._local, "slot", None)
+        handoff = getattr(self._local, "handoff", None)
+        client = self.backend.address(slot) if self.parallel and slot is not None else None
+        fields = {"vm": self._vm_name(slot)} if self.parallel and slot is not None else {}
         self.audit.event("run_start", run_id=request.run_id, role=request.role,
                          family=request.family, work_order=(record or {}).get("work_order"),
-                         profile=request.profile, timeout=request.timeout)
-        try:
-            result = self.backend.run(request, cancel, self.set_profile)
-        finally:
-            self.set_profile("none")
+                         profile=request.profile, timeout=request.timeout, **fields)
+
+        def set_profile(name: str) -> None:
+            self.set_profile(name, client)
+
+        if handoff is None:
+            try:
+                result = self.backend.run(request, cancel, set_profile)
+            finally:
+                set_profile("none")
+        else:
+            # A worker thread: the VM job runs without the lock, so other steps can start.
+            if record is not None:
+                self._busy.add(record["work_order"])
+                self._local.busy.add(record["work_order"])
+            # Running jobs count against the daily budgets until they are charged.
+            if request.family:
+                self._running_families[request.family] = self._running_families.get(request.family, 0) + 1
+            self._running_roles[request.role] = self._running_roles.get(request.role, 0) + 1
+
+            def locked_cancel() -> bool:
+                with self.lock:
+                    return cancel()
+
+            self.lock.release()
+            handoff.set()
+            try:
+                result = self.backend.run(request, locked_cancel, set_profile, slot=slot)
+            finally:
+                # The lock is taken back whatever happens, so the worker always owns it again.
+                try:
+                    set_profile("none")
+                finally:
+                    self.lock.acquire()
+                    if request.family:
+                        self._running_families[request.family] -= 1
+                    self._running_roles[request.role] -= 1
         if request.family:
             self._charge(request.family, result.seconds)
             log = (result.outputs.get("log.txt", b"") + result.outputs.get("agent-output.txt", b""))
@@ -671,6 +951,16 @@ def _strings(value: Any) -> list[str]:
     return []
 
 
+def _blocked_from_proposal(record: dict[str, Any]) -> bool:
+    """A record blocked while its proposal waited for approval (older records carry only the
+    history)."""
+    if record.get("blocked_from"):
+        return record["blocked_from"] == "proposed"
+    history = record.get("history") or []
+    return (len(history) >= 2 and history[-1].get("state") == "blocked"
+            and history[-2].get("state") == "proposed" and bool(record.get("revisions")))
+
+
 def last_active_state(record: dict[str, Any]) -> str | None:
     """The pipeline step a blocked task stopped in, from its history (tasks blocked before the
     step was recorded)."""
@@ -693,7 +983,7 @@ def _transient(error: Exception) -> bool:
     if isinstance(error, GitError):
         return error.transient
     return isinstance(error, GitHubError) and (error.status == 0 or error.status >= 500
-                                               or error.status == 429)
+                                               or error.status == 429 or error.rate_limited)
 
 
 _DATE_LIKE = re.compile(r"^\d{4}-\d{2}-\d{2}([T ][0-9:.]+)?(Z|[+-]\d{2}:?\d{2})?$")

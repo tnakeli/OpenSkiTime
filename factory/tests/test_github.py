@@ -86,6 +86,43 @@ class GitHubTests(unittest.TestCase):
             gh.get_issue(1)
         self.assertEqual(attempts, ["GET"] * 3)
 
+    def test_an_exhausted_rate_limit_stops_requests_until_the_reset(self):
+        attempts = []
+        now = [1000.0]
+
+        def opener(request, timeout):
+            attempts.append(request.full_url)
+            headers = {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1600"}
+            raise urllib.error.HTTPError(request.full_url, 403, "forbidden", headers,
+                                         io.BytesIO(b'{"message": "API rate limit exceeded"}'))
+
+        gh = RestGitHub("o/r", "token", opener=opener, sleep=lambda s: None, clock=lambda: now[0])
+        with self.assertRaises(GitHubError) as caught:
+            gh.get_issue(1)
+        self.assertTrue(caught.exception.rate_limited)
+        self.assertEqual(len(attempts), 1)  # not retried
+        self.assertEqual(gh.rate_limited_until(), 1605.0)
+        with self.assertRaises(GitHubError) as caught:
+            gh.get_issue(2)
+        self.assertTrue(caught.exception.rate_limited)
+        self.assertEqual(len(attempts), 1)  # nothing sent while limited
+        now[0] = 1606.0
+        self.assertEqual(gh.rate_limited_until(), 0.0)
+        with self.assertRaises(GitHubError):
+            gh.get_issue(3)
+        self.assertEqual(len(attempts), 2)
+
+    def test_a_forbidden_request_is_not_a_rate_limit(self):
+        def opener(request, timeout):
+            raise urllib.error.HTTPError(request.full_url, 403, "forbidden", {},
+                                         io.BytesIO(b'{"message": "Resource not accessible"}'))
+
+        gh = RestGitHub("o/r", "token", opener=opener, sleep=lambda s: None)
+        with self.assertRaises(GitHubError) as caught:
+            gh.get_issue(1)
+        self.assertFalse(caught.exception.rate_limited)
+        self.assertEqual(gh.rate_limited_until(), 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

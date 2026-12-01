@@ -137,7 +137,7 @@ class LiveProxyTests(unittest.TestCase):
     def test_connection_count_is_bounded(self):
         import threading as _threading
 
-        self.proxy._slots = _threading.BoundedSemaphore(1)
+        self.proxy._slots = {"127.0.0.1": _threading.BoundedSemaphore(1)}
         idle = socket.create_connection(("127.0.0.1", self.proxy.port), timeout=5)  # holds the slot
         import time as _time
 
@@ -153,6 +153,21 @@ class LiveProxyTests(unittest.TestCase):
         for _ in range(100):
             self.proxy._deny_audit("10.0.0.1", "flood")
         self.assertLessEqual(self.events.count("proxy_denied") - before, 30)
+
+    def test_one_client_cannot_silence_another(self):
+        for _ in range(100):
+            self.proxy._deny_audit("10.0.0.1", "flood")
+        before = self.events.count("proxy_denied")
+        self.proxy._deny_audit("10.0.0.2", "real denial")
+        self.assertEqual(self.events.count("proxy_denied") - before, 1)
+
+    def test_one_client_cannot_use_up_anothers_connections(self):
+        import threading as _threading
+
+        self.proxy._slots = {"127.0.0.1": _threading.BoundedSemaphore(1)}
+        other = self.proxy._client_slots("10.0.0.2")
+        self.assertTrue(other.acquire(blocking=False))
+        other.release()
 
     def test_stopped_proxy_refuses_connections(self):
         self.proxy.stop()

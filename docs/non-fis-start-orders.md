@@ -36,7 +36,7 @@ One row per block, in start order (**Up** / **Down** move the selected block). *
 
 A competitor who did not start the previous run (DNS, NPS) is left out whenever results are known; without results everyone stays on the list and DNS is handled in Timing.
 
-**Draw block again** draws only the selected block with a new seed; the other blocks keep their order. Moves and bib assignment work as before and are recorded as revisions with operator and reason; redrawing a block clears them.
+**Draw block again** draws only the selected block with a new seed; the other blocks keep their order. Moves and bib assignment work as before and are recorded as revisions with operator and reason; redrawing a block clears them. Because it replaces the saved block, the application first asks for confirmation and explains that bibs and the start order will change and that recorded moves and bib changes are lost. Cancelling leaves the saved list, its seeds, moves and bib changes untouched. The first **Draw** and the creation of later runs are not confirmed, and a started or timed run is refused without asking.
 
 Seeds, the setup, every starter's class and the points list used are saved with the list, so a start list can be replayed and verified like a FIS draw. Every block has its own seed (128 random bits) and uses the same double draw as the FIS draw. Saving recalculates the list from the recorded inputs and rejects any difference.
 

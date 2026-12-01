@@ -97,7 +97,7 @@ public sealed partial class TimingView : UserControl
         var rows = grid.ItemsSource?.OfType<TimingTimestampRow>().ToArray() ?? [];
         // A bib can have several timestamp rows, and an unassigned row has no bib to synchronize.
         var exact = _timestampSelection.Join(rows, key => key, row => (row.Key, row.Bib), (_, row) => row)
-            .Where(row => row.Bib is { } bib ? selected.Contains(bib) : selected.Count == 0).ToArray();
+            .Where(row => row.Bib is not { } bib || selected.Contains(bib)).ToArray();
         var matchedBibs = exact.Select(row => row.Bib).ToHashSet();
         return exact.Concat(rows.Where(row => row.Bib is { } bib && selected.Contains(bib) && !matchedBibs.Contains(bib)))
             .Cast<object>().ToArray();
@@ -267,7 +267,9 @@ public sealed partial class TimingView : UserControl
                 var item = new MenuItem { Header = action.Header, InputGesture = KeyGesture.Parse(action.Gesture), Command = action.Command, CommandParameter = action.Parameter };
                 menu.Items.Add(item);
             }
-            this.FindControl<DataGrid>(name)!.ContextMenu = menu;
+            var grid = this.FindControl<DataGrid>(name)!;
+            if (name == "TimestampsGrid") { AddTimestampActions(menu, grid); }
+            grid.ContextMenu = menu;
         }
     }
 
@@ -279,6 +281,8 @@ public sealed partial class TimingView : UserControl
         if (grid is null || !GridNames.Contains(grid.Name)) { return; }
         if (e.Key == Key.F10 && e.KeyModifiers == KeyModifiers.Shift)
         { grid.ContextMenu?.Open(grid); e.Handled = true; return; }
+        if (grid.Name == "TimestampsGrid" && IgnoreTimestampGesture.Matches(e))
+        { e.Handled = true; BeginIgnoreTimestamps(grid); return; }
         var action = _actions.FirstOrDefault(x => KeyGesture.Parse(x.Gesture).Matches(e));
         if (action is null) { return; }
         if (grid.Name != "AtStartGrid" && action.Command == _viewModel?.MoveStartRowCommand) { return; }
@@ -312,7 +316,20 @@ public sealed partial class TimingView : UserControl
         var ancestors = Ancestry(e.Source).ToArray();
         var grid = ancestors.OfType<DataGrid>().FirstOrDefault();
         var row = ancestors.OfType<DataGridRow>().FirstOrDefault()?.DataContext;
-        if (grid is null || BibOf(row) is not { } bib) { return; }
+        if (grid is null) { return; }
+        if (grid.Name == "TimestampsGrid" && row is TimingTimestampRow)
+        {
+            // Handle the press before DataGrid can narrow an extended selection to the clicked row.
+            if (!grid.SelectedItems.Contains(row))
+            {
+                grid.SelectedItems.Clear();
+                grid.SelectedItem = row;
+            }
+            grid.Focus();
+            e.Handled = true;
+            return;
+        }
+        if (BibOf(row) is not { } bib) { return; }
         var selected = grid.SelectedItems.OfType<object>().Select(BibOf).OfType<int>().Distinct().ToArray();
         if (selected.Length > 1 && selected.Contains(bib))
         {

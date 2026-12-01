@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using OpenSkiTime.Application;
@@ -65,29 +66,29 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
         { throw new SeriesFileException("Timing data could not be read. Preserve this file and check storage.", ex); }
     }
 
-    // Reads on the caller's context, so a check inside a write transaction sees exactly the state that transaction commits on.
-    private static async Task<TimingReplayData> ReadTimingAsync(SeriesDbContext db, Guid listId, CancellationToken ct)
+    // Reads through the caller's context and transaction, so a write transaction validates against the very snapshot it
+    // mutates (including its own uncommitted changes) instead of a second connection's independent snapshot. Every
+    // query is AsNoTracking: rows the outer transaction tracks and mutates are never overwritten or conflicted.
+    internal static async Task<TimingReplayData> ReadTimingAsync(SeriesDbContext db, Guid listId, CancellationToken ct)
     {
-        {
-            var row = await db.StartLists.SingleOrDefaultAsync(x => x.Id == listId, ct)
-                ?? throw new DomainValidationException("Draw and save a start list before timing this run.");
-            var list = await ReadListAsync(db, row, ct);
-            // The draw preserves its original competition snapshot. Timing positions are
-            // operational configuration and may be edited after the draw, so use the
-            // current count when replaying or continuing this run.
-            var currentIntermediateCount = await db.Competitions.AsNoTracking()
-                .Where(x => x.Id == list.Plan.CompetitionId).Select(x => x.IntermediateCount).SingleAsync(ct);
-            list = list with { Plan = list.Plan with
-            { Competition = list.Plan.Competition with { IntermediateCount = currentIntermediateCount } } };
-            var sessions = (await db.Captures.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct))
-                .OrderBy(x => x.StartedAt).ThenBy(x => x.Id).Select(ToCapture).ToArray();
-            var ids = sessions.Select(x => x.Id).ToArray();
-            var raw = await db.RawPackets.AsNoTracking().Where(x => ids.Contains(x.SessionId)).ToArrayAsync(ct);
-            var audit = await db.TimingAudit.AsNoTracking().Where(x => x.ListId == listId).OrderBy(x => x.Id).ToArrayAsync(ct);
-            var forerunners = await SavedForerunnersAsync(db, list.Plan.CompetitionId, list.Plan.RunNumber, ct);
-            return new(list, sessions, raw.Select(x => new RawTimingPacket(x.SessionId, x.Sequence, x.ReceivedAt,
-                x.Protocol, x.Source, x.Stream, x.Bytes)).ToArray(), audit.Select(ToAudit).ToArray(), forerunners);
-        }
+        var row = await db.StartLists.AsNoTracking().SingleOrDefaultAsync(x => x.Id == listId, ct)
+            ?? throw new DomainValidationException("Draw and save a start list before timing this run.");
+        var list = await ReadListAsync(db, row, ct);
+        // The draw preserves its original competition snapshot. Timing positions are
+        // operational configuration and may be edited after the draw, so use the
+        // current count when replaying or continuing this run.
+        var currentIntermediateCount = await db.Competitions.AsNoTracking()
+            .Where(x => x.Id == list.Plan.CompetitionId).Select(x => x.IntermediateCount).SingleAsync(ct);
+        list = list with { Plan = list.Plan with
+        { Competition = list.Plan.Competition with { IntermediateCount = currentIntermediateCount } } };
+        var sessions = (await db.Captures.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct))
+            .OrderBy(x => x.StartedAt).ThenBy(x => x.Id).Select(ToCapture).ToArray();
+        var ids = sessions.Select(x => x.Id).ToArray();
+        var raw = await db.RawPackets.AsNoTracking().Where(x => ids.Contains(x.SessionId)).ToArrayAsync(ct);
+        var audit = await db.TimingAudit.AsNoTracking().Where(x => x.ListId == listId).OrderBy(x => x.Id).ToArrayAsync(ct);
+        var forerunners = await SavedForerunnersAsync(db, list.Plan.CompetitionId, list.Plan.RunNumber, ct);
+        return new(list, sessions, raw.Select(x => new RawTimingPacket(x.SessionId, x.Sequence, x.ReceivedAt,
+            x.Protocol, x.Source, x.Stream, x.Bytes)).ToArray(), audit.Select(ToAudit).ToArray(), forerunners);
     }
 
     public async Task<CaptureSession> BeginCaptureAsync(Guid listId, CaptureOptions options, string operatorName, DateTimeOffset at, CancellationToken ct = default)
@@ -167,7 +168,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
                 }
                 var old = await db.Captures.Where(x => x.ListId == listId).ToArrayAsync(ct);
                 // Only received input decides the kind of a run; a session opened with the wrong source leaves no trace in it.
-                var recorded = old.Length == 0 && !options[0].Simulation ? null : await ReadTimingAsync(listId, ct);
+                var recorded = old.Length == 0 && !options[0].Simulation ? null : await ReadTimingAsync(db, listId, ct);
                 var training = recorded is not null && TimingReplay.HasTrainingInput(recorded);
                 if (!options[0].Simulation && training)
                 { throw new DomainValidationException("This run has training times (simulator, replay or test import). Set them aside to use real timing."); }
@@ -280,7 +281,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             var sessions = (await db.Captures.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct)).Select(ToCapture).ToArray();
             if (!sessions.Any(x => x.Options.Simulation)) { throw new DomainValidationException("This run has no training times."); }
             if (sessions.Any(x => _activeCaptureIds.Contains(x.Id))) { throw new DomainValidationException("Leave the Timing view before setting training times aside."); }
-            if (TimingReplay.HasRealInput(await ReadTimingAsync(listId, ct), inputDecoders))
+            if (TimingReplay.HasRealInput(await ReadTimingAsync(db, listId, ct), inputDecoders))
             { throw new DomainValidationException("This run has real times or decisions. They cannot be set aside."); }
             var next = new StartListRow { Id = Guid.NewGuid(), RunId = row.RunId, Revision = row.Revision + 1, CreatedAt = at, ApprovedAt = row.ApprovedAt,
                 Operator = operatorName.Trim(), Reason = $"Real timing: training times set aside with revision {row.Revision}",
@@ -353,6 +354,8 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
         { throw new DomainValidationException("Enter an operator and a reason for the timing change."); }
         if (edits.Count == 0 || edits.Select(x => TimingEngine.DecisionKey(x.After)).Distinct().Count() != edits.Count)
         { throw new DomainValidationException("A timing operation must change each target at most once."); }
+        if (edits.Any(x => x.BatchId == Guid.Empty))
+        { throw new DomainValidationException("A timing audit batch identifier must be non-empty when supplied."); }
         var rows = await TimingWriteAsync(async db =>
         {
             var version = await db.TimingAudit.Where(x => x.ListId == listId).MaxAsync(x => (long?)x.Id, ct) ?? 0;
@@ -421,7 +424,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
                 else if (!entries.Any(x => x.Entrant.CompetitorId == after.CompetitorId))
                 { throw new DomainValidationException("Unknown starter."); }
                 var result = new TimingAuditRow { ListId = listId, At = at, Operator = operatorName.Trim(), Reason = reason.Trim(),
-                    BeforeJson = JsonSerializer.Serialize(before), AfterJson = JsonSerializer.Serialize(after), ReversesId = reversesId };
+                    BeforeJson = JsonSerializer.Serialize(before), AfterJson = SerializeTimingDecision(after, edit.BatchId), ReversesId = reversesId };
                 db.TimingAudit.Add(result);
                 results.Add(result);
                 changes = [.. changes, new(0, listId, at, operatorName.Trim(), reason.Trim(), before, after, reversesId)];
@@ -473,6 +476,27 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
 
     private static CaptureSession ToCapture(CaptureRow row) => new(row.Id, row.ListId,
         StoredJson.Read<CaptureOptions>(row.OptionsJson, "capture settings"), row.StartedAt, row.StoppedAt, row.CleanStop);
-    private static TimingAudit ToAudit(TimingAuditRow row) => new(row.Id, row.ListId, row.At, row.Operator, row.Reason,
-        StoredJson.Read<TimingDecision>(row.BeforeJson, "timing audit decision"), StoredJson.Read<TimingDecision>(row.AfterJson, "timing audit decision"), row.ReversesId);
+    // Keep grouping in the existing journal payload, separate from the decision used by replay.
+    private static string SerializeTimingDecision(TimingDecision decision, Guid? batchId)
+    {
+        if (batchId is null) { return JsonSerializer.Serialize(decision); }
+        var json = JsonSerializer.SerializeToNode(decision)!.AsObject();
+        json[nameof(TimingAudit.BatchId)] = JsonValue.Create(batchId.Value);
+        return json.ToJsonString();
+    }
+
+    private static TimingAudit ToAudit(TimingAuditRow row)
+    {
+        var after = StoredJson.Read<TimingDecision>(row.AfterJson, "timing audit decision");
+        using var json = JsonDocument.Parse(row.AfterJson);
+        Guid? batchId = null;
+        if (json.RootElement.TryGetProperty(nameof(TimingAudit.BatchId), out var batch))
+        {
+            if (batch.ValueKind != JsonValueKind.String || !batch.TryGetGuid(out var id) || id == Guid.Empty)
+            { throw new SeriesFileException("The timing audit batch identifier is unreadable. Restore a verified backup."); }
+            batchId = id;
+        }
+        return new(row.Id, row.ListId, row.At, row.Operator, row.Reason,
+            StoredJson.Read<TimingDecision>(row.BeforeJson, "timing audit decision"), after, row.ReversesId) { BatchId = batchId };
+    }
 }

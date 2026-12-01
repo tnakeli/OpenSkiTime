@@ -10,7 +10,14 @@ public sealed class SessionStore
     private sealed record Claims(Guid SessionId, long Expires, string? Publisher = null);
     // Generation and Revision identify the state for viewer synchronization; both are set whenever State is.
     private sealed record Entry(DateTimeOffset Expires, LiveSnapshot? State, RadioRoom? Radio = null, string? Generation = null, long Revision = 0,
-        string? Publisher = null);
+        string? Publisher = null, DocumentRoom? Documents = null);
+    // PDF documents of one session: the manifest the publisher declared and the verified bytes received so far. RAM-only and
+    // removed with the session (delete, Delete All Data, expiry, restart); mutated only under the store lock.
+    private sealed class DocumentRoom
+    {
+        public LiveDocumentInfo[] Manifest = [];
+        public readonly Dictionary<string, byte[]> Bytes = [];
+    }
     // Race radio of one session: worker health and a RAM-only ring of clips. Removed with the session (delete, Delete All
     // Data, expiry); nothing is written to disk. Mutated only under the store lock.
     private sealed class RadioRoom
@@ -40,6 +47,9 @@ public sealed class SessionStore
     private readonly TimeSpan _lifetime;
     private readonly long _radioBytes;
     private readonly long _musicBytes;
+    private readonly long _documentBytes;
+    // At most half of the server's connections may carry a PDF upload (a stored-document retry included), so result publishing always finds a free one.
+    private readonly int _maxUploads;
     public SessionStore(IConfiguration config, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(config); ArgumentNullException.ThrowIfNull(time);
@@ -57,6 +67,8 @@ public sealed class SessionStore
         _lifetime = TimeSpan.FromDays(Math.Clamp(config.GetValue("LiveTiming:TokenDays", 14), 1, 14));
         _radioBytes = Math.Clamp(config.GetValue("LiveTiming:RadioMaxMegabytes", 64), 1, 1024) * 1024L * 1024L;
         _musicBytes = Math.Clamp(config.GetValue("LiveTiming:RadioMusicMaxMegabytes", 256), 0, 4096) * 1024L * 1024L;
+        _documentBytes = Math.Clamp(config.GetValue("LiveTiming:DocumentMaxMegabytes", LiveDocuments.DefaultServerBytes / (1024 * 1024)), 1, 4096) * 1024L * 1024L;
+        _maxUploads = Math.Max(1, Math.Clamp(config.GetValue("LiveTiming:MaxConnections", 1000), 10, 10000) / 2);
     }
     public LiveSession Create(string publicBase, string publisher)
     {
@@ -322,6 +334,160 @@ public sealed class SessionStore
                 ? null : (clip.Audio, clip.ContentType);
         }
     }
+    /// <summary>The server-wide limit for stored PDF documents, as reported to publishers.</summary>
+    public LiveDocumentCapability DocumentCapability => LiveDocuments.Capability(_documentBytes);
+    /// <summary>
+    /// Replaces the session's document manifest after validating it completely. Documents already received stay when the new
+    /// manifest lists them; every other document is removed at once. The reply names the documents still to upload. A manifest
+    /// reserves nothing server-wide: the server-wide limit counts received bytes (AddDocument).
+    /// </summary>
+    public LiveDocumentManifestReply SetDocuments(Guid id, LiveDocumentManifest manifest)
+    {
+        ArgumentNullException.ThrowIfNull(manifest); LiveDocuments.Validate(manifest);
+        lock (_gate)
+        {
+            Prune();
+            var room = DocumentsOf(id);
+            // A kept document must be declared with its real size, because the per-session limits count declared sizes.
+            if (manifest.Documents.Any(x => room.Bytes.TryGetValue(x.Id, out var kept) && kept.Length != x.Bytes)) { throw new LiveValidationException("Invalid live document manifest."); }
+            room.Manifest = [.. manifest.Documents];
+            foreach (var stale in room.Bytes.Keys.Where(x => room.Manifest.All(d => d.Id != x)).ToArray()) { room.Bytes.Remove(stale); }
+            return new([.. room.Manifest.Where(x => !room.Bytes.ContainsKey(x.Id)).Select(x => x.Id)]);
+        }
+    }
+    /// <summary>The manifest entry an upload of this ID would have to match; null when the session has no such listed document.</summary>
+    public LiveDocumentInfo? DocumentSlot(Guid id, string documentId)
+    {
+        lock (_gate) { Prune(); return _sessions.GetValueOrDefault(id)?.Documents?.Manifest.FirstOrDefault(x => x.Id == documentId); }
+    }
+    /// <summary>
+    /// A reserved share of the server-wide document memory for one upload in flight; disposing releases it. Declared is the manifest
+    /// entry the reservation was made for, and the only size the upload may use. AlreadyStored: the document is stored already, so
+    /// no bytes are reserved, the body is only validated, and the upload still occupies one of the limited upload slots.
+    /// </summary>
+    public sealed class UploadReservation : IDisposable
+    {
+        private readonly SessionStore _store; private readonly (Guid, string) _key; private readonly long _bytes; private int _released;
+        internal UploadReservation(SessionStore store, (Guid, string) key, LiveDocumentInfo declared, bool stored)
+        { _store = store; _key = key; Declared = declared; AlreadyStored = stored; _bytes = stored ? 0 : declared.Bytes; }
+        public LiveDocumentInfo Declared { get; }
+        public bool AlreadyStored { get; }
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0) { lock (_store._gate) { _store._uploads.Remove(_key); _store._uploadBytes -= _bytes; } }
+        }
+    }
+    // The exact bytes reserved for each upload in flight, so a manifest change cannot make a release or commit use another size.
+    private readonly Dictionary<(Guid, string), long> _uploads = [];
+    private long _uploadBytes;
+    // Buffers held by running downloads. A removed document stays charged to the server-wide limit until its last download ends.
+    private readonly Dictionary<byte[], int> _leases = new(ReferenceEqualityComparer.Instance);
+    // Stored documents plus buffers that were removed but are still being sent. Called under the store lock.
+    private long DocumentBytesInUse()
+    {
+        var stored = _sessions.Values.Sum(x => x.Documents?.Bytes.Values.Sum(b => (long)b.Length) ?? 0);
+        if (_leases.Count == 0) { return stored; }
+        var live = new HashSet<byte[]>(_sessions.Values.SelectMany(x => x.Documents is { } d ? d.Bytes.Values : Enumerable.Empty<byte[]>()), ReferenceEqualityComparer.Instance);
+        return stored + _leases.Keys.Where(x => !live.Contains(x)).Sum(x => (long)x.Length);
+    }
+    /// <summary>
+    /// Looks up the manifest entry and reserves exactly its byte count in one locked step, before the buffer is allocated or any byte is
+    /// read: stored documents plus all uploads in flight never exceed the limit (503 otherwise, nothing evicted). 409 when the document
+    /// is not listed or is already being uploaded (a retry of a stored document included). A stored document returns a reservation with
+    /// AlreadyStored that reserves no bytes. Every reservation takes an upload slot (503 when all are taken), so uploads never use all connections.
+    /// </summary>
+    public UploadReservation ReserveUpload(Guid id, string documentId)
+    {
+        lock (_gate)
+        {
+            Prune();
+            var room = _sessions.GetValueOrDefault(id)?.Documents;
+            if (room?.Manifest.FirstOrDefault(x => x.Id == documentId) is not { } declared) { throw new LiveConflictException(); }
+            if (_uploads.ContainsKey((id, documentId))) { throw new LiveConflictException(); }
+            if (_uploads.Count >= _maxUploads) { throw new LiveCapacityException(); }
+            if (room.Bytes.ContainsKey(documentId)) { _uploads[(id, documentId)] = 0; return new(this, (id, documentId), declared, true); }
+            if (DocumentBytesInUse() + _uploadBytes + declared.Bytes > _documentBytes) { throw new LiveCapacityException(); }
+            _uploads[(id, documentId)] = declared.Bytes; _uploadBytes += declared.Bytes;
+            return new(this, (id, documentId), declared, false);
+        }
+    }
+    /// <summary>
+    /// Stores the bytes of a listed document after verifying size, <c>%PDF-</c> prefix and SHA-256 against the manifest; the
+    /// hash is computed outside the lock. Over the server-wide limit the upload is refused (503) and no other session loses
+    /// anything. A repeated upload of a stored document changes nothing. Uploads in flight of other documents keep their reservations.
+    /// </summary>
+    public void AddDocument(Guid id, string documentId, byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        var declared = DocumentSlot(id, documentId) ?? throw new LiveConflictException();
+        if (!LiveDocuments.Matches(declared, data)) { throw new LiveValidationException("Invalid live document."); }
+        lock (_gate)
+        {
+            Prune();
+            // The manifest may have changed while the body was read: the bytes must still be the declared document.
+            if (_sessions.GetValueOrDefault(id)?.Documents is not { } room || room.Manifest.All(x => x != declared)) { throw new LiveConflictException(); }
+            if (room.Bytes.ContainsKey(documentId)) { return; }
+            // This upload's own reservation is part of _uploadBytes at the size that was reserved; other uploads in flight must still fit.
+            var reserved = _uploads.GetValueOrDefault((id, documentId));
+            if (reserved != 0 && reserved != data.Length) { throw new LiveConflictException(); }
+            if (DocumentBytesInUse() + _uploadBytes - reserved + data.Length > _documentBytes) { throw new LiveCapacityException(); }
+            room.Bytes[documentId] = data;
+        }
+    }
+    /// <summary>Whether the session's active manifest still lists this exact document and its bytes are stored; checked after a validated retry.</summary>
+    public bool IsStored(Guid id, LiveDocumentInfo declared)
+    {
+        ArgumentNullException.ThrowIfNull(declared);
+        lock (_gate)
+        {
+            Prune();
+            return _sessions.GetValueOrDefault(id)?.Documents is { } room && room.Manifest.Any(x => x == declared) && room.Bytes.ContainsKey(declared.Id);
+        }
+    }
+    /// <summary>The documents of the session that can be downloaded now, in manifest order.</summary>
+    public LiveDocumentInfo[] Documents(Guid id)
+    {
+        lock (_gate)
+        {
+            Prune();
+            return _sessions.GetValueOrDefault(id)?.Documents is { } room ? [.. room.Manifest.Where(x => room.Bytes.ContainsKey(x.Id))] : [];
+        }
+    }
+    /// <summary>A document's metadata and bytes, only while the session's active manifest lists it and its bytes were received.</summary>
+    public (LiveDocumentInfo Info, byte[] Bytes)? Document(Guid id, string documentId)
+    {
+        lock (_gate)
+        {
+            Prune();
+            return _sessions.GetValueOrDefault(id)?.Documents is { } room && room.Manifest.FirstOrDefault(x => x.Id == documentId) is { } info
+                && room.Bytes.TryGetValue(documentId, out var bytes) ? (info, bytes) : null;
+        }
+    }
+    /// <summary>
+    /// Like Document, for a download: the buffer stays charged to the server-wide limit until the lease is disposed, even when the
+    /// document is removed meanwhile. The caller must dispose the lease when the response ends or aborts.
+    /// </summary>
+    public (LiveDocumentInfo Info, byte[] Bytes, IDisposable Lease)? LeaseDocument(Guid id, string documentId)
+    {
+        lock (_gate)
+        {
+            if (Document(id, documentId) is not { } found) { return null; }
+            _leases[found.Bytes] = _leases.GetValueOrDefault(found.Bytes) + 1;
+            return (found.Info, found.Bytes, new Lease(this, found.Bytes));
+        }
+    }
+    private sealed class Lease(SessionStore store, byte[] bytes) : IDisposable
+    {
+        private int _released;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) != 0) { return; }
+            lock (store._gate)
+            {
+                if (store._leases.GetValueOrDefault(bytes) <= 1) { store._leases.Remove(bytes); } else { store._leases[bytes]--; }
+            }
+        }
+    }
     /// <summary>Every live session, with or without published state.</summary>
     public IReadOnlyList<Guid> Sessions()
     {
@@ -338,6 +504,15 @@ public sealed class SessionStore
         if (entry.Radio is { } room) { return room; }
         room = new RadioRoom();
         _sessions[id] = entry with { Radio = room };
+        return room;
+    }
+    // Documents, like radio, need published state; a session not restored after a restart answers 409 until it has.
+    private DocumentRoom DocumentsOf(Guid id)
+    {
+        if (_sessions.GetValueOrDefault(id) is not { State: not null } entry) { throw new LiveConflictException(); }
+        if (entry.Documents is { } room) { return room; }
+        room = new DocumentRoom();
+        _sessions[id] = entry with { Documents = room };
         return room;
     }
     // Publisher names compare like configured key names: case-insensitively.

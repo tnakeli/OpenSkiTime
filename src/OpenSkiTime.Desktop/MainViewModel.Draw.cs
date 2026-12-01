@@ -502,6 +502,8 @@ public sealed partial class MainViewModel
     {
         if (DrawBlockReason is { Length: > 0 } reason) { SetStatus(reason, error: true); return; }
         if (DrawCompetition is not { } competition || _drawDesk is null) { return; }
+        // Draw block again has already asked (and set the flag); replacing an existing Run 1 list asks here.
+        if (DrawRun == 1 && DrawRevision is not null && !_keepDrawSeeds && !await dialogs.ConfirmRedrawAsync()) { return; }
         IsDrawBusy = true;
         await GuardAsync(async () =>
         {

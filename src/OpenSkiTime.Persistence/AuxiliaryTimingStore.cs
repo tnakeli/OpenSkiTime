@@ -24,17 +24,23 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
             await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
             await using var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
             await db.Database.UseTransactionAsync(transaction, ct);
-            if (!await db.StartLists.AnyAsync(x => x.Id == listId, ct))
-            { throw new DomainValidationException("Select a saved start list for auxiliary evidence."); }
-            var sessions = (await db.AuxiliaryCaptures.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct))
-                .OrderBy(x => x.StartedAt).ThenBy(x => x.Id).Select(ToAuxiliaryCapture).ToArray();
-            var ids = sessions.Select(x => x.Capture.Id).ToArray();
-            var packets = await db.AuxiliaryRawPackets.AsNoTracking().Where(x => ids.Contains(x.SessionId)).ToArrayAsync(ct);
-            return new(listId, sessions, packets.Select(x => new RawTimingPacket(x.SessionId, x.Sequence,
-                x.ReceivedAt, x.Protocol, x.Source, x.Stream, x.Bytes)).ToArray());
+            return await ReadAuxiliaryTimingAsync(db, listId, ct);
         }
         catch (Exception ex) when (ex is SqliteException or JsonException or IOException or UnauthorizedAccessException)
         { throw new SeriesFileException("Auxiliary evidence could not be read. Preserve this file and check storage.", ex); }
+    }
+
+    // Reads through the caller's context and transaction (same snapshot, no second connection). AsNoTracking only.
+    internal static async Task<AuxiliaryTimingData> ReadAuxiliaryTimingAsync(SeriesDbContext db, Guid listId, CancellationToken ct)
+    {
+        if (!await db.StartLists.AsNoTracking().AnyAsync(x => x.Id == listId, ct))
+        { throw new DomainValidationException("Select a saved start list for auxiliary evidence."); }
+        var sessions = (await db.AuxiliaryCaptures.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct))
+            .OrderBy(x => x.StartedAt).ThenBy(x => x.Id).Select(ToAuxiliaryCapture).ToArray();
+        var ids = sessions.Select(x => x.Capture.Id).ToArray();
+        var packets = await db.AuxiliaryRawPackets.AsNoTracking().Where(x => ids.Contains(x.SessionId)).ToArrayAsync(ct);
+        return new(listId, sessions, packets.Select(x => new RawTimingPacket(x.SessionId, x.Sequence,
+            x.ReceivedAt, x.Protocol, x.Source, x.Stream, x.Bytes)).ToArray());
     }
 
     public async Task<AuxiliaryCaptureSession> BeginAuxiliaryCaptureAsync(Guid listId, AuxiliaryTimingRole role,

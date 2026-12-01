@@ -60,7 +60,7 @@ public sealed partial class TimingView
 
     private void CloseDialogs()
     {
-        foreach (Window? dialog in new Window?[] { _classificationDialog, _forerunnerDialog })
+        foreach (Window? dialog in new Window?[] { _classificationDialog, _forerunnerDialog, TimestampIgnoreDialog })
         {
             if (dialog is null) { continue; }
             dialog.DataContext = null;
