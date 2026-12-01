@@ -328,6 +328,30 @@ public sealed class LiveDocumentTests
         Assert.False(fits.AlreadyStored);
     }
 
+    [Fact]
+    public void DownloadSlotsAreSharedBySessionsAndReleasedWithTheLease()
+    {
+        var store = Store(settings: ("LiveTiming:MaxConnections", "10"));
+        var first = Published(store, "a");
+        var second = Published(store, "b");
+        var pdf = Pdf(1000, 1);
+        var id = LiveDocuments.Id(pdf);
+        foreach (var session in new[] { first, second })
+        {
+            store.SetDocuments(session.SessionId, Manifest(pdf));
+            store.AddDocument(session.SessionId, id, pdf);
+        }
+
+        using var one = store.LeaseDocument(first.SessionId, id)!.Value.Lease;
+        using var two = store.LeaseDocument(first.SessionId, id)!.Value.Lease;
+        Assert.Throws<LiveCapacityException>(() => store.LeaseDocument(second.SessionId, id));
+        one.Dispose();
+        one.Dispose();
+
+        using var recovered = store.LeaseDocument(second.SessionId, id)!.Value.Lease;
+        Assert.Throws<LiveCapacityException>(() => store.LeaseDocument(first.SessionId, id));
+    }
+
     private sealed class LimitFeature : Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature
     {
         public bool IsReadOnly => false;

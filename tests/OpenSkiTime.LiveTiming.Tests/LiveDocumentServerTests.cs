@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -283,42 +284,98 @@ public sealed class LiveDocumentServerTests
     }
 
     [Fact]
-    public async Task ALargeSlowUploadDoesNotDelayResultPublishingAndIsBoundedByItsTimeout()
+    public async Task ResultsTakePriorityOverAPdfOnTheSameConstrainedUplink()
     {
         await using var server = new ServerProcess(); await server.Start();
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         var session = await Publish(http, server);
-        using var results = new StandalonePublisher(server.Endpoint, session);
-        var state = SyntheticRace.Create(3);
-        await results.PublishAsync(state, false, CancellationToken.None);
-        // About 10 MiB trickling in over about 8 s, on its own connection and client.
-        var large = new LiveDocument("Large start list", "large.pdf", Pdf(10 * Mib, 7));
-        using var slow = new LiveDocumentPublisher(server.Endpoint, session, uploadTimeout: TimeSpan.FromSeconds(30), handler: new TrickleHandler(TimeSpan.FromMilliseconds(50)));
-        await slow.NegotiateAsync(CancellationToken.None);
-        var upload = slow.SyncAsync([large], CancellationToken.None);
-        await Task.Delay(1000);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        using var uplink = new SemaphoreSlim(1);
+        var pdfStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var results = new StandalonePublisher(server.Endpoint, session, handler: new SharedUplinkHandler(uplink));
+        using var documents = new LiveDocumentPublisher(server.Endpoint, session, handler: new SharedUplinkHandler(uplink, pdfStarted));
+        var large = new LiveDocument("Large start list", "large.pdf", Pdf(8 * Mib, 7));
+        var upload = documents.SyncAsync([large], deadline.Token);
+        await pdfStarted.Task.WaitAsync(deadline.Token);
         Assert.False(upload.IsCompleted);
-        var worst = TimeSpan.Zero;
+
+        using var resultDeadline = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        resultDeadline.CancelAfter(TimeSpan.FromSeconds(2));
+        var state = SyntheticRace.Create(2000);
+        await results.PublishAsync(state, true, resultDeadline.Token);
         for (var i = 1; i <= 3; i++)
         {
-            var started = Stopwatch.GetTimestamp();
             state = SyntheticRace.Update(state, i, LiveStatus.OnCourse);
-            await results.PublishAsync(state, false, CancellationToken.None);
-            var took = Stopwatch.GetElapsedTime(started);
-            if (took > worst) { worst = took; }
+            await results.PublishAsync(state, false, resultDeadline.Token);
         }
-        Assert.False(upload.IsCompleted, "The results were published while the upload was still running.");
-        Assert.True(worst < TimeSpan.FromSeconds(2), $"Publishing results took {worst.TotalMilliseconds:0} ms during the upload.");
-        Assert.Equal([large.Id], (await upload).Uploaded);
+        var served = await http.GetFromJsonAsync<LiveSnapshot>($"{server.Endpoint}/api/sessions/{session.SessionId}/state", LiveJson.Options, deadline.Token);
+        Assert.Equal(4, served!.Version);
+        Assert.All(served.Runs[0].Results.Take(3), row => Assert.Equal(LiveStatus.OnCourse, row.Status));
+        var deferred = await upload.WaitAsync(resultDeadline.Token);
+        Assert.Empty(deferred.Uploaded);
+        Assert.Equal([large.Id], deferred.Deferred!);
+        Assert.Empty(await Listed(http, server, session));
+        Assert.Equal([large.Id], (await documents.SyncAsync([large], deadline.Token)).Uploaded);
         Assert.Equal([large.Id], await Listed(http, server, session));
-        // A upload that cannot finish within its own timeout fails there: nothing is stored, and results keep flowing.
+        Assert.Equal(large.Content, await http.GetByteArrayAsync(Url(server, session, large.Id), deadline.Token));
+    }
+
+    [Fact]
+    public async Task ASlowPublisherUploadIsBoundedByItsTimeout()
+    {
+        await using var server = new ServerProcess(); await server.Start();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        var session = await Publish(http, server);
         var stalled = new LiveDocument("Stalled", "stalled.pdf", Pdf(6 * Mib, 8));
         using var bounded = new LiveDocumentPublisher(server.Endpoint, session, uploadTimeout: TimeSpan.FromSeconds(1), handler: new TrickleHandler(TimeSpan.FromMilliseconds(100)));
         var clock = Stopwatch.StartNew();
-        await Assert.ThrowsAsync<IOException>(() => bounded.SyncAsync([large, stalled], CancellationToken.None));
+        await Assert.ThrowsAsync<IOException>(() => bounded.SyncAsync([stalled], CancellationToken.None));
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(8), $"The upload timeout took {clock.Elapsed.TotalSeconds:0.0} s.");
-        Assert.Equal([large.Id], await Listed(http, server, session));
-        await results.PublishAsync(state, true, CancellationToken.None);
+        Assert.Empty(await Listed(http, server, session));
+        using var results = new StandalonePublisher(server.Endpoint, session);
+        await results.PublishAsync(SyntheticRace.Create(3), true, CancellationToken.None);
+    }
+
+    // Both clients write real request bodies through the same serial link, one chunk at a time.
+    private sealed class SharedUplinkHandler(SemaphoreSlim link, TaskCompletionSource? pdfStarted = null)
+        : DelegatingHandler(new HttpClientHandler { AllowAutoRedirect = false })
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.Content is not { } original) { return await base.SendAsync(request, ct); }
+            using (original)
+            {
+                var started = original.Headers.ContentType?.MediaType == LiveDocuments.ContentType ? pdfStarted : null;
+                request.Content = new SharedUplinkContent(await original.ReadAsByteArrayAsync(ct), link, started);
+                foreach (var header in original.Headers) { request.Content.Headers.TryAddWithoutValidation(header.Key, header.Value); }
+                return await base.SendAsync(request, ct);
+            }
+        }
+    }
+
+    private sealed class SharedUplinkContent(byte[] bytes, SemaphoreSlim link, TaskCompletionSource? started) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken ct)
+        {
+            const int chunk = 64 * 1024;
+            for (var offset = 0; offset < bytes.Length; offset += chunk)
+            {
+                await link.WaitAsync(ct);
+                try
+                {
+                    await Task.Delay(30, ct);
+                    await stream.WriteAsync(bytes.AsMemory(offset, Math.Min(chunk, bytes.Length - offset)), ct);
+                    await stream.FlushAsync(ct);
+                    started?.TrySetResult();
+                }
+                finally { link.Release(); }
+            }
+        }
+
+        protected override bool TryComputeLength(out long length) { length = bytes.Length; return true; }
     }
 
     [Fact]
@@ -451,6 +508,97 @@ public sealed class LiveDocumentServerTests
             await Task.Delay(Timeout.Infinite, stop);
         }
         protected override bool TryComputeLength(out long length) { length = data.Length; return true; }
+    }
+
+    [Fact]
+    public async Task SlowDownloadsLeaveRoomForResultsAndReleaseSlotsAndMemory()
+    {
+        await using var server = new ServerProcess(environment: new Dictionary<string, string>
+        {
+            ["LiveTiming__MaxConnections"] = "10",
+            ["LiveTiming__DocumentMaxMegabytes"] = "10"
+        });
+        await server.Start();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        var session = await Publish(http, server);
+        var large = Pdf(9 * Mib, 7);
+        var replacement = Pdf(2 * Mib, 8);
+        var id = Id(large);
+        var url = Url(server, session, id);
+        using (var manifest = await Declare(http, server, session, session.PublisherToken, Info(large)))
+        { manifest.EnsureSuccessStatusCode(); }
+        Assert.Equal(HttpStatusCode.OK, await Upload(http, server, session, id, large, session.PublisherToken));
+
+        using var slow = new HttpClient(new SocketsHttpHandler
+        {
+            ResponseDrainTimeout = TimeSpan.Zero,
+            ConnectCallback = async (context, ct) =>
+            {
+                var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ReceiveBufferSize = 64 * 1024 };
+                try
+                {
+                    await socket.ConnectAsync(context.DnsEndPoint, ct);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch { socket.Dispose(); throw; }
+            }
+        });
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var first = await slow.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+        using var second = await slow.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+
+        using (var prompt = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token))
+        {
+            prompt.CancelAfter(TimeSpan.FromSeconds(3));
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
+            {
+                using var rejected = await http.GetAsync(url, prompt.Token);
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, rejected.StatusCode);
+                Assert.True(rejected.Headers.ConnectionClose);
+            }));
+
+            using var results = new StandalonePublisher(server.Endpoint, session);
+            var state = SyntheticRace.Create(3);
+            await results.PublishAsync(state, true, prompt.Token);
+            await results.PublishAsync(SyntheticRace.Update(state, 1, LiveStatus.OnCourse), false, prompt.Token);
+            var served = await http.GetFromJsonAsync<LiveSnapshot>($"{server.Endpoint}/api/sessions/{session.SessionId}/state", LiveJson.Options, prompt.Token);
+            Assert.Equal(2, served!.Version);
+            Assert.Equal(LiveStatus.OnCourse, served.Runs[0].Results[0].Status);
+        }
+
+        using (var body = new MemoryStream(large.Length))
+        {
+            await first.Content.CopyToAsync(body, deadline.Token);
+            Assert.Equal(large, body.ToArray());
+        }
+        // A one-byte range can now claim the freed slot while the other full response is still stalled.
+        while (true)
+        {
+            using var range = new HttpRequestMessage(HttpMethod.Get, url);
+            range.Headers.Range = new RangeHeaderValue(0, 0);
+            using var response = await http.SendAsync(range, deadline.Token);
+            if (response.StatusCode == HttpStatusCode.PartialContent) { break; }
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            await Task.Delay(50, deadline.Token);
+        }
+
+        using (var manifest = await Declare(http, server, session, session.PublisherToken, Info(replacement)))
+        { manifest.EnsureSuccessStatusCode(); }
+        var replacementId = Id(replacement);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await Upload(http, server, session, replacementId, replacement, session.PublisherToken));
+        second.Dispose();
+        // Only a live lease on the removed 9 MiB PDF can prevent this 2 MiB upload from fitting.
+        while (true)
+        {
+            deadline.Token.ThrowIfCancellationRequested();
+            var status = await Upload(http, server, session, replacementId, replacement, session.PublisherToken);
+            if (status == HttpStatusCode.OK) { break; }
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, status);
+            await Task.Delay(50, deadline.Token);
+        }
+        Assert.Equal(replacement, await http.GetByteArrayAsync(Url(server, session, replacementId), deadline.Token));
     }
 
     [Fact]

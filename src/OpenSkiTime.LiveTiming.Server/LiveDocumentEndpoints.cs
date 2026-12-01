@@ -5,6 +5,9 @@ namespace OpenSkiTime.LiveTiming.Server;
 /// <summary>The PDF document upload endpoint, separate from Program so that its ordering of authorization and body limit is testable.</summary>
 public static class LiveDocumentEndpoints
 {
+    internal static int MaxConnections(IConfiguration config) =>
+        Math.Clamp(config.GetValue("LiveTiming:MaxConnections", 1000), 10, 10000);
+
     /// <summary>
     /// One PDF as the raw request body. The session token is checked and the document must be listed before the body limit is raised to
     /// the declared size (at most 10 MiB) and any byte is read, so an unauthorized request never gets the larger limit.

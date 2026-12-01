@@ -10,7 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 var maxBodyBytes = Math.Clamp(builder.Configuration.GetValue("LiveTiming:MaxBodyBytes", 2 * 1024 * 1024), 65536, 8 * 1024 * 1024);
 var creationPerMinute = Math.Clamp(builder.Configuration.GetValue("LiveTiming:CreationPerMinute", 5), 1, 100);
 var requestsPerMinute = Math.Clamp(builder.Configuration.GetValue("LiveTiming:RequestsPerMinute", 3000), 60, 100000);
-var maxConnections = Math.Clamp(builder.Configuration.GetValue("LiveTiming:MaxConnections", 1000), 10, 10000);
+var maxConnections = LiveDocumentEndpoints.MaxConnections(builder.Configuration);
 var connectionsPerClient = Math.Clamp(builder.Configuration.GetValue("LiveTiming:ConnectionsPerClient", 200), 1, maxConnections);
 var documentUploadTimeout = TimeSpan.FromSeconds(Math.Clamp(builder.Configuration.GetValue("LiveTiming:DocumentUploadSeconds", 60), 5, 600));
 var trustForwardedFor = builder.Configuration.GetValue("LiveTiming:TrustForwardedFor", false);
@@ -192,6 +192,8 @@ app.MapPut("/api/sessions/{id:guid}/documents/{documentId}", (Guid id, string do
     LiveDocumentEndpoints.Upload(id, documentId, context, store, documentUploadTimeout));
 app.MapGet("/api/sessions/{id:guid}/documents/{documentId}", (Guid id, string documentId, HttpContext context, SessionStore store) =>
 {
+    // Close HTTP/1.x document connections after the response so they cannot occupy idle Kestrel slots.
+    if (context.Request.Protocol.StartsWith("HTTP/1.", StringComparison.Ordinal)) { context.Response.Headers.Connection = "close"; }
     // The buffer stays charged to the server-wide limit until the response ends, even when the document is removed meanwhile.
     if (!LiveDocuments.IsId(documentId) || store.LeaseDocument(id, documentId) is not { } document) { return Results.NotFound(); }
     context.Response.RegisterForDispose(document.Lease);
@@ -199,7 +201,7 @@ app.MapGet("/api/sessions/{id:guid}/documents/{documentId}", (Guid id, string do
     headers.ContentDisposition = LiveDocuments.ContentDisposition(document.Info.FileName);
     headers.ContentSecurityPolicy = LiveDocuments.ContentSecurityPolicy;
     headers.XContentTypeOptions = "nosniff";
-    return Results.Bytes(document.Bytes, LiveDocuments.ContentType, enableRangeProcessing: true);
+    return Results.Stream(new MemoryStream(document.Bytes, writable: false), LiveDocuments.ContentType, enableRangeProcessing: true);
 });
 app.MapDelete("/api/sessions/{id:guid}", Delete);
 app.MapDelete("/api/sessions/{id:guid}/data", Delete);
