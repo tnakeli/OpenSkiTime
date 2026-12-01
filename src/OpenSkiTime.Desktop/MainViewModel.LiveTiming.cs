@@ -62,6 +62,8 @@ public sealed partial class MainViewModel
         if (_livePanel is not null) { await _livePanel.DisposeAsync(); }
         foreach (var channel in LiveChannels) { channel.Update(new(channel.Kind, new(PublisherState.Stopped), null)); }
         _livePanel = new ControlPanelProcess();
+        _lastPdfOffer = null;
+        _nextPdfOffer = default;
         _livePanel.PrepareSnapshot = settings =>
         {
             var completion = new TaskCompletionSource<ControlPanelInput>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -179,6 +181,7 @@ public sealed partial class MainViewModel
         }
         UpdateAnnouncementAvailability();
         if (updateError) { LiveTimingError = state.Error; }
+        UpdatePdfLiveStatuses(state);
     }
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Optional state projection cannot interrupt capture.")]
     private void PollLiveTiming()
@@ -192,6 +195,8 @@ public sealed partial class MainViewModel
             {
                 _liveCompetitionId = TimingCompetition?.Id; _liveSnapshot = null;
                 _livePanel.ClearSnapshot();
+                _lastPdfOffer = null;
+                _nextPdfOffer = default;
                 _ = RunLiveControlAsync(async () =>
                 {
                     if (_livePanel?.IsConnected != true) { return; }
@@ -200,6 +205,15 @@ public sealed partial class MainViewModel
                     { await BuildLiveSnapshotAsync(); }
                 });
                 return;
+            }
+            if (!_preparingLivePdfs && _liveCompetitionId is { } competition && workspace.FilePath is { } file
+                && DateTimeOffset.UtcNow >= _nextPdfOffer && _livePanel.State.Channels.Any(x =>
+                    x.Kind is PublisherKind.Local or PublisherKind.Cloud
+                    && (x.Health.State is PublisherState.Starting or PublisherState.Running or PublisherState.Reconnecting
+                        || x.Health.State == PublisherState.Stopped && x.Health.PublicUrl is not null)))
+            {
+                _nextPdfOffer = DateTimeOffset.UtcNow.AddSeconds(5);
+                _ = OfferLivePdfsAsync(competition, file, _livePanel);
             }
             if (workspace.Timing?.ReadProjection() is not { } projection || ReferenceEquals(projection.Snapshot, _liveObservedTiming)
                 || _liveSnapshot is null || projection.List.Id != _timingList?.Id) { return; }

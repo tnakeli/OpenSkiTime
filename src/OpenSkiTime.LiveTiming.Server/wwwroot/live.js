@@ -85,6 +85,34 @@
   }
   // One element with optional class and text.
   const element = (tag, className, text) => { const e = document.createElement(tag); if (className) e.className = className; if (text != null) e.textContent = text; return e; };
+  let documentRequest;
+  async function refreshDocuments() {
+    documentRequest?.abort();
+    const request = documentRequest = new AbortController();
+    try {
+      const base = `/api/sessions/${encodeURIComponent(id)}/documents`;
+      const response = await fetch(base, {cache:'no-store', signal:request.signal});
+      if (!response.ok && response.status !== 404) return;
+      const {documents} = response.ok ? await response.json() : {documents:[]};
+      if (request.signal.aborted || ended) return;
+      get('documentList').replaceChildren(...documents.map(d => {
+        const row = element('li'), link = element('a', '', d.title);
+        link.href = `${base}/${encodeURIComponent(d.id)}`;
+        link.target = '_blank'; link.rel = 'noopener';
+        const bytes = d.bytes;
+        const size = bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / 1048576).toFixed(1)} MiB`;
+        const details = element('span', 'muted', size);
+        if (d.updatedAt) {
+          const updated = element('time', '', new Date(d.updatedAt).toLocaleString());
+          updated.dateTime = d.updatedAt;
+          details.append(' · ', updated);
+        }
+        row.append(link, details);
+        return row;
+      }));
+      get('documents').hidden = documents.length === 0;
+    } catch { /* The next subscription or change will refresh the list. */ }
+  }
   // The person name rule of OpenSkiTime: surname in bold capitals, then the first name ("KORPI Sofia").
   const personName = p => { const e = element('span', 'person'); e.append(element('span', 'last', (p.lastName || '').toLocaleUpperCase()), ' ', p.firstName || ''); return e; };
   // Flags are Unicode regional-indicator pairs. Where the platform draws them as two letters (Windows desktops), the page
@@ -425,6 +453,7 @@
     if (socket !== current) return;
     sync = step.sync;
     if (step.show) { stale = sync.phase === 'awaiting' && !!sync.state; ended = sync.phase === 'deleted'; render(ended ? null : sync.state); }
+    if (ended || stale) { documentRequest?.abort(); get('documents').hidden = true; }
     if (step.resync) {
       const delay = Math.max(500 + Math.random() * 4500, lastResync + 3000 - Date.now());
       setTimeout(() => {
@@ -452,6 +481,7 @@
             handshaken = true; attempt = 0; sync = liveSyncConnect(sync, current); connection('Live');
             send(current, {type: 1, target: 'WatchSync', arguments: [id, liveSyncVersion], invocationId: '1'});
           }
+          else if (message.type === 1 && message.target === 'DocumentsChanged') refreshDocuments();
           else if (message.type === 1 && message.target === 'Radio') liveRadio.update(id, message.arguments[0]);
           else if (message.type === 1 && message.target === 'Viewers') viewers(message.arguments[0]);
           // Every (re)subscription gets the complete state or an explicit status; after a service restart the server is
@@ -461,6 +491,8 @@
           else if (message.type === 1 && message.target === 'Beacon') apply(current, liveSyncBeacon(sync, current, message.arguments[0], Date.now()));
           // An older server has no WatchSync: subscribe as earlier pages did and take its complete states.
           else if (message.type === 3 && message.invocationId === '1' && message.error) send(current, {type: 1, target: 'Watch', arguments: [id], invocationId: '2'});
+          else if (message.type === 3 && ['1', '2'].includes(message.invocationId) && !message.error)
+            send(current, {type: 1, target: 'WatchDocuments', arguments: [], invocationId: 'documents'});
           else if (message.type === 1 && message.target === 'State') apply(current, liveSyncLegacy(sync, current, message.arguments[0]));
           else if (message.type === 7) drop(current);
         }

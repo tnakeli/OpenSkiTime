@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace OpenSkiTime.LiveTiming;
 
@@ -8,15 +9,18 @@ namespace OpenSkiTime.LiveTiming;
 /// One PDF document of a live session. Id is the lowercase hexadecimal SHA-256 of the file (content addressed), Bytes its exact
 /// size. Title and FileName are display metadata that the server accepts only in the sanitized form (LiveDocuments.Validate).
 /// </summary>
-public sealed record LiveDocumentInfo(string Id, string Title, string FileName, int Bytes);
-/// <summary>The complete set of documents a session offers; it replaces the previous set. An empty set removes every document.</summary>
-public sealed record LiveDocumentManifest(LiveDocumentInfo[] Documents);
+public sealed record LiveDocumentInfo(string Id, string Title, string FileName, int Bytes, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? UpdatedAt = null);
+/// <summary>
+/// Desired documents of a session. With KeepFileNames, a selected filename retains its previous listed copy until
+/// new bytes are ready, or indefinitely when no replacement is declared. An empty selection removes every document.
+/// </summary>
+public sealed record LiveDocumentManifest(LiveDocumentInfo[] Documents, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? KeepFileNames = null);
 /// <summary>The server's answer to a manifest: the IDs whose bytes it does not hold yet (all of them after a restart).</summary>
 public sealed record LiveDocumentManifestReply(string[] Missing);
-/// <summary>Public listing of the documents of a session that can be downloaded now (listed in the manifest and received).</summary>
+/// <summary>Public listing of the documents of a session that can be downloaded now.</summary>
 public sealed record LiveDocumentList(LiveDocumentInfo[] Documents);
 /// <summary>Limits a server enforces for PDF documents. A server without PDF documents reports no such capability.</summary>
-public sealed record LiveDocumentCapability(int MaxDocuments, int MaxDocumentBytes, int MaxSessionBytes, long MaxServerBytes);
+public sealed record LiveDocumentCapability(int MaxDocuments, int MaxDocumentBytes, int MaxSessionBytes, long MaxServerBytes, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AtomicReplacement = null);
 /// <summary>
 /// Optional features of a live server, answered by <c>GET /api/capabilities</c>. Servers older than PDF documents have no such
 /// endpoint (404); publishers must treat that as "no optional features" and keep publishing results.
@@ -33,6 +37,8 @@ public static class LiveDocuments
     public const int MaxDocumentBytes = 10 * 1024 * 1024;
     public const int MaxSessionBytes = 50 * 1024 * 1024;
     public const long DefaultServerBytes = 256L * 1024 * 1024;
+    public const int MaxLocalPath = 4096;
+    public const int MaxReportSelections = 40;
     public const int MaxTitleLength = 100;
     public const int MaxFileNameLength = 100;
     public const string ContentType = "application/pdf";
@@ -96,6 +102,11 @@ public static class LiveDocuments
     {
         if (manifest?.Documents is not { Length: <= MaxDocuments } documents) { throw new LiveValidationException("Invalid live document manifest."); }
         foreach (var document in documents) { Validate(document); }
+        if (manifest.KeepFileNames is { } keep && (keep.Length > MaxReportSelections || !keep.All(IsFileName)
+            || keep.Distinct(StringComparer.Ordinal).Count() != keep.Length
+            || documents.Select(x => x.FileName).Distinct(StringComparer.Ordinal).Count() != documents.Length
+            || documents.Any(x => !keep.Contains(x.FileName, StringComparer.Ordinal))))
+        { throw new LiveValidationException("Invalid document replacement manifest."); }
         if (documents.Select(x => x.Id).Distinct().Count() != documents.Length || documents.Sum(x => (long)x.Bytes) > MaxSessionBytes)
         { throw new LiveValidationException("Invalid live document manifest."); }
     }
@@ -108,5 +119,9 @@ public static class LiveDocuments
         ArgumentNullException.ThrowIfNull(document);
         return data.Length == document.Bytes && HasPdfPrefix(data) && Id(data) == document.Id;
     }
-    public static LiveDocumentCapability Capability(long maxServerBytes) => new(MaxDocuments, MaxDocumentBytes, MaxSessionBytes, maxServerBytes);
+    public static LiveDocumentCapability Capability(long maxServerBytes) => new(MaxDocuments, MaxDocumentBytes, MaxSessionBytes, maxServerBytes, true);
 }
+
+public sealed record LivePdfSource(string FileName, string Title, string? Path, string? ReceiptHash, DateTimeOffset? UpdatedAt, bool Current = true);
+public sealed record LivePdfSelection(Guid CompetitionId, LivePdfSource[] Reports);
+public sealed record LivePdfStatus(string FileName, string Message);

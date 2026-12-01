@@ -6,6 +6,8 @@ namespace OpenSkiTime.Persistence;
 
 internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
 {
+    private sealed record PdfLiveChoice(bool Enabled);
+
     // Optional extension table, created on the first PDF settings save; a file is valid with or without it.
     internal const string PdfFactorySchema = "CREATE TABLE IF NOT EXISTS PdfFactory (Id TEXT PRIMARY KEY NOT NULL, Json TEXT NOT NULL)";
     // Optional extension, read without DDL. Older supported files are unchanged on open.
@@ -21,12 +23,18 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
         await using var reader = await command.ExecuteReaderAsync(ct);
         EventPrintProfile profile = new();
         var reports = new List<GeneratedPdf>();
+        var live = new List<string>();
         while (await reader.ReadAsync(ct))
         {
             if (reader.GetString(0) == "profile") { profile = StoredJson.Read<EventPrintProfile>(reader.GetString(1), "PDF print profile"); }
+            else if (reader.GetString(0).StartsWith("live/", StringComparison.Ordinal))
+            {
+                if (StoredJson.Read<PdfLiveChoice>(reader.GetString(1), "PDF live selection").Enabled)
+                { live.Add(reader.GetString(0)[5..]); }
+            }
             else { reports.Add(StoredJson.Read<GeneratedPdf>(reader.GetString(1), "PDF generation metadata")); }
         }
-        return new(profile, reports.ToArray());
+        return new(profile, reports.ToArray()) { LiveReports = live.ToArray() };
     }
     public Task SavePrintProfileAsync(EventPrintProfile profile, CancellationToken ct = default)
     {
@@ -38,6 +46,14 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
     {
         ArgumentNullException.ThrowIfNull(report);
         return SavePdfSettingAsync("report/" + report.ReportId, JsonSerializer.Serialize(report), ct);
+    }
+    public Task SetPdfLiveAsync(string reportId, bool enabled, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reportId);
+        // Older PDF Factory readers expect every non-profile value to deserialize as a receipt.
+        var key = "live/" + reportId;
+        var value = new { ReportId = key, FileName = "", GeneratedAt = default(DateTimeOffset), SourceVersion = "", PdfHash = "", Enabled = enabled };
+        return SavePdfSettingAsync(key, JsonSerializer.Serialize(value), ct);
     }
     private async Task SavePdfSettingAsync(string id, string json, CancellationToken ct)
     {

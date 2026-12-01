@@ -17,6 +17,44 @@ public sealed class LiveProcessTests;
 public sealed class StandaloneE2ETests
 {
     [Fact]
+    public async Task CloudWorkerPublishesOnlyVerifiedReceiptBytesAndSynchronizesUncheck()
+    {
+        await using var server = new ServerProcess(); await server.Start();
+        await using var worker = new PublisherProcess();
+        using var http = new HttpClient { BaseAddress = new(server.Endpoint), Timeout = TimeSpan.FromSeconds(5) };
+        var snapshot = SyntheticRace.Create(3);
+        worker.Offer(snapshot);
+        var path = Path.GetTempFileName();
+        try
+        {
+            var pdf = "%PDF-1.4\n% synthetic report\n"u8.ToArray();
+            var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pdf));
+            await File.WriteAllBytesAsync(path, pdf);
+            var race = Guid.NewGuid();
+            var report = new LivePdfSource("start-list.pdf", "Start list", path, new string('0', 64), snapshot.UpdatedAt);
+            worker.OfferDocuments(new(race, [report]));
+            await worker.StartAsync(ProcessFixture.Artifact("Worker"),
+                new PublisherOptions(PublisherKind.Cloud, server.Endpoint, PublisherKey: server.PublisherKey), ProcessFixture.Host);
+            await ProcessFixture.Until(() => worker.Health.PdfStatus?.Any(x => x.Message.Contains("differs", StringComparison.Ordinal)) == true);
+            var url = $"api/sessions/{worker.ResumeSession!.SessionId}/documents";
+            Assert.Empty((await http.GetFromJsonAsync<LiveDocumentList>(url, LiveJson.Options))!.Documents);
+
+            worker.OfferDocuments(new(race, [report with { ReceiptHash = hash }]));
+            worker.Offer(SyntheticRace.Update(snapshot, 1, LiveStatus.Finished, 6012));
+            await ProcessFixture.Until(() => worker.Health.PdfStatus?.Any(x => x.Message == "Published") == true);
+            Assert.Equal(pdf, await http.GetByteArrayAsync($"{url}/{hash}"));
+            Assert.Equal(6012, (await Read(http, worker.ResumeSession!)).Runs[0].Results[0].Hundredths);
+
+            await worker.CommandAsync("stop");
+            await ProcessFixture.Until(() => worker.Health.State == PublisherState.Stopped);
+            worker.OfferDocuments(new(race, []));
+            await ProcessFixture.Until(() => worker.Health.PdfStatus is { Length: 0 } && worker.Health.PdfError is null);
+            Assert.Empty((await http.GetFromJsonAsync<LiveDocumentList>(url, LiveJson.Options))!.Documents);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public async Task CloudProcessPublishesEventsRecoversServerAndWorkerAndDeletesAllData()
     {
         await using var server = new ServerProcess(); await server.Start();

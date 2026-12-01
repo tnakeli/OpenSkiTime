@@ -214,3 +214,6 @@ tr.group .count { margin-left: 8px; font-weight: 400; color: var(--text-2); font
   overflow-wrap: anywhere;
 }
 #announcements li { padding-block: .2rem; }
+
+.documents li { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding-block: .25rem; overflow-wrap: anywhere; }
+.documents li .muted { font-variant-numeric: tabular-nums; }
