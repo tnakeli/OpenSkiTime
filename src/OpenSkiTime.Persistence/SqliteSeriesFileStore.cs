@@ -178,7 +178,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
     /// Checks a file read-only and returns its schema version. A file of the current version must have exactly the current
     /// schema; an older supported version is returned for upgrade. Unsupported files are rejected without being changed.
     /// </summary>
-    private static async Task<int> VerifyFormatAsync(string path, CancellationToken ct)
+    internal static async Task<int> VerifyFormatAsync(string path, CancellationToken ct)
     {
         await using var connection = new SqliteConnection(ConnectionString(path, SqliteOpenMode.ReadOnly));
         await connection.OpenAsync(ct);
@@ -366,7 +366,10 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
     }
 
     // A consistent single-file copy through SQLite's backup API, written to a temporary file and moved into place.
-    private static async Task CopyDatabaseAsync(string source, string destination, CancellationToken ct, bool verify = false)
+    // verifyCopy runs on the finished temporary copy before it is moved; when it throws, nothing is published. The move
+    // never replaces an existing file.
+    internal static async Task CopyDatabaseAsync(string source, string destination, CancellationToken ct, bool verify = false,
+        Func<string, CancellationToken, Task>? verifyCopy = null)
     {
         var parent = Path.GetDirectoryName(Path.GetFullPath(destination))!;
         var temporary = Path.Combine(parent, $".{Path.GetFileName(destination)}.{Guid.NewGuid():N}.tmp");
@@ -377,18 +380,14 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             {
                 await from.OpenAsync(ct);
                 await to.OpenAsync(ct);
+                await ExecuteAsync(from, null, "PRAGMA trusted_schema=OFF", ct);
+                await ExecuteAsync(to, null, "PRAGMA trusted_schema=OFF", ct);
                 from.BackupDatabase(to);
             }
 
-            await using (var compact = new SqliteConnection(ConnectionString(temporary, SqliteOpenMode.ReadWrite)))
-            {
-                await compact.OpenAsync(ct);
-                await using var command = compact.CreateCommand();
-                command.CommandText = "PRAGMA journal_mode=DELETE";
-                await command.ExecuteScalarAsync(ct);
-            }
-
+            await CompactAsync(temporary, ct);
             if (verify) { await VerifyFormatAsync(temporary, ct); }
+            if (verifyCopy is not null) { await verifyCopy(temporary, ct); }
             File.Move(temporary, destination);
         }
         finally
@@ -397,6 +396,20 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             {
                 File.Delete(temporary);
             }
+        }
+    }
+
+    // Leaves a single self-contained file: no write-ahead log. The result of the pragma is checked, not assumed.
+    internal static async Task CompactAsync(string path, CancellationToken ct)
+    {
+        await using var compact = new SqliteConnection(ConnectionString(path, SqliteOpenMode.ReadWrite));
+        await compact.OpenAsync(ct);
+        await ExecuteAsync(compact, null, "PRAGMA trusted_schema=OFF", ct);
+        await using var command = compact.CreateCommand();
+        command.CommandText = "PRAGMA journal_mode=DELETE";
+        if (!string.Equals(await command.ExecuteScalarAsync(ct) as string, "delete", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new SeriesFileException("The backup copy could not be made a single self-contained file.");
         }
     }
 
