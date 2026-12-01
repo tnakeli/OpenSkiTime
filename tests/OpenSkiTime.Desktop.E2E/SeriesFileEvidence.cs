@@ -31,6 +31,17 @@ internal static partial class SeriesFileEvidence
         return rows;
     }
 
+    public static int LatestRevision(string file, int run)
+    {
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        { DataSource = file, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COALESCE(MAX(l.Revision), 0) FROM StartLists l JOIN Runs r ON r.Id = l.RunId WHERE r.Number = $run";
+        command.Parameters.AddWithValue("$run", run);
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
     public static string Format(long? hundredths) => hundredths is { } v
         ? v >= 6000 ? string.Create(CultureInfo.InvariantCulture, $"{v / 6000}:{v / 100 % 60:00}.{v % 100:00}")
             : string.Create(CultureInfo.InvariantCulture, $"0:{v / 100:00}.{v % 100:00}")
