@@ -9,7 +9,7 @@ using Xunit;
 
 namespace OpenSkiTime.Tests;
 
-public sealed class TimingStorageTests
+public sealed partial class TimingStorageTests
 {
     [Fact]
     public async Task PostRunClassificationsRetainOptionalDsqDetailsAndRestoreTimesThroughUndoAndReopen()

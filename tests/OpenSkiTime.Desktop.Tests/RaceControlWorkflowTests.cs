@@ -316,15 +316,18 @@ public partial class DesktopWorkflowTests
             Assert.Contains(vm.TimestampRows, x => x.Cells.Any(cell => cell?.Review.Ignored == true));
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<CheckBox>(), x => Equals(x.Content, "Show ignored"));
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "Correct time") || Equals(x.Content, "Assign finish"));
-            // Each queue exposes only contextual classification actions.
+            // Classification actions are shared. Timestamp actions belong only to TIMESTAMPS.
+            string[] timestampActions = ["Ignore selected timestamps…", "Undo timestamp ignore"];
             foreach (var name in new[] { "AtStartGrid", "RunningGrid", "TimestampsGrid", "LatestFinishersGrid", "RankingGrid" })
             {
                 var grid = view.FindControl<DataGrid>(name)!;
                 grid.ContextMenu!.Open(grid);
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 Assert.Contains(AllTimingMenuItems(grid.ContextMenu!.Items), x => Equals(x.Header, "DSQ · disqualified"));
-                Assert.Equal(5, grid.ContextMenu.Items.OfType<MenuItem>().Count());
-                Assert.All(grid.ContextMenu.Items.OfType<MenuItem>(), x => Assert.Equal(vm.ClassifyTimingCommand, x.Command));
+                var items = grid.ContextMenu.Items.OfType<MenuItem>().ToArray();
+                Assert.Equal(5, items.Count(x => x.Command == vm.ClassifyTimingCommand));
+                Assert.Equal(name == "TimestampsGrid" ? timestampActions : [],
+                    items.Where(x => x.Command != vm.ClassifyTimingCommand).Select(x => x.Header?.ToString()));
                 Assert.All(AllTimingMenuItems(grid.ContextMenu.Items).Where(x => x.Command is not null), x => Assert.NotNull(x.InputGesture));
                 grid.ContextMenu.Close();
             }

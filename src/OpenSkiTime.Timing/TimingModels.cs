@@ -87,7 +87,11 @@ public sealed record DisqualificationDetails(int? Gate = null, string Reason = "
 }
 
 public sealed record TimingAudit(long Id, Guid ListId, DateTimeOffset At, string Operator, string Reason,
-    TimingDecision Before, TimingDecision After, long? ReversesId = null);
+    TimingDecision Before, TimingDecision After, long? ReversesId = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? BatchId { get; init; }
+}
 
 /// <summary>
 /// A forerunner of a run. Forerunners go through timing (at start, on course, finished) before the competitors but are
