@@ -22,6 +22,7 @@ public sealed class RadioSettingsTests
         Assert.Equal([PublisherKind.Cloud], RadioTargets.Select(new RadioConfiguration { CloudEnabled = true }, channels, now).Select(x => x.Channel));
         var both = new RadioConfiguration { LocalEnabled = true, CloudEnabled = true };
         Assert.Equal(2, RadioTargets.Select(both, channels, now).Length);
+        Assert.Empty(RadioTargets.Select(both, [(PublisherKind.Local, running with { IsPreDraw = true }, "http://127.0.0.1:5078", session)], now));
         // A stopped, reconnecting or session-less channel gets no clips; its viewers see no radio control.
         Assert.Empty(RadioTargets.Select(both, [(PublisherKind.Local, new PublisherHealth(PublisherState.Stopped), "http://127.0.0.1:5078", session)], now));
         Assert.Empty(RadioTargets.Select(both, [(PublisherKind.Local, new PublisherHealth(PublisherState.Reconnecting), "http://127.0.0.1:5078", session)], now));

@@ -66,8 +66,6 @@ public sealed partial class MainViewModel
         await RunLiveControlAsync(async () =>
         {
             var race = SelectedCompetition ?? throw new LiveValidationException("Select a competition.");
-            if (race.Values.RaceType == RaceType.Fis)
-            { throw new LiveValidationException("Open a saved timing run to publish a FIS competition."); }
 
             var lists = await Task.Run(() => workspace.ReadStartListsAsync(race.Id));
             if (lists.Revisions.Any(x => x.Plan.RunNumber == 1 && x.Plan.Entries.Count > 0))
@@ -112,7 +110,8 @@ public sealed partial class MainViewModel
 
         var c = race.Values;
         var competition = new LiveCompetition(c.Name, c.Calendar?.Location ?? _current?.Values.Location ?? "",
-            DisciplineCode(c.Discipline), c.Date, false, c.FisCode ?? "", "A", c.Calendar?.Category ?? "", c.IntermediateCount,
+            DisciplineCode(c.Discipline), c.Date, c.RaceType == RaceType.Fis, c.FisCode ?? "",
+            c.Calendar?.Gender switch { "L" or "W" => "L", "M" => "M", _ => "A" }, c.Calendar?.Category ?? "", c.IntermediateCount,
             c.CourseName ?? "", c.RunCount);
         var state = new LivePreDraw(++_liveVersion, competition, entries, DateTimeOffset.UtcNow, publish)
         { Announcements = ToLiveAnnouncements(posts) };

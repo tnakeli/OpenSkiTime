@@ -17,13 +17,14 @@ internal sealed partial class SqliteSeriesFileSession : ILiveLedgerStore
         CREATE INDEX IX_LivePublicationLedger_CompetitionId ON LivePublicationLedger(CompetitionId);
         """;
 
-    public Task<LiveLedgerState> UpdateLiveLedgerAsync(LiveLedgerRequest request, CancellationToken ct)
+    public async Task<LiveLedgerState> UpdateLiveLedgerAsync(LiveLedgerRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.SessionId == Guid.Empty || request.CompetitionId == Guid.Empty || !Enum.IsDefined(request.Action))
         { throw new SeriesFileException("Invalid live publishing ledger request."); }
 
-        return TimingWriteAsync(async db =>
+        using var idleLease = _captureLease is null ? AcquireIdleWriteLease() : null;
+        return await TimingWriteAsync(async db =>
         {
             // Credentials issued before v3 live outside SQLite. On first contact a resumed ID with no row is conservatively
             // classified as published. Only a newly issued ID can create an unpublished row.

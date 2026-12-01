@@ -17,8 +17,10 @@ namespace OpenSkiTime.Tests;
 
 public partial class DesktopWorkflowTests
 {
-    [AvaloniaFact]
-    public async Task CompetitionsPublishesBeforeDrawAndTimingTransitionsOnTheSameUrl()
+    [AvaloniaTheory]
+    [InlineData(RaceType.Club)]
+    [InlineData(RaceType.Fis)]
+    public async Task CompetitionsPublishesBeforeDrawAndClubTimingTransitionsOnTheSameUrl(RaceType raceType)
     {
         var root = Path.Combine(Path.GetTempPath(), "openskitime-pre-draw-ui-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -28,9 +30,11 @@ public partial class DesktopWorkflowTests
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
             var date = new DateOnly(2026, 12, 1);
             var series = await workspace.CreateAsync(file, new("Synthetic series", "Slope", "Test club", date, date, "FIN", "2026/27"));
-            series = await workspace.SaveCompetitionAsync(null, new("Synthetic SL", "SL", date, Discipline.Slalom, RaceType.Club, 1, 0), series.Revision);
+            var calendar = new CompetitionCalendarData(2027, "Test slope", "FIN", "FIS", "W");
+            series = await workspace.SaveCompetitionAsync(null, new("Synthetic SL", "SL", date, Discipline.Slalom, raceType, 1, 0,
+                raceType == RaceType.Fis ? "1234" : null, Calendar: calendar), series.Revision);
             var competition = Assert.Single(series.Competitions);
-            await workspace.SaveDeskRowAsync(null, new("TEST", "Synthetic", 2000, null, "FIN", "Test Club", Gender.Female),
+            await workspace.SaveDeskRowAsync(null, new("TEST", "Synthetic", 2000, raceType == RaceType.Fis ? "123456" : null, "FIN", "Test Club", Gender.Female),
                 competition.Id, true, null, series.Revision);
             using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" }, recentSeriesStore: new RecentSeriesStore(root));
             await vm.OpenSeriesCommand.ExecuteAsync(null);
@@ -54,7 +58,9 @@ public partial class DesktopWorkflowTests
             Assert.Equal(HttpStatusCode.NotFound, v1.StatusCode);
             var preDraw = await http.GetFromJsonAsync<LiveSyncStateV2>(path + "?api=2", LiveJson.Options);
             Assert.Equal(LiveSessionStatusV2.PreDraw, preDraw!.Status);
-            Assert.False(preDraw.PreDraw!.EntriesPublished);
+            Assert.Equal(raceType == RaceType.Fis, preDraw.PreDraw!.Competition.IsFis);
+            Assert.Equal("L", preDraw.PreDraw.Competition.Gender);
+            Assert.False(preDraw.PreDraw.EntriesPublished);
             Assert.Empty(preDraw.PreDraw.Entries);
             var active = await vm.ChangeLiveAnnouncementsAsync(competition.Id,
                 new(AnnouncementAction.Post, "Race desk", DateTimeOffset.UtcNow, "Synthetic jury notice"));
@@ -72,6 +78,8 @@ public partial class DesktopWorkflowTests
                     await Task.Delay(100, wait.Token);
                 }
             }
+
+            if (raceType == RaceType.Fis) { return; }
 
             await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
             await vm.PrepareDrawCommand.ExecuteAsync(null);

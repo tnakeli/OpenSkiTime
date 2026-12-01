@@ -75,3 +75,30 @@ test('a later list refresh supersedes a pending favorite read, and a race replac
   assert.equal(latestA(), false);
   assert.equal(slowerB(), false);
 });
+
+test('v2 recovers a missed pre-draw publication while awaiting, preserving v1 beacon semantics', () => {
+  const connection = {};
+  const awaiting = liveSyncFull(liveSyncConnect(null, connection), connection, {status: 'Awaiting'}).sync;
+  const beacon = {status: 'PreDraw', generation: 'g1', revision: 1};
+  assert.equal(liveSyncBeacon(awaiting, connection, beacon, 100, 2).resync, true);
+  assert.equal(liveSyncBeacon(awaiting, connection, beacon, 100, 1).resync, false);
+  assert.equal(liveSyncBeacon(awaiting, connection, {status: 'Awaiting'}, 100, 2).resync, false);
+  const preDraw = {...awaiting, phase: 'preDraw', generation: 'g1', revision: 1};
+  assert.equal(liveSyncBeacon(preDraw, connection, beacon, 100, 2).resync, false);
+  assert.equal(liveSyncBeacon(preDraw, connection, {...beacon, revision: 2}, 100, 2).resync, true);
+  assert.equal(liveSyncDelta(preDraw, connection, {generation: 'g1', revision: 2}, 100).resync, true);
+});
+
+test('withdrawing one race aborts its read without interfering with another race', () => {
+  const refresh = liveFavoriteRefresh();
+  const epoch = refresh.begin();
+  const a = refresh.track('A', epoch), b = refresh.track('B', epoch);
+  refresh.invalidate('A');
+  assert.equal(a.signal.aborted, true);
+  assert.equal(a(), false);
+  assert.equal(b.signal.aborted, false);
+  assert.equal(b(), true);
+  refresh.begin();
+  assert.equal(b.signal.aborted, true);
+  assert.equal(b(), false);
+});

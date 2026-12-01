@@ -5,6 +5,8 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using OpenSkiTime.LiveTiming.Harness;
+using OpenSkiTime.LiveTiming.Radio;
+using OpenSkiTime.LiveTiming.Radio.Providers;
 using Xunit;
 
 namespace OpenSkiTime.LiveTiming.Tests;
@@ -60,6 +62,9 @@ public sealed class LiveSyncE2ETests
         Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
         using var withdrawal = await SendPreDraw(hidden, instance, 2);
         withdrawal.EnsureSuccessStatusCode();
+        using var equalSequence = await SendPreDraw(published, instance, 2);
+        Assert.Equal(HttpStatusCode.Conflict, equalSequence.StatusCode);
+        Assert.Equal(LivePreDraw.StaleWrite, await equalSequence.Content.ReadAsStringAsync());
         using var delayed = await SendPreDraw(published, instance, 1);
         Assert.Equal(HttpStatusCode.Conflict, delayed.StatusCode);
         Assert.Equal(LivePreDraw.StaleWrite, await delayed.Content.ReadAsStringAsync());
@@ -82,6 +87,16 @@ public sealed class LiveSyncE2ETests
             120, [], [], "audio/wav", 400, Convert.ToBase64String(audio));
         using var preDrawClip = await http.PostAsJsonAsync(path + "/radio/clips", clip, LiveJson.Options);
         Assert.Equal(HttpStatusCode.Conflict, preDrawClip.StatusCode);
+
+        using var sink = new RadioServerSink(new(PublisherKind.Local, server.Endpoint, session.SessionId, session.PublisherToken));
+        var retryClip = new RadioClip(clip.ClipId, clip.BatchId, 0, 1, "Testhost", 3, true,
+            DateTimeOffset.UtcNow.AddMinutes(2), [], [], new(audio, "audio/wav", 400), "Synthetic line");
+        var heartbeatConflict = await Assert.ThrowsAsync<RadioProviderException>(() =>
+            sink.HeartbeatAsync(new(true, false), CancellationToken.None));
+        Assert.Contains("HTTP 409", heartbeatConflict.Message);
+        var clipConflict = await Assert.ThrowsAsync<RadioProviderException>(() => sink.UploadAsync(retryClip, CancellationToken.None));
+        Assert.Contains("HTTP 409", clipConflict.Message);
+        Assert.Null(sink.Failure);
 
         var pdf = "%PDF-1.4\n%%EOF"u8.ToArray();
         var docId = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pdf));
@@ -122,9 +137,21 @@ public sealed class LiveSyncE2ETests
             Assert.DoesNotContain(viewer.Messages, m => m.Target == "Delta");
         }
         await legacy.WaitAsync(m => m.Target == "State" && m.Argument.ValueKind == JsonValueKind.Object);
-        using var liveHeartbeat = await http.PutAsJsonAsync(path + "/radio/status", new RadioStatusUpdate(true, false), LiveJson.Options);
-        liveHeartbeat.EnsureSuccessStatusCode();
+        await sink.HeartbeatAsync(new(true, false), CancellationToken.None);
         await v2.WaitAsync(m => m.Target == "Radio" && m.Argument.GetProperty("available").GetBoolean());
+        var mark = v2.Messages.Count;
+        await sink.HeartbeatAsync(new(false, false), CancellationToken.None);
+        await v2.WaitAsync(m => m.Index >= mark && m.Target == "Radio" && !m.Argument.GetProperty("available").GetBoolean());
+        mark = v2.Messages.Count;
+        await sink.HeartbeatAsync(new(true, false), CancellationToken.None);
+        await v2.WaitAsync(m => m.Index >= mark && m.Target == "Radio" && m.Argument.GetProperty("available").GetBoolean());
+        mark = v2.Messages.Count;
+        await sink.HeartbeatAsync(new(true, true), CancellationToken.None);
+        await v2.WaitAsync(m => m.Index >= mark && m.Target == "Radio" && !m.Argument.GetProperty("available").GetBoolean());
+        await sink.HeartbeatAsync(new(true, false), CancellationToken.None);
+        await sink.UploadAsync(retryClip, CancellationToken.None);
+        await v2.WaitAsync(m => m.Target == "Radio" && m.Argument.GetProperty("available").GetBoolean()
+            && m.Argument.GetProperty("clips").GetArrayLength() == 1);
 
         await server.Kill();
         await server.Start();

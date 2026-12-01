@@ -113,6 +113,29 @@ public sealed class SeriesMigrationTests : IDisposable
     }
 
     [Fact]
+    public async Task IdleWorkspaceCannotWriteTheLiveLedgerWhileAnotherWorkspaceCaptures()
+    {
+        var path = Path.Combine(_root, "capture-ledger.ost");
+        await using var owner = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var list = await TimingStorageTests.SeedAsync(owner, path, 1);
+        await using var idle = new SeriesWorkspace(new SqliteSeriesFileStore());
+        var race = Assert.Single((await idle.OpenAsync(path)).Competitions).Id;
+        var request = new LiveLedgerRequest(race, Guid.NewGuid(), true, LiveLedgerAction.ReservePreDraw);
+
+        var timing = owner.Timing!;
+        await timing.SelectRunAsync(list.Id);
+        await timing.StartAsync(new SimulatorTimingSource(),
+            new("Simulator", "Synthetic", TimingRulesTests.Date, Simulation: true), "Timer");
+
+        var error = await Assert.ThrowsAsync<SeriesFileException>(() =>
+            idle.UpdateLiveLedgerAsync(path, request, CancellationToken.None));
+        Assert.Contains("Another instance is capturing timing", error.Message);
+        Assert.Equal(new LiveLedgerState(1, false, null), await owner.UpdateLiveLedgerAsync(path, request, CancellationToken.None));
+        await owner.CloseAsync();
+        Assert.Equal(new LiveLedgerState(2, false, null), await idle.UpdateLiveLedgerAsync(path, request, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task UpgradePreservesCapturedBytesAndManualTimingAudit()
     {
         var path = Path.Combine(_root, "captured.ost");

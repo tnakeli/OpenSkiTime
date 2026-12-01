@@ -11,6 +11,53 @@ namespace OpenSkiTime.Tests;
 public sealed class LiveControlPanelConnectionTests
 {
     [Fact]
+    public async Task PreDrawEntryToggleSendsExplicitPublishAndWithdrawalSettings()
+    {
+        var name = "OpenSkiTime-panel-test-" + Guid.NewGuid().ToString("N");
+        await using var parent = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await using var session = new LiveControlSession();
+        await using var connection = new PanelConnection(name, session);
+        var connectionTask = connection.RunAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await parent.WaitForConnectionAsync(timeout.Token);
+        using var reader = new StreamReader(parent, leaveOpen: true);
+        var writer = new StreamWriter(parent, leaveOpen: true) { AutoFlush = true };
+
+        var competition = Guid.NewGuid();
+        var preDraw = new LivePreDraw(1, new("Synthetic SL", "Test slope", "SL", new(2026, 10, 3), true, "1234", "L", "", 0),
+            [], DateTimeOffset.UnixEpoch);
+        await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, competition, PreDraw: preDraw));
+        var panel = new PanelViewModel(session, connection);
+        panel.Update();
+
+        Assert.True(panel.PreDrawActive);
+        Assert.False(panel.EntriesPublished);
+        Assert.True(panel.Channels[0].CanPublish);
+        Assert.True(panel.Channels[1].CanPublish);
+        Assert.False(panel.Channels[2].CanPublish);
+
+        foreach (var published in new[] { true, false })
+        {
+            panel.EntriesPublished = published;
+            ControlPanelOutput output;
+            do
+            {
+                var line = await reader.ReadLineAsync(timeout.Token);
+                output = JsonSerializer.Deserialize<ControlPanelOutput>(line!, LiveJson.Options)!;
+            }
+            while (output.SnapshotRequestId is null);
+            Assert.Equal(published, output.RequestedSettings!.EntriesPublished);
+            var reply = new ControlPanelInput(output.SnapshotRequestId.Value, ControlPanelAction.State, competition,
+                PreDraw: preDraw with { EntriesPublished = published });
+            await writer.WriteLineAsync(JsonSerializer.Serialize(reply, LiveJson.Options));
+        }
+        await writer.DisposeAsync();
+        parent.Dispose();
+        await connectionTask.WaitAsync(timeout.Token);
+    }
+
+    [Fact]
     public async Task PanelStartObtainsFreshSnapshotAndSettingsBeforePublishingAndDisconnectStopsWorkers()
     {
         var name = "OpenSkiTime-panel-test-" + Guid.NewGuid().ToString("N");

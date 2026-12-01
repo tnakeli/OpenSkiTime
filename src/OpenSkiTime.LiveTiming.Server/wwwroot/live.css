@@ -214,3 +214,6 @@ tr.group .count { margin-left: 8px; font-weight: 400; color: var(--text-2); font
   overflow-wrap: anywhere;
 }
 #announcements li { padding-block: .2rem; }
+
+#preDrawEntries { list-style: none; margin: 0; padding: 0; }
+#preDrawEntries li { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .35rem .5rem; border-bottom: 1px solid var(--line); }

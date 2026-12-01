@@ -73,6 +73,107 @@ public sealed class PreDrawPublisherTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TransitionConflictReReadsAfterCompetingCommitOrRestart(bool restart)
+    {
+        await using var server = new ServerProcess();
+        await server.Start();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = timeout.Token;
+        var drawn = SyntheticRace.Create(4);
+        var ledger = new Ledger();
+        using var writes = new LostWrite();
+        using var publisher = new StandalonePublisher(server.Endpoint, publisherKey: server.PublisherKey, handler: writes);
+        publisher.UsePublicationLedger(ledger.Record);
+        Assert.True(await publisher.PublishPreDrawAsync(new(1, drawn.Competition, [], drawn.UpdatedAt), ct));
+
+        var session = Assert.IsType<LiveSession>(publisher.Session);
+        using var http = new HttpClient { BaseAddress = new(server.Endpoint) };
+        writes.BeforeConditional = async request =>
+        {
+            if (restart)
+            {
+                await server.Kill();
+                await server.Start();
+                return;
+            }
+
+            using var competing = new HttpRequestMessage(HttpMethod.Put, request.RequestUri)
+            { Content = JsonContent.Create(drawn, options: LiveJson.Options) };
+            foreach (var header in request.Headers) { competing.Headers.TryAddWithoutValidation(header.Key, header.Value); }
+            using var committed = await http.SendAsync(competing, ct);
+            Assert.Equal(HttpStatusCode.OK, committed.StatusCode);
+        };
+
+        await publisher.PublishAsync(drawn, false, ct);
+        var current = await http.GetFromJsonAsync<LiveSyncStateV2>($"api/sessions/{session.SessionId}/state?api=2", LiveJson.Options, ct);
+        Assert.Equal(LiveSessionStatusV2.Live, current!.Status);
+        Assert.Equal(1, current.State!.CurrentRun);
+        Assert.Single(writes.ConditionalRuns);
+        Assert.Null(ledger.State.PendingTransition);
+    }
+
+    [Theory]
+    [InlineData("stale")]
+    [InlineData("published")]
+    [InlineData("restarted")]
+    public async Task PreDrawConflictsRespectTheServerStateAndDurableSequence(string conflict)
+    {
+        await using var server = new ServerProcess();
+        await server.Start();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = timeout.Token;
+        var drawn = SyntheticRace.Create(4);
+        var preDraw = new LivePreDraw(1, drawn.Competition, [], drawn.UpdatedAt);
+        var ledger = new Ledger();
+        using var writes = new LostWrite();
+        using var publisher = new StandalonePublisher(server.Endpoint, publisherKey: server.PublisherKey, handler: writes);
+        publisher.UsePublicationLedger(ledger.Record);
+        using var http = new HttpClient();
+        writes.BeforePreDraw = async request =>
+        {
+            if (conflict == "restarted")
+            {
+                await server.Kill();
+                await server.Start();
+                return;
+            }
+
+            var path = conflict == "stale" ? request.RequestUri! : new Uri(request.RequestUri!, "state");
+            using var competing = new HttpRequestMessage(HttpMethod.Put, path);
+            if (conflict == "stale")
+            {
+                var value = await request.Content!.ReadFromJsonAsync<LivePreDraw>(LiveJson.Options, ct);
+                competing.Content = JsonContent.Create(value, options: LiveJson.Options);
+            }
+            else { competing.Content = JsonContent.Create(drawn, options: LiveJson.Options); }
+
+            foreach (var header in request.Headers) { competing.Headers.TryAddWithoutValidation(header.Key, header.Value); }
+            using var committed = await http.SendAsync(competing, ct);
+            Assert.Equal(HttpStatusCode.OK, committed.StatusCode);
+        };
+
+        if (conflict == "restarted")
+        {
+            var rejected = await Assert.ThrowsAsync<HttpRequestException>(() => publisher.PublishPreDrawAsync(preDraw, ct));
+            Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
+            Assert.True(await publisher.PublishPreDrawAsync(preDraw, ct));
+            Assert.Equal(2, ledger.State.Sequence);
+        }
+        else
+        {
+            Assert.Equal(conflict == "stale", await publisher.PublishPreDrawAsync(preDraw, ct));
+            Assert.Equal(1, ledger.State.Sequence);
+        }
+
+        Assert.Equal(conflict == "published", ledger.State.FirstRunPublished);
+        var state = await http.GetFromJsonAsync<LiveSyncStateV2>($"{server.Endpoint}/api/sessions/{publisher.Session!.SessionId}/state?api=2", LiveJson.Options, ct);
+        Assert.Equal(conflict == "published" ? LiveSessionStatusV2.Live : LiveSessionStatusV2.PreDraw, state!.Status);
+        Assert.Equal(1, state.Revision);
+    }
+
     [Fact]
     public async Task OlderServerRejectsPreDrawBeforeCreatingSessionButAcceptsFirstLiveDuringRunTwo()
     {
@@ -117,6 +218,8 @@ public sealed class PreDrawPublisherTests
     {
         public enum TransitionFailure { None, Before, After }
         public bool LosePreDraw { get; set; }
+        public Func<HttpRequestMessage, Task>? BeforeConditional { get; set; }
+        public Func<HttpRequestMessage, Task>? BeforePreDraw { get; set; }
         public TransitionFailure Transition { get; set; }
         public List<int> ConditionalRuns { get; } = [];
         public int PreDrawUploads { get; private set; }
@@ -124,12 +227,25 @@ public sealed class PreDrawPublisherTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var preDraw = request.Method == HttpMethod.Put && request.RequestUri!.AbsolutePath.EndsWith("/pre-draw", StringComparison.Ordinal);
-            if (preDraw) { PreDrawUploads++; }
+            if (preDraw)
+            {
+                PreDrawUploads++;
+                if (BeforePreDraw is { } before)
+                {
+                    BeforePreDraw = null;
+                    await before(request);
+                }
+            }
             var conditional = request.Headers.Contains(LivePreDraw.TransitionHeader);
             if (conditional)
             {
                 var state = await request.Content!.ReadFromJsonAsync<LiveSnapshot>(LiveJson.Options, ct);
                 ConditionalRuns.Add(state!.CurrentRun);
+                if (BeforeConditional is { } before)
+                {
+                    BeforeConditional = null;
+                    await before(request);
+                }
                 if (Transition == TransitionFailure.Before) { throw new HttpRequestException("Synthetic write lost before delivery."); }
             }
             var response = await base.SendAsync(request, ct);

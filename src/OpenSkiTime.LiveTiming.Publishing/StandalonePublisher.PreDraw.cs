@@ -88,30 +88,47 @@ public sealed partial class StandalonePublisher
         if (ledger.PendingTransition is not { } retained) { return false; }
 
         var path = $"api/sessions/{Session!.SessionId}/state";
-        // Always read after reconnect or an unconfirmed write. A timeout may have happened after the commit.
-        using var read = await SendAsync(token => _http.GetAsync(path + "?api=2", token), ct);
+        // A delayed copy or a restart can change the state between the read and the write.
+        // Re-read after rejection and keep the retained snapshot until the transition is confirmed.
         var latestPublished = false;
-        if (read.StatusCode == HttpStatusCode.NotFound)
+        for (var attempt = 0; ; attempt++)
         {
-            using var ordinary = await SendAsync(token => _http.PutAsJsonAsync(path, latest, LiveJson.Options, token), ct);
-            if (ordinary.StatusCode == HttpStatusCode.BadRequest) { throw new IOException("Retry live transition after reading server state."); }
-            Ensure(ordinary);
-            latestPublished = true;
-        }
-        else
-        {
-            Ensure(read);
-            var current = await read.Content.ReadFromJsonAsync<LiveSyncStateV2>(LiveJson.Options, ct);
-            if (current is { Status: LiveSessionStatusV2.PreDraw, Generation: { } generation })
+            using var read = await SendAsync(token => _http.GetAsync(path + "?api=2", token), ct);
+            LiveSyncStateV2? current = null;
+            if (read.StatusCode != HttpStatusCode.NotFound)
             {
-                using var transition = new HttpRequestMessage(HttpMethod.Put, path) { Content = new StringContent(retained, System.Text.Encoding.UTF8, "application/json") };
-                transition.Headers.Add(LivePreDraw.TransitionHeader, generation);
-                using var response = await SendAsync(token => _http.SendAsync(transition, token), ct);
-                Ensure(response);
-                latestPublished = retained == qualifying;
+                Ensure(read);
+                current = await read.Content.ReadFromJsonAsync<LiveSyncStateV2>(LiveJson.Options, ct);
             }
-            else if (current?.Status != LiveSessionStatusV2.Live)
+            if (read.StatusCode == HttpStatusCode.NotFound || current?.Status == LiveSessionStatusV2.Awaiting)
+            {
+                using var ordinary = await SendAsync(token => _http.PutAsJsonAsync(path, latest, LiveJson.Options, token), ct);
+                if (ordinary.StatusCode == HttpStatusCode.BadRequest)
+                {
+                    if (attempt < 2) { continue; }
+                    throw new IOException("Retry live transition after reading server state.");
+                }
+                Ensure(ordinary);
+                latestPublished = true;
+                break;
+            }
+
+            if (current?.Status == LiveSessionStatusV2.Live) { break; }
+            if (current is not { Status: LiveSessionStatusV2.PreDraw, Generation: { } generation })
             { throw new IOException("The current live session state could not be determined."); }
+
+            using var transition = new HttpRequestMessage(HttpMethod.Put, path) { Content = new StringContent(retained, Encoding.UTF8, "application/json") };
+            transition.Headers.Add(LivePreDraw.TransitionHeader, generation);
+            using var response = await SendAsync(token => _http.SendAsync(transition, token), ct);
+            if (response.StatusCode == HttpStatusCode.Conflict)
+            {
+                var reason = await response.Content.ReadAsStringAsync(ct);
+                if (reason == LivePreDraw.AlreadyPublished) { break; }
+                if (reason == LivePreDraw.TransitionNotApplicable && attempt < 2) { continue; }
+            }
+            Ensure(response);
+            latestPublished = retained == qualifying;
+            break;
         }
         await RecordAsync(LivePublicationAction.ConfirmLive, null, ct);
         return latestPublished;

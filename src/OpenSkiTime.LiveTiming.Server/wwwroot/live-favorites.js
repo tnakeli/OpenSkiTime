@@ -51,12 +51,23 @@ globalThis.livePreDrawFavoriteCount = (match, favorite, now) =>
 globalThis.liveFavoriteRefresh = () => {
   let epoch = 0;
   const races = new Map();
+  const invalidate = id => {
+    races.get(id)?.abort();
+    races.delete(id);
+  };
   return {
-    begin() { races.clear(); return ++epoch; },
+    begin() {
+      for (const id of races.keys()) invalidate(id);
+      return ++epoch;
+    },
+    invalidate,
     track(id, refresh) {
-      const request = Symbol();
+      invalidate(id);
+      const request = new AbortController();
       races.set(id, request);
-      return () => epoch === refresh && races.get(id) === request;
+      const current = () => epoch === refresh && races.get(id) === request;
+      current.signal = request.signal;
+      return current;
     }
   };
 };

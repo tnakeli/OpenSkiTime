@@ -37,11 +37,13 @@ globalThis.liveSyncConnect = (previous, connection) =>
     return next ? step({...sync, revision: delta.revision, state: next}, true) : request(sync, now);
   };
   // A beacon never changes what is shown: it confirms it, or asks for the complete state.
-  globalThis.liveSyncBeacon = (sync, connection, beacon, now) => {
+  globalThis.liveSyncBeacon = (sync, connection, beacon, now, version = liveSyncVersion) => {
     if (foreign(sync, connection) || !beacon || sync.phase === 'subscribing') return step(sync);
     if (sync.resyncSince != null) return now - sync.resyncSince >= liveSyncResyncTimeout ? request(sync, now) : step(sync);
     const agrees = beacon.status === 'Live' ? sync.phase === 'live' && beacon.generation === sync.generation && beacon.revision === sync.revision
-      : beacon.status === 'Deleted' ? sync.phase === 'deleted' : sync.phase === 'awaiting';
+      : beacon.status === 'Deleted' ? sync.phase === 'deleted'
+      : version === 2 && beacon.status === 'PreDraw' ? sync.phase === 'preDraw' && beacon.generation === sync.generation && beacon.revision === sync.revision
+      : (version === liveSyncVersion || beacon.status === 'Awaiting') && sync.phase === 'awaiting';
     return agrees ? step(sync) : request(sync, now);
   };
   // A server without synchronization (an older release) sends the complete state after every change, and null both for a
