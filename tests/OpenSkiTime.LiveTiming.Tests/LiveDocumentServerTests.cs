@@ -375,4 +375,59 @@ public sealed class LiveDocumentServerTests
             return await base.SendAsync(request, ct);
         }
     }
+
+    [Fact]
+    public async Task ConcurrentUploadsBeyondTheServerWideBudgetAreRefusedWhileResultsAndStoredDocumentsStayAvailable()
+    {
+        await using var server = new ServerProcess(environment: new Dictionary<string, string> { ["LiveTiming__DocumentMaxMegabytes"] = "1" }); await server.Start();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        var session = await Publish(http, server);
+        var stored = Pdf(300_000, 1); var slowOne = Pdf(600_000, 2); var excess = Pdf(600_000, 3);
+        (await Declare(http, server, session, session.PublisherToken, Info(stored, fileName: "a.pdf"), Info(slowOne, fileName: "b.pdf"), Info(excess, fileName: "c.pdf"))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.OK, await Upload(http, server, session, Id(stored), stored, session.PublisherToken));
+        // One upload holds its reservation while its body stalls after the first bytes.
+        using var slowClient = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        using var stalled = new CancellationTokenSource();
+        var slowRequest = new HttpRequestMessage(HttpMethod.Put, Url(server, session, Id(slowOne))) { Content = new StalledContent(slowOne, stalled.Token) };
+        slowRequest.Content.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        slowRequest.Headers.Authorization = new("Bearer", session.PublisherToken);
+        var slow = slowClient.SendAsync(slowRequest);
+        await Task.Delay(1000);
+        // 300,000 stored + 600,000 in flight + 600,000 more exceeds 1 MiB: refused before the body is read.
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await Upload(http, server, session, Id(excess), excess, session.PublisherToken));
+        // Results and the stored document are unaffected.
+        using var results = new StandalonePublisher(server.Endpoint, session);
+        await results.PublishAsync(SyntheticRace.Create(3), false, CancellationToken.None);
+        Assert.Equal(HttpStatusCode.OK, await Fetch(http, server, session, Id(stored)));
+        stalled.Cancel();
+        try { using var _ = await slow; } catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException) { /* The stalled upload is abandoned. */ }
+        Assert.Equal([Id(stored)], await Listed(http, server, session));
+    }
+
+    private sealed class StalledContent(byte[] data, CancellationToken stop) : HttpContent
+    {
+        protected override async Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)
+        {
+            await stream.WriteAsync(data.AsMemory(0, 1000)); await stream.FlushAsync();
+            await Task.Delay(Timeout.Infinite, stop);
+        }
+        protected override bool TryComputeLength(out long length) { length = data.Length; return true; }
+    }
+
+    [Fact]
+    public async Task UploadsStayDeferredWhileResultsArePending()
+    {
+        await using var server = new ServerProcess(); await server.Start();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        var session = await Publish(http, server);
+        var pending = true;
+        using var documents = new LiveDocumentPublisher(server.Endpoint, session, resultsPending: () => pending);
+        var document = new LiveDocument("Start list", "start-list.pdf", Pdf(1000, 1));
+        var sync = await documents.SyncAsync([document], CancellationToken.None);
+        Assert.Empty(sync.Uploaded); Assert.Equal([document.Id], sync.Deferred!);
+        Assert.Empty(await Listed(http, server, session)); // Nothing was uploaded while results were pending.
+        pending = false;
+        sync = await documents.SyncAsync([document], CancellationToken.None);
+        Assert.Equal([document.Id], sync.Uploaded); Assert.Empty(sync.Deferred!);
+    }
 }

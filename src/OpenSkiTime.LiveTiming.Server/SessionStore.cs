@@ -357,10 +357,42 @@ public sealed class SessionStore
     {
         lock (_gate) { Prune(); return _sessions.GetValueOrDefault(id)?.Documents?.Manifest.FirstOrDefault(x => x.Id == documentId); }
     }
+    /// <summary>A reserved share of the server-wide document memory for one upload in flight; disposing releases it.</summary>
+    public sealed class UploadReservation : IDisposable
+    {
+        private readonly SessionStore _store; private readonly (Guid, string) _key; private readonly long _bytes; private int _released;
+        internal UploadReservation(SessionStore store, (Guid, string) key, long bytes) { _store = store; _key = key; _bytes = bytes; }
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0) { lock (_store._gate) { _store._uploads.Remove(_key); _store._uploadBytes -= _bytes; } }
+        }
+    }
+    private readonly HashSet<(Guid, string)> _uploads = [];
+    private long _uploadBytes;
+    /// <summary>
+    /// Reserves server-wide capacity for an upload before its buffer is allocated or any byte is read: stored documents plus all
+    /// uploads in flight never exceed the limit (503 otherwise, nothing evicted). Null when the document is already stored (nothing
+    /// to upload); 409 when the same document is already being uploaded.
+    /// </summary>
+    public UploadReservation? ReserveUpload(Guid id, string documentId)
+    {
+        lock (_gate)
+        {
+            Prune();
+            var declared = _sessions.GetValueOrDefault(id)?.Documents is { } room ? room.Manifest.FirstOrDefault(x => x.Id == documentId) : null;
+            if (declared is null) { throw new LiveConflictException(); }
+            if (_sessions[id].Documents!.Bytes.ContainsKey(documentId)) { return null; }
+            if (_uploads.Contains((id, documentId))) { throw new LiveConflictException(); }
+            var stored = _sessions.Values.Sum(x => x.Documents?.Bytes.Values.Sum(b => (long)b.Length) ?? 0);
+            if (stored + _uploadBytes + declared.Bytes > _documentBytes) { throw new LiveCapacityException(); }
+            _uploads.Add((id, documentId)); _uploadBytes += declared.Bytes;
+            return new(this, (id, documentId), declared.Bytes);
+        }
+    }
     /// <summary>
     /// Stores the bytes of a listed document after verifying size, <c>%PDF-</c> prefix and SHA-256 against the manifest; the
     /// hash is computed outside the lock. Over the server-wide limit the upload is refused (503) and no other session loses
-    /// anything. A repeated upload of a stored document changes nothing.
+    /// anything. A repeated upload of a stored document changes nothing. Uploads in flight of other documents keep their reservations.
     /// </summary>
     public void AddDocument(Guid id, string documentId, byte[] data)
     {
@@ -374,7 +406,9 @@ public sealed class SessionStore
             if (_sessions.GetValueOrDefault(id)?.Documents is not { } room || room.Manifest.All(x => x != declared)) { throw new LiveConflictException(); }
             if (room.Bytes.ContainsKey(documentId)) { return; }
             var stored = _sessions.Values.Sum(x => x.Documents?.Bytes.Values.Sum(b => (long)b.Length) ?? 0);
-            if (stored + data.Length > _documentBytes) { throw new LiveCapacityException(); }
+            // This upload's own reservation is part of _uploadBytes when it has one; other uploads in flight must still fit.
+            var others = _uploadBytes - (_uploads.Contains((id, documentId)) ? data.Length : 0);
+            if (stored + others + data.Length > _documentBytes) { throw new LiveCapacityException(); }
             room.Bytes[documentId] = data;
         }
     }

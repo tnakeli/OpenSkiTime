@@ -265,10 +265,7 @@ try {
 
   // PDF documents: the public list and download of the session's active manifest, as documented. The server has no document
   // for an ID the manifest does not list, and the bytes are served with their security headers.
-  const pdf = Buffer.concat([Buffer.from('%PDF-1.4
-'), Buffer.alloc(200, 0x20), Buffer.from('
-%%EOF
-')]);
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(200, 0x20), Buffer.from('\n%%EOF\n')]);
   const documentId = crypto.createHash('sha256').update(pdf).digest('hex');
   await call('PUT', '/documents', { documents: [{ id: documentId, title: 'Synthetic start list', fileName: 'start-list.pdf', bytes: pdf.length }] });
   assert.deepEqual(await (await fetch(`${origin}/api/sessions/${session.sessionId}/documents`)).json(), { documents: [] }, 'Declared documents are listed once received');

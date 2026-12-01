@@ -229,4 +229,28 @@ public sealed class LiveDocumentTests
         after.Replace(session.SessionId, grant, SyntheticRace.Create(4));
         Assert.Single(after.Documents(session.SessionId));
     }
+
+    [Fact]
+    public void UploadsInFlightCountAgainstTheServerWideLimitBeforeAnyByteIsReadAndAreReleasedOnEveryExit()
+    {
+        var store = Store(settings: ("LiveTiming:DocumentMaxMegabytes", "1"));
+        var first = Published(store, "a"); var second = Published(store, "b");
+        var a = Pdf(600_000, 1); var b = Pdf(600_000, 2); var c = Pdf(400_000, 3);
+        store.SetDocuments(first.SessionId, Manifest(a, c)); store.SetDocuments(second.SessionId, Manifest(b));
+        var reserved = store.ReserveUpload(first.SessionId, LiveDocuments.Id(a))!;
+        // A second upload that would overshoot the limit together with the one in flight is refused at once, nothing is evicted.
+        Assert.Throws<LiveCapacityException>(() => store.ReserveUpload(second.SessionId, LiveDocuments.Id(b)));
+        // The same document twice at once is a conflict; a document that fits next to the first is accepted.
+        Assert.Throws<LiveConflictException>(() => store.ReserveUpload(first.SessionId, LiveDocuments.Id(a)));
+        using (var fits = store.ReserveUpload(first.SessionId, LiveDocuments.Id(c))) { Assert.NotNull(fits); }
+        // The reservation moves into stored bytes on success; releasing it afterwards changes nothing.
+        store.AddDocument(first.SessionId, LiveDocuments.Id(a), a);
+        reserved.Dispose();
+        Assert.Throws<LiveCapacityException>(() => store.ReserveUpload(second.SessionId, LiveDocuments.Id(b)));
+        Assert.Null(store.ReserveUpload(first.SessionId, LiveDocuments.Id(a))); // Stored: nothing to upload.
+        // A failed upload releases its share: after the stored document is removed the other session fits.
+        store.SetDocuments(first.SessionId, new LiveDocumentManifest([]));
+        using var again = store.ReserveUpload(second.SessionId, LiveDocuments.Id(b));
+        Assert.NotNull(again);
+    }
 }

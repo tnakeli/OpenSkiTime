@@ -15,8 +15,8 @@ public sealed record LiveDocument(string Title, string FileName, byte[] Content)
 /// <summary>The live server does not offer PDF documents (a server older than the feature). Result publishing is unaffected.</summary>
 public sealed class LiveDocumentsUnsupportedException()
     : Exception("This live timing server does not support PDF documents. Update the server to share documents; results are published as usual.");
-/// <summary>What one synchronization did: the IDs the server asked for and uploaded, and those it already held.</summary>
-public sealed record LiveDocumentSync(string[] Uploaded, string[] AlreadyStored);
+/// <summary>What one synchronization did: the IDs the server asked for and uploaded, those it already held, and those still to upload because results were pending (call SyncAsync again).</summary>
+public sealed record LiveDocumentSync(string[] Uploaded, string[] AlreadyStored, string[]? Deferred = null);
 
 /// <summary>
 /// Content-addressed PDF transport to a standalone live server, separate from <see cref="StandalonePublisher"/>: it has its own
@@ -97,14 +97,18 @@ public sealed class LiveDocumentPublisher : IDisposable
         var wanted = documents.GroupBy(x => x.Id).ToDictionary(x => x.Key, x => x.First());
         if (reply.Missing.Any(x => !wanted.ContainsKey(x))) { throw new IOException("Invalid document manifest response."); }
         var uploaded = new List<string>();
-        foreach (var id in reply.Missing.Distinct())
+        var missing = reply.Missing.Distinct().ToArray(); var deferred = new List<string>();
+        for (var i = 0; i < missing.Length; i++)
         {
-            // Results come first: a pending result is the caller's to publish, and uploads wait their turn (at most a few seconds each time).
+            // Results come first: a pending result is the caller's to publish, and uploads wait their turn (at most a few seconds).
+            // When results are still pending afterwards no upload starts; the rest is reported as deferred for the next synchronization.
             for (var waited = 0; waited < 100 && _resultsPending(); waited++) { await Task.Delay(50, ct); }
-            await UploadAsync(wanted[id], ct);
-            uploaded.Add(id);
+            if (_resultsPending()) { deferred.AddRange(missing[i..]); break; }
+            await UploadAsync(wanted[missing[i]], ct);
+            uploaded.Add(missing[i]);
         }
-        return new([.. uploaded], [.. manifest.Documents.Select(x => x.Id).Except(uploaded)]);
+        var held = manifest.Documents.Select(x => x.Id).Except(uploaded).Except(deferred);
+        return new([.. uploaded], [.. held], [.. deferred]);
     }
     private async Task UploadAsync(LiveDocument document, CancellationToken ct)
     {

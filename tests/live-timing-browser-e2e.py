@@ -67,15 +67,35 @@ def check_pdf(page, base, sid, token, request):
     assert headers['status'] == 200 and headers['type'] == 'application/pdf' and headers['sniff'] == 'nosniff', headers
     assert headers['disposition'] == 'inline; filename="start-list.pdf"' and headers['size'] == len(pdf), headers
     assert "default-src 'none'" in headers['csp'] and 'sandbox' not in headers['csp'] and "object-src 'none'" not in headers['csp'], headers
+    viewer_checked = False
     if page.evaluate('navigator.pdfViewerEnabled'):
-        loaded = page.evaluate("""url => new Promise(resolve => {
-            const embed = document.createElement('embed'); embed.type = 'application/pdf'; embed.src = url; embed.width = 300; embed.height = 300;
-            embed.addEventListener('load', () => resolve(true)); document.body.append(embed); setTimeout(() => resolve(false), 10000); })""", url)
-        assert loaded, 'The built-in PDF viewer did not open the served document'
+        # A dedicated page: the viewer's frames must not count as navigations of the race page, and its console errors and
+        # Content-Security-Policy violations are collected separately.
+        viewer = page.context.new_page()
+        try:
+            problems = []
+            viewer.on('console', lambda message: problems.append(message.text) if message.type == 'error' else None)
+            viewer.on('pageerror', lambda error: problems.append(str(error)))
+            viewer.add_init_script("document.addEventListener('securitypolicyviolation', e => console.error('CSP violation: ' + e.violatedDirective + ' ' + e.blockedURI))")
+            viewer.goto(f'{base}/health')
+            viewer.evaluate("""url => new Promise(resolve => {
+                const embed = document.createElement('embed'); embed.type = 'application/pdf'; embed.src = url; embed.width = 300; embed.height = 300;
+                embed.addEventListener('load', () => resolve(true)); document.body.append(embed); setTimeout(() => resolve(false), 10000); })""", url)
+            # The viewer renders the document in a frame of its own; an embed that only fired load without one did not open it.
+            deadline = time.monotonic() + 10
+            while len(viewer.frames) < 2 and time.monotonic() < deadline:
+                viewer.wait_for_timeout(100)
+            assert len(viewer.frames) >= 2, 'The built-in PDF viewer did not open the served document'
+            viewer.wait_for_timeout(1000)
+            assert not problems, f'The served document raised browser errors or Content-Security-Policy violations: {problems}'
+            viewer_checked = True
+        finally:
+            viewer.close()
     else:
-        print('NOTE: this browser has no built-in PDF viewer; the served PDF headers were checked, the viewer was not.')
+        print('SKIPPED: this browser has no built-in PDF viewer; the served PDF headers were checked, viewer compatibility was not.')
     unlisted = page.evaluate("async url => (await fetch(url.replace(/[0-9a-f]{64}$/, '0'.repeat(64)))).status", url)
     assert unlisted == 404, 'A document that is not listed must answer 404'
+    return viewer_checked
 
 
 def main():
@@ -525,7 +545,7 @@ def main():
             expect(front.locator('#favorites')).to_be_hidden()
             expect(page.locator('tr[data-bib="2"] button.star')).to_have_attribute('aria-pressed', 'false')
             front.close()
-            check_pdf(page, base, sid, token, request)
+            pdf_viewer_checked = check_pdf(page, base, sid, token, request)
             # Deleted while the page was offline: on reconnecting it is told so and clears the results, instead of keeping
             # them as waiting for the publisher.
             blocked['on'] = True
@@ -545,7 +565,7 @@ def main():
             assert not failures, f'Browser errors: {failures}'
             browser.close()
         print('PASS: offline responsive Chromium (desktop columns and two-line phone cells), nation flags/codes (hidden for one nation, flag font where needed), start gate/on course/finish banner, race statistics with several nation and club filters, name/club/nation/bib search kept as filter chips and keeping focus through updates, favorite stars in local storage with a favorites-only filter and the front-page favorites list synced across tabs, live viewer count, forerunner progress without times, live start/intermediate/finish/DNS/DNF/DSQ in the time column with a ten-second highlight, intermediate/sector toggle remembered across reload, Run 2 with Run 1 and total columns, time ranks in brackets and the +/- places-gained column, and current-run following, stop/resume, updates as deltas with a lost last delta repaired by the sync beacon and a gap repaired by resync, silent-socket and process restart/self-reconnect/retained state/full resync, '
-              + ('a page from before viewer synchronization still updating, ' if legacy_checked else '') + 'served PDF headers and viewer compatibility under the restrictive Content-Security-Policy, deletion while the page was offline; zero refreshes or browser errors.')
+              + ('a page from before viewer synchronization still updating, ' if legacy_checked else '') + 'served PDF headers' + (' and viewer compatibility under the restrictive Content-Security-Policy' if pdf_viewer_checked else ' (viewer compatibility skipped: no built-in PDF viewer)') + ', deletion while the page was offline; zero refreshes or browser errors.')
     finally:
         if process and process.poll() is None:
             process.kill()
