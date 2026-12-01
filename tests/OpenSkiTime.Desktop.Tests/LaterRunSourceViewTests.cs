@@ -1,0 +1,91 @@
+using Avalonia.Headless.XUnit;
+using OpenSkiTime.Application;
+using OpenSkiTime.Desktop;
+using OpenSkiTime.Devices;
+using OpenSkiTime.Domain;
+using OpenSkiTime.Persistence;
+using OpenSkiTime.Timing;
+using Xunit;
+
+namespace OpenSkiTime.Tests;
+
+// The Start lists view uses the same decision as save and capture start: a changed Run 2 order is a warning without person
+// names and blocks export, and recreating the list keeps manual moves, naming (by bib) any that cannot be kept.
+public sealed class LaterRunSourceViewTests
+{
+    private static readonly DateOnly s_date = new(2026, 9, 27);
+
+    [AvaloniaFact]
+    public async Task ChangedRun2OrderWarnsByBibBlocksExportAndRecreationConfirmsDroppedMoves()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "openskitime-later-run-view-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var path = Path.Combine(folder, "race.ost");
+            var values = new CompetitionValues("Synthetic slalom", "SL1", s_date, Discipline.Slalom, RaceType.Club, 2, 0);
+            CompetitionDetails competition;
+            await using (var setup = new SeriesWorkspace(new SqliteSeriesFileStore(new AlgeDecoderFactory()), new AlgeDecoderFactory()))
+            {
+                var series = await setup.CreateAsync(path, new("Synthetic", "Test", "Club", s_date, s_date, "FIN", "2026/27"));
+                series = await setup.SaveCompetitionAsync(null, values, series.Revision);
+                competition = series.Competitions[0];
+                var revision = series.Revision;
+                var entrants = new List<DrawEntrant>();
+                for (var i = 1; i <= 3; i++)
+                {
+                    var athlete = new CompetitorValues("VIEWER" + i, "Racer", 2010, (940000 + i).ToString(System.Globalization.CultureInfo.InvariantCulture), "FIN", "Club", Gender.Female);
+                    var saved = await setup.SaveDeskRowAsync(null, athlete, competition.Id, true, null, revision);
+                    revision = saved.Revision; entrants.Add(new(saved.Value.Id, athlete, i * 10m));
+                }
+                var plan = FisStartOrder.FirstRun(competition.Id, values, Gender.Female, entrants, new("1327", s_date, s_date), new(), "view-seed");
+                var first = (await setup.SaveStartListAsync(new(plan, revision, "Test", "Draw", DateTimeOffset.UnixEpoch))).Revisions[0];
+                first = (await setup.MarkRunStartedAsync(first.Id, (await setup.ReadAsync()).Revision, "Test", DateTimeOffset.UnixEpoch)).Revisions[0];
+                var timing = setup.Timing!;
+                await timing.SelectRunAsync(first.Id);
+                await timing.StartAsync(new SimulatorTimingSource(), new("Test", "Synthetic", s_date, Simulation: true), "Test");
+                await timing.StopAsync();
+                foreach (var entry in first.Plan.Entries)
+                { await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: entry.Entrant.CompetitorId, Hundredths: 6000 + entry.Bib), "Test", "Synthetic time"); }
+                var second = (await setup.SaveStartListAsync(new(FisStartOrder.SecondRun(first, timing.Snapshot!.ToRunFinishes()), (await setup.ReadAsync()).Revision,
+                    "Test", "Run 2", DateTimeOffset.UnixEpoch, TimingReplay.InputVersion(await setup.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+                // The first Run 2 starter (bib 3) is moved to the end, then disqualified in Run 1: the move cannot be kept.
+                var moved = FisStartOrder.Apply(second.Plan, new(StartListChangeKind.Move, "Penalty", second.Plan.Entries[0].Entrant.CompetitorId, 3));
+                await setup.SaveStartListAsync(new(moved, (await setup.ReadAsync()).Revision, "Test", "Move", DateTimeOffset.UnixEpoch, second.SourceTimingVersion));
+                await timing.CorrectStatusesAsync([second.Plan.Entries[0].Bib], TimingStatus.DSQ, "Test", "Jury decision");
+            }
+            await using var viewWorkspace = new SeriesWorkspace(new SqliteSeriesFileStore(new AlgeDecoderFactory()), new AlgeDecoderFactory());
+            using var vm = new MainViewModel(viewWorkspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(x => x.Id == competition.Id), 2));
+            Assert.NotNull(vm.DrawRevision);
+            Assert.False(vm.CanExportDraw);
+            Assert.Contains("Run 1 results changed after the Run 2 start list was created", vm.DrawHelp, StringComparison.Ordinal);
+            Assert.Contains("Bib 3 ", vm.DrawHelp, StringComparison.Ordinal);
+            Assert.DoesNotContain("VIEWER", vm.DrawHelp, StringComparison.Ordinal);
+            var listed = vm.DrawRevision!.Revision;
+            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.True(vm.IsError);
+            Assert.Contains("Bib 3 to position 3", vm.StatusMessage, StringComparison.Ordinal);
+            Assert.DoesNotContain("VIEWER", vm.StatusMessage, StringComparison.Ordinal);
+            Assert.Equal(listed, vm.DrawRevision!.Revision);
+            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.IsError, vm.StatusMessage);
+            Assert.Equal(listed + 1, vm.DrawRevision!.Revision);
+            Assert.True(vm.CanExportDraw);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    private sealed class Dialogs(string path) : IFileDialogs
+    {
+        public Task<string?> ChooseNewAsync(string suggestedName) => Task.FromResult<string?>(path);
+        public Task<string?> ChooseOpenAsync() => Task.FromResult<string?>(path);
+        public Task<string?> ChooseBackupAsync(string suggestedName) => Task.FromResult<string?>(path + ".backup");
+        public Task<bool> ConfirmRemoveAsync(string competitionName) => Task.FromResult(false);
+        public Task<bool> ConfirmDiscardChangesAsync(int changeCount) => Task.FromResult(false);
+        public Task<string?> ChooseStartListExportAsync(string suggestedName, bool print) => Task.FromResult<string?>(null);
+        public Task<string?> ChooseResultXmlExportAsync(string suggestedName) => Task.FromResult<string?>(null);
+        public Task<string?> ChoosePdfExportAsync(string title, string suggestedName) => Task.FromResult<string?>(null);
+    }
+}

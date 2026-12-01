@@ -59,6 +59,16 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
             await using var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
             await db.Database.UseTransactionAsync(transaction, ct);
+            return await ReadTimingAsync(db, listId, ct);
+        }
+        catch (Exception ex) when (ex is SqliteException or JsonException or IOException or UnauthorizedAccessException)
+        { throw new SeriesFileException("Timing data could not be read. Preserve this file and check storage.", ex); }
+    }
+
+    // Reads on the caller's context, so a check inside a write transaction sees exactly the state that transaction commits on.
+    private static async Task<TimingReplayData> ReadTimingAsync(SeriesDbContext db, Guid listId, CancellationToken ct)
+    {
+        {
             var row = await db.StartLists.SingleOrDefaultAsync(x => x.Id == listId, ct)
                 ?? throw new DomainValidationException("Draw and save a start list before timing this run.");
             var list = await ReadListAsync(db, row, ct);
@@ -78,8 +88,6 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             return new(list, sessions, raw.Select(x => new RawTimingPacket(x.SessionId, x.Sequence, x.ReceivedAt,
                 x.Protocol, x.Source, x.Stream, x.Bytes)).ToArray(), audit.Select(ToAudit).ToArray(), forerunners);
         }
-        catch (Exception ex) when (ex is SqliteException or JsonException or IOException or UnauthorizedAccessException)
-        { throw new SeriesFileException("Timing data could not be read. Preserve this file and check storage.", ex); }
     }
 
     public async Task<CaptureSession> BeginCaptureAsync(Guid listId, CaptureOptions options, string operatorName, DateTimeOffset at, CancellationToken ct = default)
@@ -166,15 +174,16 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
                 // A run that is training already goes on as training, whatever was decided in it before.
                 if (options[0].Simulation && !training && TimingReplay.HasRealInput(recorded!, inputDecoders))
                 { throw new DomainValidationException("This run has real times or decisions. Simulator and replay are off for this run."); }
-                // Validate a list until it holds timing input. From then on it can no longer be redrawn, so refusing to
-                // continue (for example after a later Run 1 correction) would strand the run; the start list view still
-                // reports a changed source.
-                if (!await HasTimingInputAsync(db, listId, ct))
+                // Validate a list until actual timing began (a started run, genuine impulses or a non-queue decision). From
+                // then on refusing to continue (for example after a later Run 1 correction) would strand the run; the start
+                // list view still reports a changed source. An open or empty session and a pre-start queue move are not
+                // timing, so they cannot bypass the check.
+                if (!await HasActualTimingAsync(db, listId, ct))
                 {
                     if (await HasStaleLateSourceAsync(db, list, ct))
                     { throw new DomainValidationException("The source start list changed. Recreate this run's start list before starting capture."); }
                     await ValidateStartPlanAsync(db, list.Plan, ct);
-                    await ValidateTimingSourceAsync(db, listRow, list.Plan, ct);
+                    await ValidateTimingSourceAsync(db, list.Plan, listRow.SourceTimingVersion, ct);
                 }
                 var startedAt = attempt?.At ?? at;
                 foreach (var previousId in previousSessionIds)
@@ -212,14 +221,39 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             x.Protocol, x.Source, x.Stream, x.Bytes)), inputDecoders);
     }
 
-    // A run whose starting order can no longer change: started, being captured now, or holding timing input.
-    private async Task<bool> HasTimingInputAsync(SeriesDbContext db, Guid listId, CancellationToken ct)
+    // A run whose starting order can no longer change: started, being captured now, or holding timing input. A pre-start
+    // queue move (DecisionKind.StartOrder) is an order decision on this list, not timing: with queueMovesLock false it
+    // does not count, so the list can still be redrawn.
+    private async Task<bool> HasTimingInputAsync(SeriesDbContext db, Guid listId, CancellationToken ct, bool queueMovesLock = true)
     {
         if (await db.StartLists.AnyAsync(x => x.Id == listId && x.StartedAt != null, ct)
-            || await db.TimingAudit.AnyAsync(x => x.ListId == listId, ct)) { return true; }
+            || await HasAuditAsync(db, listId, queueMovesLock, ct)) { return true; }
         foreach (var row in await db.Captures.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct))
         {
             if (_activeCaptureIds.Contains(row.Id) || await HasImpulsesAsync(db, ToCapture(row), ct)) { return true; }
+        }
+        return false;
+    }
+
+    // Actual timing began: a started run, genuine impulses or a decision other than a queue move. An empty session, open
+    // or closed, and queue moves do not count.
+    private async Task<bool> HasActualTimingAsync(SeriesDbContext db, Guid listId, CancellationToken ct)
+    {
+        if (await db.StartLists.AnyAsync(x => x.Id == listId && x.StartedAt != null, ct)
+            || await HasAuditAsync(db, listId, queueMovesCount: false, ct)) { return true; }
+        foreach (var row in await db.Captures.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct))
+        {
+            if (await HasImpulsesAsync(db, ToCapture(row), ct)) { return true; }
+        }
+        return false;
+    }
+
+    private static async Task<bool> HasAuditAsync(SeriesDbContext db, Guid listId, bool queueMovesCount, CancellationToken ct)
+    {
+        if (queueMovesCount) { return await db.TimingAudit.AnyAsync(x => x.ListId == listId, ct); }
+        foreach (var row in await db.TimingAudit.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct))
+        {
+            if (ToAudit(row).After.Kind != DecisionKind.StartOrder) { return true; }
         }
         return false;
     }
@@ -319,8 +353,13 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             var changes = (await db.TimingAudit.Where(x => x.ListId == listId).OrderBy(x => x.Id).ToArrayAsync(ct)).Select(ToAudit).ToArray();
             var list = await db.StartLists.SingleAsync(x => x.Id == listId, ct);
             var revision = await ReadListAsync(db, list, ct);
-            if (version == 0 && await HasStaleLateSourceAsync(db, revision, ct) && !await HasTimingInputAsync(db, listId, ct))
-            { throw new DomainValidationException("The source start list changed. Recreate this run's start list before making timing changes."); }
+            // Before actual timing, an audit entry (a queue move too) needs a start order that still fits its source.
+            if (!await HasActualTimingAsync(db, listId, ct))
+            {
+                if (await HasStaleLateSourceAsync(db, revision, ct))
+                { throw new DomainValidationException("The source start list changed. Recreate this run's start list before making timing changes."); }
+                await ValidateTimingSourceAsync(db, revision.Plan, list.SourceTimingVersion, ct);
+            }
             var entries = revision.Plan.Entries;
             var run = await db.Runs.AsNoTracking().SingleAsync(x => x.Id == list.RunId, ct);
             HashSet<int>? forerunnerKeys = null;

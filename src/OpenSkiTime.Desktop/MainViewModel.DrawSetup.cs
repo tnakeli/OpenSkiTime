@@ -344,7 +344,7 @@ public sealed partial class MainViewModel
             IReadOnlyList<RunFinish> results = [];
             if (_sourceTiming is { Complete: true } timing) { results = timing.ToRunFinishes(); }
             else if (setup.UsesResults(DrawRun)) { results = DrawResults.Select(x => x.Read()).ToArray(); }
-            plan = FlexStartOrder.LaterRun(source, results, setup);
+            plan = ReplayManualMoves(FlexStartOrder.LaterRun(source, results, setup));
         }
         await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Environment.UserName,
             StartListSaveReason(), DateTimeOffset.UtcNow, plan.SourceResults.Count > 0 ? _sourceTimingVersion : null));
