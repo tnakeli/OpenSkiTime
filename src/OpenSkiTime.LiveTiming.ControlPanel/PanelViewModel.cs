@@ -23,6 +23,21 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
     [ObservableProperty] private bool _fisUseTcp;
     [ObservableProperty] private string _timeZone = TimeZoneInfo.Local.Id;
     [ObservableProperty] private bool _busy;
+    [ObservableProperty] private bool _entriesPublished;
+    [ObservableProperty] private bool _preDrawActive;
+    private Guid? _entrySettingsCompetition;
+
+    partial void OnEntriesPublishedChanged(bool value)
+    {
+        if (PreDrawActive && connection is not null) { _ = ApplyEntryVisibilityAsync(); }
+    }
+
+    private async Task ApplyEntryVisibilityAsync()
+    {
+        try { await connection!.PrepareAsync(Settings()); }
+        catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or LiveValidationException)
+        { _operationError = "Could not update entry visibility. Refresh the publishing channel to retry."; Error = _operationError; }
+    }
     public Window? Window { get; set; }
     // Race radio: optional, off by default and configured per competition.
     public RadioChoice[] RadioLlmChoices { get; } = RadioPrices.Llm.Select(x => new RadioChoice(x.Provider, x.Model, x.Provider switch
@@ -65,14 +80,25 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
         LocalEndpoint = settings.LocalEndpoint; CloudEndpoint = settings.CloudEndpoint; FisHttpsEndpoint = settings.FisHttpsEndpoint;
         FisTcpHost = settings.FisTcpHost; FisTcpPort = settings.FisTcpPort; FisPassword = settings.FisPassword; FisUseTcp = settings.FisUseTcp; TimeZone = settings.TimeZone;
     }
-    private LiveConnectionSettings Settings() => new(LocalEndpoint, CloudEndpoint, FisHttpsEndpoint, FisTcpHost, FisTcpPort, FisPassword, FisUseTcp, TimeZone);
+    private LiveConnectionSettings Settings() => new(LocalEndpoint, CloudEndpoint, FisHttpsEndpoint, FisTcpHost, FisTcpPort, FisPassword, FisUseTcp, TimeZone, EntriesPublished);
     public void Update()
     {
         var state = session.ReadState(); Error = connection is null && session.Snapshot is null
             ? "Open a saved timing run in OpenSkiTime and use its Live timing button to connect this panel."
             : state.Error.Length > 0 ? state.Error : _operationError;
-        Competition = session.Snapshot is { } snapshot ? $"{snapshot.Competition.Name}  /  Run {snapshot.CurrentRun}" : "Waiting for a timing run";
-        foreach (var channel in Channels) { channel.Update(state.Channels.Single(x => x.Kind == channel.Kind)); }
+        if (_entrySettingsCompetition != session.CompetitionId)
+        {
+            _entrySettingsCompetition = session.CompetitionId;
+            PreDrawActive = false;
+            EntriesPublished = session.PreDraw?.EntriesPublished == true;
+        }
+        PreDrawActive = session.PreDraw is not null;
+        Competition = session.Snapshot is { } snapshot ? $"{snapshot.Competition.Name}  /  Run {snapshot.CurrentRun}" : session.PreDraw is { } preDraw ? $"{preDraw.Competition.Name}  /  Start list not drawn yet" : "Waiting for a timing run";
+        foreach (var channel in Channels)
+        {
+            channel.CanPublish = !PreDrawActive || channel.IsStandalone;
+            channel.Update(state.Channels.Single(x => x.Kind == channel.Kind));
+        }
         // Identity and settings are taken together: a competition whose settings are still loading is retried next tick.
         if (session.CompetitionId != _radioCompetition && (session.CompetitionId is null || session.RadioConfiguration is not null))
         { _radioCompetition = session.CompetitionId; LoadRadio(session.RadioConfiguration); }
@@ -136,7 +162,7 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
             if (action.Action is ControlPanelAction.Start or ControlPanelAction.Refresh && connection is not null)
             { prepared = await connection.PrepareAsync(Settings()); }
             var result = await Task.Run(() => session.ApplyAsync(new(Guid.NewGuid(), action.Action, prepared?.CompetitionId,
-                prepared?.Snapshot, action.Kind, Settings())));
+                prepared?.Snapshot, action.Kind, Settings(), PreDraw: prepared?.PreDraw, LedgerPipe: prepared?.LedgerPipe)));
             _operationError = result.Error; Update();
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or LiveValidationException)
@@ -171,6 +197,7 @@ public sealed partial class PanelChannel(string label, PublisherKind kind) : Obs
     public PanelChannelAction Refresh { get; } = new(kind, ControlPanelAction.Refresh);
     public PanelChannelAction Delete { get; } = new(kind, ControlPanelAction.Delete);
     public PanelChannelAction DeleteAll { get; } = new(kind, ControlPanelAction.DeleteAll);
+    [ObservableProperty] private bool _canPublish = true;
     [ObservableProperty] private string _status = "Stopped";
     [ObservableProperty] private string _detail = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPublicUrl))] private string _publicUrl = "";

@@ -117,7 +117,7 @@ public static class RadioTargets
     {
         ArgumentNullException.ThrowIfNull(configuration); ArgumentNullException.ThrowIfNull(channels);
         return channels.Where(x => x.Kind is PublisherKind.Local or PublisherKind.Cloud && configuration.Enabled(x.Kind)
-                && x.Health.State == PublisherState.Running && x.Endpoint is not null && x.Session is { } session && session.ExpiresAt > now)
+                && x.Health.State == PublisherState.Running && !x.Health.IsPreDraw && x.Endpoint is not null && x.Session is { } session && session.ExpiresAt > now)
             .Select(x => new RadioTarget(x.Kind, x.Endpoint!, x.Session!.SessionId, x.Session.PublisherToken)).ToArray();
     }
 }

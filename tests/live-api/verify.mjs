@@ -23,6 +23,8 @@ const readers = (process.argv.find(x => x.startsWith('--readers='))?.slice(10) ?
 for (const reader of readers) assert(['js', 'dotnet'].includes(reader), `Unknown reader ${reader}`);
 const serverAssembly = path.join(root, 'src/OpenSkiTime.LiveTiming.Server/bin/Release/net10.0/OpenSkiTime.LiveTiming.Server.dll');
 const schema = JSON.parse(readFileSync(path.join(root, 'website/live-api/live-api.schema.json'), 'utf8'));
+const schemaV2 = JSON.parse(readFileSync(path.join(root, 'website/live-api/live-api-v2.schema.json'), 'utf8'));
+const v2References = {'./live-api.schema.json': schema};
 // The JavaScript reader finds its package in tests/live-api/node_modules; the .NET one must be outside the repository,
 // whose central package versions do not apply to the reader's users.
 const work = path.join(here, 'artifacts'), outside = mkdtempSync(path.join(os.tmpdir(), 'live-reader-'));
@@ -135,6 +137,22 @@ async function call(method, route, body, expected = 200) {
   assert.equal(response.status, expected, `${method} ${route}: ${response.status}`);
   return response;
 }
+async function sendPreDraw(health, sequence) {
+  assert.ok(health.capabilities.includes('preDraw'));
+  const publishedPreDraw = await fetch(`${origin}/api/sessions/${session.sessionId}/pre-draw`, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${session.publisherToken}`,
+      'Content-Type': 'application/json',
+      'X-OpenSkiTime-Live-Instance': health.instanceId,
+      'X-OpenSkiTime-Live-PreDraw-Sequence': String(sequence)
+    },
+    body: JSON.stringify({version: 1, competition: state.competition, entries: [], updatedAt: at(0)})
+  });
+  assert.equal(publishedPreDraw.status, 200);
+  assert.equal(publishedPreDraw.headers.get('x-openskitime-live-api'), '1, 2');
+  return publishedPreDraw;
+}
 const row = (bib, run = 1) => state.runs.find(x => x.number === run).results.find(x => x.bib === bib);
 const name = bib => { const x = state.competitors.find(c => c.bib === bib); return `${x.lastName} ${x.firstName}`; };
 // One row as an event, or any change as the complete state.
@@ -146,7 +164,7 @@ async function publishRow(bib, values, run = 1) {
 async function publishState() { state.version++; await call('PUT', '/state', state); }
 
 const expected = [], watching = [];
-let mirror, mirrorError, mirrorDone, raw;
+let mirror, mirrorError, mirrorDone, raw, rawV2;
 const received = [];
 async function expect(...lines) {
   expected.push(...lines);
@@ -169,7 +187,16 @@ try {
   session = await creation.json();
   assert.equal((await fetch(`${origin}/api/sessions/${session.sessionId}/state`)).status, 404);
 
-  // Every reader, the reader library and a raw connection subscribe before the first publish.
+  const originalHealth = await (await fetch(`${origin}/health`)).json();
+  const preRestart = await (await sendPreDraw(originalHealth, 1)).json();
+  await stopServer();
+  await startServer();
+  const newHealth = await (await fetch(`${origin}/health`)).json();
+  assert.notEqual(newHealth.instanceId, originalHealth.instanceId);
+  assert.equal((await fetch(`${origin}/api/sessions/${session.sessionId}/state?api=2`)).status, 404);
+  assert.equal(preRestart.revision, 1);
+
+  // The v1 readers subscribe while the restarted server is awaiting the restored race.
   for (const reader of readers) watching.push(startReader(reader, [(await startProxy()).origin, session.sessionId]));
   mirrorDone = follow((await startProxy()).origin, session.sessionId, value => { mirror = value; }, () => {}).catch(error => { mirrorError = error; });
   const connectRaw = async () => {
@@ -186,7 +213,43 @@ try {
   await everyoneWatches();
   await expect('Waiting for the publisher');
 
+  const health = await (await fetch(`${origin}/health`)).json();
+  const publishedPreDraw = await sendPreDraw(health, 2);
+  const beforeDraw = await publishedPreDraw.json();
+  assert.deepEqual(validate(schemaV2, 'SyncMessage', beforeDraw, v2References), []);
+  assert.equal(beforeDraw.status, 'PreDraw');
+  for (const reader of readers) assert.deepEqual(await list(reader), ['No race is published now.'], reader);
+
+  rawV2 = new HubConnectionBuilder().withUrl(`${origin}/live`).configureLogging(LogLevel.None).build();
+  const receivedV2 = [], v2Wire = [];
+  let missedTransition = false;
+  for (const [target, type] of [['Sync', 'SyncMessage'], ['Delta', 'DeltaMessage'], ['Beacon', 'BeaconMessage']])
+    rawV2.on(target, message => {
+      v2Wire.push([type, message]);
+      if (!missedTransition && target === 'Sync' && message.status === 'Live') {
+        missedTransition = true;
+        return;
+      }
+      receivedV2.push([type, message]);
+    });
+  await rawV2.start();
+  await rawV2.invoke('WatchSync', session.sessionId, 2);
+  await until('v2 pre-draw sync', () => receivedV2.some(([type, message]) => type === 'SyncMessage' && message.status === 'PreDraw'));
   await publishState();
+  await until('v2 transition beacon', () => receivedV2.some(([type, message]) => type === 'BeaconMessage' && message.status === 'Live'));
+  const beacon = receivedV2.find(([type, message]) => type === 'BeaconMessage' && message.status === 'Live')[1];
+  assert.notEqual(beacon.generation, beforeDraw.generation);
+  assert.equal(beacon.revision, beforeDraw.revision);
+  assert.equal(missedTransition, true);
+  assert.equal(receivedV2.some(([type, message]) => type === 'SyncMessage' && message.status === 'Live'), false);
+  // A reader that skipped the transition Sync can recover the authoritative Live revision from Resync.
+  const beforeResync = receivedV2.length;
+  await rawV2.invoke('Resync');
+  const recovered = receivedV2.slice(beforeResync).find(([type, message]) => type === 'SyncMessage' && message.status === 'Live')[1];
+  assert.equal(recovered.generation, beacon.generation);
+  for (const [type, message] of v2Wire)
+    assert.deepEqual(validate(schemaV2, type, message, v2References), [], JSON.stringify(message).slice(0, 1000));
+  await rawV2.stop();
   await expect('Race | Synthetic slalom | 40 competitors');
   for (const reader of readers) assert.deepEqual(await list(reader), [`${session.sessionId} | 2026-11-24 | SL | Synthetic slalom`], reader);
 
@@ -327,6 +390,7 @@ try {
   await assert.rejects(raw.invoke('WatchSync', session.sessionId, 99));
   console.log(`Live API verified with the ${readers.join(', ')} readers: ${expected.length} lines each, ${received.length} messages match the schema.`);
 } finally {
+  await rawV2?.stop().catch(() => {});
   await raw?.stop().catch(() => {});
   for (const reader of running) if (reader.code === undefined) reader.process.kill();
   for (const proxy of proxies) proxy.server.close();

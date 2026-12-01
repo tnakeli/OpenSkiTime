@@ -13,7 +13,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] private string _announcementServerNotice = "";
 
     private bool HasLiveAnnouncementSession(Guid id) => _livePanel?.IsConnected == true
-        && _liveCompetitionId == id && TimingCompetition?.Id == id && _liveSnapshot is not null
+        && _liveCompetitionId == id && (TimingCompetition?.Id == id && _liveSnapshot is not null || _preDrawCompetition?.Id == id && _livePreDraw is not null)
         && LiveChannels.Any(channel => channel.HasAnnouncementSession);
 
     private void UpdateAnnouncementAvailability()
@@ -29,7 +29,7 @@ public sealed partial class MainViewModel
     private async Task OpenAnnouncementsAsync()
     {
         if (Avalonia.Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: { } owner }
-            || TimingCompetition is not { } race || !HasLiveAnnouncementSession(race.Id)) { return; }
+            || (_preDrawCompetition ?? TimingCompetition) is not { } race || !HasLiveAnnouncementSession(race.Id)) { return; }
 
         await RunLiveControlAsync(async () =>
         {
@@ -56,6 +56,14 @@ public sealed partial class MainViewModel
                     Version = ++_liveVersion, UpdatedAt = DateTimeOffset.UtcNow, Announcements = ToLiveAnnouncements(active)
                 };
                 _livePanel?.Offer(id, _liveSnapshot);
+            }
+            if (!_liveDisposed && _liveCompetitionId == id && _livePreDraw is { } preDraw)
+            {
+                _livePreDraw = preDraw with
+                {
+                    Version = ++_liveVersion, UpdatedAt = DateTimeOffset.UtcNow, Announcements = ToLiveAnnouncements(active)
+                };
+                _livePanel?.OfferPreDraw(id, _livePreDraw, _liveLedger!.Name);
             }
             return active;
         }

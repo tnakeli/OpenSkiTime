@@ -211,6 +211,11 @@
         <!-- A view led by its list: full width, so the list, editor cards and actions share both window edges. -->
         <StackPanel Spacing="12" IsVisible="{Binding IsCompetitionsSection}">
           <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Classes="secondaryAction" Content="Live timing…" Command="{Binding OpenCompetitionLiveTimingCommand}" IsVisible="{Binding SelectedCompetition}" />
+              <Button Classes="secondaryAction" Content="Announcements…" Command="{Binding OpenAnnouncementsCommand}" IsVisible="{Binding CanManageAnnouncements}" />
+              <TextBlock Text="{Binding LiveTimingError}" IsVisible="{Binding HasLiveTimingError}" VerticalAlignment="Center" />
+            </StackPanel>
             <Button Grid.Column="1" Content="Add competition" Command="{Binding NewCompetitionCommand}" Classes="primaryAction" />
           </Grid>
           <!-- Columns size to their content so no value is cut; a narrow window scrolls the grid instead. -->

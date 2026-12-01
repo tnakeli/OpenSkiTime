@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Live API v2 adds pre-draw races with `?api=2` and `WatchSync(sessionId, 2)`. The race page can show announcements and optional entries before the draw. Live API v1 keeps working for at least 12 months after this release, and publisher protocol stays at version 2. ([#147](https://github.com/tnakeli/OpenSkiTime/issues/147))
+
 - Live race pages show organizer announcements on desktop and mobile. Posts and clears update the page immediately, and full Live API snapshots include active announcements. ([#145](https://github.com/tnakeli/OpenSkiTime/issues/145))
 - Sessions can carry PDF documents for their viewers, for example a start list. Documents are content addressed (SHA-256), held in the server's memory only and removed with the session, a restart or when the organizer drops them. A file is at most 10 MiB, a session has at most 20 documents and 50 MiB, and the server holds at most 256 MiB in all (`LiveTiming__DocumentMaxMegabytes`); an upload over a limit is refused and never evicts another session's documents. The PDF is served as `application/pdf` with `nosniff`, an inline `Content-Disposition` and a restrictive `Content-Security-Policy`. An upload is checked (session token first, then size, `%PDF-` and hash) before anything is stored, a slow upload never delays result publishing (the publisher cancels a running upload when results become pending), and concurrent uploads count against the server-wide limit before any byte is read. `GET /api/capabilities` tells publishers whether a server supports documents; older servers do not, and result publishing is unchanged (live protocol stays 2). ([#149](https://github.com/tnakeli/OpenSkiTime/issues/149))
 

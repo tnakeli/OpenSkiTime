@@ -71,3 +71,12 @@ globalThis.liveSyncMerge = (state, delta) => {
   }
   return {...state, version: delta.version, updatedAt: delta.updatedAt, paused: delta.paused, runs};
 };
+
+/* V2 entry visibility uses the authoritative PreDraw revision and a successful Resync after a beacon gap. */
+globalThis.livePreDrawBeacon = (sync, beacon, hidden, now) => {
+  const agrees = beacon.status === 'PreDraw' && beacon.generation === sync.generation && beacon.revision === sync.revision;
+  const hideEntries = hidden || !agrees;
+  const resync = hideEntries && (sync.resyncSince == null || now - sync.resyncSince >= liveSyncResyncTimeout);
+  return {sync: resync ? {...sync, resyncSince: now} : sync, hideEntries, resync};
+};
+globalThis.livePreDrawEntries = (preDraw, hidden) => !hidden && preDraw?.entriesPublished === true ? preDraw.entries : [];

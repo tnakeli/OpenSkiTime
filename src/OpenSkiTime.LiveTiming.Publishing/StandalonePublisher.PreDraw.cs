@@ -1,0 +1,119 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace OpenSkiTime.LiveTiming.Publishing;
+
+public sealed partial class StandalonePublisher
+{
+    public const string PreDrawUnsupported = "This server cannot publish before the draw. Update the live timing server or publish after saving the start list.";
+    private bool _newSession;
+    private Func<Guid, bool, LivePublicationAction, string?, CancellationToken, Task<LivePublicationState>>? _ledger;
+
+    public void UsePublicationLedger(Func<Guid, bool, LivePublicationAction, string?, CancellationToken, Task<LivePublicationState>> ledger)
+    {
+        ArgumentNullException.ThrowIfNull(ledger);
+        _ledger = ledger;
+    }
+
+    private Task<LivePublicationState> RecordAsync(LivePublicationAction action, string? snapshot, CancellationToken ct)
+        => (_ledger ?? throw new LiveValidationException("Open live timing from the competition to publish before the draw."))
+            (Session!.SessionId, _newSession, action, snapshot, ct);
+
+    private sealed record ServerHealth(string[]? Capabilities, string? InstanceId);
+
+    public async Task<bool> PublishPreDrawAsync(LivePreDraw state, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        state.Validate();
+        using var health = await SendAsync(token => _http.GetAsync("health", token), ct);
+        if (health.StatusCode == HttpStatusCode.NotFound) { throw new LiveValidationException(PreDrawUnsupported); }
+        Ensure(health);
+        var capability = await health.Content.ReadFromJsonAsync<ServerHealth>(LiveJson.Options, ct);
+        if (capability?.InstanceId is not { Length: > 0 } instance || capability.Capabilities?.Contains(LivePreDraw.Capability) != true)
+        { throw new LiveValidationException(PreDrawUnsupported); }
+
+        await EnsureSessionAsync(ct);
+        var ledger = await RecordAsync(LivePublicationAction.ReservePreDraw, null, ct);
+        if (ledger.FirstRunPublished) { return false; }
+        var id = Session!.SessionId;
+        var published = state with
+        {
+            Entries = state.Entries.Select(e =>
+                e with { Id = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{id:N}:{e.Id}"))) }).ToArray()
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"api/sessions/{id}/pre-draw")
+        { Content = JsonContent.Create(published, options: LiveJson.Options) };
+        request.Headers.Add(LivePreDraw.InstanceHeader, instance);
+        request.Headers.Add(LivePreDraw.SequenceHeader, ledger.Sequence.ToString(CultureInfo.InvariantCulture));
+        using var response = await SendAsync(token => _http.SendAsync(request, token), ct);
+        if (response.StatusCode == HttpStatusCode.Conflict)
+        {
+            var reason = await response.Content.ReadAsStringAsync(ct);
+            if (reason == LivePreDraw.AlreadyPublished)
+            {
+                await RecordAsync(LivePublicationAction.ConfirmLive, null, ct);
+                return false;
+            }
+            if (reason == LivePreDraw.StaleWrite)
+            {
+                using var read = await SendAsync(token => _http.GetAsync($"api/sessions/{id}/state?api=2", token), ct);
+                if (read.IsSuccessStatusCode)
+                {
+                    var current = await read.Content.ReadFromJsonAsync<LiveSyncStateV2>(LiveJson.Options, ct);
+                    if (current?.Status == LiveSessionStatusV2.Live)
+                    {
+                        await RecordAsync(LivePublicationAction.ConfirmLive, null, ct);
+                        return false;
+                    }
+                    if (current?.PreDraw is { } served && served == (published with { Entries = served.Entries, Announcements = served.Announcements })
+                        && served.Entries.SequenceEqual(published.Entries)
+                        && (served.Announcements ?? []).SequenceEqual(published.Announcements ?? []))
+                    { return true; }
+                }
+            }
+        }
+        Ensure(response);
+        return true;
+    }
+
+    private async Task<bool> PrepareFirstLiveAsync(LiveSnapshot latest, CancellationToken ct)
+    {
+        var qualifying = latest.Runs.Any(run => run.Number == latest.CurrentRun && run.StartOrder.Length != 0)
+            ? JsonSerializer.Serialize(latest, LiveJson.Options) : null;
+        var ledger = await RecordAsync(LivePublicationAction.PrepareLive, qualifying, ct);
+        if (ledger.PendingTransition is not { } retained) { return false; }
+
+        var path = $"api/sessions/{Session!.SessionId}/state";
+        // Always read after reconnect or an unconfirmed write. A timeout may have happened after the commit.
+        using var read = await SendAsync(token => _http.GetAsync(path + "?api=2", token), ct);
+        var latestPublished = false;
+        if (read.StatusCode == HttpStatusCode.NotFound)
+        {
+            using var ordinary = await SendAsync(token => _http.PutAsJsonAsync(path, latest, LiveJson.Options, token), ct);
+            if (ordinary.StatusCode == HttpStatusCode.BadRequest) { throw new IOException("Retry live transition after reading server state."); }
+            Ensure(ordinary);
+            latestPublished = true;
+        }
+        else
+        {
+            Ensure(read);
+            var current = await read.Content.ReadFromJsonAsync<LiveSyncStateV2>(LiveJson.Options, ct);
+            if (current is { Status: LiveSessionStatusV2.PreDraw, Generation: { } generation })
+            {
+                using var transition = new HttpRequestMessage(HttpMethod.Put, path) { Content = new StringContent(retained, System.Text.Encoding.UTF8, "application/json") };
+                transition.Headers.Add(LivePreDraw.TransitionHeader, generation);
+                using var response = await SendAsync(token => _http.SendAsync(transition, token), ct);
+                Ensure(response);
+                latestPublished = retained == qualifying;
+            }
+            else if (current?.Status != LiveSessionStatusV2.Live)
+            { throw new IOException("The current live session state could not be determined."); }
+        }
+        await RecordAsync(LivePublicationAction.ConfirmLive, null, ct);
+        return latestPublished;
+    }
+}

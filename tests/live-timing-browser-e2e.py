@@ -180,8 +180,8 @@ def main():
                 time.sleep(.1)
         raise RuntimeError('Server did not become healthy')
 
-    def request(method, path, value=None, token=None):
-        headers = {'Content-Type': 'application/json'}
+    def request(method, path, value=None, token=None, extra_headers=None):
+        headers = {'Content-Type': 'application/json', **(extra_headers or {})}
         if token:
             headers['Authorization'] = 'Bearer ' + token
         data = json.dumps(value).encode() if value is not None else (b'' if method == 'POST' else None)
@@ -199,7 +199,18 @@ def main():
                  'currentRun': 1, 'runs': [{'number': 1, 'listCreatedAt': '2026-10-02T09:00:00Z', 'startOrder': list(range(1, 7)), 'results': [
                  {'bib': i, 'status': 'Ready', 'hundredths': None, 'rank': None, 'difference': None, 'at': '2026-10-02T09:00:00Z'} for i in range(1, 7)]}],
                  'updatedAt': '2026-10-02T09:00:00Z', 'paused': False}
-        request('PUT', f'/api/sessions/{sid}/state', state, token)
+        instance = request('GET', '/health')['instanceId']
+        pre_draw = {'version': 1, 'competition': state['competition'], 'entriesPublished': True,
+                    'entries': [{'id': 'entry-one', 'lastName': 'TEST1', 'firstName': 'Synthetic', 'nation': 'FIN',
+                                 'club': 'Test Club', 'fisCode': '', 'category': ''}],
+                    'updatedAt': state['updatedAt'],
+                    'announcements': [{'id': 1, 'text': 'Synthetic jury notice', 'postedAt': state['updatedAt']}]}
+
+        def publish_pre_draw(sequence, value):
+            return request('PUT', f'/api/sessions/{sid}/pre-draw', value, token,
+                           {'X-OpenSkiTime-Live-Instance': instance, 'X-OpenSkiTime-Live-PreDraw-Sequence': str(sequence)})
+
+        first = publish_pre_draw(1, pre_draw)
         with sync_playwright() as playwright:
             # Chromium's new headless mode (channel "chromium") has the built-in PDF viewer; the old headless shell has none.
             browser_label = 'chromium (new headless, built-in PDF viewer)'
@@ -217,7 +228,7 @@ def main():
                           and not (blocked['on'] and '/live/negotiate' in route.request.url) else route.abort())
             # Viewer WebSockets pass through a proxy that can silence the server like a half-open connection after a revision
             # swap, lose deltas, and drop the connection.
-            silent, drop, sockets = {'on': False}, {'Delta': 0}, []
+            silent, drop, sockets = {'on': False}, {'Delta': 0, 'Sync': 0}, []
 
             def proxy(ws):
                 upstream = ws.connect_to_server()
@@ -226,9 +237,10 @@ def main():
                 def relay(message):
                     if silent['on']:
                         return
-                    if drop['Delta'] and isinstance(message, str) and '"target":"Delta"' in message:
-                        drop['Delta'] -= 1
-                        return
+                    for target, count in drop.items():
+                        if count and isinstance(message, str) and f'"target":"{target}"' in message:
+                            drop[target] -= 1
+                            return
                     ws.send(message)
                 upstream.on_message(relay)
             context.route_web_socket(re.compile(r'/live\?'), proxy)
@@ -245,6 +257,27 @@ def main():
             check_icons(page)
             expect(page.locator('#connection')).to_have_text('Live')
             expect(page.locator('#name')).to_have_text('Synthetic browser race')
+            expect(page.locator('#course')).to_have_text('Start list not drawn yet')
+            expect(page.locator('#announcements li')).to_have_text('Synthetic jury notice')
+            expect(page.locator('#preDrawEntries li .last')).to_have_text('TEST1')
+            expect(page.locator('#runs button')).to_have_count(0)
+            expect(page.locator('#results tr')).to_have_count(0)
+            expect(page.locator('#radio')).to_be_hidden()
+            page.locator('#preDrawEntries .star').click()
+            front = context.new_page()
+            front.goto(base + '/')
+            expect(front.locator('#favoriteList')).to_contain_text('Entered, start list not drawn yet')
+            drop['Sync'] = 1
+            publish_pre_draw(2, {**pre_draw, 'entriesPublished': False, 'entries': []})
+            expect(page.locator('#preDrawEntries li')).to_have_count(0, timeout=10000)
+            front.reload()
+            expect(front.locator('#favoriteList')).not_to_contain_text('Entered, start list not drawn yet')
+            front.close()
+            request('PUT', f'/api/sessions/{sid}/state', state, token,
+                    {'X-OpenSkiTime-Live-Transition-From': first['generation']})
+            expect(page.locator('#results tr')).to_have_count(6)
+            page.evaluate("localStorage.removeItem('openskitime.live.favorites')")
+            page.reload()
             expect(page.locator('#results tr')).to_have_count(6)
             # No intermediate times yet: the column is removed rather than filled with dashes.
             expect(page.locator('#splitMode')).to_be_hidden()

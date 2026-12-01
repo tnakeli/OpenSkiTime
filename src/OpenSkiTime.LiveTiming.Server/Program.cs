@@ -54,7 +54,7 @@ if (trustForwardedFor)
     });
 }
 var app = builder.Build();
-_ = app.Services.GetRequiredService<SessionStore>(); // Fail before listening if signing configuration is invalid.
+var instanceId = app.Services.GetRequiredService<SessionStore>().InstanceId; // Fail before listening if signing configuration is invalid.
 _ = app.Services.GetRequiredService<PublisherKeys>(); // Fail before listening if publisher keys are missing or invalid.
 var audit = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(PublisherAudit.Category);
 if (trustForwardedFor) { app.UseForwardedHeaders(); }
@@ -75,13 +75,15 @@ app.Use(async (context, next) =>
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
     context.Response.Headers[LiveProtocol.Header] = LiveProtocol.Version.ToString(CultureInfo.InvariantCulture);
     context.Response.Headers[LiveProtocol.AnnouncementsHeader] = "1";
+    context.Response.Headers["X-OpenSkiTime-Live-Api"] = "1, 2";
+    context.Response.Headers[LivePreDraw.InstanceHeader] = instanceId;
     // A publisher declaring another protocol is refused before any mutation; requests without the header are treated as current.
     if (context.Request.Headers.TryGetValue(LiveProtocol.Header, out var declared)
         && declared.ToString() != LiveProtocol.Version.ToString(CultureInfo.InvariantCulture))
     { context.Response.StatusCode = 426; await context.Response.WriteAsync("Unsupported live timing protocol version."); return; }
     try { await next(context); }
     catch (LiveValidationException) { context.Response.StatusCode = 400; await context.Response.WriteAsync("Invalid live timing payload."); }
-    catch (LiveConflictException) { context.Response.StatusCode = 409; await context.Response.WriteAsync("Full snapshot required."); }
+    catch (LiveConflictException ex) { context.Response.StatusCode = 409; await context.Response.WriteAsync(ex.Message); }
     catch (LiveCapacityException) { context.Response.StatusCode = 503; await context.Response.WriteAsync("Session capacity reached."); }
 });
 app.UseRateLimiter();
@@ -93,10 +95,10 @@ app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = file =>
     if (file.File.Name.EndsWith(".woff2", StringComparison.OrdinalIgnoreCase) || cacheableFiles.Contains(file.File.Name, StringComparer.OrdinalIgnoreCase))
     { file.Context.Response.Headers.CacheControl = "public, max-age=86400"; }
 } });
-app.MapGet("/health", () => Results.Ok(new { status = "Running", processId = Environment.ProcessId, protocol = LiveProtocol.Version }));
+app.MapGet("/health", () => Results.Ok(new { status = "Running", processId = Environment.ProcessId, protocol = LiveProtocol.Version, capabilities = new[] { LivePreDraw.Capability }, instanceId }));
 app.MapGet("/.well-known/security.txt", (HttpContext context, IConfiguration config, TimeProvider time) =>
     Results.Text(SecurityTxt.Create(PublicBase(context, config), config, time.GetUtcNow()), "text/plain; charset=utf-8"));
-app.MapGet("/api/sessions", (SessionStore store) => Results.Ok(store.List()));
+app.MapGet("/api/sessions", (HttpContext context, SessionStore store) => IsV2(context) ? Results.Ok(store.ListV2()) : Results.Ok(store.List()));
 app.MapPost("/api/sessions", (HttpContext context, SessionStore store, PublisherKeys keys, IConfiguration config) =>
 {
     var header = context.Request.Headers.Authorization.ToString();
@@ -106,18 +108,35 @@ app.MapPost("/api/sessions", (HttpContext context, SessionStore store, Publisher
     PublisherAudit.SessionCreated(audit, session.SessionId, publisher);
     return Results.Ok(session);
 }).RequireRateLimiting("creation");
-app.MapGet("/api/sessions/{id:guid}/state", (Guid id, SessionStore store) => store.Read(id) is { } state ? Results.Ok(state) : Results.NotFound());
+app.MapGet("/api/sessions/{id:guid}/state", (Guid id, HttpContext context, SessionStore store) =>
+{
+    if (IsV2(context))
+    {
+        var sync = store.SyncV2(id);
+        return sync.Status is LiveSessionStatusV2.Live or LiveSessionStatusV2.PreDraw ? Results.Ok(sync) : Results.NotFound();
+    }
+    return store.Read(id) is { } state ? Results.Ok(state) : Results.NotFound();
+});
+app.MapPut("/api/sessions/{id:guid}/pre-draw", async (Guid id, LivePreDraw state, HttpContext context, SessionStore store, LiveFeed feed) =>
+{
+    if (Authorize(context, store, id) is not { } grant) { return Results.Unauthorized(); }
+    var instance = context.Request.Headers[LivePreDraw.InstanceHeader].ToString();
+    if (!long.TryParse(context.Request.Headers[LivePreDraw.SequenceHeader], NumberStyles.None, CultureInfo.InvariantCulture, out var sequence)
+        || sequence <= 0) { return Results.BadRequest(); }
+    return Results.Ok(await feed.PublishPreDrawAsync(id, () => store.ReplacePreDraw(id, grant, state, instance, sequence)));
+});
 // Viewers get every accepted change in revision order (LiveFeed): a delta when it can represent the change, else the state.
 app.MapPut("/api/sessions/{id:guid}/state", async (Guid id, LiveSnapshot state, HttpContext context, SessionStore store, LiveFeed feed, RadioBroadcaster radio) =>
 {
     if (Authorize(context, store, id) is not { } grant) { return Results.Unauthorized(); }
-    await feed.PublishAsync(id, () => store.Replace(id, grant, state));
+    var transition = context.Request.Headers.TryGetValue(LivePreDraw.TransitionHeader, out var from) ? from.ToString() : null;
+    await feed.PublishAsync(id, () => store.Replace(id, grant, state, transition));
     await radio.SendAsync(id); // A new state can make queued radio clips stale.
     return Results.Ok();
 });
 // Operator load report for the publisher of this session; never public, as it describes the whole server.
 app.MapGet("/api/sessions/{id:guid}/stats", (Guid id, HttpContext context, SessionStore store, ServerStats stats) =>
-    Authorize(context, store, id) is null ? Results.Unauthorized() : Results.Ok(stats.Read(id, store.Read(id) is not null)));
+    Authorize(context, store, id) is null ? Results.Unauthorized() : Results.Ok(stats.Read(id, store.SyncV2(id).Status is LiveSessionStatusV2.Live or LiveSessionStatusV2.PreDraw)));
 app.MapPost("/api/sessions/{id:guid}/events", async (Guid id, LiveEvent update, HttpContext context, SessionStore store, LiveFeed feed, RadioBroadcaster radio) =>
 {
     if (Authorize(context, store, id) is null) { return Results.Unauthorized(); }
@@ -128,8 +147,8 @@ app.MapPost("/api/sessions/{id:guid}/events", async (Guid id, LiveEvent update, 
 app.MapPost("/api/sessions/{id:guid}/pause", async (Guid id, HttpContext context, SessionStore store, LiveFeed feed, RadioBroadcaster radio) =>
 {
     if (Authorize(context, store, id) is null) { return Results.Unauthorized(); }
-    await feed.PublishAsync(id, () => store.Pause(id));
-    await radio.SendAsync(id);
+    await feed.PublishAsync(id, () => store.Pause(id), pausePreDraw: true);
+    if (store.SyncV2(id).Status != LiveSessionStatusV2.PreDraw) { await radio.SendAsync(id); }
     return Results.Ok();
 });
 // Optional race radio. Uploads and status need the session's publisher token; clip audio is public like the race view.
@@ -210,6 +229,7 @@ app.MapHub<LiveHub>("/live").RequireRateLimiting("viewers");
 app.MapGet("/r/{id:guid}", (IWebHostEnvironment env) => Results.File(Path.Combine(env.WebRootPath, "index.html"), "text/html"));
 app.Run();
 
+static bool IsV2(HttpContext context) => context.Request.Query["api"] == "2";
 static string Client(HttpContext context) => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 static string PublicBase(HttpContext context, IConfiguration config)
     => config["LiveTiming:PublicBaseUrl"] ?? $"{context.Request.Scheme}://{context.Request.Host}";

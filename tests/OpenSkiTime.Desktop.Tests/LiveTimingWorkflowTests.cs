@@ -18,6 +18,74 @@ namespace OpenSkiTime.Tests;
 public partial class DesktopWorkflowTests
 {
     [AvaloniaFact]
+    public async Task CompetitionsPublishesBeforeDrawAndTimingTransitionsOnTheSameUrl()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "openskitime-pre-draw-ui-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var file = Path.Combine(root, "Synthetic.ost");
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var date = new DateOnly(2026, 12, 1);
+            var series = await workspace.CreateAsync(file, new("Synthetic series", "Slope", "Test club", date, date, "FIN", "2026/27"));
+            series = await workspace.SaveCompetitionAsync(null, new("Synthetic SL", "SL", date, Discipline.Slalom, RaceType.Club, 1, 0), series.Revision);
+            var competition = Assert.Single(series.Competitions);
+            await workspace.SaveDeskRowAsync(null, new("TEST", "Synthetic", 2000, null, "FIN", "Test Club", Gender.Female),
+                competition.Id, true, null, series.Revision);
+            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" }, recentSeriesStore: new RecentSeriesStore(root));
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            vm.ShowCompetitionsCommand.Execute(null);
+            vm.SelectedCompetition = Assert.Single(vm.Competitions);
+            vm.LiveLocalEndpoint = $"http://localhost:{ProcessFixture.Port()}";
+            await vm.OpenCompetitionLiveTimingCommand.ExecuteAsync(null);
+            Assert.Equal("", vm.LiveTimingError);
+            var local = vm.LiveChannels[0];
+            await local.StartCommand.ExecuteAsync(null);
+            await LiveUiUntil(() => local.Status == "Running");
+            Assert.Null(workspace.Timing?.Snapshot);
+            Assert.False(workspace.Timing?.IsActive);
+            Assert.Empty((await workspace.ReadStartListsAsync(competition.Id)).Revisions);
+
+            var url = local.PublicUrl;
+            var id = new Uri(url).Segments[^1];
+            using var http = new HttpClient();
+            var path = vm.LiveLocalEndpoint + $"/api/sessions/{id}/state";
+            using var v1 = await http.GetAsync(path);
+            Assert.Equal(HttpStatusCode.NotFound, v1.StatusCode);
+            var preDraw = await http.GetFromJsonAsync<LiveSyncStateV2>(path + "?api=2", LiveJson.Options);
+            Assert.Equal(LiveSessionStatusV2.PreDraw, preDraw!.Status);
+            Assert.False(preDraw.PreDraw!.EntriesPublished);
+            Assert.Empty(preDraw.PreDraw.Entries);
+            var active = await vm.ChangeLiveAnnouncementsAsync(competition.Id,
+                new(AnnouncementAction.Post, "Race desk", DateTimeOffset.UtcNow, "Synthetic jury notice"));
+            Assert.Single(active);
+            using (var wait = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+            {
+                while (true)
+                {
+                    var updated = await http.GetFromJsonAsync<LiveSyncStateV2>(path + "?api=2", LiveJson.Options, wait.Token);
+                    if (updated?.PreDraw?.Announcements is { Length: 1 } posts)
+                    {
+                        Assert.Equal("Synthetic jury notice", posts[0].Text);
+                        break;
+                    }
+                    await Task.Delay(100, wait.Token);
+                }
+            }
+
+            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            Assert.False(vm.IsError, vm.StatusMessage);
+            await LiveApiUntil(http, vm.LiveLocalEndpoint, id, s => s.CurrentRun == 1 && s.Runs[0].StartOrder.Length == 1);
+            Assert.Equal(url, local.PublicUrl);
+            Assert.False(workspace.Timing!.IsActive);
+            Assert.Empty((await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value)).Packets);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [AvaloniaFact]
     public async Task LiveTimingUiPublishesLocalAndCloudAndCaptureSurvivesWorkerCrash()
     {
         var root=Path.Combine(Path.GetTempPath(),"openskitime-live-ui-"+Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
@@ -141,7 +209,9 @@ public partial class DesktopWorkflowTests
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(20));
         while(true)
         {
-            var snapshot=await http.GetFromJsonAsync<LiveSnapshot>(endpoint+$"/api/sessions/{sessionId}/state",LiveJson.Options,timeout.Token);
+            using var response = await http.GetAsync(endpoint + $"/api/sessions/{sessionId}/state", timeout.Token);
+            var snapshot = response.StatusCode == HttpStatusCode.NotFound ? null
+                : await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<LiveSnapshot>(LiveJson.Options, timeout.Token);
             if(snapshot is not null&&condition(snapshot)) { return; }
             await Task.Delay(100,timeout.Token); Dispatcher.UIThread.RunJobs();
         }

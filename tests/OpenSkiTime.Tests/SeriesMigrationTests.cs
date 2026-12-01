@@ -56,6 +56,7 @@ public sealed class SeriesMigrationTests : IDisposable
     }
 
     private static Task<object?> SetBaselineAsync(string path, int version = 1) => ScalarAsync(path, $"""
+            DROP TABLE LivePublicationLedger;
             DROP TABLE CompetitionAnnouncementClears;
             DROP TABLE CompetitionAnnouncements;
             PRAGMA user_version = {version};
@@ -74,12 +75,41 @@ public sealed class SeriesMigrationTests : IDisposable
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         Assert.Equal("Levi Weekend", (await workspace.OpenAsync(path)).Values.Name);
         await workspace.CloseAsync();
-        Assert.Equal(2L, await ScalarAsync(path, "PRAGMA user_version"));
+        Assert.Equal(3L, await ScalarAsync(path, "PRAGMA user_version"));
         var backup = Assert.Single(Backups());
         Assert.Equal((long)baselineVersion, await ScalarAsync(backup, "PRAGMA user_version"));
         Assert.Equal("Slalom", await ScalarAsync(backup, "SELECT Name FROM Competitions"));
         Assert.Equal(0L, await ScalarAsync(backup, "SELECT count(*) FROM sqlite_schema WHERE name = 'CompetitionAnnouncements'"));
         Assert.Equal("Slalom", Assert.Single((await workspace.OpenAsync(path)).Competitions).Values.Name);
+    }
+
+    [Fact]
+    public async Task V2UpgradeBacksUpAndCommitsNoDowngradeStateAcrossReopen()
+    {
+        var path = await CreateAsync("v2.ost");
+        await ScalarAsync(path, "DROP TABLE LivePublicationLedger; PRAGMA user_version = 2;");
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        var race = Assert.Single((await workspace.OpenAsync(path)).Competitions).Id;
+        var legacy = Guid.NewGuid();
+        var session = Guid.NewGuid();
+        var legacyWrite = new LiveLedgerRequest(race, legacy, false, LiveLedgerAction.ReservePreDraw);
+        Assert.Equal(new LiveLedgerState(0, true, null), await workspace.UpdateLiveLedgerAsync(path, legacyWrite, CancellationToken.None));
+        var reserve = new LiveLedgerRequest(race, session, true, LiveLedgerAction.ReservePreDraw);
+        Assert.Equal(new LiveLedgerState(1, false, null), await workspace.UpdateLiveLedgerAsync(path, reserve, CancellationToken.None));
+        Assert.Equal(new LiveLedgerState(2, false, null), await workspace.UpdateLiveLedgerAsync(path, reserve, CancellationToken.None));
+        var first = reserve with { Action = LiveLedgerAction.PrepareLive, QualifyingSnapshot = "{\"version\":1}" };
+        Assert.Equal(new LiveLedgerState(2, true, first.QualifyingSnapshot), await workspace.UpdateLiveLedgerAsync(path, first, CancellationToken.None));
+        await workspace.CloseAsync();
+        Assert.Equal(3L, await ScalarAsync(path, "PRAGMA user_version"));
+        var backup = Assert.Single(Backups());
+        Assert.Equal(2L, await ScalarAsync(backup, "PRAGMA user_version"));
+        Assert.Equal(0L, await ScalarAsync(backup, "SELECT count(*) FROM sqlite_schema WHERE name = 'LivePublicationLedger'"));
+        Assert.Null(await ScalarAsync(path, "PRAGMA foreign_key_check"));
+        await workspace.OpenAsync(path);
+        Assert.Equal(new LiveLedgerState(2, true, first.QualifyingSnapshot),
+            await workspace.UpdateLiveLedgerAsync(path, reserve with { NewSession = false }, CancellationToken.None));
+        Assert.Equal(new LiveLedgerState(2, true, null), await workspace.UpdateLiveLedgerAsync(path,
+            reserve with { Action = LiveLedgerAction.ConfirmLive, NewSession = false }, CancellationToken.None));
     }
 
     [Fact]

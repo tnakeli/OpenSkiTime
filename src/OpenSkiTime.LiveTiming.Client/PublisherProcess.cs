@@ -11,7 +11,7 @@ public sealed class PublisherProcess : IAsyncDisposable
 {
     private readonly Channel<WorkerInput> _commands = Channel.CreateBounded<WorkerInput>(16);
     private readonly CancellationTokenSource _stop = new();
-    private LiveSnapshot? _latest;
+    private WorkerInput? _latest;
     private PublisherHealth _health = new(PublisherState.Stopped);
     private Process? _process;
     private NamedPipeServerStream? _pipe;
@@ -24,7 +24,8 @@ public sealed class PublisherProcess : IAsyncDisposable
     public LiveSession? ResumeSession { get; set; }
     public PublisherHealth Health => Volatile.Read(ref _health);
     public int? ProcessId => _process is { HasExited: false } ? _process.Id : null;
-    public void Offer(LiveSnapshot state) => Volatile.Write(ref _latest, state);
+    public void Offer(LiveSnapshot state) => Volatile.Write(ref _latest, new("state", Snapshot: state));
+    public void OfferPreDraw(LivePreDraw state) => Volatile.Write(ref _latest, new("state", PreDraw: state));
     public async Task StartAsync(string workerAssembly, PublisherOptions options, string? dotnetHost = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -64,9 +65,9 @@ public sealed class PublisherProcess : IAsyncDisposable
                 throw;
             }
         }
-        await CommandAsync(new WorkerInput("start", options, _latest), ct);
+        await CommandAsync((_latest ?? new("state")) with { Command = "start", Options = options }, ct);
     }
-    public ValueTask CommandAsync(string command, CancellationToken ct = default) => CommandAsync(new WorkerInput(command, Snapshot: _latest), ct);
+    public ValueTask CommandAsync(string command, CancellationToken ct = default) => CommandAsync((_latest ?? new("state")) with { Command = command }, ct);
     private ValueTask CommandAsync(WorkerInput input, CancellationToken ct)
     {
         if (_pump is null || _pump.IsCompleted) { throw new IOException("Live timing worker is stopped. Press Start."); }
@@ -75,7 +76,7 @@ public sealed class PublisherProcess : IAsyncDisposable
     private async Task PumpAsync(Stream pipe, CancellationToken ct)
     {
         await using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
-        LiveSnapshot? sent = null;
+        WorkerInput? sent = null;
         try
         {
             while (!ct.IsCancellationRequested)
@@ -83,7 +84,7 @@ public sealed class PublisherProcess : IAsyncDisposable
                 while (_commands.Reader.TryRead(out var command)) { await writer.WriteLineAsync(JsonSerializer.Serialize(command, LiveJson.Options).AsMemory(), ct); }
                 var latest = Volatile.Read(ref _latest);
                 if (latest is not null && !ReferenceEquals(latest, sent))
-                { await writer.WriteLineAsync(JsonSerializer.Serialize(new WorkerInput("state", Snapshot: latest), LiveJson.Options).AsMemory(), ct); sent = latest; }
+                { await writer.WriteLineAsync(JsonSerializer.Serialize(latest, LiveJson.Options).AsMemory(), ct); sent = latest; }
                 await Task.Delay(100, ct);
             }
         }

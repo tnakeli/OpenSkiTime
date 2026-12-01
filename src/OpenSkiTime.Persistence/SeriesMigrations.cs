@@ -23,7 +23,8 @@ internal static class SeriesMigrations
     /// triggers or the FIS points schema change, and change the code that creates new files in the same commit.
     /// </summary>
     public static readonly SeriesMigration[] All =
-        [new(Baseline, "Competition announcements and clearing history", SqliteSeriesFileSession.AnnouncementSchema)];
+        [new(Baseline, "Competition announcements and clearing history", SqliteSeriesFileSession.AnnouncementSchema),
+         new(2, "Live publication ledger", SqliteSeriesFileSession.LiveLedgerSchema)];
 
     public static int Current => Baseline + All.Length;
 }

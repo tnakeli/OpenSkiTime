@@ -34,6 +34,11 @@ public sealed partial class MainViewModel
     private DispatcherTimer? _liveTimer;
     private Guid? _liveCompetitionId;
     private LiveSnapshot? _liveSnapshot;
+    private LivePreDraw? _livePreDraw;
+    private CompetitionDetails? _preDrawCompetition;
+    private bool _publishEntries;
+    private LiveLedgerPipe? _liveLedger;
+    private string? _liveLedgerFile;
     private TimingSnapshot? _liveObservedTiming;
     private StartListRevision[] _liveLists = [];
     private long _liveVersion;
@@ -55,6 +60,67 @@ public sealed partial class MainViewModel
             if (existing) { await _livePanel!.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Activate)); }
         });
     }
+    [RelayCommand]
+    private async Task OpenCompetitionLiveTimingAsync()
+    {
+        await RunLiveControlAsync(async () =>
+        {
+            var race = SelectedCompetition ?? throw new LiveValidationException("Select a competition.");
+            if (race.Values.RaceType == RaceType.Fis)
+            { throw new LiveValidationException("Open a saved timing run to publish a FIS competition."); }
+
+            var lists = await Task.Run(() => workspace.ReadStartListsAsync(race.Id));
+            if (lists.Revisions.Any(x => x.Plan.RunNumber == 1 && x.Plan.Entries.Count > 0))
+            { throw new LiveValidationException("This competition has a start list. Open Timing to publish the run."); }
+
+            if (_preDrawCompetition?.Id != race.Id) { _publishEntries = false; }
+            _preDrawCompetition = race;
+            EnsureLiveLedger();
+            await BuildPreDrawAsync(race);
+            var existing = _livePanel?.IsConnected == true;
+            await EnsureLivePanelAsync();
+            if (existing) { await _livePanel!.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Activate)); }
+        });
+    }
+
+    private void EnsureLiveLedger()
+    {
+        var path = workspace.FilePath ?? throw new LiveValidationException("Open an event series first.");
+        if (_liveLedgerFile == path && _liveLedger is not null) { return; }
+        _liveLedger?.Dispose();
+        _liveLedger = new(workspace, path);
+        _liveLedger.Start();
+        _liveLedgerFile = path;
+    }
+
+    private async Task BuildPreDrawAsync(CompetitionDetails race)
+    {
+        var publish = _publishEntries;
+        var entries = Array.Empty<LivePreDrawEntry>();
+        if (publish)
+        {
+            var desk = await Task.Run(() => workspace.ReadCompetitorDeskAsync());
+            var participating = desk.Participations.Where(p => p.CompetitionId == race.Id && p.Participates)
+                .Select(p => p.CompetitorId).ToHashSet();
+            entries = desk.Competitors.Where(c => participating.Contains(c.Id)).Select(c =>
+                new LivePreDrawEntry(c.Id.ToString("N"), c.Values.Surname, c.Values.FirstName, c.Values.Nation ?? "",
+                    c.Values.Club ?? "", c.Values.FederationCode ?? "")).ToArray();
+        }
+        var posts = await Task.Run(() => workspace.ReadAnnouncementsAsync(race.Id));
+        if (_liveDisposed || _liveLedgerFile != workspace.FilePath || _preDrawCompetition?.Id != race.Id)
+        { throw new LiveValidationException("The selected live competition changed."); }
+
+        var c = race.Values;
+        var competition = new LiveCompetition(c.Name, c.Calendar?.Location ?? _current?.Values.Location ?? "",
+            DisciplineCode(c.Discipline), c.Date, false, c.FisCode ?? "", "A", c.Calendar?.Category ?? "", c.IntermediateCount,
+            c.CourseName ?? "", c.RunCount);
+        var state = new LivePreDraw(++_liveVersion, competition, entries, DateTimeOffset.UtcNow, publish)
+        { Announcements = ToLiveAnnouncements(posts) };
+        state.Validate();
+        _livePreDraw = state; _liveSnapshot = null; _liveObservedTiming = null; _liveCompetitionId = race.Id;
+        _livePanel?.OfferPreDraw(race.Id, state, _liveLedger!.Name);
+    }
+
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Read-only live projection requests cannot crash timing capture.")]
     private async Task EnsureLivePanelAsync()
     {
@@ -74,11 +140,13 @@ public sealed partial class MainViewModel
                     {
                         _ = TimeZoneInfo.FindSystemTimeZoneById(settings.TimeZone);
                         LiveTimeZone = settings.TimeZone;
-                        await BuildLiveSnapshotAsync();
+                        _publishEntries = settings.EntriesPublished;
+                        if (_preDrawCompetition is { } beforeDraw) { await BuildPreDrawAsync(beforeDraw); }
+                        else { await BuildLiveSnapshotAsync(); }
                         LiveLocalEndpoint = settings.LocalEndpoint; LiveCloudEndpoint = settings.CloudEndpoint;
                         LiveFisHttpsEndpoint = settings.FisHttpsEndpoint; LiveFisTcpHost = settings.FisTcpHost;
                         LiveFisTcpPort = settings.FisTcpPort; LiveFisUseTcp = settings.FisUseTcp; LiveFisPassword = settings.FisPassword;
-                        completion.TrySetResult(new(Guid.Empty, ControlPanelAction.State, _liveCompetitionId, _liveSnapshot));
+                        completion.TrySetResult(new(Guid.Empty, ControlPanelAction.State, _liveCompetitionId, _liveSnapshot, PreDraw: _livePreDraw, LedgerPipe: _liveLedger?.Name));
                     }
                     finally { _liveControlGate.Release(); }
                 }
@@ -91,21 +159,30 @@ public sealed partial class MainViewModel
         var path = Path.Combine(AppContext.BaseDirectory, "LiveTiming", "ControlPanel", "OpenSkiTime.LiveTiming.ControlPanel" + suffix);
         if (!File.Exists(path)) { throw new IOException("Live timing control panel executable missing."); }
         await _livePanel.StartAsync(path, LiveSettings());
-        if (_liveCompetitionId is { } id && _liveSnapshot is { } snapshot) { _livePanel.Offer(id, snapshot); }
+        if (_liveCompetitionId is { } id)
+        {
+            if (_liveSnapshot is { } snapshot) { _livePanel.Offer(id, snapshot, _liveLedger?.Name); }
+            else if (_livePreDraw is { } preDraw) { _livePanel.OfferPreDraw(id, preDraw, _liveLedger!.Name); }
+        }
         _liveTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => PollLiveTiming());
         _liveTimer.Start();
     }
     internal Task StartLiveChannelAsync(LiveTimingChannel channel) => RunLiveControlAsync(async () =>
     {
-        await BuildLiveSnapshotAsync();
+        if (_preDrawCompetition is { } race) { await BuildPreDrawAsync(race); }
+        else { await BuildLiveSnapshotAsync(); }
         await EnsureLivePanelAsync();
-        var result = await _livePanel!.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Start, _liveCompetitionId, _liveSnapshot, channel.Kind, LiveSettings()));
+        var result = await _livePanel!.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Start, _liveCompetitionId, _liveSnapshot, channel.Kind, LiveSettings(), PreDraw: _livePreDraw, LedgerPipe: _liveLedger?.Name));
         ApplyLivePanelState(result);
     });
     internal Task ControlLiveChannelAsync(LiveTimingChannel channel, string command) => RunLiveControlAsync(async () =>
     {
         if (_livePanel?.IsConnected != true) { throw new IOException("Live timing panel is closed."); }
-        if (command == "refresh") { await BuildLiveSnapshotAsync(); }
+        if (command == "refresh")
+        {
+            if (_preDrawCompetition is { } race) { await BuildPreDrawAsync(race); }
+            else { await BuildLiveSnapshotAsync(); }
+        }
         var action = command switch
         {
             "stop" => ControlPanelAction.Stop, "refresh" => ControlPanelAction.Refresh,
@@ -127,6 +204,7 @@ public sealed partial class MainViewModel
     internal LiveSnapshot? PublishedLiveSnapshot => _liveSnapshot;
     internal async Task BuildLiveSnapshotAsync()
     {
+        EnsureLiveLedger();
         var race = TimingCompetition ?? throw new LiveValidationException("Choose a timing competition.");
         var listId = _timingList?.Id ?? throw new LiveValidationException("Choose a saved timing run.");
         var timing = workspace.Timing ?? throw new LiveValidationException("Timing state unavailable.");
@@ -161,7 +239,8 @@ public sealed partial class MainViewModel
             competitors, activeList.Plan.RunNumber, LiveSnapshotMapper.WithTotals(runs, competitors), DateTimeOffset.UtcNow)
         { Announcements = ToLiveAnnouncements(announcements) };
         state.Validate(); _liveSnapshot = state; _liveLists = selected; _liveObservedTiming = current;
-        _liveCompetitionId = race.Id; _livePanel?.Offer(race.Id, state);
+        _preDrawCompetition = null; _livePreDraw = null;
+        _liveCompetitionId = race.Id; _livePanel?.Offer(race.Id, state, _liveLedger?.Name);
     }
     // Rebuilt on every update: competition settings such as the intermediate count can change while live timing runs.
     private LiveCompetition LiveCompetitionInfo(CompetitionDetails race, StartListRevision activeList)
@@ -188,6 +267,20 @@ public sealed partial class MainViewModel
         {
             ApplyLivePanelState(_livePanel.State, _livePanel.IsConnected);
             if (!_livePanel.IsConnected) { return; }
+            if (_preDrawCompetition is { } preDraw)
+            {
+                if (_liveLedgerFile != workspace.FilePath)
+                {
+                    _preDrawCompetition = null; _livePreDraw = null;
+                }
+                else
+                {
+                    if (TimingCompetition?.Id == preDraw.Id && workspace.Timing?.ReadProjection() is { } next
+                        && next.List.Id == _timingList?.Id && next.Snapshot.StartOrder.Count > 0 && _liveControlGate.CurrentCount > 0)
+                    { _ = RunLiveControlAsync(BuildLiveSnapshotAsync); }
+                    return;
+                }
+            }
             if (_liveCompetitionId != TimingCompetition?.Id)
             {
                 _liveCompetitionId = TimingCompetition?.Id; _liveSnapshot = null;
@@ -221,7 +314,7 @@ public sealed partial class MainViewModel
     }
     private void DisposeLiveTiming()
     {
-        _liveDisposed = true; _liveTimer?.Stop();
+        _liveDisposed = true; _liveTimer?.Stop(); _liveLedger?.Dispose();
         // Waits briefly (off the UI thread's context) so the panel can stop the race radio and save its final spend
         // before the desktop's exit closes the job that owns the live timing processes.
         if (_livePanel is { } panel) { Task.Run(() => panel.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(10)); }

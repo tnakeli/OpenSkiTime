@@ -1,0 +1,166 @@
+using System.Net;
+using System.Net.Http.Json;
+using OpenSkiTime.LiveTiming.Harness;
+using OpenSkiTime.LiveTiming.Publishing;
+using Xunit;
+
+namespace OpenSkiTime.LiveTiming.Tests;
+
+[Collection("Live timing processes")]
+public sealed class PreDrawPublisherTests
+{
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task FirstTransitionRecoversAcrossLostWritesAndProcessRestart(bool commit, bool restart)
+    {
+        await using var server = new ServerProcess();
+        await server.Start();
+        var run1 = SyntheticRace.Create(4);
+        var run2 = run1 with { Version = 2, CurrentRun = 2, Runs = [run1.Runs[0] with { Number = 2 }] };
+        var ledger = new Ledger();
+        using var failures = new LostWrite { LosePreDraw = true };
+        using var original = new StandalonePublisher(server.Endpoint, publisherKey: server.PublisherKey, handler: failures);
+        original.UsePublicationLedger(ledger.Record);
+        var preDraw = new LivePreDraw(1, run1.Competition, [], run1.UpdatedAt);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await Assert.ThrowsAsync<HttpRequestException>(() => original.PublishPreDrawAsync(preDraw, timeout.Token));
+        var session = Assert.IsType<LiveSession>(original.Session);
+        Assert.Equal(1, ledger.State.Sequence);
+        using var http = new HttpClient { BaseAddress = new(server.Endpoint) };
+        var path = $"api/sessions/{session.SessionId}/state";
+        var before = await http.GetFromJsonAsync<LiveSyncStateV2>(path + "?api=2", LiveJson.Options, timeout.Token);
+        Assert.Equal(LiveSessionStatusV2.PreDraw, before!.Status);
+
+        failures.Transition = commit ? LostWrite.TransitionFailure.After : LostWrite.TransitionFailure.Before;
+        await Assert.ThrowsAsync<HttpRequestException>(() => original.PublishAsync(run1, false, timeout.Token));
+        Assert.True(ledger.State.FirstRunPublished);
+        Assert.NotNull(ledger.State.PendingTransition);
+        Assert.Equal(1, Assert.Single(failures.ConditionalRuns));
+        if (restart)
+        {
+            await server.Kill();
+            await server.Start();
+        }
+
+        using var recovery = new LostWrite();
+        using var resumed = new StandalonePublisher(server.Endpoint, session, handler: recovery);
+        resumed.UsePublicationLedger(ledger.Record);
+        await resumed.PublishPreDrawAsync(preDraw, timeout.Token);
+        Assert.Equal(0, recovery.PreDrawUploads);
+        await resumed.PublishAsync(run2, true, timeout.Token);
+
+        var final = await http.GetFromJsonAsync<LiveSyncStateV2>(path + "?api=2", LiveJson.Options, timeout.Token);
+        Assert.Equal(LiveSessionStatusV2.Live, final!.Status);
+        Assert.Equal(2, final.State!.CurrentRun);
+        Assert.NotEqual(before.Generation, final.Generation);
+        Assert.Null(ledger.State.PendingTransition);
+        if (!commit) { Assert.Equal(1, Assert.Single(recovery.ConditionalRuns)); }
+        else { Assert.Empty(recovery.ConditionalRuns); }
+
+        if (restart)
+        {
+            // A publisher that loses its durable ledger and misclassifies an existing session as new can downgrade it.
+            await server.Kill();
+            await server.Start();
+            using var broken = new StandalonePublisher(server.Endpoint, session);
+            var lostLedger = new Ledger();
+            broken.UsePublicationLedger(lostLedger.Record);
+            await broken.PublishPreDrawAsync(preDraw, timeout.Token);
+            var downgraded = await http.GetFromJsonAsync<LiveSyncStateV2>(path + "?api=2", LiveJson.Options, timeout.Token);
+            Assert.Equal(LiveSessionStatusV2.PreDraw, downgraded!.Status);
+        }
+    }
+
+    [Fact]
+    public async Task OlderServerRejectsPreDrawBeforeCreatingSessionButAcceptsFirstLiveDuringRunTwo()
+    {
+        using var handler = new OlderServer();
+        using var publisher = new StandalonePublisher("http://localhost:5078", handler: handler);
+        var ledger = new Ledger();
+        publisher.UsePublicationLedger(ledger.Record);
+        var initial = SyntheticRace.Create(4);
+        var preDraw = new LivePreDraw(1, initial.Competition, [], initial.UpdatedAt);
+        var unsupported = await Assert.ThrowsAsync<LiveValidationException>(() => publisher.PublishPreDrawAsync(preDraw, CancellationToken.None));
+        Assert.Contains("Update the live timing server", unsupported.Message, StringComparison.Ordinal);
+        Assert.Null(publisher.Session);
+        Assert.Equal(0, handler.Creates);
+
+        var run2 = initial with { CurrentRun = 2, Runs = [initial.Runs[0] with { Number = 2 }] };
+        await publisher.PublishAsync(run2, false, CancellationToken.None);
+        Assert.Equal(1, handler.Creates);
+        Assert.Equal(2, handler.SentRun);
+        Assert.True(ledger.State.FirstRunPublished);
+        Assert.Null(ledger.State.PendingTransition);
+    }
+
+    private sealed class Ledger
+    {
+        public LivePublicationState State { get; private set; } = new(0, false, null);
+
+        public Task<LivePublicationState> Record(Guid id, bool fresh, LivePublicationAction action, string? snapshot, CancellationToken ct)
+        {
+            State = action switch
+            {
+                LivePublicationAction.ReservePreDraw when !State.FirstRunPublished => State with { Sequence = State.Sequence + 1 },
+                LivePublicationAction.PrepareLive when !State.FirstRunPublished => State with
+                { FirstRunPublished = true, PendingTransition = State.Sequence > 0 ? snapshot : null },
+                LivePublicationAction.ConfirmLive => State with { FirstRunPublished = true, PendingTransition = null },
+                _ => State
+            };
+            return Task.FromResult(State);
+        }
+    }
+
+    private sealed class LostWrite() : DelegatingHandler(new HttpClientHandler())
+    {
+        public enum TransitionFailure { None, Before, After }
+        public bool LosePreDraw { get; set; }
+        public TransitionFailure Transition { get; set; }
+        public List<int> ConditionalRuns { get; } = [];
+        public int PreDrawUploads { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var preDraw = request.Method == HttpMethod.Put && request.RequestUri!.AbsolutePath.EndsWith("/pre-draw", StringComparison.Ordinal);
+            if (preDraw) { PreDrawUploads++; }
+            var conditional = request.Headers.Contains(LivePreDraw.TransitionHeader);
+            if (conditional)
+            {
+                var state = await request.Content!.ReadFromJsonAsync<LiveSnapshot>(LiveJson.Options, ct);
+                ConditionalRuns.Add(state!.CurrentRun);
+                if (Transition == TransitionFailure.Before) { throw new HttpRequestException("Synthetic write lost before delivery."); }
+            }
+            var response = await base.SendAsync(request, ct);
+            if ((preDraw && LosePreDraw) || (conditional && Transition == TransitionFailure.After))
+            {
+                using (response) { response.EnsureSuccessStatusCode(); }
+                throw new HttpRequestException("Synthetic response lost after commit.");
+            }
+            return response;
+        }
+    }
+
+    private sealed class OlderServer : HttpMessageHandler
+    {
+        public int Creates { get; private set; }
+        public int SentRun { get; private set; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("2", Assert.Single(request.Headers.GetValues(LiveProtocol.Header)));
+            if (request.RequestUri!.AbsolutePath == "/health")
+            { return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { protocol = 2 }) }; }
+            if (request.Method == HttpMethod.Post)
+            {
+                Creates++;
+                return new(HttpStatusCode.OK)
+                { Content = JsonContent.Create(new LiveSession(Guid.NewGuid(), "synthetic-token", DateTimeOffset.UtcNow.AddDays(1), "http://localhost:5078/r/test"), options: LiveJson.Options) };
+            }
+            Assert.False(request.Headers.Contains(LivePreDraw.TransitionHeader));
+            var state = await request.Content!.ReadFromJsonAsync<LiveSnapshot>(LiveJson.Options, cancellationToken);
+            SentRun = state!.CurrentRun;
+            return new(HttpStatusCode.OK);
+        }
+    }
+}

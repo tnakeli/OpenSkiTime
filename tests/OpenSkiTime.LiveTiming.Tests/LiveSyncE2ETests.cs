@@ -17,6 +17,146 @@ public sealed class LiveSyncE2ETests
     private static readonly Dictionary<string, string> s_fastBeacon = new() { ["LiveTiming__SyncBeaconSeconds"] = "1" };
 
     [Fact]
+    public async Task PreDrawIsVersionedAndReplayedWritesCannotUndoWithdrawalOrTransition()
+    {
+        await using var server = new ServerProcess(environment: s_fastBeacon);
+        await server.Start();
+        using var http = new HttpClient { BaseAddress = new(server.Endpoint), Timeout = TimeSpan.FromSeconds(10) };
+        var session = await Create(server, http);
+        var path = $"api/sessions/{session.SessionId}";
+        using var health = await http.GetAsync("health");
+        var instance = Assert.Single(health.Headers.GetValues(LivePreDraw.InstanceHeader));
+        Assert.Equal("1, 2", Assert.Single(health.Headers.GetValues("X-OpenSkiTime-Live-Api")));
+        var drawn = SyntheticRace.Create(20);
+        var entry = new LivePreDrawEntry("one", "TESTER", "Demo", "", "", "");
+        var published = new LivePreDraw(1, drawn.Competition, [entry, entry with { Id = "two" }], drawn.UpdatedAt, EntriesPublished: true);
+        var hidden = new LivePreDraw(2, drawn.Competition, [], drawn.UpdatedAt);
+
+        using var initial = await SendPreDraw(published, instance, 1);
+        initial.EnsureSuccessStatusCode();
+        var first = (await initial.Content.ReadFromJsonAsync<LiveSyncStateV2>(LiveJson.Options))!;
+        Assert.Equal(LiveSessionStatusV2.PreDraw, first.Status);
+        Assert.Equal(1, first.Revision);
+        Assert.Equal(2, first.PreDraw!.Entries.Length);
+        Assert.Empty((await http.GetFromJsonAsync<LiveSessionSummary[]>("api/sessions", LiveJson.Options))!);
+        Assert.Equal(LiveSessionStatusV2.PreDraw,
+            Assert.Single((await http.GetFromJsonAsync<LiveSessionSummaryV2[]>("api/sessions?api=2", LiveJson.Options))!).Status);
+        using var v1State = await http.GetAsync(path + "/state");
+        Assert.Equal(HttpStatusCode.NotFound, v1State.StatusCode);
+
+        await using var v1 = await HubViewer.ConnectAsync(server.Endpoint);
+        await using var v2 = await HubViewer.ConnectAsync(server.Endpoint);
+        await using var legacy = await HubViewer.ConnectAsync(server.Endpoint);
+        await v1.WatchAsync(session.SessionId, sync: true);
+        await v2.WatchV2Async(session.SessionId);
+        await legacy.WatchAsync(session.SessionId, sync: false);
+        var awaiting = await v1.WaitAsync(m => m.Target == "Sync");
+        Assert.Equal("Awaiting", awaiting.Argument.GetProperty("status").GetString());
+        var preDraw = await v2.WaitAsync(m => m.Target == "Sync");
+        Assert.Equal("PreDraw", preDraw.Argument.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, (await legacy.WaitAsync(m => m.Target == "State")).Argument.ValueKind);
+
+        using var duplicate = await SendPreDraw(published with { Entries = [entry, entry] }, instance, 2);
+        Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+        using var withdrawal = await SendPreDraw(hidden, instance, 2);
+        withdrawal.EnsureSuccessStatusCode();
+        using var delayed = await SendPreDraw(published, instance, 1);
+        Assert.Equal(HttpStatusCode.Conflict, delayed.StatusCode);
+        Assert.Equal(LivePreDraw.StaleWrite, await delayed.Content.ReadAsStringAsync());
+        var next = (await v2.WaitAsync(m => m.Target == "Sync" && m.Argument.GetProperty("revision").GetInt64() == 2))
+            .Argument.Deserialize<LiveSyncStateV2>(LiveJson.Options)!;
+        Assert.Equal(first.Generation, next.Generation);
+        Assert.False(next.PreDraw!.EntriesPublished);
+        Assert.Empty(next.PreDraw.Entries);
+        Assert.Equal("Awaiting", (await v1.WaitAsync(m => m.Target == "Beacon")).Argument.GetProperty("status").GetString());
+        Assert.Single(v1.Messages, m => m.Target == "Sync");
+        Assert.Single(legacy.Messages, m => m.Target == "State");
+
+        var radio = (await v2.WaitAsync(m => m.Target == "Radio")).Argument;
+        Assert.False(radio.GetProperty("available").GetBoolean());
+        Assert.Empty(radio.GetProperty("clips").EnumerateArray());
+        using var preDrawHeartbeat = await http.PutAsJsonAsync(path + "/radio/status", new RadioStatusUpdate(true, false), LiveJson.Options);
+        Assert.Equal(HttpStatusCode.Conflict, preDrawHeartbeat.StatusCode);
+        var audio = OpenSkiTime.LiveTiming.Radio.Providers.SimulationTts.Tone(400, 440);
+        var clip = new RadioClipUpload(Guid.NewGuid(), Guid.NewGuid(), 0, 1, "Testhost", 3, true,
+            120, [], [], "audio/wav", 400, Convert.ToBase64String(audio));
+        using var preDrawClip = await http.PostAsJsonAsync(path + "/radio/clips", clip, LiveJson.Options);
+        Assert.Equal(HttpStatusCode.Conflict, preDrawClip.StatusCode);
+
+        var pdf = "%PDF-1.4\n%%EOF"u8.ToArray();
+        var docId = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pdf));
+        var doc = new LiveDocumentInfo(docId, "Synthetic notice", "notice.pdf", pdf.Length);
+        using var manifest = await http.PutAsJsonAsync(path + "/documents", new LiveDocumentManifest([doc]), LiveJson.Options);
+        manifest.EnsureSuccessStatusCode();
+        using var pdfBody = new ByteArrayContent(pdf);
+        pdfBody.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        using var upload = await http.PutAsync(path + $"/documents/{docId}", pdfBody);
+        upload.EnsureSuccessStatusCode();
+        Assert.Equal(pdf, await http.GetByteArrayAsync(path + $"/documents/{docId}"));
+        using var pause = await http.PostAsync(path + "/pause", null);
+        pause.EnsureSuccessStatusCode();
+        var paused = (await v2.WaitAsync(m => m.Target == "Sync" && m.Argument.GetProperty("revision").GetInt64() == 3))
+            .Argument.Deserialize<LiveSyncStateV2>(LiveJson.Options)!;
+        Assert.True(paused.PreDraw!.Paused);
+        Assert.Equal(first.Generation, paused.Generation);
+
+        var run2 = drawn with { CurrentRun = 2, Runs = [drawn.Runs[0] with { Number = 2 }] };
+        using var invalid = await WriteState(run2 with { Runs = [run2.Runs[0] with { StartOrder = [], Results = [] }] });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using var accepted = await WriteState(run2);
+        accepted.EnsureSuccessStatusCode();
+        using var repeated = await WriteState(run2);
+        Assert.Equal(HttpStatusCode.Conflict, repeated.StatusCode);
+        Assert.Equal(LivePreDraw.TransitionNotApplicable, await repeated.Content.ReadAsStringAsync());
+        using var afterLive = await SendPreDraw(hidden, instance, 3);
+        Assert.Equal(HttpStatusCode.Conflict, afterLive.StatusCode);
+        Assert.Equal(LivePreDraw.AlreadyPublished, await afterLive.Content.ReadAsStringAsync());
+
+        foreach (var viewer in new[] { v1, v2 })
+        {
+            var live = (await viewer.WaitAsync(m => m.Target == "Sync" && m.Argument.GetProperty("status").GetString() == "Live"))
+                .Argument.Deserialize<LiveSyncState>(LiveJson.Options)!;
+            Assert.Equal(1, live.Revision);
+            Assert.NotEqual(first.Generation, live.Generation);
+            Assert.Equal(2, live.State!.CurrentRun);
+            Assert.DoesNotContain(viewer.Messages, m => m.Target == "Delta");
+        }
+        await legacy.WaitAsync(m => m.Target == "State" && m.Argument.ValueKind == JsonValueKind.Object);
+        using var liveHeartbeat = await http.PutAsJsonAsync(path + "/radio/status", new RadioStatusUpdate(true, false), LiveJson.Options);
+        liveHeartbeat.EnsureSuccessStatusCode();
+        await v2.WaitAsync(m => m.Target == "Radio" && m.Argument.GetProperty("available").GetBoolean());
+
+        await server.Kill();
+        await server.Start();
+        using var replayed = await SendPreDraw(published, instance, 3);
+        Assert.Equal(HttpStatusCode.Conflict, replayed.StatusCode);
+        Assert.Equal(LivePreDraw.InstanceChanged, await replayed.Content.ReadAsStringAsync());
+        using var afterRestart = await WriteState(run2);
+        Assert.Equal(HttpStatusCode.Conflict, afterRestart.StatusCode);
+        using var awaitingAfterRestart = await http.GetAsync(path + "/state?api=2");
+        Assert.Equal(HttpStatusCode.NotFound, awaitingAfterRestart.StatusCode);
+        using var restore = await http.PutAsJsonAsync(path + "/state", run2, LiveJson.Options);
+        restore.EnsureSuccessStatusCode();
+
+        async Task<HttpResponseMessage> SendPreDraw(LivePreDraw value, string serverInstance, int sequence)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Put, path + "/pre-draw")
+            { Content = JsonContent.Create(value, options: LiveJson.Options) };
+            request.Headers.Add(LivePreDraw.InstanceHeader, serverInstance);
+            request.Headers.Add(LivePreDraw.SequenceHeader, sequence.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return await http.SendAsync(request);
+        }
+
+        async Task<HttpResponseMessage> WriteState(LiveSnapshot value)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Put, path + "/state")
+            { Content = JsonContent.Create(value, options: LiveJson.Options) };
+            request.Headers.Add(LivePreDraw.TransitionHeader, first.Generation);
+            return await http.SendAsync(request);
+        }
+    }
+
+    [Fact]
     public async Task AnnouncementValidationAndFullSyncWorkThroughServerWithoutLoggingText()
     {
         await using var server = new ServerProcess(environment: new Dictionary<string, string>
@@ -295,6 +435,7 @@ internal sealed class HubViewer : IAsyncDisposable
         });
         return viewer;
     }
+    public Task WatchV2Async(Guid id) => SendAsync("WatchSync", id.ToString(), LiveSync.Version2);
     public Task WatchAsync(Guid id, bool sync) => sync ? SendAsync("WatchSync", id.ToString(), LiveSync.Version) : SendAsync("Watch", id.ToString());
     public Task SendAsync(string target, params object[] arguments)
         => SendRawAsync(JsonSerializer.Serialize(new { type = 1, target, arguments, invocationId = "1" }));

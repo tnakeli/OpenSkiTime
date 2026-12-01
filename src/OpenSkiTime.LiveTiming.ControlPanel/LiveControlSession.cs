@@ -20,6 +20,8 @@ public sealed class LiveControlSession : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Guid? _competitionId;
     private LiveSnapshot? _snapshot;
+    private LivePreDraw? _preDraw;
+    private string? _ledgerPipe;
     private long _lastSnapshotVersion = -1;
     private string _error = "";
     private bool _disposed;
@@ -39,6 +41,7 @@ public sealed class LiveControlSession : IAsyncDisposable
     /// <summary>Radio provider keys; Windows Credential Manager unless a test supplies another store.</summary>
     public Func<string, ICredentialStore> CredentialStore { get; init; } = target => new WindowsCredentialStore(target);
     public LiveSnapshot? Snapshot => Volatile.Read(ref _snapshot);
+    public LivePreDraw? PreDraw => Volatile.Read(ref _preDraw);
     public Guid? CompetitionId => _competitionId;
     public RadioConfiguration? RadioConfiguration => Volatile.Read(ref _radioSettings)?.Configuration;
     /// <summary>A radio worker start is still connecting; the status loop applies settings saved meanwhile once it has.</summary>
@@ -59,6 +62,21 @@ public sealed class LiveControlSession : IAsyncDisposable
         try
         {
             if (_disposed) { throw new IOException("Live timing control panel is closing."); }
+            if (input.PreDraw is { } preDraw && preDraw.Version > _lastSnapshotVersion)
+            {
+                preDraw.Validate();
+                if (input.CompetitionId is not { } id) { throw new LiveValidationException("Competition identity missing."); }
+                if (_competitionId != id)
+                {
+                    await ResetAsync().ConfigureAwait(false);
+                    _competitionId = id;
+                    LoadRadio(id);
+                }
+                _ledgerPipe = input.LedgerPipe ?? _ledgerPipe;
+                _preDraw = preDraw; _snapshot = null; _lastSnapshotVersion = preDraw.Version;
+                foreach (var channel in _channels.Where(c => c.Kind is PublisherKind.Local or PublisherKind.Cloud))
+                { channel.Process.OfferPreDraw(preDraw); }
+            }
             if (input.Snapshot is { } snapshot && snapshot.Version > _lastSnapshotVersion)
             {
                 snapshot.Validate();
@@ -68,29 +86,33 @@ public sealed class LiveControlSession : IAsyncDisposable
                     await ResetAsync().ConfigureAwait(false); _competitionId = input.CompetitionId;
                     LoadRadio(input.CompetitionId.Value);
                 }
-                _snapshot = snapshot;
+                _ledgerPipe = input.LedgerPipe ?? _ledgerPipe;
+                _snapshot = snapshot; _preDraw = null;
                 _lastSnapshotVersion = snapshot.Version;
                 foreach (var channel in _channels) { channel.Process.Offer(snapshot); }
                 _radio.Offer(snapshot);
             }
-            if (input.Action == ControlPanelAction.Reset) { await ResetAsync().ConfigureAwait(false); _competitionId = null; _snapshot = null; _error = ""; }
+            if (input.Action == ControlPanelAction.Reset) { await ResetAsync().ConfigureAwait(false); _competitionId = null; _snapshot = null; _preDraw = null; _ledgerPipe = null; _error = ""; }
             if (input.Action is ControlPanelAction.State or ControlPanelAction.Activate or ControlPanelAction.Reset) { return ReadState(input.RequestId); }
             var selected = _channels.SingleOrDefault(x => x.Kind == input.Channel) ?? throw new LiveValidationException("Choose a live channel.");
             if (input.Action == ControlPanelAction.Start)
             {
-                var state = _snapshot ?? throw new LiveValidationException("Open a saved timing run in OpenSkiTime first.");
+                var state = _snapshot;
+                if (state is null && (_preDraw is null || selected.Kind == PublisherKind.FisHttps))
+                { throw new LiveValidationException("Open a saved timing run in OpenSkiTime first."); }
                 var settings = input.Settings ?? throw new LiveValidationException("Connection settings missing.");
                 _ = TimeZoneInfo.FindSystemTimeZoneById(settings.TimeZone);
-                if (selected.Kind == PublisherKind.FisHttps && !state.Competition.IsFis)
+                if (selected.Kind == PublisherKind.FisHttps && state?.Competition.IsFis != true)
                 { throw new LiveValidationException("FIS Live Timing requires a FIS competition."); }
-                var options = Options(selected.Kind, settings);
+                var options = Options(selected.Kind, settings) with { LedgerPipe = _ledgerPipe, CompetitionId = _competitionId };
                 if (selected.Options is not null && selected.Options != options)
                 {
                     await selected.Process.DisposeAsync().ConfigureAwait(false);
                     selected.Process = new(); selected.SavedToken = null;
                 }
                 selected.Options = options;
-                selected.Process.Offer(state);
+                if (state is not null) { selected.Process.Offer(state); }
+                else if (_preDraw is { } beforeDraw) { selected.Process.OfferPreDraw(beforeDraw); }
                 if (selected.Kind == PublisherKind.Cloud && OperatingSystem.IsWindows())
                 {
                     selected.CredentialTarget = "OpenSkiTime.LiveTiming:" + _competitionId!.Value.ToString("N") + ":" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(options.Endpoint)))[..16];
@@ -160,6 +182,7 @@ public sealed class LiveControlSession : IAsyncDisposable
     private async Task ResetAsync()
     {
         await ResetRadioAsync().ConfigureAwait(false);
+        _ledgerPipe = null;
         Volatile.Write(ref _radioSettings, null);
         foreach (var channel in _channels)
         {

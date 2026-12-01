@@ -10,7 +10,7 @@ public sealed class SessionStore
     private sealed record Claims(Guid SessionId, long Expires, string? Publisher = null);
     // Generation and Revision identify the state for viewer synchronization; both are set whenever State is.
     private sealed record Entry(DateTimeOffset Expires, LiveSnapshot? State, RadioRoom? Radio = null, string? Generation = null, long Revision = 0,
-        string? Publisher = null, DocumentRoom? Documents = null);
+        string? Publisher = null, DocumentRoom? Documents = null, LivePreDraw? PreDraw = null, long PreDrawSequence = 0);
     // PDF documents of one session: the manifest the publisher declared and the verified bytes received so far. RAM-only and
     // removed with the session (delete, Delete All Data, expiry, restart); mutated only under the store lock.
     private sealed class DocumentRoom
@@ -141,26 +141,104 @@ public sealed class SessionStore
                     x.State.Competition.Codex, x.State.UpdatedAt, x.State.Paused)).ToArray();
         }
     }
-    public LiveChange Replace(Guid id, LiveGrant grant, LiveSnapshot state)
+    public string InstanceId { get; } = Guid.NewGuid().ToString("N");
+
+    public LiveSyncStateV2 SyncV2(Guid id)
+    {
+        lock (_gate)
+        {
+            Prune();
+            if (_sessions.GetValueOrDefault(id) is { PreDraw: { } preDraw } entry)
+            { return new(LiveSessionStatusV2.PreDraw, entry.Generation, entry.Revision, null, preDraw); }
+
+            var live = Sync(id);
+            return new((LiveSessionStatusV2)live.Status, live.Generation, live.Revision, live.State);
+        }
+    }
+
+    public IReadOnlyList<LiveSessionSummaryV2> ListV2()
+    {
+        lock (_gate)
+        {
+            Prune();
+            return _sessions.Where(x => x.Value.State is not null || x.Value.PreDraw is not null)
+                .Select(x =>
+                {
+                    var (id, entry) = x;
+                    var competition = entry.State?.Competition ?? entry.PreDraw!.Competition;
+                    return new LiveSessionSummaryV2(id, competition.Name, competition.Place, competition.Discipline,
+                        competition.Date, competition.Gender, competition.Category, competition.IsFis, competition.Codex,
+                        entry.State?.UpdatedAt ?? entry.PreDraw!.UpdatedAt, entry.State?.Paused ?? entry.PreDraw!.Paused,
+                        entry.State is null ? LiveSessionStatusV2.PreDraw : LiveSessionStatusV2.Live);
+                })
+                .OrderByDescending(x => x.Date).ThenByDescending(x => x.UpdatedAt).ThenBy(x => x.SessionId).ToArray();
+        }
+    }
+
+    public LiveSyncStateV2 ReplacePreDraw(Guid id, LiveGrant grant, LivePreDraw state, string instance, long sequence)
+    {
+        ArgumentNullException.ThrowIfNull(grant);
+        ArgumentNullException.ThrowIfNull(state);
+        lock (_gate)
+        {
+            if (instance != InstanceId) { throw new LiveConflictException(LivePreDraw.InstanceChanged); }
+            Prune();
+            if (_deleted.ContainsKey(id)) { throw new LiveValidationException("Session was deleted."); }
+            var entry = _sessions.GetValueOrDefault(id);
+            if (entry?.State is not null) { throw new LiveConflictException(LivePreDraw.AlreadyPublished); }
+            if (sequence <= (entry?.PreDrawSequence ?? 0)) { throw new LiveConflictException(LivePreDraw.StaleWrite); }
+            state.Validate();
+            if (entry is null && (_sessions.Count >= _capacity || grant.Publisher is { } publisher && Owned(publisher) >= _perPublisher))
+            { throw new LiveCapacityException(); }
+
+            var generation = entry?.Generation ?? NewGeneration();
+            var revision = (entry?.Revision ?? 0) + 1;
+            _sessions[id] = (entry ?? new(grant.Expires, null, Publisher: grant.Publisher)) with
+            { PreDraw = state, PreDrawSequence = sequence, Generation = generation, Revision = revision };
+            return new(LiveSessionStatusV2.PreDraw, generation, revision, null, state);
+        }
+    }
+
+    public LiveSyncStateV2? PausePreDraw(Guid id)
+    {
+        lock (_gate)
+        {
+            Prune();
+            if (_sessions.GetValueOrDefault(id) is not { PreDraw: { } state } entry) { return null; }
+            var next = state with { Paused = true };
+            _sessions[id] = entry with { PreDraw = next, Revision = entry.Revision + 1 };
+            return new(LiveSessionStatusV2.PreDraw, entry.Generation, entry.Revision + 1, null, next);
+        }
+    }
+
+    private static string NewGeneration() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
+
+    public LiveChange Replace(Guid id, LiveGrant grant, LiveSnapshot state, string? transitionFrom = null)
     {
         ArgumentNullException.ThrowIfNull(grant); ArgumentNullException.ThrowIfNull(state);
-        state.Validate(); // Complete validation precedes mutation.
+        if (transitionFrom is null) { state.Validate(); }
         lock (_gate)
         {
             Prune();
             if (_deleted.ContainsKey(id)) { throw new LiveValidationException("Session was deleted."); }
+            var existing = _sessions.GetValueOrDefault(id);
+            if (transitionFrom is not null && (existing?.PreDraw is null || existing.Generation != transitionFrom))
+            { throw new LiveConflictException(LivePreDraw.TransitionNotApplicable); }
+            if (transitionFrom is not null) { state.Validate(); }
+            if (existing?.PreDraw is not null && state.Runs.Single(run => run.Number == state.CurrentRun).StartOrder.Length == 0)
+            { throw new LiveValidationException("A pre-draw transition requires a non-empty start order."); }
+
             // A session restored after a restart takes a slot again, within the same global and per-publisher limits as creation.
             if (!_sessions.ContainsKey(id) && (_sessions.Count >= _capacity || grant.Publisher is { } publisher && Owned(publisher) >= _perPublisher))
             { throw new LiveCapacityException(); }
             var expires = grant.Expires;
-            var existing = _sessions.GetValueOrDefault(id);
             // State created from nothing (first publish, or a restore after a server restart) starts a new generation.
             var change = existing is { State: { } before, Generation: { } generation }
                 ? new LiveChange(generation, existing.Revision + 1, before, state)
-                : new LiveChange(Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8)), 1, null, state);
+                : new LiveChange(NewGeneration(), 1, null, state);
             // A full replacement keeps the session's radio, so a publisher resync never silences it.
             _sessions[id] = (existing ?? new(expires, null, Publisher: grant.Publisher))
-                with { Expires = expires, State = state, Generation = change.Generation, Revision = change.Revision };
+                with { Expires = expires, State = state, PreDraw = null, Generation = change.Generation, Revision = change.Revision };
             return change;
         }
     }
@@ -517,7 +595,7 @@ public sealed class SessionStore
     // Documents, like radio, need published state; a session not restored after a restart answers 409 until it has.
     private DocumentRoom DocumentsOf(Guid id)
     {
-        if (_sessions.GetValueOrDefault(id) is not { State: not null } entry) { throw new LiveConflictException(); }
+        if (_sessions.GetValueOrDefault(id) is not { } entry || (entry.State is null && entry.PreDraw is null)) { throw new LiveConflictException(); }
         if (entry.Documents is { } room) { return room; }
         room = new DocumentRoom();
         _sessions[id] = entry with { Documents = room };
@@ -539,4 +617,4 @@ public sealed record LiveGrant(DateTimeOffset Expires, string? Publisher);
 /// <summary>One accepted mutation: the new state, its generation and revision, and the state it replaced (null when new).</summary>
 public sealed record LiveChange(string Generation, long Revision, LiveSnapshot? Before, LiveSnapshot State);
 public sealed class LiveCapacityException : Exception;
-public sealed class LiveConflictException : Exception;
+public sealed class LiveConflictException(string message = "Full snapshot required.") : Exception(message);
