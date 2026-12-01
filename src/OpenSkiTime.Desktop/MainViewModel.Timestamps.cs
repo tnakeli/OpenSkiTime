@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Timing;
 
@@ -10,7 +11,42 @@ public sealed partial class MainViewModel
 {
     private Guid _timingDragWorkspace = Guid.NewGuid();
     private TimingSnapshot? _timestampSnapshot;
+    private long _timestampRunSelectionVersion;
     public ObservableCollection<TimingTimestampRow> TimestampRows { get; } = [];
+
+    internal void RefuseTimestampIgnore() =>
+        SetStatus("Select only unassigned start, finish or intermediate timestamps.", error: true);
+
+    internal void CancelTimestampIgnore() =>
+        SetStatus("Ignore cancelled. Select timestamps to try again.", error: true);
+
+    internal Func<string, string, Task> PrepareTimestampIgnore(TimingTimestampCell[] cells)
+    {
+        var timing = workspace.Timing;
+        var listId = cells[0].ListId;
+        var runVersion = _timestampRunSelectionVersion;
+        var targets = cells.Select(cell => new TimestampIgnoreTarget(cell.Review, cell.ObservationAuditId)).ToArray();
+        return (operatorName, reason) => GuardAsync(async () =>
+        {
+            if (timing is null || timing != workspace.Timing || cells.Any(x => x.ListId != listId))
+            { throw new DomainValidationException("The active series or run changed. Select the timestamps again."); }
+            await timing.IgnoreTimestampsAsync(listId, runVersion, targets, operatorName, reason);
+            RefreshTiming();
+            var count = targets.Length == 1 ? "1 timestamp" : $"{targets.Length} timestamps";
+            SetStatus($"Ignored {count}. Select an ignored row to undo the change.");
+        });
+    }
+
+    internal Task UndoTimestampIgnoreAsync(TimingTimestampCell cell) => GuardAsync(async () =>
+    {
+        if (workspace.Timing is not { } timing || timing.ListId != cell.ListId || cell.AssignmentAudit is not { } change)
+        { throw new DomainValidationException("Select an ignored timestamp in the current run."); }
+        if (string.IsNullOrWhiteSpace(TimingOperator))
+        { throw new DomainValidationException("Enter the undo operator in Settings → Timing devices, then try again."); }
+        await timing.UndoAsync(change.Id, TimingOperator, "Undo timestamp ignore");
+        RefreshTiming();
+        SetStatus("Timestamp ignore undone. Original observations and audit history retained.");
+    });
     private (int CellIndex, ListSortDirection Direction)? _timestampSort;
     internal (int CellIndex, ListSortDirection Direction)? TimestampSort
     {
@@ -25,9 +61,11 @@ public sealed partial class MainViewModel
 
     private void RefreshTimestamps()
     {
-        var snapshot = workspace.Timing?.Snapshot;
+        long runVersion = 0;
+        var snapshot = workspace.Timing?.ReadSnapshot(out runVersion);
         if (IsTimingDragging || ReferenceEquals(snapshot, _timestampSnapshot)) { return; }
         _timestampSnapshot = snapshot;
+        _timestampRunSelectionVersion = runVersion;
         var rows = snapshot is null ? [] : TimingTimestampRow.Create(snapshot, TimingCheckpoints.Count);
         if (TimestampSort is { } sort)
         {

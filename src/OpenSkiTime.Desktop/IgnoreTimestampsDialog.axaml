@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:OpenSkiTime.Desktop" x:Class="OpenSkiTime.Desktop.IgnoreTimestampsDialog"
+        Title="Ignore timestamps" Width="560" Height="360" MinWidth="420" MinHeight="300" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}">
+  <Grid Margin="{DynamicResource PageInset}" RowDefinitions="*,Auto,Auto,Auto" RowSpacing="{DynamicResource FormGap}">
+    <Border Classes="card">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" Classes="cardHeader">
+          <TextBlock Classes="cardTitle" Text="Timestamps to ignore" />
+        </Grid>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl Name="IgnoreTimestampItems">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" /></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+    <Border Grid.Row="1" Classes="card">
+      <local:FormRow>
+        <StackPanel Grid.ColumnSpan="4" Classes="field">
+          <TextBlock Classes="fieldLabel" Text="OPERATOR" />
+          <TextBox Name="IgnoreTimestampOperator" />
+        </StackPanel>
+        <StackPanel Grid.Column="4" Grid.ColumnSpan="8" Classes="field">
+          <TextBlock Classes="fieldLabel" Text="REASON" />
+          <TextBox Name="IgnoreTimestampReason" />
+        </StackPanel>
+      </local:FormRow>
+    </Border>
+    <TextBlock Grid.Row="2" Name="IgnoreTimestampError" Classes="supportingText attention" IsVisible="False"
+               Text="Enter an operator and a reason before confirming." />
+    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{DynamicResource FormGap}">
+      <Button Name="CancelTimestampIgnore" Content="Cancel" Classes="secondaryAction" IsCancel="True" Click="Cancel_Click" />
+      <Button Name="ConfirmTimestampIgnore" Content="Ignore timestamps" Classes="primaryAction" IsDefault="True" Click="Confirm_Click" />
+    </StackPanel>
+  </Grid>
+</Window>
