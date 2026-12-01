@@ -105,6 +105,9 @@ class FakeGitHub:
     def get_issue(self, number):
         return self.issues[number]
 
+    def rate_limited_until(self):
+        return 0.0
+
     def list_issue_comments(self, number, since=None):
         return [dict(c) for c in self.comments.get(number, [])
                 if since is None or c["updated_at"] >= since]

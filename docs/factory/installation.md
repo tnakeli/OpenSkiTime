@@ -113,7 +113,7 @@ With the factory stopped, copy the sealed VM into a pool. The guest admin passwo
 pwsh -File "$app\vm\New-OstfPool.ps1" -Names ostf-agent-2, ostf-agent-3 -Addresses 172.31.250.11, 172.31.250.12
 ```
 
-The script shuts the VM down and copies it. Each copy gets its own address inside the guest and its own MAC address. Every VM in the pool gets dynamic memory (6 GB at start, 4 to 10 GB) and port ACLs that allow traffic only to and from the host, and each one is sealed with its own `clean` checkpoint. Then list the pool in `config.toml`:
+The script shuts the VM down and copies it. Each copy gets its own address inside the guest and its own MAC address. Every VM in the pool gets dynamic memory (6 GB at start, 4 to 8 GB) and port ACLs that allow traffic only to and from the host, and each one is sealed with its own `clean` checkpoint. Then list the pool in `config.toml`:
 
 ```toml
 [vm]
@@ -122,6 +122,8 @@ vm_ips = ["172.31.250.10", "172.31.250.11", "172.31.250.12"]
 ```
 
 `doctor` checks the port ACLs of every VM. A VM that fails its host check is left out until it passes again.
+
+To change the memory settings or repair the port ACLs of an existing pool later, stop the factory and run the script with `-SettingsOnly` (for example `-SettingsOnly -MaximumBytes 8GB`). It shuts each VM down, applies the settings and seals it again, because the `clean` checkpoint restores the VM configuration.
 
 ## 8. Verify
 

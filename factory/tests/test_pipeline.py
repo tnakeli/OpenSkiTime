@@ -6,7 +6,7 @@ import unittest
 from helpers import (MAINTAINER, OUTSIDER, VERIFY_OK, World, agent_result, completion, new_file_patch,
                      review, run_git, triage)
 from ostf.backend import RunResult
-from ostf.github import ReadOnlyGitHub
+from ostf.github import GitHubError, ReadOnlyGitHub
 from ostf.render import MARKER
 from ostf.state import Store
 
@@ -873,6 +873,50 @@ class RetryTests(Scenario):
         self.w.gh.user_comment(42, "/factory retry OST-0042", user_id=OUTSIDER)
         self.w.tick()
         self.assertEqual(self.w.record()["state"], "blocked")
+
+    def test_retry_returns_a_blocked_proposal_to_approval(self):
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+        record = self.w.record()
+        # As the comment reader blocked proposals before the rate limit was recognised.
+        record["history"].append({"state": "blocked", "note": "process_commands failed repeatedly",
+                                  "ts": record["history"][-1]["ts"]})
+        record["state"] = "blocked"
+        record["blocked_reason"] = "process_commands failed repeatedly"
+        self.w.store.save_record(record)
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retry OST-0042")
+        self.w.tick()
+        record = self.w.record()
+        self.assertEqual(record["state"], "proposed")
+        self.assertNotIn("blocked_reason", record)
+        self.assertFalse(record.get("approval"))
+        self.w.approve_latest()
+        self.w.tick()
+        self.assertNotEqual(self.w.record()["state"], "proposed")
+
+
+class RateLimitTests(Scenario):
+    def test_a_rate_limited_comment_read_never_blocks_a_work_order(self):
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+
+        def limited(number, since=None):
+            raise GitHubError("GET comments failed with HTTP 403: API rate limit exceeded", 403,
+                              rate_limited=True)
+
+        self.w.gh.list_issue_comments = limited
+        for _ in range(6):
+            self.w.tick()
+        record = self.w.record()
+        self.assertEqual(record["state"], "proposed")
+        self.assertFalse(record.get("errors"))
+
+    def test_the_tick_waits_while_the_rate_limit_is_exhausted(self):
+        requests = len(self.w.backend.requests)
+        self.w.gh.rate_limited_until = lambda: 1.0
+        self.assertEqual(self.w.tick(), "rate limited")
+        self.assertEqual(len(self.w.backend.requests), requests)
+        self.w.gh.rate_limited_until = lambda: 0.0
+        self.assertNotEqual(self.w.tick(), "rate limited")
 
 
 class CredentialTests(unittest.TestCase):

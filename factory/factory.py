@@ -24,6 +24,9 @@ import time
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
+# Ticks that found work run again at once, at most this many in a row (each one polls GitHub).
+MAX_IMMEDIATE_TICKS = 5
+IMMEDIATE_TICK_SECONDS = 2
 sys.path.insert(0, str(APP_DIR))
 
 from ostf import VERSION  # noqa: E402
@@ -162,6 +165,7 @@ def cmd_start(args) -> int:
         orchestrator.audit.event("factory_start", version=VERSION, dry_run=args.dry_run)
         orchestrator.recover()
         previous = None
+        immediate = 0
         while True:
             orchestrator.wake.clear()
             result = orchestrator.tick()
@@ -170,8 +174,15 @@ def cmd_start(args) -> int:
                 previous = result
             if result == "stopped" or args.once:
                 break
-            if result not in ("idle", "paused", "busy") and not result.startswith("execution disabled"):
-                continue  # more work may be ready immediately
+            waiting = (result in ("idle", "paused", "busy", "rate limited")
+                       or result.startswith("execution disabled"))
+            if not waiting and immediate < MAX_IMMEDIATE_TICKS:
+                # More work may be ready at once. Every tick polls GitHub, so only a few ticks
+                # run back to back before the loop waits like an idle one.
+                immediate += 1
+                time.sleep(IMMEDIATE_TICK_SECONDS)
+                continue
+            immediate = 0
             # Sleep until the next poll, a finished VM job (a slot is free again) or a stop.
             for _ in range(cfg.poll_seconds):
                 if store.flag("STOP").exists() or orchestrator.wake.wait(1):

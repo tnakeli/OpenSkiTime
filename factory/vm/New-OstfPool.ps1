@@ -15,8 +15,8 @@
     The guest admin password is read from the first line of standard input, never from argv.
     Afterwards list the VMs in config.toml ([vm] names and vm_ips) and restart the factory.
 
-    -AclOnly only sets the port ACLs on the named VMs and seals each of them again (no copies,
-    no password).
+    -SettingsOnly only applies the memory settings and port ACLs to the existing VMs and seals
+    each of them again (no copies, no password).
 #>
 param(
     [string] $Source = 'ostf-agent',
@@ -27,8 +27,8 @@ param(
     [string] $VmFolder = 'C:\OpenSkiTimeFactory\vm',
     [int64] $StartupBytes = 6GB,
     [int64] $MinimumBytes = 4GB,
-    [int64] $MaximumBytes = 10GB,
-    [switch] $AclOnly
+    [int64] $MaximumBytes = 8GB,
+    [switch] $SettingsOnly
 )
 $ErrorActionPreference = 'Stop'
 Import-Module Hyper-V
@@ -62,16 +62,17 @@ function Set-OstfVmSettings([string] $Name) {
 }
 
 $golden = Join-Path $PSScriptRoot 'Set-OstfGolden.ps1'
-if ($AclOnly) {
-    # The ACLs are part of the VM configuration that the 'clean' checkpoint restores, so each VM
-    # is shut down, given the ACLs and sealed again; otherwise the next restore removes them.
+if ($SettingsOnly) {
+    # Memory and ACLs are part of the VM configuration that the 'clean' checkpoint restores, so
+    # each VM is shut down, given the settings and sealed again; otherwise the next restore
+    # brings the old settings back.
     foreach ($name in @($Source) + $Names) {
         if (-not (Get-VM -Name $name -ErrorAction SilentlyContinue)) { continue }
         Stop-OstfGuest $name
-        Set-OstfPortAcl $name
+        Set-OstfVmSettings $name
         & $golden -Mode Seal -Name $name
     }
-    Write-Host 'Port ACLs set and sealed.'
+    Write-Host 'Memory settings and port ACLs set and sealed.'
     return
 }
 if ($Names.Count -ne $Addresses.Count) { throw 'Names and Addresses must have the same length' }

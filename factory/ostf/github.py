@@ -20,6 +20,7 @@ API = "https://api.github.com"
 READ_METHODS = (
     "get_user", "list_open_issues", "get_issue", "list_issue_comments", "find_open_pull",
     "get_pull", "check_runs", "latest_completed_run", "run_jobs", "required_checks", "list_labels",
+    "rate_limited_until",
 )
 MUTATION_METHODS = (
     "create_comment", "add_labels", "remove_label", "create_issue", "create_pull", "update_pull",
@@ -28,9 +29,29 @@ MUTATION_METHODS = (
 
 
 class GitHubError(RuntimeError):
-    def __init__(self, message: str, status: int = 0):
+    def __init__(self, message: str, status: int = 0, rate_limited: bool = False):
         super().__init__(message)
         self.status = status
+        self.rate_limited = rate_limited
+
+
+RATE_LIMIT_FALLBACK_SECONDS = 600
+
+
+def _rate_limit_reset(status: int, headers: dict[str, str], detail: str, now: float) -> float | None:
+    """The time a rate-limited request may be tried again, or None when it was not limited."""
+    if status not in (403, 429):
+        return None
+    retry_after = headers.get("retry-after", "")
+    if retry_after.isdigit():
+        return now + int(retry_after)
+    limited = headers.get("x-ratelimit-remaining") == "0" or "rate limit" in detail.lower()
+    if not limited:
+        return None
+    reset = headers.get("x-ratelimit-reset", "")
+    if reset.isdigit() and int(reset) > now:
+        return int(reset) + 5.0
+    return now + RATE_LIMIT_FALLBACK_SECONDS
 
 
 def token_from_gh(run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> str:
@@ -43,11 +64,19 @@ def token_from_gh(run: Callable[..., subprocess.CompletedProcess] = subprocess.r
 
 class RestGitHub:
     def __init__(self, repo: str, token: str, opener: Callable[..., Any] | None = None,
-                 sleep: Callable[[float], None] = time.sleep):
+                 sleep: Callable[[float], None] = time.sleep,
+                 clock: Callable[[], float] = time.time):
         self.repo = repo
         self._token = token
         self._open = opener or urllib.request.urlopen
         self._sleep = sleep
+        self._clock = clock
+        self._limited_until = 0.0
+
+    def rate_limited_until(self) -> float:
+        """While GitHub's rate limit is exhausted, the time it resets (no request is sent before
+        then); otherwise 0."""
+        return self._limited_until if self._limited_until > self._clock() else 0.0
 
     # Transport ---------------------------------------------------------------------------
     def _request(self, method: str, path: str, body: Any = None, *, retry: bool = True,
@@ -55,6 +84,9 @@ class RestGitHub:
         url = path if path.startswith("https://") else API + path
         if not url.startswith(API + "/"):
             raise GitHubError(f"refusing request outside the GitHub API: {url}")
+        if self.rate_limited_until():
+            raise GitHubError(f"{method} {path} not sent: the GitHub rate limit is exhausted",
+                              429, rate_limited=True)
         data = None if body is None else json.dumps(body).encode("utf-8")
         attempts = 3 if (retry and method == "GET") else 1
         for attempt in range(attempts):
@@ -74,10 +106,17 @@ class RestGitHub:
                     return (json.loads(payload) if payload else None), headers
             except urllib.error.HTTPError as error:
                 status = error.code
-                if status in (500, 502, 503, 504, 429) and attempt + 1 < attempts:
+                detail = error.read()[:500].decode("utf-8", "replace")
+                headers = {k.lower(): v for k, v in (error.headers or {}).items()}
+                reset = _rate_limit_reset(status, headers, detail, self._clock())
+                if reset is not None:
+                    # Every further request would fail too: stop sending until the reset.
+                    self._limited_until = reset
+                    raise GitHubError(f"{method} {path} failed with HTTP {status}: {detail}",
+                                      status, rate_limited=True)
+                if status in (500, 502, 503, 504) and attempt + 1 < attempts:
                     self._sleep(2 ** (attempt + 1))
                     continue
-                detail = error.read()[:500].decode("utf-8", "replace")
                 raise GitHubError(f"{method} {path} failed with HTTP {status}: {detail}", status)
             except urllib.error.URLError as error:
                 if attempt + 1 < attempts:

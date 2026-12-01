@@ -89,6 +89,10 @@ class Orchestrator(TriageMixin, PipelineMixin):
             return "stopped"
         if self.store.flag("PAUSE").exists():
             return "paused"
+        limited = getattr(self.gh, "rate_limited_until", None)
+        if callable(limited) and limited():
+            # Every GitHub step would fail until the limit resets; running VM jobs continue.
+            return "rate limited"
         unchecked: set[str] = set(self._busy)
         for record in self.store.records():
             if record["work_order"] in unchecked:
@@ -388,7 +392,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
 
     def block(self, record: dict[str, Any], reason: str, details: list[str] | None = None) -> None:
         record["blocked_reason"] = reason[:1000]
-        if record["state"] in ACTIVE_STATES:
+        if record["state"] in ACTIVE_STATES or record["state"] == "proposed":
             record["blocked_from"] = record["state"]
         self.set_state(record, "blocked", reason)
         retry = (f"`/factory retry {record['work_order']}` to continue from where it stopped "
@@ -567,6 +571,19 @@ class Orchestrator(TriageMixin, PipelineMixin):
 
     def _cmd_retry(self, record, command, comment) -> None:
         """Continue a blocked task from the step that stopped, under its existing approval."""
+        if record["state"] == "blocked" and _blocked_from_proposal(record) and not record.get("revoked"):
+            # A proposal stopped by a failure (for example reading its comments): it waits for
+            # the maintainer's decision again; any approval still needs the hash.
+            record["errors"] = {}
+            record.pop("blocked_reason", None)
+            record.pop("blocked_from", None)
+            self.audit.event("task_retried", work_order=record["work_order"], resume="proposed",
+                             comment_id=comment["id"])
+            self.set_state(record, "proposed", "retry requested by maintainer")
+            self._consume(comment)
+            self.post(record["issue"], f"{record['work_order']} is waiting for approval of its "
+                      "latest proposed revision again.")
+            return
         resume = record.get("blocked_from") or last_active_state(record)
         task = record.get("task") or {}
         if (record["state"] != "blocked" or resume not in ACTIVE_STATES or not record.get("approval")
@@ -934,6 +951,16 @@ def _strings(value: Any) -> list[str]:
     return []
 
 
+def _blocked_from_proposal(record: dict[str, Any]) -> bool:
+    """A record blocked while its proposal waited for approval (older records carry only the
+    history)."""
+    if record.get("blocked_from"):
+        return record["blocked_from"] == "proposed"
+    history = record.get("history") or []
+    return (len(history) >= 2 and history[-1].get("state") == "blocked"
+            and history[-2].get("state") == "proposed" and bool(record.get("revisions")))
+
+
 def last_active_state(record: dict[str, Any]) -> str | None:
     """The pipeline step a blocked task stopped in, from its history (tasks blocked before the
     step was recorded)."""
@@ -956,7 +983,7 @@ def _transient(error: Exception) -> bool:
     if isinstance(error, GitError):
         return error.transient
     return isinstance(error, GitHubError) and (error.status == 0 or error.status >= 500
-                                               or error.status == 429)
+                                               or error.status == 429 or error.rate_limited)
 
 
 _DATE_LIKE = re.compile(r"^\d{4}-\d{2}-\d{2}([T ][0-9:.]+)?(Z|[+-]\d{2}:?\d{2})?$")

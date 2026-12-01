@@ -31,7 +31,7 @@ Only allowlisted maintainer IDs, as a new, unedited comment on the source issue,
 | `/factory approve OST-0042 revision:1 sha256:<64 hex>` | Approves exactly that presented revision. |
 | `/factory revoke OST-0042` | Cancels the work order, also during a run or after the PR is ready. Branch and PR are left as they are. |
 | `/factory retriage OST-0042` | Starts triage again (not while a task is active; also after a revoke). |
-| `/factory retry OST-0042` | Continues a blocked task from the step that stopped, under its existing approval (attempt counters reset). |
+| `/factory retry OST-0042` | Continues a blocked task from the step that stopped, under its existing approval (attempt counters reset). A proposal that was blocked while waiting for approval goes back to waiting for approval. |
 | `/factory propose OST-0042` followed by a ```` ```json ```` block | Presents a maintainer-written revision; it still needs an approve with its hash. |
 
 Rejected approvals from the maintainer get a short reply. Commands from anyone else are ignored and audited.
