@@ -462,3 +462,10 @@ What the unverified check means for this document: statements about `verify.mjs`
 - Removing v1, or any change to the v1 schema, OpenAPI, example readers or website pages.
 - A publisher user interface for `entriesPublished` beyond naming the setting.
 - Official FIS start list publication or result approval, which are separate workflows.
+
+## 15. Open issues to resolve before 127-C
+
+The independent review of this document found two cases the rules above do not settle yet. 127-C may not start until the maintainer has accepted a resolution for each and this document has been updated.
+
+1. **A transition with no qualifying Run 1 snapshot.** Rule 4 of 7.1 retains the qualifying Run 1 snapshot only immediately before the first Live write. If the server holds `PreDraw` and the operator draws and completes Run 1 while the publisher is offline, the publisher resumes with Run 2 current and has no snapshot with Run 1 current to send as the conditional transition write; a server still in `PreDraw` refuses a snapshot whose current run is 2 (6.1). Candidate resolutions: allow the conditional transition write to carry any qualifying snapshot (any current run with a non-empty start order), or let the publisher delete the pre-draw session and publish under a new session ID.
+2. **A missed withdrawal during resync.** Clearing names (4.4, "Clearing the pre-draw view") depends on the page receiving the withdrawing `Sync`. If a page shows entries at revision r and misses the `Sync{PreDraw}` with `entriesPublished: false` at r+1, the beacon mismatch asks for `Resync()`, but under the preserved resync behavior the page keeps the displayed entries until the reply arrives, and keeps them indefinitely if the resync keeps failing. Candidate resolution: a v2 page in phase `preDraw` hides entry names as soon as a beacon disagrees and shows them again only from a successful `Resync` reply.
