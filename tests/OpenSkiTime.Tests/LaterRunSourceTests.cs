@@ -310,7 +310,7 @@ public sealed class LaterRunSourceTests : IDisposable
     // ---- classification of prior-run input, reclassification and saved versions --------------------------------------
 
     [Fact]
-    public void ReclassifiedNonFinisherBlocksEvenWhenTheOrderIsTheSame()
+    public void ReclassifiedNonFinisherDoesNotBlockWhenTheOrderIsTheSame()
     {
         var source = TimingRulesTests.List(4);
         (TimingStatus, long?) Bib4(StartListEntry e, TimingStatus status)
@@ -318,12 +318,21 @@ public sealed class LaterRunSourceTests : IDisposable
         var dnfSource = Snapshot(source, e => Bib4(e, TimingStatus.DNF));
         var later = FisStartOrder.SecondRun(source, dnfSource.ToRunFinishes());
         Assert.False(LaterRunSource.Evaluate(later, source, dnfSource).Blocks);
-        // DNF to DSQ leaves the Run 2 order alone, but the official results would refuse the changed classification.
-        var dsq = LaterRunSource.Evaluate(later, source, Snapshot(source, e => Bib4(e, TimingStatus.DSQ)));
-        Assert.Equal(LaterRunSourceState.OrderChanged, dsq.State);
-        Assert.Equal([4], dsq.Bibs);
-        Assert.Contains("Bib 4 DNF → DSQ", dsq.Message, StringComparison.Ordinal);
+        // DNF to DSQ leaves the Run 2 order alone, so the start list stays valid.
+        Assert.False(LaterRunSource.Evaluate(later, source, Snapshot(source, e => Bib4(e, TimingStatus.DSQ))).Blocks);
     }
+
+    [Theory]
+    [InlineData("results/v2:audit=3", "results/v2:audit=5", true)]
+    [InlineData("results/v2:audit=5", "results/v2:audit=5", true)]
+    [InlineData("results/v2:audit=6", "results/v2:audit=5", false)]
+    [InlineData("results/v2:audit=x", "results/v2:audit=5", false)]
+    [InlineData("garbage", "results/v2:audit=5", false)]
+    [InlineData("", "results/v2:audit=5", false)]
+    [InlineData(null, "results/v2:audit=5", false)]
+    [InlineData("packets=4;closed=1:audit=2", "results/v2:audit=5", true)]
+    public void SavedVersionMustNameAnExistingAuditPosition(string? saved, string current, bool plausible)
+        => Assert.Equal(plausible, TimingReplay.InputVersionPlausible(saved, current));
 
     [Fact]
     public async Task ManualResultsWithoutADeviceSessionAreGuardedAndQueueOnlyActivityIsNotTiming()

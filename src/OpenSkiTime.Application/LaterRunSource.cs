@@ -61,17 +61,9 @@ public static class LaterRunSource
             expected = FisStartOrder.WithChanges(fresh, later.Changes);
         }
         catch (DomainValidationException) { expected = null; }
+        // An identical recalculated order passes, whatever else changed in a complete prior run.
+        if (expected is not null && SameOrder(expected.Entries, later.Entries)) { return LaterRunSourceDecision.Valid; }
         var saved = later.SourceResults.ToDictionary(x => x.CompetitorId);
-        if (expected is not null && SameOrder(expected.Entries, later.Entries))
-        {
-            // The official results of the later run compare the classifications saved with the list: a starter who was not
-            // a finisher and is now classified differently would strand them although the order is the same.
-            var reclassified = current.Where(now => saved.TryGetValue(now.CompetitorId, out var was) && was != now
-                && was.Status != FinishStatus.Finished && bibs.ContainsKey(now.CompetitorId)).ToArray();
-            return reclassified.Length == 0 ? LaterRunSourceDecision.Valid
-                : Changed(reclassified.Select(x => (bibs[x.CompetitorId], Describe(saved[x.CompetitorId]), Describe(x))), prior, later.RunNumber);
-        }
-
         var differences = new List<(int Bib, string Previous, string Now)>();
         foreach (var now in current)
         {

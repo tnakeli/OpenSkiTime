@@ -154,6 +154,21 @@ public static class TimingReplay
         return device.Any(x => Decode(decoders.For(factory, session, x, superseded), x).Any(o => o.PhysicalChannel is not null));
     }
 
+    /// <summary>
+    /// Whether a session holds at least one decoded physical impulse. Unlike <see cref="HasImpulses"/> a simulator or replay
+    /// session is decoded too, so a malformed packet that is preserved as raw input does not count as timing. Without a
+    /// decoder every device message counts, which only ever protects more than necessary.
+    /// </summary>
+    public static bool HasPhysicalImpulses(CaptureSession session, IEnumerable<RawTimingPacket> packets, ITimingDecoderFactory? factory)
+    {
+        ArgumentNullException.ThrowIfNull(session); ArgumentNullException.ThrowIfNull(packets);
+        var device = packets.Where(x => x.Protocol != TransportStatus).OrderBy(x => x.Sequence);
+        if (factory is null) { return device.Any(); }
+        var decoders = new StreamDecoders();
+        var superseded = new List<TimingObservation>();
+        return device.Any(x => Decode(decoders.For(factory, session, x, superseded), x).Any(o => o.PhysicalChannel is not null));
+    }
+
     internal const string TransportStatus = "transport-status";
 
     public static string InputVersion(TimingReplayData data)
@@ -170,5 +185,23 @@ public static class TimingReplay
         // Older lists included raw packet counts/session closure before the audit suffix.
         return saved == current || (saved is not null && current.StartsWith("results/v2:audit=", StringComparison.Ordinal) && !saved.StartsWith("results/", StringComparison.Ordinal)
             && saved.EndsWith(current["results/v2".Length..], StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Whether a saved version names a real audit position of the run: the trailing <c>audit=N</c> of the current and the
+    /// older formats must parse and must not be newer than the run's latest audit entry.
+    /// </summary>
+    public static bool InputVersionPlausible(string? saved, string current)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        return AuditPosition(saved) is { } was && AuditPosition(current) is { } now && was <= now;
+    }
+
+    private static long? AuditPosition(string? version)
+    {
+        const string marker = "audit=";
+        var at = version?.LastIndexOf(marker, StringComparison.Ordinal) ?? -1;
+        return at >= 0 && long.TryParse(version![(at + marker.Length)..], System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : null;
     }
 }

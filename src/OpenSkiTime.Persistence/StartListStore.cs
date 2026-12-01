@@ -143,6 +143,8 @@ internal sealed partial class SqliteSeriesFileSession
         var run = data.List.Plan.RunNumber;
         if (savedVersion is null)
         { throw new DomainValidationException($"Reload the Run {run} results before saving this start list."); }
+        if (!TimingReplay.InputVersionPlausible(savedVersion, TimingReplay.InputVersion(data)))
+        { throw new DomainValidationException($"The Run {run} results version is not valid. Reload the results before saving this start list."); }
         if (TimingReplay.InputVersionMatches(savedVersion, TimingReplay.InputVersion(data)) && !plan.SourceResults.SequenceEqual(snapshot.ToRunFinishes()))
         { throw new DomainValidationException($"The saved Run {run} results do not match the committed timing. Reload the results before saving this start list."); }
     }

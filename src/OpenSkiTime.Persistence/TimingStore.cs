@@ -221,6 +221,13 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             x.Protocol, x.Source, x.Stream, x.Bytes)), inputDecoders);
     }
 
+    private async Task<bool> HasPhysicalImpulsesAsync(SeriesDbContext db, CaptureSession session, CancellationToken ct)
+    {
+        var packets = await db.RawPackets.AsNoTracking().Where(x => x.SessionId == session.Id).OrderBy(x => x.Sequence).ToArrayAsync(ct);
+        return TimingReplay.HasPhysicalImpulses(session, packets.Select(x => new RawTimingPacket(x.SessionId, x.Sequence, x.ReceivedAt,
+            x.Protocol, x.Source, x.Stream, x.Bytes)), inputDecoders);
+    }
+
     // A run whose starting order can no longer change: started, being captured now, or holding timing input. A pre-start
     // queue move (DecisionKind.StartOrder) is an order decision on this list, not timing: with queueMovesLock false it
     // does not count, so the list can still be redrawn.
@@ -243,7 +250,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             || await HasAuditAsync(db, listId, queueMovesCount: false, ct)) { return true; }
         foreach (var row in await db.Captures.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct))
         {
-            if (await HasImpulsesAsync(db, ToCapture(row), ct)) { return true; }
+            if (await HasPhysicalImpulsesAsync(db, ToCapture(row), ct)) { return true; }
         }
         return false;
     }
