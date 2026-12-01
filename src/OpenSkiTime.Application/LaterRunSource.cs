@@ -61,9 +61,19 @@ public static class LaterRunSource
             expected = FisStartOrder.WithChanges(fresh, later.Changes);
         }
         catch (DomainValidationException) { expected = null; }
+        var saved = later.SourceResults.ToDictionary(x => x.CompetitorId);
+        // Official FIS results accept an audited reclassification only of a Run 1 finisher, once Run 2 has been timed. A change
+        // of a non-finisher's classification (for example DNF to DSQ) leaves the order intact but could never be assembled
+        // after Run 2, which can no longer be redrawn then; it is refused here, while the list can still be recreated.
+        if (later.Setup is null)
+        {
+            var reclassified = current.Where(now => saved.TryGetValue(now.CompetitorId, out var was) && was != now
+                && was.Status != FinishStatus.Finished && bibs.ContainsKey(now.CompetitorId))
+                .Select(now => (Bib: bibs[now.CompetitorId], Previous: Describe(saved[now.CompetitorId]), Now: Describe(now))).ToArray();
+            if (reclassified.Length > 0) { return Changed(reclassified, prior, later.RunNumber); }
+        }
         // An identical recalculated order passes, whatever else changed in a complete prior run.
         if (expected is not null && SameOrder(expected.Entries, later.Entries)) { return LaterRunSourceDecision.Valid; }
-        var saved = later.SourceResults.ToDictionary(x => x.CompetitorId);
         var differences = new List<(int Bib, string Previous, string Now)>();
         foreach (var now in current)
         {

@@ -424,8 +424,11 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         row.Name, row.Location, row.Organizer, row.StartDate, row.EndDate, row.Nation, row.Season);
 }
 
-internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDecoderFactory? inputDecoders = null) : ISeriesFileSession
+internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDecoderFactory? inputDecoders = null) : ISeriesFileSession, IInputDecoderConsumer
 {
+    // A store built without decoders is equipped by the workspace that owns the session, before any operation runs.
+    public void UseInputDecoders(ITimingDecoderFactory decoders) => inputDecoders ??= decoders;
+
     private readonly SemaphoreSlim _write = new(1, 1);
     private bool _disposed;
     public string FilePath { get; } = filePath;

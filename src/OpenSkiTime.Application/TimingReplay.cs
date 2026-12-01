@@ -143,15 +143,12 @@ public static class TimingReplay
         return data.Audit.Count > 0 || HasTrainingInput(data) || snapshot.Observations.Any(x => x.Observation.PhysicalChannel is not null);
     }
 
-    // Without a decoder every device message counts, which only ever protects more than necessary.
+    // One predicate for every timing check: simulator and replay sessions are decoded like real ones. Without a decoder every
+    // device message counts, which only ever protects more than necessary.
     public static bool HasImpulses(CaptureSession session, IEnumerable<RawTimingPacket> packets, ITimingDecoderFactory? factory)
     {
         ArgumentNullException.ThrowIfNull(session); ArgumentNullException.ThrowIfNull(packets);
-        var device = packets.Where(x => x.Protocol != TransportStatus).OrderBy(x => x.Sequence);
-        if (session.Options.Simulation || factory is null) { return device.Any(); }
-        var decoders = new StreamDecoders();
-        var superseded = new List<TimingObservation>();
-        return device.Any(x => Decode(decoders.For(factory, session, x, superseded), x).Any(o => o.PhysicalChannel is not null));
+        return HasPhysicalImpulses(session, packets, factory);
     }
 
     /// <summary>
@@ -166,7 +163,9 @@ public static class TimingReplay
         if (factory is null) { return device.Any(); }
         var decoders = new StreamDecoders();
         var superseded = new List<TimingObservation>();
-        return device.Any(x => Decode(decoders.For(factory, session, x, superseded), x).Any(o => o.PhysicalChannel is not null));
+        // Ski-Alp-Pro impulses carry no physical channel yet, so the observation kind counts as well.
+        return device.Any(x => Decode(decoders.For(factory, session, x, superseded), x)
+            .Any(o => o.PhysicalChannel is not null || o.Kind == ObservationKind.Impulse));
     }
 
     internal const string TransportStatus = "transport-status";
@@ -195,6 +194,17 @@ public static class TimingReplay
     {
         ArgumentNullException.ThrowIfNull(current);
         return AuditPosition(saved) is { } was && AuditPosition(current) is { } now && was <= now;
+    }
+
+    /// <summary>
+    /// The timing of a run as it stood at a saved audit version: the audit entries up to that position replayed over the
+    /// same input. Binds a saved version to the results recorded with it, so a version cannot vouch for other results.
+    /// Null when the version names no audit position.
+    /// </summary>
+    public static TimingReplayData? AtVersion(TimingReplayData data, string? version)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return AuditPosition(version) is { } position ? data with { Audit = data.Audit.Where(x => x.Id <= position).ToArray() } : null;
     }
 
     private static long? AuditPosition(string? version)

@@ -10,6 +10,15 @@ public interface ISeriesFileStore
     Task<ISeriesFileSession> OpenAsync(string filePath, CancellationToken ct = default);
 }
 
+/// <summary>
+/// A session that decodes stored device input but was created without decoders. The workspace hands it its own decoder
+/// factory so every write path validates later-run start lists with the shared order comparison.
+/// </summary>
+public interface IInputDecoderConsumer
+{
+    void UseInputDecoders(ITimingDecoderFactory decoders);
+}
+
 public interface ISeriesFileSession : IAsyncDisposable
 {
     string FilePath { get; }
@@ -104,6 +113,7 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
         try
         {
             var replacement = await store.CreateAsync(path, values, competitions, ct);
+            Equip(replacement);
             return await SwitchAsync(replacement, ct);
         }
         finally { _gate.Release(); }
@@ -115,9 +125,15 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
         try
         {
             var replacement = await store.OpenAsync(path, ct);
+            Equip(replacement);
             return await SwitchAsync(replacement, ct);
         }
         finally { _gate.Release(); }
+    }
+
+    private void Equip(ISeriesFileSession session)
+    {
+        if (timingDecoders is not null && session is IInputDecoderConsumer consumer) { consumer.UseInputDecoders(timingDecoders); }
     }
 
     private async Task<SeriesDetails> SwitchAsync(ISeriesFileSession replacement, CancellationToken ct)

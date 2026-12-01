@@ -76,13 +76,13 @@ public sealed class TimingInputLockTests : IDisposable
     }
 
     [Fact]
-    public async Task AStoreWithoutDecodersTreatsEveryDeviceMessageAsInput()
+    public async Task AStoreWithoutDecodersUsesTheWorkspaceDecodersAndIgnoresAMessageWithoutAnImpulse()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
         var list = await TimingStorageTests.SeedAsync(workspace, PathFor("no-decoders"), 1);
         await workspace.Timing!.SelectRunAsync(list.Id);
         await ReceiveAsync(workspace.Timing, simulation: false, "20:46:07.0  \r");
-        Assert.True((await LatestAsync(workspace, list)).HasCapture);
+        Assert.False((await LatestAsync(workspace, list)).HasCapture);
     }
 
     [Fact]

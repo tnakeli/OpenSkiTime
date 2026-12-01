@@ -252,7 +252,9 @@ public sealed class CaptureRecoveryTests : IDisposable
         await timing.CorrectStatusesAsync([first.Plan.Entries[0].Bib], TimingStatus.DSQ, "Operator", "Jury decision");
         await timing.SelectRunAsync(second.Id);
         var refused = await Assert.ThrowsAsync<DomainValidationException>(() => timing.StartAsync(new SimulatorTimingSource(), SimulatorOptions(), "Operator"));
-        Assert.Contains("Run 1 timing changed", refused.Message, StringComparison.Ordinal);
+        Assert.Contains($"Bib {first.Plan.Entries[0].Bib} ", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Run 1 results changed", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("DSQ", refused.Message, StringComparison.Ordinal);
         Assert.False(timing.IsActive);
         async Task<StartListRevision> RedrawAsync()
         {
@@ -309,8 +311,9 @@ public sealed class CaptureRecoveryTests : IDisposable
         await TimingStorageTests.UntilAsync(() => timing.Snapshot!.Observations.Any(x => x.Observation.Kind == ObservationKind.Impulse));
         var live = timing.Snapshot!.Observations.Select(x => (x.Observation.Key, x.Observation.Kind)).ToArray();
         Assert.Contains(timing.Snapshot.Observations, x => x.Observation.Message.StartsWith("Incomplete device line", StringComparison.Ordinal));
-        var plan = FisStartOrder.SecondRun(first,
-            first.Plan.Entries.Select(x => new RunFinish(x.Entrant.CompetitorId, FinishStatus.Finished, 6000)).ToArray());
+        foreach (var entry in first.Plan.Entries)
+        { await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: entry.Entrant.CompetitorId, Hundredths: 6000 + entry.Bib), "Operator", "Synthetic time"); }
+        var plan = FisStartOrder.SecondRun(first, timing.Snapshot!.ToRunFinishes());
         var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision, "Operator", "Run 2",
             TimingRulesTests.At, TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
         // The old stream's fragment can never be completed by the device; it must not hold the run change until disconnect.

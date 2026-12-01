@@ -145,8 +145,12 @@ internal sealed partial class SqliteSeriesFileSession
         { throw new DomainValidationException($"Reload the Run {run} results before saving this start list."); }
         if (!TimingReplay.InputVersionPlausible(savedVersion, TimingReplay.InputVersion(data)))
         { throw new DomainValidationException($"The Run {run} results version is not valid. Reload the results before saving this start list."); }
-        if (TimingReplay.InputVersionMatches(savedVersion, TimingReplay.InputVersion(data)) && !plan.SourceResults.SequenceEqual(snapshot.ToRunFinishes()))
-        { throw new DomainValidationException($"The saved Run {run} results do not match the committed timing. Reload the results before saving this start list."); }
+        // The results must be those of the version they claim: the current ones, or what the run's audit replayed up to that
+        // version gives. An arbitrary older version cannot vouch for other results.
+        var atVersion = TimingReplay.InputVersionMatches(savedVersion, TimingReplay.InputVersion(data)) ? snapshot
+            : TimingReplay.Restore(TimingReplay.AtVersion(data, savedVersion)!, inputDecoders, _activeCaptureIds.ToHashSet());
+        if (!atVersion.Complete || !plan.SourceResults.SequenceEqual(atVersion.ToRunFinishes()))
+        { throw new DomainValidationException($"The saved Run {run} results do not match the committed timing at the recorded version. Reload the results before saving this start list."); }
     }
 
 

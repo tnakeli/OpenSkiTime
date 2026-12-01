@@ -310,7 +310,7 @@ public sealed class LaterRunSourceTests : IDisposable
     // ---- classification of prior-run input, reclassification and saved versions --------------------------------------
 
     [Fact]
-    public void ReclassifiedNonFinisherDoesNotBlockWhenTheOrderIsTheSame()
+    public void ReclassifiedNonFinisherBlocksBecauseOfficialResultsCannotAssembleIt()
     {
         var source = TimingRulesTests.List(4);
         (TimingStatus, long?) Bib4(StartListEntry e, TimingStatus status)
@@ -318,8 +318,11 @@ public sealed class LaterRunSourceTests : IDisposable
         var dnfSource = Snapshot(source, e => Bib4(e, TimingStatus.DNF));
         var later = FisStartOrder.SecondRun(source, dnfSource.ToRunFinishes());
         Assert.False(LaterRunSource.Evaluate(later, source, dnfSource).Blocks);
-        // DNF to DSQ leaves the Run 2 order alone, so the start list stays valid.
-        Assert.False(LaterRunSource.Evaluate(later, source, Snapshot(source, e => Bib4(e, TimingStatus.DSQ))).Blocks);
+        // DNF to DSQ leaves the Run 2 order alone, but FIS results could not be assembled after Run 2: refused while redrawable.
+        var decision = LaterRunSource.Evaluate(later, source, Snapshot(source, e => Bib4(e, TimingStatus.DSQ)));
+        Assert.True(decision.Blocks);
+        Assert.Equal([4], decision.Bibs);
+        Assert.Contains("Bib 4 DNF → DSQ", decision.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -436,5 +439,56 @@ public sealed class LaterRunSourceTests : IDisposable
         // Capture start and corrections in different processes exclude each other through the capture lease (the second one
         // is refused with "Another instance is capturing"), so that boundary is decided sequentially on committed data:
         // see OrderChangingCorrectionBlocksSaveMarkStartedAndCaptureWithTheSameBibMessage and the queue-move test.
+    }
+
+    [Fact]
+    public async Task AnArbitraryOlderVersionCannotVouchForStaleResults()
+    {
+        await using var workspace = NewWorkspace();
+        var race = await PrepareAsync(workspace, "provenance.ost");
+        var slowest = race.First.Plan.Entries.Single(x => x.Bib == 4).Entrant.CompetitorId;
+        await CorrectRun1Async(workspace, race, t => t.CorrectAsync(new(DecisionKind.Time, CompetitorId: slowest, Hundredths: 6450), "Operator", "Retimed"));
+        var revision = (await workspace.ReadAsync()).Revision;
+        // Stale times that keep the order, claimed under an unrecognized version, and under a real older version.
+        var stale = FisStartOrder.SecondRun(race.Started, race.Started.Plan.Entries
+            .Select(e => new RunFinish(e.Entrant.CompetitorId, FinishStatus.Finished, 6000 + e.Bib * 100 + (e.Bib == 4 ? 10 : 0))).ToArray());
+        foreach (var version in new[] { "bogus:audit=0", race.Second.SourceTimingVersion! })
+        {
+            var rejected = await Assert.ThrowsAsync<DomainValidationException>(
+                () => workspace.SaveStartListAsync(new(stale, revision, "Operator", "Stale", TimingRulesTests.At, version)));
+            Assert.Contains("do not match the committed timing", rejected.Message, StringComparison.Ordinal);
+        }
+        // The results the list was really built from stay valid under their own version.
+        await workspace.SaveStartListAsync(new(race.Second.Plan, revision, "Operator", "Same results", TimingRulesTests.At, race.Second.SourceTimingVersion));
+    }
+
+    [Fact]
+    public async Task ASaveBasedOnTheOldOrderFailsWhenTheCorrectionCommittedFirstAndSucceedsWhenItCommittedAfter()
+    {
+        await using var correctedFirst = NewWorkspace();
+        var race = await PrepareAsync(correctedFirst, "corrected-first.ost");
+        await CorrectRun1Async(correctedFirst, race, t => t.CorrectStatusesAsync([1], TimingStatus.DSQ, "Operator", "Jury decision"));
+        var failure = await Assert.ThrowsAsync<DomainValidationException>(() => correctedFirst.SaveStartListAsync(new(race.Second.Plan,
+            correctedFirst.ReadAsync().Result.Revision, "Operator", "Old order", TimingRulesTests.At, race.Second.SourceTimingVersion)));
+        Assert.Contains("Bib 1 1:01.00 → DSQ", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(race.Second.Revision, (await LatestRun2Async(correctedFirst, race)).Revision);
+
+        await using var savedFirst = NewWorkspace();
+        var other = await PrepareAsync(savedFirst, "saved-first.ost");
+        await savedFirst.SaveStartListAsync(new(other.Second.Plan, (await savedFirst.ReadAsync()).Revision, "Operator", "Same order", TimingRulesTests.At,
+            other.Second.SourceTimingVersion));
+        Assert.Equal(other.Second.Revision + 1, (await LatestRun2Async(savedFirst, other)).Revision);
+        await CorrectRun1Async(savedFirst, other, t => t.CorrectStatusesAsync([1], TimingStatus.DSQ, "Operator", "Jury decision"));
+        Assert.Contains("Bib 1 1:01.00 → DSQ", await AssertRun2RefusedAsync(savedFirst, other), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMalformedSimulatorPacketIsNotTimingInput()
+    {
+        var session = new CaptureSession(Guid.NewGuid(), Guid.NewGuid(), SimulatorOptions(), TimingRulesTests.At, null, true);
+        RawTimingPacket Packet(string text) => new(session.Id, 1, TimingRulesTests.At, "alge-ascii/v1", "Synthetic", "1", System.Text.Encoding.ASCII.GetBytes(text));
+        Assert.False(TimingReplay.HasImpulses(session, [Packet("garbage\r")], new AlgeDecoderFactory()));
+        Assert.True(TimingReplay.HasImpulses(session, [Packet(" 0001 C0 12:00:00.0000 00\r")], new AlgeDecoderFactory()));
+        Assert.True(TimingReplay.HasImpulses(session, [Packet("garbage\r")], null));
     }
 }
