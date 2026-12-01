@@ -793,7 +793,9 @@ def _verify_summary(raw: bytes) -> dict[str, Any]:
             # environment's, not the change's. Numbers are ignored because the VM's failure point
             # varies between runs ("bib 3 selected", "bib 15 selected"); a different message
             # still counts against the change.
+            # A suite that does not build is never the environment's fault.
             explained = (item.get("exit_code") not in (0, None) and bool(failure)
+                         and not failure.startswith("build failed")
                          and item.get("baseline_exit_code") not in (0, None) and baseline is not None
                          and _failure_kind(baseline) == _failure_kind(failure))
             if explained:

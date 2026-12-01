@@ -63,7 +63,7 @@ With a single VM (no `names`), every job runs in sequence as before.
 
 At `[vm] refresh_hour` (local time, within four hours) the factory refreshes each VM once a night when master has changed. It restores `clean`, checks out the latest master into `C:\ostf\work\repo`, restores packages (NuGet only), builds the solution and the real-window suite in Release with no network (`vm/guest/warm.ps1`), and checkpoints that state as the new `clean`. The new checkpoint exists before the old one is removed. A failed refresh keeps the old checkpoint until the next night. Only the trusted master branch runs during a refresh.
 
-Every later run reuses that checkout. It fetches the commit from the bundle, checks it out and removes untracked files, but keeps ignored build outputs, so builds are incremental (`vm/guest/checkout.ps1`).
+Every later run reuses that checkout. It fetches the commit from the bundle, checks it out and removes untracked files, but keeps ignored build outputs, so builds are incremental (`vm/guest/checkout.ps1`). The trusted guest scripts (`vm/guest/*.ps1`) are copied from the deployed copy into `C:\ostf\bin` at the start of every run, read-only for the agent, so a script change takes effect at the next deploy without sealing the VMs again.
 
 ## Why a Windows VM
 
