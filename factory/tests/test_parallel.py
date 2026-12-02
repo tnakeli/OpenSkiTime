@@ -156,12 +156,77 @@ class ParallelTests(unittest.TestCase):
         self.settle()
         self.assertEqual(self.backend.max_active, 2)
         for wo in ("OST-0042", "OST-0043"):
-            self.assertEqual(self.w.record(wo)["state"], "verifying")
+            # With several VMs a policy-valid patch is published first, then checked.
+            self.assertEqual(self.w.record(wo)["state"], "publishing")
         develop_slots = {s for s, r in zip(self.backend.slots_used, self.backend.requests) if r.role == "develop"}
         self.assertEqual(len(develop_slots), 2)
         clients = {c for name, c in self.proxy.calls if name.startswith("llm-")}
         self.assertEqual(len(clients), 2)
         self.assertTrue(clients <= {"10.0.0.10", "10.0.0.11", "10.0.0.12"})
+
+    def run_to_checking(self):
+        self.approve_both()
+        for _ in range(12):
+            self.w.tick()
+            self.settle()
+            if self.w.record()["state"] in ("publishing", "checking"):
+                return
+        self.fail(f"stuck in {self.w.record()['state']}")
+
+    def test_a_published_change_is_verified_and_reviewed_at_the_same_time(self):
+        import time
+
+        self.backend.blocking = ("verify", "review")
+        self.backend.release.set()
+        self.run_to_checking()  # stops right after the developer's patch
+        self.backend.release.clear()
+        self.backend.max_active = 0
+        deadline = time.monotonic() + 10
+        while self.backend.max_active < 2 and time.monotonic() < deadline:
+            self.w.tick()
+            time.sleep(0.05)
+        self.assertEqual(self.w.record()["state"], "checking")
+        head = self.w.record()["task"]["head_sha"]
+        self.assertGreaterEqual(self.backend.max_active, 2)  # the other task may run too
+        busy = set(self.w.orch._busy)
+        self.assertTrue({"OST-0042@verify", "OST-0042@review"} <= busy, busy)
+        self.backend.release.set()
+        self.settle()
+        for _ in range(4):
+            self.w.tick()
+            self.settle()
+            if self.w.record()["state"] != "checking":
+                break
+        record = self.w.record()
+        self.assertEqual(record["state"], "awaiting_ci")
+        self.assertEqual(record["task"]["check_verify"], {"sha": head, "passed": True})
+        verify = next(r for r in reversed(self.backend.requests)
+                      if r.role == "verify" and r.run_id.startswith("ost-0042-"))
+        self.assertEqual(verify.head_sha, record["task"]["check_base"])  # the commit before
+
+    def test_a_failed_verification_returns_the_log_and_the_reviews_together(self):
+        from helpers import agent_result, review
+        from test_pipeline import verify_json
+
+        from ostf.backend import RunResult
+
+        high = {"severity": "high", "file": "general", "line": 0, "title": "Lost update",
+                "failure_scenario": "Two writers race.", "recommendation": "Serialize them."}
+        self.backend.release.set()
+        self.run_to_checking()
+        self.backend.script["verify"] = RunResult("failed", {"verify.json": verify_json(["Broken.Test"])})
+        self.backend.script["review"] = agent_result(review("request_changes", [high]))
+        self.backend.script["develop"] = RunResult("failed")  # the next round stays in developing
+        for _ in range(8):
+            self.w.tick()
+            self.settle()
+            if self.w.record()["state"] == "developing":
+                break
+        record = self.w.record()
+        self.assertEqual(record["state"], "developing")
+        self.assertIn("Broken.Test", record["task"]["verification_log"])
+        self.assertEqual([f["title"] for f in record["task"]["findings"]], ["Lost update"])
+        self.assertEqual(record["task"]["verify_failures"], 1)
 
     def test_a_busy_record_is_left_alone_by_the_tick(self):
         self.approve_both()

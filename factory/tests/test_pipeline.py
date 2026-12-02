@@ -1243,6 +1243,15 @@ class ReviewTests(Scenario):
         # The high finding coerced the reviewer's 'approve' into request_changes on the first SHA.
         develop_requests = [r for r in self.w.backend.requests if r.role == "develop"]
         self.assertIn(b"Test asserts nothing", develop_requests[1].files["prompt.md"])
+        # The second round is a follow-up: earlier findings and only the new change.
+        first, follow_up = review_requests
+        self.assertNotIn("incremental.diff", first.files)
+        self.assertNotIn(b"Follow-up round", first.files["prompt.md"])
+        self.assertIn(b"Follow-up round", follow_up.files["prompt.md"])
+        self.assertIn(b"Test asserts nothing", follow_up.files["previous-review.json"])
+        self.assertIn(b"MoreTests.cs", follow_up.files["incremental.diff"])
+        self.assertNotIn(b"DuplicateImpulseTests.cs", follow_up.files["incremental.diff"])
+        self.assertIn(b"DuplicateImpulseTests.cs", follow_up.files["branch.diff"])
 
     def test_unresolved_high_findings_block_after_the_iteration_limit(self):
         finding = {"severity": "critical", "file": "general", "line": 0, "title": "Data loss",

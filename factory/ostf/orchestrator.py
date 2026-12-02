@@ -29,7 +29,8 @@ from .labels import FACTORY_LABELS, MANAGED_LABELS, STATE_LABELS
 from .workorder import WorkOrderError, WorkOrderStore, path_problem
 
 TERMINAL_STATES = ("blocked", "cancelled", "declined", "ready", "needs_info", "merged")
-ACTIVE_STATES = ("approved", "developing", "verifying", "publishing", "reviewing", "awaiting_ci")
+ACTIVE_STATES = ("approved", "developing", "verifying", "publishing", "reviewing", "checking",
+                 "awaiting_ci")
 COMMAND_STATES = ("triage", "proposed", "needs_info", "declined", "blocked", "cancelled",
                   "ready") + ACTIVE_STATES
 PROPOSAL_LIMIT = 25_000
@@ -93,7 +94,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
         if callable(limited) and limited():
             # Every GitHub step would fail until the limit resets; running VM jobs continue.
             return "rate limited"
-        unchecked: set[str] = set(self._busy)
+        unchecked: set[str] = self._busy_wos()
         commented, cursor = self._commented_issues()
         pending: set[int] = set()  # commented issues whose comments still have to be read
         for record in self.store.records():
@@ -133,8 +134,9 @@ class Orchestrator(TriageMixin, PipelineMixin):
             # is tried again on the next tick.
             if self.golden_refresh_due() and self._guard(None, self.refresh_golden, 0):
                 return "golden refresh"
-            for state, step in (("verifying", self.verify), ("reviewing", self.review),
-                                ("developing", self.develop), ("approved", self.start)):
+            for state, step in (("checking", self.check), ("verifying", self.verify),
+                                ("reviewing", self.review), ("developing", self.develop),
+                                ("approved", self.start)):
                 for record in self.store.records():
                     if record["work_order"] in unchecked:
                         continue
@@ -172,12 +174,30 @@ class Orchestrator(TriageMixin, PipelineMixin):
                 # Wait for the running jobs to end, then refresh before new work. A failed
                 # preparation is retried at the next poll.
                 return "busy"
+        for record in self.store.records():
+            # A published change is verified and reviewed at the same time, in two VMs.
+            if not self._free_slots():
+                break
+            wo = record["work_order"]
+            if record["state"] != "checking" or wo in unchecked or wo in self._busy:
+                continue
+            for part, step in (("verify", self.verify), ("review", self.review)):
+                current = self.store.load_record(wo) or record
+                if not self._free_slots() or current["state"] != "checking" or f"{wo}@{part}" in self._busy:
+                    continue
+                if part == "verify" and not self.verify_due(current):
+                    continue
+                outcome = self._dispatch(current, step, current, key=f"{wo}@{part}")
+                if outcome == "running":
+                    started.append(f"{wo}: {part}")
+                elif outcome:
+                    acted = True
         for state, step in (("verifying", self.verify), ("reviewing", self.review),
                             ("developing", self.develop), ("approved", self.start)):
             for record in self.store.records():
                 if not self._free_slots():
                     break
-                if record["work_order"] in unchecked or record["work_order"] in self._busy:
+                if record["work_order"] in unchecked or record["work_order"] in self._busy_wos():
                     continue
                 current = self.store.load_record(record["work_order"]) or record
                 if current["state"] != state:
@@ -188,7 +208,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
                 elif outcome:
                     acted = True
         while self._free_slots():
-            outcome = self._dispatch(None, self.triage_next, unchecked | self._busy)
+            outcome = self._dispatch(None, self.triage_next, unchecked | self._busy_wos())
             if outcome == "running":
                 started.append("triage")
             else:
@@ -200,22 +220,30 @@ class Orchestrator(TriageMixin, PipelineMixin):
             return "progress"
         return "busy" if self._in_use else "idle"
 
-    def _dispatch(self, record: dict | None, step, *args, slot: int | None = None):
+    def _busy_wos(self) -> set[str]:
+        """Work orders with a step running: a key is the work order, or `OST-n@part` for the
+        parallel verify and review of one change."""
+        return {key.split("@", 1)[0] for key in self._busy}
+
+    def _dispatch(self, record: dict | None, step, *args, slot: int | None = None,
+                  key: str | None = None):
         """Run `step` in a worker thread holding a VM slot. Returns 'running' when the step's VM
         job has started (the worker continues in the background), otherwise the step's result.
         Called with the lock held; the lock is held again on return."""
         slot = self._free_slots()[0] if slot is None else slot
         self._in_use.add(slot)
         wo = record["work_order"] if record else None
-        if wo:
-            self._busy.add(wo)
+        key = key or wo
+        if key:
+            self._busy.add(key)
         handoff = threading.Event()
         outcome: dict[str, Any] = {}
 
         def worker() -> None:
             self._local.slot = slot
             self._local.handoff = handoff
-            self._local.busy = {wo} if wo else set()
+            self._local.busy = {key} if key else set()
+            self._local.busy_key = key
             self.lock.acquire()
             try:
                 outcome["result"] = self._guard(record, step, *args)
@@ -228,7 +256,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
                 self.lock.release()
                 self.wake.set()
 
-        thread = threading.Thread(target=worker, name=f"factory-{wo or step.__name__}-{slot}",
+        thread = threading.Thread(target=worker, name=f"factory-{key or step.__name__}-{slot}",
                                   daemon=True)
         self._workers = [t for t in self._workers if t.is_alive()] + [thread]
         thread.start()
@@ -925,8 +953,9 @@ class Orchestrator(TriageMixin, PipelineMixin):
         else:
             # A worker thread: the VM job runs without the lock, so other steps can start.
             if record is not None:
-                self._busy.add(record["work_order"])
-                self._local.busy.add(record["work_order"])
+                key = getattr(self._local, "busy_key", None) or record["work_order"]
+                self._busy.add(key)
+                self._local.busy.add(key)
             # Running jobs count against the daily budgets until they are charged.
             if request.family:
                 self._running_families[request.family] = self._running_families.get(request.family, 0) + 1

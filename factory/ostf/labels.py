@@ -10,6 +10,7 @@ STATE_LABELS = {
     "verifying": ["agent:working"],
     "publishing": ["agent:working"],
     "reviewing": ["agent:review"],
+    "checking": ["agent:review"],
     "awaiting_ci": ["agent:review"],
     "ready": ["needs-human"],
     "blocked": ["agent:blocked", "needs-human"],
