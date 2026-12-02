@@ -113,13 +113,16 @@ public sealed partial class MainViewModel
         // The event file decides in one transaction whether this XML is a new revision or the latest one again, after the
         // same checks of the draft, the timing and the series revision, so a reused revision is never older than the data.
         ApprovedTimingReport approved;
-        try
-        {
-            approved = await workspace.ApproveTimingReportAsync(new(_reportDraft!.CompetitionId, _reportSaved!.Revision,
-                _current!.Revision, TimingOperator, DateTimeOffset.UtcNow, ReportSoftwareVersion));
-        }
+        var request = new ApproveTimingReportRequest(_reportDraft!.CompetitionId, _reportSaved!.Revision,
+            _current!.Revision, TimingOperator, DateTimeOffset.UtcNow, ReportSoftwareVersion);
+        try { approved = await workspace.ApproveTimingReportAsync(request); }
         // The event file explains what blocks approval (shared readiness check): show it as the list of blockers, not as one error.
-        catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Blockers) { ShowApprovalBlockers(ex.Message, fieldErrors); return null; }
+        // When extra Unassigned impulses are the only blockers, the operator may confirm them instead (one atomic commit).
+        catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Blockers)
+        {
+            if (await ConfirmExtraImpulsesAndApproveAsync(request, ex, fieldErrors) is not { } confirmedApproval) { return null; }
+            approved = confirmedApproval;
+        }
         // The event file found the same missing fields that ReportValidation already lists: the headline stays one sentence.
         catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Fields)
         { if (fieldErrors.Length == 0) { ReportValidation = ex.Message; } return null; }

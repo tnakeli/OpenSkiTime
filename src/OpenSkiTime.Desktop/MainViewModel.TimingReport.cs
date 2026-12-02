@@ -352,6 +352,7 @@ public sealed partial class MainViewModel
         ReportEvidence.Clear(); ReportRuns.Clear(); ReportMissed.Clear(); ReportApprovals.Clear();
         ReportCompetition = null; SelectedReportApproval = null; HasTimingReportEdits = false;
         _reportSubmissionDisplays.Clear(); ReportSubmissionOutcome = null; ReportSubmissionId = ""; ReportXmlSavedNote = ""; IsReportSendConfirmationOpen = false;
+        _extraImpulseDecision?.TrySetResult(false);
         ResetReportImport();
     }
 }

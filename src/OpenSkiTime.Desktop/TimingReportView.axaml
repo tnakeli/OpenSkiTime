@@ -122,6 +122,34 @@
             </StackPanel>
            </StackPanel>
           </Border>
+          <!-- Extra Unassigned impulses are the only blockers: the operator reviews exactly these impulses and confirms with identity and reason. -->
+          <Border Name="TimingReportExtraImpulseConfirmation" Classes="resultBanner warning" IsVisible="{Binding IsReportExtraImpulseConfirmationOpen}">
+           <StackPanel Spacing="8">
+            <TextBlock Name="TimingReportExtraImpulseHeadline" Text="{Binding ReportExtraImpulseHeadline}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            <TextBlock Text="Each is an impulse that no competitor needs. It stays in the original timing record and can be undone in the timing history." Classes="supportingText" TextWrapping="Wrap"/>
+            <ScrollViewer MaxHeight="160" HorizontalScrollBarVisibility="Disabled">
+             <ItemsControl Name="TimingReportExtraImpulseItems" ItemsSource="{Binding ReportExtraImpulseLines}">
+              <ItemsControl.ItemTemplate>
+               <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate>
+              </ItemsControl.ItemTemplate>
+             </ItemsControl>
+            </ScrollViewer>
+            <StackPanel Classes="field">
+             <TextBlock Text="OPERATOR" Classes="fieldLabel"/>
+             <TextBox Name="TimingReportExtraImpulseOperator" Text="{Binding ReportExtraImpulseOperator}"/>
+            </StackPanel>
+            <StackPanel Classes="field">
+             <TextBlock Text="REASON" Classes="fieldLabel"/>
+             <TextBox Name="TimingReportExtraImpulseReason" Text="{Binding ReportExtraImpulseReason}"/>
+            </StackPanel>
+            <TextBlock Name="TimingReportExtraImpulseError" Text="{Binding ReportExtraImpulseError}" Classes="supportingText attention" TextWrapping="Wrap"
+                       IsVisible="{Binding ReportExtraImpulseError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+             <Button Name="ConfirmReportExtraImpulsesButton" Content="Ignore and approve" Command="{Binding ConfirmReportExtraImpulsesCommand}" Classes="primaryAction"/>
+             <Button Name="CancelReportExtraImpulsesButton" Content="Cancel" Command="{Binding CancelReportExtraImpulsesCommand}" Classes="secondaryAction"/>
+            </StackPanel>
+           </StackPanel>
+          </Border>
           <!-- What still blocks the XML; the actions above stay in view however long the list is. -->
           <Border Classes="warningNote" IsVisible="{Binding ReportValidation, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
            <ScrollViewer MaxHeight="200" HorizontalScrollBarVisibility="Disabled">
