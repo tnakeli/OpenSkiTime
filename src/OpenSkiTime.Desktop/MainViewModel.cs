@@ -363,6 +363,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             ClearActiveRace();
             ResetTimingUi();
             _current = null;
+            ClearCustomPdfs();
             _settingDraw = true;
             DrawCompetition = null;
             DrawRevision = null;

@@ -20,18 +20,19 @@ public static class LivePdfSynchronization
         }
 
         var documents = new List<LiveDocument>();
+        var firstByHash = new Dictionary<string, string>(StringComparer.Ordinal);
         long bytes = 0;
         foreach (var report in removalsOnly ? [] : reports)
         {
             ct.ThrowIfCancellationRequested();
             if (report.Path is null || report.ReceiptHash is null)
             {
-                statuses[report.FileName] = "Generate this report to share it.";
+                statuses[report.FileName] = report.Embedded ? "Could not prepare this PDF. Replace it or reopen the series." : "Generate this report to share it.";
                 continue;
             }
             if (report.Path.Length is 0 or > LiveDocuments.MaxLocalPath || !LiveDocuments.IsId(report.ReceiptHash))
             {
-                statuses[report.FileName] = "Invalid PDF receipt or path. Regenerate the report.";
+                statuses[report.FileName] = report.Embedded ? "Invalid PDF path or hash. Replace the custom PDF." : "Invalid PDF receipt or path. Regenerate the report.";
                 continue;
             }
             try
@@ -48,17 +49,17 @@ public static class LivePdfSynchronization
                 await file.ReadExactlyAsync(content, ct);
                 if (file.Length != content.Length)
                 {
-                    statuses[report.FileName] = "PDF changed while being read. Regenerate the report.";
+                    statuses[report.FileName] = report.Embedded ? "PDF changed while being read. Retrying." : "PDF changed while being read. Regenerate the report.";
                     continue;
                 }
                 if (!LiveDocuments.HasPdfPrefix(content))
                 {
-                    statuses[report.FileName] = "The generated file is not a PDF. Regenerate the report.";
+                    statuses[report.FileName] = report.Embedded ? "The embedded file is not a PDF. Replace the custom PDF." : "The generated file is not a PDF. Regenerate the report.";
                     continue;
                 }
                 if (LiveDocuments.Id(content) != report.ReceiptHash)
                 {
-                    statuses[report.FileName] = "PDF differs from its generation receipt. Regenerate the report.";
+                    statuses[report.FileName] = report.Embedded ? "The prepared PDF differs from the embedded copy. Replace the custom PDF." : "PDF differs from its generation receipt. Regenerate the report.";
                     continue;
                 }
                 if (!report.Current)
@@ -66,12 +67,21 @@ public static class LivePdfSynchronization
                     statuses[report.FileName] = "Outdated. Regenerate to update the live copy.";
                     continue;
                 }
+                // The manifest identifies documents by content hash, so two selected copies cannot both be offered. The first one
+                // in selection order is published; the other is named in its status and does not block unrelated PDFs.
+                if (firstByHash.TryGetValue(report.ReceiptHash, out var original))
+                {
+                    statuses[report.FileName] = $"Same content as \"{original}\", which is published instead. Uncheck one of the two copies.";
+                    keep = [.. keep.Where(x => x != report.FileName)];
+                    continue;
+                }
+                firstByHash[report.ReceiptHash] = report.Title;
                 bytes += content.Length;
                 if (bytes > LiveDocuments.MaxSessionBytes) { return await LimitAsync("Selected PDFs exceed the 50 MiB competition limit."); }
                 documents.Add(new(report.Title, report.FileName, content, report.UpdatedAt));
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-            { statuses[report.FileName] = "Generated PDF is missing. Regenerate the report."; }
+            { statuses[report.FileName] = report.Embedded ? "The prepared PDF is missing. Reopen PDF Factory to prepare it again." : "Generated PDF is missing. Regenerate the report."; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             { statuses[report.FileName] = "Could not read the generated PDF. Check the file and permissions."; }
         }
