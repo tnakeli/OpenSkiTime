@@ -284,6 +284,8 @@ public partial class DesktopWorkflowTests
             var saved = await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value);
             var manual = saved.Audit.Where(a => a.After.Kind == DecisionKind.ManualTime).ToArray();
             Assert.Equal(2, manual.Length);
+            Assert.Equal([(0, TimeSpan.FromHours(12).Ticks), (1, TimeSpan.FromHours(12).Ticks + 412_300_000L)],
+                manual.Select(a => (a.After.Timestamp!.Channel, a.After.Timestamp.DeviceTicks % TimeSpan.TicksPerDay)).OrderBy(x => x.Channel).ToArray());
             Assert.All(manual, a => Assert.Equal((vm.TimingOperator, MainViewModel.DefaultManualTimestampReason), (a.Operator, a.Reason)));
             Assert.Empty(saved.Packets);
             window.Close();

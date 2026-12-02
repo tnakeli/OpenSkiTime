@@ -52,13 +52,22 @@ public sealed partial class TimingView
         Dispatcher.UIThread.Post(() =>
         {
             if (vm.ShowManualTimestampEditor)
-            {
-                var box = this.FindControl<TextBox>("ManualTimestampTime")!;
-                box.Focus(NavigationMethod.Tab);
-                box.SelectAll();
-            }
+            { FocusManualTimestampEditor(); }
             else { this.FindControl<DataGrid>("TimestampsGrid")!.Focus(); }
         }, DispatcherPriority.Input);
+    }
+
+    // Also refocuses when the editor is already open: switching position then raises no ShowManualTimestampEditor change.
+    private void BeginManual(MainViewModel vm, int channel, TimingTimestampCell? cell = null)
+    {
+        if (vm.BeginManualTimestamp(channel, cell)) { Dispatcher.UIThread.Post(FocusManualTimestampEditor, DispatcherPriority.Input); }
+    }
+
+    private void FocusManualTimestampEditor()
+    {
+        var box = this.FindControl<TextBox>("ManualTimestampTime")!;
+        box.Focus(NavigationMethod.Tab);
+        box.SelectAll();
     }
 
     private void BeginManualTimestampFromCell(object? sender, PointerPressedEventArgs e)
@@ -72,7 +81,7 @@ public sealed partial class TimingView
         var channel = cell is not null ? GetTimestampChannel(cell) : ChannelAt(grid, e.GetPosition(grid).X);
         if (channel is null) { return; }
         e.Handled = true;
-        vm.BeginManualTimestamp(channel.Value, cell?.Tag as TimingTimestampCell);
+        BeginManual(vm, channel.Value, cell?.Tag as TimingTimestampCell);
     }
 
     private static int? ChannelAt(DataGrid grid, double x) => grid.GetVisualDescendants().OfType<DataGridColumnHeader>()
@@ -128,7 +137,7 @@ public sealed partial class TimingView
         {
             var cell = contextChannel == channel ? contextCell : null;
             var item = new MenuItem { Header = $"Enter {MainViewModel.TimingPositionLabel(channel)} time…" };
-            item.Click += (_, _) => vm.BeginManualTimestamp(channel, cell);
+            item.Click += (_, _) => BeginManual(vm, channel, cell);
             _manualMenuItems.Add(item);
         }
         foreach (var added in _manualMenuItems) { menu.Items.Add(added); }
@@ -145,7 +154,7 @@ public sealed partial class TimingView
         foreach (var channel in ManualTimestampChannels())
         {
             var item = new MenuItem { Header = MainViewModel.TimingPositionLabel(channel) };
-            item.Click += (_, _) => vm.BeginManualTimestamp(channel);
+            item.Click += (_, _) => BeginManual(vm, channel);
             menu.Items.Add(item);
         }
         ManualTimestampMenu = menu;
@@ -158,6 +167,6 @@ public sealed partial class TimingView
             || sender is not DataGrid grid || ChannelOf(grid.CurrentColumn?.Header) is not { } channel) { return; }
         e.Handled = true;
         var row = grid.SelectedItem as TimingTimestampRow;
-        vm.BeginManualTimestamp(channel, row?.Cells.ElementAtOrDefault(channel switch { 0 => 0, 1 => 21, _ => channel - 1 }));
+        BeginManual(vm, channel, row?.Cells.ElementAtOrDefault(channel switch { 0 => 0, 1 => 21, _ => channel - 1 }));
     }
 }

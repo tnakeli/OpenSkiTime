@@ -59,18 +59,31 @@ public sealed class ManualTimestampEntryWindowTests
                 app.WaitUntil(() => app.Window.FindFirstDescendant(app.By.ByAutomationId("ManualTimestampTime")) is null, "editor closed after saving");
             }
 
-            // Dedicated button: the trigger and the submit button have different names and labels.
+            // Dedicated button: the trigger and the submit button have different names and labels. The submit button
+            // exists in the automation tree only while the editor is open.
             var trigger = app.ById("EnterManualTimestamp");
-            Assert.NotEqual(app.ById("SaveManualTimestamp").Name, trigger.Name);
             DesktopApp.Invoke(trigger);
             DesktopApp.Invoke(Menu("Finish"));
             Editor("Finish");
+            Assert.NotEqual(app.ById("SaveManualTimestamp").Name, trigger.Name);
             Cancel();
 
             // Context menu on the START cell targets Start only; cancelling stores nothing.
             RightClick(Stamp("12:00:00.0000000"));
             DesktopApp.Invoke(Menu("Enter Start time…"));
             Editor("Start");
+            Cancel();
+
+            // Double-click on the empty area of the FINISH column still opens the Finish editor; invalid input is refused.
+            var grid = app.ById("TimestampsGrid").BoundingRectangle;
+            var finishHeader = app.Retry(() => app.ById("TimestampsGrid").FindAllDescendants(app.By.ByName("FINISH")).FirstOrDefault(x => x.BoundingRectangle.Width > 0)).BoundingRectangle;
+            Mouse.MoveTo(new System.Drawing.Point(finishHeader.Left + 40, grid.Bottom - 12));
+            Mouse.DoubleClick(MouseButton.Left);
+            Editor("Finish");
+            app.SetText(app.ById("ManualTimestampTime"), "12:00:41");
+            DesktopApp.Invoke(app.ById("SaveManualTimestamp"));
+            Thread.Sleep(500);
+            Assert.NotNull(app.Window.FindFirstDescendant(app.By.ByAutomationId("ManualTimestampTime"))); // refused: the editor stays open
             Cancel();
 
             // Missing finish through the button, then a second finish through the context menu of that cell.
@@ -84,6 +97,28 @@ public sealed class ManualTimestampEntryWindowTests
             Editor("Finish");
             Save("12:01:20.00");
             _ = Stamp("12:01:20.0000000");
+
+            // The configured intermediate through the button and then the context menu of the INTERM 1 header.
+            DesktopApp.Invoke(trigger);
+            DesktopApp.Invoke(Menu("Interm 1"));
+            Editor("Interm 1");
+            Save("12:00:20.50");
+            _ = Stamp("12:00:20.5000000");
+            RightClick(Stamp("12:00:20.5000000"));
+            DesktopApp.Invoke(Menu("Enter Interm 1 time…"));
+            Editor("Interm 1");
+            Cancel();
+
+            // The started competitor takes the manual finish; the net time is the independent 41.23 s.
+            var running = app.ById("RunningGrid");
+            var name = app.Retry(() => running.FindAllDescendants(app.By.ByControlType(ControlType.DataItem)).FirstOrDefault(x => x.BoundingRectangle.Height > 0)).BoundingRectangle;
+            var nameColumn = app.Retry(() => running.FindAllDescendants(app.By.ByName("COMPETITOR")).FirstOrDefault(x => x.BoundingRectangle.Width > 0)).BoundingRectangle;
+            var stamp = Stamp("12:00:41.2300000").BoundingRectangle;
+            Mouse.MoveTo(new System.Drawing.Point(nameColumn.Left + 60, name.Top + name.Height / 2));
+            Mouse.Down(MouseButton.Left);
+            try { Mouse.MoveTo(new System.Drawing.Point(finishHeader.Left + 40, stamp.Top + stamp.Height / 2)); Thread.Sleep(400); }
+            finally { Mouse.Up(MouseButton.Left); }
+            app.WaitUntil(() => app.TryByName("0:41.23 m", scope: app.ById("RankingGrid")) is not null, "net time after assignment");
         }
 
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
@@ -92,7 +127,12 @@ public sealed class ManualTimestampEntryWindowTests
         var data = await workspace.ReadTimingAsync(list.Id);
         Assert.Single(data.Packets); // manual entries create no raw packet
         var manual = data.Audit.Where(x => x.After.Kind == OpenSkiTime.Timing.DecisionKind.ManualTime).ToArray();
-        Assert.Equal(2, manual.Length); // the two cancelled entries wrote nothing
-        Assert.Equal(data.Audit.Count, manual.Length);
+        Assert.Equal(3, manual.Length); // the cancelled and refused entries wrote nothing
+        var day = TimeSpan.TicksPerDay;
+        Assert.Equal([(1, TimeSpan.FromHours(12).Ticks + 412_300_000L), (1, TimeSpan.FromHours(12).Ticks + 800_000_000L), (2, TimeSpan.FromHours(12).Ticks + 205_000_000L)],
+            manual.Select(x => (x.After.Timestamp!.Channel, x.After.Timestamp.DeviceTicks % day)).OrderBy(x => x.Channel).ThenBy(x => x.Item2).ToArray());
+        Assert.All(manual, x => Assert.False(string.IsNullOrWhiteSpace(x.Operator)));
+        Assert.All(manual, x => Assert.False(string.IsNullOrWhiteSpace(x.Reason)));
+        Assert.True(data.Audit.Count >= manual.Length);
     }
 }
