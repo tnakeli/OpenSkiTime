@@ -145,3 +145,12 @@ An impulse is offered only when all of these hold: its state is Unassigned (a us
 - **Not verified:** the exact booklet sections and pages for the first two rows beyond what the earlier reviews record. Re-check them against the PDFs; correct this table if a reference is wrong.
 - The structural ambiguity rule (no participant may lack an impulse at the position) is our conservative reading, not a booklet rule. It deliberately blocks more than necessary: for example, an extra start impulse stays blocked while any starter is DNS.
 - Physical operation (what the impulse really was) cannot be checked by the software; the reason field is the operator's statement.
+
+## Post-draw FIS live announcements
+
+This implementation uses the maintainer-supplied FIS *Alpine Skiing, Masters, Telemark, Grass Skiing Live and Para Alpine Skiing XML Definition*, version 1.3.0, dated 2026-10-15. The Markdown edition is kept outside Git. The supplied SHA-256 is `6527ab5a1c46efc85454eb77d4ccda5cc2be29315bd5e96bc5e19f9aa1ca0c55`.
+
+- Sections 1.3 and 6 define the UTF-8 `livetiming` envelope and its direct `message` child with a timezone-bearing ISO 8601 timestamp. OpenSkiTime uses the `text` child and sends a new message when the newest active announcement changes.
+- Sections 2 and 11.2 define the sequence echoed in the acknowledgement and the `error` reply. A failed announcement is retried independently of race-state recovery.
+- Section 4 defines `clear` as a codex-wide reset. A replay beginning with this command restores start lists, activation and results before the active announcement is resent. Refresh and automatic recovery use the normal run replay without a codex-wide reset.
+- The specification does not define text length, replacement, per-message withdrawal or pre-draw messages. OpenSkiTime limits FIS text to 200 Unicode characters on one line and sends the next newest active notice on withdrawal. Withdrawing the last notice sends no command. Verify display behavior in a FIS test race.

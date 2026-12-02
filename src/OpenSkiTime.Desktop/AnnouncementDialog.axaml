@@ -26,6 +26,8 @@
     </ListBox>
     <StackPanel Grid.Row="2">
       <TextBlock Classes="supportingText attention" Text="{Binding AnnouncementServerNotice}" TextWrapping="Wrap" />
+      <TextBlock Name="FisTruncationWarning" Classes="supportingText attention" IsVisible="False"
+                 Text="FIS will shorten this announcement to 200 characters, including the ellipsis." TextWrapping="Wrap" />
       <TextBlock Name="AnnouncementStatus" Classes="supportingText" TextWrapping="Wrap" />
     </StackPanel>
     <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto">

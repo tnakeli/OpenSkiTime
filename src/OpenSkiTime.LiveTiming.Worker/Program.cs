@@ -17,6 +17,7 @@ WorkerInput? latest = null;
 LivePdfSelection? latestDocuments = null;
 // Cancels the network attempt in progress when a control command arrives, so Stop or Delete never waits out a cold-start wait.
 CancellationTokenSource? attempt = null;
+FisAnnouncementAttempt? announcementAttempt = null;
 var input = Task.Run(async () =>
 {
     try
@@ -35,6 +36,7 @@ var input = Task.Run(async () =>
                 value.Snapshot?.Validate();
                 value.PreDraw?.Validate();
                 Volatile.Write(ref latest, value);
+                Volatile.Read(ref announcementAttempt)?.YieldTo(value.Snapshot?.Announcements?.FirstOrDefault());
             }
             if (value.Command != "state")
             {
@@ -61,6 +63,9 @@ var removalsOnly = false;
 var documentRetry = DateTimeOffset.MinValue;
 var running = false; var refresh = true; LiveSnapshot? published = null; LivePreDraw? publishedPreDraw = null;
 var nextAttempt = DateTimeOffset.MinValue; var nextHealth = DateTimeOffset.MinValue; var retries = 0;
+var nextAnnouncementAttempt = DateTimeOffset.MinValue;
+LiveAnnouncement? failedAnnouncement = null;
+const string AnnouncementRetryNotice = "FIS announcement was not acknowledged. Retrying while race results continue.";
 var log = new ProtocolLog();
 const string WakingNotice = "Waking the live timing server. A cold start can take up to two minutes; timing capture continues.";
 log.Write("Publisher process started");
@@ -113,7 +118,7 @@ try
                         else if (options.Kind == PublisherKind.Local && localServer?.HasExited != false)
                         { localServer?.Dispose(); localServer = StartLocalServer(options, localSigningKey, localPublisherKey); }
                         running = true; refresh = true; nextAttempt = DateTimeOffset.MinValue; retries = 0;
-                        health = health with { State = PublisherState.Starting, Error = null }; log.Write("Publisher start");
+                        health = health with { State = PublisherState.Starting, Error = null, Notice = null }; log.Write("Publisher start");
                         break;
                     case "stop":
                         if (!removalsOnly) { documentStop?.Cancel(); }
@@ -181,16 +186,16 @@ try
                     {
                         var sending = state with { Paused = false };
                         if (standalone is not null) { await standalone.PublishAsync(sending, refresh, current.Token); }
-                        if (fis is not null)
-                        { await fis.PublishAsync(sending with { Announcements = null }, refresh, current.Token); }
+                        if (fis is not null) { await fis.PublishAsync(sending, refresh, current.Token); }
                         if (refresh)
                         {
                             documentStop?.Cancel();
                             documentRetry = DateTimeOffset.MinValue;
+                            nextAnnouncementAttempt = DateTimeOffset.MinValue;
                         }
                         Volatile.Write(ref published, state); refresh = false; retries = 0;
-                        health = health with { State = PublisherState.Running, Error = null, Notice = standalone?.AnnouncementNotice, LastConnected = now,
-                            AnnouncementsSupported = standalone?.AnnouncementsSupported, IsPreDraw = false,
+                        health = health with { State = PublisherState.Running, Error = null, Notice = fis is null ? standalone?.AnnouncementNotice : health.Notice, LastConnected = now,
+                            AnnouncementsSupported = fis is not null ? true : standalone?.AnnouncementsSupported, IsPreDraw = false,
                             LastSuccessfulPublish = DateTimeOffset.UtcNow, LastEvent = state.UpdatedAt,
                             PublicUrl = standalone?.Session?.PublicUrl, ExpiresAt = standalone?.Session?.ExpiresAt };
                         log.Write("Authoritative state published"); await SendHealth();
@@ -217,6 +222,42 @@ try
                         if (fis is not null && now - health.LastSuccessfulPublish >= TimeSpan.FromMinutes(5))
                         { await fis.KeepAliveAsync(current.Token); health = health with { State = PublisherState.Running, Error = null, LastSuccessfulPublish = now, LastConnected = now }; }
                         nextHealth = now.AddSeconds(5); await SendHealth();
+                    }
+                    var desiredAnnouncement = state?.Announcements?.FirstOrDefault();
+                    if (fis is not null && state is not null && ReferenceEquals(state, published)
+                        && (desiredAnnouncement != failedAnnouncement || now >= nextAnnouncementAttempt))
+                    {
+                        using var message = CancellationTokenSource.CreateLinkedTokenSource(current.Token);
+                        Volatile.Write(ref announcementAttempt, new(message, desiredAnnouncement));
+                        try
+                        {
+                            if (ReferenceEquals(projection, Volatile.Read(ref latest)))
+                            {
+                                current.Token.ThrowIfCancellationRequested();
+                                message.Token.ThrowIfCancellationRequested();
+                                await fis.PublishAnnouncementAsync(state, message.Token);
+                                failedAnnouncement = null;
+                                if (health.Notice == AnnouncementRetryNotice)
+                                {
+                                    health = health with { Notice = null };
+                                    await SendHealth();
+                                }
+                            }
+                        }
+                        catch (OperationCanceledException) when (message.IsCancellationRequested && !current.IsCancellationRequested) { }
+                        catch (Exception ex) when (!current.IsCancellationRequested &&
+                            ex is IOException or HttpRequestException or OperationCanceledException or TimeoutException or System.Net.Sockets.SocketException)
+                        {
+                            failedAnnouncement = desiredAnnouncement;
+                            nextAnnouncementAttempt = DateTimeOffset.UtcNow.AddSeconds(2);
+                            if (health.Notice != AnnouncementRetryNotice)
+                            {
+                                health = health with { Notice = AnnouncementRetryNotice };
+                                log.Write(AnnouncementRetryNotice);
+                                await SendHealth();
+                            }
+                        }
+                        finally { Volatile.Write(ref announcementAttempt, null); }
                     }
                 }
                 catch (OperationCanceledException) when (current.IsCancellationRequested && !lifetime.IsCancellationRequested)
@@ -377,6 +418,26 @@ static Process StartLocalServer(PublisherOptions options, string signingKey, str
     start.Environment["LiveTiming__PublicBaseUrl"] = options.Endpoint;
     start.Environment["Logging__LogLevel__Default"] = "Warning";
     return Process.Start(start) ?? throw new IOException("Local server process could not start.");
+}
+
+internal sealed class FisAnnouncementAttempt(CancellationTokenSource cancellation, LiveAnnouncement? announcement)
+{
+    private int _yielding;
+
+    public void YieldTo(LiveAnnouncement? newest)
+    {
+        try
+        {
+            if (newest != announcement) { cancellation.Cancel(); }
+            else if (Interlocked.Exchange(ref _yielding, 1) == 0)
+            {
+                // Allow a normal ACK to finish over the shared sequence stream. Additional updates
+                // cannot extend this deadline, so a stalled message cannot hold up race results.
+                cancellation.CancelAfter(TimeSpan.FromMilliseconds(250));
+            }
+        }
+        catch (ObjectDisposedException) { /* The attempt already ended. */ }
+    }
 }
 
 internal sealed class ProtocolLog : IDisposable

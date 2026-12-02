@@ -9,6 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 
 - **Restart to update** in **Settings → About** installs a verified newer version on installed Windows copies when you choose to restart. OpenSkiTime reopens the previous event series after a successful update and points you to the installer log if the running version does not match the update. ([#155](https://github.com/tnakeli/OpenSkiTime/issues/155))
+- **Announcements…** is available during FIS-only live timing after the draw. FIS receives the newest active notice, shortened to 200 characters when needed, and falls back to the next active notice when the newest is cleared. ([#148](https://github.com/tnakeli/OpenSkiTime/issues/148))
+
 - **Jury reference for start-order moves.** Moving a starter in Start lists (Run 1 or Run 2) now requires the Jury reference, operator and reason, and records them with the time in the start-list history. Timing shows the Jury reference of a moved starter in At start, and the audit trail lists it with the revision. Earlier series files open unchanged. ([#214](https://github.com/tnakeli/OpenSkiTime/issues/214))
 
 - **Custom PDFs** in PDF Factory add your own documents, such as event rules or a course map, with a title and a scope of the whole series or one competition. Rename, replace, open and remove them in the view; the PDF and its original file name are saved in the series file and travel with **Backup / transfer**. Tick **Live** to share one on the Local and Cloud live pages; nothing is shared until you do, and FIS live timing never receives PDFs. ([#151](https://github.com/tnakeli/OpenSkiTime/issues/151))

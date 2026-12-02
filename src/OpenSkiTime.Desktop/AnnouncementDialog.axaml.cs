@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using OpenSkiTime.Application;
@@ -20,9 +21,24 @@ public sealed partial class AnnouncementDialog : Window
         DataContext = owner;
         AnnouncementOperator.Text = owner.TimingOperator;
         ActiveAnnouncements.ItemsSource = active;
-        Opened += (_, _) => AnnouncementText.Focus();
+        AnnouncementText.TextChanged += (_, _) => UpdateFisWarning();
+        Opened += (_, _) =>
+        {
+            owner.PropertyChanged += OnOwnerPropertyChanged;
+            UpdateFisWarning();
+            AnnouncementText.Focus();
+        };
+        Closed += (_, _) => owner.PropertyChanged -= OnOwnerPropertyChanged;
         Closing += (_, args) => args.Cancel = _saving;
     }
+
+    private void OnOwnerPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.HasFisAnnouncementSession)) { UpdateFisWarning(); }
+    }
+
+    private void UpdateFisWarning() => FisTruncationWarning.IsVisible = _owner.HasFisAnnouncementSession
+        && (AnnouncementText.Text ?? "").Trim().EnumerateRunes().Count() > 200;
 
     private async void Post(object? sender, RoutedEventArgs e)
         => await ChangeAsync(AnnouncementAction.Post, AnnouncementText.Text ?? "");
