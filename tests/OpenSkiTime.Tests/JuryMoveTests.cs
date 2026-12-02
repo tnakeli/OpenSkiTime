@@ -182,6 +182,41 @@ public sealed class JuryMoveTests : IDisposable
     }
 
     [Fact]
+    public async Task ReorderingDocumentedMovesIsRefusedAndBibAssignmentKeepsItsOwnOperator()
+    {
+        var (workspace, drawn, desk) = await SeedAsync("reorder.ost");
+        await using var _ = workspace;
+        var juryB = new JuryDecision("Jury decision 5/2026", "Jury member", s_jury.At.AddMinutes(5));
+        var first = new StartListChange(StartListChangeKind.Move, "A late", drawn.Entries[0].Entrant.CompetitorId, 3, Jury: s_jury);
+        var second = new StartListChange(StartListChangeKind.Move, "B late", drawn.Entries[1].Entrant.CompetitorId, 3, Jury: juryB);
+        var forward = FisStartOrder.ApplyNewMove(FisStartOrder.ApplyNewMove(drawn, first), second);
+        desk = await workspace.SaveStartListAsync(new(forward, desk.SeriesRevision, "Operator", "Moves", s_at));
+        Assert.Equal(2, desk.Revisions.Count);
+        // The same two documented moves in the opposite order give another start order without a new decision.
+        var reversed = FisStartOrder.Apply(FisStartOrder.Apply(drawn, second), first);
+        Assert.NotEqual(forward.Entries.Select(x => x.Entrant.CompetitorId), reversed.Entries.Select(x => x.Entrant.CompetitorId));
+        await Assert.ThrowsAsync<DomainValidationException>(() => workspace.SaveStartListAsync(new(reversed, desk.SeriesRevision, "Operator", "Swap", s_at)));
+        var after = await workspace.ReadStartListsAsync(drawn.CompetitionId);
+        Assert.Equal(desk.SeriesRevision, after.SeriesRevision);
+        Assert.Equal(2, after.Revisions.Count);
+
+        // A bib assignment by another operator keeps both moves but is not attributed to the Jury operators.
+        var renumbered = FisStartOrder.Apply(forward, new(StartListChangeKind.AssignBibs, "Bibs", FirstBib: 21));
+        await workspace.SaveStartListAsync(new(renumbered, after.SeriesRevision, "Bib operator", "Bibs", s_at.AddHours(1)));
+        var backup = PathFor("reorder-backup.ost");
+        await workspace.BackupAsync(backup);
+        var reader = new SqliteAuditTrailReader();
+        var records = (await reader.ReadAsync(backup, new(Source: "StartLists"))).Records;
+        Assert.Equal("Bib operator", Assert.Single(records, x => x.Summary.StartsWith("Revision 3", StringComparison.Ordinal)).Operator);
+        var moveOperator = Assert.Single(records, x => x.Summary.StartsWith("Revision 2", StringComparison.Ordinal)).Operator;
+        Assert.Contains("Jury member", moveOperator, StringComparison.Ordinal);
+        Assert.Contains("Jury secretary", moveOperator, StringComparison.Ordinal);
+        Assert.EndsWith("(saved by Operator)", moveOperator, StringComparison.Ordinal);
+        Assert.DoesNotContain((await reader.ReadAsync(backup, new(Source: "StartLists", Operator: "Jury secretary"))).Records,
+            x => x.Summary.StartsWith("Revision 3", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void RunThreeMoveKeepsItsReasonOnlyRule()
     {
         var plan = Draw() with { RunNumber = 3 };

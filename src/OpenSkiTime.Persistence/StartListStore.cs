@@ -81,7 +81,11 @@ internal sealed partial class SqliteSeriesFileSession
             var addedMove = false;
             foreach (var move in (plan.Changes ?? []).Where(x => x.Kind == StartListChangeKind.Move))
             {
-                var found = previousMoves.IndexOf(JsonSerializer.Serialize(move), keptFrom);
+                var text = JsonSerializer.Serialize(move);
+                var found = previousMoves.IndexOf(text, keptFrom);
+                // A recorded move that is found only before the kept position was reordered, not added.
+                if (found < 0 && previousMoves.Contains(text))
+                { throw new DomainValidationException("Recorded start-order moves must keep their order; a new move is added after them."); }
                 if (found < 0) { FisStartOrder.RequireJuryDecision(move, plan.RunNumber); addedMove = true; }
                 else if (addedMove)
                 { throw new DomainValidationException("Recorded start-order moves must keep their order; a new move is added after them."); }

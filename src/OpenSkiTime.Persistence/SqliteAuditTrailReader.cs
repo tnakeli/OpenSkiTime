@@ -22,13 +22,18 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
             json_extract(CASE WHEN json_valid(t.AfterJson) THEN t.AfterJson ELSE '{}' END,'$.CompetitorId'),
             json_extract(CASE WHEN json_valid(t.BeforeJson) THEN t.BeforeJson ELSE '{}' END,'$.CompetitorId'))) LIMIT 1))
         """;
-    // The operator of a start-list revision: the operator(s) recorded on its Jury-documented moves, with the account that saved
-    // the revision added when it differs, so the Events operator filter finds either. A revision without such a move shows its own operator.
+    // The operator of a start-list revision: the operator(s) recorded on the Jury-documented moves this revision introduced (a move
+    // not in the revision before it), with the account that saved the revision added when it differs, so the Events operator filter
+    // finds either. A revision that adds no such move (bib assignment, rebuild, late entry) shows its own operator; the moves it keeps
+    // stay in the record details.
     private const string MoveOperatorSql = """
         COALESCE((SELECT m || CASE WHEN m = t.Operator THEN '' ELSE ' (saved by ' || t.Operator || ')' END FROM (
             SELECT group_concat(DISTINCT json_extract(c.value,'$.Jury.Operator')) m
             FROM json_each(CASE WHEN json_valid(t.PlanJson) THEN t.PlanJson ELSE '{}' END, '$.Changes') c
-            WHERE json_extract(c.value,'$.Jury.Operator') IS NOT NULL) WHERE m IS NOT NULL), t.Operator)
+            WHERE json_extract(c.value,'$.Jury.Operator') IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM StartLists q, json_each(CASE WHEN json_valid(q.PlanJson) THEN q.PlanJson ELSE '{}' END, '$.Changes') o
+                WHERE q.RunId=t.RunId AND q.Revision=(SELECT MAX(z.Revision) FROM StartLists z WHERE z.RunId=t.RunId AND z.Revision<t.Revision)
+                  AND json(o.value)=json(c.value))) WHERE m IS NOT NULL), t.Operator)
         """;
     private static readonly Source[] s_sources =
     [
