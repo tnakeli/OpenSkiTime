@@ -15,6 +15,8 @@ AppPublisherURL=https://openskiti.me
 AppSupportURL=https://github.com/tnakeli/OpenSkiTime/issues
 AppUpdatesURL=https://openskiti.me/download/
 VersionInfoVersion={#AppNumericVersion}
+; The desktop updater checks the full release version (including any pre-release label) here.
+VersionInfoProductTextVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\OpenSkiTime
 DefaultGroupName=OpenSkiTime
 PrivilegesRequired=lowest
@@ -55,5 +57,54 @@ Name: "{autodesktop}\OpenSkiTime"; Filename: "{app}\OpenSkiTime.Desktop.exe"; Ta
 
 [Run]
 Filename: "{app}\OpenSkiTime.Desktop.exe"; Description: "Launch OpenSkiTime"; Flags: nowait postinstall skipifsilent
+; An update started from the desktop (/UPDATE=1) restarts it after a successful installation only.
+Filename: "{app}\OpenSkiTime.Desktop.exe"; Parameters: "--after-update"; Flags: nowait; Check: IsUpdate
 
 ; No uninstall deletion rules: event files and user preferences are never removed.
+
+[Code]
+const
+  SYNCHRONIZE = $00100000;
+  WAIT_OBJECT_0 = 0;
+  UpdateWaitMilliseconds = 60000;
+
+function OpenProcess(DesiredAccess: Cardinal; InheritHandle: Boolean; ProcessId: Cardinal): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: Cardinal): Cardinal;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
+// /WAITPID=<process id>: the desktop that started this update. Setup waits up to 60 s for it to
+// exit, so it never replaces files the running application still uses; CloseApplications stays the
+// backstop for any other OpenSkiTime window.
+function InitializeSetup: Boolean;
+var
+  ProcessId: Integer;
+  Process: THandle;
+  Waited: Cardinal;
+begin
+  Result := True;
+  ProcessId := StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0);
+  if ProcessId <= 0 then
+    Exit;
+  Process := OpenProcess(SYNCHRONIZE, False, ProcessId);
+  if Process = 0 then
+    Exit; // already exited
+  try
+    Waited := WaitForSingleObject(Process, UpdateWaitMilliseconds);
+  finally
+    CloseHandle(Process);
+  end;
+  if Waited <> WAIT_OBJECT_0 then
+  begin
+    Log('The process ' + IntToStr(ProcessId) + ' did not exit in time.');
+    SuppressibleMsgBox('OpenSkiTime is still running. The update was not installed.', mbError, MB_OK, IDOK);
+    Result := False;
+  end;
+end;

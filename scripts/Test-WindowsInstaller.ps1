@@ -25,8 +25,38 @@ $sentinel = Join-Path $directory 'synthetic-user-data.txt'
 Set-Content -LiteralPath $sentinel -Value 'Synthetic preservation check'
 Run-Setup $installerPath $arguments
 if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -ne 'Synthetic preservation check') { throw 'Reinstall changed user data.' }
+
+# The restart-to-update path, with the arguments the desktop passes (UpdateRestart.cs). A short
+# synthetic process stands in for the desktop that must exit first.
+function Get-AfterUpdateDesktop {
+    Get-CimInstance Win32_Process -Filter "Name = 'OpenSkiTime.Desktop.exe'" |
+        Where-Object { $_.CommandLine -like '*--after-update*' -and $_.ExecutablePath -like "$directory*" }
+}
+$updateArguments = $arguments + @('/UPDATE=1')
+$log = Join-Path $env:RUNNER_TEMP ('OpenSkiTime-update-' + [guid]::NewGuid().ToString('N') + '.log')
+$waiting = Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile','-Command','Start-Sleep -Seconds 8') -WindowStyle Hidden -PassThru
+try {
+    Run-Setup $installerPath ($updateArguments + @("/LOG=`"$log`"", "/WAITPID=$($waiting.Id)"))
+    if (!$waiting.HasExited) { throw 'The update installed before the waiting process exited.' }
+} finally { if (!$waiting.HasExited) { $waiting.Kill() }; $waiting.Dispose() }
+if (!(Test-Path -LiteralPath $log)) { throw 'The update did not write the installer log.' }
+$deadline = (Get-Date).AddSeconds(30)
+while (!($started = Get-AfterUpdateDesktop) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+if (!$started) { throw 'The update did not restart the desktop with --after-update.' }
+$started | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep -Seconds 2
+
+# A desktop that does not exit in time: setup stops without installing or starting anything.
+$stuck = Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile','-Command','Start-Sleep -Seconds 120') -WindowStyle Hidden -PassThru
+try {
+    $setup = Start-Process -FilePath $installerPath -ArgumentList ($updateArguments + @("/WAITPID=$($stuck.Id)")) -WindowStyle Hidden -Wait -PassThru
+    try { if ($setup.ExitCode -eq 0) { throw 'The update installed although the desktop was still running.' } }
+    finally { $setup.Dispose() }
+} finally { if (!$stuck.HasExited) { $stuck.Kill() }; $stuck.Dispose() }
+if (Get-AfterUpdateDesktop) { throw 'A refused update started the desktop.' }
+
 Run-Setup (Join-Path $directory 'unins000.exe') @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
 if (!(Test-Path -LiteralPath $sentinel)) { throw 'Uninstall removed an unrelated user file.' }
 if (Test-Path -LiteralPath (Join-Path $directory 'OpenSkiTime.Desktop.exe')) { throw 'Uninstall left the application installed.' }
-Write-Host "Installer check passed: install,$(if ($VerifySignatures) { ' signatures,' }) self-contained processes, reinstall and user-file preservation on uninstall."
+Write-Host "Installer check passed: install,$(if ($VerifySignatures) { ' signatures,' }) self-contained processes, reinstall, restart-to-update (wait, log, --after-update, refusal) and user-file preservation on uninstall."
 # Leave the small synthetic sentinel for the ephemeral runner to clean up. No recursive deletion is needed.
