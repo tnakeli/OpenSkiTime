@@ -33,10 +33,19 @@ function Get-AfterUpdateDesktop {
         Where-Object { $_.CommandLine -like '*--after-update*' -and $_.ExecutablePath -like "$directory*" }
 }
 $updateArguments = $arguments + @('/UPDATE=1')
+# Start-Process -Wait waits for the whole process tree, and a successful update starts the desktop:
+# wait for setup itself only, with a bound, and return its exit code.
+function Invoke-UpdateSetup([string[]] $Arguments) {
+    $setup = Start-Process -FilePath $installerPath -ArgumentList $Arguments -WindowStyle Hidden -PassThru
+    try {
+        if (!$setup.WaitForExit(300000)) { $setup.Kill(); throw 'The update setup did not finish in time.' }
+        return $setup.ExitCode
+    } finally { $setup.Dispose() }
+}
 $log = Join-Path $env:RUNNER_TEMP ('OpenSkiTime-update-' + [guid]::NewGuid().ToString('N') + '.log')
 $waiting = Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile','-Command','Start-Sleep -Seconds 8') -WindowStyle Hidden -PassThru
 try {
-    Run-Setup $installerPath ($updateArguments + @("/LOG=`"$log`"", "/WAITPID=$($waiting.Id)"))
+    if ((Invoke-UpdateSetup ($updateArguments + @("/LOG=`"$log`"", "/WAITPID=$($waiting.Id)"))) -ne 0) { throw 'The update failed.' }
     if (!$waiting.HasExited) { throw 'The update installed before the waiting process exited.' }
 } finally { if (!$waiting.HasExited) { $waiting.Kill() }; $waiting.Dispose() }
 if (!(Test-Path -LiteralPath $log)) { throw 'The update did not write the installer log.' }
@@ -49,9 +58,7 @@ Start-Sleep -Seconds 2
 # A desktop that does not exit in time: setup stops without installing or starting anything.
 $stuck = Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile','-Command','Start-Sleep -Seconds 120') -WindowStyle Hidden -PassThru
 try {
-    $setup = Start-Process -FilePath $installerPath -ArgumentList ($updateArguments + @("/WAITPID=$($stuck.Id)")) -WindowStyle Hidden -Wait -PassThru
-    try { if ($setup.ExitCode -eq 0) { throw 'The update installed although the desktop was still running.' } }
-    finally { $setup.Dispose() }
+    if ((Invoke-UpdateSetup ($updateArguments + @("/WAITPID=$($stuck.Id)"))) -eq 0) { throw 'The update installed although the desktop was still running.' }
 } finally { if (!$stuck.HasExited) { $stuck.Kill() }; $stuck.Dispose() }
 if (Get-AfterUpdateDesktop) { throw 'A refused update started the desktop.' }
 
