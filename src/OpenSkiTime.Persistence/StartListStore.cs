@@ -70,18 +70,22 @@ internal sealed partial class SqliteSeriesFileSession
                 JsonSerializer.Serialize((changes ?? []).Where(x => x.Kind == StartListChangeKind.AddLateEntry));
             if (LateHistory(previousChanges) != LateHistory(plan.Changes))
             { throw new DomainValidationException("Use Add competitor to record a late entry. Recorded late entries must be preserved."); }
-            // A move without a Jury decision is only valid as one saved before it was recorded: identical to a move of the
-            // revision this one replaces. Every new or changed move needs its Jury reference, operator, reason and time.
-            // They must also keep their relative order: a rebuilt Run 2 list replays moves in order and may drop some, but
-            // reordering them changes the start order without a decision.
-            var legacyMoves = (previousChanges ?? []).Where(x => x.Kind == StartListChangeKind.Move && x.Jury is null)
+            // The moves of the whole history are checked together. A move identical to one of the revision this one replaces is
+            // kept (a legacy move saved before the Jury decision was recorded stays valid only this way). They must keep their
+            // relative order: a rebuilt Run 2 list replays moves in order and may drop some, but reordering any two (a legacy
+            // move across a documented one included) changes the start order without a decision. Every other move is new,
+            // needs its Jury reference, operator, reason and time, and comes after all kept moves.
+            var previousMoves = (previousChanges ?? []).Where(x => x.Kind == StartListChangeKind.Move)
                 .Select(x => JsonSerializer.Serialize(x)).ToList();
-            var legacyFrom = 0;
-            foreach (var move in (plan.Changes ?? []).Where(x => x.Kind == StartListChangeKind.Move && x.Jury is null))
+            var keptFrom = 0;
+            var addedMove = false;
+            foreach (var move in (plan.Changes ?? []).Where(x => x.Kind == StartListChangeKind.Move))
             {
-                var found = legacyMoves.IndexOf(JsonSerializer.Serialize(move), legacyFrom);
-                if (found < 0) { FisStartOrder.RequireJuryDecision(move, plan.RunNumber); }
-                else { legacyFrom = found + 1; }
+                var found = previousMoves.IndexOf(JsonSerializer.Serialize(move), keptFrom);
+                if (found < 0) { FisStartOrder.RequireJuryDecision(move, plan.RunNumber); addedMove = true; }
+                else if (addedMove)
+                { throw new DomainValidationException("Recorded start-order moves must keep their order; a new move is added after them."); }
+                else { keptFrom = found + 1; }
             }
             if (run is null)
             {

@@ -134,7 +134,12 @@ public sealed class JuryMoveTests : IDisposable
         var reader = new SqliteAuditTrailReader();
         var record = Assert.Single((await reader.ReadAsync(backup, new(Source: "StartLists", Search: "Jury decision 4/2026"))).Records);
         Assert.Equal("Revision 2 · Move · Jury Jury decision 4/2026", record.Summary);
-        Assert.Equal("Operator", record.Operator);
+        // The recorded move operator is shown and filterable next to the account that saved the revision.
+        Assert.Equal("Jury secretary (saved by Operator)", record.Operator);
+        Assert.Equal(record.Reference, Assert.Single((await reader.ReadAsync(backup, new(Source: "StartLists", Operator: "Jury secretary"))).Records).Reference);
+        Assert.Equal(record.Reference, Assert.Single((await reader.ReadAsync(backup, new(Source: "StartLists", Operator: "Operator"))).Records,
+            x => x.Summary.Contains("Jury", StringComparison.Ordinal)).Reference);
+        Assert.Equal("Operator", Assert.Single((await reader.ReadAsync(backup, new(Source: "StartLists", Search: "Draw"))).Records).Operator);
         var detail = await reader.ReadDetailAsync(backup, record.Reference);
         Assert.Contains("\"Reference\": \"Jury decision 4/2026\"", detail.Text, StringComparison.Ordinal);
         Assert.Contains("\"Operator\": \"Jury secretary\"", detail.Text, StringComparison.Ordinal);
@@ -191,7 +196,7 @@ public sealed class JuryMoveTests : IDisposable
     }
 
     [Fact]
-    public void LegacyMoveJsonIsByteIdenticalToTheFormatBeforeJuryMetadata()
+    public void LegacyMoveKeepsTheFingerprintWrittenBeforeJuryMetadata()
     {
         // The change as an earlier build wrote it, with no Jury member; fingerprints hash this serialization.
         const string id = "00000001-0000-0000-0000-000000000000";
@@ -200,15 +205,47 @@ public sealed class JuryMoveTests : IDisposable
         var written = JsonSerializer.Serialize(change);
         Assert.DoesNotContain("Jury", written, StringComparison.Ordinal);
         Assert.Equal(written, JsonSerializer.Serialize(JsonSerializer.Deserialize<StartListChange>(written)));
-        var plan = Draw();
+        var plan = FisStartOrder.FirstRun(new Guid(99, 0, 0, new byte[8]), s_race, Gender.Female, Entrants(4), s_points, new(), "jury-seed");
         var legacyPlan = FisStartOrder.WithChanges(plan, [change]) with { Changes = [change] };
-        var data = new TimingReplayData(new(Guid.NewGuid(), 1, DateTimeOffset.UnixEpoch, null, "Operator", "Draw", legacyPlan), [], [], []);
-        var expected = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        var data = new TimingReplayData(new(new Guid(77, 0, 0, new byte[8]), 1, DateTimeOffset.UnixEpoch, null, "Operator", "Draw", legacyPlan), [], [], []);
+        // Fixed value computed by the code before Jury metadata existed, for this synthetic approved result.
+        const string beforeJuryMetadata = "44533D5F665B10CCF92A5ED731404C1B6DCF0786734E22AC6C533F1BD5FBD029";
+        Assert.Equal(beforeJuryMetadata, ResultSourceFingerprint.Create(data));
+        // Reopening reads the stored plan back; the fingerprint, and so the approval it belongs to, is unchanged.
+        var stored = JsonSerializer.Deserialize<StartListPlan>(JsonSerializer.Serialize(legacyPlan))!;
+        Assert.Equal(beforeJuryMetadata, ResultSourceFingerprint.Create(data with { List = data.List with { Plan = stored } }));
+    }
+
+    [Fact]
+    public async Task LegacyMoveCannotCrossADocumentedMove()
+    {
+        var (workspace, drawn, desk) = await SeedAsync("cross.ost");
+        var path = PathFor("cross.ost");
+        var a = new StartListChange(StartListChangeKind.Move, "Legacy", drawn.Entries[0].Entrant.CompetitorId, 3);
+        var b = new StartListChange(StartListChangeKind.Move, "Documented", drawn.Entries[1].Entrant.CompetitorId, 3, Jury: s_jury);
+        desk = await workspace.SaveStartListAsync(new(FisStartOrder.ApplyNewMove(drawn, Move(drawn, s_jury)), desk.SeriesRevision, "Operator", "Move", s_at));
+        await workspace.DisposeAsync();
+        var legacy = FisStartOrder.Apply(drawn, a);
+        using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
         {
-            First = new { data.List.Id, data.List.Revision, Plan = JsonSerializer.Deserialize<StartListPlan>(JsonSerializer.Serialize(legacyPlan)), Sessions = Array.Empty<object>(), Packets = Array.Empty<object>(), Audit = Array.Empty<object>() },
-            Second = (object?)null
-        })));
-        Assert.Equal(expected, ResultSourceFingerprint.Create(data));
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE StartLists SET PlanJson=$json WHERE Revision=2";
+            command.Parameters.AddWithValue("$json", JsonSerializer.Serialize(legacy with { Entries = [] }));
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+        await using var reopened = new SeriesWorkspace(new SqliteSeriesFileStore());
+        await reopened.OpenAsync(path);
+        var read = await reopened.ReadStartListsAsync(drawn.CompetitionId);
+        var documented = await reopened.SaveStartListAsync(new(FisStartOrder.ApplyNewMove(legacy, b), read.SeriesRevision, "Operator", "Documented", s_at));
+        Assert.Equal(3, documented.Revisions.Count);
+        // The same two moves in the opposite order give another start order with no new Jury decision.
+        var crossed = FisStartOrder.Apply(FisStartOrder.Apply(drawn, b), a);
+        Assert.NotEqual(documented.Revisions[^1].Plan.Entries.Select(x => x.Bib), crossed.Entries.Select(x => x.Bib));
+        await Assert.ThrowsAsync<DomainValidationException>(() => reopened.SaveStartListAsync(new(crossed, documented.SeriesRevision, "Operator", "Cross", s_at)));
+        var after = await reopened.ReadStartListsAsync(drawn.CompetitionId);
+        Assert.Equal(documented.SeriesRevision, after.SeriesRevision);
+        Assert.Equal(3, after.Revisions.Count);
     }
 
     [Fact]

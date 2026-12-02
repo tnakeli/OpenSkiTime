@@ -22,11 +22,19 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
             json_extract(CASE WHEN json_valid(t.AfterJson) THEN t.AfterJson ELSE '{}' END,'$.CompetitorId'),
             json_extract(CASE WHEN json_valid(t.BeforeJson) THEN t.BeforeJson ELSE '{}' END,'$.CompetitorId'))) LIMIT 1))
         """;
+    // The operator of a start-list revision: the operator(s) recorded on its Jury-documented moves, with the account that saved
+    // the revision added when it differs, so the Events operator filter finds either. A revision without such a move shows its own operator.
+    private const string MoveOperatorSql = """
+        COALESCE((SELECT m || CASE WHEN m = t.Operator THEN '' ELSE ' (saved by ' || t.Operator || ')' END FROM (
+            SELECT group_concat(DISTINCT json_extract(c.value,'$.Jury.Operator')) m
+            FROM json_each(CASE WHEN json_valid(t.PlanJson) THEN t.PlanJson ELSE '{}' END, '$.Changes') c
+            WHERE json_extract(c.value,'$.Jury.Operator') IS NOT NULL) WHERE m IS NOT NULL), t.Operator)
+        """;
     private static readonly Source[] s_sources =
     [
         new("TimingAudit", AuditArea.Events, "TimingAudit t" + ListJoin, "t.At", "r.CompetitionId", "r.Number", "t.Operator",
             AuditBibSql, "t.Reason"),
-        new("StartLists", AuditArea.Events, "StartLists t JOIN Runs r ON r.Id=t.RunId", "t.CreatedAt", "r.CompetitionId", "r.Number", "t.Operator",
+        new("StartLists", AuditArea.Events, "StartLists t JOIN Runs r ON r.Id=t.RunId", "t.CreatedAt", "r.CompetitionId", "r.Number", MoveOperatorSql,
             // A revision shows the Jury references of the start-order moves in its plan (a late entry appended in place or a
             // rebuilt Run 2 list keeps them); the full record is in the details. A malformed plan degrades to no references.
             Summary: "'Revision ' || t.Revision || ' · ' || t.Reason || COALESCE((SELECT ' · Jury ' || group_concat(json_extract(c.value,'$.Jury.Reference'), '; ') FROM json_each(CASE WHEN json_valid(t.PlanJson) THEN t.PlanJson ELSE '{}' END, '$.Changes') c WHERE json_extract(c.value,'$.Jury.Reference') IS NOT NULL), '')"),
