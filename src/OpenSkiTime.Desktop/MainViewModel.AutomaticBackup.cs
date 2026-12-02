@@ -1,0 +1,161 @@
+using System.Globalization;
+using System.Text.Json;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using OpenSkiTime.Persistence;
+
+namespace OpenSkiTime.Desktop;
+
+public sealed partial class MainViewModel
+{
+    private readonly AutomaticBackupPreferencesStore _backupPreferences = backupPreferencesStore ?? new();
+    private AutomaticBackupSettings? _automaticBackupSettings;
+    private AutomaticSeriesBackup? _automaticBackup;
+    private string? _automaticBackupPath;
+    private bool _changingSeriesFile;
+
+    [ObservableProperty] private bool _automaticBackupsEnabled;
+    [ObservableProperty] private string _automaticBackupFolder = "";
+    [ObservableProperty] private string _backupPreferencesStatus = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasAutomaticBackupStatus))]
+    private string _automaticBackupStatusText = "";
+    [ObservableProperty] private bool _automaticBackupWarning;
+    public bool HasAutomaticBackupStatus => AutomaticBackupStatusText.Length > 0;
+
+    private AutomaticBackupSettings GetAutomaticBackupSettings()
+    {
+        if (_automaticBackupSettings is not null) { return _automaticBackupSettings; }
+        try { _automaticBackupSettings = _backupPreferences.Load(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _automaticBackupSettings = _backupPreferences.Defaults;
+            BackupPreferencesStatus = "Could not read backup preferences. Using defaults.";
+        }
+        AutomaticBackupsEnabled = _automaticBackupSettings.Enabled;
+        AutomaticBackupFolder = _automaticBackupSettings.Directory;
+        return _automaticBackupSettings;
+    }
+
+    [RelayCommand]
+    private async Task ChooseAutomaticBackupFolderAsync()
+    {
+        try
+        {
+            if (await dialogs.ChooseBackupFolderAsync() is { } folder) { AutomaticBackupFolder = folder; }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { BackupPreferencesStatus = "Choose a local folder that OpenSkiTime can access."; }
+    }
+
+    [RelayCommand]
+    private async Task SaveAutomaticBackupSettingsAsync()
+    {
+        _ = GetAutomaticBackupSettings();
+        try
+        {
+            var folder = AutomaticBackupFolder?.Trim() ?? "";
+            if (folder.Length > 0 && !Path.IsPathFullyQualified(folder))
+            {
+                BackupPreferencesStatus = "Enter an absolute backup folder path or choose a folder.";
+                return;
+            }
+            var settings = new AutomaticBackupSettings(AutomaticBackupsEnabled,
+                folder.Length == 0 ? _backupPreferences.Defaults.Directory : Path.GetFullPath(folder));
+            await Task.Run(() => _backupPreferences.Save(settings));
+            _automaticBackupSettings = settings;
+            AutomaticBackupFolder = settings.Directory;
+            if (_automaticBackup is { } backup)
+            {
+                backup.UpdateSettings(settings);
+                ShowSeriesBackupStatus(backup.Status);
+            }
+            BackupPreferencesStatus = "Backup settings saved.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        { BackupPreferencesStatus = "Could not save backup settings. Check the folder path and local data permissions."; }
+    }
+
+    private (Task Ready, Task PreviousFinished) ChangeSeriesBackup(bool newlyCreated = false)
+    {
+        var path = workspace.FilePath;
+        if (string.Equals(path, _automaticBackupPath, OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) { return (Task.CompletedTask, Task.CompletedTask); }
+        var previous = DetachSeriesBackup();
+        var finish = FinishSeriesBackupAsync(previous);
+        if (path is not null)
+        {
+            var settings = GetAutomaticBackupSettings();
+            var clock = timeProvider ?? TimeProvider.System;
+            AutomaticSeriesBackup? backup = null;
+            backup = new AutomaticSeriesBackup(path, settings, newlyCreated, clock, status =>
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (ReferenceEquals(_automaticBackup, backup)) { ShowSeriesBackupStatus(status); }
+                }));
+            _automaticBackup = backup;
+            _automaticBackupPath = path;
+            ShowSeriesBackupStatus(backup.Status);
+            return (backup.Ready, finish);
+        }
+        return (Task.CompletedTask, finish);
+    }
+
+    private void ShowSeriesBackupStatus(AutomaticBackupStatus status)
+    {
+        var settings = GetAutomaticBackupSettings();
+        AutomaticBackupWarning = settings.Enabled && (status.IsStale || status.Error is not null);
+        var last = status.LastSuccess is { } at
+            ? "Last backup " + at.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
+            : settings.Enabled ? "No automatic backup this session" : "Automatic backups off";
+        if (!settings.Enabled && status.LastSuccess is not null) { last += " · Automatic backups off"; }
+        if (settings.Enabled && status.IsStale) { last += " · Backup overdue"; }
+        if (settings.Enabled && status.Error is { } error) { last += " · " + error; }
+        AutomaticBackupStatusText = last;
+    }
+
+    private AutomaticSeriesBackup? DetachSeriesBackup()
+    {
+        var previous = _automaticBackup;
+        _automaticBackup = null;
+        _automaticBackupPath = null;
+        AutomaticBackupStatusText = "";
+        AutomaticBackupWarning = false;
+        return previous;
+    }
+
+    private static async Task FinishSeriesBackupAsync(AutomaticSeriesBackup? backup)
+    {
+        using (backup)
+        {
+            if (backup is not null) { await backup.FinishAsync(); }
+        }
+    }
+
+    private async Task ChangeSeriesFileAsync(Func<Task> action)
+    {
+        if (_changingSeriesFile) { return; }
+        _changingSeriesFile = true;
+        try { await GuardAsync(action); }
+        finally { _changingSeriesFile = false; }
+    }
+
+    internal async Task<bool> PrepareWindowCloseAsync()
+    {
+        if (_changingSeriesFile) { return false; }
+        _changingSeriesFile = true;
+        var ready = false;
+        try
+        {
+            if (!await FlushRaceInformationAsync() || !await StopTimingForCloseAsync()) { return false; }
+            await GuardAsync(async () =>
+            {
+                await workspace.CloseAsync();
+                await ChangeSeriesBackup().PreviousFinished;
+                ready = true;
+            });
+            return ready;
+        }
+        finally { if (!ready) { _changingSeriesFile = false; } }
+    }
+}

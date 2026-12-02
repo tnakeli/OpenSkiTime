@@ -9,6 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 
 - Start Local or Cloud live timing from Competitions before drawing Run 1 for Club and FIS competitions. Manage announcements for the selected race and refresh the public race header after saving changes. The public page can show entry names when enabled. Opening Timing after saving the start list publishes results on the same URL. ([#147](https://github.com/tnakeli/OpenSkiTime/issues/147))
+- **Automatic series backups** make verified copies of changed series every five minutes and at race boundaries. Choose the destination in **Settings → Backups** and see the last successful backup or any warning in the status bar, including an overdue warning if the backup requested when you re-enable automatic backups has yet to succeed after ten minutes. ([#140](https://github.com/tnakeli/OpenSkiTime/issues/140))
+
 - **Live** in PDF Factory shares selected, verified reports with Local and Cloud live race pages. The selection travels with the series, and a replacement goes live after it uploads successfully. ([#150](https://github.com/tnakeli/OpenSkiTime/issues/150))
 
 - **Return to start** in Timing's on-course, ranking and latest-finisher menus returns one racer to the start queue. You can also drop the racer anywhere in **At start**. Resetting recorded finish or result times requires confirmation and retains the original impulses and audit history. ([#175](https://github.com/tnakeli/OpenSkiTime/issues/175))

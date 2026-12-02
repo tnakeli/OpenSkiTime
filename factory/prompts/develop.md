@@ -19,7 +19,10 @@ disposable, network-restricted Windows VM. Nothing you do outside the repository
 - Add or update tests that prove the acceptance criteria with independent expected values.
   Use synthetic data only. Any e-mail address in code, tests or documentation must use an
   example domain (`example.com`, `example.org`); the factory rejects patches with other
-  addresses.
+  addresses. Never assign a long literal to a name such as `password`, `secret`, `apiKey`,
+  `accessToken` or `clientSecret` (for example `Password = "synthetic-value-123"`): the
+  factory's secret scanner rejects the whole patch. Use a short value (under 12 characters),
+  generate it at run time, or name the variable after its role (`testToken`, `fixtureKey`).
 - Build and run the relevant tests on this Windows machine, for example
   `dotnet build OpenSkiTime.slnx -c Release` and
   `dotnet test tests/OpenSkiTime.Tests -c Release --filter-class "*YourTests*"`

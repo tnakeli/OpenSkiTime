@@ -17,7 +17,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     Reporting.ReportGenerationService? pdfGenerator = null, Reporting.IPdfOpener? pdfOpener = null,
     TimeProvider? timeProvider = null, UiPreferencesStore? uiPreferencesStore = null,
     IAuditTrailReader? auditReader = null, DebugBundleExporter? debugBundleExporter = null,
-    UpdateClient? updateClient = null, bool installedCopy = false) : ObservableObject, IDisposable
+    UpdateClient? updateClient = null, bool installedCopy = false, AutomaticBackupPreferencesStore? backupPreferencesStore = null) : ObservableObject, IDisposable
 {
     private static readonly string[] s_dateFormats = ["dd.MM.yyyy", "d.M.yyyy"];
     private readonly RecentSeriesStore _recentSeriesStore = recentSeriesStore ?? new();
@@ -93,6 +93,8 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
 
     private void SetActiveRace(CompetitionDetails competition, int run, WorkspaceSection section)
     {
+        if (_activeRaceId is not null && (_activeRaceId != competition.Id || _activeRaceRun != run))
+        { _automaticBackup?.RequestBoundary(); }
         _activeRaceId = competition.Id;
         _activeRaceRun = run;
         _activeRaceSection = section;
@@ -123,6 +125,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     }
     [RelayCommand] private void ShowSettings()
     {
+        _ = GetAutomaticBackupSettings();
         SwitchSection(WorkspaceSection.Settings);
         if (IsSettingsSection) { RefreshFisSettingsStatus(); RefreshLivePublisherKeyStatus(); LiveRadioKeyProvider ??= LiveRadioKeyChoices[0]; RefreshLiveRadioKeyStatus(); }
     }
@@ -255,7 +258,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     [RelayCommand]
     private async Task CreateSeriesAsync()
     {
-        await GuardAsync(async () =>
+        await ChangeSeriesFileAsync(async () =>
         {
             EnsureDeskClean();
             if (!await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
@@ -263,6 +266,9 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             var path = await dialogs.ChooseNewAsync(SafeFileName(values.Name));
             if (path is null) { return; }
             var details = await workspace.CreateAsync(path, values, competitions: _pendingCalendarCompetitions);
+            FileLabel = workspace.FilePath ?? FileLabel;
+            var (backupReady, previousBackupFinished) = ChangeSeriesBackup(newlyCreated: true);
+            await backupReady;
             // Every season starts with its age classes; the rules can be changed or replaced in Competitors.
             var seasonRevision = await workspace.ReplaceCategoryRulesAsync(DefaultCategories.ForSeason(FisSeason.FromSeries(values.Season, values.StartDate)), details.Revision);
             details = details with { Revision = seasonRevision };
@@ -273,13 +279,14 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             SwitchSection(WorkspaceSection.Competitions);
             RememberCurrentFile();
             SetStatus("Event series created and saved.");
+            await previousBackupFinished;
         });
     }
 
     [RelayCommand]
     private async Task OpenSeriesAsync()
     {
-        await GuardAsync(async () =>
+        await ChangeSeriesFileAsync(async () =>
         {
             EnsureDeskClean();
             var path = await dialogs.ChooseOpenAsync();
@@ -291,7 +298,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     [RelayCommand]
     private async Task OpenRecentSeriesAsync(string path)
     {
-        await GuardAsync(async () =>
+        await ChangeSeriesFileAsync(async () =>
         {
             EnsureDeskClean();
             if (!File.Exists(path))
@@ -308,15 +315,18 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         if (!await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
         await TimingListeningTask; // the view just left has released its devices
         var details = await workspace.OpenAsync(path);
+        var (backupReady, previousBackupFinished) = ChangeSeriesBackup();
         ClearActiveRace();
         ResetTimingUi();
         Apply(details);
+        await backupReady;
         IsOpen = true;
         IsCreatingNew = false;
         await LoadCompetitorDeskAsync();
         ActiveSection = WorkspaceSection.Competitions;
         RememberCurrentFile();
         SetStatus("Event series opened.");
+        await previousBackupFinished;
     }
 
     private void RememberCurrentFile()
@@ -342,12 +352,13 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     [RelayCommand]
     private async Task CloseSeriesAsync()
     {
-        await GuardAsync(async () =>
+        await ChangeSeriesFileAsync(async () =>
         {
             EnsureDeskClean();
             if (!await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
             await TimingListeningTask; // the view just left has released its devices
             await workspace.CloseAsync();
+            var backupFinished = ChangeSeriesBackup().PreviousFinished;
             StopInformationTracking(); _informationKey = null;
             ClearActiveRace();
             ResetTimingUi();
@@ -373,6 +384,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             FileLabel = "No series file open";
             NewSeries();
             SetStatus("Event series closed. All completed changes are saved.");
+            await backupFinished;
         });
     }
 
