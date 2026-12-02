@@ -139,6 +139,8 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             SetStatus("Save or discard unsaved changes before leaving this view.", error: true);
             return;
         }
+        // Leaving Timing Report voids an open extra-impulse confirmation: nothing was committed and the busy state must end.
+        if (section != WorkspaceSection.TimingReport) { _extraImpulseDecision?.TrySetResult(false); }
         ActiveSection = section;
         if (section == WorkspaceSection.Competitions && Competitions.Count == 0 && !IsCompetitionEditing) { NewCompetition(); }
     }

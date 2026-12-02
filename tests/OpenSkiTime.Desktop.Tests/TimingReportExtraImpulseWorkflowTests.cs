@@ -254,4 +254,39 @@ public partial class DesktopWorkflowTests
         }
         finally { await f.Workspace.DisposeAsync(); Directory.Delete(f.Folder, true); }
     }
+
+    [AvaloniaFact]
+    public async Task LeavingTimingReportOrFlushingWhileTheConfirmationIsOpenDeclinesItAndEndsTheBusyState()
+    {
+        var f = await BuildExtraImpulseFixtureAsync();
+        try
+        {
+            using var handler = new FisHandler(_ => throw new InvalidOperationException("Save to XML never sends."));
+            using var http = new HttpClient(handler);
+            using var vm = NewExtraImpulseViewModel(f, http);
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
+            vm.ReportReviewed = true; vm.ReportCertified = true; await vm.FlushTimingReportAsync();
+            await f.Workspace.Timing!.SelectRunAsync(f.List.Id);
+            var before = await ExtraImpulseStateAsync(f);
+
+            // Switching to another section declines the confirmation.
+            var running = vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
+            await WaitForExtraImpulseDialogAsync(vm, running);
+            Assert.True(vm.IsReportBusy);
+            vm.ShowCompetitionsCommand.Execute(null);
+            await running;
+            Assert.False(vm.IsReportExtraImpulseConfirmationOpen); Assert.False(vm.IsReportBusy);
+            Assert.Equal(before, await ExtraImpulseStateAsync(f));
+
+            // Flushing (closing the series or window) declines it too instead of refusing because of the busy state.
+            running = vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
+            await WaitForExtraImpulseDialogAsync(vm, running);
+            Assert.True(await vm.FlushTimingReportAsync());
+            await running;
+            Assert.False(vm.IsReportExtraImpulseConfirmationOpen); Assert.False(vm.IsReportBusy);
+            Assert.Equal(before, await ExtraImpulseStateAsync(f));
+        }
+        finally { await f.Workspace.DisposeAsync(); Directory.Delete(f.Folder, true); }
+    }
 }

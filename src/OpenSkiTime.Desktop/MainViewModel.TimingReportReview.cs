@@ -285,6 +285,12 @@ public sealed partial class MainViewModel
 
     public async Task<bool> FlushTimingReportAsync()
     {
+        // An unanswered extra-impulse confirmation is declined (nothing committed) so it cannot keep the report busy.
+        if (_extraImpulseDecision is not null)
+        {
+            _extraImpulseDecision.TrySetResult(false);
+            for (var i = 0; i < 100 && IsReportBusy; i++) { await Task.Delay(10); }
+        }
         if (IsReportBusy) { SetStatus("Wait for the timing report operation to finish, or stop image reading / FIS status checking, before closing this file.", true); return false; }
         _reportSaveDelay?.Cancel();
         await _reportSaveTask;
