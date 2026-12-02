@@ -8,6 +8,7 @@ using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using OpenSkiTime.Application.Updates;
 
 namespace OpenSkiTime.Desktop;
 
@@ -20,23 +21,85 @@ public partial class MainWindow : Window
     private CompetitorGridRow? _entryClickedRow;
     private CompetitorGridRow[] _entrySelectionBeforeClick = [];
     private bool _timingCloseReady;
+    private bool _preparingClose;
 
     public MainWindow()
     {
         AvaloniaXamlLoader.Load(this);
         UpdateCaptionButtonSpace();
         DataContextChanged += (_, _) => BindCompetitionColumns();
-        Closing += async (_, e) =>
-        {
-            if (DataContext is not MainViewModel vm || _timingCloseReady) { return; }
-            if (!vm.CanLeaveDrawInput()) { e.Cancel = true; return; }
-            e.Cancel = true;
-            if (await vm.PrepareWindowCloseAsync()) { _timingCloseReady = true; Close(); }
-        };
+        Closing += OnClosing;
         Opened += (_, _) => _ = (DataContext as MainViewModel)?.ScheduleStartupUpdateCheck();
         AddHandler(KeyDownEvent, OnGridKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(TextInputEvent, OnGridTextInput, handledEventsToo: true);
         AddHandler(PointerPressedEvent, OnGridPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+    }
+
+    internal void CloseForUpdate(UpdateManifest offer)
+    {
+        if (DataContext is not MainViewModel vm || vm.UpdateRestartHandler is not { } restart) { return; }
+        if (!UpdateDownloader.SameInstaller(offer, vm.CurrentUpdateOffer))
+        {
+            vm.FinishUpdateClose("The update offer changed. Check for updates again.");
+            return;
+        }
+        if (_preparingClose || _timingCloseReady)
+        {
+            vm.FinishUpdateClose("A window close is already in progress. Try again if the window stays open.");
+            return;
+        }
+
+        try { restart.Begin(offer, vm.IsUpdateRehearsal, vm.CurrentSeriesPath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UpdateDownloadException)
+        {
+            vm.FinishUpdateClose($"Could not prepare the update restart. {ex.Message}");
+            return;
+        }
+        Close();
+    }
+
+    private async void OnClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm || _timingCloseReady) { return; }
+        e.Cancel = true;
+        if (_preparingClose) { return; }
+        _preparingClose = true;
+        var ready = false;
+        try
+        {
+            ready = vm.CanLeaveDrawInput() && await vm.PrepareWindowCloseAsync();
+        }
+        finally
+        {
+            _preparingClose = false;
+            if (!ready && vm.UpdateRestartHandler is { HasPendingRestart: true } restart)
+            {
+                RefuseUpdateClose(vm, restart);
+            }
+        }
+
+        if (!ready) { return; }
+        _timingCloseReady = true;
+        vm.UpdateRestartHandler?.AcceptClose();
+        Close();
+        if (IsVisible)
+        {
+            _timingCloseReady = false;
+            if (vm.UpdateRestartHandler is { HasPendingRestart: true } restart) { RefuseUpdateClose(vm, restart); }
+        }
+    }
+
+    private static void RefuseUpdateClose(MainViewModel vm, UpdateRestart restart)
+    {
+        try
+        {
+            restart.RefuseClose();
+            vm.FinishUpdateClose();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            vm.FinishUpdateClose($"Could not clear the pending update. {ex.Message}");
+        }
     }
 
     private void BindCompetitionColumns()

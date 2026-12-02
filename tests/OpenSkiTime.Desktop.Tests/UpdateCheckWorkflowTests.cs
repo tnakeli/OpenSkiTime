@@ -6,6 +6,7 @@ using Avalonia.VisualTree;
 using OpenSkiTime.Application;
 using OpenSkiTime.Application.Updates;
 using OpenSkiTime.Desktop;
+using OpenSkiTime.Domain;
 using OpenSkiTime.Persistence;
 using Xunit;
 
@@ -68,7 +69,7 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
         return new MainViewModel(new SeriesWorkspace(new SqliteSeriesFileStore(), new Devices.AlgeDecoderFactory()), new Dialogs(),
             recentSeriesStore: new(_root), uiPreferencesStore: new(_root), reportDefaultsStore: new(_root),
             timingDeviceCache: new(_root), fisStore: new FisLocalStore(_root), timeProvider: clock,
-            updateClient: client, installedCopy: installedCopy);
+            updateClient: client, installedCopy: installedCopy, backupPreferencesStore: new(_root));
     }
 
     // ---- client ----
@@ -529,6 +530,11 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
     public async Task AboutAndChipShowTheOfferAndPortableCopiesGetOnlyTheDownloadPage(bool installedCopy)
     {
         using var vm = Create(FakeHandler.Json(ManifestJson()), installedCopy: installedCopy);
+        if (!installedCopy)
+        {
+            Assert.False(UpdateClient.IsInstalledCopy(_root));
+            vm.RequestUpdateClose = _ => Assert.Fail("Unexpected restart request from a portable or development copy");
+        }
         var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
         window.Show();
         try
@@ -556,6 +562,7 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
             var supportsDownload = installedCopy && OperatingSystem.IsWindows();
             Assert.Equal(!supportsDownload, page.IsEffectivelyVisible);
             Assert.Equal(supportsDownload, Find<Button>(window, "DownloadUpdateButton").IsEffectivelyVisible);
+            Assert.False(Find<Button>(window, "RestartToUpdateButton").IsEffectivelyVisible);
             Assert.False(Find<Button>(window, "CancelUpdateDownloadButton").IsEffectivelyVisible);
             Assert.Equal("https://openskiti.me/download/", page.NavigateUri!.AbsoluteUri);
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(),
@@ -672,5 +679,160 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
             Assert.False(Find<Button>(window, "CheckForUpdatesButton").IsEffectivelyVisible);
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CachedDownloadLaunchesOnlyWithConsentAndACompletedWindowClose(bool consentAfterRefusal)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "In-app installer restart requires Windows.");
+        var offer = new UpdateManifest(ReleaseVersion.Parse("99.0.0"), 3, UpdateRestartTests.Hash);
+        var launches = 0;
+        var verifications = 0;
+        var disposed = false;
+        var consentVerificationStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var finishConsentVerification = new ManualResetEventSlim();
+        using var vm = Create(FakeHandler.Json(
+            $$"""{"version":"99.0.0","windowsInstaller":{"size":3,"sha256":"{{UpdateRestartTests.Hash}}" } }"""));
+        var restart = new UpdateRestart(_root, ProductInfo.Version, (_, _) =>
+        {
+            if (Interlocked.Increment(ref verifications) != 2) { return; }
+            consentVerificationStarted.SetResult();
+            Assert.True(finishConsentVerification.Wait(TimeSpan.FromSeconds(10)));
+        }, _ =>
+        {
+            Assert.True(disposed);
+            launches++;
+            return 0;
+        });
+        using var http = new HttpClient(new FakeHandler((_, _) => Task.FromResult(
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("abc") })));
+        await new UpdateDownloader(http, _root, (_, _) => { }).DownloadAsync(offer, null, CancellationToken.None);
+        Assert.Equal(0, launches);
+
+        var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800 };
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.UpdateRestartHandler = restart;
+        vm.RequestUpdateClose = window.CloseForUpdate;
+        window.Closed += (_, _) =>
+        {
+            restart.CompleteShutdown(() =>
+            {
+                disposed = true;
+            }, vm.CurrentUpdateOffer);
+            closed.SetResult();
+        };
+        window.Show();
+        vm.ShowAboutCommand.Execute(null);
+        await vm.UpdateCheckTask;
+        Layout(window);
+        var button = Find<Button>(window, "RestartToUpdateButton");
+        Assert.True(button.IsEffectivelyVisible);
+        Assert.True(button.IsEffectivelyEnabled);
+        Assert.False(Find<Button>(window, "DownloadUpdateButton").IsEffectivelyVisible);
+
+        var pending = Path.Combine(_root, "pending-update.json");
+        vm.HasUnsavedRunInput = true;
+        var request = vm.RestartToUpdateCommand.ExecuteAsync(null);
+        await consentVerificationStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            window.Close();
+            Assert.True(window.IsVisible);
+            Assert.False(vm.CanCheckForUpdates);
+        }
+        finally { finishConsentVerification.Set(); }
+        await request;
+        Layout(window);
+        Assert.True(window.IsVisible);
+        Assert.False(File.Exists(pending));
+        Assert.Contains("discard changes", vm.StatusMessage);
+        Assert.Equal(0, launches);
+
+        vm.HasUnsavedRunInput = false;
+        if (consentAfterRefusal) { await vm.RestartToUpdateCommand.ExecuteAsync(null); }
+        else { window.Close(); }
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(consentAfterRefusal ? 1 : 0, launches);
+        Assert.Equal(consentAfterRefusal, File.Exists(pending));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("valid")]
+    [InlineData("missing")]
+    [InlineData("invalid")]
+    [InlineData("wrong version")]
+    [InlineData("no series")]
+    public async Task StartupReportsOutcomeAndRestoresThroughOpenRecent(string scenario)
+    {
+        var path = Path.Combine(_root, "synthetic.ost");
+        if (scenario is "valid" or "wrong version")
+        {
+            await using var seed = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var day = new DateOnly(2026, 12, 1);
+            var series = await seed.CreateAsync(path, new SeriesValues("Synthetic Series", "Test Hill", "Club",
+                day, day, "FIN", "2026/27"));
+            await seed.SaveDeskRowAsync(null, new CompetitorValues("SYNTHETIC", "Test", 2002,
+                "123456", "FIN", "Test Club", Gender.Female), null, false, null, series.Revision);
+        }
+        else if (scenario == "invalid")
+        {
+            await File.WriteAllTextAsync(path, "Synthetic invalid database");
+        }
+
+        var log = Path.Combine(_root, "install-2.0.0.log");
+        var offer = new UpdateManifest(ReleaseVersion.Parse("2.0.0"), 3, UpdateRestartTests.Hash);
+        var cached = Path.Combine(_root, $"OpenSkiTime-update-{UpdateRestartTests.Hash}.exe");
+        await File.WriteAllTextAsync(cached, "abc");
+        var original = new UpdateRestart(_root, "1.0.0", (_, _) => { }, _ => 0);
+        original.Begin(offer, false, scenario == "no series" ? null : path);
+        original.AcceptClose();
+        original.CompleteShutdown(() => { }, offer);
+
+        var running = new UpdateRestart(_root, scenario == "wrong version" ? "1.0.0" : "2.0.0",
+            (_, _) => Assert.Fail("Unexpected verification"), _ => { Assert.Fail("Unexpected launch"); return 0; });
+        using var vm = Create(handler: null);
+        var pending = Assert.IsType<PendingUpdate>(running.Consume(["--after-update"]));
+        await vm.RestoreAfterUpdateAsync(running, pending);
+        Assert.False(File.Exists(Path.Combine(_root, "pending-update.json")));
+        Assert.Equal(scenario == "valid", vm.IsOpen);
+
+        if (scenario == "wrong version")
+        {
+            Assert.True(vm.IsError);
+            Assert.Equal($"The update to 2.0.0 did not finish. Check the installer log at {log} and retry from Settings > About.", vm.StatusMessage);
+            Assert.Null(vm.UpdatedFrom);
+            Assert.True(File.Exists(cached));
+        }
+        else
+        {
+            Assert.Equal("Updated from 1.0.0", vm.UpdatedFrom);
+            Assert.False(File.Exists(cached));
+            if (scenario is "missing" or "invalid")
+            {
+                Assert.True(vm.IsError);
+                Assert.StartsWith("Updated to 2.0.0. Could not reopen the previous series.", vm.StatusMessage);
+                Assert.EndsWith("Use File > Open to try again.", vm.StatusMessage);
+            }
+            else
+            {
+                Assert.False(vm.IsError);
+                Assert.Equal("Updated to 2.0.0.", vm.StatusMessage);
+            }
+        }
+
+        if (scenario == "valid")
+        {
+            Assert.Equal(path, vm.RecentFiles[0]);
+            var row = Assert.Single(vm.VisibleCompetitors, row => !row.IsPlaceholder);
+            Assert.Equal("SYNTHETIC", row.Surname);
+            Assert.Equal("Test", row.FirstName);
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            await using var reopened = new SeriesWorkspace(new SqliteSeriesFileStore());
+            Assert.Equal("Synthetic Series", (await reopened.OpenAsync(path)).Values.Name);
+        }
+        if (scenario == "invalid") { Assert.Equal("Synthetic invalid database", await File.ReadAllTextAsync(path)); }
+        if (scenario == "missing") { Assert.False(File.Exists(path)); }
     }
 }

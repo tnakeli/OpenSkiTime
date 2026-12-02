@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text.Json;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using OpenSkiTime.Application;
@@ -9,6 +11,7 @@ public sealed class App : Avalonia.Application, IDisposable
 {
     private SeriesWorkspace? _workspace;
     private MainViewModel? _viewModel;
+    private UpdateRestart? _updateRestart;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -17,8 +20,10 @@ public sealed class App : Avalonia.Application, IDisposable
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var installedCopy = UpdateClient.IsInstalledCopy();
-            if (OperatingSystem.IsWindows() && installedCopy)
+            if (UpdateRestart.IsSupported(installedCopy))
             {
+                _updateRestart = new UpdateRestart(UpdateClient.UpdatesDirectory, ProductInfo.Version,
+                    WindowsInstallerVerifier.Verify, StartInstaller);
                 _ = Task.Run(() => UpdateDownloader.CleanStaleFiles(UpdateClient.UpdatesDirectory, DateTimeOffset.UtcNow));
             }
 
@@ -29,6 +34,16 @@ public sealed class App : Avalonia.Application, IDisposable
                 updateClient: CreateUpdateClient(), installedCopy: installedCopy);
             _viewModel.LoadTimingPreferences();
             _viewModel.LoadUiPreferences();
+            if (_updateRestart is { } restart)
+            {
+                _viewModel.UpdateRestartHandler = restart;
+                _viewModel.RequestUpdateClose = window.CloseForUpdate;
+                if (desktop.Args?.Contains(UpdateRestart.AfterUpdateArgument, StringComparer.Ordinal) == true)
+                {
+                    var viewModel = _viewModel;
+                    window.Opened += async (_, _) => await RestoreAfterUpdateAsync(viewModel, restart, desktop.Args);
+                }
+            }
             window.DataContext = _viewModel;
             desktop.MainWindow = window;
             desktop.Exit += OnExit;
@@ -42,11 +57,38 @@ public sealed class App : Avalonia.Application, IDisposable
         => UpdateEndpoint.FromEnvironment() is { } endpoint
             ? new UpdateClient(UpdateClient.CreateHttpClient(), endpoint, ProductInfo.Version) : null;
 
+    private static async Task RestoreAfterUpdateAsync(MainViewModel viewModel, UpdateRestart restart, string[]? args)
+    {
+        PendingUpdate? pending;
+        try { pending = restart.Consume(args); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            viewModel.ReportInvalidUpdateState();
+            return;
+        }
+        if (pending is null) { viewModel.ReportInvalidUpdateState(); }
+        else { await viewModel.RestoreAfterUpdateAsync(restart, pending); }
+    }
+
+    private static int StartInstaller(ProcessStartInfo start)
+    {
+        // Use the ordinary Windows launcher so Inno Setup can request elevation and outlive our owned workers.
+        using var installer = Process.Start(start) ?? throw new InvalidOperationException("Windows did not start the installer.");
+        return installer.Id;
+    }
+
     private void OnExit(object? sender, ControlledApplicationLifetimeExitEventArgs e)
     {
-        if (_workspace is not null)
+        if (_updateRestart is not { HasPendingRestart: true } restart)
         {
             Dispose();
+            return;
+        }
+
+        try { restart.CompleteShutdown(Dispose, _viewModel?.CurrentUpdateOffer); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            UpdateShutdownError.Show($"Could not complete the update handoff. {ex.Message}\n\nCheck the local Updates folder for the installer log. To retry, reopen OpenSkiTime and check Settings > About.");
         }
     }
 

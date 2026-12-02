@@ -10,6 +10,7 @@ OpenSkiTime checks openskiti.me for a newer release and tells the operator in Se
   - `CheckForUpdatesButton` (**Check now**), disabled while a check runs.
   - `UpdateReleaseNotesLink` (**What's new**): the GitHub release page of the offered version.
   - **Download update** starts the installer transfer for installed Windows copies (with `unins000.exe` next to the application). About shows progress and **Cancel**. The download runs independently of timing capture.
+  - **Restart to update** appears after an installed Windows copy verifies a newer installer. Click it when you are ready to close OpenSkiTime and start setup.
   - **Download page** opens the website for portable and development copies and provides a fallback when a download fails. About reports the reason for a failed download and lets the operator retry.
 - A failed check (offline, timeout, error status, redirect, oversized or invalid manifest) appears only in About. It never shows a dialog, a chip or a status-bar error.
 
@@ -61,25 +62,36 @@ For developers and automation only; it is not a user setting.
 
 ## Download verification
 
-Downloads follow HTTPS redirects and are streamed into an updater-owned `.partial` file in the local OpenSkiTime `Updates` directory (normally `%LOCALAPPDATA%\OpenSkiTime\Updates`). The updater enforces the manifest size and SHA-256, verifies Authenticode trust with Windows, checks the verified signer's certificate against the release allowlist and requires the exact product version, including any prerelease suffix. Only then does it rename the file to `.exe` and show its path in About. The application does not start the installer.
+Downloads follow HTTPS redirects and are streamed into an updater-owned `.partial` file in the local OpenSkiTime `Updates` directory (normally `%LOCALAPPDATA%\OpenSkiTime\Updates`). The updater enforces the manifest size and SHA-256, verifies Authenticode trust with Windows, checks the verified signer's certificate against the release allowlist and requires the exact product version, including any prerelease suffix. Only then does it rename the file to `.exe` and offer **Restart to update**. Downloading and ordinary close never start setup.
 
 Failed and cancelled downloads remove their temporary file. On startup, installed Windows copies remove updater-owned partial files and installers older than seven days. Other files are preserved.
 
 ### Release signing
 
-The desktop allowlist accepts one identity per line. A certificate common name must match exactly, including case. SHA-1 thumbprints are compared after removing whitespace, colons, hyphens and directional marks and ignoring case. The production list pins the Certum release certificate by thumbprint because a publisher common name can be shared across projects. Before the pinned certificate expires, ship a desktop release signed by the current certificate that adds the replacement pin, and coordinate the release signing configuration with that rollout. Remove the old pin in a subsequent release once the transition is complete.
+The desktop allowlist accepts one identity per line. A certificate common name must match exactly, including case. SHA-1 thumbprints are compared after removing whitespace, colons, hyphens and directional marks and ignoring case. The production list pins the Certum release certificate by thumbprint because a publisher common name can be shared across projects. Before switching certificates, ship a desktop release signed by the current certificate that trusts both pins. Verify the signed transition installer from the previously released desktop and rehearse an update from the transition release to an installer signed by the replacement certificate. Users on an older desktop that lacks the new pin can install the transition release or use the official download page for a manual installation. Retire the old pin after the rollout.
 
-Windows verifies the signature and chain using local trust information. The updater skips online revocation checks so the trust step can complete without reaching certificate authority servers. As a result, a revocation that requires an online lookup may go undetected. The installer launch step tracked in #155 must repeat all verification immediately before execution.
+Windows verifies the signature and chain using local trust information. The updater skips online revocation checks so the trust step can complete without reaching certificate authority servers. As a result, a revocation that requires an online lookup may go undetected. The desktop repeats the size, SHA-256, Authenticode, signer and exact product-version checks immediately before starting setup.
+
+## Restart and recovery
+
+**Restart to update** requests a normal application close. If OpenSkiTime asks you to save or discard changes, resolve the issue and select **Restart to update** again. Capture and live publishing stop as they do on ordinary close. Start them again after the update.
+
+The desktop keeps the previous and target versions, installer hash, installer log path and open series path, if any, in the local Updates folder. It tracks the installer process ID there to avoid replacing an update attempt while setup is running. A normal startup leaves the pending information alone. Setup uses the desktop process ID to wait for it to exit, writes `install-<version>.log` in the Updates folder, and starts the desktop with `--after-update` after a successful installation.
+
+The restarted desktop consumes the pending information and checks its running version. If it matches, the status line reports the update and OpenSkiTime reopens the previous series through the same flow as **File → Open recent**. About shows the previous version and a **What's new** link. If the series is unavailable, use **File → Open** to locate it. If the running version differs, the status line gives the installer log path. The path and log remain local.
+
+If Windows cannot start setup, OpenSkiTime shows an error. If setup itself fails, read its error and the log. Reopen OpenSkiTime and use **Check now** in About. If the current offer still matches the cached installer, OpenSkiTime verifies it again and offers a new **Restart to update** attempt.
 
 ### Release readiness
 
 Before enabling installer downloads for a release, run the desktop verifier against a genuine signed Windows installer and confirm that its `ProductVersion` resource matches the manifest version exactly. Check a stable installer and a prerelease installer. For example, `0.6.0.0` fails for an offer of `0.6.0`, and `0.6.0-beta.1` requires the full prerelease suffix in the resource.
 
-The current Inno Setup script sets `VersionInfoVersion` from the numeric version and does not explicitly set `VersionInfoProductVersion`. If verification reveals a mismatch, update packaging separately to write the full release version to `VersionInfoProductVersion`, then repeat verification on the newly built and signed installer before rollout.
+Packaging work in #223 must set the full text version with `VersionInfoProductTextVersion` and implement the wait, log and restart contract. Before stable release, rehearse a signed preview-to-preview update on Windows, including series restoration and failure reporting.
 
 ## Tests
 
 - `UpdateVersionTests` (Application): precedence, invalid versions, manifest parsing and the offer rule with independent expected values.
 - `UpdateCheckWorkflowTests` (Desktop): request rules against a fake handler and a loopback listener, the view model states (startup delay, About, Check now, offline, cancellation and disposal, off) and the chip and About controls, including portable copies.
 - `UpdateInstallerTests` (Desktop): streaming checks, redirects, cancellation, retry and cleanup, Windows trust and signer policy, release pin compatibility, and exact product-version matching.
+- `UpdateRestartTests` (Desktop) and the update workflow tests cover the fake process handoff, refused close, launch failure and retry, final verification, startup outcomes and series restoration.
 - `UpdateCheckTests` (Desktop E2E): the real window against a local loopback manifest server.

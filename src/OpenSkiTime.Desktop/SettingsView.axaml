@@ -205,11 +205,16 @@
       <StackPanel Spacing="6">
        <TextBlock Name="AboutProductText" Text="{Binding ProductInfoName}" FontSize="{DynamicResource TitleSize}" FontWeight="SemiBold"/>
        <TextBlock Name="AboutVersionText" Text="{Binding ProductInfoVersionLine}" TextWrapping="Wrap" Classes="supportingText"/>
+       <WrapPanel IsVisible="{Binding UpdatedFrom, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" ItemSpacing="{DynamicResource FormGap}">
+        <TextBlock Text="{Binding UpdatedFrom}" VerticalAlignment="Center"/>
+        <HyperlinkButton Content="What's new" NavigateUri="{Binding UpdatedReleaseNotesUri}" VerticalAlignment="Center"/>
+       </WrapPanel>
        <WrapPanel IsVisible="{Binding IsUpdateCheckingEnabled}" ItemSpacing="{DynamicResource FormGap}" LineSpacing="{DynamicResource FormGap}">
         <TextBlock Name="UpdateStatusText" Text="{Binding UpdateStatusText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
         <Button Name="CheckForUpdatesButton" Content="Check now" Command="{Binding CheckForUpdatesCommand}" Classes="secondaryAction"/>
         <HyperlinkButton Name="UpdateReleaseNotesLink" Content="What's new" NavigateUri="{Binding UpdateReleaseNotesUri}" IsVisible="{Binding IsUpdateAvailable}" VerticalAlignment="Center"/>
         <Button Name="DownloadUpdateButton" Content="Download update" Command="{Binding DownloadUpdateCommand}" IsVisible="{Binding ShowDownloadUpdate}" Classes="secondaryAction"/>
+        <Button Name="RestartToUpdateButton" Content="Restart to update" Command="{Binding RestartToUpdateCommand}" IsVisible="{Binding ShowRestartToUpdate}" Classes="primaryAction"/>
         <Button Name="CancelUpdateDownloadButton" Content="Cancel" Command="{Binding CancelUpdateDownloadCommand}" IsVisible="{Binding IsDownloadingUpdate}" Classes="secondaryAction"/>
         <HyperlinkButton Name="UpdateDownloadPageLink" Content="Download page" NavigateUri="{Binding UpdateDownloadPageUri}" IsVisible="{Binding ShowUpdateDownloadPageLink}" VerticalAlignment="Center"/>
        </WrapPanel>
