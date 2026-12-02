@@ -41,6 +41,7 @@ public sealed record TimingGridRow(TimingResult Result, long? Total, int? TotalR
     public string BibText => Result.IsForerunner ? $"F · {Result.ForerunnerLetter}" : Bib.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public string Code => Result.Entry.Entrant.Athlete.FederationCode ?? "";
     public string Name => Result.Name;
+    public string JuryReference => Result.JuryReference ?? "";
     public string Surname => Result.Entry.Entrant.Athlete.Surname;
     public string FirstName => Result.Entry.Entrant.Athlete.FirstName;
     public string Status => Result.Status switch { TimingStatus.OnCourse => "On course", TimingStatus.Review => "No time", _ => Result.Status.ToString() };
@@ -211,6 +212,8 @@ public sealed partial class MainViewModel
     public bool HasTimingAlarm => TimingAlarm.Length > 0;
     public bool HasTimingRun => _timingList is not null;
     public bool ShowTimingTotal => TimingRun > 1 && TimingCompetition?.Values.RunCount == 2;
+    // The JURY column of the at-start grid appears only while a waiting starter was moved on a recorded Jury decision.
+    public bool ShowJuryColumn => AtStartRows.Any(x => x.JuryReference.Length > 0);
     // Totals add the two runs of a two-run race; in a race with more runs each run is ranked on its own.
     private TimingSnapshot? TotalsPrevious => TimingCompetition?.Values.RunCount == 2 ? _previousTiming : null;
     public string PrepareNextRunLabel => $"Prepare Run {TimingRun + 1}";

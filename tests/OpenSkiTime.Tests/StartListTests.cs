@@ -348,7 +348,7 @@ public sealed class StartListTests
         var series = await workspace.ReadAsync();
         var desk = await workspace.SaveStartListAsync(new(plan, series.Revision, "Operator", "Initial draw", s_at));
         var drawn = Assert.Single(desk.Revisions).Plan;
-        var moved = FisStartOrder.Apply(drawn, new(StartListChangeKind.Move, "Start penalty", drawn.Entries[0].Entrant.CompetitorId, ToPosition: drawn.Entries.Count));
+        var moved = FisStartOrder.Apply(drawn, new(StartListChangeKind.Move, "Start penalty", drawn.Entries[0].Entrant.CompetitorId, ToPosition: drawn.Entries.Count, Jury: new JuryDecision("Jury decision 12", "Jury secretary", s_at)));
         desk = await workspace.SaveStartListAsync(new(moved, desk.SeriesRevision, "Operator", "Penalty", s_at));
         var renumbered = FisStartOrder.Apply(desk.Revisions.OrderByDescending(x => x.Revision).First().Plan,
             new(StartListChangeKind.AssignBibs, "Bibs after penalty", FirstBib: 5, SkippedBibs: [6]));
@@ -366,7 +366,7 @@ public sealed class StartListTests
 
         // Once the run has started, the list is locked.
         var started = await workspace.MarkRunStartedAsync(latest.Id, desk.SeriesRevision, "Starter", s_at);
-        var late = FisStartOrder.Apply(latest.Plan, new(StartListChangeKind.Move, "Too late", latest.Plan.Entries[0].Entrant.CompetitorId, ToPosition: 2));
+        var late = FisStartOrder.Apply(latest.Plan, new(StartListChangeKind.Move, "Too late", latest.Plan.Entries[0].Entrant.CompetitorId, ToPosition: 2, Jury: new JuryDecision("Jury decision 13", "Jury secretary", s_at)));
         await Assert.ThrowsAsync<DomainValidationException>(() => workspace.SaveStartListAsync(new(late, started.SeriesRevision, "Operator", "Too late", s_at)));
     }
 }

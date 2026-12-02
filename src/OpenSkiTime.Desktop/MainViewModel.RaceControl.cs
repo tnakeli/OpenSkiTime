@@ -139,6 +139,7 @@ public sealed partial class MainViewModel
         if (timing is null || snapshot is null || !HasTimingRun)
         {
             OnCourseRows.Clear(); FinishedTimingRows.Clear(); AtStartRows.Clear(); RunningRows.Clear(); RankingRows.Clear(); LatestFinisherRows.Clear(); _queueSnapshot = null;
+            OnPropertyChanged(nameof(ShowJuryColumn));
             OnPropertyChanged(nameof(HasLatestFinishers));
             _displayedLastFinish = null; _displayedNextStart = null;
             return;
@@ -184,6 +185,7 @@ public sealed partial class MainViewModel
                 Category = CategoryOf(row.Result)
             };
             SyncTimingRows(AtStartRows, RaceFlow.Waiting(snapshot).Reverse().Select(Map).ToArray());
+            OnPropertyChanged(nameof(ShowJuryColumn));
             var arrivalOrder = onCourse.OrderBy(x => x.Bib == timing.ArmedFinish ? 1 : 0)
                 .ThenByDescending(x => x.Result.StartKey is null ? long.MinValue : snapshot.Observations
                     .First(y => y.Observation.Key == x.Result.StartKey).Observation.DeviceTicks ?? long.MinValue);

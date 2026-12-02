@@ -175,6 +175,8 @@ public sealed class RedrawConfirmationTests
         vm.SelectedDrawRow = vm.DrawStartListRows[0];
         vm.DrawMoveToPosition = "3";
         vm.DrawMoveReason = "Penalty";
+        vm.DrawMoveJuryReference = "Jury decision 3";
+        vm.DrawMoveOperator = "Jury secretary";
         await vm.MoveDrawEntryCommand.ExecuteAsync(null);
         Assert.False(vm.IsError, vm.StatusMessage);
         vm.DrawFirstBib = 101;

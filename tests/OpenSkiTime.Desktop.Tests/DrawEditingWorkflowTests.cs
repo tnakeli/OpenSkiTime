@@ -56,12 +56,28 @@ public partial class DesktopWorkflowTests
             Assert.False(vm.ShowDrawPreview);
             Assert.Equal([1, 3, 5, 6, 7], vm.DrawStartListRows.Select(x => x.Entry.Bib));
             Assert.True(vm.CanEditStartList);
+            // Without the Jury reference, operator or reason the move is refused and the saved list stays as it was.
+            vm.SelectedDrawRow = vm.DrawStartListRows[0];
+            var beforeMove = (await workspace.ReadStartListsAsync(competition.Id)).Revisions.Count;
+            vm.DrawMoveToPosition = "5";
+            foreach (var (reference, jury, reason) in new[] { ("", "Jury secretary", "Start penalty"), ("Jury decision 7", " ", "Start penalty"), ("Jury decision 7", "Jury secretary", "") })
+            {
+                vm.DrawMoveJuryReference = reference; vm.DrawMoveOperator = jury; vm.DrawMoveReason = reason;
+                await vm.MoveDrawEntryCommand.ExecuteAsync(null);
+                Assert.True(vm.IsError);
+                Assert.Equal("Enter the Jury reference, operator and reason for the move.", vm.StatusMessage);
+                Assert.Equal(beforeMove, (await workspace.ReadStartListsAsync(competition.Id)).Revisions.Count);
+                Assert.Equal([1, 3, 5, 6, 7], vm.DrawStartListRows.Select(x => x.Entry.Bib).Order());
+            }
+
 
             // A penalty move keeps the bib; the revision records operator and reason.
             var penalised = vm.DrawStartListRows[0].Entry;
             vm.SelectedDrawRow = vm.DrawStartListRows[0];
             vm.DrawMoveToPosition = "5";
             vm.DrawMoveReason = "Start penalty";
+            vm.DrawMoveJuryReference = "Jury decision 7";
+            vm.DrawMoveOperator = "Jury secretary";
             await vm.MoveDrawEntryCommand.ExecuteAsync(null);
             Assert.False(vm.IsError, vm.StatusMessage);
             Assert.Equal(penalised.Entrant.CompetitorId, vm.DrawStartListRows[^1].Entry.Entrant.CompetitorId);
@@ -69,6 +85,13 @@ public partial class DesktopWorkflowTests
             var lists = await workspace.ReadStartListsAsync(competition.Id);
             var latest = lists.Revisions.OrderByDescending(x => x.Revision).First();
             Assert.Contains("moved from position 1 to 5: Start penalty", latest.Reason, StringComparison.Ordinal);
+            var recorded = Assert.Single(latest.Plan.Changes!).Jury!;
+            Assert.Equal(("Jury decision 7", "Jury secretary"), (recorded.Reference, recorded.Operator));
+            Assert.NotEqual(default, recorded.At);
+            // The revision is authored by the workstation account; the entered Jury operator is recorded on the move itself.
+            Assert.Equal(Environment.UserName, latest.Operator);
+            Assert.NotEqual("Jury secretary", latest.Operator);
+            Assert.Equal(recorded.At, latest.CreatedAt);
 
             // Bibs again in the current order, any number of times.
             vm.DrawFirstBib = 10;

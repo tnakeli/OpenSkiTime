@@ -22,11 +22,29 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
             json_extract(CASE WHEN json_valid(t.AfterJson) THEN t.AfterJson ELSE '{}' END,'$.CompetitorId'),
             json_extract(CASE WHEN json_valid(t.BeforeJson) THEN t.BeforeJson ELSE '{}' END,'$.CompetitorId'))) LIMIT 1))
         """;
+    // The operator of a start-list revision: the operator(s) recorded on the Jury-documented moves this revision introduced (a move
+    // beyond the copies of an identical move the revision before it holds, so a repeated move counts as introduced), with the account that saved the revision added when it differs, so the Events operator filter
+    // finds either. A revision that adds no such move (bib assignment, rebuild, late entry) shows its own operator; the moves it keeps
+    // stay in the record details.
+    private const string MoveOperatorSql = """
+        COALESCE((SELECT m || CASE WHEN m = t.Operator THEN '' ELSE ' (saved by ' || t.Operator || ')' END FROM (
+            SELECT group_concat(DISTINCT json_extract(c.value,'$.Jury.Operator')) m
+            FROM json_each(CASE WHEN json_valid(t.PlanJson) THEN t.PlanJson ELSE '{}' END, '$.Changes') c
+            WHERE json_extract(c.value,'$.Jury.Operator') IS NOT NULL
+              AND (SELECT COUNT(*) FROM json_each(CASE WHEN json_valid(t.PlanJson) THEN t.PlanJson ELSE '{}' END, '$.Changes') d
+                    WHERE d.key<=c.key AND json(d.value)=json(c.value))
+                > (SELECT COUNT(*) FROM StartLists q, json_each(CASE WHEN json_valid(q.PlanJson) THEN q.PlanJson ELSE '{}' END, '$.Changes') o
+                    WHERE q.RunId=t.RunId AND q.Revision=(SELECT MAX(z.Revision) FROM StartLists z WHERE z.RunId=t.RunId AND z.Revision<t.Revision)
+                      AND json(o.value)=json(c.value))) WHERE m IS NOT NULL), t.Operator)
+        """;
     private static readonly Source[] s_sources =
     [
         new("TimingAudit", AuditArea.Events, "TimingAudit t" + ListJoin, "t.At", "r.CompetitionId", "r.Number", "t.Operator",
             AuditBibSql, "t.Reason"),
-        new("StartLists", AuditArea.Events, "StartLists t JOIN Runs r ON r.Id=t.RunId", "t.CreatedAt", "r.CompetitionId", "r.Number", "t.Operator", Summary: "'Revision ' || t.Revision || ' · ' || t.Reason"),
+        new("StartLists", AuditArea.Events, "StartLists t JOIN Runs r ON r.Id=t.RunId", "t.CreatedAt", "r.CompetitionId", "r.Number", MoveOperatorSql,
+            // A revision shows the Jury references of the start-order moves in its plan (a late entry appended in place or a
+            // rebuilt Run 2 list keeps them); the full record is in the details. A malformed plan degrades to no references.
+            Summary: "'Revision ' || t.Revision || ' · ' || t.Reason || COALESCE((SELECT ' · Jury ' || group_concat(json_extract(c.value,'$.Jury.Reference'), '; ') FROM json_each(CASE WHEN json_valid(t.PlanJson) THEN t.PlanJson ELSE '{}' END, '$.Changes') c WHERE json_extract(c.value,'$.Jury.Reference') IS NOT NULL), '')"),
         new("TimingCaptures", AuditArea.Events, "TimingCaptures t" + ListJoin, "t.StartedAt", "r.CompetitionId", "r.Number", Summary: "CASE WHEN t.StoppedAt IS NULL THEN 'No recorded stop' WHEN t.CleanStop=1 THEN 'Clean stop' ELSE 'Unclean stop' END"),
         new("AuxiliaryCaptures", AuditArea.Events, "AuxiliaryCaptures t" + ListJoin, "t.StartedAt", "r.CompetitionId", "r.Number", Summary: "t.Role || ' · ' || CASE WHEN t.StoppedAt IS NULL THEN 'No recorded stop' WHEN t.CleanStop=1 THEN 'Clean stop' ELSE 'Unclean stop' END"),
         new("RaceInformation", AuditArea.Events, "RaceInformation t", "t.SavedAt", "t.CompetitionId", Summary: "'Revision ' || t.Revision"),
