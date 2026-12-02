@@ -56,6 +56,11 @@ public sealed class UpdateClient(HttpClient http, UpdateEndpoint endpoint, strin
         => new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = true, MaxResponseDrainSize = 0 })
         { Timeout = Timeout.InfiniteTimeSpan };
 
+    internal static string UpdatesDirectory => Path.Combine(LocalDataDirectory.Path, "Updates");
+
+    internal Task<string> DownloadInstallerAsync(UpdateManifest offer, IProgress<int> progress, CancellationToken token)
+        => new UpdateDownloader(http, UpdatesDirectory, WindowsInstallerVerifier.Verify).DownloadAsync(offer, progress, token);
+
     /// <summary>Returns the validated manifest; throws <see cref="UpdateCheckException"/> for any failure and
     /// <see cref="OperationCanceledException"/> when <paramref name="cancellationToken"/> is cancelled.</summary>
     public async Task<UpdateManifest> CheckAsync(CancellationToken cancellationToken)
