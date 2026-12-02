@@ -228,6 +228,32 @@ class ParallelTests(unittest.TestCase):
         self.assertEqual([f["title"] for f in record["task"]["findings"]], ["Lost update"])
         self.assertEqual(record["task"]["verify_failures"], 1)
 
+    def test_the_second_half_starts_on_a_later_tick(self):
+        import time
+
+        self.backend.release.set()
+        self.run_to_checking()  # the patch waits for publication
+        self.settle()
+        self.backend.blocking = ("verify", "review")
+        self.backend.release.clear()
+        # One free VM: only the verification half starts.
+        self.backend.ready_slots = [0]
+        self.w.tick()
+        deadline = time.monotonic() + 5
+        while "OST-0042@verify" not in self.w.orch._busy and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(self.w.record()["state"], "checking")
+        self.assertIn("OST-0042@verify", self.w.orch._busy)
+        self.assertNotIn("OST-0042@review", self.w.orch._busy)
+        # More VMs free up while it runs: the review starts on the next tick.
+        self.backend.ready_slots = [0, 1, 2]
+        self.w.tick()
+        deadline = time.monotonic() + 5
+        while "OST-0042@review" not in self.w.orch._busy and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertIn("OST-0042@review", self.w.orch._busy)
+        self.backend.release.set()
+
     def test_a_busy_record_is_left_alone_by_the_tick(self):
         self.approve_both()
         self.w.tick()  # start(): branches and draft PRs

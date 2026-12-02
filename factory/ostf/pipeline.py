@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from typing import Any
 
 from . import render
@@ -40,8 +41,17 @@ class PipelineMixin:
 
     def _bundle(self, record: dict[str, Any], head: str):
         task = record["task"]
-        path = self.cfg.staging_dir / "bundles" / f"{record['work_order'].lower()}.bundle"
+        # One file per commit: the verify and the review of one change may run at the same time.
+        path = self.cfg.staging_dir / "bundles" / f"{record['work_order'].lower()}-{head[:12]}.bundle"
         self.git.bundle(task["branch"], head, path)
+        # Bundles of earlier commits are removed once nothing can still be copying them.
+        cutoff = time.time() - 6 * 3600
+        for old in path.parent.glob(f"{record['work_order'].lower()}-*.bundle"):
+            try:
+                if old != path and old.stat().st_mtime < cutoff:
+                    old.unlink()
+            except OSError:
+                pass
         return path
 
     def _pr_body(self, record: dict[str, Any], work_order: dict[str, Any]) -> str:
@@ -420,7 +430,10 @@ class PipelineMixin:
 
     def check(self, record: dict[str, Any]) -> bool:
         """One VM: the halves of a parallel check run one after the other."""
-        return self.verify(record) if self.verify_due(record) else self.review(record)
+        if self.verify_due(record):
+            self.verify(record)
+            return True  # a VM job ran: the tick ends here, as for every other step
+        return self.review(record)
 
     def verify_due(self, record: dict[str, Any]) -> bool:
         """A published change in "checking" whose verification has not finished yet."""
@@ -635,9 +648,10 @@ class PipelineMixin:
             self.post(task["pr_number"], f"OpenSkiTime factory review: {family} at {head}",
                       "The review output looked like it contained a secret and was discarded.")
             return True
-        if family in task["contributors"] or task["head_sha"] != head:
+        if family in task["contributors"] or task["head_sha"] != head or record["state"] not in (
+                "reviewing", "checking"):
             self.audit.event("review_discarded", work_order=record["work_order"], family=family,
-                             reason="same family or head moved")
+                             reason="same family, head moved or the work order moved on")
             return True
         findings = normalize_findings(review["findings"], changed)
         verdict = review["verdict"]

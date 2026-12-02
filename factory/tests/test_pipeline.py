@@ -900,6 +900,22 @@ class RetryTests(Scenario):
         # The findings went back to the developer for one more round.
         self.assertEqual(len([r for r in self.w.backend.requests if r.role == "develop"]), developed + 1)
 
+    def test_retry_from_a_parallel_check_verifies_the_change_again(self):
+        self.triage_and_approve()
+        self.assertEqual(self.w.run_until("awaiting_ci"), "awaiting_ci")
+        record = self.w.record()
+        record["task"].update({"check_patch": "patch.diff", "check_base": record["task"]["base_sha"],
+                               "check_verify": {"sha": record["task"]["head_sha"], "passed": False}})
+        record["blocked_from"] = "checking"
+        record["state"] = "blocked"
+        self.w.store.save_record(record)
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retry OST-0042")
+        self.w.tick()
+        record = self.w.record()
+        self.assertEqual(record["state"], "checking")
+        self.assertIsNone(record["task"]["check_verify"])
+
     def test_retry_is_refused_outside_a_blocked_task(self):
         self.w.run_until("proposed")
         self.w.clock.advance(60)

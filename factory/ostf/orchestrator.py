@@ -116,6 +116,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
                     pending.add(issue)
         if commented is not None or not pending:
             self._save_comment_cursor(cursor, pending)
+        self._unread_comment_issues = pending
         self._guard(None, self.check_master)
         for record in self.store.records():
             if record["work_order"] in unchecked:
@@ -179,7 +180,13 @@ class Orchestrator(TriageMixin, PipelineMixin):
             if not self._free_slots():
                 break
             wo = record["work_order"]
-            if record["state"] != "checking" or wo in unchecked or wo in self._busy:
+            if record["state"] != "checking" or wo in self._busy:
+                continue
+            # The other half may run already; a revoke or other command waiting unread on the
+            # issue holds back the start of anything new.
+            if wo in unchecked and not any(k.startswith(f"{wo}@") for k in self._busy):
+                continue
+            if int(record["issue"]) in getattr(self, "_unread_comment_issues", set()):
                 continue
             for part, step in (("verify", self.verify), ("review", self.review)):
                 current = self.store.load_record(wo) or record
@@ -239,6 +246,8 @@ class Orchestrator(TriageMixin, PipelineMixin):
         handoff = threading.Event()
         outcome: dict[str, Any] = {}
 
+        state_at_dispatch = record["state"] if record else None
+
         def worker() -> None:
             self._local.slot = slot
             self._local.handoff = handoff
@@ -246,7 +255,16 @@ class Orchestrator(TriageMixin, PipelineMixin):
             self._local.busy_key = key
             self.lock.acquire()
             try:
-                outcome["result"] = self._guard(record, step, *args)
+                # Another worker of the same work order may have saved it since it was loaded:
+                # use the stored record, and skip the step when its state has moved on.
+                current, step_args = record, args
+                if record is not None:
+                    current = self.store.load_record(record["work_order"]) or record
+                    step_args = tuple(current if a is record else a for a in args)
+                if current is not None and current["state"] != state_at_dispatch:
+                    outcome["result"] = False
+                else:
+                    outcome["result"] = self._guard(current, step, *step_args)
             finally:
                 self._busy.difference_update(self._local.busy)
                 self._in_use.discard(slot)
@@ -690,6 +708,11 @@ class Orchestrator(TriageMixin, PipelineMixin):
             return
         if resume in ("verifying", "publishing") and not task.get("pending_patch"):
             resume = "developing"
+        if resume == "checking":
+            if not task.get("check_patch"):
+                resume = "developing"
+            else:
+                task["check_verify"] = None  # verify the published change again
         if resume != "approved" and not task.get("branch"):
             resume = "approved"
         record["attempts"] = {}
@@ -1009,7 +1032,7 @@ class Orchestrator(TriageMixin, PipelineMixin):
             if status == "infra_error":
                 infra[step] = infra.get(step, 0) + 1
             self.store.save_record(record)
-            if infra.get(step, 0) >= self.MAX_INFRA_ERRORS:
+            if infra.get(step, 0) >= self.MAX_INFRA_ERRORS and record["state"] not in TERMINAL_STATES:
                 self.block(record, f"the VM could not run the {step} step {infra[step]} times in a "
                                    "row; check `factory doctor` and the VM before retrying")
             return True
