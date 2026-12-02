@@ -120,6 +120,16 @@ public partial class DesktopWorkflowTests
             Assert.Equal(url, local.PublicUrl);
             Assert.False(workspace.Timing!.IsActive);
             Assert.Empty((await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value)).Packets);
+
+            var removedRace = vm.Competitions.Single(c => c.Id != competition.Id);
+            vm.SelectedCompetition = removedRace;
+            await workspace.RemoveCompetitionAsync(removedRace.Id, (await workspace.ReadAsync()).Revision);
+            await vm.OpenCompetitionLiveTimingCommand.ExecuteAsync(null);
+            Assert.Equal("The selected live competition no longer exists.", vm.LiveTimingError);
+            await local.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal("", vm.LiveTimingError);
+            Assert.Equal(url, local.PublicUrl);
+            Assert.Equal(competition.Values.Name, vm.PublishedLiveSnapshot!.Competition.Name);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
