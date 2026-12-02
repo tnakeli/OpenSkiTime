@@ -191,7 +191,9 @@ public sealed class AutomaticSeriesBackup : IDisposable
                     }
                 }
 
-                var dirty = (newlyCreated && lastSuccess is null) || (version is not null && version != backedUpVersion);
+                // While the observer was closed, committed changes could not be ruled out.
+                var dirty = pendingBackup || (newlyCreated && lastSuccess is null)
+                    || (version is not null && version != backedUpVersion);
                 if (settings.Enabled && dirty)
                 {
                     if (dirtySince is null)
@@ -208,8 +210,8 @@ public sealed class AutomaticSeriesBackup : IDisposable
                 var requested = signal == Signal.Close || (!closing && signal switch
                 {
                     Signal.Boundary => true,
-                    Signal.Periodic => dirty || pendingBackup,
-                    Signal.Settings => dirty || failure is not null || pendingBackup,
+                    Signal.Periodic => dirty,
+                    Signal.Settings => dirty || failure is not null,
                     _ => false
                 });
                 if (settings.Enabled)

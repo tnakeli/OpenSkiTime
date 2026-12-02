@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
-- **Automatic series backups** make verified copies of changed series every five minutes and at race boundaries. Choose the destination in **Settings → Backups** and see the last successful backup or any warning in the status bar. ([#140](https://github.com/tnakeli/OpenSkiTime/issues/140))
+- **Automatic series backups** make verified copies of changed series every five minutes and at race boundaries. Choose the destination in **Settings → Backups** and see the last successful backup or any warning in the status bar, including an overdue warning if the backup requested when you re-enable automatic backups has yet to succeed after ten minutes. ([#140](https://github.com/tnakeli/OpenSkiTime/issues/140))
 
 - **Enter time…** in the Timing TIMESTAMPS header and **Enter Start/Interm/Finish time…** in the TIMESTAMPS right-click menu open the manual timestamp editor for a missing impulse, in addition to double-click and F2. Validation and correction history are unchanged. ([#196](https://github.com/tnakeli/OpenSkiTime/issues/196))
 - **Announcements…** in Timing posts and clears race notices while Local or Cloud live timing is running. Posts and clears stay in the series file with the operator and time, and the upgrade saves a backup of older series files. ([#145](https://github.com/tnakeli/OpenSkiTime/issues/145))

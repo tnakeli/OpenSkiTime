@@ -30,8 +30,9 @@ public partial class DesktopWorkflowTests
             await workspace.CreateAsync(second, new("Second series", "Synthetic", "Test club", date, date, "FIN", "2026/27"));
             await workspace.CloseAsync();
 
+            var clock = new DesktopBackupClock();
             using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = first, OpenPath = first, BackupPath = first + ".backup" },
-                recentSeriesStore: new(settingsPath), backupPreferencesStore: settings);
+                timeProvider: clock, recentSeriesStore: new(settingsPath), backupPreferencesStore: settings);
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += (_, _) => closed.TrySetResult();
@@ -49,8 +50,25 @@ public partial class DesktopWorkflowTests
                 await vm.SaveAutomaticBackupSettingsCommand.ExecuteAsync(null);
                 await WaitForBackupStatusAsync(() => vm.AutomaticBackupWarning);
                 Assert.Contains("Automatic backup failed", status.Text, StringComparison.Ordinal);
+                Assert.DoesNotContain("Backup overdue", status.Text, StringComparison.Ordinal);
+                clock.Advance(TimeSpan.FromMinutes(10));
+                await WaitForBackupStatusAsync(() => status.Text?.Contains("Backup overdue", StringComparison.Ordinal) == true);
+                Assert.True(vm.AutomaticBackupWarning);
                 Assert.Empty(window.OwnedWindows);
 
+                await vm.OpenRecentSeriesCommand.ExecuteAsync(second);
+                Assert.Equal("No automatic backup this session", status.Text);
+                Assert.False(vm.AutomaticBackupWarning);
+                Assert.Empty(window.OwnedWindows);
+                await vm.CloseSeriesCommand.ExecuteAsync(null);
+                Assert.False(status.IsVisible);
+                Assert.Equal("", vm.AutomaticBackupStatusText);
+                Assert.False(vm.AutomaticBackupWarning);
+
+                await vm.OpenSeriesCommand.ExecuteAsync(null);
+                series = await workspace.ReadAsync();
+                Assert.Equal("Committed final name", series.Values.Name);
+                await workspace.SaveSeriesAsync(series.Values with { Name = "Ready for backup" }, series.Revision);
                 vm.AutomaticBackupFolder = expectedDefault;
                 await vm.SaveAutomaticBackupSettingsCommand.ExecuteAsync(null);
                 await WaitForBackupStatusAsync(() => status.Text?.StartsWith("Last backup ", StringComparison.Ordinal) == true);
@@ -218,5 +236,60 @@ public partial class DesktopWorkflowTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         while (!condition()) { await Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token); }
+    }
+
+    private sealed class DesktopBackupClock : TimeProvider
+    {
+        private readonly Lock _gate = new();
+        private readonly HashSet<ManualTimer> _timers = [];
+        private long _ticks;
+
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddTicks(GetTimestamp());
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ManualTimer(this, () => callback(state));
+            timer.Change(dueTime, period);
+            return timer;
+        }
+
+        public void Advance(TimeSpan by)
+        {
+            ManualTimer[] due;
+            lock (_gate)
+            {
+                var now = Interlocked.Add(ref _ticks, by.Ticks);
+                due = _timers.Where(timer => timer.Due <= now).ToArray();
+                foreach (var timer in due) { timer.Change(timer.Period, timer.Period); }
+            }
+            foreach (var timer in due) { timer.Fire(); }
+        }
+
+        private sealed class ManualTimer(DesktopBackupClock clock, Action callback) : ITimer
+        {
+            public long Due { get; private set; }
+            public TimeSpan Period { get; private set; }
+
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                lock (clock._gate)
+                {
+                    clock._timers.Remove(this);
+                    if (dueTime != Timeout.InfiniteTimeSpan)
+                    {
+                        Due = clock.GetTimestamp() + dueTime.Ticks;
+                        Period = period;
+                        clock._timers.Add(this);
+                    }
+                }
+                return true;
+            }
+
+            public void Fire() => callback();
+            public void Dispose() { lock (clock._gate) { clock._timers.Remove(this); } }
+            public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
+        }
     }
 }

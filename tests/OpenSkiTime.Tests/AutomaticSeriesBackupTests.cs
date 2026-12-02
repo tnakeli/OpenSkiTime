@@ -90,30 +90,42 @@ public sealed class AutomaticSeriesBackupTests : IDisposable
     }
 
     [Fact]
-    public async Task FirstEnableFailureRetriesAtNextInterval()
+    public async Task FirstEnableFailureRetriesAndBecomesOverdueUntilBackupSucceeds()
     {
         var path = _folder.PathFor("disabled.ost");
         await SeedAsync(path);
         var clock = new BackupClock();
         var statuses = Channel.CreateUnbounded<AutomaticBackupStatus>();
-        var attempts = 0;
+        var retries = Channel.CreateUnbounded<string>();
+        var invalidFolder = _folder.PathFor("invalid");
         using var backup = new AutomaticSeriesBackup(path, new(false, _folder.Backups), false, clock,
-            status => statuses.Writer.TryWrite(status), (_, _) =>
+            status => statuses.Writer.TryWrite(status), (destination, _) =>
             {
-                if (Interlocked.Increment(ref attempts) == 1) { throw new IOException("Synthetic copy failure"); }
+                retries.Writer.TryWrite(destination);
+                if (destination == invalidFolder) { throw new IOException("Synthetic copy failure"); }
                 return Task.CompletedTask;
             });
         await Within(backup.Ready);
         clock.Advance(TimeSpan.FromMinutes(10));
         await ExecuteAsync(path, "UPDATE Series SET Location = 'Changed while disabled'");
-        backup.UpdateSettings(new(true, _folder.Backups));
+        backup.UpdateSettings(new(true, invalidFolder));
         var failed = await UntilAsync(statuses.Reader, status => status.Error is not null);
+        Assert.Equal(invalidFolder, await Within(retries.Reader.ReadAsync().AsTask()));
         Assert.False(failed.IsStale);
         clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.Equal(invalidFolder, await Within(retries.Reader.ReadAsync().AsTask()));
+        clock.Advance(TimeSpan.FromMinutes(4));
+        Assert.False(backup.Status.IsStale);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        var overdue = await UntilAsync(statuses.Reader, status => status.IsStale);
+        Assert.NotNull(overdue.Error);
+        Assert.Null(overdue.LastSuccess);
+
+        backup.UpdateSettings(new(true, _folder.Backups));
         var saved = await UntilAsync(statuses.Reader, status => status.LastSuccess.HasValue);
-        Assert.Equal(T0.AddMinutes(15), saved.LastSuccess);
+        Assert.Equal(T0.AddMinutes(20), saved.LastSuccess);
         Assert.Null(saved.Error);
-        Assert.Equal(2, attempts);
+        Assert.False(saved.IsStale);
         await Within(backup.FinishAsync());
         Assert.False(backup.Status.IsStale);
     }
