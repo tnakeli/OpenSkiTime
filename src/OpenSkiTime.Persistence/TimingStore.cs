@@ -350,13 +350,27 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
         bool startsRun = false, CancellationToken ct = default)
     {
         using var idleLease = _captureLease is null ? AcquireIdleWriteLease() : null;
+        ValidateAuditBatch(edits, operatorName, reason);
+        var rows = await TimingWriteAsync(db => AddTimingAuditRowsAsync(db, listId, expectedVersion, edits, operatorName, reason, at, startsRun, ct), ct);
+        return rows.Select(ToAudit).ToArray();
+    }
+
+    private static void ValidateAuditBatch(IReadOnlyList<TimingAuditChange> edits, string operatorName, string reason)
+    {
         if (string.IsNullOrWhiteSpace(operatorName) || string.IsNullOrWhiteSpace(reason))
         { throw new DomainValidationException("Enter an operator and a reason for the timing change."); }
         if (edits.Count == 0 || edits.Select(x => TimingEngine.DecisionKey(x.After)).Distinct().Count() != edits.Count)
         { throw new DomainValidationException("A timing operation must change each target at most once."); }
         if (edits.Any(x => x.BatchId == Guid.Empty))
         { throw new DomainValidationException("A timing audit batch identifier must be non-empty when supplied."); }
-        var rows = await TimingWriteAsync(async db =>
+    }
+
+    // Validates and stages audit rows in the caller's transaction; the timing report approval commits them together with a draft
+    // revision and an approval. Nothing is saved here: a failure leaves the caller to roll its transaction back.
+    private async Task<List<TimingAuditRow>> AddTimingAuditRowsAsync(SeriesDbContext db, Guid listId, long expectedVersion,
+        IReadOnlyList<TimingAuditChange> edits, string operatorName, string reason, DateTimeOffset at, bool startsRun, CancellationToken ct)
+    {
+        ValidateAuditBatch(edits, operatorName, reason);
         {
             var version = await db.TimingAudit.Where(x => x.ListId == listId).MaxAsync(x => (long?)x.Id, ct) ?? 0;
             if (version != expectedVersion) { throw new SeriesConflictException(); }
@@ -437,8 +451,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
                 // stay current, and the started run is protected by its own lock (HasTimingInputAsync).
             }
             return results;
-        }, ct);
-        return rows.Select(ToAudit).ToArray();
+        }
     }
 
     private static async Task<bool> ReferencesRunInputAsync(SeriesDbContext db, Guid listId, string key, CancellationToken ct)

@@ -98,7 +98,7 @@
     </Grid>
     <DataGrid Grid.Row="2" Name="AtStartGrid" Classes="raceGrid timingGrid" ItemsSource="{Binding AtStartRows}" SelectionChanged="SelectCompetitor" PointerPressed="SelectContextCompetitor" LoadingRow="EnableStartRowDrop"
      AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" CanUserSortColumns="False" RowHeight="28" GridLinesVisibility="Horizontal"
-     ToolTip.Tip="Drag a waiting racer above or below another row to change start order. Drop on empty At start space to start next. Ctrl+Up/Down moves one place.">
+     ToolTip.Tip="Drop an on-course or finished racer anywhere here to return them to start. Drag waiting racers between rows to reorder, or into empty space to start next. Ctrl+Up/Down moves one place.">
      <DataGrid.Columns>
       <DataGridTextColumn Header="" Binding="{Binding Clock.Marker}" Width="26" />
       <DataGridTextColumn Header="BIB" Binding="{Binding BibText}" Width="56" />
@@ -142,8 +142,12 @@
    </Grid></Border>
    <GridSplitter Grid.Column="3" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" VerticalAlignment="Stretch" Classes="paneSplitter" ToolTip.Tip="Drag to resize the panes" />
    <Border Grid.Column="4" Classes="racePane"><Grid RowDefinitions="Auto,*">
-    <Grid Classes="paneHeader">
+    <Grid Classes="paneHeader" ColumnDefinitions="*,Auto">
      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="TIMESTAMPS" Classes="raceHeadingText" /><TextBlock Text="· TIME OF DAY" Classes="raceHeadingNote" /></StackPanel>
+     <!-- Opens the same manual time editor as double-click and F2: the operator picks the timing position first. -->
+     <Button Grid.Column="1" Name="EnterManualTimestamp" Content="Enter time…" Classes="secondaryAction" Click="OpenManualTimestampMenu"
+             AutomationProperties.Name="Enter missing timestamp" MinHeight="24" Padding="10,1" FontSize="{DynamicResource LabelSize}" VerticalAlignment="Center"
+             ToolTip.Tip="Enter a missing start, intermediate or finish time of day manually. Also available by double-clicking a time cell, F2 or the right-click menu." />
     </Grid>
     <DataGrid Grid.Row="1" Name="TimestampsGrid" Classes="raceGrid timingGrid" ItemsSource="{Binding TimestampRows}" SelectionChanged="SelectCompetitor" PointerPressed="SelectContextCompetitor" LoadingRow="MarkForerunnerRow" Sorting="SortTimestampColumn"
      AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" CanUserSortColumns="True" RowHeight="28" GridLinesVisibility="Horizontal"
@@ -171,7 +175,7 @@
      <DataGrid Name="LatestFinishersGrid" Classes="raceGrid timingGrid" ItemsSource="{Binding LatestFinisherRows}" SelectionChanged="SelectCompetitor" PointerPressed="SelectContextCompetitor" LoadingRow="MarkForerunnerRow"
       AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" CanUserSortColumns="False" CanUserReorderColumns="False" CanUserResizeColumns="False"
       HeadersVisibility="None" RowHeight="28" GridLinesVisibility="Horizontal" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
-      ToolTip.Tip="The two latest finishers with their rank. Right-click or Shift+F10 for status.">
+      ToolTip.Tip="The two latest finishers with their rank. Right-click or Shift+F10 for actions.">
       <DataGrid.Columns>
        <DataGridTextColumn Header="" Binding="{Binding FinishMarker}" Width="28" Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource SectionSize}" />
        <DataGridTextColumn Header="RK" Binding="{Binding DisplayRank}" Width="42" FontWeight="SemiBold" />
@@ -187,7 +191,7 @@
     </Border>
     <DataGrid Grid.Row="2" Name="RankingGrid" Classes="raceGrid timingGrid columnControls" ItemsSource="{Binding RankingView}" SelectionChanged="SelectCompetitor" PointerPressed="SelectContextCompetitor" LoadingRowGroup="DescribeCategory" LoadingRow="MarkForerunnerRow"
      AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" CanUserSortColumns="False" RowHeight="28" GridLinesVisibility="Horizontal"
-     ToolTip.Tip="Results in rank order within each category. Drag a competitor onto a timestamp to assign it. Right-click or Shift+F10 for status.">
+     ToolTip.Tip="Results in rank order within each category. Drag a competitor onto a timestamp to assign it. Right-click or Shift+F10 for actions.">
      <DataGrid.Columns>
       <DataGridTextColumn Header="" Binding="{Binding FinishMarker}" Width="28" Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource SectionSize}" />
       <DataGridTextColumn Header="RK" Binding="{Binding DisplayRank}" Width="42" FontWeight="SemiBold" />

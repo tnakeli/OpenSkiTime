@@ -49,9 +49,9 @@ public sealed partial class MainViewModel
     internal Task TimingListeningTask { get; private set; } = Task.CompletedTask;
     private bool IsTimingDevicesOpen => IsSettingsSection && SelectedSettingsTab == TimingDevicesTab;
 
-    partial void OnActiveSectionChanged(WorkspaceSection value) => UpdateTimingListening();
+    partial void OnActiveSectionChanged(WorkspaceSection value) { UpdateTimingListening(); CheckForUpdatesOnAboutOpened(); }
 
-    partial void OnSelectedSettingsTabChanged(int value) => UpdateTimingListening();
+    partial void OnSelectedSettingsTabChanged(int value) { UpdateTimingListening(); CheckForUpdatesOnAboutOpened(); }
 
     private void UpdateTimingListening()
     {

@@ -94,15 +94,27 @@ class Orchestrator(TriageMixin, PipelineMixin):
             # Every GitHub step would fail until the limit resets; running VM jobs continue.
             return "rate limited"
         unchecked: set[str] = set(self._busy)
+        commented, cursor = self._commented_issues()
+        pending: set[int] = set()  # commented issues whose comments still have to be read
         for record in self.store.records():
+            issue = int(record["issue"])
+            # A record whose comments were never read (new) is always due: commands may predate it.
+            due = commented is None or issue in commented or not record.get("comments_read")
             if record["work_order"] in unchecked:
+                if due:
+                    pending.add(issue)  # a busy record's comments are read on a later tick
                 continue
             if record["state"] in COMMAND_STATES:
+                if not due:
+                    continue  # no comment on its issue since the last read
                 self._guard(record, self.process_commands, record)
                 if self._last_step_failed:
                     # A revoke may be waiting unseen: fail closed for this record until the
                     # commands have been read successfully.
                     unchecked.add(record["work_order"])
+                    pending.add(issue)
+        if commented is not None or not pending:
+            self._save_comment_cursor(cursor, pending)
         self._guard(None, self.check_master)
         for record in self.store.records():
             if record["work_order"] in unchecked:
@@ -465,6 +477,56 @@ class Orchestrator(TriageMixin, PipelineMixin):
     # ---------------------------------------------------------------------------------
     # Maintainer commands
     # ---------------------------------------------------------------------------------
+    # The first cursor lies this far back on the host clock, far beyond any plausible skew to
+    # GitHub; later cursors come from GitHub's own comment timestamps.
+    INITIAL_COMMENT_LOOKBACK = dt.timedelta(days=1)
+
+    def _commented_issues(self) -> tuple[set[int] | None, tuple[str, list[int]] | None]:
+        """The issues with a comment since the last read, from one repository-wide request, and
+        the cursor for the next read (the newest `updated_at` GitHub returned; re-reading that
+        comment is harmless because each record keeps its own cursor). None reads every record's
+        comments: no cursor yet, or the request failed or returned something unexpected."""
+        state = self.store.load_global()
+        cursor = state.get("repo_comments_since")
+        lister = getattr(self.gh, "list_repo_comments", None)
+        if not callable(lister):
+            return None, None
+        if not cursor:
+            return None, (iso(self.clock.now() - self.INITIAL_COMMENT_LOOKBACK), [])
+        try:
+            comments = lister(cursor)
+            issues = {int(n) for n in state.get("pending_comment_issues", [])}
+            # Comments at the cursor's exact time that were already seen ("since" is inclusive).
+            seen_at_cursor = {int(i) for i in state.get("repo_comments_ids_at_since", [])}
+            newest, newest_ids = cursor, set(seen_at_cursor)
+            for comment in comments:
+                if str(comment["updated_at"]) == cursor and int(comment["id"]) in seen_at_cursor:
+                    continue
+                tail = str(comment["issue_url"]).rstrip("/").rsplit("/", 1)[-1]
+                if not (tail.isascii() and tail.isdigit()):
+                    raise ValueError(f"unexpected issue_url {comment['issue_url']!r}")
+                issues.add(int(tail))
+                updated = str(comment["updated_at"])
+                # Compared as times (the first cursor and GitHub's timestamps differ in format);
+                # a malformed time raises and never becomes the cursor.
+                if parse_github_time(updated) > parse_github_time(newest):
+                    newest, newest_ids = updated, set()
+                if updated == newest:
+                    newest_ids.add(int(comment["id"]))
+        except Exception as error:  # noqa: BLE001 - falls back to reading every record
+            self.audit.event("step_error", step="list_repo_comments",
+                             error=f"{type(error).__name__}: {error}", transient=_transient(error))
+            return None, None
+        return issues, (newest, sorted(newest_ids))
+
+    def _save_comment_cursor(self, cursor: tuple[str, list[int]] | None, pending: set[int]) -> None:
+        if cursor is None:
+            return
+        state = self.store.load_global()
+        state["repo_comments_since"], state["repo_comments_ids_at_since"] = cursor
+        state["pending_comment_issues"] = sorted(pending)
+        self.store.save_global(state)
+
     def _new_comments(self, record: dict[str, Any]) -> list[dict[str, Any]]:
         comments = self.gh.list_issue_comments(record["issue"], since=record.get("comments_seen_at"))
         seen = int(record.get("comments_seen") or 0)
@@ -503,6 +565,11 @@ class Orchestrator(TriageMixin, PipelineMixin):
                 acted = True
                 continue
             self.store.save_record(record)
+        if not acted:
+            record = self.store.load_record(record["work_order"]) or record
+            if not record.get("comments_read"):
+                record["comments_read"] = True
+                self.store.save_record(record)
         return acted
 
     def _consume(self, comment: dict[str, Any]) -> None:

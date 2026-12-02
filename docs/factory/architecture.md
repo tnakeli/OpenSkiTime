@@ -26,7 +26,7 @@ The orchestrator never executes agent-generated code, commands or scripts. Agent
 | `ostf/approval.py` | Command parsing and approval verification (pure functions). |
 | `ostf/render.py` | Safe rendering of everything published on GitHub. |
 | `ostf/policy.py` | Patch parser and output validation. |
-| `ostf/github.py` | REST client with a closed operation set (no merge, release, delete or settings calls) and a read-only wrapper for dry runs. When GitHub reports an exhausted rate limit, it sends no request until the limit resets; the loop waits meanwhile, and the failure never blocks a work order. |
+| `ostf/github.py` | REST client with a closed operation set (no merge, release, delete or settings calls) and a read-only wrapper for dry runs. When GitHub reports an exhausted rate limit, it sends no request until the limit resets; the loop waits meanwhile, and the failure never blocks a work order. Each tick asks once for every repository comment since the last read and reads the comments of only those issues; an issue whose comments could not be read yet (its record busy or the read failed) stays pending, and when the repository-wide request fails every record's comments are read as before. |
 | `ostf/gitops.py` | Trusted publishing clone: apply, re-validate, commit, push (never forced). |
 | `ostf/proxy.py` | Deny-by-default CONNECT proxy for the VM. |
 | `ostf/hyperv.py`, `vm/*.ps1` | Hyper-V backend: restore checkpoint, stage files over PowerShell Direct, run, collect, restore. |

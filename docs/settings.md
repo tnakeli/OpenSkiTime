@@ -59,6 +59,8 @@ Enter the Cloud server address and save its **publisher key**. A Cloud live timi
 
 Shows the software version (Semantic Versioning `MAJOR.MINOR.PATCH`) and the FIS rule season the application implements (currently 2026-27), with links to the source code, MIT license, third-party notices, issue reporting, private vulnerability reporting and the privacy statement. The window title shows the same version and rule season.
 
+Under the version line, About shows the update status (for example `Up to date · checked 10:42`, `OpenSkiTime 0.6.0 is available` or `Could not check for updates · last checked 10:42`) with **Check now**, **What's new** (the GitHub release page of the offered version) and, for a portable or development copy without `unins000.exe`, a **Download page** link. Opening About starts a check. A newer version also shows a passive `Update available` chip in the title bar that opens this tab; a failed check shows no chip, dialog or status-line message. The **Privacy** card states that OpenSkiTime checks openskiti.me for new versions without sending race data. Nothing is downloaded or installed by the application yet. See [Updates](updates.md).
+
 ## Advanced mode
 
 **About > Advanced > Enable advanced mode** shows **Audit trail** immediately after **PDF Factory**. The preference is local to this user, outside event files. Audit trail inspects existing saved history and worker logs and creates local support ZIP files; it adds no logging or database schema changes. See [Audit trail and support bundles](audit-trail.md) for coverage, limits and complete-series export.

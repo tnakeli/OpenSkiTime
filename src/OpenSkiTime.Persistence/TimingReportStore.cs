@@ -157,52 +157,133 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         return (await db.Set<ApprovedTimingReportRow>().AsNoTracking().Where(x => x.CompetitionId == competitionId)
             .OrderBy(x => x.Revision).ToArrayAsync(ct)).Select(Approval).ToArray();
     }
+    private sealed record ReportTiming(TimingReportRow Row, TimingReportDraft Draft, int RunCount, List<TimingReplayData> Sources,
+        List<(int Run, TimingReportCaptureIssue Issue, int Starters)> CaptureIssues);
+
+    // The saved draft revision, the race metadata checks and the latest timing of every run of the draft's gender, read through
+    // the caller's context and transaction so a write validates against the very snapshot it mutates.
+    private async Task<ReportTiming> LoadReportTimingAsync(SeriesDbContext db, Guid competitionId, int draftRevision, bool confirming, CancellationToken ct)
+    {
+        var row = await db.Set<TimingReportRow>().Where(x => x.CompetitionId == competitionId)
+            .OrderByDescending(x => x.Revision).FirstOrDefaultAsync(ct)
+            ?? throw new DomainValidationException("Save the timing report before approving.");
+        if (row.Revision != draftRevision)
+        {
+            var changed = new DomainValidationException("Timing report changed; review the latest draft.");
+            throw confirming ? TimingReportApprovalFailure.Tag(changed, TimingReportApprovalFailureKind.StaleConfirmation) : changed;
+        }
+        var draft = Report(row).Values;
+        var competition = await db.Competitions.SingleAsync(x => x.Id == competitionId, ct);
+        var discipline = competition.Discipline switch { Discipline.Downhill => "DH", Discipline.SuperG => "SG", Discipline.GiantSlalom => "GS", Discipline.Slalom => "SL", _ => "" };
+        if (draft.Header.Date != competition.Date || draft.Header.Discipline != discipline || draft.Header.Codex != competition.FisCode)
+        { throw new DomainValidationException("Race metadata changed. Refresh the timing report header before approving."); }
+        if (draft.Runs.Length != competition.RunCount || !draft.Runs.Select(x => x.Run).Order().SequenceEqual(Enumerable.Range(1, competition.RunCount)))
+        { throw new DomainValidationException("Include every competition run before approving."); }
+        var runIds = await db.Runs.Where(x => x.CompetitionId == competitionId).Select(x => x.Id).ToArrayAsync(ct);
+        var lists = await db.StartLists.Where(x => runIds.Contains(x.RunId)).ToArrayAsync(ct);
+        var latest = lists.GroupBy(x => x.RunId).Select(x => x.MaxBy(y => y.Revision)!).ToArray();
+        var sources = new List<TimingReplayData>();
+        var captureIssues = new List<(int Run, TimingReportCaptureIssue Issue, int Starters)>();
+        foreach (var list in latest)
+        {
+            var data = await ReadTimingAsync(db, list.Id, ct);
+            if ((data.List.Plan.Gender == Gender.Male ? "M" : "W") != draft.Header.Gender) { continue; }
+            // A run without usable capture is reported together with the other blockers instead of hiding them.
+            if (data.Sessions.Count == 0) { captureIssues.Add((data.List.Plan.RunNumber, TimingReportCaptureIssue.NotStarted, data.List.Plan.Entries.Count)); continue; }
+            if (data.Sessions.Any(x => (!x.CleanStop || x.StoppedAt is null) && !_activeCaptureIds.Contains(x.Id)))
+            { captureIssues.Add((data.List.Plan.RunNumber, TimingReportCaptureIssue.Interrupted, data.List.Plan.Entries.Count)); }
+            else if (TimingReplay.UsesTraining(data))
+            { throw new DomainValidationException("Simulation timing cannot be certified as an official timing report."); }
+            sources.Add(data);
+        }
+        return new(row, draft, competition.RunCount, sources, captureIssues);
+    }
+
+    private (TimingReplayData Source, TimingSnapshot Snapshot)[] RestoreReportSnapshots(IEnumerable<TimingReplayData> sources, ITimingDecoderFactory decoders)
+        => sources.Select(x => (Source: x, Snapshot: TimingReplay.Restore(x, decoders, ActiveReportSessions()))).ToArray();
+
+    // The extra Unassigned impulses an operator may confirm for this draft revision, read from committed state; null when the
+    // report is ready or something other than extra impulses blocks it (then approval lists the blockers as before).
+    public async Task<TimingReportExtraImpulsePreparation?> PrepareExtraImpulseConfirmationAsync(Guid competitionId, int draftRevision,
+        ITimingDecoderFactory decoders, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(decoders);
+        CheckOpen();
+        try
+        {
+            await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
+            await using var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
+            await db.Database.UseTransactionAsync(transaction, ct);
+            var state = await LoadReportTimingAsync(db, competitionId, draftRevision, false, ct);
+            if (state.CaptureIssues.Count > 0 || state.Sources.Count != state.RunCount) { return null; }
+            var fingerprint = TimingReportProjection.Fingerprint(state.Sources);
+            if (state.Draft.SourceFingerprint != fingerprint)
+            { throw new DomainValidationException("Timing data changed since report review. Refresh A data and review again."); }
+            var readiness = TimingReportReadiness.Evaluate(RestoreReportSnapshots(state.Sources, decoders).Select(x => (x.Source.List.Plan.RunNumber, x.Snapshot)));
+            return readiness.CanConfirmExtraImpulses ? new(state.Row.Revision, fingerprint, readiness.ExtraImpulseTargets) : null;
+        }
+        catch (Exception ex) when (ex is SqliteException or JsonException or IOException or UnauthorizedAccessException)
+        { throw new SeriesFileException("Timing data could not be read. Preserve this file and check storage.", ex); }
+    }
+
     public async Task<ApprovedTimingReport> ApproveTimingReportAsync(ApproveTimingReportRequest request, ITimingDecoderFactory decoders, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(decoders);
         if (string.IsNullOrWhiteSpace(request.ApprovedBy)) { throw new DomainValidationException("Name the approving operator."); }
+        var confirmation = request.ExtraImpulses;
+        if (confirmation is not null && (string.IsNullOrWhiteSpace(confirmation.Operator) || string.IsNullOrWhiteSpace(confirmation.Reason)))
+        { throw new DomainValidationException("Name the operator and the reason for ignoring the extra impulses."); }
         await _captureOwnership.WaitAsync(ct);
         try
         {
         var saved = await WriteDeskAsync(async (db, series) =>
         {
-            var row = await db.Set<TimingReportRow>().Where(x => x.CompetitionId == request.CompetitionId)
-                .OrderByDescending(x => x.Revision).FirstOrDefaultAsync(ct)
-                ?? throw new DomainValidationException("Save the timing report before approving.");
-            if (row.Revision != request.DraftRevision) { throw new DomainValidationException("Timing report changed; review the latest draft."); }
-            var draft = Report(row).Values;
-            var competition = await db.Competitions.SingleAsync(x => x.Id == request.CompetitionId, ct);
-            var discipline = competition.Discipline switch { Discipline.Downhill => "DH", Discipline.SuperG => "SG", Discipline.GiantSlalom => "GS", Discipline.Slalom => "SL", _ => "" };
-            if (draft.Header.Date != competition.Date || draft.Header.Discipline != discipline || draft.Header.Codex != competition.FisCode)
-            { throw new DomainValidationException("Race metadata changed. Refresh the timing report header before approving."); }
-            if (draft.Runs.Length != competition.RunCount || !draft.Runs.Select(x => x.Run).Order().SequenceEqual(Enumerable.Range(1, competition.RunCount)))
-            { throw new DomainValidationException("Include every competition run before approving."); }
-            var runIds = await db.Runs.Where(x => x.CompetitionId == request.CompetitionId).Select(x => x.Id).ToArrayAsync(ct);
-            var lists = await db.StartLists.Where(x => runIds.Contains(x.RunId)).ToArrayAsync(ct);
-            var latest = lists.GroupBy(x => x.RunId).Select(x => x.MaxBy(y => y.Revision)!).ToArray();
-            var sources = new List<TimingReplayData>();
-            foreach (var list in latest)
+            var state = await LoadReportTimingAsync(db, request.CompetitionId, request.DraftRevision, confirmation is not null, ct);
+            var row = state.Row; var draft = state.Draft; var sources = state.Sources;
+            var draftRevision = row.Revision;
+            if (confirmation is not null && state.CaptureIssues.Count > 0
+                && (sources.Count != state.RunCount || draft.SourceFingerprint != TimingReportProjection.Fingerprint(sources)))
             {
-                var data = await ReadTimingAsync(db, list.Id, ct);
-                if ((data.List.Plan.Gender == Gender.Male ? "M" : "W") != draft.Header.Gender) { continue; }
-                if (data.Sessions.Count == 0 || data.Sessions.Any(x => (!x.CleanStop || x.StoppedAt is null) && !_activeCaptureIds.Contains(x.Id)))
-                { throw new DomainValidationException("Resolve interrupted timing capture before approving the timing report."); }
-                if (TimingReplay.UsesTraining(data))
-                { throw new DomainValidationException("Simulation timing cannot be certified as an official timing report."); }
-                sources.Add(data);
+                // Capture changed after the confirmation was listed: the confirmation is void, not a new blocker.
+                throw TimingReportApprovalFailure.Tag(new DomainValidationException("Timing data changed since report review. Refresh A data and review again."),
+                    TimingReportApprovalFailureKind.StaleConfirmation);
             }
-            if (sources.Count != competition.RunCount || draft.SourceFingerprint != TimingReportProjection.Fingerprint(sources))
-            { throw new DomainValidationException("Timing data changed since report review. Refresh A data and review again."); }
+            if (state.CaptureIssues.Count > 0)
+            {
+                TimingReportReadiness.Evaluate(sources.Select(x => (x.List.Plan.RunNumber, TimingReplay.Restore(x, decoders, ActiveReportSessions()))), state.CaptureIssues).ThrowIfBlocked();
+            }
+            if (sources.Count != state.RunCount || draft.SourceFingerprint != TimingReportProjection.Fingerprint(sources))
+            {
+                var changed = new DomainValidationException("Timing data changed since report review. Refresh A data and review again.");
+                throw confirmation is null ? changed : TimingReportApprovalFailure.Tag(changed, TimingReportApprovalFailureKind.StaleConfirmation);
+            }
+            // Readiness first, for every run: the operator learns what blocks the timing before any missing report field.
+            var snapshots = RestoreReportSnapshots(sources, decoders);
+            var readiness = TimingReportReadiness.Evaluate(snapshots.Select(x => (x.Source.List.Plan.RunNumber, x.Snapshot)));
+            if (!readiness.IsReady)
+            {
+                // Only the confirmed extra Unassigned impulses can be resolved here; everything else stays blocked.
+                if (confirmation is null || !readiness.CanConfirmExtraImpulses) { readiness.ThrowIfBlocked(); }
+                // Missing report fields refuse the approval before anything is staged.
+                TimingReportXml.Create(draft, request.SoftwareVersion);
+                (draft, snapshots, draftRevision) = await ConfirmExtraImpulsesAsync(db, request, confirmation!, draft, sources, snapshots,
+                    readiness.ExtraImpulseTargets, decoders, ct);
+            }
+            else if (confirmation is not null)
+            {
+                throw TimingReportApprovalFailure.Tag(new DomainValidationException("No extra impulses are waiting for confirmation any more. Review the report again."),
+                    TimingReportApprovalFailureKind.StaleConfirmation);
+            }
             var xml = TimingReportXml.Create(draft, request.SoftwareVersion);
-            await VerifyReportEvidenceAsync(db, draft, sources, decoders, ct);
+            await VerifyReportEvidenceAsync(db, draft, snapshots, decoders, ct);
             // The latest revision is exactly this XML for the same timing: it is the revision to use again.
             var newest = await db.Set<ApprovedTimingReportRow>().AsNoTracking().Where(x => x.CompetitionId == request.CompetitionId)
                 .OrderByDescending(x => x.Revision).FirstOrDefaultAsync(ct);
             if (newest is not null && newest.SourceFingerprint == draft.SourceFingerprint && newest.Xml.AsSpan().SequenceEqual(xml)) { return Approval(newest); }
             var approved = new ApprovedTimingReportRow { Id = Guid.NewGuid(), CompetitionId = request.CompetitionId,
                 Revision = (await db.Set<ApprovedTimingReportRow>().Where(x => x.CompetitionId == request.CompetitionId).MaxAsync(x => (int?)x.Revision, ct) ?? 0) + 1,
-                DraftRevision = row.Revision, SourceFingerprint = draft.SourceFingerprint, ApprovedAt = request.At,
+                DraftRevision = draftRevision, SourceFingerprint = draft.SourceFingerprint, ApprovedAt = request.At,
                 ApprovedBy = request.ApprovedBy.Trim(), XmlFileName = TimingReportXml.FileName(draft), Xml = xml };
             db.Add(approved); return Approval(approved);
         }, request.ExpectedSeriesRevision, ct, allowCaptureOwner: true);
@@ -210,15 +291,56 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         }
         finally { _captureOwnership.Release(); }
     }
-    private async Task VerifyReportEvidenceAsync(SeriesDbContext db, TimingReportDraft draft,
-        IReadOnlyList<TimingReplayData> sources, ITimingDecoderFactory decoders, CancellationToken ct)
+
+    // Inside the approval transaction: checks the confirmation against the committed state, stages one ignore batch (one BatchId,
+    // the confirming operator and reason) per run, then re-reads the runs after the ignores and stages a new draft revision with the
+    // refreshed source fingerprint. The caller verifies the evidence and stages the approval; any failure rolls everything back.
+    private async Task<(TimingReportDraft Draft, (TimingReplayData Source, TimingSnapshot Snapshot)[] Snapshots, int DraftRevision)> ConfirmExtraImpulsesAsync(
+        SeriesDbContext db, ApproveTimingReportRequest request, TimingReportExtraImpulseConfirmation confirmation, TimingReportDraft draft,
+        List<TimingReplayData> sources, (TimingReplayData Source, TimingSnapshot Snapshot)[] snapshots,
+        IReadOnlyList<TimingReportIgnoreTarget> current, ITimingDecoderFactory decoders, CancellationToken ct)
     {
-        var images = await db.Set<TimingReportImageRow>().AsNoTracking().Where(x => x.CompetitionId == draft.CompetitionId).ToArrayAsync(ct);
-        foreach (var source in sources)
+        if (confirmation.SourceFingerprint != draft.SourceFingerprint || confirmation.Targets.Count != current.Count
+            || !current.ToHashSet().SetEquals(confirmation.Targets))
         {
-            var snapshot = TimingReplay.Restore(source, decoders, ActiveReportSessions());
-            if (!snapshot.Complete || snapshot.Unresolved > 0)
-            { throw new DomainValidationException("Resolve all A timing and classifications before approving the report."); }
+            throw TimingReportApprovalFailure.Tag(new DomainValidationException(
+                "The extra impulses changed after they were listed. Review the updated impulses and confirm again."), TimingReportApprovalFailureKind.StaleConfirmation);
+        }
+        var operatorName = confirmation.Operator.Trim(); var reason = confirmation.Reason.Trim();
+        var batchId = Guid.NewGuid();
+        foreach (var group in current.GroupBy(x => x.ListId))
+        {
+            var (source, snapshot) = snapshots.Single(x => x.Source.List.Id == group.Key);
+            var edits = group.Select(target =>
+            {
+                var after = new TimingDecision(DecisionKind.Assignment, target.ObservationKey, Ignored: true);
+                TimingEngine.ValidateDecision(after, snapshot);
+                return new TimingAuditChange(TimingEngine.CurrentDecision(after, source.Audit), after) { BatchId = batchId };
+            }).ToArray();
+            await AddTimingAuditRowsAsync(db, group.Key, snapshot.AuditVersion, edits, operatorName, reason, request.At, false, ct);
+        }
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException ex) when (ex.InnerException is SqliteException) { throw new SeriesFileException("The ignore audit could not be saved.", ex); }
+        // The post-ignore state is what the draft evidence and the approval are verified against.
+        var reread = new List<TimingReplayData>();
+        foreach (var source in sources) { reread.Add(await ReadTimingAsync(db, source.List.Id, ct)); }
+        var restored = RestoreReportSnapshots(reread, decoders);
+        TimingReportReadiness.Evaluate(restored.Select(x => (x.Source.List.Plan.RunNumber, x.Snapshot))).ThrowIfBlocked();
+        var refreshed = draft with { SourceFingerprint = TimingReportProjection.Fingerprint(reread) };
+        var json = JsonSerializer.Serialize(refreshed);
+        if (json.Length > 2_000_000) { throw new DomainValidationException("Timing report data is too large."); }
+        var revision = (await db.Set<TimingReportRow>().Where(x => x.CompetitionId == draft.CompetitionId).MaxAsync(x => (int?)x.Revision, ct) ?? 0) + 1;
+        db.Add(new TimingReportRow { CompetitionId = draft.CompetitionId, Revision = revision, ValuesJson = json, SavedAt = request.At,
+            Operator = operatorName, Reason = reason });
+        return (refreshed, restored, revision);
+    }
+    private static async Task VerifyReportEvidenceAsync(SeriesDbContext db, TimingReportDraft draft,
+        IReadOnlyList<(TimingReplayData Source, TimingSnapshot Snapshot)> snapshots, ITimingDecoderFactory decoders, CancellationToken ct)
+    {
+        // The snapshots already passed the shared readiness check (TimingReportReadiness) in the approval transaction.
+        var images = await db.Set<TimingReportImageRow>().AsNoTracking().Where(x => x.CompetitionId == draft.CompetitionId).ToArrayAsync(ct);
+        foreach (var (source, snapshot) in snapshots)
+        {
             var projected = TimingReportProjection.FromTiming(source, snapshot);
             var report = draft.Runs.Single(x => x.Run == projected.Run);
             static bool SameA(TimingReportBib a, TimingReportBib b) => a.Bib == b.Bib && a.AStart == b.AStart

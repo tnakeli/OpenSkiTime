@@ -796,19 +796,25 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     }
 
     public async Task MoveToStartAsync(Guid listId, int bib, string? expectedStart,
-        IReadOnlyList<string> expectedAssignedKeys, string operatorName, CancellationToken ct = default)
+        IReadOnlyList<string> expectedAssignedKeys, string operatorName, TimingResult? expectedResult = null,
+        CancellationToken ct = default)
     {
         await _state.WaitAsync(ct);
         try
         {
-            if (_snapshot?.ListId != listId) { throw new DomainValidationException("The active run changed. Drag the competitor again."); }
+            if (_snapshot?.ListId != listId) { throw new DomainValidationException("The active run changed. Check the current run and try again."); }
             var result = _snapshot.Participants.SingleOrDefault(x => x.Bib == bib);
             if (result is null || result.StartKey != expectedStart)
-            { throw new DomainValidationException("The competitor's start changed. Drag the competitor again."); }
+            { throw new DomainValidationException("The competitor's start changed. Check the current row and try again."); }
+            if (result.Status == TimingStatus.Ready)
+            { throw new DomainValidationException("The competitor is already waiting at start."); }
+            if (expectedResult is not null && (result.Status != expectedResult.Status
+                || result.FinishKey != expectedResult.FinishKey || result.Hundredths != expectedResult.Hundredths))
+            { throw new DomainValidationException("The competitor's timing changed. Check the current row and try again."); }
             var assigned = _snapshot.Observations.Where(x => x.Bib == bib && !x.Ignored && x.DuplicateOf is null
                 && x.Observation.Kind == ObservationKind.Impulse).ToArray();
             if (!assigned.Select(x => x.Observation.Key).Order().SequenceEqual(expectedAssignedKeys.Order()))
-            { throw new DomainValidationException("The competitor received new timing while dragging. Check it and drag again."); }
+            { throw new DomainValidationException("The competitor received new timing. Check the current row and try again."); }
             var changes = assigned.Select(x => new TimingAuditChange(
                 TimingEngine.CurrentDecision(new(DecisionKind.Assignment, x.Observation.Key), _audit),
                 new(DecisionKind.Assignment, x.Observation.Key, Ignored: true))).ToList();
@@ -1048,6 +1054,30 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         var change = await store.AppendTimingAuditAsync(_snapshot.ListId, _snapshot.AuditVersion, before, decision,
             operatorName, reason, DateTimeOffset.UtcNow, reversesId, startsRun: startsRun);
         _audit.Add(change); Rebuild();
+    }
+
+    // A commit that appends audit rows to runs behind the workspace's back (report approval ignoring extra impulses) runs under the
+    // timing state gate, then the loaded run re-reads its audit, so later corrections use the committed audit version.
+    internal async Task<T> CommitExternalAuditAsync<T>(Func<CancellationToken, Task<T>> commit, CancellationToken ct)
+    {
+        await _state.WaitAsync(ct);
+        try
+        {
+            var result = await commit(ct);
+            if (_list is { } list)
+            {
+                try
+                {
+                    var durable = await store.ReadTimingAsync(list.Id, ct);
+                    if (durable.Audit.Count != _audit.Count) { _audit.Clear(); _audit.AddRange(durable.Audit); Rebuild(); }
+                }
+                // The commit is durable. A failed re-read leaves the old audit version, so the next correction is refused as
+                // a conflict instead of overwriting; reselecting the run reloads it.
+                catch (Exception ex) when (ex is SeriesFileException or IOException) { }
+            }
+            return result;
+        }
+        finally { _state.Release(); }
     }
 
     public async Task IgnoreTimestampsAsync(Guid listId, long runSelectionVersion, IReadOnlyList<TimestampIgnoreTarget> targets,

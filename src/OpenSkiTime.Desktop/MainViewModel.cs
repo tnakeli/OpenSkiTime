@@ -16,7 +16,8 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     FisTimingDeviceCache? timingDeviceCache = null, HttpClient? submissionHttp = null,
     Reporting.ReportGenerationService? pdfGenerator = null, Reporting.IPdfOpener? pdfOpener = null,
     TimeProvider? timeProvider = null, UiPreferencesStore? uiPreferencesStore = null,
-    IAuditTrailReader? auditReader = null, DebugBundleExporter? debugBundleExporter = null) : ObservableObject, IDisposable
+    IAuditTrailReader? auditReader = null, DebugBundleExporter? debugBundleExporter = null,
+    UpdateClient? updateClient = null, bool installedCopy = false) : ObservableObject, IDisposable
 {
     private static readonly string[] s_dateFormats = ["dd.MM.yyyy", "d.M.yyyy"];
     private readonly RecentSeriesStore _recentSeriesStore = recentSeriesStore ?? new();
@@ -138,6 +139,8 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             SetStatus("Save or discard unsaved changes before leaving this view.", error: true);
             return;
         }
+        // Leaving Timing Report voids an open extra-impulse confirmation: nothing was committed and the busy state must end.
+        if (section != WorkspaceSection.TimingReport) { _extraImpulseDecision?.TrySetResult(false); }
         ActiveSection = section;
         if (section == WorkspaceSection.Competitions && Competitions.Count == 0 && !IsCompetitionEditing) { NewCompetition(); }
     }
