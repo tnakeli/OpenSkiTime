@@ -1,6 +1,6 @@
 # Settings
 
-Settings has five tabs: **API keys**, **Timing devices**, **Timing report**, **Live timing** and **About**. Each tab groups its fields in cards on one page column, like the event series form; a tab that saves several cards together ends with one action bar whose save button is on the right.
+Settings has six tabs (**API keys**, **Timing devices**, **Timing report**, **Live timing**, **About** and **Backups**). Each tab groups its fields in cards on one page column, like the event series form; a tab that saves several cards together ends with one action bar whose save button is on the right.
 
 ## API keys
 
@@ -54,6 +54,12 @@ Verification uses synthetic equipment and contacts. Tests cover endpoint authent
 Enter the Cloud server address and save its **publisher key**. A Cloud live timing server creates race sessions only for publishers holding a key issued by its operator; Local publishing needs no key. The key is saved per server origin in this Windows user's Credential Manager, never in the event file or preferences, and the status line shows whether a key is saved for the current address. Restart Cloud publishing after saving a new key. To publish on `live.openskiti.me`, contact the OpenSkiTime maintainer for a key; self-hosted servers issue their own. See [publisher keys](live-timing-cloud-deployment.md#publisher-keys).
 
 **Race radio provider keys** stores the API keys of the optional [race radio](race-radio.md): choose OpenAI, Google Gemini API, Google Gemini TTS (Vertex AI), ElevenLabs, Azure AI Speech or Google Cloud Text-to-Speech, paste the key and press **Save radio key**. Each key is saved for this Windows user in Credential Manager (`OpenSkiTime.LiveTiming.Radio:<provider>`), never in the event file, preferences or logs; **Remove radio key** deletes it. *Google Gemini TTS (Vertex AI)* takes an API key bound to a Google Cloud service account with the Vertex AI User role; while it is empty, the *Google Gemini API* key is used for those voices. The radio itself, its budget, the providers it uses and an optional background music folder are chosen per competition in the live timing control panel.
+
+## Backups
+
+**Enable automatic backups** is on by default. The default destination is `%LOCALAPPDATA%\OpenSkiTime\Backups`. When `OPENSKITIME_LOCAL_DATA` redirects local data, the default is the `Backups` folder there. Enter an absolute path or select **Browse…** to choose a folder. Clear the path to return to the default. Select **Save backup settings** to apply your changes and keep them for the next launch. These preferences stay outside the event series file.
+
+The status bar shows the last successful automatic backup for the open series and any failure or overdue warning. See [Automatic backups and restore](backups.md) for when copies are made and how to recover a series.
 
 ## About
 

@@ -8,6 +8,7 @@ public interface IFileDialogs
     Task<string?> ChooseNewAsync(string suggestedName);
     Task<string?> ChooseOpenAsync();
     Task<string?> ChooseBackupAsync(string suggestedName);
+    Task<string?> ChooseBackupFolderAsync() => Task.FromResult<string?>(null);
     Task<bool> ConfirmRemoveAsync(string competitionName);
     Task<bool> ConfirmDiscardChangesAsync(int changeCount);
     Task<string?> ChooseStartListExportAsync(string suggestedName, bool print);
@@ -21,6 +22,14 @@ public interface IFileDialogs
 
 public sealed class AvaloniaFileDialogs(Window owner) : IFileDialogs
 {
+    public async Task<string?> ChooseBackupFolderAsync()
+    {
+        var folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        { Title = "Choose automatic backup folder", AllowMultiple = false });
+        return folders.Count == 0 ? null : folders[0].TryGetLocalPath()
+            ?? throw new IOException("Choose a local folder.");
+    }
+
     public async Task<string?> ChooseDebugBundleAsync()
     {
         var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions

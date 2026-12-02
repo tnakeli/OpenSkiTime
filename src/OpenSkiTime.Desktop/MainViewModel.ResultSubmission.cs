@@ -149,9 +149,11 @@ public sealed partial class MainViewModel
         var path = workspace.FilePath;
         var expectedRevision = _current.Revision;
         var operatorName = string.IsNullOrWhiteSpace(TimingOperator) ? "Results operator" : TimingOperator;
+        var backup = _automaticBackup;
         var saved = await workspace.ApproveResultAsync(new(competitionId, _resultRace.FirstList.Id, _resultRace.SecondList?.Id,
             _resultFingerprint, _current.Revision, operatorName, FisResultXml.FileName(xmlRace, _current.Values), xml,
             penalty.Calculated, penalty.Applied, information));
+        backup?.RequestBoundary();
         if (workspace.FilePath == path && _current is not null)
         { _current = _current with { Revision = Math.Max(_current.Revision, expectedRevision + 1) }; }
         if (workspace.FilePath == path && ResultsCompetition?.Id == competitionId)

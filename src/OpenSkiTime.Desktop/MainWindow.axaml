@@ -625,12 +625,16 @@
     <Border Grid.Row="3" Classes="statusBar" Classes.error="{Binding IsError}"
             BorderThickness="0,1,0,0" Padding="12,4">
       <Grid ColumnDefinitions="*,Auto">
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource SuccessBrush}" VerticalAlignment="Center" IsVisible="{Binding !IsError}" />
-        <TextBlock Text="!" FontWeight="Bold" Foreground="{DynamicResource ErrorBrush}" IsVisible="{Binding IsError}" />
-        <TextBlock Text="{Binding StatusMessage}" Classes="statusText" Classes.error="{Binding IsError}"
-                   FontSize="12" TextWrapping="Wrap" />
-        <TextBlock Text="{Binding TimingCaptureLabel}" FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="560" IsVisible="{Binding IsTimingConnected}" />
+      <StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource SuccessBrush}" VerticalAlignment="Center" IsVisible="{Binding !IsError}" />
+          <TextBlock Text="!" FontWeight="Bold" Foreground="{DynamicResource ErrorBrush}" IsVisible="{Binding IsError}" />
+          <TextBlock Text="{Binding StatusMessage}" Classes="statusText" Classes.error="{Binding IsError}"
+                     FontSize="12" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding TimingCaptureLabel}" FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="560" IsVisible="{Binding IsTimingConnected}" />
+        </StackPanel>
+        <TextBlock Name="AutomaticBackupStatusText" Text="{Binding AutomaticBackupStatusText}" Classes="statusText"
+                   Classes.error="{Binding AutomaticBackupWarning}" TextWrapping="Wrap" IsVisible="{Binding HasAutomaticBackupStatus}" />
       </StackPanel>
       <!-- Timing: starters, on course and finished of the open run. -->
       <TextBlock Grid.Column="1" Name="TimingSummaryText" Text="{Binding TimingSummary}" FontSize="12" Foreground="{DynamicResource TextBrush}"

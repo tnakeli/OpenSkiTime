@@ -389,6 +389,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             await CompactAsync(temporary, ct);
             if (verify) { await VerifyFormatAsync(temporary, ct); }
             if (verifyCopy is not null) { await verifyCopy(temporary, ct); }
+            ct.ThrowIfCancellationRequested();
             File.Move(temporary, destination);
         }
         finally

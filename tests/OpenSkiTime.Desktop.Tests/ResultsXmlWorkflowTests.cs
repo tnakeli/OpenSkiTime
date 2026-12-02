@@ -61,7 +61,7 @@ public partial class DesktopWorkflowTests
 
     // A complete one-run FIS race with results, a penalty and full race information, ready for the XML.
     private static async Task<(string Folder, string XmlPath, SeriesWorkspace Workspace, MainViewModel Vm, Guid Competition)> FisXmlRaceAsync(
-        FisHandler handler, bool withToken = true, bool secondRace = false, bool legacyInformation = false, bool simulated = false)
+        FisHandler handler, bool withToken = true, bool secondRace = false, bool legacyInformation = false, bool simulated = false, bool automaticBackups = false)
     {
         var folder = Path.Combine(Path.GetTempPath(), "openskitime-fisxml-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -111,7 +111,8 @@ public partial class DesktopWorkflowTests
         var token = new ReportSettingsCredential(); if (withToken) { token.Save(FisMemberToken); }
         var http = new HttpClient(handler);
         var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak", ExportPath = xmlPath },
-            fisStore: new FisLocalStore(folder, new ReportSettingsCredential(), token), recentSeriesStore: new RecentSeriesStore(folder), submissionHttp: http);
+            fisStore: new FisLocalStore(folder, new ReportSettingsCredential(), token), recentSeriesStore: new RecentSeriesStore(folder), submissionHttp: http,
+            backupPreferencesStore: automaticBackups ? new AutomaticBackupPreferencesStore(folder) : null);
         await vm.OpenSeriesCommand.ExecuteAsync(null); await vm.ShowResultsCommand.ExecuteAsync(null); await vm.LoadResultsCommand.ExecuteAsync(null);
         Assert.False(vm.IsError, vm.StatusMessage);
         Assert.True(vm.ResultsReady, vm.ResultsRuleSource);
