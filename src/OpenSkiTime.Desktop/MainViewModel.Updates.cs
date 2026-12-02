@@ -17,6 +17,8 @@ public sealed partial class MainViewModel
 
     private readonly CancellationTokenSource _updateLifetime = new();
     private CancellationTokenSource? _updateCheck;
+    private CancellationTokenSource? _updateDownload;
+    private bool _updateDownloadFailed;
     private UpdateManifest? _offeredUpdate;
     private DateTimeOffset? _lastSuccessfulUpdateCheck;
     private bool _updateStartupScheduled;
@@ -26,12 +28,16 @@ public sealed partial class MainViewModel
     /// <summary>The running or last finished update check, for tests and orderly shutdown.</summary>
     public Task UpdateCheckTask { get; private set; } = Task.CompletedTask;
     public bool IsUpdateCheckingEnabled => updateClient is not null;
-    public bool CanCheckForUpdates => updateClient is not null && UpdateState != UpdateCheckState.Checking;
+    public bool CanCheckForUpdates => updateClient is not null && UpdateState != UpdateCheckState.Checking && !IsDownloadingUpdate;
     public bool IsUpdateChipVisible => UpdateState == UpdateCheckState.Available;
     public string UpdateChipText { get; } = "Update available";
     public bool IsUpdateAvailable => _offeredUpdate is not null;
-    /// <summary>Installed copies will install the update in a later release; copies without unins000.exe only link to the download page.</summary>
-    public bool ShowUpdateDownloadPageLink => IsUpdateAvailable && !installedCopy;
+    private bool SupportsInstallerDownload => installedCopy && OperatingSystem.IsWindows();
+    public bool ShowUpdateDownloadPageLink => IsUpdateAvailable && (!SupportsInstallerDownload || _updateDownloadFailed);
+    public bool ShowDownloadUpdate => IsUpdateAvailable && SupportsInstallerDownload && !IsDownloadingUpdate;
+    public bool CanDownloadUpdate => ShowDownloadUpdate && CanCheckForUpdates && !_updatesDisposed;
+    public bool IsDownloadingUpdate => _updateDownload is not null;
+    public string? UpdateDownloadStatus { get; private set; }
     public Uri? UpdateReleaseNotesUri => _offeredUpdate is null ? null : new Uri(_offeredUpdate.ReleaseNotesUrl);
     public Uri UpdateDownloadPageUri { get; } = new(UpdateManifest.DownloadPageUrl);
     public string UpdateStatusText => UpdateState switch
@@ -74,7 +80,7 @@ public sealed partial class MainViewModel
     [RelayCommand(CanExecute = nameof(CanCheckForUpdates))]
     public async Task CheckForUpdatesAsync()
     {
-        if (updateClient is null || _updatesDisposed || UpdateState == UpdateCheckState.Checking) { return; }
+        if (updateClient is null || _updatesDisposed || !CanCheckForUpdates) { return; }
         var previous = UpdateState;
         using var check = CancellationTokenSource.CreateLinkedTokenSource(_updateLifetime.Token);
         _updateCheck = check;
@@ -84,7 +90,7 @@ public sealed partial class MainViewModel
             var manifest = await Task.Run(() => updateClient.CheckAsync(check.Token), check.Token);
             _lastSuccessfulUpdateCheck = (timeProvider ?? TimeProvider.System).GetLocalNow();
             var offered = UpdateOffer.IsOffered(ProductInfo.Version, manifest, updateClient.Endpoint.Rehearsal);
-            _offeredUpdate = offered ? manifest : null;
+            SetUpdateOffer(offered ? manifest : null);
             SetUpdateState(offered ? UpdateCheckState.Available : UpdateCheckState.UpToDate);
         }
         catch (OperationCanceledException)
@@ -94,10 +100,23 @@ public sealed partial class MainViewModel
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _offeredUpdate = null;
+            SetUpdateOffer(null);
             SetUpdateState(UpdateCheckState.Failed);
         }
         finally { if (ReferenceEquals(_updateCheck, check)) { _updateCheck = null; } }
+    }
+
+    private void SetUpdateOffer(UpdateManifest? offer)
+    {
+        if (_offeredUpdate?.Version.Text != offer?.Version.Text
+            || _offeredUpdate?.InstallerSize != offer?.InstallerSize
+            || _offeredUpdate?.InstallerSha256 != offer?.InstallerSha256)
+        {
+            _updateDownloadFailed = false;
+            SetDownloadStatus(null);
+        }
+
+        _offeredUpdate = offer;
     }
 
     private void SetUpdateState(UpdateCheckState state)
@@ -107,10 +126,72 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(UpdateStatusText));
         OnPropertyChanged(nameof(IsUpdateChipVisible));
         OnPropertyChanged(nameof(IsUpdateAvailable));
-        OnPropertyChanged(nameof(ShowUpdateDownloadPageLink));
         OnPropertyChanged(nameof(UpdateReleaseNotesUri));
+        NotifyDownloadState();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanDownloadUpdate))]
+    public async Task DownloadUpdateAsync()
+    {
+        if (!CanDownloadUpdate || updateClient is null || _offeredUpdate is not { } offer) { return; }
+
+        using var download = CancellationTokenSource.CreateLinkedTokenSource(_updateLifetime.Token);
+        _updateDownload = download;
+        _updateDownloadFailed = false;
+        SetDownloadStatus("Connecting to the installer server…");
+        NotifyDownloadState();
+        var progress = new Progress<int>(percent =>
+        {
+            if (ReferenceEquals(_updateDownload, download) && !download.IsCancellationRequested)
+            {
+                SetDownloadStatus(percent == 100 ? "Verifying installer…" : $"Downloading installer… {percent}%");
+            }
+        });
+
+        try
+        {
+            var path = await Task.Run(() => updateClient.DownloadInstallerAsync(offer, progress, download.Token), download.Token);
+            SetDownloadStatus($"Verified installer saved to {path}");
+        }
+        catch (OperationCanceledException) when (download.IsCancellationRequested)
+        {
+            SetDownloadStatus("Download cancelled. Choose Download update to retry.");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _updateDownloadFailed = true;
+            var reason = ex is UpdateDownloadException ? ex.Message : "Could not download or save the installer.";
+            SetDownloadStatus($"{reason} Retry or open the download page.");
+        }
+        finally
+        {
+            _updateDownload = null;
+            NotifyDownloadState();
+        }
+    }
+
+    [RelayCommand]
+    private void CancelUpdateDownload()
+    {
+        if (_updateDownload is not { IsCancellationRequested: false } download) { return; }
+        download.Cancel();
+        SetDownloadStatus("Cancelling download…");
+    }
+
+    private void SetDownloadStatus(string? status)
+    {
+        UpdateDownloadStatus = status;
+        OnPropertyChanged(nameof(UpdateDownloadStatus));
+    }
+
+    private void NotifyDownloadState()
+    {
+        OnPropertyChanged(nameof(ShowUpdateDownloadPageLink));
+        OnPropertyChanged(nameof(ShowDownloadUpdate));
+        OnPropertyChanged(nameof(IsDownloadingUpdate));
         OnPropertyChanged(nameof(CanCheckForUpdates));
         CheckForUpdatesCommand.NotifyCanExecuteChanged();
+        DownloadUpdateCommand.NotifyCanExecuteChanged();
     }
 
     private void DisposeUpdates()

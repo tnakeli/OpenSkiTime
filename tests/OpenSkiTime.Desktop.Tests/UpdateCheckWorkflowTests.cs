@@ -553,7 +553,10 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
             var page = Find<HyperlinkButton>(window, "UpdateDownloadPageLink");
             Assert.True(notes.IsEffectivelyVisible);
             Assert.Equal("https://github.com/tnakeli/OpenSkiTime/releases/tag/v99.0.0", notes.NavigateUri!.AbsoluteUri);
-            Assert.Equal(!installedCopy, page.IsEffectivelyVisible);
+            var supportsDownload = installedCopy && OperatingSystem.IsWindows();
+            Assert.Equal(!supportsDownload, page.IsEffectivelyVisible);
+            Assert.Equal(supportsDownload, Find<Button>(window, "DownloadUpdateButton").IsEffectivelyVisible);
+            Assert.False(Find<Button>(window, "CancelUpdateDownloadButton").IsEffectivelyVisible);
             Assert.Equal("https://openskiti.me/download/", page.NavigateUri!.AbsoluteUri);
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(),
                 x => x.Text is { } text && text.Contains("checks openskiti.me for new versions without sending race data", StringComparison.Ordinal));
@@ -564,6 +567,65 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
             chip.Command!.Execute(null);
             Assert.True(vm.IsSettingsSection);
             Assert.Equal(MainViewModel.AboutSettingsTab, vm.SelectedSettingsTab);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task InstalledAboutCancelsAnExplicitDownloadAndOffersTheFallbackAfterFailure()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "In-app installer downloads require Windows.");
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var downloads = 0;
+        using var vm = Create(new FakeHandler(async (request, token) =>
+        {
+            if (request.RequestUri == UpdateEndpoint.Default.ManifestUri)
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ManifestJson()) };
+            }
+
+            if (++downloads == 1)
+            {
+                started.SetResult();
+                await Task.Delay(Timeout.Infinite, token);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        }));
+        var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
+        window.Show();
+        try
+        {
+            vm.SelectedSettingsTab = MainViewModel.AboutSettingsTab;
+            vm.ShowSettingsCommand.Execute(null);
+            await vm.UpdateCheckTask;
+            Layout(window);
+            Assert.Equal(0, downloads);
+
+            var download = Find<Button>(window, "DownloadUpdateButton");
+            var cancel = Find<Button>(window, "CancelUpdateDownloadButton");
+            var status = Find<TextBlock>(window, "UpdateDownloadStatusText");
+            var fallback = Find<HyperlinkButton>(window, "UpdateDownloadPageLink");
+            download.Command!.Execute(null);
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Layout(window);
+            Assert.Equal("Connecting to the installer server…", status.Text);
+            Assert.True(cancel.IsEffectivelyVisible);
+            Assert.False(download.IsEffectivelyVisible);
+            Assert.False(Find<Button>(window, "CheckForUpdatesButton").IsEffectivelyEnabled);
+
+            cancel.Command!.Execute(null);
+            await vm.DownloadUpdateCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(5));
+            Layout(window);
+            Assert.Equal("Download cancelled. Choose Download update to retry.", status.Text);
+            Assert.False(cancel.IsEffectivelyVisible);
+
+            await vm.DownloadUpdateCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(5));
+            Layout(window);
+            Assert.Equal(2, downloads);
+            Assert.Equal("The installer server returned HTTP 503. Retry or open the download page.", status.Text);
+            Assert.True(fallback.IsEffectivelyVisible);
+            Assert.True(download.IsEffectivelyEnabled);
         }
         finally { window.Close(); }
     }

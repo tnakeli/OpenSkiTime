@@ -16,11 +16,17 @@ public sealed class App : Avalonia.Application, IDisposable
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            var installedCopy = UpdateClient.IsInstalledCopy();
+            if (OperatingSystem.IsWindows() && installedCopy)
+            {
+                _ = Task.Run(() => UpdateDownloader.CleanStaleFiles(UpdateClient.UpdatesDirectory, DateTimeOffset.UtcNow));
+            }
+
             _workspace = new SeriesWorkspace(new SqliteSeriesFileStore(new Devices.AlgeDecoderFactory()), new Devices.AlgeDecoderFactory());
             var window = new MainWindow();
             _viewModel = new MainViewModel(_workspace, new AvaloniaFileDialogs(window),
                 new AvaloniaEntryExchange(window), timingPreferencesStore: new TimingPreferencesStore(),
-                updateClient: CreateUpdateClient(), installedCopy: UpdateClient.IsInstalledCopy());
+                updateClient: CreateUpdateClient(), installedCopy: installedCopy);
             _viewModel.LoadTimingPreferences();
             _viewModel.LoadUiPreferences();
             window.DataContext = _viewModel;

@@ -209,8 +209,11 @@
         <TextBlock Name="UpdateStatusText" Text="{Binding UpdateStatusText}" VerticalAlignment="Center" TextWrapping="Wrap"/>
         <Button Name="CheckForUpdatesButton" Content="Check now" Command="{Binding CheckForUpdatesCommand}" Classes="secondaryAction"/>
         <HyperlinkButton Name="UpdateReleaseNotesLink" Content="What's new" NavigateUri="{Binding UpdateReleaseNotesUri}" IsVisible="{Binding IsUpdateAvailable}" VerticalAlignment="Center"/>
+        <Button Name="DownloadUpdateButton" Content="Download update" Command="{Binding DownloadUpdateCommand}" IsVisible="{Binding ShowDownloadUpdate}" Classes="secondaryAction"/>
+        <Button Name="CancelUpdateDownloadButton" Content="Cancel" Command="{Binding CancelUpdateDownloadCommand}" IsVisible="{Binding IsDownloadingUpdate}" Classes="secondaryAction"/>
         <HyperlinkButton Name="UpdateDownloadPageLink" Content="Download page" NavigateUri="{Binding UpdateDownloadPageUri}" IsVisible="{Binding ShowUpdateDownloadPageLink}" VerticalAlignment="Center"/>
        </WrapPanel>
+       <TextBlock Name="UpdateDownloadStatusText" Text="{Binding UpdateDownloadStatus}" IsVisible="{Binding UpdateDownloadStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" Classes="supportingText"/>
        <TextBlock Text="Open-source alpine ski race timing. Local race operation works offline; online integrations are optional." TextWrapping="Wrap"/>
       </StackPanel>
      </Border>
