@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Automatic series backups** make verified copies of changed series every five minutes and at race boundaries. Choose the destination in **Settings → Backups** and see the last successful backup or any warning in the status bar, including an overdue warning if the backup requested when you re-enable automatic backups has yet to succeed after ten minutes. ([#140](https://github.com/tnakeli/OpenSkiTime/issues/140))
+
 - **Live** in PDF Factory shares selected, verified reports with Local and Cloud live race pages. The selection travels with the series, and a replacement goes live after it uploads successfully. ([#150](https://github.com/tnakeli/OpenSkiTime/issues/150))
 
 - **Return to start** in Timing's on-course, ranking and latest-finisher menus returns one racer to the start queue. You can also drop the racer anywhere in **At start**. Resetting recorded finish or result times requires confirmation and retains the original impulses and audit history. ([#175](https://github.com/tnakeli/OpenSkiTime/issues/175))

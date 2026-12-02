@@ -1,6 +1,24 @@
 # Online backups
 
-`SeriesBackupService` (in `OpenSkiTime.Persistence`) writes verified, standalone backups of an open series while timing is captured. This page describes what it guarantees, how backups are named and rotated, and why a live `.ost` file must never be copied by hand. The service has no scheduling and no user interface yet; callers ask for a backup through `RequestBackupAsync`.
+OpenSkiTime writes verified, standalone backups of an open series while timing capture continues.
+
+## Automatic backups
+
+Automatic backups are enabled by default. Change the destination or turn them off under **Settings → Backups**, then select **Save backup settings**. The settings stay on this computer when you transfer a series. If the file was opened with backups off, enabling them requests a backup to cover any changes made while they were off.
+
+OpenSkiTime checks for committed changes every five minutes and skips the scheduled copy if the open series is unchanged. Creating a series counts as a change. Moving to another run, approving results or the timing report, and closing or switching away from a series also request a backup. Overlapping requests share one follow-up to the copy in progress.
+
+The status bar shows the last successful automatic backup for the open series during this session. A failure appears in the status bar and timing capture continues. **Backup overdue** appears ten minutes after changes are detected if a backup has yet to succeed. When you enable backups on an open series, the backup requested to cover possible changes while backups were off has the same ten-minute deadline. A successful retry clears the failure and overdue warning. If the destination is unavailable, check the folder, permissions and free space. You can save a corrected destination in **Settings → Backups**.
+
+Closing drains timing writes, then gives the automatic backup and its SQLite cleanup up to three seconds to finish. If the deadline expires, the committed changes remain in the original database, possibly in its WAL. If you see sidecar files after closing, reopen the original in OpenSkiTime and use **File → Backup / transfer** to make a portable copy.
+
+## Restore a backup
+
+1. Close the affected series and keep its original files available for recovery.
+2. In your backup folder, find the series subfolder and select a dated `.ost` file. Copy it to a new working location and give the copy a descriptive name. Keep the dated backup in place.
+3. Open the working copy with **File → Open file**. Check the competitors, timing, audit history and any approvals before resuming the race. Changes committed after that backup stay in the original series.
+
+Use **File → Backup / transfer** whenever you need a verified portable copy at a destination of your choice.
 
 ## Do not copy a live file by hand
 
@@ -8,7 +26,7 @@ OpenSkiTime keeps each `.ost` file in SQLite WAL mode. While a series is open, c
 
 ## Privacy
 
-A backup is a complete copy of the series: all competitors with their personal data, results, raw timing input, audit history and operator names. It is personal race data. Backups stay on the local machine in the folder described below; the service never uploads or shares them. Treat a backup, and the backup folder, like the series file itself when you hand it to someone, store it elsewhere or delete it. Backups are not encrypted.
+A backup is a complete copy of the series: all competitors with their personal data, results, raw timing input, audit history and operator names. It is personal race data. OpenSkiTime writes backups to the configured folder and does not upload them. Treat a backup, and the backup folder, like the series file itself when you hand it to someone, store it elsewhere or delete it. Backups are not encrypted.
 
 ## What a backup is
 
@@ -19,7 +37,7 @@ A backup is a complete copy of the series: all competitors with their personal d
 
 ## Where backups go, and how they are named
 
-- Default: the `Backups` folder in the user's local application data (`%LOCALAPPDATA%\OpenSkiTime\Backups`). The caller can supply another folder through `SeriesBackupOptions.DestinationDirectory`.
+- The default is the `Backups` folder in the user's local application data (`%LOCALAPPDATA%\OpenSkiTime\Backups`). Choose another folder in **Settings → Backups**.
 - Every series has its own sub-folder named by its identity (`Series.Id`, 32 hexadecimal digits). Backups of different series never mix.
 - File name: `<series id>-<yyyyMMdd>-<HHmmssfff>.ost`, with the time in UTC. A name that is already taken moves to the next free millisecond; nothing is overwritten, including a manual backup that happens to use such a name.
 - After a backup is published, the service writes `<name>.ost.owner`, a small text record (series id, length, SHA-256 and the file identity on its volume: volume serial number and file index of the published file). It is the proof that the service created that exact file instance. Do not edit or delete it by hand. A backup without a record, or whose record does not match the file, is never removed by retention. A crash between publication and the record leaves an extra backup, never a deleted one.

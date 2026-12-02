@@ -115,6 +115,7 @@ public sealed partial class MainViewModel
         ApprovedTimingReport approved;
         var request = new ApproveTimingReportRequest(_reportDraft!.CompetitionId, _reportSaved!.Revision,
             _current!.Revision, TimingOperator, DateTimeOffset.UtcNow, ReportSoftwareVersion);
+        var backup = _automaticBackup;
         try { approved = await workspace.ApproveTimingReportAsync(request); }
         // The event file explains what blocks approval (shared readiness check): show it as the list of blockers, not as one error.
         // When extra Unassigned impulses are the only blockers, the operator may confirm them instead (one atomic commit).
@@ -128,6 +129,7 @@ public sealed partial class MainViewModel
         { if (fieldErrors.Length == 0) { ReportValidation = ex.Message; } return null; }
         // The missing fields are already listed; any other refusal of the event file (changed timing, simulation) joins them in the list, not the headline.
         catch (DomainValidationException ex) when (fieldErrors.Length > 0) { ReportValidation = fieldErrors + "\n" + ex.Message; return null; }
+        backup?.RequestBoundary();
         if (ReportApprovals.All(x => x.Id != approved.Id)) { ReportApprovals.Insert(0, approved); }
         SelectedReportApproval = ReportApprovals.First(x => x.Id == approved.Id);
         _current = await workspace.ReadAsync();

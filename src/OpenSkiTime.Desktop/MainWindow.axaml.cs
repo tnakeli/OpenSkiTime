@@ -31,8 +31,7 @@ public partial class MainWindow : Window
             if (DataContext is not MainViewModel vm || _timingCloseReady) { return; }
             if (!vm.CanLeaveDrawInput()) { e.Cancel = true; return; }
             e.Cancel = true;
-            if (!await vm.FlushRaceInformationAsync()) { return; }
-            if (await vm.StopTimingForCloseAsync()) { _timingCloseReady = true; Close(); }
+            if (await vm.PrepareWindowCloseAsync()) { _timingCloseReady = true; Close(); }
         };
         Opened += (_, _) => _ = (DataContext as MainViewModel)?.ScheduleStartupUpdateCheck();
         AddHandler(KeyDownEvent, OnGridKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -71,7 +70,7 @@ public partial class MainWindow : Window
     private void OnRecentFilesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         => RebuildRecentMenu();
 
-    private static readonly string[] s_settingsTabs = ["API keys", "Timing devices", "Timing report", "Live timing", "About"];
+    private static readonly string[] s_settingsTabs = ["API keys", "Timing devices", "Timing report", "Live timing", "About", "Backups"];
 
     // File and Settings menus of the title bar. Recent files are a submenu of File.
     private void BuildTitleMenus()
