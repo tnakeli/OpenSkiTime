@@ -19,6 +19,8 @@ A change of the EF Core version that changes the generated table or index SQL al
 
 Version 2 adds the competition announcement and clearing tables and their indexes and triggers. Posts store the competition, plain text, operator and UTC ticks. Clears reference their posts and record the operator, UTC ticks and whether the action cleared all active posts. The rows are append-only and trigger-protected. Posting and clearing use a writer transaction so the active limit and audit history are enforced together. Announcement writes share the timing writer lock. When capture is active, only the session that owns the capture lease can write announcements. The v1 upgrade only adds schema objects and preserves existing race and timing data.
 
+Version 3 adds the live publication ledger. Each row binds a publisher session to a competition and records the last reserved pre-draw sequence, the first-run-published marker and any retained transition snapshot. Desktop commits the ledger through a private current-user pipe before the worker uploads. Cloud session credentials remain in Windows Credential Manager. A resumed credential without a ledger row is classified as published on its first ledger transaction, including credentials from version 2 files. An unused session created after the upgrade can publish pre-draw after reserving a sequence.
+
 ## Opening and upgrading
 
 Opening a file first checks it read-only: one `Series` row with the format marker, the version, and `PRAGMA integrity_check`. Then:

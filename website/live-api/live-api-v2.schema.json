@@ -1,0 +1,346 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openskiti.me/live-api/live-api-v2.schema.json",
+  "title": "OpenSkiTime Live API v2",
+  "$defs": {
+    "SessionStatus": {
+      "type": "string",
+      "enum": [
+        "Live",
+        "Deleted",
+        "Awaiting",
+        "PreDraw"
+      ]
+    },
+    "State": {
+      "$ref": "./live-api.schema.json#/$defs/State"
+    },
+    "DeltaMessage": {
+      "$ref": "./live-api.schema.json#/$defs/DeltaMessage"
+    },
+    "Race": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sessionId",
+        "name",
+        "place",
+        "discipline",
+        "date",
+        "gender",
+        "category",
+        "isFis",
+        "codex",
+        "updatedAt",
+        "paused",
+        "status"
+      ],
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The race on this server. A race published again can get a new ID."
+        },
+        "name": {
+          "type": "string"
+        },
+        "place": {
+          "type": "string"
+        },
+        "discipline": {
+          "type": "string",
+          "description": "Discipline code as the organizer entered it, for example SL or GS."
+        },
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "gender": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "isFis": {
+          "type": "boolean"
+        },
+        "codex": {
+          "type": "string",
+          "description": "Race codex; empty when the race has none."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "paused": {
+          "type": "boolean",
+          "description": "The organizer has stopped publishing for now."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Live",
+            "PreDraw"
+          ]
+        }
+      }
+    },
+    "PreDrawEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "lastName",
+        "firstName",
+        "nation",
+        "club",
+        "fisCode",
+        "category"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*(?![\\s\\S])",
+          "minLength": 1
+        },
+        "lastName": {
+          "type": "string",
+          "maxLength": 320,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*(?![\\s\\S])"
+        },
+        "firstName": {
+          "type": "string",
+          "maxLength": 320,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*(?![\\s\\S])"
+        },
+        "nation": {
+          "type": "string",
+          "maxLength": 320,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*(?![\\s\\S])"
+        },
+        "club": {
+          "type": "string",
+          "maxLength": 320,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*(?![\\s\\S])"
+        },
+        "fisCode": {
+          "type": "string",
+          "maxLength": 320,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*(?![\\s\\S])"
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 320,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*(?![\\s\\S])"
+        }
+      }
+    },
+    "PreDraw": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "competition",
+        "entriesPublished",
+        "entries",
+        "updatedAt",
+        "paused"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "competition": {
+          "$ref": "./live-api.schema.json#/$defs/Competition"
+        },
+        "entriesPublished": {
+          "type": "boolean",
+          "default": false
+        },
+        "entries": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": {
+            "$ref": "#/$defs/PreDrawEntry"
+          },
+          "description": "Display order. Entry IDs must be unique within the session."
+        },
+        "announcements": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "$ref": "./live-api.schema.json#/$defs/Announcement"
+          }
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "paused": {
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "properties": {
+          "entriesPublished": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "entries": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    "SyncMessage": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "generation",
+            "revision",
+            "state"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "Live"
+              ]
+            },
+            "generation": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "state": {
+              "$ref": "#/$defs/State"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "generation",
+            "revision",
+            "state",
+            "preDraw"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "PreDraw"
+              ]
+            },
+            "generation": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "state": {
+              "type": "null"
+            },
+            "preDraw": {
+              "$ref": "#/$defs/PreDraw"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "generation",
+            "revision",
+            "state"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "Awaiting",
+                "Deleted"
+              ]
+            },
+            "generation": {
+              "type": "null"
+            },
+            "revision": {
+              "const": 0
+            },
+            "state": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
+    "BeaconMessage": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "generation",
+            "revision"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "Live",
+                "PreDraw"
+              ]
+            },
+            "generation": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "generation",
+            "revision"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "Awaiting",
+                "Deleted"
+              ]
+            },
+            "generation": {
+              "type": "null"
+            },
+            "revision": {
+              "const": 0
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -48,22 +48,13 @@ public sealed record LiveSnapshot(long Version, LiveCompetition Competition, Liv
 
     public void Validate(int maxCompetitors = 2000)
     {
-        if (Version < 0 || Competition is null || Competitors is null || Runs is null
-            || string.IsNullOrWhiteSpace(Competition.Name) || Competition.IntermediateCount is < 0 or > 20 || Competition.RunCount is < 0 or > 99
+        if (Version < 0 || Competitors is null || Runs is null
             || Competitors.Length > maxCompetitors || Runs.Length is < 1 or > 99 || CurrentRun is < 1 or > 99
             || Runs.Any(x => x is null) || UpdatedAt == default
             || !Runs.Any(x => x.Number == CurrentRun) || Runs.Select(x => x.Number).Distinct().Count() != Runs.Length)
         { throw new LiveValidationException("Invalid live competition snapshot."); }
-        if (Announcements is { } announcements)
-        {
-            if (announcements.Length > 10 || announcements.Any(a => a is null || a.Id <= 0
-                    || a.PostedAt.UtcTicks == 0 || !ValidAnnouncementText(a.Text))
-                || announcements.Select(a => a.Id).Distinct().Count() != announcements.Length
-                || !announcements.SequenceEqual(announcements.OrderByDescending(a => a.PostedAt).ThenByDescending(a => a.Id)))
-            { throw new LiveValidationException("Invalid live announcements."); }
-        }
-        foreach (var text in new[] { Competition.Name, Competition.Place, Competition.Discipline, Competition.Codex,
-                     Competition.Gender, Competition.Category, Competition.Slope }) { ValidateText(text); }
+        ValidateCompetition(Competition);
+        ValidateAnnouncements(Announcements);
         if (Competitors.Any(x => x is null || x.Bib is < 1 or > 99999)
             || Competitors.Select(x => x.Bib).Distinct().Count() != Competitors.Length)
         { throw new LiveValidationException("Competitor bibs must be unique and positive."); }
@@ -101,6 +92,27 @@ public sealed record LiveSnapshot(long Version, LiveCompetition Competition, Liv
             || r.Splits.Select(x => x.Number).Distinct().Count() != r.Splits.Length)
         { throw new LiveValidationException("Invalid live result."); }
     }
+    internal static void ValidateCompetition(LiveCompetition competition)
+    {
+        if (competition is null || string.IsNullOrWhiteSpace(competition.Name)
+            || competition.IntermediateCount is < 0 or > 20 || competition.RunCount is < 0 or > 99)
+        { throw new LiveValidationException("Invalid live competition."); }
+        foreach (var text in new[] { competition.Name, competition.Place, competition.Discipline, competition.Codex,
+                     competition.Gender, competition.Category, competition.Slope }) { ValidateText(text); }
+    }
+
+    internal static void ValidateAnnouncements(LiveAnnouncement[]? announcements)
+    {
+        if (announcements is not null)
+        {
+            if (announcements.Length > 10 || announcements.Any(a => a is null || a.Id <= 0
+                    || a.PostedAt.UtcTicks == 0 || !ValidAnnouncementText(a.Text))
+                || announcements.Select(a => a.Id).Distinct().Count() != announcements.Length
+                || !announcements.SequenceEqual(announcements.OrderByDescending(a => a.PostedAt).ThenByDescending(a => a.Id)))
+            { throw new LiveValidationException("Invalid live announcements."); }
+        }
+    }
+
     private static bool ValidAnnouncementText(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) { return false; }
@@ -115,7 +127,7 @@ public sealed record LiveSnapshot(long Version, LiveCompetition Competition, Liv
         return true;
     }
 
-    private static void ValidateText(string text)
+    internal static void ValidateText(string text)
     { if (text is null || text.Length > 320 || text.Any(char.IsControl)) { throw new LiveValidationException("Invalid live text."); } }
 }
 public sealed class LiveValidationException(string message) : Exception(message);
@@ -131,6 +143,7 @@ public sealed record PublisherHealth(PublisherState State, string Endpoint = "",
     /// <summary>Progress that is not an error, such as waiting for a cloud server to wake from scale-to-zero.</summary>
     public string? Notice { get; init; }
     public bool? AnnouncementsSupported { get; init; }
+    public bool IsPreDraw { get; init; }
     /// <summary>Latest load report of a standalone live timing server, and the publisher's round trip for fetching it.</summary>
     public LiveServerStats? Server { get; init; }
     public int? RoundTripMs { get; init; }
@@ -152,8 +165,8 @@ public sealed record LiveResponseStats(int Count, double AverageMs, double P95Ms
 public sealed record LiveResourceStats(double CpuPercent, int Processors, long WorkingSetBytes, long GcHeapBytes, long MemoryLimitBytes,
     long ThreadPoolQueue);
 public sealed record PublisherOptions(PublisherKind Kind, string Endpoint, string FisPassword = "", int TcpPort = 1550,
-    string? LocalServerAssembly = null, LiveSession? ResumeSession = null, string? LocalSigningKey = null, string? PublisherKey = null);
-public sealed record WorkerInput(string Command, PublisherOptions? Options = null, LiveSnapshot? Snapshot = null, LivePdfSelection? PdfSelection = null);
+    string? LocalServerAssembly = null, LiveSession? ResumeSession = null, string? LocalSigningKey = null, string? PublisherKey = null, string? LedgerPipe = null, Guid? CompetitionId = null);
+public sealed record WorkerInput(string Command, PublisherOptions? Options = null, LiveSnapshot? Snapshot = null, LivePreDraw? PreDraw = null, LivePdfSelection? PdfSelection = null);
 // Private current-user IPC only. Never serialize this envelope into diagnostic logs.
 public sealed record WorkerOutput(PublisherHealth Health, LiveSession? Session);
 /// <summary>

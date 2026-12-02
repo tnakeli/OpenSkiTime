@@ -31,6 +31,12 @@ public partial class DesktopWorkflowTests
             vm.SelectedCompetition = Assert.Single(vm.Competitions);
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 900, WindowState = WindowState.Normal };
             window.Show(); window.UpdateLayout();
+            var live = window.FindControl<Button>("CompetitionLiveTimingButton")!;
+            Assert.True(live.IsEffectivelyVisible);
+            vm.SelectedCompetition = null;
+            Assert.False(live.IsEffectivelyVisible);
+            vm.SelectedCompetition = Assert.Single(vm.Competitions);
+            Assert.True(live.IsEffectivelyVisible);
             var input = window.FindControl<ComboBox>("CompetitionCategoryInput")!;
             var rules = window.FindControl<CheckBox>("CompetitionFisCheckBox")!;
             // An editable choice: the FIS codes are offered, and a code that is not listed can still be typed.

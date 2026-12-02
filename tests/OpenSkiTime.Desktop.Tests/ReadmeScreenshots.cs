@@ -311,9 +311,9 @@ public partial class DesktopWorkflowTests
             {
                 var start = TimeSpan.FromHours(12).Ticks + (entry.Position - 1) * 2 * TimeSpan.TicksPerMinute;
                 await timing.ArmAsync(entry.Bib, null); await simulator.PulseAsync(0, start);
-                await ReportUntil(() => timing.Snapshot!.Results.Single(x => x.Bib == entry.Bib).Status == TimingStatus.OnCourse);
+                await ReportUntilStatus(timing, entry.Bib, TimingStatus.OnCourse);
                 await timing.ArmAsync(null, entry.Bib); await simulator.PulseAsync(1, start + TimeSpan.TicksPerMinute);
-                await ReportUntil(() => timing.Snapshot!.Results.Single(x => x.Bib == entry.Bib).Status == TimingStatus.Finished);
+                await ReportUntilStatus(timing, entry.Bib, TimingStatus.Finished);
             }
             await timing.StopAsync();
             using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },

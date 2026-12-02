@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- Live API v2 adds pre-draw races with `?api=2` and `WatchSync(sessionId, 2)`. The race page can show announcements and optional entries before the draw. Live API v1 keeps working for at least 12 months after this release, and publisher protocol stays at version 2. ([#147](https://github.com/tnakeli/OpenSkiTime/issues/147))
 - Live race pages show a **Documents** section with PDF titles, update times and sizes. The section updates as reports change, and the previous copy stays online while a replacement uploads. ([#150](https://github.com/tnakeli/OpenSkiTime/issues/150))
 
 - Live race pages show organizer announcements on desktop and mobile. Posts and clears update the page immediately, and full Live API snapshots include active announcements. ([#145](https://github.com/tnakeli/OpenSkiTime/issues/145))

@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace OpenSkiTime.LiveTiming.Publishing;
 
-public sealed class StandalonePublisher : IDisposable
+public sealed partial class StandalonePublisher : IDisposable
 {
     private readonly HttpClient _http;
     private LiveSnapshot? _sent;
@@ -56,6 +56,52 @@ public sealed class StandalonePublisher : IDisposable
         ArgumentNullException.ThrowIfNull(snapshot);
         using var priority = ResultPublishingPriority.Begin(_http.BaseAddress!);
         snapshot.Validate();
+        await EnsureSessionAsync(ct);
+        if (_ledger is not null && _sent is null && await PrepareFirstLiveAsync(snapshot, ct))
+        {
+            _sent = snapshot;
+            return;
+        }
+        // Every reconnect and metadata/order change is repaired with the latest full state, never an unbounded replay queue.
+        var changes = _sent is null ? [] : Changes(_sent, snapshot);
+        var structureChanged = _sent is null || _sent.Competition != snapshot.Competition || _sent.CurrentRun != snapshot.CurrentRun
+            || snapshot.Runs.Any(r => _sent.Runs.FirstOrDefault(p => p.Number == r.Number)?.Results.Any(p => !r.Results.Any(x => x.Bib == p.Bib)) == true)
+            || !_sent.Competitors.SequenceEqual(snapshot.Competitors) || _sent.Runs.Length != snapshot.Runs.Length
+            || snapshot.Runs.Any(r => !_sent.Runs.Any(p => p.Number == r.Number && p.StartOrder.SequenceEqual(r.StartOrder)))
+            || !(_sent.Announcements ?? []).SequenceEqual(snapshot.Announcements ?? [])
+            // Result events carry no forerunners, so any forerunner change goes out with the full state.
+            || snapshot.Runs.Any(r => !(_sent.Runs.FirstOrDefault(p => p.Number == r.Number)?.Forerunners ?? []).SequenceEqual(r.Forerunners ?? []));
+        // One changed row is an event. Several (a new leader moves every rank and gap) replace the state at once: viewers
+        // never see a half-applied ranking, and one request replaces a request and a broadcast per row.
+        if (refresh || structureChanged || changes.Length != 1)
+        {
+            using var response = await SendAsync(token => _http.PutAsJsonAsync($"api/sessions/{Session!.SessionId}/state", snapshot, LiveJson.Options, token), ct);
+            _log($"Full snapshot publish HTTP {(int)response.StatusCode}, version {snapshot.Version}");
+            Ensure(response);
+        }
+        else
+        {
+            var wireVersion = _sent!.Version;
+            foreach (var change in changes)
+            {
+                // Wire revision is contiguous even when authoritative snapshots were coalesced by IPC.
+                snapshot = snapshot with { Version = ++wireVersion };
+                var update = new LiveEvent(snapshot.Version, change.Run, EventKind(change.Result), change.Result, snapshot.UpdatedAt);
+                using var response = await SendAsync(token => _http.PostAsJsonAsync($"api/sessions/{Session!.SessionId}/events", update, LiveJson.Options, token), ct);
+                _log($"Event publish HTTP {(int)response.StatusCode}, version {snapshot.Version}");
+                if (response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.NotFound)
+                {
+                    using var restore = await SendAsync(token => _http.PutAsJsonAsync($"api/sessions/{Session!.SessionId}/state", snapshot, LiveJson.Options, token), ct);
+                    _log($"Snapshot resync HTTP {(int)restore.StatusCode}");
+                    Ensure(restore); break;
+                }
+                Ensure(response);
+            }
+        }
+        _sent = snapshot;
+    }
+    private async Task EnsureSessionAsync(CancellationToken ct)
+    {
         if (Session?.ExpiresAt <= DateTimeOffset.UtcNow)
         { Session = null; _sent = null; _http.DefaultRequestHeaders.Authorization = null; }
         if (Session is null)
@@ -81,45 +127,8 @@ public sealed class StandalonePublisher : IDisposable
             { throw new IOException("Missing session credential."); }
             Session = created;
             _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Session.PublisherToken);
-            refresh = true;
+            _newSession = true;
         }
-        // Every reconnect and metadata/order change is repaired with the latest full state, never an unbounded replay queue.
-        var changes = _sent is null ? [] : Changes(_sent, snapshot);
-        var structureChanged = _sent is null || _sent.Competition != snapshot.Competition || _sent.CurrentRun != snapshot.CurrentRun
-            || snapshot.Runs.Any(r => _sent.Runs.FirstOrDefault(p => p.Number == r.Number)?.Results.Any(p => !r.Results.Any(x => x.Bib == p.Bib)) == true)
-            || !_sent.Competitors.SequenceEqual(snapshot.Competitors) || _sent.Runs.Length != snapshot.Runs.Length
-            || snapshot.Runs.Any(r => !_sent.Runs.Any(p => p.Number == r.Number && p.StartOrder.SequenceEqual(r.StartOrder)))
-            || !(_sent.Announcements ?? []).SequenceEqual(snapshot.Announcements ?? [])
-            // Result events carry no forerunners, so any forerunner change goes out with the full state.
-            || snapshot.Runs.Any(r => !(_sent.Runs.FirstOrDefault(p => p.Number == r.Number)?.Forerunners ?? []).SequenceEqual(r.Forerunners ?? []));
-        // One changed row is an event. Several (a new leader moves every rank and gap) replace the state at once: viewers
-        // never see a half-applied ranking, and one request replaces a request and a broadcast per row.
-        if (refresh || structureChanged || changes.Length != 1)
-        {
-            using var response = await SendAsync(token => _http.PutAsJsonAsync($"api/sessions/{Session.SessionId}/state", snapshot, LiveJson.Options, token), ct);
-            _log($"Full snapshot publish HTTP {(int)response.StatusCode}, version {snapshot.Version}");
-            Ensure(response);
-        }
-        else
-        {
-            var wireVersion = _sent!.Version;
-            foreach (var change in changes)
-            {
-                // Wire revision is contiguous even when authoritative snapshots were coalesced by IPC.
-                snapshot = snapshot with { Version = ++wireVersion };
-                var update = new LiveEvent(snapshot.Version, change.Run, EventKind(change.Result), change.Result, snapshot.UpdatedAt);
-                using var response = await SendAsync(token => _http.PostAsJsonAsync($"api/sessions/{Session.SessionId}/events", update, LiveJson.Options, token), ct);
-                _log($"Event publish HTTP {(int)response.StatusCode}, version {snapshot.Version}");
-                if (response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.NotFound)
-                {
-                    using var restore = await SendAsync(token => _http.PutAsJsonAsync($"api/sessions/{Session.SessionId}/state", snapshot, LiveJson.Options, token), ct);
-                    _log($"Snapshot resync HTTP {(int)restore.StatusCode}");
-                    Ensure(restore); break;
-                }
-                Ensure(response);
-            }
-        }
-        _sent = snapshot;
     }
     /// <summary>The server's latest load report and the round trip of the request that fetched it.</summary>
     public LiveServerStats? Stats { get; private set; }
@@ -133,7 +142,7 @@ public sealed class StandalonePublisher : IDisposable
         {
             // The load report also says whether the session's state is still there, without downloading the state.
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            using var report = await SendAsync(token => _http.GetAsync($"api/sessions/{Session.SessionId}/stats", token), ct);
+            using var report = await SendAsync(token => _http.GetAsync($"api/sessions/{Session!.SessionId}/stats", token), ct);
             _log($"Server stats HTTP {(int)report.StatusCode}");
             if (report.StatusCode != HttpStatusCode.NotFound)
             {
@@ -147,7 +156,7 @@ public sealed class StandalonePublisher : IDisposable
             }
             StatsSupported = false; Stats = null; RoundTripMs = null;
         }
-        var path = Session is null ? "health" : $"api/sessions/{Session.SessionId}/state";
+        var path = Session is null ? "health" : $"api/sessions/{Session!.SessionId}/state";
         using var response = await SendAsync(token => _http.GetAsync(path, token), ct);
         _log($"Server health HTTP {(int)response.StatusCode}");
         // RAM state is lost on every restart, new revision or scale-to-zero while the stateless session token stays valid.
@@ -158,7 +167,7 @@ public sealed class StandalonePublisher : IDisposable
     public async Task PauseAsync(CancellationToken ct)
     {
         if (Session is null) { return; }
-        var path = $"api/sessions/{Session.SessionId}/pause";
+        var path = $"api/sessions/{Session!.SessionId}/pause";
         using var response = await SendAsync(token => _http.PostAsync(path, null, token), ct);
         _log($"Session pause HTTP {(int)response.StatusCode}");
         Ensure(response);
@@ -166,7 +175,7 @@ public sealed class StandalonePublisher : IDisposable
     public async Task DeleteAsync(bool allData, CancellationToken ct)
     {
         if (Session is null) { return; }
-        var path = $"api/sessions/{Session.SessionId}" + (allData ? "/data" : "");
+        var path = $"api/sessions/{Session!.SessionId}" + (allData ? "/data" : "");
         using var response = await SendAsync(token => _http.DeleteAsync(path, token), ct);
         _log($"Session deletion HTTP {(int)response.StatusCode}");
         Ensure(response);

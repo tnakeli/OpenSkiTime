@@ -271,8 +271,8 @@ def main():
                 time.sleep(.1)
         raise RuntimeError('Server did not become healthy')
 
-    def request(method, path, value=None, token=None):
-        headers = {'Content-Type': 'application/json'}
+    def request(method, path, value=None, token=None, extra_headers=None):
+        headers = {'Content-Type': 'application/json', **(extra_headers or {})}
         if token:
             headers['Authorization'] = 'Bearer ' + token
         data = json.dumps(value).encode() if value is not None else (b'' if method == 'POST' else None)
@@ -290,7 +290,18 @@ def main():
                  'currentRun': 1, 'runs': [{'number': 1, 'listCreatedAt': '2026-10-02T09:00:00Z', 'startOrder': list(range(1, 7)), 'results': [
                  {'bib': i, 'status': 'Ready', 'hundredths': None, 'rank': None, 'difference': None, 'at': '2026-10-02T09:00:00Z'} for i in range(1, 7)]}],
                  'updatedAt': '2026-10-02T09:00:00Z', 'paused': False}
-        request('PUT', f'/api/sessions/{sid}/state', state, token)
+        instance = request('GET', '/health')['instanceId']
+        pre_draw = {'version': 1, 'competition': state['competition'], 'entriesPublished': True,
+                    'entries': [{'id': 'entry-one', 'lastName': 'TEST1', 'firstName': 'Synthetic', 'nation': 'FIN',
+                                 'club': 'Test Club', 'fisCode': '', 'category': ''}],
+                    'updatedAt': state['updatedAt'],
+                    'announcements': [{'id': 1, 'text': 'Synthetic jury notice', 'postedAt': state['updatedAt']}]}
+
+        def publish_pre_draw(sequence, value):
+            return request('PUT', f'/api/sessions/{sid}/pre-draw', value, token,
+                           {'X-OpenSkiTime-Live-Instance': instance, 'X-OpenSkiTime-Live-PreDraw-Sequence': str(sequence)})
+
+        first = publish_pre_draw(1, pre_draw)
         with sync_playwright() as playwright:
             # Chromium's new headless mode (channel "chromium") has the built-in PDF viewer; the old headless shell has none.
             browser_label = 'chromium (new headless, built-in PDF viewer)'
@@ -308,7 +319,7 @@ def main():
                           and not (blocked['on'] and '/live/negotiate' in route.request.url) else route.abort())
             # Viewer WebSockets pass through a proxy that can silence the server like a half-open connection after a revision
             # swap, lose deltas, and drop the connection.
-            silent, drop, sockets = {'on': False}, {'Delta': 0}, []
+            silent, drop, sockets = {'on': False}, {'Delta': 0, 'Sync': 0}, []
 
             def proxy(ws):
                 upstream = ws.connect_to_server()
@@ -317,9 +328,10 @@ def main():
                 def relay(message):
                     if silent['on']:
                         return
-                    if drop['Delta'] and isinstance(message, str) and '"target":"Delta"' in message:
-                        drop['Delta'] -= 1
-                        return
+                    for target, count in drop.items():
+                        if count and isinstance(message, str) and f'"target":"{target}"' in message:
+                            drop[target] -= 1
+                            return
                     ws.send(message)
                 upstream.on_message(relay)
             context.route_web_socket(re.compile(r'/live\?'), proxy)
@@ -336,6 +348,111 @@ def main():
             check_icons(page)
             expect(page.locator('#connection')).to_have_text('Live')
             expect(page.locator('#name')).to_have_text('Synthetic browser race')
+            expect(page.locator('#course')).to_have_text('Start list not drawn yet')
+            expect(page.locator('#announcements li')).to_have_text('Synthetic jury notice')
+            expect(page.locator('#preDrawEntries li .last')).to_have_text('TEST1')
+            expect(page.locator('#preDrawEntries li')).to_contain_text('FIN')
+            expect(page.locator('#preDrawEntries li')).to_contain_text('Test Club')
+            page.locator('#favoritesOnly').click()
+            expect(page.locator('#preDrawEntries li')).to_have_count(0)
+            page.locator('#favoritesOnly').click()
+            expect(page.locator('#runs button')).to_have_count(0)
+            expect(page.locator('#results tr')).to_have_count(0)
+            expect(page.locator('#radio')).to_be_hidden()
+            page.locator('#preDrawEntries .star').click()
+            front = context.new_page()
+            front.goto(base + '/')
+            expect(front.locator('#favoriteList')).to_contain_text('Entered, start list not drawn yet')
+            race_state = re.compile(r'/api/sessions/[^/]+/state\?api=2$')
+            for fail in (lambda route: route.fulfill(status=404, headers={'X-OpenSkiTime-Live-Api': '1, 2'}),
+                         lambda route: route.abort(),
+                         lambda route: route.fulfill(status=200, json={})):
+                front.route(race_state, fail)
+                front.evaluate("dispatchEvent(new StorageEvent('storage', {key: 'openskitime.live.favorites'}))")
+                expect(front.locator('#favoriteList')).to_contain_text('Not in a race published here right now.')
+                front.unroute(race_state, fail)
+                front.evaluate("dispatchEvent(new StorageEvent('storage', {key: 'openskitime.live.favorites'}))")
+                expect(front.locator('#favoriteList')).to_contain_text('Entered, start list not drawn yet')
+
+            renamed = {**pre_draw, 'entries': [pre_draw['entries'][0], {**pre_draw['entries'][0], 'id': 'entry-two'}]}
+            publish_pre_draw(2, renamed)
+            front.reload()
+            expect(front.locator('#favoriteList')).to_contain_text('Entered (2 entries share this name), start list not drawn yet')
+            front.evaluate("dispatchEvent(new Event('offline'))")
+            expect(front.locator('#favoriteList')).to_contain_text('Not in a race published here right now.')
+
+            # Lose a full update, hide the rows on the beacon, and disconnect before Resync can show names.
+            expect(page.locator('#preDrawEntries li')).to_have_count(2)
+            drop['Sync'] = 2
+            publish_pre_draw(3, pre_draw)
+            expect(page.locator('#preDrawEntries li')).to_have_count(0, timeout=10000)
+            blocked['on'] = True
+            page.evaluate("dispatchEvent(new Event('offline'))")
+            expect(page.locator('#course')).to_have_text('Connection lost')
+            expect(page.locator('#preDrawEntries li')).to_have_count(0)
+            drop['Sync'] = 0
+            blocked['on'] = False
+            page.evaluate("dispatchEvent(new Event('online'))")
+            expect(page.locator('#preDrawEntries li')).to_have_count(1)
+
+            drop['Sync'] = 1
+            publish_pre_draw(4, {**pre_draw, 'entriesPublished': False, 'entries': []})
+            expect(page.locator('#preDrawEntries li')).to_have_count(0, timeout=10000)
+            expect(page.locator('#course')).to_contain_text('The organizer has not published the entry list.', timeout=10000)
+            front.reload()
+            expect(front.locator('#favoriteList')).to_contain_text('Not in a race published here right now.')
+            front.close()
+            request('PUT', f'/api/sessions/{sid}/state', state, token,
+                    {'X-OpenSkiTime-Live-Transition-From': first['generation']})
+            expect(page.locator('#results tr')).to_have_count(6)
+            # Exercise version fallback on a separate socket with explicit SignalR replies.
+            fallback_context = browser.new_context()
+            fallback_context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
+            watches, connections = [], []
+
+            def send_hub(ws, message):
+                ws.send(json.dumps(message) + '\x1e')
+
+            def mock_hub(ws):
+                connections.append(ws)
+
+                def receive(raw):
+                    for frame in raw.rstrip('\x1e').split('\x1e'):
+                        message = json.loads(frame)
+                        if 'protocol' in message:
+                            send_hub(ws, {})
+                        elif message.get('target') in ('WatchSync', 'Watch'):
+                            watches.append((message['target'], message['arguments'], time.monotonic()))
+                            if message.get('arguments') == [sid, 2]:
+                                send_hub(ws, {'type': 1, 'target': 'Sync', 'arguments': [first]})
+                            elif message.get('arguments') == [sid, 1]:
+                                send_hub(ws, {'type': 3, 'invocationId': message['invocationId'], 'error': 'Unknown method'})
+                            else:
+                                send_hub(ws, {'type': 1, 'target': 'State', 'arguments': [state]})
+
+                ws.on_message(receive)
+
+            fallback_context.route_web_socket(re.compile(r'/live\?'), mock_hub)
+            fallback = fallback_context.new_page()
+            fallback.goto(base + '/r/' + sid)
+            expect(fallback.locator('#preDrawEntries li')).to_have_count(1)
+            for status, notice in [('Awaiting', 'Awaiting publisher'), ('Deleted', 'Session ended')]:
+                send_hub(connections[-1], {'type': 1, 'target': 'Sync', 'arguments': [
+                    {'status': status, 'generation': None, 'revision': 0, 'state': None}]})
+                expect(fallback.locator('#preDrawEntries li')).to_have_count(0)
+                expect(fallback.locator('#course')).to_have_text(notice)
+                send_hub(connections[-1], {'type': 1, 'target': 'Sync', 'arguments': [first]})
+                expect(fallback.locator('#preDrawEntries li')).to_have_count(1)
+            fallback_at = time.monotonic()
+            send_hub(connections[-1], {'type': 3, 'invocationId': 'v2', 'error': 'Unsupported sync version'})
+            expect(fallback.locator('#preDrawEntries li')).to_have_count(0)
+            expect(fallback.locator('#results tr')).to_have_count(6)
+            assert [(target, args) for target, args, _ in watches] == [
+                ('WatchSync', [sid, 2]), ('WatchSync', [sid, 1]), ('Watch', [sid])]
+            assert watches[1][2] - fallback_at >= 1.9
+            fallback_context.close()
+            page.evaluate("localStorage.removeItem('openskitime.live.favorites')")
+            page.reload()
             expect(page.locator('#results tr')).to_have_count(6)
             # No intermediate times yet: the column is removed rather than filled with dashes.
             expect(page.locator('#splitMode')).to_be_hidden()

@@ -45,9 +45,9 @@ public partial class DesktopWorkflowTests
             {
                 var start = TimeSpan.FromHours(12).Ticks + (entry.Position - 1) * 2 * TimeSpan.TicksPerMinute;
                 await timing.ArmAsync(entry.Bib, null); await simulator.PulseAsync(0, start);
-                await ReportUntil(() => timing.Snapshot!.Results.Single(x => x.Bib == entry.Bib).Status == TimingStatus.OnCourse);
+                await ReportUntilStatus(timing, entry.Bib, TimingStatus.OnCourse);
                 await timing.ArmAsync(null, entry.Bib); await simulator.PulseAsync(1, start + TimeSpan.TicksPerMinute);
-                await ReportUntil(() => timing.Snapshot!.Results.Single(x => x.Bib == entry.Bib).Status == TimingStatus.Finished);
+                await ReportUntilStatus(timing, entry.Bib, TimingStatus.Finished);
             }
             await timing.StopAsync();
             var png = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "timing-receipt.png"));
@@ -102,7 +102,7 @@ public partial class DesktopWorkflowTests
                 await workspace.Timing.StartAsync(noise, new("Synthetic noise", "Test", date, Simulation: true), "Operator");
                 var beforeNoise = workspace.Timing.SavedPackets;
                 await noise.PulseAsync(0, TimeSpan.FromHours(13).Ticks);
-                await ReportUntil(() => workspace.Timing.SavedPackets > beforeNoise);
+                await ReportUntil(() => workspace.Timing.SavedPackets > beforeNoise, () => DescribeTiming(workspace.Timing));
                 // Accept directly against the displayed snapshot without reopening.
                 // Neither the desktop nor persistence may recheck raw timing packets.
                 await vm.AcceptReportImageMatchesCommand.ExecuteAsync(null);
@@ -131,7 +131,7 @@ public partial class DesktopWorkflowTests
                 var auxiliary = new SimulatorTimingSource();
                 await workspace.Auxiliary!.StartAsync(list.Id, AuxiliaryTimingRole.B, auxiliary, new("Synthetic B", "Test B", date), "Operator");
                 await auxiliary.PulseAsync(0, TimeSpan.FromHours(13).Ticks);
-                await ReportUntil(() => workspace.Auxiliary.State(AuxiliaryTimingRole.B).SavedPackets == 1);
+                await ReportUntil(() => workspace.Auxiliary.State(AuxiliaryTimingRole.B).SavedPackets == 1, () => $"auxiliary B state {workspace.Auxiliary.State(AuxiliaryTimingRole.B)}");
                 await workspace.Auxiliary.StopAsync(AuxiliaryTimingRole.B);
                 // Exceed the former one-second polling interval while the report stays
                 // visible. Background timing must not replace the reviewer's snapshot.
@@ -146,7 +146,7 @@ public partial class DesktopWorkflowTests
                 Assert.Same(selectedRow, vm.SelectedReportImportRow);
                 Assert.Equal(first.Id, vm.SelectedReportImage!.Id);
                 await vm.ShowTimingReportCommand.ExecuteAsync(null);
-                await ReportUntil(() => vm.ReportImportPreviewStale);
+                await ReportUntil(() => vm.ReportImportPreviewStale, () => $"stale {vm.ReportImportPreviewStale}; status '{vm.StatusMessage}'; busy {vm.IsReportBusy}");
                 Assert.Equal("1:00.05", vm.ReportEvidence.Single(x => x.Bib == plan.Entries[0].Bib).Net);
                 Assert.Equal(rows.Length, vm.ReportImportPreview.Count);
                 for (var i = 0; i < rows.Length; i++) { Assert.Same(rows[i], vm.ReportImportPreview[i]); }

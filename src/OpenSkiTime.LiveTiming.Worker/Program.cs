@@ -13,7 +13,7 @@ await pipe.ConnectAsync(15000, lifetime.Token);
 using var reader = new StreamReader(pipe, leaveOpen: true);
 await using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
 var commands = Channel.CreateBounded<WorkerInput>(new BoundedChannelOptions(16) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true, SingleWriter = true });
-LiveSnapshot? latest = null;
+WorkerInput? latest = null;
 LivePdfSelection? latestDocuments = null;
 // Cancels the network attempt in progress when a control command arrives, so Stop or Delete never waits out a cold-start wait.
 CancellationTokenSource? attempt = null;
@@ -25,11 +25,16 @@ var input = Task.Run(async () =>
         {
             if (line.Length > 2 * 1024 * 1024) { throw new IOException("Oversized worker input."); }
             var value = JsonSerializer.Deserialize<WorkerInput>(line, LiveJson.Options) ?? throw new IOException("Missing worker input.");
-            if (value.Snapshot is not null) { value.Snapshot.Validate(); Volatile.Write(ref latest, value.Snapshot); }
             if (value.Command == "documents")
             {
                 if (value.PdfSelection is { } documents) { Volatile.Write(ref latestDocuments, documents); }
                 continue;
+            }
+            if (value.Snapshot is not null || value.PreDraw is not null)
+            {
+                value.Snapshot?.Validate();
+                value.PreDraw?.Validate();
+                Volatile.Write(ref latest, value);
             }
             if (value.Command != "state")
             {
@@ -54,7 +59,7 @@ LivePdfSelection? documentAttempt = null;
 var potentiallyPublishedDocuments = new HashSet<string>(StringComparer.Ordinal);
 var removalsOnly = false;
 var documentRetry = DateTimeOffset.MinValue;
-var running = false; var refresh = true; LiveSnapshot? published = null;
+var running = false; var refresh = true; LiveSnapshot? published = null; LivePreDraw? publishedPreDraw = null;
 var nextAttempt = DateTimeOffset.MinValue; var nextHealth = DateTimeOffset.MinValue; var retries = 0;
 var log = new ProtocolLog();
 const string WakingNotice = "Waking the live timing server. A cold start can take up to two minutes; timing capture continues.";
@@ -99,6 +104,11 @@ try
                                     : new FisHttpsTransport(options.Endpoint, log.Write, wireTrace: wireTrace);
                                 fis = new(transport, options.FisPassword);
                             }
+                            if (standalone is not null && options.LedgerPipe is { } ledgerPipe && options.CompetitionId is { } raceId)
+                            {
+                                standalone.UsePublicationLedger((id, fresh, operation, retained, ct) =>
+                                    UpdateLedgerAsync(ledgerPipe, new(raceId, id, fresh, operation, retained), ct));
+                            }
                         }
                         else if (options.Kind == PublisherKind.Local && localServer?.HasExited != false)
                         { localServer?.Dispose(); localServer = StartLocalServer(options, localSigningKey, localPublisherKey); }
@@ -141,8 +151,10 @@ try
                         health = health with { State = PublisherState.Reconnecting, Error = "Local server exited; restarting and restoring snapshot." }; await SendHealth();
                         localServer.Dispose(); localServer = StartLocalServer(options, localSigningKey, localPublisherKey); refresh = true;
                     }
-                    var state = Volatile.Read(ref latest);
-                    if (standalone?.Waking == true && health.Notice is null && state is not null)
+                    var projection = Volatile.Read(ref latest);
+                    var state = projection?.Snapshot;
+                    var preDraw = projection?.PreDraw;
+                    if (standalone?.Waking == true && health.Notice is null && (state is not null || preDraw is not null))
                     {
                         // Reported as progress rather than an error; a failure after the wake timeout reports the error again.
                         health = health with { Notice = WakingNotice, Error = null }; log.Write(WakingNotice); await SendHealth();
@@ -151,6 +163,18 @@ try
                         && !ReferenceEquals(state, published) && AnnouncementOnly(published, state))
                     {
                         Volatile.Write(ref published, state);
+                    }
+                    if (standalone is not null && state is null && preDraw is not null && (refresh || preDraw.Version != publishedPreDraw?.Version))
+                    {
+                        var onAir = await standalone.PublishPreDrawAsync(preDraw with { Paused = false }, current.Token);
+                        publishedPreDraw = preDraw; refresh = false; retries = 0;
+                        nextHealth = now.AddSeconds(5);
+                        health = health with { State = onAir ? PublisherState.Running : PublisherState.Starting, Error = null,
+                            Notice = onAir ? standalone.AnnouncementNotice : "This session has already published results. Open a saved timing run to resume it.",
+                            IsPreDraw = true, AnnouncementsSupported = standalone.AnnouncementsSupported, LastConnected = now,
+                            LastSuccessfulPublish = onAir ? DateTimeOffset.UtcNow : health.LastSuccessfulPublish, LastEvent = preDraw.UpdatedAt,
+                            PublicUrl = standalone.Session?.PublicUrl, ExpiresAt = standalone.Session?.ExpiresAt };
+                        await SendHealth();
                     }
                     var publishing = state is not null && (refresh || !ReferenceEquals(state, published));
                     if (publishing && state is not null)
@@ -166,7 +190,7 @@ try
                         }
                         Volatile.Write(ref published, state); refresh = false; retries = 0;
                         health = health with { State = PublisherState.Running, Error = null, Notice = standalone?.AnnouncementNotice, LastConnected = now,
-                            AnnouncementsSupported = standalone?.AnnouncementsSupported,
+                            AnnouncementsSupported = standalone?.AnnouncementsSupported, IsPreDraw = false,
                             LastSuccessfulPublish = DateTimeOffset.UtcNow, LastEvent = state.UpdatedAt,
                             PublicUrl = standalone?.Session?.PublicUrl, ExpiresAt = standalone?.Session?.ExpiresAt };
                         log.Write("Authoritative state published"); await SendHealth();
@@ -176,7 +200,7 @@ try
                     // A server with a load report is asked every five seconds, also while results keep coming, so the panel
                     // shows the load at the busiest moments. An older server is checked only while idle: its check
                     // downloads the whole state.
-                    if (now >= nextHealth && published is not null && (!publishing || standalone?.StatsSupported == true))
+                    if (now >= nextHealth && (published is not null || (publishedPreDraw is not null && health.State == PublisherState.Running)) && (!publishing || standalone?.StatsSupported == true))
                     {
                         if (standalone is not null && await standalone.HealthAsync(current.Token))
                         {
@@ -200,7 +224,7 @@ try
                 finally { Volatile.Write(ref attempt, null); }
             }
         }
-        catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException or LiveValidationException or InvalidOperationException or System.Net.Sockets.SocketException)
+        catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException or LiveValidationException or InvalidOperationException or TimeoutException or JsonException or System.Net.Sockets.SocketException)
         {
             if (lifetime.IsCancellationRequested) { break; }
             // Never expose raw exception messages: an endpoint/server response could echo a credential.
@@ -209,7 +233,7 @@ try
                 // LiveValidationException text is authored by OpenSkiTime, never echoed from a server response.
                 Error = ex is LiveValidationException validation ? validation.Message
                     : permanent ? "Configuration or authentication rejected. Check settings and restart." : "Publish/health failed. Check endpoint and network; retrying." };
-            if (permanent) { running = false; }
+            if (permanent && ex.Message != StandalonePublisher.PreDrawUnsupported) { running = false; }
             refresh = true; fis?.Disconnect();
             nextAttempt = DateTimeOffset.UtcNow.AddSeconds(Math.Min(30, 1 << Math.Min(retries++, 5)));
             log.Write(health.Error); await SendHealth();
@@ -284,7 +308,9 @@ try
             documentSync = Task.Run(() =>
             {
                 documentPublisher ??= new LiveDocumentPublisher(documentOptions.Endpoint, documentSession,
-                    resultsPending: () => !ReferenceEquals(Volatile.Read(ref published), Volatile.Read(ref latest))
+                    // Results are pending while the newest race snapshot is not the published one
+                    // (the worker input also carries pre-draw state, which never holds results).
+                    resultsPending: () => !ReferenceEquals(Volatile.Read(ref published), Volatile.Read(ref latest)?.Snapshot)
                         || !ReferenceEquals(Volatile.Read(ref documentAttempt), Volatile.Read(ref latestDocuments)));
                 return LivePdfSynchronization.SyncAsync(documentPublisher, documentSelection, documentToken, removalsOnly: removePdfs);
             }, documentToken);
@@ -313,6 +339,19 @@ return 0;
 
 // A waking notice belongs to a running attempt; a stopped publisher never reports one.
 Task SendHealth() => writer.WriteLineAsync(JsonSerializer.Serialize(new WorkerOutput(running ? health : health with { Notice = null }, standalone is null ? options?.ResumeSession : standalone.Session), LiveJson.Options));
+static async Task<LivePublicationState> UpdateLedgerAsync(string pipeName, LivePublicationRequest request, CancellationToken ct)
+{
+    using var ledger = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+    await ledger.ConnectAsync(5000, ct);
+    await using var output = new StreamWriter(ledger, leaveOpen: true) { AutoFlush = true };
+    using var reply = new StreamReader(ledger, leaveOpen: true);
+    await output.WriteLineAsync(JsonSerializer.Serialize(request, LiveJson.Options).AsMemory(), ct);
+    if (await reply.ReadLineAsync(ct) is not { } line
+        || JsonSerializer.Deserialize<LivePublicationReply>(line, LiveJson.Options)?.State is not { } state)
+    { throw new IOException("Desktop could not commit live publication state."); }
+    return state;
+}
+
 static bool AnnouncementOnly(LiveSnapshot previous, LiveSnapshot current)
 {
     if ((previous.Announcements ?? []).SequenceEqual(current.Announcements ?? [])) { return false; }

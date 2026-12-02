@@ -195,6 +195,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
 
     partial void OnSelectedCompetitionChanged(CompetitionDetails? value)
     {
+        UpdateSelectedCompetitionAnnouncementAvailability();
         if (IsChangingCompetitionPresentation) { return; }
         SaveCourseToAllRaces = false;
         SaveTdToAllRaces = false;

@@ -42,3 +42,32 @@ globalThis.liveFavoriteLimit = 200;
     return {competitor: c, runs: runs.map(({x, ...r}) => r), total: totalOf ? {run: totalOf.number, hundredths: totalOf.x.totalHundredths, rank: totalOf.x.totalRank ?? null} : null};
   };
 })();
+
+/* A pre-draw match expires independently of refresh success and never supplies a bib or result. */
+globalThis.livePreDrawFavoriteCount = (match, favorite, now) =>
+  match && match.expires > now ? match.entries.filter(e => liveIsFavorite(favorite, e)).length : 0;
+
+/* A list refresh or loss of the server invalidates every pending race read. A race update replaces only its own request. */
+globalThis.liveFavoriteRefresh = () => {
+  let epoch = 0;
+  const races = new Map();
+  const invalidate = id => {
+    races.get(id)?.abort();
+    races.delete(id);
+  };
+  return {
+    begin() {
+      for (const id of races.keys()) invalidate(id);
+      return ++epoch;
+    },
+    invalidate,
+    track(id, refresh) {
+      invalidate(id);
+      const request = new AbortController();
+      races.set(id, request);
+      const current = () => epoch === refresh && races.get(id) === request;
+      current.signal = request.signal;
+      return current;
+    }
+  };
+};

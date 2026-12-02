@@ -23,7 +23,9 @@ public sealed class ControlPanelProcess : IAsyncDisposable
     public int? ProcessId => _process is { HasExited: false } ? _process.Id : null;
     public bool IsConnected => _pipe?.IsConnected == true && _receive?.IsCompleted == false;
     public Func<LiveConnectionSettings, Task<ControlPanelInput>>? PrepareSnapshot { get; set; }
-    public void Offer(Guid competitionId, LiveSnapshot snapshot) => Volatile.Write(ref _latest, new(Guid.Empty, ControlPanelAction.State, competitionId, snapshot));
+    public void Offer(Guid competitionId, LiveSnapshot snapshot, string? ledgerPipe = null) => Volatile.Write(ref _latest, new(Guid.Empty, ControlPanelAction.State, competitionId, snapshot, LedgerPipe: ledgerPipe));
+    public void OfferPreDraw(Guid competitionId, LivePreDraw state, string ledgerPipe)
+        => Volatile.Write(ref _latest, new(Guid.Empty, ControlPanelAction.State, competitionId, PreDraw: state, LedgerPipe: ledgerPipe));
     private ControlPanelInput? _documents;
     public void OfferDocuments(LivePdfSelection selection)
     {

@@ -56,15 +56,19 @@ public sealed class LivePublishingTests
         Assert.Equal(PublisherState.Running, worker.Health.State);
     }
 
-    [Fact]
-    public async Task LateEntryReplacesStandaloneSnapshotAndRestoresExistingFisResults()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task LateEntryReplaysOnlyRunOneUnlessFullRefreshIsRequired(bool laterListChanged, bool refresh)
     {
         var requests = new ConcurrentQueue<string>();
-        await using var server = await StartFakeServer(requests, Session);
+        var snapshots = new ConcurrentQueue<LiveSnapshot>();
+        await using var server = await StartFakeServer(requests, Session, snapshots: snapshots);
         using var standalone = new StandalonePublisher(server.Endpoint);
         var transport = new RecordingTransport();
         await using var fis = new FisPublisher(transport, "synthetic-test-secret");
-        var state = RunOne(SyntheticRace.Create(3), (1, 5200));
+        var state = SecondRun(RunOne(SyntheticRace.Create(3), (1, 5200))) with { CurrentRun = 1 };
         await fis.PublishAsync(state, true, CancellationToken.None);
         await standalone.PublishAsync(state, false, CancellationToken.None);
         var mark = transport.Messages.Count;
@@ -75,12 +79,30 @@ public sealed class LivePublishingTests
         {
             Version = state.Version + 1,
             Competitors = [.. state.Competitors, extra.Competitors[3]],
-            Runs = [run with { StartOrder = [1, 4, 2, 3], Results = [.. run.Results, extra.Runs[0].Results[3]] }],
+            Runs = [run with { StartOrder = [1, 4, 2, 3], Results = [.. run.Results, extra.Runs[0].Results[3]] },
+                laterListChanged ? state.Runs[1] with { ListCreatedAt = run.ListCreatedAt.AddMinutes(1) } : state.Runs[1]],
         };
         await standalone.PublishAsync(state, false, CancellationToken.None);
         Assert.Equal(["state"], requests.ToArray());
-        await fis.PublishAsync(state, false, CancellationToken.None);
-        var startList = Assert.Single(transport.Messages.Skip(mark).SelectMany(x => x.Root!.Elements("startlist")));
+        Assert.Equal(2, snapshots.Count);
+        var replacement = snapshots.Last();
+        replacement.Validate();
+        Assert.Equal([1, 2, 3, 4], replacement.Competitors.Select(x => x.Bib));
+        Assert.Equal([1, 4, 2, 3], replacement.Runs[0].StartOrder);
+        Assert.Equal((LiveStatus.Finished, 5200L), (replacement.Runs[0].Results[0].Status, replacement.Runs[0].Results[0].Hundredths!.Value));
+        Assert.Equal(LiveStatus.Ready, Assert.Single(replacement.Runs[0].Results, x => x.Bib == 4).Status);
+        await fis.PublishAsync(state, refresh, CancellationToken.None);
+        var replay = transport.Messages.Skip(mark).Select(x => Assert.Single(x.Root!.Elements())).ToArray();
+        var fullReplay = laterListChanged || refresh;
+        var lists = replay.Where(x => x.Name == "startlist").ToArray();
+        Assert.Equal(fullReplay ? 1 : 0, replay.Count(x => x.Name == "raceinfo"));
+        Assert.Equal(fullReplay ? ["1", "2"] : ["1"], lists.Select(x => (string?)x.Attribute("runno")));
+        Assert.Equal(fullReplay ? ["1", "2", "1"] : ["1"],
+            replay.Elements("active").Select(x => (string?)x.Attribute("runno")));
+        Assert.Equal("startlist", replay[fullReplay ? 1 : 0].Name.LocalName);
+        Assert.Equal("command", replay[fullReplay ? 2 : 1].Name.LocalName);
+        Assert.Empty(replay.Descendants().Attributes("correction"));
+        var startList = lists[0];
         Assert.Equal(["1", "4", "2", "3"], startList.Elements("racer").Select(x => x.Element("bib")!.Value));
         Assert.Equal(("52.00", "0.00", "1"), Values(Assert.Single(transport.Events(mark, "finish"))));
         Assert.Equal("4", Assert.Single(transport.Events(mark, "nextstart")).Attribute("bib")!.Value);
@@ -311,7 +333,7 @@ public sealed class LivePublishingTests
         => (finish.Element("time")!.Value, finish.Element("diff")!.Value, finish.Element("rank")!.Value);
     // Delays, keyed by request kind, model a server that answers late, such as one waking from scale-to-zero.
     private static async Task<FakeServer> StartFakeServer(ConcurrentQueue<string> requests, Func<IResult> session,
-        ConcurrentDictionary<string, TimeSpan>? delays = null, bool supportsAnnouncements = true)
+        ConcurrentDictionary<string, TimeSpan>? delays = null, bool supportsAnnouncements = true, ConcurrentQueue<LiveSnapshot>? snapshots = null)
     {
         async Task Delay(string kind, HttpContext context) { if (delays?.TryGetValue(kind, out var delay) == true) { await Task.Delay(delay, context.RequestAborted); } }
         var port = ProcessFixture.Port();
@@ -328,7 +350,18 @@ public sealed class LivePublishingTests
             });
         }
         app.MapPost("/api/sessions", async (HttpContext context) => { requests.Enqueue("session"); await Delay("session", context); return session(); });
-        app.MapPut("/api/sessions/{id:guid}/state", async (HttpContext context) => { requests.Enqueue("state"); await Delay("state", context); return Results.Ok(); });
+        app.MapPut("/api/sessions/{id:guid}/state", async (HttpContext context) =>
+        {
+            requests.Enqueue("state");
+            if (snapshots is not null)
+            {
+                var snapshot = await context.Request.ReadFromJsonAsync<LiveSnapshot>(LiveJson.Options, context.RequestAborted);
+                if (snapshot is null) { return Results.BadRequest(); }
+                snapshots.Enqueue(snapshot);
+            }
+            await Delay("state", context);
+            return Results.Ok();
+        });
         app.MapPost("/api/sessions/{id:guid}/events", async (HttpContext context) => { requests.Enqueue("event"); await Delay("event", context); return Results.Ok(); });
         app.MapGet("/warmup", () => Results.Ok());
         await app.StartAsync();

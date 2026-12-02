@@ -2,6 +2,14 @@
 
 OpenSkiTime supplies three independent downstream channels: FIS Live Timing, Standalone Local and Standalone Cloud. Local and Cloud run exactly the same .NET 10 ASP.NET Core server. The hosted Cloud service is `https://live.openskiti.me`; see [website and releases](website-and-releases.md).
 
+## Publishing before the draw
+
+For a Club or FIS competition without a Run 1 start list, select it in **Competitions** and open **Live timing…**. Start Local or Cloud in the control panel and share the race URL. The page shows the race header, announcements, and “Start list not drawn yet.” **Publish entry names** is off by default. When enabled, the public page and viewers' favorites can show entry names. Changing this setting automatically updates running Local and Cloud channels. Turn it off to withdraw the names. If preparing the change fails, the panel restores the previous checkbox setting and shows an error so you can retry. Use **Announcements…** in Competitions to post or clear race notices.
+
+**Announcements…** is available for the selected competition when it has an active Local or Cloud session. After saving changes to the competition details, use **Refresh** in the control panel to publish the updated race header.
+
+Save the Run 1 start list and open it in **Timing** to publish results on the same URL. Race radio becomes available after live results publishing begins and its own settings permit it. An older server requires an update for publishing before the draw. Saved-run publishing continues to use publisher protocol 2.
+
 ## Operator workflow
 
 Open a saved timing run. The timing connection row shows compact **Local**, **Cloud** and **FIS** indicators: green means Running, red means Starting, Reconnecting or Error, and pale means Stopped. Hover an indicator for the full state, endpoint, last successful publish, error and expiry. **Live timing…** launches `OpenSkiTime.LiveTiming.ControlPanel.exe` in its own window without taking focus from timing. Pressing the button again restores and activates the existing panel. All channels may run together; FIS requires an alpine FIS competition with a numeric codex, password and complete racer FIS codes/nations.
