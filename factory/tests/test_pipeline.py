@@ -993,6 +993,61 @@ class CommentPollTests(Scenario):
         self.assertEqual(self.w.store.load_global()["pending_comment_issues"], [])
 
 
+class CommentCursorTests(Scenario):
+    def spy(self):
+        reads = []
+        original = self.w.gh.list_issue_comments
+        self.w.gh.list_issue_comments = lambda n, since=None: (reads.append(n), original(n, since))[1]
+        return reads
+
+    def test_a_github_clock_behind_the_host_never_hides_a_command(self):
+        import datetime as dt
+
+        from ostf.clock import iso
+
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+        self.w.tick(300)
+        self.w.tick(300)
+        comment = self.w.approve_latest()
+        # GitHub's clock is ten minutes behind the factory host.
+        behind = iso(self.w.clock.now() - dt.timedelta(minutes=10))
+        comment["created_at"] = comment["updated_at"] = behind
+        self.w.tick()
+        self.assertNotEqual(self.w.record()["state"], "proposed")
+
+    def test_a_new_record_reads_comments_written_before_it_existed(self):
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+        self.w.tick(300)
+        reads = self.spy()
+        self.w.gh.add_issue(43, "Second", "Text", labels=["needs-triage"])
+        self.w.gh.user_comment(43, "Reporter context")
+        for _ in range(8):
+            self.w.tick(300)
+        record = self.w.store.load_record("OST-0043")
+        self.assertIsNotNone(record)
+        self.assertIn(43, reads)
+        self.assertTrue(record.get("comments_read"))
+
+    def test_an_unexpected_repository_comment_falls_back_to_every_record(self):
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+        self.w.tick(300)
+        self.w.tick(300)
+        reads = self.spy()
+        # A comment that was not seen before, without a usable issue URL.
+        self.w.gh.list_repo_comments = lambda since: [{"id": 999_999, "issue_url": "", "updated_at": since}]
+        self.w.tick(300)
+        self.assertIn(42, reads)
+
+    def test_the_newest_comment_is_not_read_again_on_every_tick(self):
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+        self.w.tick(300)
+        self.w.tick(300)
+        reads = self.spy()
+        for _ in range(3):
+            self.w.tick(300)
+        self.assertEqual(reads, [])
+
+
 class RateLimitTests(Scenario):
     def test_a_rate_limited_comment_read_never_blocks_a_work_order(self):
         self.assertEqual(self.w.run_until("proposed"), "proposed")
