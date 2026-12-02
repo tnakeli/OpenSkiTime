@@ -231,6 +231,48 @@ public sealed class JuryMoveTests : IDisposable
     }
 
     [Fact]
+    public async Task RunThreeRepeatedMoveStillSavesAsBefore()
+    {
+        var race = new CompetitionValues("Synthetic club race", "CR1", new(2026, 11, 7), Discipline.GiantSlalom, RaceType.Club, 3, 0);
+        var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        await using var _ = workspace;
+        var series = await workspace.CreateAsync(PathFor("run3.ost"), new("Synthetic", "Test", "Test", race.Date, race.Date, "FIN", "2026/27"));
+        series = await workspace.SaveCompetitionAsync(null, race, series.Revision);
+        var competitionId = series.Competitions[0].Id;
+        var entrants = new List<DrawEntrant>();
+        var revision = series.Revision;
+        foreach (var i in Enumerable.Range(1, 4))
+        {
+            var e = new DrawEntrant(new Guid(i, 0, 0, new byte[8]), new($"ATHLETE{i}", "Test", 2014, $"{200000 + i}", null, "Synthetic", Gender.Female), null, "N10");
+            var saved = await workspace.SaveDeskRowAsync(null, e.Athlete, competitionId, true, null, revision);
+            revision = saved.Revision;
+            entrants.Add(e with { CompetitorId = saved.Value.Id });
+        }
+        static StartOrderSetup Setup(LaterRunSetting? later = null) => new([new("N10", ["N10"], new(), later ?? new(), "seed", null)]);
+        var first = FlexStartOrder.FirstRun(competitionId, race, null, entrants, PointsListSource.None, new(), Setup());
+        var desk = await workspace.SaveStartListAsync(new(first, revision, "Operator", "Draw", s_at));
+        desk = await workspace.MarkRunStartedAsync(desk.Revisions.Single().Id, desk.SeriesRevision, "Starter", s_at);
+        var second = FlexStartOrder.LaterRun(desk.Revisions.Single(), [], Setup());
+        desk = await workspace.SaveStartListAsync(new(second, desk.SeriesRevision, "Operator", "Run 2", s_at));
+        desk = await workspace.MarkRunStartedAsync(desk.Revisions.Single(x => x.Plan.RunNumber == 2).Id, desk.SeriesRevision, "Starter", s_at);
+        var plan = FlexStartOrder.LaterRun(desk.Revisions.Single(x => x.Plan.RunNumber == 2), [], Setup(new(LaterRunKind.SameOrder)));
+        Assert.Equal(3, plan.RunNumber);
+        var id = plan.Entries[0].Entrant.CompetitorId;
+        var toThree = new StartListChange(StartListChangeKind.Move, "Start penalty", id, 3);
+        var toOne = new StartListChange(StartListChangeKind.Move, "Start penalty", id, 1);
+        var one = FisStartOrder.ApplyNewMove(plan, toThree);
+        var two = FisStartOrder.ApplyNewMove(one, toOne);
+        var three = FisStartOrder.ApplyNewMove(two, toThree);
+        revision = desk.SeriesRevision;
+        foreach (var step in new[] { plan, one, two, three })
+        { revision = (await workspace.SaveStartListAsync(new(step, revision, "Operator", "Move", s_at))).SeriesRevision; }
+        var saved3 = (await workspace.ReadStartListsAsync(competitionId)).Revisions.Where(x => x.Plan.RunNumber == 3).MaxBy(x => x.Revision)!;
+        Assert.Equal(3, saved3.Plan.Changes!.Count);
+        Assert.Equal(three.Entries.Select(x => x.Entrant.CompetitorId), saved3.Plan.Entries.Select(x => x.Entrant.CompetitorId));
+        Assert.Equal(id, saved3.Plan.Entries[2].Entrant.CompetitorId);
+    }
+
+    [Fact]
     public void LegacyMoveKeepsTheFingerprintWrittenBeforeJuryMetadata()
     {
         // The change as an earlier build wrote it, with no Jury member; fingerprints hash this serialization.

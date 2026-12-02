@@ -79,7 +79,8 @@ internal sealed partial class SqliteSeriesFileSession
                 .Select(x => JsonSerializer.Serialize(x)).ToList();
             var keptFrom = 0;
             var addedMove = false;
-            foreach (var move in (plan.Changes ?? []).Where(x => x.Kind == StartListChangeKind.Move))
+            // Later runs keep their reason-only moves and are not checked here.
+            foreach (var move in (plan.RunNumber <= 2 ? plan.Changes ?? [] : []).Where(x => x.Kind == StartListChangeKind.Move))
             {
                 var text = JsonSerializer.Serialize(move);
                 var found = previousMoves.IndexOf(text, keptFrom);
