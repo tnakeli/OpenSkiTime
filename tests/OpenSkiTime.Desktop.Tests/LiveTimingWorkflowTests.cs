@@ -36,10 +36,13 @@ public partial class DesktopWorkflowTests
             var competition = Assert.Single(series.Competitions);
             await workspace.SaveDeskRowAsync(null, new("TEST", "Synthetic", 2000, raceType == RaceType.Fis ? "123456" : null, "FIN", "Test Club", Gender.Female),
                 competition.Id, true, null, series.Revision);
+            series = await workspace.ReadAsync();
+            await workspace.SaveCompetitionAsync(null, competition.Values with { Name = "Second race", ShortLabel = "SL2",
+                RaceType = RaceType.Club, FisCode = null }, series.Revision);
             using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" }, recentSeriesStore: new RecentSeriesStore(root));
             await vm.OpenSeriesCommand.ExecuteAsync(null);
             vm.ShowCompetitionsCommand.Execute(null);
-            vm.SelectedCompetition = Assert.Single(vm.Competitions);
+            vm.SelectedCompetition = vm.Competitions.Single(c => c.Id == competition.Id);
             vm.LiveLocalEndpoint = $"http://localhost:{ProcessFixture.Port()}";
             await vm.OpenCompetitionLiveTimingCommand.ExecuteAsync(null);
             Assert.Equal("", vm.LiveTimingError);
@@ -62,6 +65,34 @@ public partial class DesktopWorkflowTests
             Assert.Equal("L", preDraw.PreDraw.Competition.Gender);
             Assert.False(preDraw.PreDraw.EntriesPublished);
             Assert.Empty(preDraw.PreDraw.Entries);
+            Assert.True(vm.CanManageSelectedCompetitionAnnouncements);
+            vm.SelectedCompetition = vm.Competitions.Single(c => c.Id != competition.Id);
+            Assert.False(vm.CanManageSelectedCompetitionAnnouncements);
+            vm.SelectedCompetition = vm.Competitions.Single(c => c.Id == competition.Id);
+            Assert.True(vm.CanManageSelectedCompetitionAnnouncements);
+
+            vm.CompetitionName = "Updated synthetic SL";
+            vm.CompetitionCourseName = "Updated course";
+            await vm.SaveCompetitionCommand.ExecuteAsync(null);
+            Assert.False(vm.IsError, vm.StatusMessage);
+            competition = vm.Competitions.Single(c => c.Id == competition.Id);
+            await local.RefreshCommand.ExecuteAsync(null);
+            using (var wait = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+            {
+                while (true)
+                {
+                    var refreshed = await http.GetFromJsonAsync<LiveSyncStateV2>(path + "?api=2", LiveJson.Options, wait.Token);
+                    if (refreshed!.Revision > preDraw.Revision)
+                    {
+                        Assert.Equal(preDraw.Generation, refreshed.Generation);
+                        Assert.Equal(preDraw.Revision + 1, refreshed.Revision);
+                        Assert.Equal("Updated synthetic SL", refreshed.PreDraw!.Competition.Name);
+                        Assert.Equal("Updated course", refreshed.PreDraw.Competition.Slope);
+                        break;
+                    }
+                    await Task.Delay(50, wait.Token);
+                }
+            }
             var active = await vm.ChangeLiveAnnouncementsAsync(competition.Id,
                 new(AnnouncementAction.Post, "Race desk", DateTimeOffset.UtcNow, "Synthetic jury notice"));
             Assert.Single(active);

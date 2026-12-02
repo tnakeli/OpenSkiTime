@@ -146,7 +146,7 @@ try
                     {
                         published = state;
                     }
-                    if (standalone is not null && state is null && preDraw is not null && (refresh || !ReferenceEquals(preDraw, publishedPreDraw)))
+                    if (standalone is not null && state is null && preDraw is not null && (refresh || preDraw.Version != publishedPreDraw?.Version))
                     {
                         var onAir = await standalone.PublishPreDrawAsync(preDraw with { Paused = false }, current.Token);
                         publishedPreDraw = preDraw; refresh = false; retries = 0;

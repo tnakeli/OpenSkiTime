@@ -91,9 +91,12 @@ public sealed partial class MainViewModel
         _liveLedgerFile = path;
     }
 
-    private async Task BuildPreDrawAsync(CompetitionDetails race)
+    private async Task BuildPreDrawAsync(CompetitionDetails race, bool offer = true)
     {
         var publish = _publishEntries;
+        var series = await Task.Run(() => workspace.ReadAsync());
+        var savedRace = series.Competitions.FirstOrDefault(c => c.Id == race.Id)
+            ?? throw new LiveValidationException("The selected live competition no longer exists.");
         var entries = Array.Empty<LivePreDrawEntry>();
         if (publish)
         {
@@ -108,16 +111,18 @@ public sealed partial class MainViewModel
         if (_liveDisposed || _liveLedgerFile != workspace.FilePath || _preDrawCompetition?.Id != race.Id)
         { throw new LiveValidationException("The selected live competition changed."); }
 
-        var c = race.Values;
-        var competition = new LiveCompetition(c.Name, c.Calendar?.Location ?? _current?.Values.Location ?? "",
+        var c = savedRace.Values;
+        var competition = new LiveCompetition(c.Name, c.Calendar?.Location ?? series.Values.Location ?? "",
             DisciplineCode(c.Discipline), c.Date, c.RaceType == RaceType.Fis, c.FisCode ?? "",
             c.Calendar?.Gender switch { "L" or "W" => "L", "M" => "M", _ => "A" }, c.Calendar?.Category ?? "", c.IntermediateCount,
             c.CourseName ?? "", c.RunCount);
         var state = new LivePreDraw(++_liveVersion, competition, entries, DateTimeOffset.UtcNow, publish)
         { Announcements = ToLiveAnnouncements(posts) };
         state.Validate();
+        _preDrawCompetition = savedRace;
         _livePreDraw = state; _liveSnapshot = null; _liveObservedTiming = null; _liveCompetitionId = race.Id;
-        _livePanel?.OfferPreDraw(race.Id, state, _liveLedger!.Name);
+        if (offer) { _livePanel?.OfferPreDraw(race.Id, state, _liveLedger!.Name); }
+        UpdateAnnouncementAvailability();
     }
 
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Read-only live projection requests cannot crash timing capture.")]
@@ -140,7 +145,7 @@ public sealed partial class MainViewModel
                         _ = TimeZoneInfo.FindSystemTimeZoneById(settings.TimeZone);
                         LiveTimeZone = settings.TimeZone;
                         _publishEntries = settings.EntriesPublished;
-                        if (_preDrawCompetition is { } beforeDraw) { await BuildPreDrawAsync(beforeDraw); }
+                        if (_preDrawCompetition is { } beforeDraw) { await BuildPreDrawAsync(beforeDraw, offer: false); }
                         else { await BuildLiveSnapshotAsync(); }
                         LiveLocalEndpoint = settings.LocalEndpoint; LiveCloudEndpoint = settings.CloudEndpoint;
                         LiveFisHttpsEndpoint = settings.FisHttpsEndpoint; LiveFisTcpHost = settings.FisTcpHost;
@@ -179,7 +184,7 @@ public sealed partial class MainViewModel
         if (_livePanel?.IsConnected != true) { throw new IOException("Live timing panel is closed."); }
         if (command == "refresh")
         {
-            if (_preDrawCompetition is { } race) { await BuildPreDrawAsync(race); }
+            if (_preDrawCompetition is { } race) { await BuildPreDrawAsync(race, offer: false); }
             else { await BuildLiveSnapshotAsync(); }
         }
         var action = command switch
@@ -188,7 +193,8 @@ public sealed partial class MainViewModel
             "delete" => ControlPanelAction.Delete, "delete-all" => ControlPanelAction.DeleteAll,
             _ => throw new LiveValidationException("Unknown live command.")
         };
-        ApplyLivePanelState(await _livePanel.RequestAsync(new(Guid.NewGuid(), action, _liveCompetitionId, _liveSnapshot, channel.Kind)));
+        ApplyLivePanelState(await _livePanel.RequestAsync(new(Guid.NewGuid(), action, _liveCompetitionId, _liveSnapshot, channel.Kind,
+            PreDraw: _livePreDraw, LedgerPipe: _liveLedger?.Name)));
     });
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Live timing cannot interrupt authoritative timing capture.")]
     private async Task RunLiveControlAsync(Func<Task> action)
