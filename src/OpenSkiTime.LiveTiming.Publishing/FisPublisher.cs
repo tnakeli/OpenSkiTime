@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace OpenSkiTime.LiveTiming.Publishing;
@@ -10,7 +12,14 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
     private long _sequence;
     private string _codex = "";
     private int? _activeRun;
-    public async Task PublishAsync(LiveSnapshot snapshot, bool refresh, CancellationToken ct)
+    private LiveAnnouncement? _sentAnnouncement;
+    public Task PublishAsync(LiveSnapshot snapshot, bool refresh, CancellationToken ct)
+        => PublishAsync(snapshot, refresh, clear: false, ct);
+
+    public Task ClearAndReplayAsync(LiveSnapshot snapshot, CancellationToken ct)
+        => PublishAsync(snapshot, refresh: true, clear: true, ct);
+
+    private async Task PublishAsync(LiveSnapshot snapshot, bool refresh, bool clear, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         snapshot.Validate();
@@ -19,6 +28,7 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
             || snapshot.Competition.Gender is not ("M" or "L" or "A") || string.IsNullOrWhiteSpace(password)
             || snapshot.Competitors.Any(x => string.IsNullOrWhiteSpace(x.FisCode) || string.IsNullOrWhiteSpace(x.Nation)))
         { throw new LiveValidationException("FIS live timing needs an alpine FIS competition, codex, gender, password and complete competitor codes/nations."); }
+        if (_codex != snapshot.Competition.Codex) { _sentAnnouncement = null; }
         _codex = snapshot.Competition.Codex;
         var structural = _sent is null || _sent.Competition != snapshot.Competition || !_sent.Competitors.SequenceEqual(snapshot.Competitors)
             || _sent.CurrentRun != snapshot.CurrentRun || _sent.Runs.Length != snapshot.Runs.Length
@@ -41,6 +51,12 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
                 && HasResult(_sent.Runs.FirstOrDefault(p => p.Number == r.Number)?.Results.FirstOrDefault(p => p.Bib == x.Bib))));
         if (refresh || structural)
         {
+            if (clear)
+            {
+                // A missing acknowledgement can still mean the server applied the clear.
+                _sentAnnouncement = null;
+                await SendAsync(new XElement("command", new XAttribute("timestamp", Stamp(_clock.GetUtcNow())), new XElement("clear")), ct);
+            }
             // A startlist clears that run's results (v53 p41). Restore every known run in ascending order.
             // A roster insertion during Run 1 only needs to replace that run. Replay its complete state after
             // the start list, so the remote run retains all known results without resetting other runs.
@@ -80,6 +96,39 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
         var next = current.StartOrder.FirstOrDefault(bib => current.Results.FirstOrDefault(r => r.Bib == bib)?.Status is null or LiveStatus.Ready);
         if (next > 0) { await SendAsync(new XElement("raceevent", new XAttribute("timestamp", Stamp(snapshot.UpdatedAt)), new XElement("nextstart", new XAttribute("bib", next))), ct); }
         _sent = snapshot;
+    }
+
+    // Called on the same sequence stream, after race state has been acknowledged.
+    public async Task PublishAnnouncementAsync(LiveSnapshot snapshot, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (_sent is null || _codex != snapshot.Competition.Codex) { return; }
+        // The live contract orders active announcements by descending post time and then ID.
+        var newest = snapshot.Announcements?.FirstOrDefault();
+        if (newest is null || newest == _sentAnnouncement) { return; }
+
+        ct.ThrowIfCancellationRequested();
+        // A failed ACK leaves the display uncertain, including when falling back to an older message.
+        _sentAnnouncement = null;
+        await SendAsync(new XElement("message", new XAttribute("timestamp", Stamp(newest.PostedAt)),
+            new XElement("text", FormatAnnouncement(newest.Text))), ct);
+        _sentAnnouncement = newest;
+    }
+
+    private static string FormatAnnouncement(string text)
+    {
+        const int limit = 200;
+        var runes = text.Trim().EnumerateRunes().ToArray();
+        var truncated = runes.Length > limit;
+        var result = new StringBuilder();
+        foreach (var rune in runes.Take(truncated ? limit - 1 : limit))
+        {
+            if (Rune.IsControl(rune) || rune.Value is 0x2028 or 0x2029) { result.Append(' '); }
+            else if (rune.IsBmp && !XmlConvert.IsXmlChar((char)rune.Value)) { result.Append('�'); }
+            else { result.Append(rune.ToString()); }
+        }
+        if (truncated) { result.Append('…'); }
+        return result.ToString();
     }
 
     private static bool IsRunOneInsertion(LiveSnapshot before, LiveSnapshot after)

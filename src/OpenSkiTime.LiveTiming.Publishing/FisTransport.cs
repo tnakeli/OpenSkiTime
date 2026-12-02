@@ -90,14 +90,17 @@ public sealed class FisHttpsTransport : IFisLiveTimingTransport
     }
     public async Task SendAsync(string xml, long sequence, CancellationToken ct)
     {
-        var password = (string?)XDocument.Parse(xml).Root?.Attribute("passwd");
-        _log("FIS HTTPS TX " + FisProtocol.Describe(xml, null, _wireTrace));
+        var root = XDocument.Parse(xml).Root!;
+        var password = (string?)root.Attribute("passwd");
+        var announcement = root.Element("message") is not null;
+        _log("FIS HTTPS TX " + FisProtocol.Describe(xml, null, _wireTrace && !announcement));
         using var content = new StringContent(xml, Encoding.UTF8, "text/plain");
         using var response = await _http.PostAsync("", content, ct);
         var bytes = await response.Content.ReadAsByteArrayAsync(ct);
         if (bytes.Length > 65536) { throw new IOException("Oversized FIS response."); }
         var reply = Encoding.UTF8.GetString(bytes);
-        _log($"FIS HTTPS {(int)response.StatusCode} RX " + FisProtocol.Describe(reply, password, _wireTrace));
+        _log($"FIS HTTPS {(int)response.StatusCode} RX " + (announcement
+            ? $"announcement reply for sequence {sequence}" : FisProtocol.Describe(reply, password, _wireTrace)));
         response.EnsureSuccessStatusCode(); FisProtocol.ValidateAck(reply, sequence);
     }
     public void Disconnect() { }
@@ -109,7 +112,9 @@ public sealed class FisTcpTransport(string host, int port, Action<string> log, b
     private string _pending = "";
     public async Task SendAsync(string xml, long sequence, CancellationToken ct)
     {
-        var password = (string?)XDocument.Parse(xml).Root?.Attribute("passwd");
+        var root = XDocument.Parse(xml).Root!;
+        var password = (string?)root.Attribute("passwd");
+        var announcement = root.Element("message") is not null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
         try
@@ -119,7 +124,7 @@ public sealed class FisTcpTransport(string host, int port, Action<string> log, b
                 _tcp = new TcpClient { NoDelay = true };
                 await _tcp.ConnectAsync(host, port, timeout.Token); log("FIS TCP connected");
             }
-            log("FIS TCP TX " + FisProtocol.Describe(xml, null, wireTrace));
+            log("FIS TCP TX " + FisProtocol.Describe(xml, null, wireTrace && !announcement));
             var stream = _tcp.GetStream();
             await stream.WriteAsync(Encoding.UTF8.GetBytes(xml), timeout.Token);
             var bytes = new byte[4096];
@@ -134,7 +139,8 @@ public sealed class FisTcpTransport(string host, int port, Action<string> log, b
                 if (start >= 0 && end > start)
                 {
                     var reply = _pending[start..end]; _pending = _pending[end..];
-                    log("FIS TCP RX " + FisProtocol.Describe(reply, password, wireTrace));
+                    log("FIS TCP RX " + (announcement
+                        ? $"announcement reply for sequence {sequence}" : FisProtocol.Describe(reply, password, wireTrace)));
                     FisProtocol.ValidateAck(reply, sequence); return;
                 }
                 var count = await stream.ReadAsync(bytes, timeout.Token);

@@ -12,17 +12,23 @@ public sealed partial class MainViewModel
     [ObservableProperty] private bool _canManageAnnouncements;
     [ObservableProperty] private bool _canManageSelectedCompetitionAnnouncements;
     [ObservableProperty] private string _announcementServerNotice = "";
+    [ObservableProperty] private bool _hasFisAnnouncementSession;
 
     private void UpdateSelectedCompetitionAnnouncementAvailability()
         => CanManageSelectedCompetitionAnnouncements = SelectedCompetition is { } race && HasLiveAnnouncementSession(race.Id);
 
     private bool HasLiveAnnouncementSession(Guid id) => _livePanel?.IsConnected == true
         && _liveCompetitionId == id && (TimingCompetition?.Id == id && _liveSnapshot is not null || _preDrawCompetition?.Id == id && _livePreDraw is not null)
-        && LiveChannels.Any(channel => channel.HasAnnouncementSession);
+        && (HasPostDrawFisAnnouncementSession(id) || LiveChannels.Any(channel => channel.IsStandalone && channel.HasAnnouncementSession));
+
+    private bool HasPostDrawFisAnnouncementSession(Guid id) => _livePanel?.IsConnected == true
+        && _liveCompetitionId == id && TimingCompetition?.Id == id && _liveSnapshot is not null
+        && LiveChannels.Any(channel => channel.IsFis && channel.HasAnnouncementSession);
 
     private void UpdateAnnouncementAvailability()
     {
         CanManageAnnouncements = TimingCompetition is { } race && HasLiveAnnouncementSession(race.Id);
+        HasFisAnnouncementSession = TimingCompetition is { } timing && HasPostDrawFisAnnouncementSession(timing.Id);
         UpdateSelectedCompetitionAnnouncementAvailability();
         AnnouncementServerNotice = _liveCompetitionId is { } id && HasLiveAnnouncementSession(id)
             ? string.Join("\n", LiveChannels.Where(channel => channel.HasAnnouncementSession && channel.AnnouncementsSupported == false)
@@ -61,7 +67,7 @@ public sealed partial class MainViewModel
         try
         {
             if (!HasLiveAnnouncementSession(id))
-            { throw new SeriesFileException("Start Local or Cloud live timing for this competition."); }
+            { throw new SeriesFileException("Start live timing for this competition to manage announcements."); }
             var active = await Task.Run(() => workspace.ChangeAnnouncementsAsync(id, change));
             // PollLiveTiming can advance results while the database commits. Offer the newest projection.
             if (!_liveDisposed && _liveCompetitionId == id && TimingCompetition?.Id == id && _liveSnapshot is { } latest)

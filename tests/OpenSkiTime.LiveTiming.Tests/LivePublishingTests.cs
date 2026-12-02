@@ -99,8 +99,9 @@ public sealed class LivePublishingTests
         Assert.Equal(fullReplay ? ["1", "2"] : ["1"], lists.Select(x => (string?)x.Attribute("runno")));
         Assert.Equal(fullReplay ? ["1", "2", "1"] : ["1"],
             replay.Elements("active").Select(x => (string?)x.Attribute("runno")));
-        Assert.Equal("startlist", replay[fullReplay ? 1 : 0].Name.LocalName);
-        Assert.Equal("command", replay[fullReplay ? 2 : 1].Name.LocalName);
+        var firstList = fullReplay ? 1 : 0;
+        Assert.Equal("startlist", replay[firstList].Name.LocalName);
+        Assert.NotNull(replay[firstList + 1].Element("active"));
         Assert.Empty(replay.Descendants().Attributes("correction"));
         var startList = lists[0];
         Assert.Equal(["1", "4", "2", "3"], startList.Elements("racer").Select(x => x.Element("bib")!.Value));
