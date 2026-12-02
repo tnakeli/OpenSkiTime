@@ -4,7 +4,7 @@ namespace OpenSkiTime.LiveTiming;
 
 public enum LiveSessionStatusV2 { Live, Deleted, Awaiting, PreDraw }
 
-public sealed record LiveSyncStateV2(LiveSessionStatusV2 Status, string? Generation, long Revision, LiveSnapshot? State,
+public sealed record LiveSyncStateV2([property: JsonRequired] LiveSessionStatusV2 Status, string? Generation, long Revision, LiveSnapshot? State,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LivePreDraw? PreDraw = null);
 
 public sealed record LiveSyncBeaconV2(LiveSessionStatusV2 Status, string? Generation, long Revision);

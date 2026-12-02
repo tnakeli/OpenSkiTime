@@ -63,13 +63,13 @@ public sealed partial class StandalonePublisher
                 using var read = await SendAsync(token => _http.GetAsync($"api/sessions/{id}/state?api=2", token), ct);
                 if (read.IsSuccessStatusCode)
                 {
-                    var current = await read.Content.ReadFromJsonAsync<LiveSyncStateV2>(LiveJson.Options, ct);
-                    if (current?.Status == LiveSessionStatusV2.Live)
+                    var current = await ReadStateV2Async(read, ct);
+                    if (current.Status == LiveSessionStatusV2.Live)
                     {
                         await RecordAsync(LivePublicationAction.ConfirmLive, null, ct);
                         return false;
                     }
-                    if (current?.PreDraw is { } served && served == (published with { Entries = served.Entries, Announcements = served.Announcements })
+                    if (current.PreDraw is { } served && served == (published with { Entries = served.Entries, Announcements = served.Announcements })
                         && served.Entries.SequenceEqual(published.Entries)
                         && (served.Announcements ?? []).SequenceEqual(published.Announcements ?? []))
                     { return true; }
@@ -98,7 +98,7 @@ public sealed partial class StandalonePublisher
             if (read.StatusCode != HttpStatusCode.NotFound)
             {
                 Ensure(read);
-                current = await read.Content.ReadFromJsonAsync<LiveSyncStateV2>(LiveJson.Options, ct);
+                current = await ReadStateV2Async(read, ct);
             }
             if (read.StatusCode == HttpStatusCode.NotFound || current?.Status == LiveSessionStatusV2.Awaiting)
             {
@@ -132,5 +132,25 @@ public sealed partial class StandalonePublisher
         }
         await RecordAsync(LivePublicationAction.ConfirmLive, null, ct);
         return latestPublished;
+    }
+
+    private static async Task<LiveSyncStateV2> ReadStateV2Async(HttpResponseMessage response, CancellationToken ct)
+    {
+        const string invalidResponse = "Invalid Live API v2 session state response.";
+        if (!response.Headers.TryGetValues("X-OpenSkiTime-Live-Api", out var versions)
+            || !versions.SelectMany(value => value.Split(',')).Any(version => version.Trim() == "2"))
+        { throw new IOException(invalidResponse); }
+
+        LiveSyncStateV2? current;
+        try { current = await response.Content.ReadFromJsonAsync<LiveSyncStateV2>(LiveJson.Options, ct); }
+        catch (JsonException ex) { throw new IOException(invalidResponse, ex); }
+
+        return current switch
+        {
+            { Status: LiveSessionStatusV2.Live, State: not null, PreDraw: null, Generation.Length: > 0, Revision: >= 1 } => current,
+            { Status: LiveSessionStatusV2.PreDraw, State: null, PreDraw.Entries: not null, Generation.Length: > 0, Revision: >= 1 } => current,
+            { Status: LiveSessionStatusV2.Awaiting or LiveSessionStatusV2.Deleted, State: null, PreDraw: null, Generation: null, Revision: 0 } => current,
+            _ => throw new IOException(invalidResponse)
+        };
     }
 }

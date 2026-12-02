@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
 using OpenSkiTime.LiveTiming.Harness;
 using OpenSkiTime.LiveTiming.Publishing;
 using Xunit;
@@ -175,6 +177,51 @@ public sealed class PreDrawPublisherTests
     }
 
     [Fact]
+    public async Task MalformedRecoveryReadsCannotConfirmLiveAndPublishingCanRetry()
+    {
+        await using var server = new ServerProcess();
+        await server.Start();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = timeout.Token;
+        var ledger = new Ledger();
+        using var writes = new LostWrite { ReportStalePreDraw = true };
+        using var publisher = new StandalonePublisher(server.Endpoint, publisherKey: server.PublisherKey, handler: writes);
+        publisher.UsePublicationLedger(ledger.Record);
+        var drawn = SyntheticRace.Create(4);
+        var preDraw = new LivePreDraw(1, drawn.Competition, [], drawn.UpdatedAt);
+
+        writes.StateReadOverride = ("{}", "1, 2");
+        await Assert.ThrowsAsync<IOException>(() => publisher.PublishPreDrawAsync(preDraw, ct));
+        Assert.Equal(new LivePublicationState(1, false, null), ledger.State);
+
+        var validLookingLive = new LiveSyncStateV2(LiveSessionStatusV2.Live, "synthetic-generation", 1, drawn);
+        (string Body, string? Versions)[] invalidResponses =
+        [
+            ("{}", "1, 2"),
+            ("{", "1, 2"),
+            (JsonSerializer.Serialize(validLookingLive, LiveJson.Options), null),
+            (JsonSerializer.Serialize(validLookingLive, LiveJson.Options), "1, 12"),
+            (JsonSerializer.Serialize(validLookingLive with { State = null }, LiveJson.Options), "1, 2"),
+            (JsonSerializer.Serialize(validLookingLive with { Generation = "" }, LiveJson.Options), "1, 2"),
+            (JsonSerializer.Serialize(validLookingLive with { Revision = 0 }, LiveJson.Options), "1, 2")
+        ];
+        var expectedRetained = JsonSerializer.Serialize(drawn, LiveJson.Options);
+        foreach (var response in invalidResponses)
+        {
+            writes.StateReadOverride = response;
+            await Assert.ThrowsAsync<IOException>(() => publisher.PublishAsync(drawn, false, ct));
+            Assert.Equal(new LivePublicationState(1, true, expectedRetained), ledger.State);
+            Assert.Equal(0, writes.LiveUploads);
+        }
+
+        writes.StateReadOverride = null;
+        await publisher.PublishAsync(drawn, false, ct);
+        Assert.Equal(1, Assert.Single(writes.ConditionalRuns));
+        Assert.Equal(1, writes.LiveUploads);
+        Assert.Equal(new LivePublicationState(1, true, null), ledger.State);
+    }
+
+    [Fact]
     public async Task OlderServerRejectsPreDrawBeforeCreatingSessionButAcceptsFirstLiveDuringRunTwo()
     {
         using var handler = new OlderServer();
@@ -218,14 +265,29 @@ public sealed class PreDrawPublisherTests
     {
         public enum TransitionFailure { None, Before, After }
         public bool LosePreDraw { get; set; }
+        public bool ReportStalePreDraw { get; set; }
+        public (string Body, string? Versions)? StateReadOverride { get; set; }
         public Func<HttpRequestMessage, Task>? BeforeConditional { get; set; }
         public Func<HttpRequestMessage, Task>? BeforePreDraw { get; set; }
         public TransitionFailure Transition { get; set; }
         public List<int> ConditionalRuns { get; } = [];
         public int PreDrawUploads { get; private set; }
+        public int LiveUploads { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/state", StringComparison.Ordinal))
+            {
+                if (request.Method == HttpMethod.Put) { LiveUploads++; }
+                if (request.Method == HttpMethod.Get && request.RequestUri.Query == "?api=2"
+                    && StateReadOverride is { } stateRead)
+                {
+                    var invalid = new HttpResponseMessage(HttpStatusCode.OK)
+                    { Content = new StringContent(stateRead.Body, Encoding.UTF8, "application/json") };
+                    if (stateRead.Versions is { } versions) { invalid.Headers.Add("X-OpenSkiTime-Live-Api", versions); }
+                    return invalid;
+                }
+            }
             var preDraw = request.Method == HttpMethod.Put && request.RequestUri!.AbsolutePath.EndsWith("/pre-draw", StringComparison.Ordinal);
             if (preDraw)
             {
@@ -249,6 +311,11 @@ public sealed class PreDrawPublisherTests
                 if (Transition == TransitionFailure.Before) { throw new HttpRequestException("Synthetic write lost before delivery."); }
             }
             var response = await base.SendAsync(request, ct);
+            if (preDraw && ReportStalePreDraw)
+            {
+                using (response) { response.EnsureSuccessStatusCode(); }
+                return new(HttpStatusCode.Conflict) { Content = new StringContent(LivePreDraw.StaleWrite) };
+            }
             if ((preDraw && LosePreDraw) || (conditional && Transition == TransitionFailure.After))
             {
                 using (response) { response.EnsureSuccessStatusCode(); }
