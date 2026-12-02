@@ -1,6 +1,6 @@
 # Updates
 
-OpenSkiTime checks openskiti.me for a newer release and tells the operator in Settings > About and with a passive title-bar chip. This version only checks and informs; it does not download, verify or run an installer. The full design, including the later download and installation steps, is in [Automatic updates implementation plan](automatic-updates-plan.md).
+OpenSkiTime checks openskiti.me for a newer release and tells the operator in Settings > About and with a passive title-bar chip. Installed Windows copies can download and verify an offered installer from About. The operator starts the download.
 
 ## What the operator sees
 
@@ -9,7 +9,8 @@ OpenSkiTime checks openskiti.me for a newer release and tells the operator in Se
   - `UpdateStatusText`: `Not checked yet`, `Checking for updates…`, `Up to date · checked 10:42`, `OpenSkiTime 0.6.0 is available`, or `Could not check for updates · last checked 10:42` (the time is left out until a check has succeeded).
   - `CheckForUpdatesButton` (**Check now**), disabled while a check runs.
   - `UpdateReleaseNotesLink` (**What's new**): the GitHub release page of the offered version.
-  - `UpdateDownloadPageLink` (**Download page**, `https://openskiti.me/download/`): shown for copies the installer did not install, that is, without `unins000.exe` next to the executable (portable ZIP, development builds).
+  - **Download update** starts the installer transfer for installed Windows copies (with `unins000.exe` next to the application). About shows progress and **Cancel**. The download runs independently of timing capture.
+  - **Download page** opens the website for portable and development copies and provides a fallback when a download fails. About reports the reason for a failed download and lets the operator retry.
 - A failed check (offline, timeout, error status, redirect, oversized or invalid manifest) appears only in About. It never shows a dialog, a chip or a status-bar error.
 
 ## When it checks
@@ -58,12 +59,27 @@ For developers and automation only; it is not a user setting.
 | `https://...` or `http://127.0.0.1[:port]/...` | Replaces the manifest address for a rehearsal; pre-releases may be offered. The address must have no query string, fragment or user information. |
 | anything else | Treated as `off`, so a mistyped value never sends a request to another host. |
 
-## Not included yet
+## Download verification
 
-Downloading the installer, Authenticode and hash verification, pending-update handling and starting the installer are separate steps of the plan.
+Downloads follow HTTPS redirects and are streamed into an updater-owned `.partial` file in the local OpenSkiTime `Updates` directory (normally `%LOCALAPPDATA%\OpenSkiTime\Updates`). The updater enforces the manifest size and SHA-256, verifies Authenticode trust with Windows, checks the verified signer's certificate against the release allowlist and requires the exact product version, including any prerelease suffix. Only then does it rename the file to `.exe` and show its path in About. The application does not start the installer.
+
+Failed and cancelled downloads remove their temporary file. On startup, installed Windows copies remove updater-owned partial files and installers older than seven days. Other files are preserved.
+
+### Release signing
+
+The desktop allowlist accepts one identity per line. A certificate common name must match exactly, including case. SHA-1 thumbprints are compared after removing whitespace, colons, hyphens and directional marks and ignoring case. The production list pins the Certum release certificate by thumbprint because a publisher common name can be shared across projects. Before the pinned certificate expires, ship a desktop release signed by the current certificate that adds the replacement pin, and coordinate the release signing configuration with that rollout. Remove the old pin in a subsequent release once the transition is complete.
+
+Windows verifies the signature and chain using local trust information. The updater skips online revocation checks so the trust step can complete without reaching certificate authority servers. As a result, a revocation that requires an online lookup may go undetected. The installer launch step tracked in #155 must repeat all verification immediately before execution.
+
+### Release readiness
+
+Before enabling installer downloads for a release, run the desktop verifier against a genuine signed Windows installer and confirm that its `ProductVersion` resource matches the manifest version exactly. Check a stable installer and a prerelease installer. For example, `0.6.0.0` fails for an offer of `0.6.0`, and `0.6.0-beta.1` requires the full prerelease suffix in the resource.
+
+The current Inno Setup script sets `VersionInfoVersion` from the numeric version and does not explicitly set `VersionInfoProductVersion`. If verification reveals a mismatch, update packaging separately to write the full release version to `VersionInfoProductVersion`, then repeat verification on the newly built and signed installer before rollout.
 
 ## Tests
 
 - `UpdateVersionTests` (Application): precedence, invalid versions, manifest parsing and the offer rule with independent expected values.
 - `UpdateCheckWorkflowTests` (Desktop): request rules against a fake handler and a loopback listener, the view model states (startup delay, About, Check now, offline, cancellation and disposal, off) and the chip and About controls, including portable copies.
+- `UpdateInstallerTests` (Desktop): streaming checks, redirects, cancellation, retry and cleanup, Windows trust and signer policy, release pin compatibility, and exact product-version matching.
 - `UpdateCheckTests` (Desktop E2E): the real window against a local loopback manifest server.
