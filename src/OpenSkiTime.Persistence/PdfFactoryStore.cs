@@ -15,6 +15,8 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
     public async Task<PdfFactorySettings> ReadPdfFactoryAsync(CancellationToken ct = default)
     {
         CheckOpen();
+        // Idle trigger for bytes of PDFs removed during capture; never fails the read.
+        await TryReclaimOrphanedCustomDataAsync(ct);
         await using var connection = await OpenPdfConnectionAsync(SqliteOpenMode.ReadOnly, ct);
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='PdfFactory'";

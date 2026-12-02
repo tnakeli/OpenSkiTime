@@ -407,6 +407,66 @@ public sealed class CustomPdfTests : IDisposable
     }
 
     [Fact]
+    public async Task TransferAfterRemovalDuringCaptureCarriesNeitherMetadataNorBytesAndKeepsTheSource()
+    {
+        var (workspace, path, _) = await NewSeriesAsync();
+        await using var _ = workspace;
+        var removed = Guid.NewGuid();
+        var kept = Guid.NewGuid();
+        await workspace.AddCustomPdfForFileAsync(path, removed, "Sensitive", CustomPdfScope.Series, null, "secret-name.pdf", Pdf("sensitive-marker", 4096), s_at);
+        await workspace.AddCustomPdfForFileAsync(path, kept, "Keep", CustomPdfScope.Series, null, "keep.pdf", Pdf("keep"), s_at);
+        var transfer = Path.Combine(_root, "after-removal.ost");
+        using (new FileStream(path + ".capture.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            await workspace.RemoveCustomPdfForFileAsync(path, removed);
+            Assert.Equal(1, await RowCountAsync(path, "customdata/" + removed.ToString("N")));
+            await workspace.BackupAsync(transfer);
+            // The source keeps the hidden row until idle; the copy never had it.
+            Assert.Equal(1, await RowCountAsync(path, "customdata/" + removed.ToString("N")));
+        }
+        Assert.Equal(0, await RowCountAsync(transfer, "customdata/" + removed.ToString("N")));
+        Assert.Equal(1, await RowCountAsync(transfer, "customdata/%"));
+        var raw = await File.ReadAllBytesAsync(transfer);
+        Assert.Equal(-1, raw.AsSpan().IndexOf("sensitive-marker"u8));
+        Assert.Equal(-1, raw.AsSpan().IndexOf("secret-name.pdf"u8));
+        await using var other = new SeriesWorkspace(new SqliteSeriesFileStore());
+        await other.OpenAsync(transfer);
+        Assert.Equal(kept, (await other.ReadPdfFactoryAsync()).CustomPdfs.Single().Id);
+        Assert.Equal(Pdf("keep"), (await other.ReadCustomPdfForFileAsync(transfer, kept)).Bytes);
+
+        // Reading PDF Factory once the capture ended is an idle trigger that reclaims the source bytes without another edit.
+        await workspace.ReadPdfFactoryAsync();
+        Assert.Equal(0, await RowCountAsync(path, "customdata/" + removed.ToString("N")));
+    }
+
+    [Fact]
+    public async Task FailedCleanupAfterRemovalStillReportsSuccessAndTheLiveSelectionIsGone()
+    {
+        var (workspace, path, _) = await NewSeriesAsync();
+        await using var _ = workspace;
+        var id = Guid.NewGuid();
+        var added = await workspace.AddCustomPdfForFileAsync(path, id, "Rules", CustomPdfScope.Series, null, "r.pdf", Pdf("r"), s_at);
+        await workspace.SetPdfLiveForFileAsync(path, added.ReportId, true, expectedSha256: added.Sha256);
+        SqliteConnection.ClearAllPools();
+        await using (var connection = new SqliteConnection("Data Source=" + path))
+        {
+            await connection.OpenAsync();
+            await using var trigger = connection.CreateCommand();
+            trigger.CommandText = "CREATE TRIGGER blockCleanup BEFORE DELETE ON PdfFactory WHEN old.Id LIKE 'customdata/%' BEGIN SELECT RAISE(ABORT, 'cleanup failed'); END";
+            await trigger.ExecuteNonQueryAsync();
+        }
+        SqliteConnection.ClearAllPools();
+
+        await workspace.RemoveCustomPdfForFileAsync(path, id); // Does not throw: the removal itself is committed.
+
+        var settings = await workspace.ReadPdfFactoryAsync();
+        Assert.Empty(settings.CustomPdfs);
+        Assert.Empty(settings.LiveReports);
+        Assert.Equal(0, await RowCountAsync(path, "live/custom%"));
+        Assert.Equal(1, await RowCountAsync(path, "customdata/" + id.ToString("N")));
+    }
+
+    [Fact]
     public async Task RemovingALargePdfDuringCaptureHidesItAtOnceAndReclaimsTheBytesOnceIdle()
     {
         var (workspace, path, _) = await NewSeriesAsync();

@@ -363,14 +363,14 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             throw new SeriesFileException("Choose an existing folder for the backup.");
         }
 
-        await CopyDatabaseAsync(source, destination, ct, verify: true);
+        await CopyDatabaseAsync(source, destination, ct, verify: true, scrubRemovedPdfs: true);
     }
 
     // A consistent single-file copy through SQLite's backup API, written to a temporary file and moved into place.
     // verifyCopy runs on the finished temporary copy before it is moved; when it throws, nothing is published. The move
     // never replaces an existing file.
     internal static async Task CopyDatabaseAsync(string source, string destination, CancellationToken ct, bool verify = false,
-        Func<string, CancellationToken, Task>? verifyCopy = null)
+        Func<string, CancellationToken, Task>? verifyCopy = null, bool scrubRemovedPdfs = false)
     {
         var parent = Path.GetDirectoryName(Path.GetFullPath(destination))!;
         var temporary = Path.Combine(parent, $".{Path.GetFileName(destination)}.{Guid.NewGuid():N}.tmp");
@@ -386,6 +386,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
                 from.BackupDatabase(to);
             }
 
+            if (scrubRemovedPdfs) { await SqliteSeriesFileSession.ScrubOrphanedCustomDataAsync(temporary, ct); }
             await CompactAsync(temporary, ct);
             if (verify) { await VerifyFormatAsync(temporary, ct); }
             if (verifyCopy is not null) { await verifyCopy(temporary, ct); }

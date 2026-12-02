@@ -105,25 +105,81 @@ internal sealed partial class SqliteSeriesFileSession
             await DeleteRowAsync(connection, transaction, "live/" + info.ReportId, ct);
             return true;
         }, ct);
-        FileStream lease;
-        try { lease = AcquireIdleWriteLease(); }
-        catch (SeriesFileException) { return; }
-        using (lease)
+        // The removal is committed and final: the physical cleanup is best-effort and never turns it into a failure, because the
+        // caller must still invalidate the live selection. Leftovers stay hidden and are reclaimed by the next idle read or write.
+        await TryReclaimOrphanedCustomDataAsync(ct);
+    }
+
+    /// <summary>
+    /// Reclaims hidden embedded rows when no process captures timing. Never throws (other than cancellation): a busy file, a full
+    /// disk or a running capture leave the rows hidden, and a later idle call retries.
+    /// </summary>
+    internal async Task TryReclaimOrphanedCustomDataAsync(CancellationToken ct)
+    {
+        try
         {
-            await InPdfTransactionAsync<bool>(async (connection, transaction) =>
+            if (!await HasOrphanedCustomDataAsync(ct)) { return; }
+            FileStream lease;
+            try { lease = AcquireIdleWriteLease(); }
+            catch (SeriesFileException) { return; }
+            using (lease)
             {
-                await ReclaimOrphanedCustomDataAsync(connection, transaction, ct);
-                return true;
-            }, ct);
+                await InPdfTransactionAsync<bool>(async (connection, transaction) =>
+                {
+                    await ReclaimOrphanedCustomDataAsync(connection, transaction, ct);
+                    return true;
+                }, ct);
+            }
         }
+        catch (Exception ex) when (ex is not OperationCanceledException and (SeriesFileException or DomainValidationException or IOException or UnauthorizedAccessException or SqliteException)) { }
+    }
+
+    private async Task<bool> HasOrphanedCustomDataAsync(CancellationToken ct)
+    {
+        await using var connection = await OpenPdfConnectionAsync(SqliteOpenMode.ReadOnly, ct);
+        await using var transaction = connection.BeginTransaction();
+        return !await TableMissingAsync(connection, transaction, ct) && await CountAsync(connection, transaction, OrphanSelect, ct) > 0;
+    }
+
+    // 'customdata/' is 11 characters, so the id suffix starts at 12.
+    private const string OrphanCondition = "Id LIKE 'customdata/%' AND NOT EXISTS (SELECT 1 FROM PdfFactory m WHERE m.Id = 'custom/' || substr(PdfFactory.Id, 12))";
+    private const string OrphanSelect = "SELECT count(*) FROM PdfFactory WHERE " + OrphanCondition;
+
+    /// <summary>
+    /// Removes hidden embedded rows from a transfer or backup copy and rebuilds it, so removed PDFs never travel with a copy.
+    /// The source file is not touched.
+    /// </summary>
+    internal static async Task ScrubOrphanedCustomDataAsync(string copyPath, CancellationToken ct)
+    {
+        await using var connection = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(copyPath, SqliteOpenMode.ReadWrite));
+        await connection.OpenAsync(ct);
+        await using (var untrusted = connection.CreateCommand())
+        {
+            untrusted.CommandText = "PRAGMA trusted_schema=OFF";
+            await untrusted.ExecuteNonQueryAsync(ct);
+        }
+        int removed;
+        await using (var transaction = connection.BeginTransaction())
+        {
+            if (await TableMissingAsync(connection, transaction, ct)) { return; }
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "DELETE FROM PdfFactory WHERE " + OrphanCondition;
+            removed = await command.ExecuteNonQueryAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        if (removed == 0) { return; }
+        // Deleted pages still hold the bytes until the file is rebuilt.
+        await using var vacuum = connection.CreateCommand();
+        vacuum.CommandText = "VACUUM";
+        await vacuum.ExecuteNonQueryAsync(ct);
     }
 
     private static async Task ReclaimOrphanedCustomDataAsync(SqliteConnection connection, SqliteTransaction transaction, CancellationToken ct)
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        // 'customdata/' is 11 characters, so the id suffix starts at 12.
-        command.CommandText = "DELETE FROM PdfFactory WHERE Id LIKE 'customdata/%' AND NOT EXISTS (SELECT 1 FROM PdfFactory m WHERE m.Id = 'custom/' || substr(PdfFactory.Id, 12))";
+        command.CommandText = "DELETE FROM PdfFactory WHERE " + OrphanCondition;
         await command.ExecuteNonQueryAsync(ct);
     }
 
