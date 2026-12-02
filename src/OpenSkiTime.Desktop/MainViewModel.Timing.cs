@@ -154,6 +154,7 @@ public sealed partial class MainViewModel
         ArgumentNullException.ThrowIfNull(bibs);
         SelectedTimingBibs = bibs.Distinct().ToArray();
         OnPropertyChanged(nameof(SelectedTimingBibs));
+        ReturnToStartCommand.NotifyCanExecuteChanged();
         SelectedTimingRow = TimingRows.FirstOrDefault(x => x.Bib == activeBib)
             ?? TimingRows.FirstOrDefault(x => SelectedTimingBibs.Count > 0 && x.Bib == SelectedTimingBibs[0]);
         OnPropertyChanged(nameof(SelectedTimingIdentity));
