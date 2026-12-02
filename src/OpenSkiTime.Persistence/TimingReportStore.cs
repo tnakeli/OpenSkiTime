@@ -242,6 +242,13 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
             var state = await LoadReportTimingAsync(db, request.CompetitionId, request.DraftRevision, confirmation is not null, ct);
             var row = state.Row; var draft = state.Draft; var sources = state.Sources;
             var draftRevision = row.Revision;
+            if (confirmation is not null && state.CaptureIssues.Count > 0
+                && (sources.Count != state.RunCount || draft.SourceFingerprint != TimingReportProjection.Fingerprint(sources)))
+            {
+                // Capture changed after the confirmation was listed: the confirmation is void, not a new blocker.
+                throw TimingReportApprovalFailure.Tag(new DomainValidationException("Timing data changed since report review. Refresh A data and review again."),
+                    TimingReportApprovalFailureKind.StaleConfirmation);
+            }
             if (state.CaptureIssues.Count > 0)
             {
                 TimingReportReadiness.Evaluate(sources.Select(x => (x.List.Plan.RunNumber, TimingReplay.Restore(x, decoders, ActiveReportSessions()))), state.CaptureIssues).ThrowIfBlocked();

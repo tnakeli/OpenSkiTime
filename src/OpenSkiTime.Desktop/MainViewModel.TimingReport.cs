@@ -67,6 +67,8 @@ public sealed partial class MainViewModel
     {
         if (_reportLoading || _reportDraft is null) { return; }
         HasTimingReportEdits = true;
+        // An edit voids an open extra-impulse confirmation: it was listed for the draft as saved before the edit.
+        _extraImpulseDecision?.TrySetResult(false);
         if (invalidateReview) { ReportReviewed = false; ReportCertified = false; }
         QueueReportSave();
     }

@@ -35,6 +35,7 @@ public sealed partial class MainViewModel
         var preparation = await workspace.PrepareTimingReportExtraImpulsesAsync(request.CompetitionId, request.DraftRevision);
         if (preparation is null || preparation.Targets.Count == 0) { ShowApprovalBlockers(blockers.Message, fieldErrors); return null; }
         var file = workspace.FilePath;
+        var generation = _reportEditGeneration;
         ReportExtraImpulseLines.Clear();
         foreach (var target in preparation.Targets) { ReportExtraImpulseLines.Add(target.Describe()); }
         OnPropertyChanged(nameof(ReportExtraImpulseHeadline));
@@ -44,7 +45,7 @@ public sealed partial class MainViewModel
         bool confirmed;
         try { confirmed = await decision.Task; }
         finally { IsReportExtraImpulseConfirmationOpen = false; _extraImpulseDecision = null; }
-        if (!confirmed || workspace.FilePath != file)
+        if (!confirmed || workspace.FilePath != file || generation != _reportEditGeneration)
         {
             ShowApprovalBlockers(blockers.Message, fieldErrors);
             _reportBlockedHeadline = ExtraImpulseNotConfirmed;
@@ -54,8 +55,8 @@ public sealed partial class MainViewModel
             preparation.SourceFingerprint, preparation.Targets);
         try
         {
-            var approved = await workspace.ApproveTimingReportAsync(request with { ExtraImpulses = confirmation });
-            await RefreshReportAfterExtraImpulsesAsync(approved);
+            var approved = await workspace.ApproveTimingReportAsync(request with { At = DateTimeOffset.UtcNow, ExtraImpulses = confirmation });
+            await RefreshReportAfterExtraImpulsesAsync(approved, generation);
             return approved;
         }
         catch (Exception ex) when (ex is SeriesConflictException
@@ -67,17 +68,19 @@ public sealed partial class MainViewModel
         }
         catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Fields)
         { ReportValidation = ex.Message; return null; }
+        catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Blockers)
+        { ShowApprovalBlockers(ex.Message, ""); return null; }
     }
 
     // The approval committed a new draft revision with the refreshed source fingerprint and audit rows for the runs: show them.
-    private async Task RefreshReportAfterExtraImpulsesAsync(ApprovedTimingReport approved)
+    private async Task RefreshReportAfterExtraImpulsesAsync(ApprovedTimingReport approved, long generation)
     {
         var saved = await workspace.ReadTimingReportAsync(approved.CompetitionId);
         if (saved is null || _reportDraft is null) { return; }
         _reportSaved = saved;
         _reportDraft = _reportDraft with { SourceFingerprint = saved.Values.SourceFingerprint };
         for (var i = 0; i < _reportSources.Count; i++) { _reportSources[i] = await workspace.ReadTimingAsync(_reportSources[i].List.Id); }
-        HasTimingReportEdits = false;
+        if (generation == _reportEditGeneration) { HasTimingReportEdits = false; }
     }
 
     [RelayCommand]

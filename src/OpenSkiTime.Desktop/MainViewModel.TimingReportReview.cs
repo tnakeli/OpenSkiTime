@@ -192,8 +192,8 @@ public sealed partial class MainViewModel
         if (IsReportBusy || IsSubmissionBusy) { return; }
         if (!await FlushTimingReportAsync()) { return; }
         var file = workspace.FilePath;
-        IsReportBusy = true; IsReportSubmitting = true;
-        using var cancellation = new CancellationTokenSource(); _reportSubmissionCancellation = cancellation;
+        IsReportBusy = true;
+        using var cancellation = new CancellationTokenSource();
         var mode = test ? "TEST · " + SelectedFisTestScenario.Label.ToLowerInvariant() : "LIVE";
         var key = ReportDisplayKey(SelectedReportApproval);
         try
@@ -213,6 +213,8 @@ public sealed partial class MainViewModel
                 return;
             }
             key = approval.Id;
+            // Only now is something sent: progress and "Stop waiting" belong to the upload, not to the approval.
+            IsReportSubmitting = true; _reportSubmissionCancellation = cancellation;
             await SendXmlToFisAsync(approval.XmlFileName, approval.Xml, test, mode, outcome => { if (workspace.FilePath == file) { PublishReport(approval.Id, outcome); } },
                 response => PersistReportSubmissionAsync(approval, response, file), cancellation.Token);
         }
