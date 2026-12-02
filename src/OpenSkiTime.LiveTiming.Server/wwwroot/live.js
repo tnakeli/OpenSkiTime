@@ -5,6 +5,8 @@
   // sync: what the current connection has shown so far (live-sync.js); stale: the server has no state and the last results
   // stay; ended: the session was deleted.
   let state, selectedRun, followedRun, socket, retry, attempt = 0, waiting = false, stale = false, ended = false, sync = null, lastResync = 0;
+  let resyncId = 0, pendingResync;
+  let preDraw = null, entriesHidden = false, preDrawDisconnected = false;
   // The latest finisher (or DNF/DSQ) is highlighted for ten seconds when it changes, not on the first view.
   const flashMs = 10000;
   let latestKey = null, flashUntil = 0, flashTimer;
@@ -26,11 +28,30 @@
   // The connection state is shown in the race bar (and on the race list); a dot marks a live connection.
   const connection = text => document.querySelectorAll('[data-connection]').forEach(e => { e.textContent = text; e.dataset.state = text === 'Live' ? 'live' : 'waiting'; });
   const title = name => { document.title = name ? `${name} · OpenSkiTime Live` : 'OpenSkiTime Live Timing'; };
+  let listRequest;
+  const refresh = liveFavoriteRefresh(), preDrawMatches = new Map(), raceVersions = new Map();
+  const supportsV2 = response => (response.headers.get('X-OpenSkiTime-Live-Api') ?? '').split(',').some(v => v.trim() === '2');
+  const fetchOptions = signal => ({cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(15000)])});
+  function clearPreDrawMatches() {
+    refresh.begin();
+    preDrawMatches.clear();
+    showFavorites();
+  }
   async function list() {
+    clearTimeout(retry);
+    retry = setTimeout(list, 30000);
+    listRequest?.abort();
+    const request = listRequest = new AbortController();
+    const epoch = refresh.begin();
     try {
-      const response = await fetch('/api/sessions', {cache:'no-store'});
+      const response = await fetch('/api/sessions?api=2', fetchOptions(request.signal));
       if (!response.ok) throw Error('List failed');
       const races = await response.json();
+      if (request.signal.aborted) return;
+      const version2 = supportsV2(response);
+      if (!version2) preDrawMatches.clear();
+      const current = new Set(races.filter(r => version2 && r.status === 'PreDraw').map(r => r.sessionId));
+      for (const id of preDrawMatches.keys()) if (!current.has(id)) preDrawMatches.delete(id);
       connection('Live');
       get('races').replaceChildren(...races.map(r => {
         const li = document.createElement('li'), a = document.createElement('a'), meta = document.createElement('span');
@@ -39,18 +60,56 @@
         li.append(a, meta); return li;
       }));
       get('empty').hidden = races.length > 0;
-      listedRaces = races; await loadFavoriteStates(); showFavorites();
-    } catch { connection('Reconnecting'); }
-    retry = setTimeout(list, 30000);
+      const listed = new Set(races.map(r => r.sessionId));
+      for (const id of raceStates.keys()) if (!listed.has(id)) raceStates.delete(id);
+      for (const id of raceVersions.keys()) if (!listed.has(id)) raceVersions.delete(id);
+      listedRaces = races; showFavorites();
+      await loadFavoriteStates(epoch, version2);
+    } catch {
+      if (request.signal.aborted) return;
+      connection('Reconnecting');
+      clearPreDrawMatches();
+    }
   }
-  // The front page lists this browser's favorite racers with their results in every race published here. Race states are
-  // read only while there are favorites, with the race list every 30 seconds.
+  // Race states are read only while there are favorites, with the race list every 30 seconds.
   let listedRaces = [], raceStates = new Map();
-  async function loadFavoriteStates() {
-    if (favorites.length === 0) { raceStates = new Map(); return; }
-    const states = await Promise.all(listedRaces.map(r => fetch(`/api/sessions/${encodeURIComponent(r.sessionId)}/state`, {cache:'no-store'})
-      .then(x => x.ok ? x.json() : null).catch(() => null)));
-    raceStates = new Map(listedRaces.map((r, i) => [r.sessionId, states[i]]));
+  async function loadFavoriteStates(epoch, version2) {
+    if (favorites.length === 0) { raceStates.clear(); preDrawMatches.clear(); return; }
+    await Promise.all(listedRaces.map(async race => {
+      const id = race.sessionId, isCurrent = refresh.track(id, epoch);
+      try {
+        const response = await fetch(`/api/sessions/${encodeURIComponent(id)}/state${version2 ? '?api=2' : ''}`, fetchOptions(isCurrent.signal));
+        if (!isCurrent()) return;
+        if (version2 && !supportsV2(response)) { clearPreDrawMatches(); return; }
+        if (!response.ok) throw Error('State read failed');
+        const value = await response.json();
+        if (!isCurrent()) return;
+        if (version2 && value.generation != null) {
+          const previous = raceVersions.get(id);
+          if (previous?.generation === value.generation && previous.revision > value.revision) return;
+          raceVersions.set(id, {generation: value.generation, revision: value.revision});
+        }
+        raceStates.set(id, version2 ? value.status === 'Live' ? value.state : null : value?.runs ? value : null);
+        if (version2 && value.status === 'PreDraw' && value.preDraw?.entriesPublished) {
+          const match = {entries: value.preDraw.entries, expires: Date.now() + 60000};
+          preDrawMatches.set(id, match);
+          setTimeout(() => {
+            if (preDrawMatches.get(id) !== match) return;
+            preDrawMatches.delete(id);
+            showFavorites();
+          }, 60000);
+        } else {
+          refresh.invalidate(id);
+          preDrawMatches.delete(id);
+        }
+      } catch {
+        if (!isCurrent()) return;
+        refresh.invalidate(id);
+        raceStates.delete(id);
+        preDrawMatches.delete(id);
+      }
+      showFavorites();
+    }));
   }
   const outcome = r => r.status === 'Finished' ? time(r.hundredths) : ({Ready:'to start', OnCourse:'on course', Review:'checking'})[r.status] || r.status;
   function showFavorites(focusIndex) {
@@ -66,11 +125,21 @@
       who.append(remove, personName(f));
       const details = [f.nation, f.club].filter(Boolean).join(' · ');
       if (details) who.append(element('span', 'muted', details));
-      const entries = listedRaces.map(race => ({race, result: liveFavoriteResults(raceStates.get(race.sessionId), f)})).filter(e => e.result);
+      const entries = listedRaces.map(race => {
+        const match = preDrawMatches.get(race.sessionId);
+        const preDrawCount = livePreDrawFavoriteCount(match, f, Date.now());
+        return {race, preDrawCount, result: liveFavoriteResults(raceStates.get(race.sessionId), f)};
+      }).filter(e => e.preDrawCount || e.result);
       const races = element('ul', 'entries');
-      races.replaceChildren(...entries.map(({race, result}) => {
+      races.replaceChildren(...entries.map(({race, result, preDrawCount}) => {
         const entry = element('li'), a = element('a', '', race.name);
         a.href = `/r/${encodeURIComponent(race.sessionId)}`;
+        if (preDrawCount) {
+          const notice = preDrawCount > 1 ? `Entered (${preDrawCount} entries share this name), start list not drawn yet`
+            : 'Entered, start list not drawn yet';
+          entry.append(a, element('span', 'muted', notice));
+          return entry;
+        }
         const runs = result.runs.map(r => `Run ${r.number} ${outcome(r)}${r.status === 'Finished' && r.rank ? ` #${r.rank}` : ''}`);
         if (result.total) runs.push(`Total ${time(result.total.hundredths)}${result.total.rank ? ` #${result.total.rank}` : ''}`);
         entry.append(a, element('span', 'muted', [race.date, race.discipline, `Bib ${result.competitor.bib}`].filter(Boolean).join(' · ')),
@@ -218,12 +287,41 @@
       chip.focus({preventScroll: true});
     }
   }
+  function renderEntries() {
+    const list = get('preDrawEntries');
+    const focused = focusKey();
+    const entries = livePreDrawEntries(preDraw, entriesHidden);
+    const shown = entries.filter(entry => liveFilterMatch(entry, filter, isFavorite(entry)));
+    list.replaceChildren(...shown.map(entry => {
+      const row = element('li'), button = star(entry);
+      button.removeAttribute('data-bib');
+      button.dataset.focusKey = `star:entry:${entry.id}`;
+      button.onclick = () => { saveFavorites(liveFavoritesToggle(favorites, entry)); renderEntries(); };
+      row.append(button, personName(entry));
+      if (entry.nation) {
+        const country = element('span', 'nation');
+        country.title = liveNation(entry.nation).name;
+        country.append(nation(entry.nation));
+        row.append(country);
+      }
+      if (entry.club) row.append(element('span', 'muted', entry.club));
+      return row;
+    }));
+    list.hidden = shown.length === 0;
+    if (preDraw) {
+      get('matches').textContent = entries.length && liveFilterActive(filter) ? `${shown.length} of ${entries.length} entries` : '';
+    }
+    restoreFocus(focused);
+  }
   function render(next) {
+    renderEntries();
+    get('head').closest('.table').hidden = !!preDraw;
+    get('splitMode').hidden = !next;
     state = next;
     const focused = focusKey();
     get('results').replaceChildren(); get('runs').replaceChildren();
-    get('filters').hidden = !next;
-    const announcements = next?.announcements ?? [];
+    get('filters').hidden = !next && !preDraw?.entriesPublished;
+    const announcements = (preDraw ?? next)?.announcements ?? [];
     const announcementList = get('announcements');
     // Keep the live region stable while timing rows change.
     if (announcementList.children.length !== announcements.length
@@ -231,7 +329,24 @@
       announcementList.replaceChildren(...announcements.map(a => element('li', '', a.text)));
     }
     announcementList.hidden = announcements.length === 0;
-    if (!next) { liveRadio.update(id, null); get('name').textContent = 'Live timing unavailable'; get('metadata').textContent = ''; get('course').textContent = ended ? 'Session ended' : 'Awaiting publisher'; get('course').hidden = false; get('track').replaceChildren(); get('forerunners').hidden = true; get('summary').hidden = true; get('updated').textContent = ''; title(); return; }
+    if (preDraw) {
+      liveRadio.update(id, null);
+      const competition = preDraw.competition;
+      get('name').textContent = competition.name;
+      title(competition.name);
+      get('metadata').textContent = [competition.place, competition.discipline, competition.date].filter(Boolean).join(' · ');
+      const notices = ['Start list not drawn yet'];
+      if (preDraw.paused) notices.push('Publishing stopped');
+      if (!preDraw.entriesPublished) notices.push('The organizer has not published the entry list.');
+      get('course').textContent = notices.join(' · ');
+      filterBar();
+      get('course').hidden = false;
+      get('track').replaceChildren();
+      get('forerunners').hidden = get('summary').hidden = true;
+      get('updated').textContent = '';
+      return;
+    }
+    if (!next) { liveRadio.update(id, null); get('name').textContent = 'Live timing unavailable'; get('metadata').textContent = ''; get('course').textContent = ended ? 'Session ended' : preDrawDisconnected ? 'Connection lost' : 'Awaiting publisher'; get('course').hidden = false; get('track').replaceChildren(); get('forerunners').hidden = true; get('summary').hidden = true; get('updated').textContent = ''; title(); return; }
     get('name').textContent = next.competition.name; title(next.competition.name);
     get('metadata').textContent = `${next.competition.place} · ${next.competition.discipline} · ${next.competition.date}`;
     // A viewer may look at another run; when the race moves on to a new current run, every viewer follows it.
@@ -260,7 +375,7 @@
     const complete = current.startOrder.length > 0 && current.startOrder.every(bib => { const r = current.results.find(x => x.bib === bib); return r && !['Ready', 'OnCourse', 'Review'].includes(r.status); });
     const notice = stale ? 'Waiting for publisher · Last state retained' : next.paused ? 'Publishing stopped · Last state retained' : complete ? `Run ${next.currentRun} complete` : '';
     get('course').textContent = notice; get('course').hidden = !notice;
-    // The latest finisher of the current run (or the latest DNF/DSQ) stays visible even when the time ranks low; it is
+  // The latest finisher of the current run (or the latest DNF/DSQ) stays visible even when the time ranks low; it is
     // highlighted for ten seconds when it changes.
     const last = liveLatestFinish(current.results, ['Finished', 'DNF', 'DSQ']), totalRanked = current.number > 1 && last?.totalHundredths != null;
     const key = last ? `${current.number}:${last.bib}:${last.status}:${last.hundredths}` : '';
@@ -439,6 +554,13 @@
   function drop(closing) {
     if (socket !== closing) return; // Late events from an abandoned socket never start a second connection.
     socket = null; clearInterval(closing.keepAlive);
+    if (preDraw) {
+      preDrawDisconnected = true;
+      preDraw = null;
+      render(null);
+    }
+    entriesHidden = false;
+    pendingResync = null;
     // Without a connection there are no corrections or deletions: the radio stops until a fresh announcement arrives.
     liveRadio.update(id, null); viewers(0);
     closing.onopen = closing.onmessage = closing.onclose = closing.onerror = null;
@@ -452,13 +574,15 @@
   function apply(current, step) {
     if (socket !== current) return;
     sync = step.sync;
-    if (step.show) { stale = sync.phase === 'awaiting' && !!sync.state; ended = sync.phase === 'deleted'; render(ended ? null : sync.state); }
+    if (step.show) { preDrawDisconnected = false; preDraw = null; entriesHidden = false; stale = sync.phase === 'awaiting' && !!sync.state; ended = sync.phase === 'deleted'; render(ended ? null : sync.state); }
     if (ended || stale) { documentRequest?.abort(); get('documents').hidden = true; }
     if (step.resync) {
       const delay = Math.max(500 + Math.random() * 4500, lastResync + 3000 - Date.now());
       setTimeout(() => {
         if (socket !== current || sync.connection !== current || sync.resyncSince == null) return;
-        lastResync = Date.now(); send(current, {type: 1, target: 'Resync', arguments: []});
+        lastResync = Date.now();
+        pendingResync = {id: 'resync-' + ++resyncId, receivedSync: false};
+        send(current, {type: 1, target: 'Resync', arguments: [], invocationId: pendingResync.id});
       }, delay);
     }
   }
@@ -470,25 +594,61 @@
       if (!response.ok) throw Error('Negotiation failed');
       const info = await response.json(), url = new URL('/live', location.href);
       url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; url.searchParams.set('id', info.connectionToken);
-      const current = socket = new WebSocket(url); let pending = '', handshaken = false, heard = Date.now(), pinged = Date.now();
+      const current = socket = new WebSocket(url); let pending = '', handshaken = false, version = 2, heard = Date.now(), pinged = Date.now();
       current.onopen = () => current.send(JSON.stringify({protocol:'json',version:1}) + '\u001e');
       current.onmessage = event => {
+        if (socket !== current) return;
         heard = Date.now(); pending += event.data; const messages = pending.split('\u001e'); pending = messages.pop();
         for (const raw of messages) {
           if (!raw) continue; const message = JSON.parse(raw);
           if (!handshaken) {
             if (message.error) { drop(current); return; }
             handshaken = true; attempt = 0; sync = liveSyncConnect(sync, current); connection('Live');
-            send(current, {type: 1, target: 'WatchSync', arguments: [id, liveSyncVersion], invocationId: '1'});
+            send(current, {type: 1, target: 'WatchSync', arguments: [id, 2], invocationId: 'v2'});
           }
           else if (message.type === 1 && message.target === 'DocumentsChanged') refreshDocuments();
           else if (message.type === 1 && message.target === 'Radio') liveRadio.update(id, message.arguments[0]);
           else if (message.type === 1 && message.target === 'Viewers') viewers(message.arguments[0]);
           // Every (re)subscription gets the complete state or an explicit status; after a service restart the server is
           // empty until the publisher restores it, and the last results stay visible meanwhile.
-          else if (message.type === 1 && message.target === 'Sync') apply(current, liveSyncFull(sync, current, message.arguments[0]));
+          else if (message.type === 1 && message.target === 'Sync') {
+            const full = message.arguments[0];
+            if (pendingResync) pendingResync.receivedSync = true;
+            if (version === 2 && full.status === 'PreDraw') {
+              preDrawDisconnected = false;
+              preDraw = full.preDraw;
+              sync = {...sync, phase: 'preDraw', generation: full.generation, revision: full.revision, state: null,
+                resyncSince: entriesHidden ? sync.resyncSince : null};
+              render(null);
+            } else apply(current, liveSyncFull(sync, current, full));
+          }
           else if (message.type === 1 && message.target === 'Delta') apply(current, liveSyncDelta(sync, current, message.arguments[0], Date.now()));
-          else if (message.type === 1 && message.target === 'Beacon') apply(current, liveSyncBeacon(sync, current, message.arguments[0], Date.now()));
+          else if (message.type === 1 && message.target === 'Beacon') {
+            const beacon = message.arguments[0];
+            if (sync.phase === 'preDraw') {
+              const step = livePreDrawBeacon(sync, beacon, entriesHidden, Date.now());
+              if (step.hideEntries && !entriesHidden) { entriesHidden = true; renderEntries(); }
+              apply(current, step);
+            } else apply(current, liveSyncBeacon(sync, current, beacon, Date.now(), version));
+          }
+          else if (message.type === 3 && pendingResync && message.invocationId === pendingResync.id) {
+            if (!message.error && pendingResync.receivedSync && preDraw) {
+              entriesHidden = false;
+              sync = {...sync, resyncSince: null};
+              renderEntries();
+            }
+            pendingResync = null;
+          }
+          else if (message.type === 3 && message.invocationId === 'v2' && message.error) {
+            version = 1;
+            entriesHidden = false;
+            preDrawDisconnected = false;
+            if (preDraw) { preDraw = null; render(null); }
+            sync = liveSyncConnect(sync, current);
+            setTimeout(() => {
+              if (socket === current) send(current, {type: 1, target: 'WatchSync', arguments: [id, liveSyncVersion], invocationId: '1'});
+            }, 2000);
+          }
           // An older server has no WatchSync: subscribe as earlier pages did and take its complete states.
           else if (message.type === 3 && message.invocationId === '1' && message.error) send(current, {type: 1, target: 'Watch', arguments: [id], invocationId: '2'});
           else if (message.type === 3 && ['1', '2'].includes(message.invocationId) && !message.error)
@@ -504,17 +664,21 @@
       }, 5000);
     } catch { socket = null; schedule(); }
   }
+  addEventListener('offline', () => {
+    if (id) { if (socket) drop(socket); }
+    else { listRequest?.abort(); connection('Reconnecting'); clearPreDrawMatches(); }
+  });
   // A returning network reconnects at once instead of waiting out the backoff.
-  addEventListener('online', () => { if (id && waiting) { attempt = 0; connect(); } });
+  addEventListener('online', () => { if (id && waiting) { attempt = 0; connect(); } else if (!id) list(); });
   get('splitMode').querySelectorAll('button').forEach(b => b.onclick = () => {
     splitMode = b.dataset.mode;
     try { localStorage.setItem(splitModeKey, splitMode); } catch { /* Not remembered; the choice still applies now. */ }
     if (state) render(state);
   });
-  get('search').addEventListener('input', () => { filter.text = get('search').value; if (state) render(state); });
+  get('search').addEventListener('input', () => { filter.text = get('search').value; if (preDraw || state) render(state); });
   get('search').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); addSearch(); } });
   get('addFilter').onclick = addSearch;
-  get('favoritesOnly').onclick = () => { filter.favorites = !filter.favorites; if (state) render(state); };
+  get('favoritesOnly').onclick = () => { filter.favorites = !filter.favorites; if (preDraw || state) render(state); };
   get('results').addEventListener('click', event => {
     const b = event.target.closest('button.star'), c = b && state?.competitors.find(x => x.bib === Number(b.dataset.bib));
     if (c) { saveFavorites(liveFavoritesToggle(favorites, c)); render(state); }
@@ -523,7 +687,7 @@
   addEventListener('storage', event => {
     if (event.key !== favoritesKey && event.key !== null) return;
     favorites = loadFavorites();
-    if (id) { if (state) render(state); } else loadFavoriteStates().then(() => showFavorites());
+    if (id) { if (preDraw) renderEntries(); else if (state) render(state); } else list();
   });
   // Running times on course (banner and results) tick between updates; only the clocks change, nothing else is redrawn.
   setInterval(() => { const now = Date.now(); document.querySelectorAll('.clock[data-origin]').forEach(e => { e.textContent = liveRunningTime(Number(e.dataset.origin), now); }); }, 100);

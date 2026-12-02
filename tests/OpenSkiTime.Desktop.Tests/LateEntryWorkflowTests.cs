@@ -55,6 +55,7 @@ public partial class DesktopWorkflowTests
                 "Timer", "Synthetic result");
             vm.LiveTimeZone = "UTC";
             await vm.BuildLiveSnapshotAsync();
+            var before = vm.PublishedLiveSnapshot!;
             var owner = new Window();
             owner.Show();
             try
@@ -96,7 +97,17 @@ public partial class DesktopWorkflowTests
                 await vm.BuildLiveSnapshotAsync();
                 var published = vm.PublishedLiveSnapshot!;
                 Assert.Equal([1, 2], published.Competitors.Select(x => x.Bib).Order());
-                var result = Assert.Single(Assert.Single(published.Runs).Results, x => x.Bib == 1);
+                published.Validate();
+                var run = Assert.Single(published.Runs);
+                Assert.Equal([1, 2], run.StartOrder);
+                Assert.Equal(late.At, run.ListCreatedAt);
+                Assert.NotEqual(Assert.Single(before.Runs).ListCreatedAt, run.ListCreatedAt);
+                var competitor = Assert.Single(published.Competitors, x => x.Bib == 2);
+                Assert.Equal(("EXTRA", "Synthetic", "990011"), (competitor.LastName, competitor.FirstName, competitor.FisCode));
+                var waiting = Assert.Single(run.Results, x => x.Bib == 2);
+                Assert.Equal(LiveStatus.Ready, waiting.Status);
+                Assert.Null(waiting.Hundredths);
+                var result = Assert.Single(run.Results, x => x.Bib == 1);
                 Assert.Equal((LiveStatus.Finished, 5275L), (result.Status, result.Hundredths!.Value));
             }
             finally { owner.Close(); }

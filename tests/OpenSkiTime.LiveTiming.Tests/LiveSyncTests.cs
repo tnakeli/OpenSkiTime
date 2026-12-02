@@ -142,8 +142,42 @@ public sealed class LiveSyncTests
     }
 
     private static LiveGrant Grant(LiveSession session) => new(session.ExpiresAt, "test");
-    private static SessionStore Store() => new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-    { ["LiveTiming:SigningKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) }).Build(), TimeProvider.System);
+    private static SessionStore Store(TimeProvider? time = null) => new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    { ["LiveTiming:SigningKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) }).Build(), time ?? TimeProvider.System);
+
+    [Fact]
+    public void RadioRoomStartsAfterTransitionAndClipUploadRestoresFreshness()
+    {
+        var drawn = SyntheticRace.Create(4);
+        var clock = new ManualTime(drawn.UpdatedAt);
+        var store = Store(clock);
+        var session = store.Create("http://localhost", "test");
+        var id = session.SessionId;
+        var grant = Grant(session);
+        var preDraw = store.ReplacePreDraw(id, grant, new(1, drawn.Competition, [], clock.GetUtcNow()), store.InstanceId, 1);
+        var audio = Radio.Providers.SimulationTts.Tone(400, 440);
+        var clip = new RadioClipUpload(Guid.NewGuid(), Guid.NewGuid(), 0, 1, "Testhost", 3, true,
+            120, [], [], "audio/wav", 400, Convert.ToBase64String(audio));
+        Assert.Throws<LiveConflictException>(() => store.RadioStatus(id, new(true, false)));
+        Assert.Throws<LiveConflictException>(() => store.AddClip(id, clip));
+        Assert.Empty(store.RadioSessions());
+
+        var live = store.Replace(id, grant, drawn, preDraw.Generation);
+        Assert.Equal(RacePhase.BeforeStart, RacePhases.Derive(live.State, clock.GetUtcNow()));
+        store.RadioStatus(id, new(true, false));
+        Assert.Equal(id, Assert.Single(store.RadioSessions()));
+        Assert.True(store.Announce(id).Available);
+        clock.Advance(TimeSpan.FromSeconds(31));
+        Assert.False(store.Announce(id).Available);
+        store.AddClip(id, clip);
+        Assert.True(store.Announce(id).Available);
+        Assert.Equal(clip.ClipId, Assert.Single(store.Announce(id).Clips).ClipId);
+
+        store.Pause(id);
+        store.RadioStatus(id, new(true, false));
+        Assert.False(store.Announce(id).Available);
+        Assert.Empty(store.Announce(id).Clips);
+    }
 
     [Fact]
     public void EveryAcceptedMutationAdvancesTheRevisionOfOneGeneration()

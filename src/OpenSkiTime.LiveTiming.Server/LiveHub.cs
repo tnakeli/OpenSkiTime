@@ -9,21 +9,25 @@ public sealed class LiveHub(LiveFeed feed, SessionStore store, ServerStats stats
     public override Task OnConnectedAsync() { stats.Connected(Context.ConnectionId); return base.OnConnectedAsync(); }
     public override Task OnDisconnectedAsync(Exception? exception) { stats.Disconnected(Context.ConnectionId); return base.OnDisconnectedAsync(exception); }
     /// <summary>Subscription of a page without viewer synchronization (opened before it existed): a full "State" after every change.</summary>
-    public Task Watch(string sessionId) => Subscribe(sessionId, sync: false);
+    public Task Watch(string sessionId) => Subscribe(sessionId, version: 0);
     /// <summary>Subscription with viewer synchronization version <paramref name="version"/>: "Sync", "Delta" and "Beacon".</summary>
     public Task WatchSync(string sessionId, int version)
     {
-        if (version != LiveSync.Version) { throw new HubException("Unsupported sync version."); }
-        return Subscribe(sessionId, sync: true);
+        if (version is not (LiveSync.Version or LiveSync.Version2)) { throw new HubException("Unsupported sync version."); }
+        return Subscribe(sessionId, version);
     }
     /// <summary>The complete state (or status) of the watched session for a synchronizing viewer that found a gap.</summary>
     public async Task Resync()
     {
-        if (Item("session") is not Guid id || Item("sync") is not true) { return; }
+        if (Item("session") is not Guid id || Item("version") is not int version || version == 0) { return; }
         var now = time.GetTimestamp();
-        if (Item("resync") is long last && time.GetElapsedTime(last, now) < s_resyncInterval) { return; }
+        if (Item("resync") is long last && time.GetElapsedTime(last, now) < s_resyncInterval)
+        {
+            if (version == LiveSync.Version2) { throw new HubException("Resync requested too soon."); }
+            return;
+        }
         Context.Items["resync"] = now;
-        await feed.ResyncAsync(Context.ConnectionId, id);
+        await feed.ResyncAsync(Context.ConnectionId, id, version);
     }
     internal static string DocumentGroup(Guid id) => "documents:" + id;
 
@@ -36,7 +40,7 @@ public sealed class LiveHub(LiveFeed feed, SessionStore store, ServerStats stats
     }
 
     private object? Item(string key) => Context.Items.TryGetValue(key, out var value) ? value : null;
-    private async Task Subscribe(string sessionId, bool sync)
+    private async Task Subscribe(string sessionId, int version)
     {
         if (!Guid.TryParse(sessionId, out var id)) { throw new HubException("Invalid session."); }
         // One public session subscription per connection, preventing unbounded group membership.
@@ -55,9 +59,9 @@ public sealed class LiveHub(LiveFeed feed, SessionStore store, ServerStats stats
             Context.Items.Remove("documents");
         }
         Context.Items["subscribed"] = now;
-        Context.Items["session"] = id; Context.Items["sync"] = sync;
+        Context.Items["session"] = id; Context.Items["version"] = version;
         stats.Watching(Context.ConnectionId, id);
-        await feed.WatchAsync(Context.ConnectionId, id, previous, sync);
+        await feed.WatchVersionAsync(Context.ConnectionId, id, previous, version);
         await Clients.Caller.SendAsync("Radio", store.Announce(id));
         // The public viewer count of the race page, this viewer included; the sampler sends later changes to the group.
         await Clients.Caller.SendAsync("Viewers", stats.Viewers(id));

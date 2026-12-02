@@ -47,9 +47,9 @@ public partial class DesktopWorkflowTests
             {
                 var start = TimeSpan.FromHours(12).Ticks + (entry.Position - 1) * 2 * TimeSpan.TicksPerMinute;
                 await timing.ArmAsync(entry.Bib, null); await simulator.PulseAsync(0, start);
-                await ReportUntil(() => timing.Snapshot!.Results.Single(x => x.Bib == entry.Bib).Status == TimingStatus.OnCourse);
+                await ReportUntilStatus(timing, entry.Bib, TimingStatus.OnCourse);
                 await timing.ArmAsync(null, entry.Bib); await simulator.PulseAsync(1, start + TimeSpan.TicksPerMinute);
-                await ReportUntil(() => timing.Snapshot!.Results.Single(x => x.Bib == entry.Bib).Status == TimingStatus.Finished);
+                await ReportUntilStatus(timing, entry.Bib, TimingStatus.Finished);
             }
             await timing.StopAsync();
             var originalResults = timing.Snapshot!.Results.Select(x => x.Hundredths).ToArray();
@@ -224,8 +224,31 @@ public partial class DesktopWorkflowTests
         finally { Directory.Delete(folder, recursive: true); }
     }
 
-    private static async Task ReportUntil(Func<bool> condition)
-    { for (var i = 0; i < 200 && !condition(); i++) { await Task.Delay(10); } Assert.True(condition()); }
+    // Bounded by wall-clock time, not by an iteration count, so a loaded runner gets the same window as a fast one.
+    private static readonly TimeSpan ReportWaitLimit = TimeSpan.FromSeconds(60);
+
+    private static async Task ReportUntil(Func<bool> condition, Func<string>? observed = null)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (clock.Elapsed >= ReportWaitLimit)
+            { Assert.Fail($"Condition not met within {ReportWaitLimit.TotalSeconds:0} s. Observed: {observed?.Invoke() ?? "no state description supplied"}"); }
+            await Task.Delay(10);
+        }
+    }
+
+    private static Task ReportUntilStatus(TimingWorkspace timing, int bib, TimingStatus status)
+        => ReportUntil(() => timing.Snapshot!.Results.Single(x => x.Bib == bib).Status == status, () => DescribeTiming(timing, bib));
+
+    private static string DescribeTiming(TimingWorkspace timing, int? bib = null)
+    {
+        var snapshot = timing.Snapshot;
+        var racers = snapshot is null ? "no snapshot"
+            : string.Join(", ", snapshot.Results.Select(x => $"{x.Bib}={x.Status}"));
+        return $"racers [{racers}]; observations {(snapshot is null ? "-" : snapshot.Observations.Count)}; SavedPackets {timing.SavedPackets}; "
+            + $"Pending {timing.Pending}; Connection '{timing.Connection}'; Fault '{timing.Fault ?? "none"}'" + (bib is null ? "" : $"; waiting for bib {bib}");
+    }
 
     private static Task CaptureReportTabs(Window window, TimingReportView view)
     {

@@ -23,6 +23,59 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
     [ObservableProperty] private bool _fisUseTcp;
     [ObservableProperty] private string _timeZone = TimeZoneInfo.Local.Id;
     [ObservableProperty] private bool _busy;
+    [ObservableProperty] private bool _entriesPublished;
+    [ObservableProperty] private bool _preDrawActive;
+    private Guid? _entrySettingsCompetition;
+    private bool _entryVisibilityPending;
+    private bool _restoringEntryVisibility;
+
+    partial void OnEntriesPublishedChanged(bool value)
+    {
+        if (_restoringEntryVisibility || !PreDrawActive || connection is null) { return; }
+        _entryVisibilityPending = true;
+        if (!Busy) { _ = ApplyEntryVisibilityAsync(); }
+    }
+
+    private async Task ApplyEntryVisibilityAsync()
+    {
+        Busy = true;
+        try
+        {
+            while (_entryVisibilityPending && session.PreDraw is not null && _entrySettingsCompetition == session.CompetitionId)
+            {
+                _entryVisibilityPending = false;
+                var competition = _entrySettingsCompetition;
+                var settings = Settings();
+                try
+                {
+                    var prepared = await connection!.PrepareAsync(settings);
+                    if (prepared.CompetitionId == competition && session.CompetitionId == competition)
+                    {
+                        var result = await session.ApplyAsync(prepared);
+                        _operationError = result.Error;
+                    }
+                    else { _operationError = "The live competition changed. Check entry visibility for the current competition."; }
+                }
+                catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or LiveValidationException)
+                { _operationError = "Could not update entry visibility. Check the connection to OpenSkiTime and try again."; }
+
+                if (!_entryVisibilityPending && session.PreDraw is { } current && current.EntriesPublished != settings.EntriesPublished)
+                {
+                    if (_operationError.Length == 0) { _operationError = "Could not update entry visibility. Try again."; }
+                    RestoreEntryVisibility();
+                }
+                Update();
+            }
+        }
+        finally { _entryVisibilityPending = false; Busy = false; }
+    }
+
+    private void RestoreEntryVisibility()
+    {
+        _restoringEntryVisibility = true;
+        try { EntriesPublished = session.PreDraw?.EntriesPublished == true; }
+        finally { _restoringEntryVisibility = false; }
+    }
     public Window? Window { get; set; }
     // Race radio: optional, off by default and configured per competition.
     public RadioChoice[] RadioLlmChoices { get; } = RadioPrices.Llm.Select(x => new RadioChoice(x.Provider, x.Model, x.Provider switch
@@ -65,14 +118,26 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
         LocalEndpoint = settings.LocalEndpoint; CloudEndpoint = settings.CloudEndpoint; FisHttpsEndpoint = settings.FisHttpsEndpoint;
         FisTcpHost = settings.FisTcpHost; FisTcpPort = settings.FisTcpPort; FisPassword = settings.FisPassword; FisUseTcp = settings.FisUseTcp; TimeZone = settings.TimeZone;
     }
-    private LiveConnectionSettings Settings() => new(LocalEndpoint, CloudEndpoint, FisHttpsEndpoint, FisTcpHost, FisTcpPort, FisPassword, FisUseTcp, TimeZone);
+    private LiveConnectionSettings Settings() => new(LocalEndpoint, CloudEndpoint, FisHttpsEndpoint, FisTcpHost, FisTcpPort, FisPassword, FisUseTcp, TimeZone, EntriesPublished);
     public void Update()
     {
         var state = session.ReadState(); Error = connection is null && session.Snapshot is null
             ? "Open a saved timing run in OpenSkiTime and use its Live timing button to connect this panel."
-            : state.Error.Length > 0 ? state.Error : _operationError;
-        Competition = session.Snapshot is { } snapshot ? $"{snapshot.Competition.Name}  /  Run {snapshot.CurrentRun}" : "Waiting for a timing run";
-        foreach (var channel in Channels) { channel.Update(state.Channels.Single(x => x.Kind == channel.Kind)); }
+            : _operationError.Length > 0 ? _operationError : state.Error;
+        if (_entrySettingsCompetition != session.CompetitionId)
+        {
+            _entrySettingsCompetition = session.CompetitionId;
+            _entryVisibilityPending = false;
+            RestoreEntryVisibility();
+        }
+        else if (!Busy) { RestoreEntryVisibility(); }
+        PreDrawActive = session.PreDraw is not null;
+        Competition = session.Snapshot is { } snapshot ? $"{snapshot.Competition.Name}  /  Run {snapshot.CurrentRun}" : session.PreDraw is { } preDraw ? $"{preDraw.Competition.Name}  /  Start list not drawn yet" : "Waiting for a timing run";
+        foreach (var channel in Channels)
+        {
+            channel.CanPublish = !PreDrawActive || channel.IsStandalone;
+            channel.Update(state.Channels.Single(x => x.Kind == channel.Kind));
+        }
         // Identity and settings are taken together: a competition whose settings are still loading is retried next tick.
         if (session.CompetitionId != _radioCompetition && (session.CompetitionId is null || session.RadioConfiguration is not null))
         { _radioCompetition = session.CompetitionId; LoadRadio(session.RadioConfiguration); }
@@ -129,19 +194,25 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
     [RelayCommand]
     private async Task ControlAsync(PanelChannelAction action)
     {
+        if (Busy) { return; }
         Busy = true; _operationError = "";
         try
         {
+            var settings = Settings();
             ControlPanelInput? prepared = null;
             if (action.Action is ControlPanelAction.Start or ControlPanelAction.Refresh && connection is not null)
-            { prepared = await connection.PrepareAsync(Settings()); }
+            { prepared = await connection.PrepareAsync(settings); }
             var result = await Task.Run(() => session.ApplyAsync(new(Guid.NewGuid(), action.Action, prepared?.CompetitionId,
-                prepared?.Snapshot, action.Kind, Settings())));
+                prepared?.Snapshot, action.Kind, settings, PreDraw: prepared?.PreDraw, LedgerPipe: prepared?.LedgerPipe)));
             _operationError = result.Error; Update();
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or LiveValidationException)
         { _operationError = "Could not obtain current timing state. Check the selected run and time zone, then try again."; Error = _operationError; }
-        finally { Busy = false; }
+        finally
+        {
+            if (_entryVisibilityPending) { await ApplyEntryVisibilityAsync(); }
+            else { Busy = false; }
+        }
     }
     [RelayCommand]
     private async Task CopyUrlAsync(PanelChannel channel)
@@ -171,6 +242,7 @@ public sealed partial class PanelChannel(string label, PublisherKind kind) : Obs
     public PanelChannelAction Refresh { get; } = new(kind, ControlPanelAction.Refresh);
     public PanelChannelAction Delete { get; } = new(kind, ControlPanelAction.Delete);
     public PanelChannelAction DeleteAll { get; } = new(kind, ControlPanelAction.DeleteAll);
+    [ObservableProperty] private bool _canPublish = true;
     [ObservableProperty] private string _status = "Stopped";
     [ObservableProperty] private string _detail = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPublicUrl))] private string _publicUrl = "";

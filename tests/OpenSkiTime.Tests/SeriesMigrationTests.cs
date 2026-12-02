@@ -56,6 +56,7 @@ public sealed class SeriesMigrationTests : IDisposable
     }
 
     private static Task<object?> SetBaselineAsync(string path, int version = 1) => ScalarAsync(path, $"""
+            DROP TABLE LivePublicationLedger;
             DROP TABLE CompetitionAnnouncementClears;
             DROP TABLE CompetitionAnnouncements;
             PRAGMA user_version = {version};
@@ -74,12 +75,64 @@ public sealed class SeriesMigrationTests : IDisposable
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         Assert.Equal("Levi Weekend", (await workspace.OpenAsync(path)).Values.Name);
         await workspace.CloseAsync();
-        Assert.Equal(2L, await ScalarAsync(path, "PRAGMA user_version"));
+        Assert.Equal(3L, await ScalarAsync(path, "PRAGMA user_version"));
         var backup = Assert.Single(Backups());
         Assert.Equal((long)baselineVersion, await ScalarAsync(backup, "PRAGMA user_version"));
         Assert.Equal("Slalom", await ScalarAsync(backup, "SELECT Name FROM Competitions"));
         Assert.Equal(0L, await ScalarAsync(backup, "SELECT count(*) FROM sqlite_schema WHERE name = 'CompetitionAnnouncements'"));
         Assert.Equal("Slalom", Assert.Single((await workspace.OpenAsync(path)).Competitions).Values.Name);
+    }
+
+    [Fact]
+    public async Task V2UpgradeBacksUpAndCommitsNoDowngradeStateAcrossReopen()
+    {
+        var path = await CreateAsync("v2.ost");
+        await ScalarAsync(path, "DROP TABLE LivePublicationLedger; PRAGMA user_version = 2;");
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        var race = Assert.Single((await workspace.OpenAsync(path)).Competitions).Id;
+        var legacy = Guid.NewGuid();
+        var session = Guid.NewGuid();
+        var legacyWrite = new LiveLedgerRequest(race, legacy, false, LiveLedgerAction.ReservePreDraw);
+        Assert.Equal(new LiveLedgerState(0, true, null), await workspace.UpdateLiveLedgerAsync(path, legacyWrite, CancellationToken.None));
+        var reserve = new LiveLedgerRequest(race, session, true, LiveLedgerAction.ReservePreDraw);
+        Assert.Equal(new LiveLedgerState(1, false, null), await workspace.UpdateLiveLedgerAsync(path, reserve, CancellationToken.None));
+        Assert.Equal(new LiveLedgerState(2, false, null), await workspace.UpdateLiveLedgerAsync(path, reserve, CancellationToken.None));
+        var first = reserve with { Action = LiveLedgerAction.PrepareLive, QualifyingSnapshot = "{\"version\":1}" };
+        Assert.Equal(new LiveLedgerState(2, true, first.QualifyingSnapshot), await workspace.UpdateLiveLedgerAsync(path, first, CancellationToken.None));
+        await workspace.CloseAsync();
+        Assert.Equal(3L, await ScalarAsync(path, "PRAGMA user_version"));
+        var backup = Assert.Single(Backups());
+        Assert.Equal(2L, await ScalarAsync(backup, "PRAGMA user_version"));
+        Assert.Equal(0L, await ScalarAsync(backup, "SELECT count(*) FROM sqlite_schema WHERE name = 'LivePublicationLedger'"));
+        Assert.Null(await ScalarAsync(path, "PRAGMA foreign_key_check"));
+        await workspace.OpenAsync(path);
+        Assert.Equal(new LiveLedgerState(2, true, first.QualifyingSnapshot),
+            await workspace.UpdateLiveLedgerAsync(path, reserve with { NewSession = false }, CancellationToken.None));
+        Assert.Equal(new LiveLedgerState(2, true, null), await workspace.UpdateLiveLedgerAsync(path,
+            reserve with { Action = LiveLedgerAction.ConfirmLive, NewSession = false }, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task IdleWorkspaceCannotWriteTheLiveLedgerWhileAnotherWorkspaceCaptures()
+    {
+        var path = Path.Combine(_root, "capture-ledger.ost");
+        await using var owner = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var list = await TimingStorageTests.SeedAsync(owner, path, 1);
+        await using var idle = new SeriesWorkspace(new SqliteSeriesFileStore());
+        var race = Assert.Single((await idle.OpenAsync(path)).Competitions).Id;
+        var request = new LiveLedgerRequest(race, Guid.NewGuid(), true, LiveLedgerAction.ReservePreDraw);
+
+        var timing = owner.Timing!;
+        await timing.SelectRunAsync(list.Id);
+        await timing.StartAsync(new SimulatorTimingSource(),
+            new("Simulator", "Synthetic", TimingRulesTests.Date, Simulation: true), "Timer");
+
+        var error = await Assert.ThrowsAsync<SeriesFileException>(() =>
+            idle.UpdateLiveLedgerAsync(path, request, CancellationToken.None));
+        Assert.Contains("Another instance is capturing timing", error.Message);
+        Assert.Equal(new LiveLedgerState(1, false, null), await owner.UpdateLiveLedgerAsync(path, request, CancellationToken.None));
+        await owner.CloseAsync();
+        Assert.Equal(new LiveLedgerState(2, false, null), await idle.UpdateLiveLedgerAsync(path, request, CancellationToken.None));
     }
 
     [Fact]

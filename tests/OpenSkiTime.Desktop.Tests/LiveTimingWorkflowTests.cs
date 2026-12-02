@@ -17,6 +17,123 @@ namespace OpenSkiTime.Tests;
 
 public partial class DesktopWorkflowTests
 {
+    [AvaloniaTheory]
+    [InlineData(RaceType.Club)]
+    [InlineData(RaceType.Fis)]
+    public async Task CompetitionsPublishesBeforeDrawAndClubTimingTransitionsOnTheSameUrl(RaceType raceType)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "openskitime-pre-draw-ui-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var file = Path.Combine(root, "Synthetic.ost");
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var date = new DateOnly(2026, 12, 1);
+            var series = await workspace.CreateAsync(file, new("Synthetic series", "Slope", "Test club", date, date, "FIN", "2026/27"));
+            var calendar = new CompetitionCalendarData(2027, "Test slope", "FIN", "FIS", "W");
+            series = await workspace.SaveCompetitionAsync(null, new("Synthetic SL", "SL", date, Discipline.Slalom, raceType, 1, 0,
+                raceType == RaceType.Fis ? "1234" : null, Calendar: calendar), series.Revision);
+            var competition = Assert.Single(series.Competitions);
+            await workspace.SaveDeskRowAsync(null, new("TEST", "Synthetic", 2000, raceType == RaceType.Fis ? "123456" : null, "FIN", "Test Club", Gender.Female),
+                competition.Id, true, null, series.Revision);
+            series = await workspace.ReadAsync();
+            await workspace.SaveCompetitionAsync(null, competition.Values with { Name = "Second race", ShortLabel = "SL2",
+                RaceType = RaceType.Club, FisCode = null }, series.Revision);
+            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" }, recentSeriesStore: new RecentSeriesStore(root));
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            vm.ShowCompetitionsCommand.Execute(null);
+            vm.SelectedCompetition = vm.Competitions.Single(c => c.Id == competition.Id);
+            vm.LiveLocalEndpoint = $"http://localhost:{ProcessFixture.Port()}";
+            await vm.OpenCompetitionLiveTimingCommand.ExecuteAsync(null);
+            Assert.Equal("", vm.LiveTimingError);
+            var local = vm.LiveChannels[0];
+            await local.StartCommand.ExecuteAsync(null);
+            await LiveUiUntil(() => local.Status == "Running");
+            Assert.Null(workspace.Timing?.Snapshot);
+            Assert.False(workspace.Timing?.IsActive);
+            Assert.Empty((await workspace.ReadStartListsAsync(competition.Id)).Revisions);
+
+            var url = local.PublicUrl;
+            var id = new Uri(url).Segments[^1];
+            using var http = new HttpClient();
+            var path = vm.LiveLocalEndpoint + $"/api/sessions/{id}/state";
+            using var v1 = await http.GetAsync(path);
+            Assert.Equal(HttpStatusCode.NotFound, v1.StatusCode);
+            var preDraw = await http.GetFromJsonAsync<LiveSyncStateV2>(path + "?api=2", LiveJson.Options);
+            Assert.Equal(LiveSessionStatusV2.PreDraw, preDraw!.Status);
+            Assert.Equal(raceType == RaceType.Fis, preDraw.PreDraw!.Competition.IsFis);
+            Assert.Equal("L", preDraw.PreDraw.Competition.Gender);
+            Assert.False(preDraw.PreDraw.EntriesPublished);
+            Assert.Empty(preDraw.PreDraw.Entries);
+            Assert.True(vm.CanManageSelectedCompetitionAnnouncements);
+            vm.SelectedCompetition = vm.Competitions.Single(c => c.Id != competition.Id);
+            Assert.False(vm.CanManageSelectedCompetitionAnnouncements);
+            vm.SelectedCompetition = vm.Competitions.Single(c => c.Id == competition.Id);
+            Assert.True(vm.CanManageSelectedCompetitionAnnouncements);
+
+            vm.CompetitionName = "Updated synthetic SL";
+            vm.CompetitionCourseName = "Updated course";
+            await vm.SaveCompetitionCommand.ExecuteAsync(null);
+            Assert.False(vm.IsError, vm.StatusMessage);
+            competition = vm.Competitions.Single(c => c.Id == competition.Id);
+            await local.RefreshCommand.ExecuteAsync(null);
+            using (var wait = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+            {
+                while (true)
+                {
+                    var refreshed = await http.GetFromJsonAsync<LiveSyncStateV2>(path + "?api=2", LiveJson.Options, wait.Token);
+                    if (refreshed!.Revision > preDraw.Revision)
+                    {
+                        Assert.Equal(preDraw.Generation, refreshed.Generation);
+                        Assert.Equal(preDraw.Revision + 1, refreshed.Revision);
+                        Assert.Equal("Updated synthetic SL", refreshed.PreDraw!.Competition.Name);
+                        Assert.Equal("Updated course", refreshed.PreDraw.Competition.Slope);
+                        break;
+                    }
+                    await Task.Delay(50, wait.Token);
+                }
+            }
+            var active = await vm.ChangeLiveAnnouncementsAsync(competition.Id,
+                new(AnnouncementAction.Post, "Race desk", DateTimeOffset.UtcNow, "Synthetic jury notice"));
+            Assert.Single(active);
+            using (var wait = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+            {
+                while (true)
+                {
+                    var updated = await http.GetFromJsonAsync<LiveSyncStateV2>(path + "?api=2", LiveJson.Options, wait.Token);
+                    if (updated?.PreDraw?.Announcements is { Length: 1 } posts)
+                    {
+                        Assert.Equal("Synthetic jury notice", posts[0].Text);
+                        break;
+                    }
+                    await Task.Delay(100, wait.Token);
+                }
+            }
+
+            if (raceType == RaceType.Fis) { return; }
+
+            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            Assert.False(vm.IsError, vm.StatusMessage);
+            await LiveApiUntil(http, vm.LiveLocalEndpoint, id, s => s.CurrentRun == 1 && s.Runs[0].StartOrder.Length == 1);
+            Assert.Equal(url, local.PublicUrl);
+            Assert.False(workspace.Timing!.IsActive);
+            Assert.Empty((await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value)).Packets);
+
+            var removedRace = vm.Competitions.Single(c => c.Id != competition.Id);
+            vm.SelectedCompetition = removedRace;
+            await workspace.RemoveCompetitionAsync(removedRace.Id, (await workspace.ReadAsync()).Revision);
+            await vm.OpenCompetitionLiveTimingCommand.ExecuteAsync(null);
+            Assert.Equal("The selected live competition no longer exists.", vm.LiveTimingError);
+            await local.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal("", vm.LiveTimingError);
+            Assert.Equal(url, local.PublicUrl);
+            Assert.Equal(competition.Values.Name, vm.PublishedLiveSnapshot!.Competition.Name);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [AvaloniaFact]
     public async Task LiveTimingUiPublishesLocalAndCloudAndCaptureSurvivesWorkerCrash()
     {
@@ -141,7 +258,9 @@ public partial class DesktopWorkflowTests
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(20));
         while(true)
         {
-            var snapshot=await http.GetFromJsonAsync<LiveSnapshot>(endpoint+$"/api/sessions/{sessionId}/state",LiveJson.Options,timeout.Token);
+            using var response = await http.GetAsync(endpoint + $"/api/sessions/{sessionId}/state", timeout.Token);
+            var snapshot = response.StatusCode == HttpStatusCode.NotFound ? null
+                : await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<LiveSnapshot>(LiveJson.Options, timeout.Token);
             if(snapshot is not null&&condition(snapshot)) { return; }
             await Task.Delay(100,timeout.Token); Dispatcher.UIThread.RunJobs();
         }

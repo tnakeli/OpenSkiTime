@@ -8,6 +8,35 @@ namespace OpenSkiTime.LiveTiming.Tests;
 public sealed class RadioRulesTests
 {
     [Fact]
+    public void RedrawReevaluatesEachConditionAgainstTheNewOrderAndBibFacts()
+    {
+        var before = RadioRace.Create();
+        var run = before.Runs[0];
+        var redraw = before with { Runs = [run with { StartOrder = [2, 1, 3, 4, 5] }] };
+        Assert.True(RadioPlayback.Holds(redraw, new(RadioConditionKind.CurrentRun, 1)));
+        Assert.True(RadioPlayback.Holds(redraw, new(RadioConditionKind.Starters, 1, Value: 5)));
+        Assert.True(RadioPlayback.Holds(redraw, new(RadioConditionKind.StatusCount, 1, Status: LiveStatus.Ready, Value: 5)));
+        Assert.False(RadioPlayback.Holds(redraw, new(RadioConditionKind.NextStarter, 1, 1)));
+        Assert.True(RadioPlayback.Holds(redraw, new(RadioConditionKind.NextStarter, 1, 2)));
+        Assert.True(RadioPlayback.Holds(redraw, new(RadioConditionKind.Status, 1, 1, LiveStatus.Ready)));
+
+        var result = new LiveResult(1, LiveStatus.Finished, 4500, 1, 0, RadioRace.Start)
+        { TotalHundredths = 9100, TotalRank = 2, TotalDifference = 30 };
+        var numbered = redraw with { CurrentRun = 2, Runs = [run, redraw.Runs[0] with { Number = 2, Results = [result] }] };
+        RadioCondition[] facts = [
+            new(RadioConditionKind.Status, 2, 1, LiveStatus.Finished),
+            new(RadioConditionKind.Rank, 2, 1, Value: 1),
+            new(RadioConditionKind.Time, 2, 1, Value: 4500),
+            new(RadioConditionKind.TotalRank, 2, 1, Value: 2),
+            new(RadioConditionKind.Total, 2, 1, Value: 9100)
+        ];
+        Assert.All(facts, fact => Assert.True(RadioPlayback.Holds(numbered, fact)));
+        var removed = numbered with { Runs = [run, numbered.Runs[1] with { StartOrder = [2, 3, 4, 5], Results = [] }] };
+        Assert.All(facts, fact => Assert.False(RadioPlayback.Holds(removed, fact)));
+        Assert.False(RadioPlayback.Holds(removed, new(RadioConditionKind.Starters, 2, Value: 5)));
+    }
+
+    [Fact]
     public void DetectorAnnouncesChangesNotHistory()
     {
         var start = RadioRace.Create();

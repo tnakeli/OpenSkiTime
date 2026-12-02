@@ -42,6 +42,7 @@ public static class LiveSync
 {
     /// <summary>Viewer synchronization protocol declared by WatchSync; independent of the publisher protocol.</summary>
     public const int Version = 1;
+    public const int Version2 = 2;
 
     /// <summary>
     /// The delta from <paramref name="before"/> to <paramref name="after"/>, or null when the full state must be sent: the

@@ -71,6 +71,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         await db.Database.ExecuteSqlRawAsync(HistoryTriggers, ct);
         await db.Database.ExecuteSqlRawAsync(FisPointsStore.Schema, ct);
         await db.Database.ExecuteSqlRawAsync(SqliteSeriesFileSession.AnnouncementSchema, ct);
+        await db.Database.ExecuteSqlRawAsync(SqliteSeriesFileSession.LiveLedgerSchema, ct);
         var version = "PRAGMA user_version = " + SeriesMigrations.Current.ToString(System.Globalization.CultureInfo.InvariantCulture);
         await db.Database.ExecuteSqlRawAsync(version, ct);
     }
