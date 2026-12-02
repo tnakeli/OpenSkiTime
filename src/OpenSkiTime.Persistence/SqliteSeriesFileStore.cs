@@ -554,6 +554,7 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
             if (await db.Set<RaceInformationRow>().AnyAsync(x => x.CompetitionId == id, ct))
             { throw new DomainValidationException("This competition has saved race information and cannot be removed."); }
             db.Competitions.Remove(competition);
+            await RemoveCompetitionCustomPdfsAsync(db, id, ct);
             series.Revision++;
         }, ct);
 

@@ -111,6 +111,7 @@ public sealed partial class MainViewModel
                 PdfReports.Add(new(descriptor, outputPath, row.Status, () => GeneratePdfAsync(descriptor.Id), () => OpenPdf(outputPath),
                     source.Settings.LiveReports.Contains(descriptor.Id), row => TogglePdfLiveAsync(source.FilePath, row)));
             }
+            RebuildCustomPdfs(source.Settings, source.FilePath);
             UpdatePdfLiveStatuses(_livePanel?.State);
             PdfSummary = $"{rows.Length} reports | PDFs are stored beside {Path.GetFileName(source.FilePath)}.";
         }
@@ -195,7 +196,24 @@ public sealed partial class MainViewModel
                 var scope = competition.ToString("N") + "/";
                 Guid? sourceRace = settings.LiveReports.Any(x => x.StartsWith(scope, StringComparison.Ordinal)) ? competition : null;
                 var source = await new PdfReportSourceBuilder(new Devices.AlgeDecoderFactory()).BuildAsync(workspace, sourceRace);
-                return (BuildPdfSelection(source, competition), sourceRace is not null);
+                var generated = BuildPdfSelection(source, competition);
+                // Embedded custom PDFs become staged files; only their path and hash go to the worker, never the bytes.
+                var staged = new Dictionary<Guid, string?>();
+                foreach (var (info, _) in LiveCustomPdfs(settings, competition))
+                {
+                    try
+                    {
+                        staged[info.Id] = await _customPdfStaging.StageForLiveAsync(info, async () =>
+                            (await workspace.ReadCustomPdfForFileAsync(inputs.File, info.Id)).Bytes);
+                    }
+                    catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException
+                        or IOException or UnauthorizedAccessException)
+                    {
+                        Trace.TraceWarning("Custom PDF could not be staged for live: {0}", ex.GetType().Name);
+                        staged[info.Id] = null;
+                    }
+                }
+                return (AddCustomPdfs(generated, settings, x => staged.GetValueOrDefault(x.Id)), sourceRace is not null);
             });
             if (!IsCurrentWorkspace() || _pdfSettingsRevision != inputs.SettingsRevision || _current?.Revision != inputs.SeriesRevision) { return; }
             _livePdfUsesTiming = usesTiming;
@@ -230,6 +248,19 @@ public sealed partial class MainViewModel
                     : row.CanOpen ? "Selected for Local / Cloud" : "Generate this report to share it.";
                 continue;
             }
+            row.LiveStatus = string.Join(" | ", active.Select(channel => channel.Kind + " · "
+                + (channel.Health.PdfCompetitionId == _liveCompetitionId
+                    ? channel.Health.PdfStatus?.FirstOrDefault(x => x.FileName == name)?.Message ?? channel.Health.PdfError ?? "Waiting to publish"
+                    : "Waiting to publish")));
+        }
+        var offered = _liveCompetitionId is { } live
+            ? CustomPdfRules.LiveNames(_customPdfInfos.Where(x => x.Live && CustomPdfRules.IsOfferedTo(x, live)), GeneratedLiveNames())
+            : new Dictionary<Guid, string>();
+        foreach (var row in CustomPdfs)
+        {
+            if (!row.Live) { row.LiveStatus = ""; continue; }
+            if (active.Length == 0 || !offered.TryGetValue(row.Info.Id, out var name))
+            { row.LiveStatus = "Selected for Local / Cloud"; continue; }
             row.LiveStatus = string.Join(" | ", active.Select(channel => channel.Kind + " · "
                 + (channel.Health.PdfCompetitionId == _liveCompetitionId
                     ? channel.Health.PdfStatus?.FirstOrDefault(x => x.FileName == name)?.Message ?? channel.Health.PdfError ?? "Waiting to publish"

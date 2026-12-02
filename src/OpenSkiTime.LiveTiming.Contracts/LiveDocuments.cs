@@ -122,6 +122,10 @@ public static class LiveDocuments
     public static LiveDocumentCapability Capability(long maxServerBytes) => new(MaxDocuments, MaxDocumentBytes, MaxSessionBytes, maxServerBytes, true);
 }
 
-public sealed record LivePdfSource(string FileName, string Title, string? Path, string? ReceiptHash, DateTimeOffset? UpdatedAt, bool Current = true);
+/// <summary>
+/// A PDF offered for live publication. Path names a file the worker reads and verifies against ReceiptHash; the bytes never travel over the
+/// IPC pipe. Embedded marks a custom PDF staged from the series file, so failures name the PDF to replace instead of a report to regenerate.
+/// </summary>
+public sealed record LivePdfSource(string FileName, string Title, string? Path, string? ReceiptHash, DateTimeOffset? UpdatedAt, bool Current = true, bool Embedded = false);
 public sealed record LivePdfSelection(Guid CompetitionId, LivePdfSource[] Reports);
 public sealed record LivePdfStatus(string FileName, string Message);

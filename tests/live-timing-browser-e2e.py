@@ -185,6 +185,61 @@ def check_pdf(page, base, sid, token, request, require_viewer=True, browser_labe
     return viewer_checked
 
 
+def check_custom_pdfs(page, base, sid, token, request):
+    """Custom PDFs published beside each other: sanitized file names, inline disposition, rename, replace and removal on the page."""
+    collection = f'/api/sessions/{sid}/documents'
+    selection = f'/api/sessions/{sid}/document-selection'
+    updated = '2026-12-01T10:00:00+00:00'
+    section = page.locator('#documents')
+    links = section.locator('a')
+    expect(section).to_be_hidden()
+    rules = minimal_pdf() + b'\n% Synthetic custom rules\n'
+    map_pdf = minimal_pdf() + b'\n% Synthetic custom course map\n'
+    ids = {name: hashlib.sha256(data).hexdigest() for name, data in (('rules', rules), ('map', map_pdf))}
+
+    def declare(entries):
+        documents = [{'id': hashlib.sha256(data).hexdigest(), 'title': title, 'fileName': name, 'bytes': len(data), 'updatedAt': updated}
+                     for title, name, data in entries]
+        request('PUT', selection, {'documents': documents, 'keepFileNames': [name for _, name, _ in entries]}, token)
+
+    def send(data):
+        upload = urllib.request.Request(f'{base}{collection}/{hashlib.sha256(data).hexdigest()}', data=data, method='PUT',
+                                        headers={'Content-Type': 'application/pdf', 'Authorization': 'Bearer ' + token})
+        with urllib.request.urlopen(upload, timeout=10):
+            pass
+
+    entries = [('Event rules', 'Entry rules 2026.pdf', rules), ('Course map', 'course-map.pdf', map_pdf)]
+    declare(entries)
+    send(rules)
+    send(map_pdf)
+    expect(links).to_have_count(2, timeout=10000)
+    expect(section.locator(f'a[href="{collection}/{ids["rules"]}"]')).to_have_text('Event rules')
+    expect(section.locator(f'a[href="{collection}/{ids["map"]}"]')).to_have_text('Course map')
+    disposition = page.evaluate("async url => (await fetch(url)).headers.get('content-disposition')", f'{collection}/{ids["rules"]}')
+    assert disposition == 'inline; filename="Entry rules 2026.pdf"', disposition
+    # Rename: the same bytes under a new title.
+    entries[0] = ('Event rules (final)', 'Entry rules 2026.pdf', rules)
+    declare(entries)
+    expect(section.locator(f'a[href="{collection}/{ids["rules"]}"]')).to_have_text('Event rules (final)', timeout=10000)
+    # Replace: new bytes and file name; the old link disappears.
+    revised = rules + b'\n% Synthetic revision\n'
+    revised_id = hashlib.sha256(revised).hexdigest()
+    entries[0] = ('Event rules (final)', 'Entry rules v2.pdf', revised)
+    declare(entries)
+    send(revised)
+    expect(section.locator(f'a[href="{collection}/{revised_id}"]')).to_have_text('Event rules (final)', timeout=10000)
+    expect(section.locator(f'a[href="{collection}/{ids["rules"]}"]')).to_have_count(0, timeout=10000)
+    status = page.evaluate("async url => (await fetch(url)).status", f'{collection}/{ids["rules"]}')
+    assert status == 404, 'A replaced custom PDF must no longer be served'
+    # Remove one: only the other stays; remove the last one and the section hides.
+    declare(entries[1:])
+    expect(links).to_have_count(1, timeout=10000)
+    expect(links.first).to_have_text('Course map')
+    request('PUT', selection, {'documents': [], 'keepFileNames': []}, token)
+    expect(section).to_be_hidden(timeout=10000)
+    print('Custom PDF check passed: sanitized names, inline disposition, rename, replace and removal.')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--dotnet', default='dotnet')
@@ -658,6 +713,7 @@ def main():
             expect(page.locator('tr[data-bib="2"] button.star')).to_have_attribute('aria-pressed', 'false')
             front.close()
             pdf_viewer_checked = check_pdf(page, base, sid, token, request, not args.allow_no_pdf_viewer, browser_label)
+            check_custom_pdfs(page, base, sid, token, request)
             # Deleted while the page was offline: on reconnecting it is told so and clears the results, instead of keeping
             # them as waiting for the publisher.
             blocked['on'] = True

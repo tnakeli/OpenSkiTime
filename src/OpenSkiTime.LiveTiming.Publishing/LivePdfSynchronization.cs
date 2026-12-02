@@ -26,12 +26,12 @@ public static class LivePdfSynchronization
             ct.ThrowIfCancellationRequested();
             if (report.Path is null || report.ReceiptHash is null)
             {
-                statuses[report.FileName] = "Generate this report to share it.";
+                statuses[report.FileName] = report.Embedded ? "Could not prepare this PDF. Replace it or reopen the series." : "Generate this report to share it.";
                 continue;
             }
             if (report.Path.Length is 0 or > LiveDocuments.MaxLocalPath || !LiveDocuments.IsId(report.ReceiptHash))
             {
-                statuses[report.FileName] = "Invalid PDF receipt or path. Regenerate the report.";
+                statuses[report.FileName] = report.Embedded ? "Invalid PDF path or hash. Replace the custom PDF." : "Invalid PDF receipt or path. Regenerate the report.";
                 continue;
             }
             try
@@ -48,17 +48,17 @@ public static class LivePdfSynchronization
                 await file.ReadExactlyAsync(content, ct);
                 if (file.Length != content.Length)
                 {
-                    statuses[report.FileName] = "PDF changed while being read. Regenerate the report.";
+                    statuses[report.FileName] = report.Embedded ? "PDF changed while being read. Retrying." : "PDF changed while being read. Regenerate the report.";
                     continue;
                 }
                 if (!LiveDocuments.HasPdfPrefix(content))
                 {
-                    statuses[report.FileName] = "The generated file is not a PDF. Regenerate the report.";
+                    statuses[report.FileName] = report.Embedded ? "The embedded file is not a PDF. Replace the custom PDF." : "The generated file is not a PDF. Regenerate the report.";
                     continue;
                 }
                 if (LiveDocuments.Id(content) != report.ReceiptHash)
                 {
-                    statuses[report.FileName] = "PDF differs from its generation receipt. Regenerate the report.";
+                    statuses[report.FileName] = report.Embedded ? "The prepared PDF differs from the embedded copy. Replace the custom PDF." : "PDF differs from its generation receipt. Regenerate the report.";
                     continue;
                 }
                 if (!report.Current)
@@ -71,7 +71,7 @@ public static class LivePdfSynchronization
                 documents.Add(new(report.Title, report.FileName, content, report.UpdatedAt));
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-            { statuses[report.FileName] = "Generated PDF is missing. Regenerate the report."; }
+            { statuses[report.FileName] = report.Embedded ? "The prepared PDF is missing. Reopen PDF Factory to prepare it again." : "Generated PDF is missing. Regenerate the report."; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             { statuses[report.FileName] = "Could not read the generated PDF. Check the file and permissions."; }
         }

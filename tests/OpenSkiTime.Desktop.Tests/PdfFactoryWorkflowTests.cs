@@ -55,7 +55,10 @@ public partial class DesktopWorkflowTests
             Assert.True(grid.Bounds.Width > 800);
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "Refresh"));
             var factoryView = window.GetVisualDescendants().OfType<PdfFactoryView>().Single();
-            Assert.Empty(factoryView.GetVisualDescendants().OfType<ComboBox>());
+            // The only choice list of the view is the scope of a new custom PDF.
+            Assert.Equal("CustomPdfScopeInput", Assert.Single(factoryView.GetVisualDescendants().OfType<ComboBox>()).Name);
+            Assert.Equal(7, factoryView.GetVisualDescendants().OfType<DataGrid>().Single(x => x.Name == "CustomPdfGrid").Columns.Count);
+            Assert.NotNull(factoryView.GetVisualDescendants().OfType<Button>().SingleOrDefault(x => x.Name == "AddCustomPdfButton"));
             var profile = factoryView.GetVisualDescendants().OfType<Expander>().Single(x => Equals(x.Header, "PDF settings"));
             profile.IsExpanded = true;
             Dispatcher.UIThread.RunJobs();

@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Custom PDFs** in PDF Factory add your own documents, such as event rules or a course map, with a title and a scope of the whole series or one competition. Rename, replace, open and remove them in the view; the PDF and its original file name are saved in the series file and travel with **Backup / transfer**. Tick **Live** to share one on the Local and Cloud live pages; nothing is shared until you do, and FIS live timing never receives PDFs. ([#151](https://github.com/tnakeli/OpenSkiTime/issues/151))
 - **Automatic series backups** make verified copies of changed series every five minutes and at race boundaries. Choose the destination in **Settings → Backups** and see the last successful backup or any warning in the status bar, including an overdue warning if the backup requested when you re-enable automatic backups has yet to succeed after ten minutes. ([#140](https://github.com/tnakeli/OpenSkiTime/issues/140))
 
 - **Live** in PDF Factory shares selected, verified reports with Local and Cloud live race pages. The selection travels with the series, and a replacement goes live after it uploads successfully. ([#150](https://github.com/tnakeli/OpenSkiTime/issues/150))

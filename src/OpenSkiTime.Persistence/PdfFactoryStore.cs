@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using OpenSkiTime.Application;
+using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Persistence;
 
@@ -19,11 +20,12 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='PdfFactory'";
         if ((long)(await command.ExecuteScalarAsync(ct))! == 0) { return new(new(), []); }
-        command.CommandText = "SELECT Id, Json FROM PdfFactory ORDER BY Id";
+        command.CommandText = "SELECT Id, Json FROM PdfFactory WHERE Id NOT LIKE 'customdata/%' ORDER BY Id";
         await using var reader = await command.ExecuteReaderAsync(ct);
         EventPrintProfile profile = new();
         var reports = new List<GeneratedPdf>();
         var live = new List<string>();
+        var custom = new List<CustomPdfInfo>();
         while (await reader.ReadAsync(ct))
         {
             if (reader.GetString(0) == "profile") { profile = StoredJson.Read<EventPrintProfile>(reader.GetString(1), "PDF print profile"); }
@@ -32,9 +34,17 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
                 if (StoredJson.Read<PdfLiveChoice>(reader.GetString(1), "PDF live selection").Enabled)
                 { live.Add(reader.GetString(0)[5..]); }
             }
+            else if (reader.GetString(0).StartsWith(CustomPdfInfo.IdPrefix, StringComparison.Ordinal))
+            { custom.Add(StoredJson.Read<StoredCustomPdf>(reader.GetString(1), "custom PDF metadata").ToInfo()); }
             else { reports.Add(StoredJson.Read<GeneratedPdf>(reader.GetString(1), "PDF generation metadata")); }
         }
-        return new(profile, reports.ToArray()) { LiveReports = live.ToArray() };
+        // A Live row of a custom PDF that no longer exists is ignored, so a removed PDF can never be offered.
+        var liveCustom = new HashSet<string>(live.Where(x => x.StartsWith(CustomPdfInfo.IdPrefix, StringComparison.Ordinal)), StringComparer.Ordinal);
+        var customPdfs = custom.OrderBy(x => x.AddedAt).ThenBy(x => x.Id)
+            .Select(x => liveCustom.Contains(x.ReportId) ? x with { Live = true } : x).ToArray();
+        var known = customPdfs.Select(x => x.ReportId).ToHashSet(StringComparer.Ordinal);
+        live.RemoveAll(x => x.StartsWith(CustomPdfInfo.IdPrefix, StringComparison.Ordinal) && !known.Contains(x));
+        return new(profile, reports.ToArray()) { LiveReports = live.ToArray(), CustomPdfs = customPdfs };
     }
     public Task SavePrintProfileAsync(EventPrintProfile profile, CancellationToken ct = default)
     {
@@ -53,9 +63,9 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
         // Older PDF Factory readers expect every non-profile value to deserialize as a receipt.
         var key = "live/" + reportId;
         var value = new { ReportId = key, FileName = "", GeneratedAt = default(DateTimeOffset), SourceVersion = "", PdfHash = "", Enabled = enabled };
-        return SavePdfSettingAsync(key, JsonSerializer.Serialize(value), ct);
+        return SavePdfSettingAsync(key, JsonSerializer.Serialize(value), ct, CustomPdfInfo.TryParseReportId(reportId, out _) ? reportId : null);
     }
-    private async Task SavePdfSettingAsync(string id, string json, CancellationToken ct)
+    private async Task SavePdfSettingAsync(string id, string json, CancellationToken ct, string? requiredKey = null)
     {
         CheckOpen();
         await using var connection = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(FilePath, SqliteOpenMode.ReadWrite));
@@ -71,6 +81,15 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
         // Explicit profile/report save opts into the optional extension; never upgrades race schema.
         command.CommandText = PdfFactorySchema;
         await command.ExecuteNonQueryAsync(ct);
+        if (requiredKey is not null)
+        {
+            // A Live choice for a custom PDF that was removed in the meantime must fail, not leave an orphan row.
+            command.CommandText = "SELECT count(*) FROM PdfFactory WHERE Id=$required";
+            command.Parameters.AddWithValue("$required", requiredKey);
+            if ((long)(await command.ExecuteScalarAsync(ct))! == 0)
+            { throw new DomainValidationException("This custom PDF no longer exists. Reopen PDF Factory to see the current list."); }
+            command.Parameters.Clear();
+        }
         command.CommandText = "INSERT INTO PdfFactory (Id, Json) VALUES ($id, $json) ON CONFLICT(Id) DO UPDATE SET Json=excluded.Json";
         command.Parameters.AddWithValue("$id", id);
         command.Parameters.AddWithValue("$json", json);

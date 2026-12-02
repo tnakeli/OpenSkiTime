@@ -34,6 +34,8 @@ public sealed record GeneratedPdf(string ReportId, string FileName, DateTimeOffs
 public sealed record PdfFactorySettings(EventPrintProfile Profile, IReadOnlyList<GeneratedPdf> Reports)
 {
     public IReadOnlyList<string> LiveReports { get; init; } = [];
+    /// <summary>Metadata of the embedded custom PDFs, oldest first; their bytes are read on demand.</summary>
+    public IReadOnlyList<CustomPdfInfo> CustomPdfs { get; init; } = [];
 }
 public interface IPdfFactoryStore
 {
@@ -41,6 +43,15 @@ public interface IPdfFactoryStore
     Task SavePrintProfileAsync(EventPrintProfile profile, CancellationToken ct = default);
     Task SetPdfLiveAsync(string reportId, bool enabled, CancellationToken ct = default);
     Task SaveGeneratedPdfAsync(GeneratedPdf report, CancellationToken ct = default);
+    /// <summary>Embeds a validated custom PDF; Live stays unchecked. Fails when the series already holds the maximum.</summary>
+    Task AddCustomPdfAsync(CustomPdfInfo info, byte[] bytes, CancellationToken ct = default);
+    Task<CustomPdfInfo> RenameCustomPdfAsync(Guid id, string title, DateTimeOffset at, CancellationToken ct = default);
+    /// <summary>Replaces the bytes and original file name in one transaction; title, scope and Live selection stay.</summary>
+    Task<CustomPdfInfo> ReplaceCustomPdfAsync(Guid id, string originalFileName, byte[] bytes, DateTimeOffset at, CancellationToken ct = default);
+    /// <summary>Removes the PDF, its bytes and its Live selection in one transaction.</summary>
+    Task RemoveCustomPdfAsync(Guid id, CancellationToken ct = default);
+    /// <summary>Reads the embedded bytes and verifies them against the stored length and SHA-256.</summary>
+    Task<CustomPdfContent> ReadCustomPdfAsync(Guid id, CancellationToken ct = default);
 }
 public sealed partial class SeriesWorkspace
 {
@@ -57,6 +68,56 @@ public sealed partial class SeriesWorkspace
         {
             if (s.FilePath != filePath) { throw new SeriesConflictException(); }
             await PdfStore(s).SetPdfLiveAsync(reportId, enabled, ct); return true;
+        }, ct);
+    /// <summary>Adds a custom PDF after validating title, scope, file name and bytes. It is never selected for Live.</summary>
+    public Task<CustomPdfInfo> AddCustomPdfForFileAsync(string filePath, Guid id, string title, CustomPdfScope scope, Guid? competitionId,
+        string originalFileName, byte[] bytes, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var cleanTitle = CustomPdfRules.NormalizeTitle(title);
+        var name = CustomPdfRules.OriginalFileName(originalFileName);
+        CustomPdfRules.ValidateScope(scope, competitionId);
+        CustomPdfRules.ValidatePdf(bytes);
+        return WithSessionAsync(async s =>
+        {
+            if (s.FilePath != filePath) { throw new SeriesConflictException(); }
+            if (scope == CustomPdfScope.Competition && (await s.ReadAsync(ct)).Competitions.All(x => x.Id != competitionId))
+            { throw new DomainValidationException("The competition no longer exists in this event series."); }
+            var info = new CustomPdfInfo(id, cleanTitle, scope, competitionId, name, bytes.LongLength, CustomPdfRules.Sha256(bytes), now, now);
+            await PdfStore(s).AddCustomPdfAsync(info, bytes, ct);
+            return info;
+        }, ct);
+    }
+    public Task<CustomPdfInfo> RenameCustomPdfForFileAsync(string filePath, Guid id, string title, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var cleanTitle = CustomPdfRules.NormalizeTitle(title);
+        return WithSessionAsync(s =>
+        {
+            if (s.FilePath != filePath) { throw new SeriesConflictException(); }
+            return PdfStore(s).RenameCustomPdfAsync(id, cleanTitle, now, ct);
+        }, ct);
+    }
+    public Task<CustomPdfInfo> ReplaceCustomPdfForFileAsync(string filePath, Guid id, string originalFileName, byte[] bytes,
+        DateTimeOffset now, CancellationToken ct = default)
+    {
+        var name = CustomPdfRules.OriginalFileName(originalFileName);
+        CustomPdfRules.ValidatePdf(bytes);
+        return WithSessionAsync(s =>
+        {
+            if (s.FilePath != filePath) { throw new SeriesConflictException(); }
+            return PdfStore(s).ReplaceCustomPdfAsync(id, name, bytes, now, ct);
+        }, ct);
+    }
+    public Task RemoveCustomPdfForFileAsync(string filePath, Guid id, CancellationToken ct = default)
+        => WithSessionAsync(async s =>
+        {
+            if (s.FilePath != filePath) { throw new SeriesConflictException(); }
+            await PdfStore(s).RemoveCustomPdfAsync(id, ct); return true;
+        }, ct);
+    public Task<CustomPdfContent> ReadCustomPdfForFileAsync(string filePath, Guid id, CancellationToken ct = default)
+        => WithSessionAsync(s =>
+        {
+            if (s.FilePath != filePath) { throw new SeriesConflictException(); }
+            return PdfStore(s).ReadCustomPdfAsync(id, ct);
         }, ct);
     public Task SaveGeneratedPdfForFileAsync(string filePath, GeneratedPdf report, CancellationToken ct = default)
         => WithSessionAsync(async s =>
