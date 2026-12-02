@@ -16,7 +16,8 @@ public sealed class AutomaticSeriesBackup : IDisposable
     private static readonly TimeSpan s_closeTimeout = TimeSpan.FromSeconds(3);
 
     private enum Signal { Started, Periodic, StaleCheck, Boundary, Settings, Finished, Close }
-    private sealed record Attempt(long? Version, string Directory, DateTimeOffset? Success, string? Error);
+    private sealed record CopyRequest(long? Version, int ObservationSession, string Directory);
+    private sealed record Attempt(DateTimeOffset? Success, string? Error);
 
     private readonly TimeProvider _clock;
     private readonly Channel<Signal> _signals = Channel.CreateUnbounded<Signal>(new() { SingleReader = true });
@@ -40,8 +41,7 @@ public sealed class AutomaticSeriesBackup : IDisposable
         ArgumentNullException.ThrowIfNull(notify);
         _clock = clock;
         _settings = settings;
-        var started = clock.GetTimestamp();
-        _loop = Task.Run(() => RunAsync(filePath, newlyCreated, started, notify, copy));
+        _loop = Task.Run(() => RunAsync(filePath, newlyCreated, notify, copy));
     }
 
     public Task Ready => _ready.Task;
@@ -80,16 +80,19 @@ public sealed class AutomaticSeriesBackup : IDisposable
         finally { _stop.Dispose(); }
     }
 
-    private async Task RunAsync(string path, bool newlyCreated, long freshAt, Action<AutomaticBackupStatus> notify,
+    private async Task RunAsync(string path, bool newlyCreated, Action<AutomaticBackupStatus> notify,
         Func<string, CancellationToken, Task>? copy)
     {
         var ct = _stop.Token;
         string? observationError = null;
         SqliteConnection? observer = null;
+        var needsWalCleanup = false;
         long? backedUpVersion = null;
+        long? dirtySince = null;
+        var observationSession = 0;
         DateTimeOffset? lastSuccess = null;
         string? failure = null;
-        Task<Attempt>? inFlight = null;
+        (CopyRequest Request, Task<Attempt> Completion)? inFlight = null;
         var followUp = false;
         var closing = false;
 
@@ -98,6 +101,7 @@ public sealed class AutomaticSeriesBackup : IDisposable
             try
             {
                 observer ??= await SeriesBackupService.OpenReadOnlyAsync(path, ct).ConfigureAwait(false);
+                needsWalCleanup = true;
                 // data_version is meaningful only across reads on this same connection. It changes for committed
                 // writes from other connections, including raw input and audit rows outside the series revision.
                 await using var command = observer.CreateCommand();
@@ -113,68 +117,124 @@ public sealed class AutomaticSeriesBackup : IDisposable
             }
         }
 
+        async Task ReleaseObserverAsync()
+        {
+            if (observer is not null)
+            {
+                await observer.DisposeAsync().ConfigureAwait(false);
+                observer = null;
+            }
+            if (!needsWalCleanup || inFlight is not null) { return; }
+            needsWalCleanup = false;
+            // SQLite may leave the WAL behind when the last connection was read-only.
+            // Open and close a read-write connection after all our readers have finished.
+            try
+            {
+                if (!File.Exists(path + "-wal") && !File.Exists(path + "-shm")) { return; }
+                await using var connection = new SqliteConnection(
+                    SqliteSeriesFileStore.ConnectionString(path, SqliteOpenMode.ReadWrite));
+                await connection.OpenAsync().ConfigureAwait(false);
+                await using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA trusted_schema=OFF; PRAGMA schema_version";
+                await command.ExecuteScalarAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
+            {
+                // Leave SQLite's files intact for recovery if the database is unavailable.
+            }
+        }
+
         try
         {
-            var initiallyEnabled = Volatile.Read(ref _settings).Enabled;
-            var version = initiallyEnabled ? await ReadVersionAsync().ConfigureAwait(false) : null;
-            var needsBaseline = !newlyCreated && version is null;
-            var backupOnFirstEnable = !initiallyEnabled;
+            var wasEnabled = Volatile.Read(ref _settings).Enabled;
+            var version = wasEnabled ? await ReadVersionAsync().ConfigureAwait(false) : null;
+            var pendingBackup = wasEnabled && version is null;
             if (!newlyCreated) { backedUpVersion = version; }
             using var timer = _clock.CreateTimer(_ => _signals.Writer.TryWrite(Signal.Periodic), null, s_interval, s_interval);
             using var staleTimer = _clock.CreateTimer(_ => _signals.Writer.TryWrite(Signal.StaleCheck), null,
-                s_staleAfter, Timeout.InfiniteTimeSpan);
+                Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             var signal = Signal.Started;
             while (!ct.IsCancellationRequested)
             {
                 var settings = Volatile.Read(ref _settings);
-                if (signal != Signal.Started && settings.Enabled
+                if (settings.Enabled && !wasEnabled)
+                {
+                    // Version counters from different connections cannot be compared.
+                    version = await ReadVersionAsync().ConfigureAwait(false);
+                    backedUpVersion = version;
+                    pendingBackup = true;
+                    observationSession++;
+                }
+                else if (signal != Signal.Started && settings.Enabled
                     && await ReadVersionAsync().ConfigureAwait(false) is { } observed)
                 {
                     version = observed;
-                    if (needsBaseline)
-                    {
-                        backedUpVersion = observed;
-                        needsBaseline = false;
-                    }
                 }
+                wasEnabled = settings.Enabled;
                 if (signal == Signal.Close) { closing = true; }
-                if (signal == Signal.Finished && inFlight is not null)
+                if (signal == Signal.Finished && inFlight is { } finished)
                 {
-                    var result = await inFlight.ConfigureAwait(false);
+                    var result = await finished.Completion.ConfigureAwait(false);
                     inFlight = null;
                     failure = result.Error;
                     if (result.Success is { } success)
                     {
                         lastSuccess = success;
-                        freshAt = _clock.GetTimestamp();
-                        staleTimer.Change(s_staleAfter, Timeout.InfiniteTimeSpan);
+                        dirtySince = null;
                         // A commit during copying must still count as dirty, even if the snapshot happened to include it.
-                        if (result.Directory == settings.Directory) { backedUpVersion = result.Version; }
+                        if (settings.Enabled && finished.Request.Directory == settings.Directory
+                            && finished.Request.ObservationSession == observationSession)
+                        {
+                            backedUpVersion = finished.Request.Version;
+                            pendingBackup = finished.Request.Version is null;
+                        }
                     }
                 }
 
                 var dirty = (newlyCreated && lastSuccess is null) || (version is not null && version != backedUpVersion);
+                if (settings.Enabled && dirty)
+                {
+                    if (dirtySince is null)
+                    {
+                        dirtySince = _clock.GetTimestamp();
+                        staleTimer.Change(s_staleAfter, Timeout.InfiniteTimeSpan);
+                    }
+                }
+                else
+                {
+                    dirtySince = null;
+                    staleTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                }
                 var requested = signal == Signal.Close || (!closing && signal switch
                 {
                     Signal.Boundary => true,
-                    Signal.Periodic => dirty,
-                    Signal.Settings => dirty || failure is not null || backupOnFirstEnable,
+                    Signal.Periodic => dirty || pendingBackup,
+                    Signal.Settings => dirty || failure is not null || pendingBackup,
                     _ => false
                 });
                 if (settings.Enabled)
                 {
-                    if (signal == Signal.Settings) { backupOnFirstEnable = false; }
+                    var request = new CopyRequest(version, observationSession, settings.Directory);
                     if (inFlight is null && (requested || followUp))
                     {
                         followUp = false;
-                        inFlight = Task.Run(() => CopyAsync(path, settings.Directory, version, copy, ct));
+                        needsWalCleanup = true;
+                        inFlight = (request, Task.Run(() => CopyAsync(path, request.Directory, copy, ct)));
                     }
-                    else if (inFlight is not null && requested) { followUp = true; }
+                    else if (inFlight is { } running && requested
+                        && (signal is Signal.Boundary or Signal.Close || request != running.Request))
+                    {
+                        followUp = true;
+                    }
                 }
-                else { followUp = false; }
+                else
+                {
+                    followUp = false;
+                    await ReleaseObserverAsync().ConfigureAwait(false);
+                }
 
                 var status = new AutomaticBackupStatus(lastSuccess,
-                    settings.Enabled && dirty && _clock.GetElapsedTime(freshAt) >= s_staleAfter,
+                    dirtySince is { } since && _clock.GetElapsedTime(since) >= s_staleAfter,
                     settings.Enabled ? failure ?? observationError : null);
                 if (status != Status)
                 {
@@ -193,12 +253,17 @@ public sealed class AutomaticSeriesBackup : IDisposable
         {
             _ready.TrySetResult();
             _signals.Writer.TryComplete();
-            if (observer is not null) { await observer.DisposeAsync().ConfigureAwait(false); }
-            if (inFlight is not null) { await inFlight.ConfigureAwait(false); }
+            await ReleaseObserverAsync().ConfigureAwait(false);
+            if (inFlight is { } running)
+            {
+                await running.Completion.ConfigureAwait(false);
+                inFlight = null;
+                await ReleaseObserverAsync().ConfigureAwait(false);
+            }
         }
     }
 
-    private async Task<Attempt> CopyAsync(string path, string directory, long? version,
+    private async Task<Attempt> CopyAsync(string path, string directory,
         Func<string, CancellationToken, Task>? copy, CancellationToken ct)
     {
         try
@@ -209,12 +274,12 @@ public sealed class AutomaticSeriesBackup : IDisposable
                 await service.RequestBackupAsync(ct).ConfigureAwait(false);
             }
             else { await copy(directory, ct).ConfigureAwait(false); }
-            return new(version, directory, _clock.GetUtcNow(), null);
+            return new(_clock.GetUtcNow(), null);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return new(version, directory, null, null); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return new(null, null); }
         catch (Exception ex) when (ex is SeriesFileException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            return new(version, directory, null, "Automatic backup failed. Check the backup folder, permissions and free space.");
+            return new(null, "Automatic backup failed. Check the backup folder, permissions and free space.");
         }
         finally { _signals.Writer.TryWrite(Signal.Finished); }
     }

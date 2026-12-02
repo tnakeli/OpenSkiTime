@@ -8,9 +8,9 @@ Automatic backups are enabled by default. Change the destination or turn them of
 
 OpenSkiTime checks for committed changes every five minutes and skips the scheduled copy if the open series is unchanged. Creating a series counts as a change. Moving to another run, approving results or the timing report, and closing or switching away from a series also request a backup. Overlapping requests share one follow-up to the copy in progress.
 
-The status bar shows the last successful automatic backup for the open series during this session. A failure appears in the status bar and timing capture continues. **Backup overdue** appears when the series has changes and ten minutes have elapsed since opening it or since the last successful backup. A successful retry clears the failure. If the destination is unavailable, check the folder, permissions and free space. You can save a corrected destination in **Settings → Backups**.
+The status bar shows the last successful automatic backup for the open series during this session. A failure appears in the status bar and timing capture continues. **Backup overdue** appears when detected changes have gone ten minutes without a successful backup. A successful retry clears the failure. If the destination is unavailable, check the folder, permissions and free space. You can save a corrected destination in **Settings → Backups**.
 
-Closing drains timing writes, then gives the automatic backup up to three seconds to finish. If the backup cannot finish in time, the original still contains the committed changes.
+Closing drains timing writes, then gives the automatic backup and its SQLite cleanup up to three seconds to finish. If the deadline expires, the committed changes remain in the original database, possibly in its WAL. If you see sidecar files after closing, reopen the original in OpenSkiTime and use **File → Backup / transfer** to make a portable copy.
 
 ## Restore a backup
 

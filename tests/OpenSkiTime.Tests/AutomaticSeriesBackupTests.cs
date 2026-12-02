@@ -38,7 +38,7 @@ public sealed class AutomaticSeriesBackupTests : IDisposable
     }
 
     [Fact]
-    public async Task RawCommitSchedulesAtFiveMinutesAndFailedCopyBecomesOverdueAtTen()
+    public async Task RawCommitSchedulesAtFiveMinutesAndBecomesOverdueTenMinutesAfterDetection()
     {
         var path = _folder.PathFor("timing.ost");
         var list = await SeedAsync(path);
@@ -70,12 +70,12 @@ public sealed class AutomaticSeriesBackupTests : IDisposable
         Assert.False(failed.IsStale);
         Assert.Equal(badFolder, Assert.Single(attempts));
 
-        clock.Advance(TimeSpan.FromMinutes(5));
+        clock.Advance(TimeSpan.FromMinutes(10));
         var stale = await UntilAsync(statuses.Reader, status => status.IsStale);
         Assert.NotNull(stale.Error);
         backup.UpdateSettings(new(true, validFolder));
         var recovered = await UntilAsync(statuses.Reader, status => status.LastSuccess is not null);
-        Assert.Equal(T0.AddMinutes(10), recovered.LastSuccess);
+        Assert.Equal(T0.AddMinutes(15), recovered.LastSuccess);
         Assert.False(recovered.IsStale);
         Assert.Null(recovered.Error);
 
@@ -90,7 +90,7 @@ public sealed class AutomaticSeriesBackupTests : IDisposable
     }
 
     [Fact]
-    public async Task EnablingBackupsAfterOpenDoesNotMarkAnUnchangedSeriesOverdue()
+    public async Task FirstEnableFailureRetriesAtNextInterval()
     {
         var path = _folder.PathFor("disabled.ost");
         await SeedAsync(path);
@@ -100,23 +100,74 @@ public sealed class AutomaticSeriesBackupTests : IDisposable
         using var backup = new AutomaticSeriesBackup(path, new(false, _folder.Backups), false, clock,
             status => statuses.Writer.TryWrite(status), (_, _) =>
             {
-                Interlocked.Increment(ref attempts);
-                throw new IOException("Synthetic copy failure");
+                if (Interlocked.Increment(ref attempts) == 1) { throw new IOException("Synthetic copy failure"); }
+                return Task.CompletedTask;
             });
         await Within(backup.Ready);
         clock.Advance(TimeSpan.FromMinutes(10));
-        backup.RequestBoundary();
+        await ExecuteAsync(path, "UPDATE Series SET Location = 'Changed while disabled'");
         backup.UpdateSettings(new(true, _folder.Backups));
         var failed = await UntilAsync(statuses.Reader, status => status.Error is not null);
         Assert.False(failed.IsStale);
         clock.Advance(TimeSpan.FromMinutes(5));
+        var saved = await UntilAsync(statuses.Reader, status => status.LastSuccess.HasValue);
+        Assert.Equal(T0.AddMinutes(15), saved.LastSuccess);
+        Assert.Null(saved.Error);
+        Assert.Equal(2, attempts);
         await Within(backup.FinishAsync());
         Assert.False(backup.Status.IsStale);
-        Assert.Equal(2, attempts); // enable and close only
     }
 
     [Fact]
-    public async Task OverdueDeadlineUsesTimeOfLastSuccessEvenBetweenPeriodicTicks()
+    public async Task FailedInitialObservationDoesNotAdoptLaterCommitsAsTheBaseline()
+    {
+        var path = _folder.PathFor("unavailable.ost");
+        var clock = new BackupClock();
+        var statuses = Channel.CreateUnbounded<AutomaticBackupStatus>();
+        using var backup = new AutomaticSeriesBackup(path, new(true, _folder.Backups), false, clock,
+            status => statuses.Writer.TryWrite(status));
+        await Within(backup.Ready);
+        await UntilAsync(statuses.Reader, status => status.Error is not null);
+        await SeedAsync(path);
+        await ExecuteAsync(path, "UPDATE Series SET Location = 'Committed after failed observation'");
+
+        clock.Advance(TimeSpan.FromMinutes(5));
+        var saved = await UntilAsync(statuses.Reader, status => status.LastSuccess.HasValue);
+        Assert.Equal(T0.AddMinutes(5), saved.LastSuccess);
+        Assert.Null(saved.Error);
+        var copyPath = Assert.Single(Backups(_folder.Backups));
+        await using var restored = await new SqliteSeriesFileStore().OpenAsync(copyPath);
+        Assert.Equal("Committed after failed observation", (await restored.ReadAsync()).Values.Location);
+        await Within(backup.FinishAsync());
+    }
+
+    [Fact]
+    public async Task DisablingBackupsReleasesTheObserverAndCheckpointsCommittedChanges()
+    {
+        var path = _folder.PathFor("disable-after-edit.ost");
+        await SeedAsync(path);
+        var clock = new BackupClock();
+        var statuses = Channel.CreateUnbounded<AutomaticBackupStatus>();
+        using var backup = new AutomaticSeriesBackup(path, new(true, _folder.Backups), false, clock,
+            status => statuses.Writer.TryWrite(status), (_, _) => throw new IOException("Synthetic copy failure"));
+        await Within(backup.Ready);
+        await ExecuteAsync(path, "UPDATE Series SET Location = 'Committed before disabling'");
+        backup.RequestBoundary();
+        await UntilAsync(statuses.Reader, status => status.Error is not null);
+        backup.UpdateSettings(new(false, _folder.Backups));
+        await UntilAsync(statuses.Reader, status => status.Error is null);
+
+        Assert.False(File.Exists(path + "-wal"));
+        Assert.False(File.Exists(path + "-shm"));
+        var portable = _folder.PathFor("portable.ost");
+        File.Copy(path, portable);
+        await using var restored = await new SqliteSeriesFileStore().OpenAsync(portable);
+        Assert.Equal("Committed before disabling", (await restored.ReadAsync()).Values.Location);
+        await Within(backup.FinishAsync());
+    }
+
+    [Fact]
+    public async Task OverdueDeadlineStartsWithTheFirstDetectedChangeAfterAnIdlePeriod()
     {
         var path = _folder.PathFor("stale-deadline.ost");
         await SeedAsync(path);
@@ -130,20 +181,21 @@ public sealed class AutomaticSeriesBackupTests : IDisposable
                 return Task.CompletedTask;
             });
         await Within(backup.Ready);
-        clock.Advance(TimeSpan.FromMinutes(2));
+        clock.Advance(TimeSpan.FromMinutes(12));
         backup.RequestBoundary();
         var saved = await UntilAsync(statuses.Reader, status => status.LastSuccess.HasValue);
-        Assert.Equal(T0.AddMinutes(2), saved.LastSuccess);
+        Assert.Equal(T0.AddMinutes(12), saved.LastSuccess);
+        clock.Advance(TimeSpan.FromMinutes(11));
         await ExecuteAsync(path, "UPDATE Series SET Location = 'Changed course'");
 
-        clock.Advance(TimeSpan.FromMinutes(3));
+        backup.RequestBoundary();
         var failed = await UntilAsync(statuses.Reader, status => status.Error is not null);
         Assert.False(failed.IsStale);
-        clock.Advance(TimeSpan.FromMinutes(5));
+        clock.Advance(TimeSpan.FromMinutes(9));
         Assert.False(backup.Status.IsStale);
-        clock.Advance(TimeSpan.FromMinutes(2));
+        clock.Advance(TimeSpan.FromMinutes(1));
         var overdue = await UntilAsync(statuses.Reader, status => status.IsStale);
-        Assert.Equal(T0.AddMinutes(2), overdue.LastSuccess);
+        Assert.Equal(T0.AddMinutes(12), overdue.LastSuccess);
         await Within(backup.FinishAsync());
     }
 

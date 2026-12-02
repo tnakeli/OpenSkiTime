@@ -82,7 +82,11 @@ public sealed class AutomaticBackupWindowTests
             var copies = Copies();
             Assert.Equal(2, copies.Length);
             var restore = copies.OrderBy(path => path, StringComparer.Ordinal).Last();
-            Assert.Equal("Committed before close", Scalar<string>(source, "SELECT Name FROM Series"));
+            Assert.False(File.Exists(source + "-wal"));
+            Assert.False(File.Exists(source + "-shm"));
+            var portable = Path.Combine(root, "portable.ost");
+            File.Copy(source, portable);
+            Assert.Equal("Committed before close", Scalar<string>(portable, "SELECT Name FROM Series"));
             Assert.Equal("Committed before close", Scalar<string>(restore, "SELECT Name FROM Series"));
             Assert.False(File.Exists(restore + "-wal"));
 

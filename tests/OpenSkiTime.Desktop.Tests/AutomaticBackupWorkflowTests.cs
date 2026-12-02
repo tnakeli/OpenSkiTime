@@ -69,11 +69,18 @@ public partial class DesktopWorkflowTests
                 Assert.Equal("", vm.AutomaticBackupStatusText);
 
                 await vm.OpenSeriesCommand.ExecuteAsync(null);
+                var beforeClose = await workspace.ReadAsync();
+                await workspace.SaveSeriesAsync(beforeClose.Values with { Name = "Committed immediately before window close" },
+                    beforeClose.Revision);
                 window.Close();
                 await closed.Task.WaitAsync(TimeSpan.FromSeconds(8));
                 Assert.False(workspace.IsOpen);
-                var restored = await workspace.OpenAsync(first);
-                Assert.Equal("Committed final name", restored.Values.Name);
+                Assert.False(File.Exists(first + "-wal"));
+                Assert.False(File.Exists(first + "-shm"));
+                var portable = Path.Combine(root, "portable.ost");
+                File.Copy(first, portable);
+                var restored = await workspace.OpenAsync(portable);
+                Assert.Equal("Committed immediately before window close", restored.Values.Name);
             }
             finally
             {
