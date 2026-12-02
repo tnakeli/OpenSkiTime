@@ -177,6 +177,8 @@ public sealed class UpdateInstallerTests : IDisposable
     [Theory]
     [InlineData("9.1.0", "9.1.0", true)]
     [InlineData("9.1.0-preview.2", "9.1.0-preview.2", true)]
+    [InlineData("9.1.0.0", "9.1.0", false)]
+    [InlineData("9.1.0.0", "9.1.0-preview.2", false)]
     [InlineData("9.1.0", "9.1.0-preview.2", false)]
     [InlineData("9.1.0-preview.2", "9.1.0", false)]
     [InlineData("9.1.0-preview.2+build", "9.1.0-preview.2", false)]

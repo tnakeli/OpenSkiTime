@@ -71,6 +71,12 @@ The desktop allowlist accepts one identity per line. A certificate common name m
 
 Windows verifies the signature and chain using local trust information. The updater skips online revocation checks so the trust step can complete without reaching certificate authority servers. As a result, a revocation that requires an online lookup may go undetected. The installer launch step tracked in #155 must repeat all verification immediately before execution.
 
+### Release readiness
+
+Before enabling installer downloads for a release, run the desktop verifier against a genuine signed Windows installer and confirm that its `ProductVersion` resource matches the manifest version exactly. Check a stable installer and a prerelease installer. For example, `0.6.0.0` fails for an offer of `0.6.0`, and `0.6.0-beta.1` requires the full prerelease suffix in the resource.
+
+The current Inno Setup script sets `VersionInfoVersion` from the numeric version and does not explicitly set `VersionInfoProductVersion`. If verification reveals a mismatch, update packaging separately to write the full release version to `VersionInfoProductVersion`, then repeat verification on the newly built and signed installer before rollout.
+
 ## Tests
 
 - `UpdateVersionTests` (Application): precedence, invalid versions, manifest parsing and the offer rule with independent expected values.
