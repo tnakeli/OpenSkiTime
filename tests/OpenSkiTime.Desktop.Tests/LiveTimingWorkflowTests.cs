@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Xml.Linq;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using OpenSkiTime.LiveTiming;
@@ -17,6 +20,134 @@ namespace OpenSkiTime.Tests;
 
 public partial class DesktopWorkflowTests
 {
+    [AvaloniaFact]
+    public async Task PostDrawFisOnlySessionShowsAnnouncementWarningAndLocalAndCloudReceiveFullText()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "openskitime-fis-notice-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            await using var cloud = new ServerProcess();
+            await cloud.Start();
+            var file = Path.Combine(root, "Synthetic.ost");
+            var cache = new FisLocalStore(root);
+            await cache.SaveListAsync(SyntheticFisArchive());
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var date = new DateOnly(2026, 9, 27);
+            var series = await workspace.CreateAsync(file, new("Synthetic series", "Slope", "Test club", date, date, "FIN", "2026/27"));
+            series = await workspace.SaveCompetitionAsync(null, new("Synthetic SL", "SL", date, Discipline.Slalom, RaceType.Fis, 2, 0, "9754"), series.Revision);
+            var competition = Assert.Single(series.Competitions);
+            var revision = series.Revision;
+            for (var i = 0; i < 12; i++)
+            {
+                revision = (await workspace.SaveDeskRowAsync(null, new($"TEST{i:00}", "Synthetic", 2000, $"{123456 + i}", "FIN", "Test Club", Gender.Female),
+                    competition.Id, true, null, revision)).Revision;
+            }
+            await SaveCachedFisPointsAsync(workspace, cache);
+            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+                fisStore: cache, recentSeriesStore: new RecentSeriesStore(root));
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            Assert.False(vm.IsError, vm.StatusMessage);
+            var window = new Window();
+            window.Show();
+            try
+            {
+                var longNotice = new string('x', 201);
+                await VerifyFisOnlyAnnouncementsAsync(vm, window, competition.Id, longNotice);
+
+                vm.LiveLocalEndpoint = $"http://localhost:{ProcessFixture.Port()}";
+                vm.LiveCloudEndpoint = cloud.Endpoint;
+                vm.LivePublisherKeyInput = cloud.PublisherKey;
+                vm.SaveLivePublisherKeyCommand.Execute(null);
+                Assert.False(vm.IsError, vm.StatusMessage);
+                await vm.LiveChannels[0].StartCommand.ExecuteAsync(null);
+                await vm.LiveChannels[1].StartCommand.ExecuteAsync(null);
+                await LiveUiUntil(() => vm.LiveChannels[0].Status == "Running" && vm.LiveChannels[1].Status == "Running");
+                using var http = new HttpClient();
+                await LiveApiUntil(http, vm.LiveLocalEndpoint, new Uri(vm.LiveChannels[0].PublicUrl).Segments[^1],
+                    s => s.Announcements is [var notice] && notice.Text == longNotice);
+                await LiveApiUntil(http, vm.LiveCloudEndpoint, new Uri(vm.LiveChannels[1].PublicUrl).Segments[^1],
+                    s => s.Announcements is [var notice] && notice.Text == longNotice);
+            }
+            finally { window.Close(); }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private static async Task VerifyFisOnlyAnnouncementsAsync(MainViewModel vm, Window owner, Guid competitionId, string longNotice)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        using var stop = new CancellationTokenSource();
+        listener.Start();
+        var acknowledgements = AcknowledgeFisAsync(listener, stop.Token);
+        try
+        {
+            vm.LiveFisUseTcp = true;
+            vm.LiveFisTcpHost = "127.0.0.1";
+            vm.LiveFisTcpPort = ((IPEndPoint)listener.LocalEndpoint).Port;
+            vm.LiveFisPassword = "pw-test";
+            Assert.False(vm.CanManageAnnouncements);
+            var fis = vm.LiveChannels[2];
+            await fis.StartCommand.ExecuteAsync(null);
+            await LiveUiUntil(() => fis.Status == "Running" && vm.CanManageAnnouncements);
+            Assert.Equal("Stopped", vm.LiveChannels[0].Status);
+            Assert.Equal("Stopped", vm.LiveChannels[1].Status);
+            var dialog = new AnnouncementDialog(vm, competitionId, []);
+            dialog.Show(owner);
+            try
+            {
+                var input = dialog.FindControl<TextBox>("AnnouncementText")!;
+                var warning = dialog.FindControl<TextBlock>("FisTruncationWarning")!;
+                input.Text = " " + longNotice[..200] + " ";
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(warning.IsVisible);
+                input.Text = longNotice;
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(warning.IsVisible);
+                Assert.Contains("200 characters", warning.Text, StringComparison.Ordinal);
+                var saved = await vm.ChangeLiveAnnouncementsAsync(competitionId,
+                    new(AnnouncementAction.Post, "Race desk", DateTimeOffset.UtcNow, input.Text));
+                Assert.Equal(longNotice, Assert.Single(saved).Text);
+            }
+            finally { dialog.Close(); }
+            await fis.StopCommand.ExecuteAsync(null);
+            await LiveUiUntil(() => !vm.CanManageAnnouncements);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await acknowledgements;
+        }
+    }
+
+    private static async Task AcknowledgeFisAsync(TcpListener listener, CancellationToken ct)
+    {
+        try
+        {
+            using var client = await listener.AcceptTcpClientAsync(ct);
+            var stream = client.GetStream();
+            using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
+            var buffer = new char[4096];
+            var pending = "";
+            const string closing = "</livetiming>";
+            int length;
+            while ((length = await reader.ReadAsync(buffer, ct)) > 0)
+            {
+                pending += new string(buffer, 0, length);
+                var end = pending.IndexOf(closing, StringComparison.Ordinal);
+                if (end < 0) { continue; }
+                end += closing.Length;
+                var sequence = XDocument.Parse(pending[..end]).Root!.Attribute("sequence")!.Value;
+                pending = pending[end..];
+                await stream.WriteAsync(Encoding.UTF8.GetBytes($"<livetiming sequence=\"{sequence}\"/>"), ct);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+    }
+
     [AvaloniaTheory]
     [InlineData(RaceType.Club)]
     [InlineData(RaceType.Fis)]

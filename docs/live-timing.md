@@ -6,7 +6,7 @@ OpenSkiTime supplies three independent downstream channels: FIS Live Timing, Sta
 
 For a Club or FIS competition without a Run 1 start list, select it in **Competitions** and open **Live timing…**. Start Local or Cloud in the control panel and share the race URL. The page shows the race header, announcements, and “Start list not drawn yet.” **Publish entry names** is off by default. When enabled, the public page and viewers' favorites can show entry names. Changing this setting automatically updates running Local and Cloud channels. Turn it off to withdraw the names. If preparing the change fails, the panel restores the previous checkbox setting and shows an error so you can retry. Use **Announcements…** in Competitions to post or clear race notices.
 
-**Announcements…** is available for the selected competition when it has an active Local or Cloud session. After saving changes to the competition details, use **Refresh** in the control panel to publish the updated race header.
+Before the draw, **Announcements…** is available for the selected competition when it has an active Local or Cloud session. After saving changes to the competition details, use **Refresh** in the control panel to publish the updated race header.
 
 Save the Run 1 start list and open it in **Timing** to publish results on the same URL. Race radio becomes available after live results publishing begins and its own settings permit it. An older server requires an update for publishing before the draw. Saved-run publishing continues to use publisher protocol 2.
 
@@ -35,9 +35,11 @@ The page starts with one compact bar: the competition name with place, disciplin
 
 ## Race announcements
 
-After Local or Cloud has a live session for the selected competition, open **Announcements…** in Timing. Enter a message and operator, then choose **Post**. Select a message and choose **Clear selected**, or choose **Clear all** to remove every active message. A competition can have up to 10 active messages of up to 250 Unicode characters each. Messages appear newest first and stay active until cleared. Both the post and each clear are saved with the operator and time in the series file.
+Open **Announcements…** in Timing while Local, Cloud or post-draw FIS live timing is running for the competition. Enter a message and operator, then choose **Post**. Select a message and choose **Clear selected**, or choose **Clear all** to remove every active message. A competition can have up to 10 active messages of up to 250 Unicode characters each. Messages appear newest first and stay active until cleared. Both the post and each clear are saved with the operator and time in the series file.
 
 The race page shows announcements as plain text and updates them without reloading. Active announcements return with the full race state after a server restart. A server that lacks announcement support displays an update notice in the desktop controls while continuing to accept results. Publishers can detect support via the `X-OpenSkiTime-Live-Announcements: 1` response header.
+
+OpenSkiTime sends FIS only the newest active announcement as a single line of plain text. The dialog warns when FIS will get a shortened version of up to 200 Unicode characters, including the ellipsis. Local and Cloud receive the full saved text. Clearing the newest announcement sends the next newest active one to FIS. Clearing the final announcement leaves the FIS display as it was because the protocol has no command to clear an individual message. A full FIS refresh clears and restores the codex's race data, then resends the active announcement if there is one.
 
 ## Process and timing boundary
 
