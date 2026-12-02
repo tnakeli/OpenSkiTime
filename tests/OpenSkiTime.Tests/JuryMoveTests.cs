@@ -175,4 +175,72 @@ public sealed class JuryMoveTests : IDisposable
         var another = FisStartOrder.Apply(renumbered, new(StartListChangeKind.Move, "Again", renumbered.Entries[3].Entrant.CompetitorId, 1));
         await Assert.ThrowsAsync<DomainValidationException>(() => reopened.SaveStartListAsync(new(another, next.SeriesRevision, "Operator", "Again", s_at)));
     }
+
+    [Fact]
+    public void RunThreeMoveKeepsItsReasonOnlyRule()
+    {
+        var plan = Draw() with { RunNumber = 3 };
+        var moved = FisStartOrder.ApplyNewMove(plan, Move(plan, null));
+        Assert.Null(Assert.Single(moved.Changes!).Jury);
+        Assert.Equal(plan.Entries[0].Entrant.CompetitorId, moved.Entries[2].Entrant.CompetitorId);
+        Assert.Throws<DomainValidationException>(() => FisStartOrder.ApplyNewMove(plan, Move(plan, null, " ")));
+        var second = FisStartOrder.SecondRun(TimingRulesTests.List(4), TimingRulesTests.List(4).Plan.Entries
+            .Select(e => new RunFinish(e.Entrant.CompetitorId, FinishStatus.Finished, 6000 + e.Bib * 100)).ToArray());
+        Assert.Equal(2, second.RunNumber);
+        Assert.Throws<DomainValidationException>(() => FisStartOrder.ApplyNewMove(second, Move(second, null)));
+    }
+
+    [Fact]
+    public void LegacyMoveJsonIsByteIdenticalToTheFormatBeforeJuryMetadata()
+    {
+        // The change as an earlier build wrote it, with no Jury member; fingerprints hash this serialization.
+        const string id = "00000001-0000-0000-0000-000000000000";
+        var change = JsonSerializer.Deserialize<StartListChange>($"{{\"Kind\":0,\"Reason\":\"Late at the gate\",\"CompetitorId\":\"{id}\",\"ToPosition\":3,\"FirstBib\":null,\"SkippedBibs\":null}}")!;
+        Assert.Null(change.Jury);
+        var written = JsonSerializer.Serialize(change);
+        Assert.DoesNotContain("Jury", written, StringComparison.Ordinal);
+        Assert.Equal(written, JsonSerializer.Serialize(JsonSerializer.Deserialize<StartListChange>(written)));
+        var plan = Draw();
+        var legacyPlan = FisStartOrder.WithChanges(plan, [change]) with { Changes = [change] };
+        var data = new TimingReplayData(new(Guid.NewGuid(), 1, DateTimeOffset.UnixEpoch, null, "Operator", "Draw", legacyPlan), [], [], []);
+        var expected = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            First = new { data.List.Id, data.List.Revision, Plan = JsonSerializer.Deserialize<StartListPlan>(JsonSerializer.Serialize(legacyPlan)), Sessions = Array.Empty<object>(), Packets = Array.Empty<object>(), Audit = Array.Empty<object>() },
+            Second = (object?)null
+        })));
+        Assert.Equal(expected, ResultSourceFingerprint.Create(data));
+    }
+
+    [Fact]
+    public async Task ReversingLegacyMovesIsRefusedWithoutANewRevision()
+    {
+        var (workspace, drawn, desk) = await SeedAsync("reverse.ost");
+        var path = PathFor("reverse.ost");
+        var a = new StartListChange(StartListChangeKind.Move, "First", drawn.Entries[0].Entrant.CompetitorId, 3);
+        var b = new StartListChange(StartListChangeKind.Move, "Second", drawn.Entries[1].Entrant.CompetitorId, 3);
+        desk = await workspace.SaveStartListAsync(new(FisStartOrder.ApplyNewMove(drawn, Move(drawn, s_jury)), desk.SeriesRevision, "Operator", "Move", s_at));
+        await workspace.DisposeAsync();
+        var forward = FisStartOrder.Apply(FisStartOrder.Apply(drawn, a), b);
+        using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE StartLists SET PlanJson=$json WHERE Revision=2";
+            command.Parameters.AddWithValue("$json", JsonSerializer.Serialize(forward with { Entries = [] }));
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+        await using var reopened = new SeriesWorkspace(new SqliteSeriesFileStore());
+        await reopened.OpenAsync(path);
+        var read = await reopened.ReadStartListsAsync(drawn.CompetitionId);
+        var reversed = FisStartOrder.Apply(FisStartOrder.Apply(drawn, b), a);
+        Assert.NotEqual(forward.Entries.Select(x => x.Bib), reversed.Entries.Select(x => x.Bib));
+        await Assert.ThrowsAsync<DomainValidationException>(() => reopened.SaveStartListAsync(new(reversed, read.SeriesRevision, "Operator", "Reorder", s_at)));
+        var after = await reopened.ReadStartListsAsync(drawn.CompetitionId);
+        Assert.Equal(read.SeriesRevision, after.SeriesRevision);
+        Assert.Equal(2, after.Revisions.Count);
+        // The unchanged history is still accepted.
+        var kept = await reopened.SaveStartListAsync(new(FisStartOrder.Apply(forward, new(StartListChangeKind.AssignBibs, "Bibs", FirstBib: 21)),
+            read.SeriesRevision, "Operator", "Bibs", s_at));
+        Assert.Equal(3, kept.Revisions.Count);
+    }
 }

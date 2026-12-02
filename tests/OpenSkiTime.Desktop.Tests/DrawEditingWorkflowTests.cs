@@ -88,6 +88,9 @@ public partial class DesktopWorkflowTests
             var recorded = Assert.Single(latest.Plan.Changes!).Jury!;
             Assert.Equal(("Jury decision 7", "Jury secretary"), (recorded.Reference, recorded.Operator));
             Assert.NotEqual(default, recorded.At);
+            // The revision carries the entered operator and the decision time, not the account name or a second clock reading.
+            Assert.Equal("Jury secretary", latest.Operator);
+            Assert.Equal(recorded.At, latest.CreatedAt);
 
             // Bibs again in the current order, any number of times.
             vm.DrawFirstBib = 10;

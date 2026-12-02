@@ -27,8 +27,9 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
         new("TimingAudit", AuditArea.Events, "TimingAudit t" + ListJoin, "t.At", "r.CompetitionId", "r.Number", "t.Operator",
             AuditBibSql, "t.Reason"),
         new("StartLists", AuditArea.Events, "StartLists t JOIN Runs r ON r.Id=t.RunId", "t.CreatedAt", "r.CompetitionId", "r.Number", "t.Operator",
-            // A revision that ends with a start-order move shows the move's Jury reference; the full record is in the details.
-            Summary: "'Revision ' || t.Revision || ' · ' || t.Reason || COALESCE(' · Jury ' || json_extract(t.PlanJson, '$.Changes[#-1].Jury.Reference'), '')"),
+            // A revision shows the Jury references of the start-order moves in its plan (a late entry appended in place or a
+            // rebuilt Run 2 list keeps them); the full record is in the details. A malformed plan degrades to no references.
+            Summary: "'Revision ' || t.Revision || ' · ' || t.Reason || COALESCE((SELECT ' · Jury ' || group_concat(json_extract(c.value,'$.Jury.Reference'), '; ') FROM json_each(CASE WHEN json_valid(t.PlanJson) THEN t.PlanJson ELSE '{}' END, '$.Changes') c WHERE json_extract(c.value,'$.Jury.Reference') IS NOT NULL), '')"),
         new("TimingCaptures", AuditArea.Events, "TimingCaptures t" + ListJoin, "t.StartedAt", "r.CompetitionId", "r.Number", Summary: "CASE WHEN t.StoppedAt IS NULL THEN 'No recorded stop' WHEN t.CleanStop=1 THEN 'Clean stop' ELSE 'Unclean stop' END"),
         new("AuxiliaryCaptures", AuditArea.Events, "AuxiliaryCaptures t" + ListJoin, "t.StartedAt", "r.CompetitionId", "r.Number", Summary: "t.Role || ' · ' || CASE WHEN t.StoppedAt IS NULL THEN 'No recorded stop' WHEN t.CleanStop=1 THEN 'Clean stop' ELSE 'Unclean stop' END"),
         new("RaceInformation", AuditArea.Events, "RaceInformation t", "t.SavedAt", "t.CompetitionId", Summary: "'Revision ' || t.Revision"),

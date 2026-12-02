@@ -212,6 +212,8 @@ public sealed partial class MainViewModel
     public bool HasTimingAlarm => TimingAlarm.Length > 0;
     public bool HasTimingRun => _timingList is not null;
     public bool ShowTimingTotal => TimingRun > 1 && TimingCompetition?.Values.RunCount == 2;
+    // The JURY column of the at-start grid appears only while a waiting starter was moved on a recorded Jury decision.
+    public bool ShowJuryColumn => AtStartRows.Any(x => x.JuryReference.Length > 0);
     // Totals add the two runs of a two-run race; in a race with more runs each run is ranked on its own.
     private TimingSnapshot? TotalsPrevious => TimingCompetition?.Values.RunCount == 2 ? _previousTiming : null;
     public string PrepareNextRunLabel => $"Prepare Run {TimingRun + 1}";

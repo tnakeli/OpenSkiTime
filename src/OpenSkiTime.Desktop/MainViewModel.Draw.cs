@@ -585,9 +585,11 @@ public sealed partial class MainViewModel
         if (!int.TryParse(DrawMoveToPosition, NumberStyles.None, CultureInfo.InvariantCulture, out var position))
         { SetStatus("Enter the new start position as a number.", error: true); return Task.CompletedTask; }
         var entry = row.Entry;
-        if (string.IsNullOrWhiteSpace(DrawMoveJuryReference) || string.IsNullOrWhiteSpace(DrawMoveOperator) || string.IsNullOrWhiteSpace(DrawMoveReason))
-        { SetStatus("Enter the Jury reference, operator and reason for the move.", error: true); return Task.CompletedTask; }
-        var jury = new JuryDecision(DrawMoveJuryReference, DrawMoveOperator, DateTimeOffset.UtcNow);
+        // Runs 1 and 2 need the Jury decision; a later run keeps its reason-only move.
+        var needsJury = DrawRun <= 2;
+        if (string.IsNullOrWhiteSpace(DrawMoveReason) || needsJury && (string.IsNullOrWhiteSpace(DrawMoveJuryReference) || string.IsNullOrWhiteSpace(DrawMoveOperator)))
+        { SetStatus(needsJury ? "Enter the Jury reference, operator and reason for the move." : "Enter the reason for the move.", error: true); return Task.CompletedTask; }
+        var jury = needsJury ? new JuryDecision(DrawMoveJuryReference, DrawMoveOperator, (timeProvider ?? TimeProvider.System).GetUtcNow()) : null;
         return SaveStartListChangeAsync(new(StartListChangeKind.Move, DrawMoveReason, entry.Entrant.CompetitorId, position, Jury: jury),
             $"Bib {entry.Bib} {entry.Entrant.Athlete.Surname} moved from position {entry.Position} to {position}: {DrawMoveReason.Trim()}");
     }
@@ -605,7 +607,7 @@ public sealed partial class MainViewModel
             EnsureDeskClean(includeDrawInput: false);
             var plan = change.Kind == StartListChangeKind.Move ? FisStartOrder.ApplyNewMove(revision.Plan, change) : FisStartOrder.Apply(revision.Plan, change);
             await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Environment.UserName,
-                revisionReason.Length > 200 ? revisionReason[..200] : revisionReason, DateTimeOffset.UtcNow, revision.SourceTimingVersion));
+                revisionReason.Length > 200 ? revisionReason[..200] : revisionReason, change.Jury?.At ?? (timeProvider ?? TimeProvider.System).GetUtcNow(), revision.SourceTimingVersion));
             if (change.Kind == StartListChangeKind.Move) { DrawMoveToPosition = string.Empty; DrawMoveReason = string.Empty; DrawMoveJuryReference = string.Empty; DrawMoveOperator = string.Empty; }
             await LoadDrawAsync();
             SetStatus($"Start list saved · {revisionReason}");

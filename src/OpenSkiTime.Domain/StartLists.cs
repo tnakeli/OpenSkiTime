@@ -278,15 +278,15 @@ public static class FisStartOrder
     {
         ArgumentNullException.ThrowIfNull(plan); ArgumentNullException.ThrowIfNull(change);
         if (change.Kind != StartListChangeKind.Move) { throw new DomainValidationException("Only a start-order move is recorded this way."); }
-        RequireJuryDecision(change);
+        RequireJuryDecision(change, plan.RunNumber);
         return Apply(plan, change);
     }
 
-    /// <summary>Throws unless a move carries a complete Jury decision and a reason.</summary>
-    public static void RequireJuryDecision(StartListChange change)
+    /// <summary>Throws unless a Run 1 or Run 2 move carries a complete Jury decision and a reason; later runs are unchanged.</summary>
+    public static void RequireJuryDecision(StartListChange change, int runNumber)
     {
         ArgumentNullException.ThrowIfNull(change);
-        if (change.Kind == StartListChangeKind.Move && (change.Jury is null || string.IsNullOrWhiteSpace(change.Reason)))
+        if (runNumber <= 2 && change.Kind == StartListChangeKind.Move && (change.Jury is null || string.IsNullOrWhiteSpace(change.Reason)))
         { throw new DomainValidationException("Enter the Jury reference, operator and reason for the start-order move."); }
     }
 

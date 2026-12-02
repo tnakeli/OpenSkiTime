@@ -72,11 +72,16 @@ internal sealed partial class SqliteSeriesFileSession
             { throw new DomainValidationException("Use Add competitor to record a late entry. Recorded late entries must be preserved."); }
             // A move without a Jury decision is only valid as one saved before it was recorded: identical to a move of the
             // revision this one replaces. Every new or changed move needs its Jury reference, operator, reason and time.
+            // They must also keep their relative order: a rebuilt Run 2 list replays moves in order and may drop some, but
+            // reordering them changes the start order without a decision.
             var legacyMoves = (previousChanges ?? []).Where(x => x.Kind == StartListChangeKind.Move && x.Jury is null)
                 .Select(x => JsonSerializer.Serialize(x)).ToList();
+            var legacyFrom = 0;
             foreach (var move in (plan.Changes ?? []).Where(x => x.Kind == StartListChangeKind.Move && x.Jury is null))
             {
-                if (!legacyMoves.Remove(JsonSerializer.Serialize(move))) { FisStartOrder.RequireJuryDecision(move); }
+                var found = legacyMoves.IndexOf(JsonSerializer.Serialize(move), legacyFrom);
+                if (found < 0) { FisStartOrder.RequireJuryDecision(move, plan.RunNumber); }
+                else { legacyFrom = found + 1; }
             }
             if (run is null)
             {
