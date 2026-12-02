@@ -14,6 +14,9 @@ public sealed class LiveLedgerPipeTests
     [Fact]
     public async Task IncompleteRequestReleasesPipeForAnotherPublisher()
     {
+        // The ledger pipe is the desktop's Windows named pipe. Elsewhere .NET maps it to a Unix
+        // domain socket, which resets the stalled client's connection when the server drops it.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The ledger pipe semantics tested here are Windows named pipes.");
         var folder = Directory.CreateTempSubdirectory("openskitime-ledger-pipe-");
         try
         {
