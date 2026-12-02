@@ -23,19 +23,30 @@ public sealed partial class MainViewModel
     private DateTimeOffset? _lastSuccessfulUpdateCheck;
     private bool _updateStartupScheduled;
     private bool _updatesDisposed;
+    private bool _installerReady;
+    private bool _restartRequested;
+    internal UpdateRestart? UpdateRestartHandler { get; set; }
+    internal Action<UpdateManifest>? RequestUpdateClose { get; set; }
+    internal UpdateManifest? CurrentUpdateOffer => _offeredUpdate;
+    internal string? CurrentSeriesPath => workspace.FilePath;
+    internal bool IsUpdateRehearsal => updateClient?.Endpoint.Rehearsal == true;
+    public string? UpdatedFrom { get; private set; }
+    public Uri UpdatedReleaseNotesUri { get; } = new($"{ProductInfo.RepositoryUrl}/releases/tag/v{ProductInfo.Version}");
 
     public UpdateCheckState UpdateState { get; private set; }
     /// <summary>The running or last finished update check, for tests and orderly shutdown.</summary>
     public Task UpdateCheckTask { get; private set; } = Task.CompletedTask;
     public bool IsUpdateCheckingEnabled => updateClient is not null;
-    public bool CanCheckForUpdates => updateClient is not null && UpdateState != UpdateCheckState.Checking && !IsDownloadingUpdate;
+    public bool CanCheckForUpdates => updateClient is not null && !_updatesDisposed && UpdateState != UpdateCheckState.Checking && !IsDownloadingUpdate && !_restartRequested;
     public bool IsUpdateChipVisible => UpdateState == UpdateCheckState.Available;
     public string UpdateChipText { get; } = "Update available";
     public bool IsUpdateAvailable => _offeredUpdate is not null;
-    private bool SupportsInstallerDownload => installedCopy && OperatingSystem.IsWindows();
+    private bool SupportsInstallerDownload => UpdateRestart.IsSupported(installedCopy);
     public bool ShowUpdateDownloadPageLink => IsUpdateAvailable && (!SupportsInstallerDownload || _updateDownloadFailed);
-    public bool ShowDownloadUpdate => IsUpdateAvailable && SupportsInstallerDownload && !IsDownloadingUpdate;
-    public bool CanDownloadUpdate => ShowDownloadUpdate && CanCheckForUpdates && !_updatesDisposed;
+    public bool ShowDownloadUpdate => IsUpdateAvailable && SupportsInstallerDownload && !IsDownloadingUpdate && !_installerReady;
+    public bool ShowRestartToUpdate => IsUpdateAvailable && SupportsInstallerDownload && _installerReady;
+    public bool CanRestartToUpdate => ShowRestartToUpdate && CanCheckForUpdates && UpdateRestartHandler is not null && RequestUpdateClose is not null;
+    public bool CanDownloadUpdate => ShowDownloadUpdate && CanCheckForUpdates;
     public bool IsDownloadingUpdate => _updateDownload is not null;
     public string? UpdateDownloadStatus { get; private set; }
     public Uri? UpdateReleaseNotesUri => _offeredUpdate is null ? null : new Uri(_offeredUpdate.ReleaseNotesUrl);
@@ -88,9 +99,29 @@ public sealed partial class MainViewModel
         try
         {
             var manifest = await Task.Run(() => updateClient.CheckAsync(check.Token), check.Token);
-            _lastSuccessfulUpdateCheck = (timeProvider ?? TimeProvider.System).GetLocalNow();
             var offered = UpdateOffer.IsOffered(ProductInfo.Version, manifest, updateClient.Endpoint.Rehearsal);
+            var cached = offered && _installerReady && UpdateDownloader.SameInstaller(_offeredUpdate, manifest);
+            if (offered && !cached && SupportsInstallerDownload && UpdateRestartHandler is { } restart)
+            {
+                try
+                {
+                    await Task.Run(() => restart.VerifyCachedInstaller(manifest), check.Token);
+                    cached = true;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UpdateDownloadException)
+                {
+                    // A missing or invalid cached installer can be downloaded again.
+                }
+            }
+            check.Token.ThrowIfCancellationRequested();
+            _lastSuccessfulUpdateCheck = (timeProvider ?? TimeProvider.System).GetLocalNow();
             SetUpdateOffer(offered ? manifest : null);
+            if (cached && !_installerReady)
+            {
+                _installerReady = true;
+                _updateDownloadFailed = false;
+                SetDownloadStatus("Installer verified. Ready to restart.");
+            }
             SetUpdateState(offered ? UpdateCheckState.Available : UpdateCheckState.UpToDate);
         }
         catch (OperationCanceledException)
@@ -108,10 +139,9 @@ public sealed partial class MainViewModel
 
     private void SetUpdateOffer(UpdateManifest? offer)
     {
-        if (_offeredUpdate?.Version.Text != offer?.Version.Text
-            || _offeredUpdate?.InstallerSize != offer?.InstallerSize
-            || _offeredUpdate?.InstallerSha256 != offer?.InstallerSha256)
+        if (!UpdateDownloader.SameInstaller(_offeredUpdate, offer))
         {
+            _installerReady = false;
             _updateDownloadFailed = false;
             SetDownloadStatus(null);
         }
@@ -151,6 +181,8 @@ public sealed partial class MainViewModel
         try
         {
             var path = await Task.Run(() => updateClient.DownloadInstallerAsync(offer, progress, download.Token), download.Token);
+            download.Token.ThrowIfCancellationRequested();
+            _installerReady = true;
             SetDownloadStatus($"Verified installer saved to {path}");
         }
         catch (OperationCanceledException) when (download.IsCancellationRequested)
@@ -178,6 +210,60 @@ public sealed partial class MainViewModel
         SetDownloadStatus("Cancelling download…");
     }
 
+    [RelayCommand(CanExecute = nameof(CanRestartToUpdate))]
+    private async Task RestartToUpdateAsync()
+    {
+        if (!CanRestartToUpdate || _offeredUpdate is not { } offer || UpdateRestartHandler is not { } restart) { return; }
+        _restartRequested = true;
+        NotifyDownloadState();
+        try
+        {
+            await Task.Run(() => restart.VerifyCachedInstaller(offer));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UpdateDownloadException)
+        {
+            _installerReady = false;
+            FinishUpdateClose($"Could not verify the saved installer. {ex.Message} Choose Download update to retry.");
+            return;
+        }
+
+        if (!_updatesDisposed) { RequestUpdateClose?.Invoke(offer); }
+    }
+
+    internal void FinishUpdateClose(string? error = null)
+    {
+        _restartRequested = false;
+        if (error is not null) { SetDownloadStatus(error); }
+        NotifyDownloadState();
+    }
+
+    internal async Task RestoreAfterUpdateAsync(UpdateRestart restart, PendingUpdate pending)
+    {
+        if (!restart.IsSuccessful(pending))
+        {
+            SetStatus($"The update to {pending.TargetVersion} did not finish. Check the installer log at {pending.LogPath} and retry from Settings > About.", error: true);
+            return;
+        }
+
+        UpdatedFrom = $"Updated from {pending.OldVersion}";
+        OnPropertyChanged(nameof(UpdatedFrom));
+        restart.CleanInstalledFile(pending);
+        var message = $"Updated to {pending.TargetVersion}.";
+        if (pending.SeriesPath is { } path)
+        {
+            await OpenRecentSeriesAsync(path);
+            if (IsError || !IsOpen)
+            {
+                SetStatus($"{message} Could not reopen the previous series. {StatusMessage} Use File > Open to try again.", error: true);
+                return;
+            }
+        }
+        SetStatus(message);
+    }
+
+    internal void ReportInvalidUpdateState()
+        => SetStatus("Could not read the previous update result. Check the installer log in the local Updates folder.", error: true);
+
     private void SetDownloadStatus(string? status)
     {
         UpdateDownloadStatus = status;
@@ -192,6 +278,8 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CanCheckForUpdates));
         CheckForUpdatesCommand.NotifyCanExecuteChanged();
         DownloadUpdateCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(ShowRestartToUpdate));
+        RestartToUpdateCommand.NotifyCanExecuteChanged();
     }
 
     private void DisposeUpdates()

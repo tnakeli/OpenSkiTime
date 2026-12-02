@@ -17,7 +17,7 @@ internal sealed class UpdateDownloader(HttpClient http, string directory, Action
         var token = limit.Token;
         var stem = Path.Combine(directory, Prefix + Guid.NewGuid().ToString("N"));
         var partial = stem + ".partial";
-        var final = stem + ".exe";
+        var final = CachedPath(directory, offer.InstallerSha256);
         var ownsPartial = false;
         try
         {
@@ -81,7 +81,7 @@ internal sealed class UpdateDownloader(HttpClient http, string directory, Action
             token.ThrowIfCancellationRequested();
             verifyInstaller(partial, offer.Version.Text);
             token.ThrowIfCancellationRequested();
-            File.Move(partial, final);
+            File.Move(partial, final, overwrite: true);
             ownsPartial = false;
             return final;
         }
@@ -127,6 +127,19 @@ internal sealed class UpdateDownloader(HttpClient http, string directory, Action
         throw new UpdateDownloadException("The installer server redirected too many times.");
     }
 
+    internal static string CachedPath(string directory, string hash)
+    {
+        if (!IsInstallerHash(hash)) { throw new UpdateDownloadException("Invalid installer SHA-256."); }
+        return Path.Combine(directory, Prefix + hash + ".exe");
+    }
+
+    internal static bool IsInstallerHash(string? hash)
+        => hash is { Length: 64 } && hash.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+
+    internal static bool SameInstaller(UpdateManifest? first, UpdateManifest? second)
+        => first?.Version.Text == second?.Version.Text && first?.InstallerSize == second?.InstallerSize
+            && first?.InstallerSha256 == second?.InstallerSha256;
+
     internal static void CleanStaleFiles(string directory, DateTimeOffset now)
     {
         try
@@ -135,7 +148,7 @@ internal sealed class UpdateDownloader(HttpClient http, string directory, Action
             foreach (var entry in new DirectoryInfo(directory).EnumerateFiles(Prefix + "*"))
             {
                 if (!entry.Name.StartsWith(Prefix, StringComparison.Ordinal) || entry.Extension is not (".partial" or ".exe")
-                    || !Guid.TryParseExact(Path.GetFileNameWithoutExtension(entry.Name)[Prefix.Length..], "N", out _)
+                    || !IsOwnedFile(entry)
                     || (entry.Attributes & FileAttributes.ReparsePoint) != 0
                     || entry.LastWriteTimeUtc >= now.UtcDateTime.AddDays(-7))
                 {
@@ -147,6 +160,12 @@ internal sealed class UpdateDownloader(HttpClient http, string directory, Action
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+    }
+
+    private static bool IsOwnedFile(FileInfo entry)
+    {
+        var suffix = Path.GetFileNameWithoutExtension(entry.Name)[Prefix.Length..];
+        return Guid.TryParseExact(suffix, "N", out _) || (entry.Extension == ".exe" && IsInstallerHash(suffix));
     }
 
     private static void TryDelete(string path)

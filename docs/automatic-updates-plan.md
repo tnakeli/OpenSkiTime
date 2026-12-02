@@ -1,12 +1,12 @@
 # Automatic updates implementation plan
 
-Agreed 2026-11-26; not implemented yet. OpenSkiTime checks openskiti.me for a newer release, downloads the signed installer from GitHub Releases when the operator asks for it, and installs it with the existing Inno Setup installer when the operator clicks **Restart to update**. The application then starts again with the event series that was open. Nothing is installed without that click. The design is deliberately small: one static file, one download, one list of trusted signers, the existing installer, no channels and no new dependencies.
+Agreed 2026-11-26. The desktop checks openskiti.me for a newer release, downloads and verifies the signed installer on request, and hands off to Inno Setup when the operator clicks **Restart to update**. The installer-side restart and release checks are tracked in #223. After a successful update, the desktop reopens the prior event series if available.
 
 ## Decisions
 
 | Topic | Decision |
 |---|---|
-| Installation | Only after the operator clicks **Restart to update**. Never automatic, never on exit, never at startup. |
+| Installation | Setup launches after an accepted window close initiated by **Restart to update**. |
 | Update check | Always on; there is no setting. The About privacy text and the website privacy page say so. |
 | Mechanism | The application checks, downloads, verifies and launches; Inno Setup installs. The full installer (about 290 MB) is downloaded for every update. No delta updates, Velopack or MSIX. |
 | Race state | No update-specific rules. **Restart to update** closes the window through the normal close path; whatever closing allows or refuses, updating does too. |
@@ -61,7 +61,7 @@ Agreed 2026-11-26; not implemented yet. OpenSkiTime checks openskiti.me for a ne
      - Inno Setup itself would overwrite newer files (`ignoreversion`).
 
   A failure deletes the file and shows `The update could not be verified`, with the reason and a link to the download page.
-- A file under its final name has passed these checks. Later steps (the next start, **Restart to update**) only re-check its SHA-256 against the manifest. `Updates/` keeps at most the installer of the offered version. Other installers and partial files written by the updater are deleted at startup.
+- The final file is cached by SHA-256. A fresh matching offer can reuse it after repeating all installer checks. **Restart to update** repeats those checks before close and immediately before launch. On startup the updater removes its partial files and installers older than seven days.
 
 ### Why the signer is checked
 
@@ -93,16 +93,16 @@ The right kind of entry depends on the certificate:
 - **SignPath Foundation:** list the name `SignPath Foundation`, because its certificates are renewed on SignPath's schedule. The name is the publisher of every project SignPath signs, so with it the check proves only that SignPath signed the installer.
 - **Azure Artifact Signing:** certificates are short-lived, so list the validated name, not thumbprints.
 
-Entries of retired certificates can be removed in a later release.
+For a pinned certificate rotation, first ship a transition release signed by the current certificate that trusts both pins. Verify that the previous desktop accepts that transition installer and that the transition desktop accepts the replacement signer. Retire the old pin in a later release. Operators on releases that lack the new pin can use the official download page.
 
 ## Restart to update
 
 The **Restart to update** button in About is the operator's consent; there is no further confirmation. Clicking it runs these steps:
 
-1. Re-check the installer's SHA-256.
-2. Write `Updates/pending-update.json` with the old and new versions, the path of the open series (if any) and the installer log path.
+1. Re-check the cached installer before requesting close.
+2. Write `Updates/pending-update.json` with the old and new versions, the path of the open series (if any), the installer hash and the installer log path.
 3. Close the main window through its normal `Closing` handler (`CanLeaveDrawInput`, `FlushRaceInformationAsync`, `StopTimingForCloseAsync`). If the close is refused, delete the pending file and stay in the ready state. The reason is shown as for any refused close.
-4. In `App.OnExit`, after `Dispose()` has stopped the live control panel, workers, local server and devices, start the installer:
+4. In `App.OnExit`, after `Dispose()` has stopped the live control panel, workers, local server and devices, confirm the offer is current and newer. Verify the file size, SHA-256, Authenticode, release signer and exact product version again, then start the installer:
 
    `OpenSkiTime-{version}-win-x64-setup.exe /SILENT /NOCANCEL /NORESTART /CLOSEAPPLICATIONS /LOG=<Updates>/install-{version}.log /UPDATE=1 /WAITPID=<process id>`
 
@@ -114,13 +114,13 @@ The **Restart to update** button in About is the operator's consent; there is no
    - If the running version is the new version, the status line says `Updated to X.Y.Z.` For the rest of the session, About shows `Updated from A.B.C` with **What's new**. The series is reopened through the File → Open recent path, and the installer is deleted.
    - Otherwise the status line shows the error `The update to X.Y.Z did not finish. Installer log: <path>`.
 
-If installation fails, Inno Setup shows its own error and does not start the application. The verified installer stays in `Updates/`, so About offers **Restart to update** again at the next start. The next attempt overwrites the pending file.
+If installation fails, Inno Setup shows its error. The cached installer stays in `Updates/`. On an ordinary restart, a fresh matching offer and successful verification make **Restart to update** available again. The next consent replaces the pending file. A process launch failure clears the attempt and shows a Windows dialog with retry instructions.
 
 Live publishing, device listening and capture stop as on any close, and the operator starts them again. The installer's Restart Manager closes any other running OpenSkiTime window, as in a manual reinstall today. If such a window cannot close, Inno Setup asks the operator.
 
 ### Installer changes
 
-All changes are in `deploy/windows/installer.iss`:
+The installer-side implementation and release checks are tracked in #223. The Inno Setup changes are in `deploy/windows/installer.iss`:
 
 - `[Setup]`: add `VersionInfoProductTextVersion={#AppVersion}`, so the signed version resource carries the full release version for check 4. Every installer the updater can be offered is built with it, because the updater installs only releases newer than itself.
 - `[Code]`: `InitializeSetup` waits up to 60 s for the `WAITPID` process, using `OpenProcess`/`WaitForSingleObject` from kernel32. If the process is still running, setup stops with "OpenSkiTime is still running. The update was not installed." `IsUpdate` returns whether `{param:UPDATE|0}` is `1`.
