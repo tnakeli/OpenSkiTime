@@ -904,17 +904,19 @@ class RetryTests(Scenario):
         self.triage_and_approve()
         self.assertEqual(self.w.run_until("awaiting_ci"), "awaiting_ci")
         record = self.w.record()
-        record["task"].update({"check_patch": "patch.diff", "check_base": record["task"]["base_sha"],
-                               "check_verify": {"sha": record["task"]["head_sha"], "passed": False}})
+        record["task"].update({"check_verify": {"sha": record["task"]["head_sha"], "passed": False}})
         record["blocked_from"] = "checking"
         record["state"] = "blocked"
         self.w.store.save_record(record)
+        verifies = len([r for r in self.w.backend.requests if r.role == "verify"])
         self.w.clock.advance(60)
         self.w.gh.user_comment(42, "/factory retry OST-0042")
         self.w.tick()
         record = self.w.record()
-        self.assertEqual(record["state"], "checking")
-        self.assertIsNone(record["task"]["check_verify"])
+        # The failed verification was not reused: the change was verified again, then concluded.
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "verify"]), verifies + 1)
+        self.assertTrue(record["task"]["check_verify"]["passed"])
+        self.assertEqual(record["state"], "awaiting_ci")
 
     def test_retry_is_refused_outside_a_blocked_task(self):
         self.w.run_until("proposed")

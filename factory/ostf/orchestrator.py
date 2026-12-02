@@ -379,7 +379,8 @@ class Orchestrator(TriageMixin, PipelineMixin):
             result = bool(func(*args))
             if record is not None:
                 current = self.store.load_record(record["work_order"])
-                if current and (current.get("errors") or {}).get(func.__name__):
+                if current and current["state"] not in TERMINAL_STATES and (
+                        current.get("errors") or {}).get(func.__name__):
                     current["errors"].pop(func.__name__)  # errors count only when consecutive
                     self.store.save_record(current)
             return result
@@ -709,10 +710,10 @@ class Orchestrator(TriageMixin, PipelineMixin):
         if resume in ("verifying", "publishing") and not task.get("pending_patch"):
             resume = "developing"
         if resume == "checking":
-            if not task.get("check_patch"):
-                resume = "developing"
-            else:
+            verified = task.get("check_verify") or {}
+            if not (verified.get("sha") == task.get("head_sha") and verified.get("passed")):
                 task["check_verify"] = None  # verify the published change again
+            # A passed verification stays: the reviews then conclude with one more round.
         if resume != "approved" and not task.get("branch"):
             resume = "approved"
         record["attempts"] = {}

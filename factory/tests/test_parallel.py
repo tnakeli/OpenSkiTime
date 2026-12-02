@@ -199,10 +199,14 @@ class ParallelTests(unittest.TestCase):
                 break
         record = self.w.record()
         self.assertEqual(record["state"], "awaiting_ci")
-        self.assertEqual(record["task"]["check_verify"], {"sha": head, "passed": True})
+        self.assertEqual(record["task"]["check_verify"]["sha"], head)
+        self.assertTrue(record["task"]["check_verify"]["passed"])
+        self.assertEqual(record["task"]["verified_sha"], head)
         verify = next(r for r in reversed(self.backend.requests)
                       if r.role == "verify" and r.run_id.startswith("ost-0042-"))
-        self.assertEqual(verify.head_sha, record["task"]["check_base"])  # the commit before
+        # The whole change since the last verified commit (here the start) is verified on it.
+        self.assertEqual(verify.head_sha, record["task"]["base_sha"])
+        self.assertIn(b"DuplicateImpulseTests.cs", verify.files["patch.diff"])
 
     def test_a_failed_verification_returns_the_log_and_the_reviews_together(self):
         from helpers import agent_result, review
@@ -224,9 +228,38 @@ class ParallelTests(unittest.TestCase):
                 break
         record = self.w.record()
         self.assertEqual(record["state"], "developing")
+        self.assertNotIn("verified_sha", record["task"])  # the broken commit is never a baseline
         self.assertIn("Broken.Test", record["task"]["verification_log"])
         self.assertEqual([f["title"] for f in record["task"]["findings"]], ["Lost update"])
         self.assertEqual(record["task"]["verify_failures"], 1)
+
+    def test_a_later_round_is_verified_against_the_last_verified_commit(self):
+        from helpers import agent_result, completion, new_file_patch
+        from test_pipeline import verify_json
+
+        from ostf.backend import RunResult
+
+        self.backend.release.set()
+        self.run_to_checking()
+        self.backend.script["verify"] = RunResult("failed", {"verify.json": verify_json(["Broken.Test"])})
+        second = new_file_patch("tests/OpenSkiTime.Tests/FixTests.cs", ["public class FixTests {}"])
+        patches = iter([RunResult("failed")])
+        self.backend.script["develop"] = lambda r: next(patches, None) or agent_result(
+            completion(), {"patch.diff": second.encode()})(r)
+        for _ in range(12):
+            self.w.tick()
+            self.settle()
+            verifies = [r for r in self.backend.requests if r.role == "verify" and r.run_id.startswith("ost-0042-")]
+            if len(verifies) >= 2:
+                break
+        verifies = [r for r in self.backend.requests if r.role == "verify" and r.run_id.startswith("ost-0042-")]
+        self.assertGreaterEqual(len(verifies), 2)
+        base = self.w.record()["task"]["base_sha"]
+        # Round 2 runs on the start again, with both rounds' changes: the failing first commit is
+        # tested as part of the change instead of becoming the baseline.
+        self.assertEqual(verifies[1].head_sha, base)
+        self.assertIn(b"DuplicateImpulseTests.cs", verifies[1].files["patch.diff"])
+        self.assertIn(b"FixTests.cs", verifies[1].files["patch.diff"])
 
     def test_the_second_half_starts_on_a_later_tick(self):
         import time

@@ -438,7 +438,7 @@ class PipelineMixin:
     def verify_due(self, record: dict[str, Any]) -> bool:
         """A published change in "checking" whose verification has not finished yet."""
         task = record.get("task") or {}
-        return bool(task.get("check_patch")) and (task.get("check_verify") or {}).get("sha") != task.get("head_sha")
+        return record.get("state") == "checking" and (task.get("check_verify") or {}).get("sha") != task.get("head_sha")
 
     def verify(self, record: dict[str, Any]) -> bool:
         work_order = self._work_order(record)
@@ -450,24 +450,29 @@ class PipelineMixin:
             return self._conclude_checking(record, work_order)
         if not self.bump_attempt(record, "verify"):
             return True
-        # In "checking" the change is already published: the patch is verified on the commit
-        # before it, exactly as before publication.
         published = task["head_sha"]
-        base = task["check_base"] if checking else task["head_sha"]
-        patch_name = task["check_patch"] if checking else task["pending_patch"]
-        patch_path = self.store.artifact_path(record["work_order"], patch_name)
-        request = self.verify_request(record, self.run_id(record, "verify"), base,
-                                      patch_path.read_bytes())
+        if checking:
+            # The change is already published. Everything since the last commit that passed
+            # verification is verified on that commit, so an unverified (perhaps broken) commit
+            # never becomes the baseline that explains a failure away.
+            base = task.get("verified_sha") or task["base_sha"]
+            patch = self.git.git("diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv",
+                                 "--no-renames", f"{base}...{published}").encode("utf-8")
+        else:
+            base = task["head_sha"]
+            patch = self.store.artifact_path(record["work_order"], task["pending_patch"]).read_bytes()
+        request = self.verify_request(record, self.run_id(record, "verify"), base, patch)
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
+        if checking and (record["state"] != "checking" or task["head_sha"] != published):
+            # Checked before anything is written: the other half may have stopped the record.
+            self.audit.event("verify_discarded", work_order=record["work_order"],
+                             reason="the change moved on while it was verified")
+            return True
         if self.refund_if_not_agent_fault(record, "verify", result.status):
             return True
         if result.status == "timeout":
-            return True
-        if checking and (record["state"] != "checking" or task["head_sha"] != published):
-            self.audit.event("verify_discarded", work_order=record["work_order"],
-                             reason="the change moved on while it was verified")
             return True
         # The environment's real-window failure seen earlier for this task: it explains the same
         # failure when the commit without the patch cannot run the suite at all.
@@ -478,8 +483,9 @@ class PipelineMixin:
         if checking:
             passed = result.status == "ok" and summary["passed"]
             record["attempts"]["verify"] = 0
-            task["check_verify"] = {"sha": published, "passed": passed}
+            task["check_verify"] = {"sha": published, "passed": passed, "base": base}
             if passed:
+                task["verified_sha"] = published
                 task["verification"] = summary
                 task["verification_log"] = None
             else:
@@ -543,8 +549,6 @@ class PipelineMixin:
                 lambda entries: validate_name_status(entries, work_order, self.cfg.policy))
         parallel_check = bool(task.get("parallel_check"))
         if parallel_check:
-            task["check_base"] = task["head_sha"]
-            task["check_patch"] = task["pending_patch"]
             task["check_verify"] = None
         task["head_sha"] = new_head
         if task["developer"] not in task["contributors"]:
@@ -629,6 +633,11 @@ class PipelineMixin:
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
+        if record["state"] not in ("reviewing", "checking") or task["head_sha"] != head:
+            # Checked before anything is written or posted: the record moved on meanwhile.
+            self.audit.event("review_discarded", work_order=record["work_order"], family=family,
+                             reason="the work order moved on")
+            return True
         if self.refund_if_not_agent_fault(record, "review", result.status):
             return True
         if result.status != "ok":
@@ -694,11 +703,8 @@ class PipelineMixin:
                 return True
             # The developer gets the failing log and the reviews of the same change at once.
             task["findings"] = self._blocking_findings(task, head)[:30]
-            task["check_patch"] = None
             self.set_state(record, "developing", "independent verification failed; returning to developer")
             return True
-        task["check_patch"] = None
-        self.store.save_record(record)
         return self._conclude_review(record, work_order)
 
     def _blocking_findings(self, task: dict[str, Any], head: str) -> list[dict[str, Any]]:
