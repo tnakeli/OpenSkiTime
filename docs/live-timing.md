@@ -39,7 +39,7 @@ Open **Announcements…** in Timing while Local, Cloud or post-draw FIS live tim
 
 The race page shows announcements as plain text and updates them without reloading. Active announcements return with the full race state after a server restart. A server that lacks announcement support displays an update notice in the desktop controls while continuing to accept results. Publishers can detect support via the `X-OpenSkiTime-Live-Announcements: 1` response header.
 
-OpenSkiTime sends FIS only the newest active announcement as a single line of plain text. The dialog warns when FIS will get a shortened version of up to 200 Unicode characters, including the ellipsis. Local and Cloud receive the full saved text. Clearing the newest announcement sends the next newest active one to FIS. Clearing the final announcement leaves the FIS display as it was because the protocol has no command to clear an individual message. A full FIS refresh clears and restores the codex's race data, then resends the active announcement if there is one.
+OpenSkiTime sends FIS only the newest active announcement as a single line of plain text. The dialog warns when FIS will get a shortened version of up to 200 Unicode characters, including the ellipsis. Local and Cloud receive the full saved text. Clearing the newest announcement sends the next newest active one to FIS. Clearing the final announcement leaves the FIS display as it was because the protocol has no command to clear an individual message. Refresh rebuilds the run data while retaining the current announcement on FIS.
 
 ## Process and timing boundary
 

@@ -62,14 +62,10 @@ var potentiallyPublishedDocuments = new HashSet<string>(StringComparer.Ordinal);
 var removalsOnly = false;
 var documentRetry = DateTimeOffset.MinValue;
 var running = false; var refresh = true; LiveSnapshot? published = null; LivePreDraw? publishedPreDraw = null;
-var clearFisOnRefresh = false;
-string? fisResetNotice = null;
 var nextAttempt = DateTimeOffset.MinValue; var nextHealth = DateTimeOffset.MinValue; var retries = 0;
 var nextAnnouncementAttempt = DateTimeOffset.MinValue;
 LiveAnnouncement? failedAnnouncement = null;
 const string AnnouncementRetryNotice = "FIS announcement was not acknowledged. Retrying while race results continue.";
-const string ClearFailureNotice = "FIS reset failed. Race data is being republished. Use Refresh to try the reset again.";
-const string ClearUncertainNotice = "FIS did not confirm the reset. Race data is being republished. Use Refresh to try the reset again.";
 var log = new ProtocolLog();
 const string WakingNotice = "Waking the live timing server. A cold start can take up to two minutes; timing capture continues.";
 log.Write("Publisher process started");
@@ -86,8 +82,6 @@ try
                 switch (command.Command)
                 {
                     case "start":
-                        clearFisOnRefresh = false;
-                        fisResetNotice = null;
                         if (options is null)
                         {
                             options = command.Options ?? throw new LiveValidationException("Publisher options missing.");
@@ -127,7 +121,6 @@ try
                         health = health with { State = PublisherState.Starting, Error = null, Notice = null }; log.Write("Publisher start");
                         break;
                     case "stop":
-                        clearFisOnRefresh = false;
                         if (!removalsOnly) { documentStop?.Cancel(); }
                         running = false; health = health with { State = PublisherState.Stopped, Error = null, Server = null, RoundTripMs = null };
                         await SendHealth(); log.Write("Publisher stopped");
@@ -135,14 +128,11 @@ try
                         break;
                     case "refresh":
                         refresh = true; nextAttempt = DateTimeOffset.MinValue;
-                        clearFisOnRefresh = fis is not null;
-                        fisResetNotice = null;
                         if (options?.Kind == PublisherKind.Local && localServer?.HasExited != false)
                         { localServer?.Dispose(); localServer = StartLocalServer(options, localSigningKey, localPublisherKey); }
                         running = true; break;
                     case "delete":
                     case "delete-all":
-                        clearFisOnRefresh = false;
                         documentStop?.Cancel(); documentRetry = DateTimeOffset.MinValue;
                         running = false;
                         if (standalone is not null) { await standalone.DeleteAsync(command.Command == "delete-all", lifetime.Token); }
@@ -196,20 +186,7 @@ try
                     {
                         var sending = state with { Paused = false };
                         if (standalone is not null) { await standalone.PublishAsync(sending, refresh, current.Token); }
-                        if (fis is not null && clearFisOnRefresh)
-                        {
-                            // If the clear succeeds but replay is interrupted, rebuild all runs on retry
-                            // without clearing any race data that the interrupted replay restored.
-                            clearFisOnRefresh = false;
-                            try { await fis.ClearAndReplayAsync(sending, current.Token); }
-                            catch (FisClearException ex)
-                            {
-                                fisResetNotice = ex.MayHaveApplied ? ClearUncertainNotice : ClearFailureNotice;
-                                log.Write(fisResetNotice);
-                                await fis.PublishAsync(sending, refresh: true, current.Token);
-                            }
-                        }
-                        else if (fis is not null) { await fis.PublishAsync(sending, refresh, current.Token); }
+                        if (fis is not null) { await fis.PublishAsync(sending, refresh, current.Token); }
                         if (refresh)
                         {
                             documentStop?.Cancel();
@@ -402,14 +379,7 @@ finally
 return 0;
 
 // A waking notice belongs to a running attempt; a stopped publisher never reports one.
-Task SendHealth()
-{
-    var notice = health.Notice;
-    if (fisResetNotice is not null)
-    { notice = notice is null ? fisResetNotice : fisResetNotice + "\n" + notice; }
-    return writer.WriteLineAsync(JsonSerializer.Serialize(new WorkerOutput(health with { Notice = running ? notice : null },
-        standalone is null ? options?.ResumeSession : standalone.Session), LiveJson.Options));
-}
+Task SendHealth() => writer.WriteLineAsync(JsonSerializer.Serialize(new WorkerOutput(running ? health : health with { Notice = null }, standalone is null ? options?.ResumeSession : standalone.Session), LiveJson.Options));
 static async Task<LivePublicationState> UpdateLedgerAsync(string pipeName, LivePublicationRequest request, CancellationToken ct)
 {
     using var ledger = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);

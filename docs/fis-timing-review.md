@@ -152,5 +152,5 @@ This implementation uses the maintainer-supplied FIS *Alpine Skiing, Masters, Te
 
 - Sections 1.3 and 6 define the UTF-8 `livetiming` envelope and its direct `message` child with a timezone-bearing ISO 8601 timestamp. OpenSkiTime uses the `text` child and sends a new message when the newest active announcement changes.
 - Sections 2 and 11.2 define the sequence echoed in the acknowledgement and the `error` reply. A failed announcement is retried independently of race-state recovery.
-- Section 4 defines `clear` as a codex-wide reset. An operator-requested refresh sends it before restoring start lists, activation, results and any active announcement. Automatic recovery restores race state without issuing another reset.
+- Section 4 defines `clear` as a codex-wide reset. A replay beginning with this command restores start lists, activation and results before the active announcement is resent. Refresh and automatic recovery use the normal run replay without a codex-wide reset.
 - The specification does not define text length, replacement, per-message withdrawal or pre-draw messages. OpenSkiTime limits FIS text to 200 Unicode characters on one line and sends the next newest active notice on withdrawal. Withdrawing the last notice sends no command. Verify display behavior in a FIS test race.

@@ -28,8 +28,6 @@ public sealed class FisE2ETests
         var port=((IPEndPoint)listener.LocalEndpoint).Port;
         var messages=new ConcurrentQueue<string>(); var connections=0;
         var rejectAnnouncement = false;
-        var rejectClear = false;
-        var mismatchClear = 0;
         var rejectRaceInfo = 0;
         var stalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var delayed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -60,10 +58,6 @@ public sealed class FisE2ETests
                             ? new XElement("error", message.Value + " pw-test").ToString(SaveOptions.DisableFormatting) : "";
                         if (root.Element("raceinfo") is not null && Interlocked.Exchange(ref rejectRaceInfo, 0) == 1)
                         { error = "<error>Reject this replay packet once</error>"; }
-                        if (root.Element("command")?.Element("clear") is not null && Volatile.Read(ref rejectClear))
-                        { error = "<error>Reset rejected</error>"; }
-                        if (root.Element("command")?.Element("clear") is not null && Interlocked.Exchange(ref mismatchClear, 0) == 1)
-                        { sequence = "0"; }
                         var reply=Encoding.UTF8.GetBytes($"<?xml version=\"1.0\" encoding=\"UTF-8\"?><livetiming sequence=\"{sequence}\">{error}</livetiming>");
                         await stream.WriteAsync(reply.AsMemory(0,17),stop.Token); await Task.Delay(2,stop.Token);
                         await stream.WriteAsync(reply.AsMemory(17),stop.Token);
@@ -167,58 +161,17 @@ public sealed class FisE2ETests
         Volatile.Write(ref rejectAnnouncement, false);
         await ProcessFixture.Until(() => worker.Health.Notice is null);
 
-        var rejectionMark = messages.Count;
-        Volatile.Write(ref rejectClear, true);
-        await worker.CommandAsync("refresh");
-        await ProcessFixture.Until(() => worker.Health.Notice?.Contains("reset failed", StringComparison.Ordinal) == true);
-        Assert.Equal(PublisherState.Running, worker.Health.State);
-        var afterRejectedReset = SyntheticRace.Update(laterFinish, 5, LiveStatus.Finished, 6350);
-        worker.Offer(afterRejectedReset);
-        await ProcessFixture.Until(() => worker.Health.LastEvent == afterRejectedReset.UpdatedAt);
-        var rejectedReplay = messages.Skip(rejectionMark).Select(XDocument.Parse).ToArray();
-        Assert.Single(rejectedReplay.SelectMany(d => d.Descendants("clear")));
-        Assert.DoesNotContain(rejectedReplay, d => d.Root!.Element("message") is not null);
-        Assert.Contains(rejectedReplay.SelectMany(d => d.Descendants("finish")), finish => finish.Attribute("bib")?.Value == "5");
-
-        Volatile.Write(ref rejectAnnouncement, true);
-        worker.Offer(afterRejectedReset with
-        {
-            Version = afterRejectedReset.Version + 1,
-            Announcements = [new(3, "Notice rejected after reset failure", afterRejectedReset.UpdatedAt)]
-        });
-        await ProcessFixture.Until(() => worker.Health.Notice?.Contains("not acknowledged", StringComparison.Ordinal) == true);
-        Assert.Contains("reset failed", worker.Health.Notice, StringComparison.Ordinal);
-        Volatile.Write(ref rejectAnnouncement, false);
-        afterRejectedReset = afterRejectedReset with { Version = afterRejectedReset.Version + 2 };
-        worker.Offer(afterRejectedReset);
-        await ProcessFixture.Until(() => worker.Health.Notice?.Contains("not acknowledged", StringComparison.Ordinal) == false);
-        Assert.Contains("reset failed", worker.Health.Notice, StringComparison.Ordinal);
-        Volatile.Write(ref rejectClear, false);
-        laterFinish = afterRejectedReset;
-
-        var uncertainMark = messages.Count;
-        Interlocked.Exchange(ref mismatchClear, 1);
-        await worker.CommandAsync("refresh");
-        await ProcessFixture.Until(() => worker.Health.Notice?.Contains("did not confirm the reset", StringComparison.Ordinal) == true);
-        Assert.Equal(PublisherState.Running, worker.Health.State);
-        await ProcessFixture.Until(() => messages.Skip(uncertainMark).Any(m => XDocument.Parse(m).Root!.Element("message") is not null));
-        var uncertainReplay = messages.Skip(uncertainMark).Select(XDocument.Parse).ToArray();
-        Assert.Single(uncertainReplay.SelectMany(d => d.Descendants("clear")));
-        Assert.Equal(["1", "2"], uncertainReplay.SelectMany(d => d.Descendants("startlist")).Select(list => list.Attribute("runno")!.Value));
-
         var replayMark = messages.Count;
         var beforeReplay = worker.Health.LastSuccessfulPublish;
         Interlocked.Exchange(ref rejectRaceInfo, 1);
         await worker.CommandAsync("refresh");
         await ProcessFixture.Until(() => worker.Health.LastSuccessfulPublish > beforeReplay);
-        await ProcessFixture.Until(() => messages.Skip(replayMark).Any(m => XDocument.Parse(m).Root!.Element("message") is not null));
         var replay = messages.Skip(replayMark).Select(XDocument.Parse).ToArray();
-        Assert.NotNull(replay[0].Root!.Element("command")?.Element("clear"));
-        Assert.Single(replay.SelectMany(d => d.Descendants("clear")));
+        Assert.Empty(replay.SelectMany(d => d.Descendants("clear")));
         Assert.Equal(2, replay.Count(d => d.Root!.Element("raceinfo") is not null));
         Assert.Equal(["1", "2"], replay.SelectMany(d => d.Descendants("startlist")).Select(list => list.Attribute("runno")!.Value));
         Assert.Contains(replay.SelectMany(d => d.Descendants("finish")), finish => finish.Attribute("bib")?.Value == "4");
-        Assert.Equal("Failed notice", replay[^1].Root!.Element("message")?.Element("text")?.Value);
+        Assert.DoesNotContain(replay, d => d.Root!.Element("message") is not null);
 
         var fallback = Assert.Single(laterFinish.Announcements!);
         Volatile.Write(ref rejectAnnouncement, true);
@@ -276,7 +229,6 @@ public sealed class FisE2ETests
         using var generated=request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1),DateTimeOffset.UtcNow.AddHours(1));
         using var certificate=X509CertificateLoader.LoadPkcs12(generated.Export(X509ContentType.Pfx),null);
         var port=ProcessFixture.Port(); var messages=new ConcurrentQueue<string>(); var reject=false; var rejectAnnouncement=false;
-        var clearReply = 0;
         var builder=WebApplication.CreateBuilder(); builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(o=>o.Listen(IPAddress.Loopback,port,o=>o.UseHttps(certificate)));
         await using var app=builder.Build();
@@ -287,22 +239,6 @@ public sealed class FisE2ETests
             var root = XDocument.Parse(xml).Root!;
             var seq=(string)root.Attribute("sequence")!;
             context.Response.ContentType="application/xml";
-            if (root.Element("command")?.Element("clear") is not null)
-            {
-                var mode = Interlocked.Exchange(ref clearReply, 0);
-                if (mode != 0)
-                {
-                    context.Response.StatusCode = mode == 1 ? 401 : 400;
-                    var reply = mode switch
-                    {
-                        1 => $"<livetiming sequence=\"{seq}\"><error>Rejected</error></livetiming>",
-                        2 => "<livetiming sequence=\"0\"><error>Unrelated error</error></livetiming>",
-                        _ => $"<livetiming sequence=\"{seq}\"/>"
-                    };
-                    await context.Response.WriteAsync(reply);
-                    return;
-                }
-            }
             if(reject) { context.Response.StatusCode=400; await context.Response.WriteAsync("<livetiming><error>Rejected</error></livetiming>"); }
             else if (Volatile.Read(ref rejectAnnouncement) && root.Element("message") is { } message)
             {
@@ -322,15 +258,6 @@ public sealed class FisE2ETests
         Assert.DoesNotContain(logs,l=>l.Contains("pw-test",StringComparison.Ordinal) || l.Contains("Départ",StringComparison.Ordinal));
         Assert.Contains(logs, l => l.Contains("[REDACTED]", StringComparison.Ordinal) && l.Contains("TEST1", StringComparison.Ordinal));
         Assert.Contains(logs, l => l.Contains("message items=1", StringComparison.Ordinal));
-        Interlocked.Exchange(ref clearReply, 1);
-        var rejected = await Assert.ThrowsAsync<FisClearException>(() => publisher.ClearAndReplayAsync(state, CancellationToken.None));
-        Assert.False(rejected.MayHaveApplied);
-        Interlocked.Exchange(ref clearReply, 2);
-        var unconfirmed = await Assert.ThrowsAsync<FisClearException>(() => publisher.ClearAndReplayAsync(state, CancellationToken.None));
-        Assert.True(unconfirmed.MayHaveApplied);
-        Interlocked.Exchange(ref clearReply, 3);
-        await publisher.ClearAndReplayAsync(state, CancellationToken.None);
-        Assert.NotNull(XDocument.Parse(messages.Last()).Root!.Element("raceevent"));
         reject=true; await Assert.ThrowsAsync<HttpRequestException>(()=>publisher.KeepAliveAsync(CancellationToken.None));
         Assert.Throws<IOException>(()=>FisProtocol.ValidateAck("<livetiming sequence=\"wrong\"/>",1));
         Assert.Throws<IOException>(()=>FisProtocol.ValidateAck("<livetiming sequence=\"1\"><error>Rejected</error></livetiming>",1));

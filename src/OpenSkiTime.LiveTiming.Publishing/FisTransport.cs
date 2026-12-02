@@ -10,11 +10,6 @@ public interface IFisLiveTimingTransport : IAsyncDisposable
     Task SendAsync(string xml, long sequence, CancellationToken ct);
     void Disconnect();
 }
-public sealed class FisClearException(string message, Exception? inner = null, bool mayHaveApplied = false) : IOException(message, inner)
-{
-    public bool MayHaveApplied { get; } = mayHaveApplied;
-}
-
 public static class FisProtocol
 {
     public static string Redact(string xml, string? password = null)
@@ -69,20 +64,14 @@ public static class FisProtocol
         string Scrub(string value) => string.IsNullOrEmpty(password) ? value : value.Replace(password, "[REDACTED]", StringComparison.Ordinal);
     }
     internal static string Describe(string xml, string? password, bool wireTrace) => wireTrace ? Redact(xml, password) : Summarize(xml, password);
-    public static void ValidateAck(string xml, long sequence) => ValidateAck(xml, sequence, clear: false);
-
-    internal static void ValidateAck(string xml, long sequence, bool clear)
+    public static void ValidateAck(string xml, long sequence)
     {
         try
         {
             var root = XDocument.Parse(xml).Root;
-            if (root?.Name != "livetiming" || (string?)root.Attribute("sequence") != sequence.ToString(CultureInfo.InvariantCulture))
+            if (root?.Name != "livetiming" || root.Element("error") is not null
+                || (string?)root.Attribute("sequence") != sequence.ToString(CultureInfo.InvariantCulture))
             { throw new IOException("FIS did not acknowledge the transmitted sequence (authentication, protocol or sequence error)."); }
-            if (root.Element("error") is not null)
-            {
-                if (clear) { throw new FisClearException("FIS rejected the codex reset."); }
-                throw new IOException("FIS did not acknowledge the transmitted sequence (authentication, protocol or sequence error).");
-            }
         }
         catch (System.Xml.XmlException ex) { throw new IOException("Invalid FIS XML acknowledgement.", ex); }
     }
@@ -104,28 +93,15 @@ public sealed class FisHttpsTransport : IFisLiveTimingTransport
         var root = XDocument.Parse(xml).Root!;
         var password = (string?)root.Attribute("passwd");
         var announcement = root.Element("message") is not null;
-        var clear = root.Element("command")?.Element("clear") is not null;
         _log("FIS HTTPS TX " + FisProtocol.Describe(xml, null, _wireTrace && !announcement));
         using var content = new StringContent(xml, Encoding.UTF8, "text/plain");
-        using var response = await PostAsync();
+        using var response = await _http.PostAsync("", content, ct);
         var bytes = await response.Content.ReadAsByteArrayAsync(ct);
         if (bytes.Length > 65536) { throw new IOException("Oversized FIS response."); }
         var reply = Encoding.UTF8.GetString(bytes);
         _log($"FIS HTTPS {(int)response.StatusCode} RX " + (announcement
             ? $"announcement reply for sequence {sequence}" : FisProtocol.Describe(reply, password, _wireTrace)));
-        // The sequence-specific reply establishes whether a destructive reset was applied.
-        // With no matching reply, the worker recovers by rebuilding without resetting again.
-        if (!clear) { response.EnsureSuccessStatusCode(); }
-        FisProtocol.ValidateAck(reply, sequence, clear);
-
-        async Task<HttpResponseMessage> PostAsync()
-        {
-            try { return await _http.PostAsync("", content, ct); }
-            catch (HttpRequestException ex) when (clear &&
-                (ex.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError
-                    || ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused }))
-            { throw new FisClearException("FIS could not be reached to reset the codex.", ex); }
-        }
+        response.EnsureSuccessStatusCode(); FisProtocol.ValidateAck(reply, sequence);
     }
     public void Disconnect() { }
     public ValueTask DisposeAsync() { _http.Dispose(); return ValueTask.CompletedTask; }
@@ -139,7 +115,6 @@ public sealed class FisTcpTransport(string host, int port, Action<string> log, b
         var root = XDocument.Parse(xml).Root!;
         var password = (string?)root.Attribute("passwd");
         var announcement = root.Element("message") is not null;
-        var clear = root.Element("command")?.Element("clear") is not null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
         try
@@ -147,10 +122,7 @@ public sealed class FisTcpTransport(string host, int port, Action<string> log, b
             if (_tcp is null)
             {
                 _tcp = new TcpClient { NoDelay = true };
-                try { await _tcp.ConnectAsync(host, port, timeout.Token); }
-                catch (Exception ex) when (clear && !ct.IsCancellationRequested && ex is SocketException or OperationCanceledException)
-                { throw new FisClearException("FIS could not be reached to reset the codex.", ex); }
-                log("FIS TCP connected");
+                await _tcp.ConnectAsync(host, port, timeout.Token); log("FIS TCP connected");
             }
             log("FIS TCP TX " + FisProtocol.Describe(xml, null, wireTrace && !announcement));
             var stream = _tcp.GetStream();
@@ -169,7 +141,7 @@ public sealed class FisTcpTransport(string host, int port, Action<string> log, b
                     var reply = _pending[start..end]; _pending = _pending[end..];
                     log("FIS TCP RX " + (announcement
                         ? $"announcement reply for sequence {sequence}" : FisProtocol.Describe(reply, password, wireTrace)));
-                    FisProtocol.ValidateAck(reply, sequence, clear); return;
+                    FisProtocol.ValidateAck(reply, sequence); return;
                 }
                 var count = await stream.ReadAsync(bytes, timeout.Token);
                 if (count == 0) { throw new IOException("FIS TCP connection closed before acknowledgement."); }

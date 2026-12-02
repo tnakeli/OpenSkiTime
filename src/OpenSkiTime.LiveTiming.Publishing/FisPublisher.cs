@@ -53,23 +53,9 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
         {
             if (clear)
             {
-                try
-                {
-                    await SendAsync(new XElement("command", new XAttribute("timestamp", Stamp(_clock.GetUtcNow())), new XElement("clear")), ct);
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    // The reset may have reached FIS even though its acknowledgement did not.
-                    _sentAnnouncement = null;
-                    throw;
-                }
-                catch (Exception ex) when (ex is not FisClearException &&
-                    ex is IOException or HttpRequestException or OperationCanceledException or TimeoutException or System.Net.Sockets.SocketException)
-                {
-                    _sentAnnouncement = null;
-                    throw new FisClearException("FIS did not confirm the codex reset.", ex, mayHaveApplied: true);
-                }
+                // A missing acknowledgement can still mean the server applied the clear.
                 _sentAnnouncement = null;
+                await SendAsync(new XElement("command", new XAttribute("timestamp", Stamp(_clock.GetUtcNow())), new XElement("clear")), ct);
             }
             // A startlist clears that run's results (v53 p41). Restore every known run in ascending order.
             // A roster insertion during Run 1 only needs to replace that run. Replay its complete state after
