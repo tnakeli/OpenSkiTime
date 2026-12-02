@@ -186,11 +186,11 @@ app.MapGet("/api/capabilities", (SessionStore store) => Results.Ok(new LiveCapab
 // PDF documents: RAM-only and content addressed, separate from result publishing. The publisher declares the complete manifest, then
 // uploads the bytes the server reports missing, one request each. Everything else here is public like the race view, but only
 // documents of the active manifest are served.
-app.MapPut("/api/sessions/{id:guid}/documents", (Guid id, LiveDocumentManifest manifest, HttpContext context, SessionStore store) =>
-    Authorize(context, store, id) is null ? Results.Unauthorized() : Results.Ok(store.SetDocuments(id, manifest)));
+app.MapPut("/api/sessions/{id:guid}/documents", PutDocumentManifestAsync);
+app.MapPut("/api/sessions/{id:guid}/document-selection", PutDocumentManifestAsync);
 app.MapGet("/api/sessions/{id:guid}/documents", (Guid id, SessionStore store) => Results.Ok(new LiveDocumentList(store.Documents(id))));
-app.MapPut("/api/sessions/{id:guid}/documents/{documentId}", (Guid id, string documentId, HttpContext context, SessionStore store) =>
-    LiveDocumentEndpoints.Upload(id, documentId, context, store, documentUploadTimeout));
+app.MapPut("/api/sessions/{id:guid}/documents/{documentId}", (Guid id, string documentId, HttpContext context, SessionStore store, IHubContext<LiveHub> hub) =>
+    LiveDocumentEndpoints.Upload(id, documentId, context, store, documentUploadTimeout, () => NotifyDocumentsAsync(id, hub)));
 app.MapGet("/api/sessions/{id:guid}/documents/{documentId}", (Guid id, string documentId, HttpContext context, SessionStore store) =>
 {
     // Close HTTP/1.x document connections after the response so they cannot occupy idle Kestrel slots.
@@ -209,6 +209,17 @@ app.MapDelete("/api/sessions/{id:guid}/data", Delete);
 app.MapHub<LiveHub>("/live").RequireRateLimiting("viewers");
 app.MapGet("/r/{id:guid}", (IWebHostEnvironment env) => Results.File(Path.Combine(env.WebRootPath, "index.html"), "text/html"));
 app.Run();
+
+static async Task<IResult> PutDocumentManifestAsync(Guid id, LiveDocumentManifest manifest, HttpContext context, SessionStore store, IHubContext<LiveHub> hub)
+{
+    if (Authorize(context, store, id) is null) { return Results.Unauthorized(); }
+    var reply = store.SetDocuments(id, manifest, out var changed);
+    if (changed) { await NotifyDocumentsAsync(id, hub); }
+    return Results.Ok(reply);
+}
+
+static Task NotifyDocumentsAsync(Guid id, IHubContext<LiveHub> hub)
+    => hub.Clients.Group(LiveHub.DocumentGroup(id)).SendAsync("DocumentsChanged", true);
 
 static string Client(HttpContext context) => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 static string PublicBase(HttpContext context, IConfiguration config)

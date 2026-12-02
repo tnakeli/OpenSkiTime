@@ -7,14 +7,14 @@ using System.Text.Json;
 namespace OpenSkiTime.LiveTiming.Publishing;
 
 /// <summary>One PDF the operator shares with the viewers. The content ID is calculated from the bytes.</summary>
-public sealed record LiveDocument(string Title, string FileName, byte[] Content)
+public sealed record LiveDocument(string Title, string FileName, byte[] Content, DateTimeOffset? UpdatedAt = null)
 {
     public string Id => LiveDocuments.Id(Content);
-    public LiveDocumentInfo Info => new(Id, Title, FileName, Content.Length);
+    public LiveDocumentInfo Info => new(Id, Title, FileName, Content.Length, UpdatedAt);
 }
 /// <summary>The live server does not offer PDF documents (a server older than the feature). Result publishing is unaffected.</summary>
 public sealed class LiveDocumentsUnsupportedException()
-    : Exception("This live timing server does not support PDF documents. Update the server to share documents; results are published as usual.");
+    : Exception("Update this live timing server to share PDF documents. Results are published as usual.");
 /// <summary>What one synchronization did: the IDs the server asked for and uploaded, those it already held, and those still to upload because results were pending (call SyncAsync again).</summary>
 public sealed record LiveDocumentSync(string[] Uploaded, string[] AlreadyStored, string[]? Deferred = null);
 
@@ -23,7 +23,7 @@ public sealed record LiveDocumentSync(string[] Uploaded, string[] AlreadyStored,
 /// connection and its own timeouts. Uploads yield to result publishing in the same process targeting the same endpoint, or
 /// when the caller reports pending results (<c>resultsPending</c>). Every upload is bounded by <c>uploadTimeout</c>. Use after the
 /// state was published: the server holds documents only for a session with state, so after a server restart publish the state
-/// again, then call <see cref="SyncAsync"/>; the server names the missing documents and only those are uploaded again.
+/// again, then call <see cref="SyncAsync(IReadOnlyList{LiveDocument}, CancellationToken)"/>; the server names the missing documents and only those are uploaded again.
 /// </summary>
 public sealed class LiveDocumentPublisher : IDisposable
 {
@@ -32,6 +32,7 @@ public sealed class LiveDocumentPublisher : IDisposable
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
     private readonly HttpClient _http;
     private readonly string _sessionPath;
+    private readonly string _selectionPath;
     private readonly TimeSpan _uploadTimeout;
     private readonly Uri _endpoint;
     private readonly Func<bool>? _resultsPending;
@@ -50,6 +51,7 @@ public sealed class LiveDocumentPublisher : IDisposable
         { throw new LiveValidationException("Cloud publishing requires HTTPS (HTTP permitted only on loopback)."); }
         if (string.IsNullOrWhiteSpace(session.PublisherToken) || session.PublisherToken.Any(char.IsControl)) { throw new LiveValidationException("Missing session credential."); }
         _sessionPath = $"api/sessions/{session.SessionId}/documents";
+        _selectionPath = $"api/sessions/{session.SessionId}/document-selection";
         _http = new(handler ?? new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = uri, Timeout = Timeout.InfiniteTimeSpan };
         _http.DefaultRequestHeaders.Add(LiveProtocol.Header, LiveProtocol.Version.ToString(CultureInfo.InvariantCulture));
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.PublisherToken);
@@ -77,21 +79,32 @@ public sealed class LiveDocumentPublisher : IDisposable
     /// Makes the server's documents exactly <paramref name="documents"/>: declares the manifest, then uploads only the documents
     /// the server reports missing, one at a time. Everything is validated, also against the server's limits, before the first request.
     /// </summary>
-    public async Task<LiveDocumentSync> SyncAsync(IReadOnlyList<LiveDocument> documents, CancellationToken ct)
+    public Task<LiveDocumentSync> SyncAsync(IReadOnlyList<LiveDocument> documents, CancellationToken ct)
+        => SyncAsync(documents, null, ct);
+
+    public async Task<LiveDocumentSync> SyncAsync(IReadOnlyList<LiveDocument> documents, string[]? keepFileNames, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(documents);
         // Local checks first: what the server would reject is never sent.
         if (documents.Any(x => x is null || x.Content is null || !LiveDocuments.HasPdfPrefix(x.Content))) { throw new LiveValidationException("Invalid live document."); }
         var capability = await NegotiateAsync(ct);
-        var manifest = new LiveDocumentManifest([.. documents.Select(x => x.Info)]);
+        if (keepFileNames is not null && capability.AtomicReplacement != true) { throw new LiveDocumentsUnsupportedException(); }
+        var manifest = new LiveDocumentManifest([.. documents.Select(x => x.Info)], keepFileNames);
         LiveDocuments.Validate(manifest);
         if (manifest.Documents.Length > capability.MaxDocuments || manifest.Documents.Any(x => x.Bytes > capability.MaxDocumentBytes)
             || manifest.Documents.Sum(x => (long)x.Bytes) > capability.MaxSessionBytes)
         { throw new LiveValidationException("The documents exceed the limits of the live timing server."); }
-        using var declared = await SendAsync(token => _http.PutAsJsonAsync(_sessionPath, manifest, LiveJson.Options, token), RequestTimeout, ct);
+        var manifestPath = keepFileNames is null ? _sessionPath : _selectionPath;
+        using var declared = await SendAsync(token => _http.PutAsJsonAsync(manifestPath, manifest, LiveJson.Options, token), RequestTimeout, ct);
         _log($"Document manifest HTTP {(int)declared.StatusCode}, {manifest.Documents.Length} documents");
-        if (declared.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed) { await ServerLostDocumentsAsync(ct); }
+        if (declared.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
+        {
+            await ServerLostDocumentsAsync(ct);
+            if (keepFileNames is not null && _capability?.AtomicReplacement != true) { throw new LiveDocumentsUnsupportedException(); }
+        }
         if (declared.StatusCode == HttpStatusCode.Conflict) { throw new IOException("The live timing server has no published state for this session yet; publish the results first."); }
+        if (keepFileNames is not null && declared.StatusCode == HttpStatusCode.BadRequest)
+        { throw new LiveValidationException("The live server rejected the selected PDF manifest or its limits."); }
         Ensure(declared);
         LiveDocumentManifestReply? reply;
         try { reply = await declared.Content.ReadFromJsonAsync<LiveDocumentManifestReply>(LiveJson.Options, ct); }

@@ -25,6 +25,16 @@ public sealed class LiveHub(LiveFeed feed, SessionStore store, ServerStats stats
         Context.Items["resync"] = now;
         await feed.ResyncAsync(Context.ConnectionId, id);
     }
+    internal static string DocumentGroup(Guid id) => "documents:" + id;
+
+    public async Task WatchDocuments()
+    {
+        if (Item("session") is not Guid id || Item("documents") is true) { return; }
+        Context.Items["documents"] = true;
+        await Groups.AddToGroupAsync(Context.ConnectionId, DocumentGroup(id));
+        await Clients.Caller.SendAsync("DocumentsChanged", true);
+    }
+
     private object? Item(string key) => Context.Items.TryGetValue(key, out var value) ? value : null;
     private async Task Subscribe(string sessionId, bool sync)
     {
@@ -38,6 +48,11 @@ public sealed class LiveHub(LiveFeed feed, SessionStore store, ServerStats stats
         {
             if (previous == id) { return; }
             throw new HubException("Too many subscription changes.");
+        }
+        if (previous is { } left && left != id && Item("documents") is true)
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, DocumentGroup(left));
+            Context.Items.Remove("documents");
         }
         Context.Items["subscribed"] = now;
         Context.Items["session"] = id; Context.Items["sync"] = sync;

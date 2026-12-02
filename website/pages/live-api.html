@@ -45,6 +45,16 @@ Run 1 | 3 EXAMPLE Maria | DNS</code></pre>
 <p>The hosted service sleeps when nobody uses it, and the first request can take a couple of minutes. Use a timeout of two minutes for the first request. Do not send the <code>X-OpenSkiTime-Live-Protocol</code> header; it belongs to publishers.</p></article>
 <article id="documents"><h2>PDF documents</h2>
 <p>An organizer can share PDF documents, such as a start list, with the viewers of a race. They are available from live servers released after 0.11.0; see the <a href="https://github.com/tnakeli/OpenSkiTime/blob/master/CHANGELOG-LIVE.md">live server changelog</a>. The <code>id</code> of a document is the lowercase hexadecimal SHA-256 of the file, so the same ID always names the same bytes. Only documents in the current list can be downloaded: a document the organizer removes, a deleted or expired race and a server restart make its ID answer 404, and documents are held in the server's memory only. A file is at most 10 MiB, a race has at most 20 documents and 50 MiB in total, and the server limits the total of all races (<code>GET /api/capabilities</code>).</p>
+<pre><code class="language-json">{
+  "documents": [{
+    "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "title": "Start list for run 1",
+    "fileName": "StartList-1.pdf",
+    "bytes": 24576,
+    "updatedAt": "2026-12-01T10:00:00+02:00"
+  }]
+}</code></pre>
+<p>PDF Factory reports include the optional <code>updatedAt</code> timestamp of the published version. When the organizer replaces a report, the list and download switch together once the new bytes are ready. The race page refreshes its Documents section when the list changes. Live API readers continue to use content IDs from the document list.</p>
 <p>The file is served as <code>application/pdf</code> with <code>X-Content-Type-Options: nosniff</code>, a <code>Content-Disposition: inline</code> header with the file name, and a restrictive <code>Content-Security-Policy</code> that lets the browser's PDF viewer open it and nothing else load. Open it in the browser, or fetch it and check the first bytes (<code>%PDF-</code>) and the SHA-256 before you use it. Titles and file names are plain text; show them as text, never as markup.</p></article>
 <article id="data"><h2>Race data</h2>
 <p>The state of a race:</p>

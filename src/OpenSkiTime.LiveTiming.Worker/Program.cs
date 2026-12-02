@@ -14,6 +14,7 @@ using var reader = new StreamReader(pipe, leaveOpen: true);
 await using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
 var commands = Channel.CreateBounded<WorkerInput>(new BoundedChannelOptions(16) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true, SingleWriter = true });
 LiveSnapshot? latest = null;
+LivePdfSelection? latestDocuments = null;
 // Cancels the network attempt in progress when a control command arrives, so Stop or Delete never waits out a cold-start wait.
 CancellationTokenSource? attempt = null;
 var input = Task.Run(async () =>
@@ -25,6 +26,11 @@ var input = Task.Run(async () =>
             if (line.Length > 2 * 1024 * 1024) { throw new IOException("Oversized worker input."); }
             var value = JsonSerializer.Deserialize<WorkerInput>(line, LiveJson.Options) ?? throw new IOException("Missing worker input.");
             if (value.Snapshot is not null) { value.Snapshot.Validate(); Volatile.Write(ref latest, value.Snapshot); }
+            if (value.Command == "documents")
+            {
+                if (value.PdfSelection is { } documents) { Volatile.Write(ref latestDocuments, documents); }
+                continue;
+            }
             if (value.Command != "state")
             {
                 await commands.Writer.WriteAsync(value, lifetime.Token);
@@ -39,6 +45,15 @@ FisPublisher? fis = null;
 Process? localServer = null;
 PublisherOptions? options = null;
 var health = new PublisherHealth(PublisherState.Stopped);
+Task<LivePdfSyncResult>? documentSync = null;
+LiveDocumentPublisher? documentPublisher = null;
+LiveSession? documentPublisherSession = null;
+CancellationTokenSource? documentStop = null;
+LivePdfSelection? documentAttempt = null;
+// A canceled attempt may already have reached the server. Keep its slots until a manifest confirms removal.
+var potentiallyPublishedDocuments = new HashSet<string>(StringComparer.Ordinal);
+var removalsOnly = false;
+var documentRetry = DateTimeOffset.MinValue;
 var running = false; var refresh = true; LiveSnapshot? published = null;
 var nextAttempt = DateTimeOffset.MinValue; var nextHealth = DateTimeOffset.MinValue; var retries = 0;
 var log = new ProtocolLog();
@@ -91,6 +106,7 @@ try
                         health = health with { State = PublisherState.Starting, Error = null }; log.Write("Publisher start");
                         break;
                     case "stop":
+                        if (!removalsOnly) { documentStop?.Cancel(); }
                         running = false; health = health with { State = PublisherState.Stopped, Error = null, Server = null, RoundTripMs = null };
                         await SendHealth(); log.Write("Publisher stopped");
                         if (standalone is not null) { await standalone.PauseAsync(lifetime.Token); }
@@ -102,9 +118,11 @@ try
                         running = true; break;
                     case "delete":
                     case "delete-all":
+                        documentStop?.Cancel(); documentRetry = DateTimeOffset.MinValue;
                         running = false;
                         if (standalone is not null) { await standalone.DeleteAsync(command.Command == "delete-all", lifetime.Token); }
-                        health = health with { State = PublisherState.Stopped, PublicUrl = null, ExpiresAt = null, Error = null, Server = null, RoundTripMs = null };
+                        health = health with { State = PublisherState.Stopped, PublicUrl = null, ExpiresAt = null, Error = null, Server = null, RoundTripMs = null,
+                            PdfCompetitionId = null, PdfError = null, PdfStatus = null };
                         log.Write("Session deleted and all session runtime data cleared"); break;
                     case "shutdown": lifetime.Cancel(); break;
                     default: throw new LiveValidationException("Unknown worker command.");
@@ -132,7 +150,7 @@ try
                     if (fis is not null && !refresh && state is not null && published is not null
                         && !ReferenceEquals(state, published) && AnnouncementOnly(published, state))
                     {
-                        published = state;
+                        Volatile.Write(ref published, state);
                     }
                     var publishing = state is not null && (refresh || !ReferenceEquals(state, published));
                     if (publishing && state is not null)
@@ -141,7 +159,12 @@ try
                         if (standalone is not null) { await standalone.PublishAsync(sending, refresh, current.Token); }
                         if (fis is not null)
                         { await fis.PublishAsync(sending with { Announcements = null }, refresh, current.Token); }
-                        published = state; refresh = false; retries = 0;
+                        if (refresh)
+                        {
+                            documentStop?.Cancel();
+                            documentRetry = DateTimeOffset.MinValue;
+                        }
+                        Volatile.Write(ref published, state); refresh = false; retries = 0;
                         health = health with { State = PublisherState.Running, Error = null, Notice = standalone?.AnnouncementNotice, LastConnected = now,
                             AnnouncementsSupported = standalone?.AnnouncementsSupported,
                             LastSuccessfulPublish = DateTimeOffset.UtcNow, LastEvent = state.UpdatedAt,
@@ -191,13 +214,97 @@ try
             nextAttempt = DateTimeOffset.UtcNow.AddSeconds(Math.Min(30, 1 << Math.Min(retries++, 5)));
             log.Write(health.Error); await SendHealth();
         }
+        var documentSelection = Volatile.Read(ref latestDocuments);
+        var currentSession = standalone?.Session;
+        if (!ReferenceEquals(documentAttempt, documentSelection) || documentPublisherSession != currentSession)
+        {
+            documentStop?.Cancel();
+            documentRetry = DateTimeOffset.MinValue;
+        }
+        if (documentSync is { IsCompleted: true })
+        {
+            try
+            {
+                var result = await documentSync;
+                if (documentStop?.IsCancellationRequested == false && (running || health.PublicUrl is not null)
+                    && documentSelection is not null && ReferenceEquals(documentAttempt, documentSelection))
+                {
+                    documentRetry = result.Retry ? DateTimeOffset.UtcNow.AddSeconds(10) : DateTimeOffset.MaxValue;
+                    var statuses = result.Reports;
+                    if (removalsOnly)
+                    {
+                        var keep = documentSelection.Reports.Select(report => report.FileName).ToHashSet(StringComparer.Ordinal);
+                        statuses = health.PdfCompetitionId == documentSelection.CompetitionId
+                            ? [.. (health.PdfStatus ?? []).Where(status => keep.Contains(status.FileName))] : [];
+                    }
+                    if (!result.Retry && result.Error is null)
+                    {
+                        potentiallyPublishedDocuments.IntersectWith(documentSelection.Reports.Select(report => report.FileName));
+                    }
+                    health = health with { PdfCompetitionId = documentSelection.CompetitionId, PdfStatus = statuses, PdfError = result.Error };
+                    await SendHealth();
+                }
+            }
+            catch (OperationCanceledException) when (documentStop?.IsCancellationRequested == true) { }
+            catch (Exception ex) when (ex is LiveValidationException or IOException or HttpRequestException
+                or InvalidOperationException or ArgumentException or UriFormatException)
+            {
+                if (documentStop?.IsCancellationRequested == false && (running || health.PublicUrl is not null)
+                    && documentSelection is not null && ReferenceEquals(documentAttempt, documentSelection))
+                {
+                    documentRetry = DateTimeOffset.MaxValue;
+                    health = health with { PdfCompetitionId = documentSelection.CompetitionId, PdfStatus = null,
+                        PdfError = "PDF publishing configuration is invalid. Check the live server settings." };
+                    await SendHealth();
+                }
+            }
+            finally { documentStop?.Dispose(); documentStop = null; documentSync = null; }
+        }
+        if (documentSync is null && documentPublisherSession != currentSession)
+        {
+            documentPublisher?.Dispose();
+            documentPublisher = null;
+            documentPublisherSession = currentSession;
+            potentiallyPublishedDocuments.Clear();
+        }
+        var publishPdfs = running && !refresh && health.State == PublisherState.Running;
+        // A stopped session is still public. Apply removals, but wait for Start before uploading any new files.
+        var removePdfs = !running && health.State == PublisherState.Stopped && health.PublicUrl is not null
+            && documentSelection is not null && !potentiallyPublishedDocuments.IsSubsetOf(documentSelection.Reports.Select(report => report.FileName));
+        if ((publishPdfs || removePdfs) && documentSync is null && documentSelection is not null && standalone?.Session is { } documentSession && options is { } documentOptions
+            && DateTimeOffset.UtcNow >= documentRetry
+            && (documentAttempt is not null || documentSelection.Reports.Length > 0
+                || documentOptions.ResumeSession?.SessionId == documentSession.SessionId))
+        {
+            Volatile.Write(ref documentAttempt, documentSelection);
+            removalsOnly = removePdfs;
+            if (publishPdfs) { potentiallyPublishedDocuments.UnionWith(documentSelection.Reports.Select(report => report.FileName)); }
+            documentStop = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            var documentToken = documentStop.Token;
+            documentSync = Task.Run(() =>
+            {
+                documentPublisher ??= new LiveDocumentPublisher(documentOptions.Endpoint, documentSession,
+                    resultsPending: () => !ReferenceEquals(Volatile.Read(ref published), Volatile.Read(ref latest))
+                        || !ReferenceEquals(Volatile.Read(ref documentAttempt), Volatile.Read(ref latestDocuments)));
+                return LivePdfSynchronization.SyncAsync(documentPublisher, documentSelection, documentToken, removalsOnly: removePdfs);
+            }, documentToken);
+        }
         await Task.Delay(100, lifetime.Token);
     }
 }
 catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
 finally
 {
-    lifetime.Cancel(); standalone?.Dispose(); if (fis is not null) { await fis.DisposeAsync(); }
+    lifetime.Cancel();
+    if (documentSync is not null)
+    {
+        try { await documentSync; }
+        catch (Exception ex) when (ex is OperationCanceledException or LiveValidationException or IOException or HttpRequestException
+            or InvalidOperationException or ArgumentException or UriFormatException) { }
+    }
+    documentStop?.Dispose();
+    documentPublisher?.Dispose();
+    standalone?.Dispose(); if (fis is not null) { await fis.DisposeAsync(); }
     if (localServer is not null) { if (!localServer.HasExited) { localServer.Kill(entireProcessTree: true); } localServer.Dispose(); }
     log.Dispose();
     try { await input; } catch (Exception ex) when (ex is IOException or OperationCanceledException or JsonException or LiveValidationException) { }

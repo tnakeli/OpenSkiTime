@@ -50,7 +50,8 @@ public partial class DesktopWorkflowTests
             Assert.Equal(15, vm.PdfReports.Count);
             Assert.Contains(vm.PdfReports, x => x.Descriptor.Type == PdfReportType.ClassResults);
             var grid = window.GetVisualDescendants().OfType<DataGrid>().Single(x => x.Name == "PdfReportGrid");
-            Assert.Equal(4, grid.Columns.Count);
+            Assert.Equal(6, grid.Columns.Count);
+            Assert.Contains(grid.Columns, column => Equals("LIVE", column.Header));
             Assert.True(grid.Bounds.Width > 800);
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "Refresh"));
             var factoryView = window.GetVisualDescendants().OfType<PdfFactoryView>().Single();
@@ -85,8 +86,18 @@ public partial class DesktopWorkflowTests
             Assert.Equal(3, vm.PdfReports.Count(x => x.Descriptor.Type == PdfReportType.RefereeReport));
             Assert.All(vm.PdfReports.Where(x => x.Descriptor.Type == PdfReportType.StartList), x => Assert.False(x.CanGenerate));
             var entry = vm.PdfReports[0];
+            Assert.False(entry.Live);
+            var checkbox = grid.GetVisualDescendants().OfType<CheckBox>().Single(x => ReferenceEquals(x.DataContext, entry));
+            PressSettingsControl(window, checkbox);
+            await entry.ToggleLiveCommand.ExecutionTask!;
+            Assert.True(entry.Live);
+            Assert.True(checkbox.IsChecked);
+            Assert.Equal("Generate this report to share it.", entry.LiveStatus);
+            Assert.False(File.Exists(entry.OutputPath));
+            Assert.Equal(entry.Descriptor.Id, Assert.Single((await workspace.ReadPdfFactoryAsync()).LiveReports));
             await entry.GenerateCommand.ExecuteAsync(null);
             Assert.Equal("Generated", vm.PdfReports[0].Status);
+            Assert.True(vm.PdfReports[0].Live);
             vm.PdfReports[0].OpenCommand.Execute(null);
             Assert.Equal(Path.GetFullPath(Path.Combine(root, entry.RelativePath)), Assert.Single(opener.Paths));
             var current = await workspace.ReadAsync();
@@ -97,6 +108,7 @@ public partial class DesktopWorkflowTests
             Assert.Equal(20, vm.PdfTopMargin);
             Assert.Equal("Outdated", vm.PdfReports[0].Status);
             Assert.Equal("Open old", vm.PdfReports[0].OpenLabel);
+            Assert.True(vm.PdfReports[0].Live);
             Assert.True(vm.PdfReports[0].CanOpen);
             await vm.PdfReports[0].GenerateCommand.ExecuteAsync(null);
             Assert.Equal("Generated", vm.PdfReports[0].Status);
@@ -121,6 +133,36 @@ public partial class DesktopWorkflowTests
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+    [AvaloniaFact]
+    public async Task LivePdfSelectionIncludesSeriesReportsAndOnlyTheRequestedCompetition()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "OpenSkiTime-PdfScope-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "race.ost");
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var date = new DateOnly(2026, 12, 12);
+            await workspace.CreateAsync(path, new("Synthetic series", "Test location", "Test club", date, date, "FIN", "2026/27"),
+                [new("First race", "First", date, Discipline.Slalom, RaceType.Club, 1, 0),
+                 new("Second race", "Second", date, Discipline.Slalom, RaceType.Club, 1, 0)]);
+            var series = await workspace.ReadAsync();
+            var first = series.Competitions.Single(x => x.Values.ShortLabel == "First").Id;
+            var second = series.Competitions.Single(x => x.Values.ShortLabel == "Second").Id;
+            await workspace.SetPdfLiveForFileAsync(path, $"{series.Id:N}/EventSeriesEntries/0", true);
+            await workspace.SetPdfLiveForFileAsync(path, $"{first:N}/CompetitionEntries/0", true);
+            var builder = new PdfReportSourceBuilder(new Devices.AlgeDecoderFactory());
+            var firstSelection = MainViewModel.BuildPdfSelection(await builder.BuildAsync(workspace, first), first);
+            var secondSelection = MainViewModel.BuildPdfSelection(await builder.BuildAsync(workspace, second), second);
+            Assert.Collection(firstSelection.Reports,
+                x => Assert.Equal("EventSeriesEntries.pdf", x.FileName),
+                x => Assert.Equal("CompetitionEntries.pdf", x.FileName));
+            Assert.Equal("EventSeriesEntries.pdf", Assert.Single(secondSelection.Reports).FileName);
+            Assert.All(firstSelection.Reports, x => Assert.Null(x.Path));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [AvaloniaFact]
     public async Task PdfFactoryWaitsForReportOperationsThenSavesPendingTimingMetadataBeforeGeneration()
     {

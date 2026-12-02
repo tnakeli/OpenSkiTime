@@ -466,12 +466,19 @@ public sealed class PdfFactoryTests
         var defaults = await workspace.ReadPdfFactoryAsync();
         Assert.Equal(new EventPrintProfile(), defaults.Profile);
         Assert.Empty(defaults.Reports);
+        Assert.Empty(defaults.LiveReports);
         await workspace.CloseAsync();
         Assert.Equal(original, await File.ReadAllBytesAsync(path));
         await workspace.OpenAsync(path);
         var profile = new EventPrintProfile(TopMm: 25, TemplateName: "background.pdf", TemplatePdf: BackgroundPdf());
         await workspace.SavePrintProfileAsync(profile);
+        await workspace.SetPdfLiveForFileAsync(path, "test", true);
+        await workspace.SetPdfLiveForFileAsync(path, "second", true);
+        await workspace.SetPdfLiveForFileAsync(path, "second", false);
         await workspace.SaveGeneratedPdfAsync(new("test", "file.pdf", s_at, "version", "hash"));
+        await workspace.CloseAsync();
+        await workspace.OpenAsync(path);
+        Assert.Equal("test", Assert.Single((await workspace.ReadPdfFactoryAsync()).LiveReports));
         Assert.Equal(before, (await workspace.ReadAsync()).Revision);
         var backup = folder.PathFor("copy.ost");
         await workspace.BackupAsync(backup);
@@ -480,6 +487,7 @@ public sealed class PdfFactoryTests
         Assert.Equal(profile.TopMm, restored.Profile.TopMm);
         Assert.Equal(profile.TemplatePdf, restored.Profile.TemplatePdf);
         Assert.Single(restored.Reports);
+        Assert.Equal("test", Assert.Single(restored.LiveReports));
         await using var connection = new SqliteConnection($"Data Source={backup};Pooling=False");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();

@@ -67,6 +67,90 @@ public sealed class LiveDocumentServerTests
     private static async Task<HttpStatusCode> Fetch(HttpClient http, ServerProcess server, LiveSession session, string id) => (await http.GetAsync(Url(server, session, id))).StatusCode;
 
     [Fact]
+    public async Task AtomicReplacementRetainsPublishedBytesUntilAValidUploadAndUncheckRemovesThem()
+    {
+        await using var server = new ServerProcess(); await server.Start();
+        using var http = new HttpClient();
+        var session = await Publish(http, server);
+        using var publisher = new LiveDocumentPublisher(server.Endpoint, session);
+        var original = Pdf(128, 1);
+        var replacement = Pdf(144, 2);
+        var name = "start-list.pdf";
+        var at = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        await using var viewer = await HubViewer.ConnectAsync(server.Endpoint);
+        await viewer.WatchAsync(session.SessionId, sync: true);
+        await viewer.WaitAsync(x => x.Target == "Sync");
+        await viewer.SendAsync("WatchDocuments");
+        var subscribed = await viewer.WaitAsync(x => x.Target == "DocumentsChanged");
+
+        await publisher.SyncAsync([new("Start list", name, original, at)], [name], default);
+        var published = await viewer.WaitAsync(x => x.Target == "DocumentsChanged" && x.Index > subscribed.Index);
+
+        using var declaration = new HttpRequestMessage(HttpMethod.Put, $"{server.Endpoint}/api/sessions/{session.SessionId}/document-selection")
+        {
+            Content = JsonContent.Create(new LiveDocumentManifest([Info(replacement) with { UpdatedAt = at.AddMinutes(1) }], [name]), options: LiveJson.Options),
+        };
+        declaration.Headers.Authorization = new("Bearer", session.PublisherToken);
+        using var reply = await http.SendAsync(declaration);
+        reply.EnsureSuccessStatusCode();
+        Assert.Equal([Id(original)], await Listed(http, server, session));
+        Assert.Equal(original, await http.GetByteArrayAsync(Url(server, session, Id(original))));
+        Assert.Equal(HttpStatusCode.BadRequest, await Upload(http, server, session, Id(replacement), Pdf(144, 3), session.PublisherToken));
+        Assert.Equal([Id(original)], await Listed(http, server, session));
+        Assert.Equal(HttpStatusCode.NotFound, await Fetch(http, server, session, Id(replacement)));
+
+        Assert.Equal(HttpStatusCode.OK, await Upload(http, server, session, Id(replacement), replacement, session.PublisherToken));
+        var replaced = await viewer.WaitAsync(x => x.Target == "DocumentsChanged" && x.Index > published.Index);
+        var listed = Assert.Single((await http.GetFromJsonAsync<LiveDocumentList>(Url(server, session), LiveJson.Options))!.Documents);
+        Assert.Equal(at.AddMinutes(1), listed.UpdatedAt);
+        Assert.Equal(Id(replacement), listed.Id);
+        Assert.Equal(HttpStatusCode.NotFound, await Fetch(http, server, session, Id(original)));
+        Assert.Equal(replacement, await http.GetByteArrayAsync(Url(server, session, Id(replacement))));
+        await publisher.SyncAsync([], [], default);
+        await viewer.WaitAsync(x => x.Target == "DocumentsChanged" && x.Index > replaced.Index);
+        Assert.Empty(await Listed(http, server, session));
+        Assert.Equal(HttpStatusCode.NotFound, await Fetch(http, server, session, Id(replacement)));
+    }
+
+    [Fact]
+    public async Task ReceiptMismatchAndOutdatedFilesLeaveThePreviousCopyPublished()
+    {
+        await using var server = new ServerProcess(); await server.Start();
+        using var http = new HttpClient();
+        var session = await Publish(http, server);
+        using var publisher = new LiveDocumentPublisher(server.Endpoint, session);
+        var original = Pdf(128, 1);
+        var modified = Pdf(128, 2);
+        var name = "start-list.pdf";
+        await publisher.SyncAsync([new("Start list", name, original)], [name], default);
+
+        var path = Path.GetTempFileName();
+        try
+        {
+            var report = new LivePdfSource(name, "Start list", path, Id(original), null);
+            await File.WriteAllBytesAsync(path, modified);
+            var selection = new LivePdfSelection(Guid.NewGuid(), [report]);
+            Assert.Contains("differs from its generation receipt", Assert.Single((await LivePdfSynchronization.SyncAsync(publisher, selection, default)).Reports).Message);
+            Assert.Equal([Id(original)], await Listed(http, server, session));
+            Assert.Equal(HttpStatusCode.NotFound, await Fetch(http, server, session, Id(modified)));
+
+            selection = selection with { Reports = [report with { ReceiptHash = Id(modified), Current = false }] };
+            Assert.StartsWith("Outdated", Assert.Single((await LivePdfSynchronization.SyncAsync(publisher, selection, default)).Reports).Message);
+            Assert.Equal([Id(original)], await Listed(http, server, session));
+            var nonPdf = "synthetic text"u8.ToArray();
+            await File.WriteAllBytesAsync(path, nonPdf);
+            selection = selection with { Reports = [report with { ReceiptHash = Id(nonPdf) }] };
+            Assert.Contains("not a PDF", Assert.Single((await LivePdfSynchronization.SyncAsync(publisher, selection, default)).Reports).Message);
+            Assert.Equal(HttpStatusCode.NotFound, await Fetch(http, server, session, Id(nonPdf)));
+
+            File.Delete(path);
+            Assert.Contains("missing", Assert.Single((await LivePdfSynchronization.SyncAsync(publisher, selection, default)).Reports).Message);
+            Assert.Equal([Id(original)], await Listed(http, server, session));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public async Task UnauthorizedUploadsAreRefusedBeforeTheBodyLimitIsRaisedAndTheLimitIsRaisedOnlyForTheDocument()
     {
         await using var server = new ServerProcess(); await server.Start();
@@ -171,7 +255,7 @@ public sealed class LiveDocumentServerTests
         Assert.Equal(HttpStatusCode.NotFound, await Fetch(http, server, session, Id(pdf)));
         // A server that serves documents says so.
         var capabilities = (await http.GetFromJsonAsync<LiveCapabilities>($"{server.Endpoint}/api/capabilities", LiveJson.Options))!;
-        Assert.Equal(new LiveDocumentCapability(20, 10 * Mib, 50 * Mib, 256L * Mib), capabilities.Documents);
+        Assert.Equal(new LiveDocumentCapability(20, 10 * Mib, 50 * Mib, 256L * Mib, AtomicReplacement: true), capabilities.Documents);
     }
 
     [Fact]
@@ -236,7 +320,7 @@ public sealed class LiveDocumentServerTests
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         var session = await Publish(http, server);
         using var documents = new LiveDocumentPublisher(server.Endpoint, session);
-        Assert.Equal(new LiveDocumentCapability(20, 10 * Mib, 50 * Mib, 256L * Mib), await documents.NegotiateAsync(CancellationToken.None));
+        Assert.Equal(new LiveDocumentCapability(20, 10 * Mib, 50 * Mib, 256L * Mib, AtomicReplacement: true), await documents.NegotiateAsync(CancellationToken.None));
         var first = new LiveDocument("Start list", "start-list.pdf", Pdf(40_000, 1)); var second = new LiveDocument("Results", "results.pdf", Pdf(50_000, 2));
         var sync = await documents.SyncAsync([first, second], CancellationToken.None);
         Assert.Equal([first.Id, second.Id], sync.Uploaded);
@@ -633,20 +717,25 @@ public sealed class LiveDocumentServerTests
         var session = await Publish(http, server);
         var pending = false;
         var large = new LiveDocument("Large start list", "large.pdf", Pdf(10 * Mib, 9));
+        var previous = new LiveDocument("Previous start list", large.FileName, Pdf(128, 8));
+        string[] keep = [large.FileName];
+        using var initial = new LiveDocumentPublisher(server.Endpoint, session);
+        await initial.SyncAsync([previous], keep, default);
         using var documents = new LiveDocumentPublisher(server.Endpoint, session, uploadTimeout: TimeSpan.FromSeconds(60),
             resultsPending: () => pending, handler: new TrickleHandler(TimeSpan.FromMilliseconds(50)));
         var clock = Stopwatch.StartNew();
-        var sync = documents.SyncAsync([large], CancellationToken.None);
+        var sync = documents.SyncAsync([large], keep, CancellationToken.None);
         await Task.Delay(1000);
         Assert.False(sync.IsCompleted);
         pending = true; // A snapshot becomes due while the upload fills the uplink.
         var result = await sync;
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(6), $"The upload held the uplink for {clock.Elapsed.TotalSeconds:0.0} s after results became pending.");
         Assert.Empty(result.Uploaded); Assert.Equal([large.Id], result.Deferred!);
-        Assert.Empty(await Listed(http, server, session)); // The cancelled upload stored nothing.
+        Assert.Equal([previous.Id], await Listed(http, server, session));
+        Assert.Equal(previous.Content, await http.GetByteArrayAsync(Url(server, session, previous.Id)));
         pending = false;
         using var retry = new LiveDocumentPublisher(server.Endpoint, session);
-        Assert.Equal([large.Id], (await retry.SyncAsync([large], CancellationToken.None)).Uploaded);
+        Assert.Equal([large.Id], (await retry.SyncAsync([large], keep, CancellationToken.None)).Uploaded);
         Assert.Equal([large.Id], await Listed(http, server, session));
     }
 

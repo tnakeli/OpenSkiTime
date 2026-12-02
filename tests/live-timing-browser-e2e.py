@@ -93,13 +93,35 @@ def check_pdf(page, base, sid, token, request, require_viewer=True, browser_labe
     Chromium may have none), the document is also embedded: the restrictive Content-Security-Policy must not stop it from loading.
     Real browsers (Edge, Chrome, Firefox, Safari) are still a manual check; see the work order's human verification list.
     """
+    collection = f'/api/sessions/{sid}/documents'
+    selection = f'/api/sessions/{sid}/document-selection'
+    updated = '2026-12-01T10:00:00+00:00'
+    section = page.locator('#documents')
+    link = section.locator('a')
+    expect(section).to_be_hidden()
+
+    def declare(pdf, title):
+        document = hashlib.sha256(pdf).hexdigest()
+        request('PUT', selection, {'documents': [{'id': document, 'title': title, 'fileName': 'start-list.pdf',
+                'bytes': len(pdf), 'updatedAt': updated}], 'keepFileNames': ['start-list.pdf']}, token)
+        return document
+
+    def send(document, pdf):
+        upload = urllib.request.Request(f'{base}{collection}/{document}', data=pdf, method='PUT',
+                                        headers={'Content-Type': 'application/pdf', 'Authorization': 'Bearer ' + token})
+        with urllib.request.urlopen(upload, timeout=10):
+            pass
+
     pdf = minimal_pdf()
-    document = hashlib.sha256(pdf).hexdigest()
-    request('PUT', f'/api/sessions/{sid}/documents', {'documents': [{'id': document, 'title': 'Synthetic start list', 'fileName': 'start-list.pdf', 'bytes': len(pdf)}]}, token)
-    upload = urllib.request.Request(f'{base}/api/sessions/{sid}/documents/{document}', data=pdf, method='PUT',
-                                    headers={'Content-Type': 'application/pdf', 'Authorization': 'Bearer ' + token})
-    with urllib.request.urlopen(upload, timeout=10):
-        pass
+    document = declare(pdf, 'Synthetic start list')
+    expect(section).to_be_hidden()
+    send(document, pdf)
+    expect(section).to_be_visible(timeout=10000)
+    expect(link).to_have_text('Synthetic start list')
+    expect(link).to_have_attribute('target', '_blank')
+    expect(link).to_have_attribute('href', f'{collection}/{document}')
+    expect(section.locator('time')).to_have_attribute('datetime', updated)
+    expect(section.locator('.muted')).to_contain_text(f'{len(pdf)} B')
     url = f'/api/sessions/{sid}/documents/{document}'
     headers = page.evaluate("async url => { const r = await fetch(url); return { status: r.status, type: r.headers.get('content-type'), sniff: r.headers.get('x-content-type-options'), disposition: r.headers.get('content-disposition'), csp: r.headers.get('content-security-policy'), size: (await r.arrayBuffer()).byteLength }; }", url)
     assert headers['status'] == 200 and headers['type'] == 'application/pdf' and headers['sniff'] == 'nosniff', headers
@@ -146,6 +168,20 @@ def check_pdf(page, base, sid, token, request, require_viewer=True, browser_labe
         print('SKIPPED: this browser has no built-in PDF viewer; the served PDF headers were checked, viewer compatibility was not.')
     unlisted = page.evaluate("async url => (await fetch(url.replace(/[0-9a-f]{64}$/, '0'.repeat(64)))).status", url)
     assert unlisted == 404, 'A document that is not listed must answer 404'
+    page.set_viewport_size({'width': 390, 'height': 844})
+    expect(section).to_be_visible()
+    replacement = pdf + b'\n% Synthetic revision\n'
+    replacement_id = declare(replacement, 'Synthetic revised start list')
+    expect(link).to_have_attribute('href', f'{collection}/{document}')
+    send(replacement_id, replacement)
+    expect(link).to_have_text('Synthetic revised start list', timeout=10000)
+    expect(link).to_have_attribute('href', f'{collection}/{replacement_id}')
+    expect(link).to_have_attribute('target', '_blank')
+    expect(section.locator('.muted')).to_contain_text(f'{len(replacement)} B')
+    assert section.bounding_box()['width'] < 390
+    request('PUT', selection, {'documents': [], 'keepFileNames': []}, token)
+    expect(section).to_be_hidden(timeout=10000)
+    page.set_viewport_size({'width': 1100, 'height': 844})
     return viewer_checked
 
 
