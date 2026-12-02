@@ -186,6 +186,8 @@ class PipelineMixin:
         old = task["head_sha"]
         task["head_sha"] = head
         task["base_sha"] = base
+        # The branch now starts from the new master: verification compares with that.
+        task.pop("verified_sha", None)
         task["ci_since"] = iso(self.clock.now())
         task.pop("pending_merge", None)
         self.audit.event("master_merged", work_order=record["work_order"], old=old, sha=head,
@@ -374,7 +376,9 @@ class PipelineMixin:
         task["e2e"] = bool(task.get("e2e")) or bool(work_order["desktop_e2e"]) or touches_prefix(
             changes, self.cfg.policy.desktop_e2e_prefixes)
         record["attempts"]["develop"] = 0
-        if getattr(self, "parallel", False):
+        # Once a task has published an unverified commit it stays on the parallel check (which
+        # also runs with one VM), so that commit is never the baseline of a verification.
+        if getattr(self, "parallel", False) or task.get("parallel_check"):
             # With several VMs the change is published first and then verified and reviewed at
             # the same time (state "checking"); the pull request stays a draft meanwhile.
             task["parallel_check"] = True
@@ -411,7 +415,7 @@ class PipelineMixin:
         # A follow-up round: the same family reviewed an earlier commit of this branch.
         earlier = task["reviews"].get(family) or {}
         previous = incremental = None
-        if earlier.get("sha") and earlier["sha"] != head:
+        if earlier.get("sha") and earlier["sha"] != head and earlier.get("base") == task["base_sha"]:
             try:
                 incremental = self.git.diff(earlier["sha"], head)
                 previous = {"commit": earlier["sha"], "verdict": earlier.get("verdict"),
@@ -456,8 +460,7 @@ class PipelineMixin:
             # verification is verified on that commit, so an unverified (perhaps broken) commit
             # never becomes the baseline that explains a failure away.
             base = task.get("verified_sha") or task["base_sha"]
-            patch = self.git.git("diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv",
-                                 "--no-renames", f"{base}...{published}").encode("utf-8")
+            patch = self.git.binary_diff(base, published)
         else:
             base = task["head_sha"]
             patch = self.store.artifact_path(record["work_order"], task["pending_patch"]).read_bytes()
@@ -666,7 +669,7 @@ class PipelineMixin:
         verdict = review["verdict"]
         if any(f["severity"] in ("critical", "high") for f in findings):
             verdict = "request_changes"
-        task["reviews"][family] = {"sha": head, "verdict": verdict, "findings": findings,
+        task["reviews"][family] = {"sha": head, "base": task["base_sha"], "verdict": verdict, "findings": findings,
                                    "summary": review["summary"][:2000]}
         record["attempts"]["review"] = 0
         self.store.save_record(record)

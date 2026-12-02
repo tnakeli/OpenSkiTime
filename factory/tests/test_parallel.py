@@ -261,6 +261,27 @@ class ParallelTests(unittest.TestCase):
         self.assertIn(b"DuplicateImpulseTests.cs", verifies[1].files["patch.diff"])
         self.assertIn(b"FixTests.cs", verifies[1].files["patch.diff"])
 
+    def test_a_task_on_the_parallel_check_stays_on_it_with_one_vm(self):
+        from helpers import World
+
+        w = World()
+        try:
+            w.gh.add_issue(42, "x", "y", labels=["needs-triage"])
+            self.assertEqual(w.run_until("proposed"), "proposed")
+            w.approve_latest()
+            w.tick()
+            record = w.record()
+            record["task"]["parallel_check"] = True  # it published an unverified commit before
+            w.store.save_record(record)
+            self.assertFalse(w.orch.parallel)
+            for _ in range(6):
+                w.tick()
+                if w.record()["state"] in ("publishing", "checking", "verifying"):
+                    break
+            self.assertIn(w.record()["state"], ("publishing", "checking"))
+        finally:
+            w.close()
+
     def test_the_second_half_starts_on_a_later_tick(self):
         import time
 

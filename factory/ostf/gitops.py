@@ -74,6 +74,24 @@ class Git:
                            transient=bool(_TRANSIENT_GIT.search(stderr)))
         return result.stdout
 
+    def binary_diff(self, base_sha: str, head_sha: str) -> bytes:
+        """`git diff --binary base...head` as raw bytes (CRLF and binary content intact)."""
+        if not (_SHA.match(base_sha) and _SHA.match(head_sha)):
+            raise GitError("invalid commit")
+        env = dict(os.environ)
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env.pop("GIT_DIR", None)
+        env.pop("GIT_WORK_TREE", None)
+        args = ["diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
+                f"{base_sha}...{head_sha}"]
+        result = self._run(self._base_args() + args, cwd=str(self.workdir), capture_output=True,
+                           env=env, timeout=600)
+        if result.returncode != 0:
+            stderr = (result.stderr or b"").decode("utf-8", "replace").strip()
+            raise GitError(f"git diff failed: {stderr[:800]}",
+                           transient=bool(_TRANSIENT_GIT.search(stderr)))
+        return result.stdout
+
     # Setup ------------------------------------------------------------------------------
     def ensure_clone(self) -> None:
         self.hooks_dir.mkdir(parents=True, exist_ok=True)

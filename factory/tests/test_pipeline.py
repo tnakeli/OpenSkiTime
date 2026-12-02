@@ -1446,6 +1446,32 @@ class MasterSyncTests(Scenario):
         self.assertEqual(self.w.run_until("ready"), "ready")
         self.assertEqual(len(self.w.gh.ready), 1)  # already ready for review; not marked twice
 
+    def test_a_master_merge_resets_the_verified_commit(self):
+        self.assertEqual(self.to_ready(), "ready")
+        record = self.w.record()
+        record["task"]["verified_sha"] = record["task"]["head_sha"]
+        self.w.store.save_record(record)
+        self.push_to_master({"docs/other.md": "other\n"})
+        self.mark_dirty()
+        self.w.tick(700)
+        self.assertNotIn("verified_sha", self.w.record()["task"])
+
+    def test_a_crlf_change_keeps_its_line_endings_in_the_verified_diff(self):
+        self.assertEqual(self.to_ready(), "ready")
+        task = self.w.record()["task"]
+        work = self.w.root / "crlf-change"
+        run_git(self.w.root, "clone", "--quiet", str(self.w.origin), str(work))
+        run_git(work, "checkout", "--quiet", task["branch"])
+        (work / "crlf.txt").write_bytes(b"one\r\ntwo\r\n")
+        run_git(work, "-c", "core.autocrlf=false", "add", "crlf.txt")
+        run_git(work, "-c", "user.name=Other", "-c", "user.email=other@example.invalid", "commit",
+                "-q", "-m", "crlf")
+        run_git(work, "push", "-q", "origin", f"HEAD:{task['branch']}")
+        head = run_git(work, "rev-parse", "HEAD").strip()
+        self.w.git.fetch()
+        diff = self.w.git.binary_diff(task["base_sha"], head)
+        self.assertIn(b"+one\r\n", diff)
+
     def test_changelog_entries_from_both_sides_are_kept(self):
         patch = (new_file_patch("tests/OpenSkiTime.Tests/DuplicateImpulseTests.cs", ["public class D {}"])
                  + new_file_patch("CHANGELOG.md", ["# Changelog", "", "- Task entry"]))
