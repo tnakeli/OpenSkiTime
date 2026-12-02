@@ -11,6 +11,93 @@ namespace OpenSkiTime.Tests;
 public sealed class LiveControlPanelConnectionTests
 {
     [Fact]
+    public async Task PreDrawEntryToggleSerializesRapidChangesAndRestoresAfterFailedWithdrawal()
+    {
+        var name = "OpenSkiTime-panel-test-" + Guid.NewGuid().ToString("N");
+        await using var parent = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await using var session = new LiveControlSession();
+        await using var connection = new PanelConnection(name, session);
+        var connectionTask = connection.RunAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await parent.WaitForConnectionAsync(timeout.Token);
+        using var reader = new StreamReader(parent, leaveOpen: true);
+        var writer = new StreamWriter(parent, leaveOpen: true) { AutoFlush = true };
+
+        var competition = Guid.NewGuid();
+        var preDraw = new LivePreDraw(1, new("Synthetic SL", "Test slope", "SL", new(2026, 10, 3), true, "1234", "L", "", 0),
+            [], DateTimeOffset.UnixEpoch);
+        await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, competition, PreDraw: preDraw));
+        var panel = new PanelViewModel(session, connection);
+        panel.Update();
+
+        Assert.True(panel.PreDrawActive);
+        Assert.False(panel.EntriesPublished);
+        Assert.True(panel.Channels[0].CanPublish);
+        Assert.True(panel.Channels[1].CanPublish);
+        Assert.False(panel.Channels[2].CanPublish);
+
+        panel.EntriesPublished = true;
+        var publish = await ReadPreparationAsync(true);
+        panel.EntriesPublished = false;
+        Assert.True(panel.Busy);
+        await panel.ControlCommand.ExecuteAsync(panel.Channels[0].Refresh);
+        await ReplyAsync(publish, 2, true);
+
+        var withdrawal = await ReadPreparationAsync(false);
+        Assert.Equal(2, session.PreDraw!.Version);
+        await ReplyAsync(withdrawal, 3, false);
+        await ProcessFixture.Until(() => !panel.Busy);
+        Assert.False(panel.EntriesPublished);
+        Assert.False(session.PreDraw!.EntriesPublished);
+        Assert.Empty(session.PreDraw.Entries);
+
+        panel.EntriesPublished = true;
+        await ReplyAsync(await ReadPreparationAsync(true), 4, true);
+        await ProcessFixture.Until(() => !panel.Busy);
+        Assert.Single(session.PreDraw!.Entries);
+
+        panel.EntriesPublished = false;
+        var failed = await ReadPreparationAsync(false);
+        await writer.WriteLineAsync(JsonSerializer.Serialize(new ControlPanelInput(failed, ControlPanelAction.State,
+            PreparationError: "Synthetic preparation failure."), LiveJson.Options));
+        await ProcessFixture.Until(() => !panel.Busy);
+        Assert.True(panel.EntriesPublished);
+        Assert.True(session.PreDraw!.EntriesPublished);
+        Assert.Equal(4, session.PreDraw.Version);
+        Assert.Contains("Could not update entry visibility", panel.Error, StringComparison.Ordinal);
+
+        await writer.DisposeAsync();
+        parent.Dispose();
+        await connectionTask.WaitAsync(timeout.Token);
+
+        async Task<Guid> ReadPreparationAsync(bool published)
+        {
+            ControlPanelOutput output;
+            do
+            {
+                var line = await reader.ReadLineAsync(timeout.Token);
+                output = JsonSerializer.Deserialize<ControlPanelOutput>(line!, LiveJson.Options)!;
+            }
+            while (output.SnapshotRequestId is null);
+            Assert.Equal(published, output.RequestedSettings!.EntriesPublished);
+            return output.SnapshotRequestId.Value;
+        }
+
+        Task ReplyAsync(Guid request, long version, bool published)
+        {
+            var reply = new ControlPanelInput(request, ControlPanelAction.State, competition,
+                PreDraw: preDraw with
+                {
+                    Version = version,
+                    EntriesPublished = published,
+                    Entries = published ? [new("entry-1", "TEST", "Synthetic", "FIN", "", "")] : []
+                });
+            return writer.WriteLineAsync(JsonSerializer.Serialize(reply, LiveJson.Options));
+        }
+    }
+
+    [Fact]
     public async Task PanelStartObtainsFreshSnapshotAndSettingsBeforePublishingAndDisconnectStopsWorkers()
     {
         var name = "OpenSkiTime-panel-test-" + Guid.NewGuid().ToString("N");

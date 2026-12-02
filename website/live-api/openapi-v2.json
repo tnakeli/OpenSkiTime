@@ -1,0 +1,273 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OpenSkiTime Live API",
+    "version": "2.0.0",
+    "summary": "Read published alpine races before the draw and follow unofficial live results.",
+    "description": "Opt in with api=2 and confirm X-OpenSkiTime-Live-Api contains 2. SignalR viewers opt in with WatchSync(sessionId, 2). The viewer API v1 and publisher protocol 2 remain supported.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "externalDocs": {
+    "url": "https://openskiti.me/live-api/"
+  },
+  "servers": [
+    {
+      "url": "https://live.openskiti.me",
+      "description": "Hosted service"
+    },
+    {
+      "url": "http://localhost:5078",
+      "description": "Local live timing on the race computer (default address)"
+    }
+  ],
+  "security": [],
+  "paths": {
+    "/api/sessions": {
+      "get": {
+        "operationId": "listRaces",
+        "summary": "Races published now",
+        "description": "Every race with published state, newest race date first. An empty list means that no race is published.",
+        "responses": {
+          "200": {
+            "description": "The published races.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Race"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-OpenSkiTime-Live-Api": {
+                "schema": {
+                  "type": "string",
+                  "const": "1, 2"
+                }
+              },
+              "X-OpenSkiTime-Live-Instance": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "parameters": [
+          {
+            "name": "api",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "const": 2
+            }
+          }
+        ]
+      }
+    },
+    "/api/capabilities": {
+      "get": {
+        "operationId": "readCapabilities",
+        "summary": "Optional features of the server",
+        "description": "Tells whether the server offers PDF documents and with which limits. A server released before this endpoint answers 404, which means no optional features.",
+        "responses": {
+          "200": {
+            "description": "The capabilities.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An older server without optional features."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/sessions/{sessionId}/documents": {
+      "get": {
+        "operationId": "listDocuments",
+        "summary": "PDF documents of one race",
+        "description": "The documents that can be downloaded now. The list is empty for a race without documents and for an unknown, expired or deleted race.",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The documents.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentList"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/sessions/{sessionId}/documents/{documentId}": {
+      "get": {
+        "operationId": "readDocument",
+        "summary": "One PDF document",
+        "description": "The file, served as application/pdf with X-Content-Type-Options: nosniff, an inline Content-Disposition with the file name and a restrictive Content-Security-Policy. Only documents in the race's current list are served; byte ranges are supported.",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "description": "The id of a document in the list.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PDF file.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The race has no such document in its current list, or the race is unknown, expired or deleted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/api/sessions/{sessionId}/state": {
+      "get": {
+        "operationId": "readState",
+        "summary": "Complete state of one race",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "api",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "const": 2
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncMessage"
+                }
+              }
+            },
+            "headers": {
+              "X-OpenSkiTime-Live-Api": {
+                "schema": {
+                  "type": "string",
+                  "const": "1, 2"
+                }
+              },
+              "X-OpenSkiTime-Live-Instance": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server has no state for this ID: unknown, not published yet, not restored after a server restart, expired or deleted."
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "TooManyRequests": {
+        "description": "Too many requests from this address. Wait before trying again."
+      }
+    },
+    "schemas": {
+      "Race": {
+        "$ref": "./live-api-v2.schema.json#/$defs/Race"
+      },
+      "State": {
+        "$ref": "./live-api-v2.schema.json#/$defs/State"
+      },
+      "SyncMessage": {
+        "$ref": "./live-api-v2.schema.json#/$defs/SyncMessage"
+      },
+      "DeltaMessage": {
+        "$ref": "./live-api-v2.schema.json#/$defs/DeltaMessage"
+      },
+      "BeaconMessage": {
+        "$ref": "./live-api-v2.schema.json#/$defs/BeaconMessage"
+      },
+      "PreDraw": {
+        "$ref": "./live-api-v2.schema.json#/$defs/PreDraw"
+      },
+      "Capabilities": {
+        "$ref": "./live-api.schema.json#/$defs/Capabilities"
+      },
+      "DocumentList": {
+        "$ref": "./live-api.schema.json#/$defs/DocumentList"
+      }
+    }
+  }
+}
