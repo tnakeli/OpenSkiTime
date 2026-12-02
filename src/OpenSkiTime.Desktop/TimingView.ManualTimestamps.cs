@@ -31,7 +31,10 @@ public sealed partial class TimingView
         // Tunnel on the second press: column headers handle pointer presses themselves, so DoubleTapped would miss them.
         grid.AddHandler(PointerPressedEvent, BeginManualTimestampFromCell, RoutingStrategies.Tunnel);
         grid.AddHandler(KeyDownEvent, BeginManualTimestampFromKey, RoutingStrategies.Tunnel);
-        grid.AddHandler(PointerPressedEvent, RememberContextTimestamp, RoutingStrategies.Tunnel);
+        // CaptureContextSelection handles row right-clicks first, so this must also see handled presses.
+        grid.AddHandler(PointerPressedEvent, RememberContextTimestamp, RoutingStrategies.Tunnel, handledEventsToo: true);
+        // A keyboard-opened menu (Shift+F10) must never reuse the target of an aborted right-click.
+        grid.AddHandler(KeyDownEvent, ForgetContextTimestamp, RoutingStrategies.Tunnel, handledEventsToo: true);
         DataContextChanged += (_, _) => WatchManualTimestampEditor(DataContext as MainViewModel);
     }
 
@@ -95,6 +98,8 @@ public sealed partial class TimingView
     private void RememberContextTimestamp(object? sender, PointerPressedEventArgs e)
     {
         if (sender is not DataGrid grid || !e.GetCurrentPoint(grid).Properties.IsRightButtonPressed) { return; }
+        _contextChannel = null;
+        _contextCell = null;
         var ancestors = Ancestry(e.Source).OfType<Control>().ToArray();
         var cell = ancestors.FirstOrDefault(x => GetTimestampChannel(x) is not null);
         _contextCell = cell?.Tag as TimingTimestampCell;
@@ -113,22 +118,25 @@ public sealed partial class TimingView
         _manualMenuItems.Clear();
         if (_viewModel is not { } vm) { return; }
         var all = ManualTimestampChannels();
-        var channels = _contextChannel is { } one && all.Contains(one) ? [one] : all;
+        // Consume the right-click target now: the click handlers below keep their own copy.
+        var contextChannel = _contextChannel;
+        var contextCell = _contextCell;
+        ForgetContextTimestamp();
+        var channels = contextChannel is { } one && all.Contains(one) ? [one] : all;
         _manualMenuItems.Add(new Separator());
         foreach (var channel in channels)
         {
-            var cell = _contextChannel == channel ? _contextCell : null;
+            var cell = contextChannel == channel ? contextCell : null;
             var item = new MenuItem { Header = $"Enter {MainViewModel.TimingPositionLabel(channel)} time…" };
             item.Click += (_, _) => vm.BeginManualTimestamp(channel, cell);
             _manualMenuItems.Add(item);
         }
         foreach (var added in _manualMenuItems) { menu.Items.Add(added); }
-        menu.Closed -= ForgetContextTimestamp;
-        menu.Closed += ForgetContextTimestamp;
     }
 
-    private void ForgetContextTimestamp(object? sender, RoutedEventArgs e)
-    { Dispatcher.UIThread.Post(() => { _contextChannel = null; _contextCell = null; }, DispatcherPriority.Background); }
+    private void ForgetContextTimestamp(object? sender, KeyEventArgs e) => ForgetContextTimestamp();
+
+    private void ForgetContextTimestamp() { _contextChannel = null; _contextCell = null; }
 
     private void OpenManualTimestampMenu(object? sender, RoutedEventArgs e)
     {

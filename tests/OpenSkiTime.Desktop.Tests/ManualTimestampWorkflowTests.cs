@@ -249,6 +249,32 @@ public partial class DesktopWorkflowTests
             await TypeManualTimestampAsync(window, view, "12:00:41.23");
             Assert.False(editor.IsVisible);
 
+            // Real right-clicks on the START and FINISH cells offer only the clicked position and cancelling changes nothing.
+            window.UpdateLayout();
+            var auditBefore = workspace.Timing.Snapshot!.AuditVersion;
+            foreach (var (channel, label) in new[] { (0, "Enter Start time…"), (1, "Enter Finish time…") })
+            {
+                var target = grid.GetVisualDescendants().OfType<Border>()
+                    .First(b => TimingView.GetTimestampChannel(b) == channel && b.Tag is TimingTimestampCell && b.Bounds.Width > 0);
+                var at = target.TranslatePoint(new Point(8, 8), window)!.Value;
+                window.MouseDown(at, MouseButton.Right);
+                window.MouseUp(at, MouseButton.Right);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(grid.ContextMenu!.IsOpen);
+                var offered = grid.ContextMenu.Items.OfType<MenuItem>().Select(x => x.Header?.ToString()!)
+                    .Where(x => x.StartsWith("Enter ", StringComparison.Ordinal)).ToArray();
+                Assert.Equal([label], offered);
+                grid.ContextMenu.Items.OfType<MenuItem>().Single(x => Equals(x.Header, label)).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                grid.ContextMenu.Close();
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(editor.IsVisible);
+                Assert.Equal(channel == 0 ? "Start" : "Finish", vm.ManualTimestampPosition);
+                window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(editor.IsVisible);
+            }
+            Assert.Equal(auditBefore, workspace.Timing.Snapshot!.AuditVersion);
+
             // Assignment gives the independent net time and two ManualTime audit records.
             var keys = workspace.Timing.Snapshot!.Observations.Select(o => o.Observation.Key).ToArray();
             await DropTimingRacer(view, vm.CreateTimingDrag(bib)!, keys[0]);
@@ -256,7 +282,10 @@ public partial class DesktopWorkflowTests
             Assert.False(vm.IsError, vm.StatusMessage);
             Assert.Equal("0:41.23 m", vm.TimingRows.Single(r => r.Bib == bib).DisplayTime);
             var saved = await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value);
-            Assert.Equal(2, saved.Audit.Count(a => a.After.Kind == DecisionKind.ManualTime));
+            var manual = saved.Audit.Where(a => a.After.Kind == DecisionKind.ManualTime).ToArray();
+            Assert.Equal(2, manual.Length);
+            Assert.All(manual, a => Assert.Equal((vm.TimingOperator, MainViewModel.DefaultManualTimestampReason), (a.Operator, a.Reason)));
+            Assert.Empty(saved.Packets);
             window.Close();
         }
         finally
