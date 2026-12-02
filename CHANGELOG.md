@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Enter time…** in the Timing TIMESTAMPS header and **Enter Start/Interm/Finish time…** in the TIMESTAMPS right-click menu open the manual timestamp editor for a missing impulse, in addition to double-click and F2. Validation and correction history are unchanged. ([#196](https://github.com/tnakeli/OpenSkiTime/issues/196))
 - **Announcements…** in Timing posts and clears race notices while Local or Cloud live timing is running. Posts and clears stay in the series file with the operator and time, and the upgrade saves a backup of older series files. ([#145](https://github.com/tnakeli/OpenSkiTime/issues/145))
 - **Ignore selected timestamps…** in Timing marks one or more unassigned start, finish or intermediate timestamps as ignored after confirmation. The operator and reason are recorded for each timestamp, and the whole selection can be restored in one undo. ([#142](https://github.com/tnakeli/OpenSkiTime/issues/142))
 

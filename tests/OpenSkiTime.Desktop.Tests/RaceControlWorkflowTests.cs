@@ -324,7 +324,10 @@ public partial class DesktopWorkflowTests
                 grid.ContextMenu!.Open(grid);
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 Assert.Contains(AllTimingMenuItems(grid.ContextMenu!.Items), x => Equals(x.Header, "DSQ · disqualified"));
-                var items = grid.ContextMenu.Items.OfType<MenuItem>().ToArray();
+                var items = grid.ContextMenu.Items.OfType<MenuItem>().Where(x => x.Header?.ToString()?.StartsWith("Enter ", StringComparison.Ordinal) != true).ToArray();
+                var enter = grid.ContextMenu.Items.OfType<MenuItem>().Where(x => x.Header?.ToString()?.StartsWith("Enter ", StringComparison.Ordinal) == true)
+                    .Select(x => x.Header!.ToString()!).ToArray();
+                Assert.Equal(name == "TimestampsGrid" ? ["Enter Start time…", .. Enumerable.Range(1, vm.TimingCheckpoints.Count).Select(i => $"Enter Interm {i} time…"), "Enter Finish time…"] : [], enter);
                 Assert.Equal(5, items.Count(x => x.Command == vm.ClassifyTimingCommand));
                 Assert.Equal(name == "TimestampsGrid" ? timestampActions : [],
                     items.Where(x => x.Command != vm.ClassifyTimingCommand).Select(x => x.Header?.ToString()));

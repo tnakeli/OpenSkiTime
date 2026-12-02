@@ -168,4 +168,132 @@ public partial class DesktopWorkflowTests
             { Directory.Delete(root, true); }
         }
     }
+
+    [AvaloniaFact]
+    public async Task ButtonAndContextMenuOpenTheManualTimestampEditorAndCancelLeavesDataUnchanged()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "openskitime-manual-timestamp-ui", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var file = Path.Combine(root, "Synthetic-Manual-Entry.ost");
+            var cache = new FisLocalStore(root);
+            await cache.SaveListAsync(SyntheticFisArchive());
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var date = new DateOnly(2026, 9, 27);
+            var series = await workspace.CreateAsync(file, new("Synthetic race weekend", "Test slope", "Test club", date, date, "FIN", "2026/27"));
+            series = await workspace.SaveCompetitionAsync(null, new("Synthetic Slalom", "SL1", date, Discipline.Slalom, RaceType.Fis, 2, 1, "1234"), series.Revision);
+            var competition = series.Competitions[0];
+            var revision = series.Revision;
+            revision = (await workspace.SaveCategoryRuleAsync(null, new("Test 2000", 2000, 2000, null, 0), revision)).Revision;
+            for (var i = 0; i < 2; i++)
+            {
+                revision = (await workspace.SaveDeskRowAsync(null, new($"TEST{i:00}", "Athlete", 2000, $"{123456 + i}", "FIN", "Synthetic club", Gender.Female),
+                    competition.Id, true, null, revision)).Revision;
+            }
+            await SaveCachedFisPointsAsync(workspace, cache);
+            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" }, fisStore: cache,
+                recentSeriesStore: new RecentSeriesStore(root), timingPreferencesStore: new TimingPreferencesStore(root));
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            Assert.False(vm.IsError, vm.StatusMessage);
+            var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1366, Height = 850 };
+            window.Show();
+            var view = window.FindControl<TimingView>("TimingWorkspace")!;
+            var grid = view.FindControl<DataGrid>("TimestampsGrid")!;
+            var editor = view.FindControl<Border>("ManualTimestampEditor")!;
+            Assert.Empty(vm.TimestampRows);
+            Assert.False(editor.IsVisible);
+
+            var bib = vm.TimingRows[0].Bib;
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            var button = view.FindControl<Button>("EnterManualTimestamp")!;
+            Assert.True(button.IsVisible);
+            Assert.NotEqual("SaveManualTimestamp", button.Name);
+            Assert.NotEqual(view.FindControl<Button>("SaveManualTimestamp")!.Content, button.Content);
+            var audit = workspace.Timing!.Snapshot!.AuditVersion;
+
+            // Button: choose Start, cancel with Escape: nothing is stored.
+            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["Start", "Finish"], view.ManualTimestampMenu!.Items.OfType<MenuItem>().Select(x => x.Header!.ToString()!).ToArray());
+            view.ManualTimestampMenu.Items.OfType<MenuItem>().First().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(editor.IsVisible);
+            Assert.Equal("Start", vm.ManualTimestampPosition);
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(editor.IsVisible);
+            Assert.Empty(vm.TimestampRows);
+            Assert.Equal(audit, workspace.Timing.Snapshot!.AuditVersion);
+
+            // Button: choose Start and save 12:00:00.00.
+            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            view.ManualTimestampMenu!.Items.OfType<MenuItem>().First().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            await TypeManualTimestampAsync(window, view, "12:00:00.00");
+            Assert.False(editor.IsVisible);
+
+            // Context menu on the empty area lists every position; Finish opens the Finish editor.
+            grid.ContextMenu!.Open(grid);
+            Dispatcher.UIThread.RunJobs();
+            var entries = grid.ContextMenu.Items.OfType<MenuItem>().Select(x => x.Header?.ToString()).Where(x => x!.StartsWith("Enter ", StringComparison.Ordinal)).Select(x => x!).ToArray();
+            Assert.Equal(["Enter Start time…", "Enter Finish time…"], entries);
+            grid.ContextMenu.Items.OfType<MenuItem>().Single(x => Equals(x.Header, "Enter Finish time…")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            grid.ContextMenu.Close();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(editor.IsVisible);
+            Assert.Equal("Finish", vm.ManualTimestampPosition);
+            await TypeManualTimestampAsync(window, view, "12:00:41.23");
+            Assert.False(editor.IsVisible);
+
+            // Real right-clicks on the START and FINISH cells offer only the clicked position and cancelling changes nothing.
+            window.UpdateLayout();
+            var auditBefore = workspace.Timing.Snapshot!.AuditVersion;
+            foreach (var (channel, label) in new[] { (0, "Enter Start time…"), (1, "Enter Finish time…") })
+            {
+                var target = grid.GetVisualDescendants().OfType<Border>()
+                    .First(b => TimingView.GetTimestampChannel(b) == channel && b.Tag is TimingTimestampCell && b.Bounds.Width > 0);
+                var at = target.TranslatePoint(new Point(8, 8), window)!.Value;
+                window.MouseDown(at, MouseButton.Right);
+                window.MouseUp(at, MouseButton.Right);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(grid.ContextMenu!.IsOpen);
+                var offered = grid.ContextMenu.Items.OfType<MenuItem>().Select(x => x.Header?.ToString()!)
+                    .Where(x => x.StartsWith("Enter ", StringComparison.Ordinal)).ToArray();
+                Assert.Equal([label], offered);
+                grid.ContextMenu.Items.OfType<MenuItem>().Single(x => Equals(x.Header, label)).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                grid.ContextMenu.Close();
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(editor.IsVisible);
+                Assert.Equal(channel == 0 ? "Start" : "Finish", vm.ManualTimestampPosition);
+                window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(editor.IsVisible);
+            }
+            Assert.Equal(auditBefore, workspace.Timing.Snapshot!.AuditVersion);
+
+            // Assignment gives the independent net time and two ManualTime audit records.
+            var keys = workspace.Timing.Snapshot!.Observations.Select(o => o.Observation.Key).ToArray();
+            await DropTimingRacer(view, vm.CreateTimingDrag(bib)!, keys[0]);
+            await DropTimingRacer(view, vm.CreateTimingDrag(bib)!, keys[1]);
+            Assert.False(vm.IsError, vm.StatusMessage);
+            Assert.Equal("0:41.23 m", vm.TimingRows.Single(r => r.Bib == bib).DisplayTime);
+            var saved = await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value);
+            var manual = saved.Audit.Where(a => a.After.Kind == DecisionKind.ManualTime).ToArray();
+            Assert.Equal(2, manual.Length);
+            Assert.Equal([(0, TimeSpan.FromHours(12).Ticks), (1, TimeSpan.FromHours(12).Ticks + 412_300_000L)],
+                manual.Select(a => (a.After.Timestamp!.Channel, a.After.Timestamp.DeviceTicks % TimeSpan.TicksPerDay)).OrderBy(x => x.Channel).ToArray());
+            Assert.All(manual, a => Assert.Equal((vm.TimingOperator, MainViewModel.DefaultManualTimestampReason), (a.Operator, a.Reason)));
+            Assert.Empty(saved.Packets);
+            window.Close();
+        }
+        finally
+        {
+            if (Path.GetFullPath(root).StartsWith(Path.Combine(Path.GetTempPath(), "openskitime-manual-timestamp-ui") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            { Directory.Delete(root, true); }
+        }
+    }
 }
