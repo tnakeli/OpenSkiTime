@@ -44,7 +44,7 @@ internal sealed partial class SqliteSeriesFileSession
         // Serialize (base64 of up to 10 MiB) before the write transaction opens, so timing capture never waits for it.
         var metaJson = JsonSerializer.Serialize(StoredCustomPdf.From(info));
         var dataJson = JsonSerializer.Serialize(Data(info, bytes));
-        await InPdfTransactionAsync<bool>(async (connection, transaction) =>
+        await InBulkPdfTransactionAsync<bool>(async (connection, transaction) =>
         {
             // The owner is checked in the transaction that inserts the PDF, so a concurrent competition removal cannot orphan it.
             if (info.Scope == CustomPdfScope.Competition && await CountAsync(connection, transaction,
@@ -80,7 +80,7 @@ internal sealed partial class SqliteSeriesFileSession
         // Hash and serialize before the write transaction opens, so timing capture never waits for this work.
         var hash = CustomPdfRules.Sha256(bytes);
         var dataJson = JsonSerializer.Serialize(new StoredCustomData(CustomPdfInfo.IdPrefix + id.ToString("N"), originalFileName, at, "custom", hash, bytes));
-        return InPdfTransactionAsync(async (connection, transaction) =>
+        return InBulkPdfTransactionAsync(async (connection, transaction) =>
         {
             var info = await RequireInfoAsync(connection, transaction, id, ct);
             var updated = info with { OriginalFileName = originalFileName, Length = bytes.LongLength, Sha256 = hash, UpdatedAt = at };
@@ -149,6 +149,20 @@ internal sealed partial class SqliteSeriesFileSession
     }
 
     private static StoredCustomData Data(CustomPdfInfo info, byte[] bytes) => new(info.ReportId, info.OriginalFileName, info.UpdatedAt, "custom", info.Sha256, bytes);
+
+    /// <summary>
+    /// Adding or replacing a PDF writes up to 10 MiB (about 13 MiB of JSON) and commits it durably. That must never queue a raw
+    /// timing packet behind it, so these writes need the same idle ownership as the other bulk edits: they are refused, with an
+    /// actionable message, while this or another process captures timing in the file. The lease is held until the commit.
+    /// </summary>
+    private async Task<T> InBulkPdfTransactionAsync<T>(Func<SqliteConnection, SqliteTransaction, Task<T>> action, CancellationToken ct)
+    {
+        FileStream lease;
+        try { lease = AcquireIdleWriteLease(); }
+        catch (SeriesFileException ex)
+        { throw new SeriesFileException("Timing is being captured in this event file. Add or replace the custom PDF after leaving the Timing view; renaming, removing and the Live selection stay available.", ex); }
+        using (lease) { return await InPdfTransactionAsync(action, ct); }
+    }
 
     private async Task<T> InPdfTransactionAsync<T>(Func<SqliteConnection, SqliteTransaction, Task<T>> action, CancellationToken ct)
     {

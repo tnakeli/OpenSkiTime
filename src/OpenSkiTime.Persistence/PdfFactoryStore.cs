@@ -56,26 +56,26 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
         ArgumentNullException.ThrowIfNull(report);
         return SavePdfSettingAsync("report/" + report.ReportId, JsonSerializer.Serialize(report), ct);
     }
-    public Task SetPdfLiveAsync(string reportId, bool enabled, CancellationToken ct = default)
+    public Task SetPdfLiveAsync(string reportId, bool enabled, string? expectedSha256 = null, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reportId);
         // Older PDF Factory readers expect every non-profile value to deserialize as a receipt.
         var key = "live/" + reportId;
         var value = new { ReportId = key, FileName = "", GeneratedAt = default(DateTimeOffset), SourceVersion = "", PdfHash = "", Enabled = enabled };
-        return SavePdfSettingAsync(key, JsonSerializer.Serialize(value), ct, CustomPdfInfo.TryParseReportId(reportId, out _) ? reportId : null);
+        return SavePdfSettingAsync(key, JsonSerializer.Serialize(value), ct, CustomPdfInfo.TryParseReportId(reportId, out _) ? reportId : null, enabled ? expectedSha256 : null);
     }
-    private async Task SavePdfSettingAsync(string id, string json, CancellationToken ct, string? requiredKey = null)
+    private async Task SavePdfSettingAsync(string id, string json, CancellationToken ct, string? requiredKey = null, string? expectedSha256 = null)
     {
         CheckOpen();
         try
         {
             await using var connection = await OpenPdfConnectionAsync(SqliteOpenMode.ReadWrite, ct);
-            await SavePdfSettingCoreAsync(connection, id, json, requiredKey, ct);
+            await SavePdfSettingCoreAsync(connection, id, json, requiredKey, expectedSha256, ct);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
         { throw SqliteSeriesFileStore.FileError(ex); }
     }
-    private static async Task SavePdfSettingCoreAsync(SqliteConnection connection, string id, string json, string? requiredKey, CancellationToken ct)
+    private static async Task SavePdfSettingCoreAsync(SqliteConnection connection, string id, string json, string? requiredKey, string? expectedSha256, CancellationToken ct)
     {
         await using (var durability = connection.CreateCommand())
         {
@@ -90,11 +90,16 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
         await command.ExecuteNonQueryAsync(ct);
         if (requiredKey is not null)
         {
-            // A Live choice for a custom PDF that was removed in the meantime must fail, not leave an orphan row.
-            command.CommandText = "SELECT count(*) FROM PdfFactory WHERE Id=$required";
+            // A Live choice for a custom PDF that was removed or replaced in the meantime must fail, not leave an orphan row or
+            // select bytes the operator never saw.
+            command.CommandText = "SELECT Json FROM PdfFactory WHERE Id=$required";
             command.Parameters.AddWithValue("$required", requiredKey);
-            if ((long)(await command.ExecuteScalarAsync(ct))! == 0)
+            var storedJson = await command.ExecuteScalarAsync(ct) as string;
+            if (storedJson is null)
             { throw new DomainValidationException("This custom PDF no longer exists. Reopen PDF Factory to see the current list."); }
+            if (expectedSha256 is not null
+                && !string.Equals(StoredJson.Read<StoredCustomPdf>(storedJson, "custom PDF metadata").PdfHash, expectedSha256, StringComparison.Ordinal))
+            { throw new DomainValidationException("This custom PDF was replaced in the meantime. Review the current PDF in PDF Factory, then tick Live again."); }
             command.Parameters.Clear();
         }
         command.CommandText = "INSERT INTO PdfFactory (Id, Json) VALUES ($id, $json) ON CONFLICT(Id) DO UPDATE SET Json=excluded.Json";

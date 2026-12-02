@@ -319,9 +319,9 @@ public sealed class CustomPdfTests : IDisposable
         var second = Info(Guid.Parse("22222222-2222-2222-2222-222222222222"), new string('a', 300) + ".pdf", s_at.AddSeconds(1));
         var third = Info(Guid.Parse("33333333-3333-3333-3333-333333333333"), "StartList-1.pdf", s_at.AddSeconds(2));
         var names = CustomPdfRules.LiveNames([third, second, first], ["StartList-1.pdf"]);
-        Assert.Equal(name[..87] + "-11111111.pdf", names[first.Id]);
-        Assert.Equal(name[..87] + "-22222222.pdf", names[second.Id]);
-        Assert.Equal("StartList-1-33333333.pdf", names[third.Id]);
+        Assert.Equal(name[..63] + "-" + new string('1', 32) + ".pdf", names[first.Id]);
+        Assert.Equal(name[..63] + "-" + new string('2', 32) + ".pdf", names[second.Id]);
+        Assert.Equal("StartList-1-" + new string('3', 32) + ".pdf", names[third.Id]);
         Assert.Equal(3, names.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(names.Values, x => Assert.True(IsLiveFileName(x), x));
     }
@@ -332,11 +332,78 @@ public sealed class CustomPdfTests : IDisposable
         var first = Info(Guid.Parse("11111111-1111-1111-1111-111111111111"), "rules.pdf", s_at);
         var second = Info(Guid.Parse("22222222-2222-2222-2222-222222222222"), "rules.pdf", s_at.AddSeconds(1));
         var both = CustomPdfRules.LiveNames([first, second], []);
-        Assert.Equal("rules-11111111.pdf", both[first.Id]);
-        Assert.Equal("rules-22222222.pdf", both[second.Id]);
+        Assert.Equal("rules-" + new string('1', 32) + ".pdf", both[first.Id]);
+        Assert.Equal("rules-" + new string('2', 32) + ".pdf", both[second.Id]);
         // Removing or unchecking the first never moves the survivor onto the first one's name.
-        Assert.Equal("rules-22222222.pdf", CustomPdfRules.LiveNames([second], [])[second.Id]);
-        Assert.Equal("rules-11111111.pdf", CustomPdfRules.LiveNames([first], [])[first.Id]);
+        Assert.Equal("rules-" + new string('2', 32) + ".pdf", CustomPdfRules.LiveNames([second], [])[second.Id]);
+        Assert.Equal("rules-" + new string('1', 32) + ".pdf", CustomPdfRules.LiveNames([first], [])[first.Id]);
+    }
+
+    [Fact]
+    public void LiveNamesUseTheFullIdSoIdsSharingAnEightCharacterPrefixNeverMoveWhenOneIsRemoved()
+    {
+        var first = Info(Guid.Parse("abcdef12-0000-0000-0000-000000000001"), "rules.pdf", s_at);
+        var second = Info(Guid.Parse("abcdef12-0000-0000-0000-000000000002"), "rules.pdf", s_at.AddSeconds(1));
+        var both = CustomPdfRules.LiveNames([first, second], []);
+        Assert.Equal("rules-abcdef120000000000000000" + "00000001.pdf", both[first.Id]);
+        Assert.Equal("rules-abcdef120000000000000000" + "00000002.pdf", both[second.Id]);
+        Assert.Equal(both[second.Id], CustomPdfRules.LiveNames([second], [])[second.Id]);
+        Assert.Equal(both[first.Id], CustomPdfRules.LiveNames([first], [])[first.Id]);
+    }
+
+    [Fact]
+    public async Task LiveChoiceOfAStaleRowFailsAfterTheContentWasReplacedByAnotherWorkspace()
+    {
+        var (workspace, path, _) = await NewSeriesAsync();
+        await using var _ = workspace;
+        var id = Guid.NewGuid();
+        var original = await workspace.AddCustomPdfForFileAsync(path, id, "Rules", CustomPdfScope.Series, null, "rules.pdf", Pdf("public"), s_at);
+        await using var other = new SeriesWorkspace(new SqliteSeriesFileStore());
+        await other.OpenAsync(path);
+        var draft = await other.ReplaceCustomPdfForFileAsync(path, id, "draft.pdf", Pdf("private draft"), s_later);
+
+        await Assert.ThrowsAsync<DomainValidationException>(() => workspace.SetPdfLiveForFileAsync(path, original.ReportId, true, expectedSha256: original.Sha256));
+        var settings = await workspace.ReadPdfFactoryAsync();
+        Assert.Empty(settings.LiveReports);
+        Assert.False(settings.CustomPdfs.Single().Live);
+        Assert.Equal(0, await RowCountAsync(path, "live/custom%"));
+
+        // A fresh selection of the content that is shown succeeds; unchecking never needs a hash.
+        await workspace.SetPdfLiveForFileAsync(path, draft.ReportId, true, expectedSha256: draft.Sha256);
+        Assert.True((await workspace.ReadPdfFactoryAsync()).CustomPdfs.Single().Live);
+        await workspace.SetPdfLiveForFileAsync(path, draft.ReportId, false, expectedSha256: original.Sha256);
+        Assert.False((await workspace.ReadPdfFactoryAsync()).CustomPdfs.Single().Live);
+    }
+
+    [Fact]
+    public async Task AddAndReplaceAreRefusedWhileTimingIsCapturedWhileSmallChangesStayAvailable()
+    {
+        var (workspace, path, _) = await NewSeriesAsync();
+        await using var _ = workspace;
+        var id = Guid.NewGuid();
+        var added = await workspace.AddCustomPdfForFileAsync(path, id, "Rules", CustomPdfScope.Series, null, "rules.pdf", Pdf("one"), s_at);
+        var big = Pdf("big", CustomPdfRules.MaxDocumentBytes - 200);
+        Assert.True(big.Length <= CustomPdfRules.MaxDocumentBytes);
+
+        // Another process (or this one) owning capture holds the exclusive capture lease of the file.
+        using (new FileStream(path + ".capture.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            var addEx = await Assert.ThrowsAsync<SeriesFileException>(() =>
+                workspace.AddCustomPdfForFileAsync(path, Guid.NewGuid(), "Big", CustomPdfScope.Series, null, "big.pdf", big, s_later));
+            Assert.Contains("Timing is being captured", addEx.Message);
+            await Assert.ThrowsAsync<SeriesFileException>(() => workspace.ReplaceCustomPdfForFileAsync(path, id, "big.pdf", big, s_later));
+            // Small metadata changes are single short writes and stay available.
+            await workspace.RenameCustomPdfForFileAsync(path, id, "Renamed", s_later);
+            await workspace.SetPdfLiveForFileAsync(path, added.ReportId, true, expectedSha256: added.Sha256);
+        }
+        var settings = await workspace.ReadPdfFactoryAsync();
+        Assert.Equal(("Renamed", "rules.pdf", added.Sha256), (settings.CustomPdfs.Single().Title, settings.CustomPdfs.Single().OriginalFileName, settings.CustomPdfs.Single().Sha256));
+
+        // After capture ends the same operations succeed.
+        var replaced = await workspace.ReplaceCustomPdfForFileAsync(path, id, "big.pdf", big, s_later);
+        Assert.Equal(big.Length, replaced.Length);
+        await workspace.AddCustomPdfForFileAsync(path, Guid.NewGuid(), "Big", CustomPdfScope.Series, null, "big2.pdf", big, s_later);
+        Assert.Equal(2, (await workspace.ReadPdfFactoryAsync()).CustomPdfs.Count);
     }
 
     [Fact]

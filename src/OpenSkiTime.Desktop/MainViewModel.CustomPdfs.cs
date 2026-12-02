@@ -153,7 +153,7 @@ public sealed partial class MainViewModel
         try
         {
             var selected = !row.Live;
-            await Task.Run(() => workspace.SetPdfLiveForFileAsync(file, row.Info.ReportId, selected));
+            await Task.Run(() => workspace.SetPdfLiveForFileAsync(file, row.Info.ReportId, selected, expectedSha256: row.Info.Sha256));
             if (workspace.FilePath != file) { return; }
             row.Live = selected;
             UpdatePdfLiveStatuses(_livePanel?.State);

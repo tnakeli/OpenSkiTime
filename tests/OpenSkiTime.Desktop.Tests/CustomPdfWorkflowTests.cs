@@ -192,7 +192,7 @@ public partial class DesktopWorkflowTests
             var empty = (Guid competition) => new LivePdfSelection(competition, []);
 
             var forFirst = MainViewModel.AddCustomPdfs(empty(setup.First), settings, Stage);
-            string Name(string title, string stem) => stem + "-" + settings.CustomPdfs.Single(x => x.Title == title).Id.ToString("N")[..8] + ".pdf";
+            string Name(string title, string stem) => stem + "-" + settings.CustomPdfs.Single(x => x.Title == title).Id.ToString("N") + ".pdf";
             Assert.Equal([Name("For everyone", "everyone"), Name("First only", "first")], forFirst.Reports.Select(x => x.FileName));
             Assert.Equal(["For everyone", "First only"], forFirst.Reports.Select(x => x.Title));
             var forSecond = MainViewModel.AddCustomPdfs(empty(setup.Second), settings, Stage);
@@ -241,7 +241,7 @@ public partial class DesktopWorkflowTests
             Assert.Empty(MainViewModel.AddCustomPdfs(new(setup.First, []), await setup.Workspace.ReadPdfFactoryAsync(), i => "p-" + i.Sha256).Reports);
             await vm.CustomPdfs.Single().ToggleLiveCommand.ExecuteAsync(null);
             var replaced = Offer(await setup.Workspace.ReadPdfFactoryAsync());
-            Assert.Equal("rules-v2-" + vm.CustomPdfs.Single().Info.Id.ToString("N")[..8] + ".pdf", replaced.FileName);
+            Assert.Equal("rules-v2-" + vm.CustomPdfs.Single().Info.Id.ToString("N") + ".pdf", replaced.FileName);
             Assert.NotEqual(before.ReceiptHash, replaced.ReceiptHash);
 
             await vm.CustomPdfs.Single().RemoveCommand.ExecuteAsync(null);

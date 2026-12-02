@@ -41,7 +41,8 @@ public interface IPdfFactoryStore
 {
     Task<PdfFactorySettings> ReadPdfFactoryAsync(CancellationToken ct = default);
     Task SavePrintProfileAsync(EventPrintProfile profile, CancellationToken ct = default);
-    Task SetPdfLiveAsync(string reportId, bool enabled, CancellationToken ct = default);
+    /// <summary>Saves the Live selection. Enabling a custom PDF with <paramref name="expectedSha256"/> fails when the stored content differs, compared in the transaction that writes the selection.</summary>
+    Task SetPdfLiveAsync(string reportId, bool enabled, string? expectedSha256 = null, CancellationToken ct = default);
     Task SaveGeneratedPdfAsync(GeneratedPdf report, CancellationToken ct = default);
     /// <summary>Embeds a validated custom PDF; Live stays unchecked. Fails when the series already holds the maximum.</summary>
     Task AddCustomPdfAsync(CustomPdfInfo info, byte[] bytes, CancellationToken ct = default);
@@ -63,11 +64,11 @@ public sealed partial class SeriesWorkspace
         => WithSessionAsync(async s => { await PdfStore(s).SavePrintProfileAsync(profile, ct); return true; }, ct);
     public Task SaveGeneratedPdfAsync(GeneratedPdf report, CancellationToken ct = default)
         => WithSessionAsync(async s => { await PdfStore(s).SaveGeneratedPdfAsync(report, ct); return true; }, ct);
-    public Task SetPdfLiveForFileAsync(string filePath, string reportId, bool enabled, CancellationToken ct = default)
+    public Task SetPdfLiveForFileAsync(string filePath, string reportId, bool enabled, string? expectedSha256 = null, CancellationToken ct = default)
         => WithSessionAsync(async s =>
         {
             if (s.FilePath != filePath) { throw new SeriesConflictException(); }
-            await PdfStore(s).SetPdfLiveAsync(reportId, enabled, ct); return true;
+            await PdfStore(s).SetPdfLiveAsync(reportId, enabled, expectedSha256, ct); return true;
         }, ct);
     /// <summary>Adds a custom PDF after validating title, scope, file name and bytes. It is never selected for Live.</summary>
     public Task<CustomPdfInfo> AddCustomPdfForFileAsync(string filePath, Guid id, string title, CustomPdfScope scope, Guid? competitionId,
