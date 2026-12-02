@@ -91,13 +91,41 @@ internal sealed partial class SqliteSeriesFileSession
         }, ct);
     }
 
-    public Task RemoveCustomPdfAsync(Guid id, CancellationToken ct = default)
-        => InPdfTransactionAsync<bool>(async (connection, transaction) =>
+    /// <summary>
+    /// Hides the PDF and clears its Live selection in one small transaction, which is safe during timing capture. The large
+    /// embedded row is reclaimed afterwards, only while no process captures timing; otherwise it stays hidden (unreadable,
+    /// uncounted, unpublished) until the next idle add, replace or remove reclaims it.
+    /// </summary>
+    public async Task RemoveCustomPdfAsync(Guid id, CancellationToken ct = default)
+    {
+        await InPdfTransactionAsync<bool>(async (connection, transaction) =>
         {
             var info = await RequireInfoAsync(connection, transaction, id, ct);
-            await DeleteCustomRowsAsync(connection, transaction, id, ct);
+            await DeleteRowAsync(connection, transaction, info.ReportId, ct);
+            await DeleteRowAsync(connection, transaction, "live/" + info.ReportId, ct);
             return true;
         }, ct);
+        FileStream lease;
+        try { lease = AcquireIdleWriteLease(); }
+        catch (SeriesFileException) { return; }
+        using (lease)
+        {
+            await InPdfTransactionAsync<bool>(async (connection, transaction) =>
+            {
+                await ReclaimOrphanedCustomDataAsync(connection, transaction, ct);
+                return true;
+            }, ct);
+        }
+    }
+
+    private static async Task ReclaimOrphanedCustomDataAsync(SqliteConnection connection, SqliteTransaction transaction, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        // 'customdata/' is 11 characters, so the id suffix starts at 12.
+        command.CommandText = "DELETE FROM PdfFactory WHERE Id LIKE 'customdata/%' AND NOT EXISTS (SELECT 1 FROM PdfFactory m WHERE m.Id = 'custom/' || substr(PdfFactory.Id, 12))";
+        await command.ExecuteNonQueryAsync(ct);
+    }
 
     public async Task<CustomPdfContent> ReadCustomPdfAsync(Guid id, CancellationToken ct = default)
     {
@@ -161,7 +189,14 @@ internal sealed partial class SqliteSeriesFileSession
         try { lease = AcquireIdleWriteLease(); }
         catch (SeriesFileException ex)
         { throw new SeriesFileException("Timing is being captured in this event file. Add or replace the custom PDF after leaving the Timing view; renaming, removing and the Live selection stay available.", ex); }
-        using (lease) { return await InPdfTransactionAsync(action, ct); }
+        using (lease)
+        {
+            return await InPdfTransactionAsync(async (connection, transaction) =>
+            {
+                await ReclaimOrphanedCustomDataAsync(connection, transaction, ct);
+                return await action(connection, transaction);
+            }, ct);
+        }
     }
 
     private async Task<T> InPdfTransactionAsync<T>(Func<SqliteConnection, SqliteTransaction, Task<T>> action, CancellationToken ct)
@@ -235,18 +270,6 @@ internal sealed partial class SqliteSeriesFileSession
         command.Transaction = transaction;
         command.CommandText = "DELETE FROM PdfFactory WHERE Id=$id";
         command.Parameters.AddWithValue("$id", id);
-        await command.ExecuteNonQueryAsync(ct);
-    }
-
-    private static async Task DeleteCustomRowsAsync(SqliteConnection connection, SqliteTransaction transaction, Guid id, CancellationToken ct)
-    {
-        var n = id.ToString("N");
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "DELETE FROM PdfFactory WHERE Id IN ($meta, $data, $live)";
-        command.Parameters.AddWithValue("$meta", CustomPdfInfo.IdPrefix + n);
-        command.Parameters.AddWithValue("$data", CustomDataPrefix + n);
-        command.Parameters.AddWithValue("$live", "live/" + CustomPdfInfo.IdPrefix + n);
         await command.ExecuteNonQueryAsync(ct);
     }
 }

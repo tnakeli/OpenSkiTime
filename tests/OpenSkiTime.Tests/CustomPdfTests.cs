@@ -407,6 +407,36 @@ public sealed class CustomPdfTests : IDisposable
     }
 
     [Fact]
+    public async Task RemovingALargePdfDuringCaptureHidesItAtOnceAndReclaimsTheBytesOnceIdle()
+    {
+        var (workspace, path, _) = await NewSeriesAsync();
+        await using var _ = workspace;
+        var id = Guid.NewGuid();
+        var big = Pdf("big", CustomPdfRules.MaxDocumentBytes - 200);
+        var added = await workspace.AddCustomPdfForFileAsync(path, id, "Big", CustomPdfScope.Series, null, "big.pdf", big, s_at);
+        await workspace.SetPdfLiveForFileAsync(path, added.ReportId, true, expectedSha256: added.Sha256);
+        var dataRow = "customdata/" + id.ToString("N");
+
+        using (new FileStream(path + ".capture.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            await workspace.RemoveCustomPdfForFileAsync(path, id);
+            // Hidden and unpublished immediately, but the large row is not deleted while another instance captures timing.
+            var during = await workspace.ReadPdfFactoryAsync();
+            Assert.Empty(during.CustomPdfs);
+            Assert.Empty(during.LiveReports);
+            await Assert.ThrowsAsync<DomainValidationException>(() => workspace.ReadCustomPdfForFileAsync(path, id));
+            Assert.Equal(0, await RowCountAsync(path, "custom/%"));
+            Assert.Equal(0, await RowCountAsync(path, "live/custom%"));
+            Assert.Equal(1, await RowCountAsync(path, dataRow));
+        }
+
+        // The next idle write reclaims the hidden bytes.
+        await workspace.AddCustomPdfForFileAsync(path, Guid.NewGuid(), "Small", CustomPdfScope.Series, null, "s.pdf", Pdf("s"), s_later);
+        Assert.Equal(0, await RowCountAsync(path, dataRow));
+        Assert.Single((await workspace.ReadPdfFactoryAsync()).CustomPdfs);
+    }
+
+    [Fact]
     public void OnlyAnExactPdfPrefixWithinTheSizeLimitIsAccepted()
     {
         CustomPdfRules.ValidatePdf("%PDF-"u8.ToArray());
