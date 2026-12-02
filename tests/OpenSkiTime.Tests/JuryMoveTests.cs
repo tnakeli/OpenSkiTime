@@ -182,6 +182,50 @@ public sealed class JuryMoveTests : IDisposable
     }
 
     [Fact]
+    public async Task RepeatedDocumentedMoveSavesInRunOneAndTwoAndIsAttributedToItsOperator()
+    {
+        foreach (var runNumber in new[] { 1, 2 })
+        {
+            var (workspace, plan, desk) = await SeedAsync($"repeat-{runNumber}.ost");
+            await using var _ = workspace;
+            var path = PathFor($"repeat-{runNumber}.ost");
+            if (runNumber == 2)
+            {
+                desk = await workspace.MarkRunStartedAsync(desk.Revisions.Single().Id, desk.SeriesRevision, "Starter", s_at);
+                var finishes = plan.Entries.Select((x, i) => new RunFinish(x.Entrant.CompetitorId, FinishStatus.Finished, 6000 + i)).ToArray();
+                plan = FisStartOrder.SecondRun(desk.Revisions.Single(), finishes);
+                desk = await workspace.SaveStartListAsync(new(plan, desk.SeriesRevision, "Operator", "Run 2", s_at));
+            }
+            var id = plan.Entries[0].Entrant.CompetitorId;
+            var toThree = new StartListChange(StartListChangeKind.Move, "Late at the gate", id, 3, Jury: s_jury);
+            var toOne = new StartListChange(StartListChangeKind.Move, "Late at the gate", id, 1, Jury: s_jury);
+            var steps = new[] { FisStartOrder.ApplyNewMove(plan, toThree) };
+            steps = [.. steps, FisStartOrder.ApplyNewMove(steps[0], toOne)];
+            steps = [.. steps, FisStartOrder.ApplyNewMove(steps[1], toThree)];
+            var revision = desk.SeriesRevision;
+            foreach (var step in steps)
+            { revision = (await workspace.SaveStartListAsync(new(step, revision, "Saving operator", "Move", s_at))).SeriesRevision; }
+            var saved = (await workspace.ReadStartListsAsync(plan.CompetitionId)).Revisions.Where(x => x.Plan.RunNumber == runNumber).MaxBy(x => x.Revision)!;
+            Assert.Equal(3, saved.Plan.Changes!.Count);
+            Assert.Equal(steps[2].Entries.Select(x => x.Entrant.CompetitorId), saved.Plan.Entries.Select(x => x.Entrant.CompetitorId));
+            Assert.Equal(id, saved.Plan.Entries[2].Entrant.CompetitorId);
+            // Every save of the sequence, the repeated one included, is a new decision by the Jury operator.
+            await workspace.BackupAsync(path + ".bak");
+            var records = (await new SqliteAuditTrailReader().ReadAsync(path + ".bak", new(Source: "StartLists"))).Records
+                .Where(x => x.Summary.Contains("Jury", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(3, records.Length);
+            Assert.All(records, x => Assert.Equal("Jury secretary (saved by Saving operator)", x.Operator));
+            // The repeated move still cannot be slipped in before a reordering of the recorded ones.
+            var juryB = new JuryDecision("Jury decision 5/2026", "Jury member", s_jury.At.AddMinutes(5));
+            var other = new StartListChange(StartListChangeKind.Move, "B late", plan.Entries[1].Entrant.CompetitorId, 4, Jury: juryB);
+            var withOther = FisStartOrder.ApplyNewMove(steps[2], other);
+            revision = (await workspace.SaveStartListAsync(new(withOther, revision, "Saving operator", "Move B", s_at))).SeriesRevision;
+            var reordered = FisStartOrder.Apply(FisStartOrder.Apply(plan, other), toThree);
+            await Assert.ThrowsAsync<DomainValidationException>(() => workspace.SaveStartListAsync(new(reordered, revision, "Saving operator", "Swap", s_at)));
+        }
+    }
+
+    [Fact]
     public async Task ReorderingDocumentedMovesIsRefusedAndBibAssignmentKeepsItsOwnOperator()
     {
         var (workspace, drawn, desk) = await SeedAsync("reorder.ost");

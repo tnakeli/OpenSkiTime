@@ -79,18 +79,21 @@ internal sealed partial class SqliteSeriesFileSession
                 .Select(x => JsonSerializer.Serialize(x)).ToList();
             var keptFrom = 0;
             var addedMove = false;
+            var skipped = new List<string>();
             // Later runs keep their reason-only moves and are not checked here.
             foreach (var move in (plan.RunNumber <= 2 ? plan.Changes ?? [] : []).Where(x => x.Kind == StartListChangeKind.Move))
             {
                 var text = JsonSerializer.Serialize(move);
                 var found = previousMoves.IndexOf(text, keptFrom);
-                // A recorded move that is found only before the kept position was reordered, not added.
-                if (found < 0 && previousMoves.Contains(text))
+                // Not found after the kept position: a recorded move that was skipped over (kept moves jumped past it) and comes
+                // back was reordered. Any other move is new, also when an identical decision was recorded and kept earlier (the
+                // same decision may be repeated). A legacy move without Jury metadata fails here, so it cannot be reordered.
+                if (found < 0 && skipped.Contains(text))
                 { throw new DomainValidationException("Recorded start-order moves must keep their order; a new move is added after them."); }
                 if (found < 0) { FisStartOrder.RequireJuryDecision(move, plan.RunNumber); addedMove = true; }
                 else if (addedMove)
                 { throw new DomainValidationException("Recorded start-order moves must keep their order; a new move is added after them."); }
-                else { keptFrom = found + 1; }
+                else { skipped.AddRange(previousMoves.Skip(keptFrom).Take(found - keptFrom)); keptFrom = found + 1; }
             }
             if (run is null)
             {
