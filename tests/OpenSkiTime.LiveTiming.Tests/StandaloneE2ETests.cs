@@ -25,13 +25,18 @@ public sealed class StandaloneE2ETests
         var snapshot = SyntheticRace.Create(3);
         worker.Offer(snapshot);
         var path = Path.GetTempFileName();
+        var secondPath = Path.GetTempFileName();
         try
         {
             var pdf = "%PDF-1.4\n% synthetic report\n"u8.ToArray();
             var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pdf));
             await File.WriteAllBytesAsync(path, pdf);
+            var secondPdf = "%PDF-1.4\n% second synthetic report\n"u8.ToArray();
+            var secondHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(secondPdf));
+            await File.WriteAllBytesAsync(secondPath, secondPdf);
             var race = Guid.NewGuid();
             var report = new LivePdfSource("start-list.pdf", "Start list", path, new string('0', 64), snapshot.UpdatedAt);
+            var second = new LivePdfSource("results.pdf", "Results", secondPath, secondHash, snapshot.UpdatedAt);
             worker.OfferDocuments(new(race, [report]));
             await worker.StartAsync(ProcessFixture.Artifact("Worker"),
                 new PublisherOptions(PublisherKind.Cloud, server.Endpoint, PublisherKey: server.PublisherKey), ProcessFixture.Host);
@@ -39,16 +44,17 @@ public sealed class StandaloneE2ETests
             var url = $"api/sessions/{worker.ResumeSession!.SessionId}/documents";
             Assert.Empty((await http.GetFromJsonAsync<LiveDocumentList>(url, LiveJson.Options))!.Documents);
 
-            worker.OfferDocuments(new(race, [report with { ReceiptHash = hash }]));
+            report = report with { ReceiptHash = hash };
+            worker.OfferDocuments(new(race, [report, second]));
             worker.Offer(SyntheticRace.Update(snapshot, 1, LiveStatus.Finished, 6012));
-            await ProcessFixture.Until(() => worker.Health.PdfStatus?.Any(x => x.Message == "Published") == true);
+            await ProcessFixture.Until(() => worker.Health.PdfStatus?.Count(x => x.Message == "Published") == 2);
             Assert.Equal(pdf, await http.GetByteArrayAsync($"{url}/{hash}"));
             Assert.Equal(6012, (await Read(http, worker.ResumeSession!)).Runs[0].Results[0].Hundredths);
 
             // An unchanged selection should stay idle past the retry interval, even if the local file disappears.
             File.Delete(path);
             await Task.Delay(TimeSpan.FromSeconds(11));
-            Assert.Equal("Published", Assert.Single(worker.Health.PdfStatus!).Message);
+            Assert.All(worker.Health.PdfStatus!, status => Assert.Equal("Published", status.Message));
             // Refresh must verify the receipt again while retaining the last good server copy.
             await worker.CommandAsync("refresh");
             await ProcessFixture.Until(() => worker.Health.PdfStatus?.Any(x => x.Message.Contains("missing", StringComparison.Ordinal)) == true);
@@ -56,11 +62,24 @@ public sealed class StandaloneE2ETests
 
             await worker.CommandAsync("stop");
             await ProcessFixture.Until(() => worker.Health.State == PublisherState.Stopped);
-            worker.OfferDocuments(new(race, []));
-            await ProcessFixture.Until(() => worker.Health.PdfStatus is { Length: 0 } && worker.Health.PdfError is null);
-            Assert.Empty((await http.GetFromJsonAsync<LiveDocumentList>(url, LiveJson.Options))!.Documents);
+            await Task.Delay(500);
+            Assert.Contains("missing", worker.Health.PdfStatus!.Single(x => x.FileName == report.FileName).Message);
+            Assert.Equal("Published", worker.Health.PdfStatus!.Single(x => x.FileName == second.FileName).Message);
+
+            var addedWhileStopped = second with { FileName = "other.pdf" };
+            worker.OfferDocuments(new(race, [second, addedWhileStopped]));
+            await ProcessFixture.Until(() => worker.Health.PdfStatus is [{ FileName: "results.pdf" }]);
+            Assert.Equal("Published", Assert.Single(worker.Health.PdfStatus!).Message);
+            Assert.Equal("results.pdf", Assert.Single((await http.GetFromJsonAsync<LiveDocumentList>(url, LiveJson.Options))!.Documents).FileName);
+            Assert.Equal(secondPdf, await http.GetByteArrayAsync($"{url}/{secondHash}"));
+
+            await worker.CommandAsync("delete");
+            await ProcessFixture.Until(() => worker.Health.PublicUrl is null);
+            Assert.Null(worker.Health.PdfCompetitionId);
+            Assert.Null(worker.Health.PdfError);
+            Assert.Null(worker.Health.PdfStatus);
         }
-        finally { File.Delete(path); }
+        finally { File.Delete(path); File.Delete(secondPath); }
     }
 
     [Fact]

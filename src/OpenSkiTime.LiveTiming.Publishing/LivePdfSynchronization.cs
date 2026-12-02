@@ -6,7 +6,8 @@ public sealed record LivePdfSyncResult(LivePdfStatus[] Reports, string? Error = 
 
 public static class LivePdfSynchronization
 {
-    public static async Task<LivePdfSyncResult> SyncAsync(LiveDocumentPublisher publisher, LivePdfSelection selection, CancellationToken ct)
+    public static async Task<LivePdfSyncResult> SyncAsync(LiveDocumentPublisher publisher, LivePdfSelection selection, CancellationToken ct,
+        bool removalsOnly = false)
     {
         ArgumentNullException.ThrowIfNull(publisher);
         ArgumentNullException.ThrowIfNull(selection);
@@ -20,7 +21,7 @@ public static class LivePdfSynchronization
 
         var documents = new List<LiveDocument>();
         long bytes = 0;
-        foreach (var report in reports)
+        foreach (var report in removalsOnly ? [] : reports)
         {
             ct.ThrowIfCancellationRequested();
             if (report.Path is null || report.ReceiptHash is null)
