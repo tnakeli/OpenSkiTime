@@ -900,6 +900,24 @@ class RetryTests(Scenario):
         # The findings went back to the developer for one more round.
         self.assertEqual(len([r for r in self.w.backend.requests if r.role == "develop"]), developed + 1)
 
+    def test_retry_from_a_parallel_check_verifies_the_change_again(self):
+        self.triage_and_approve()
+        self.assertEqual(self.w.run_until("awaiting_ci"), "awaiting_ci")
+        record = self.w.record()
+        record["task"].update({"check_verify": {"sha": record["task"]["head_sha"], "passed": False}})
+        record["blocked_from"] = "checking"
+        record["state"] = "blocked"
+        self.w.store.save_record(record)
+        verifies = len([r for r in self.w.backend.requests if r.role == "verify"])
+        self.w.clock.advance(60)
+        self.w.gh.user_comment(42, "/factory retry OST-0042")
+        self.w.tick()
+        record = self.w.record()
+        # The failed verification was not reused: the change was verified again, then concluded.
+        self.assertEqual(len([r for r in self.w.backend.requests if r.role == "verify"]), verifies + 1)
+        self.assertTrue(record["task"]["check_verify"]["passed"])
+        self.assertEqual(record["state"], "awaiting_ci")
+
     def test_retry_is_refused_outside_a_blocked_task(self):
         self.w.run_until("proposed")
         self.w.clock.advance(60)
@@ -1243,6 +1261,15 @@ class ReviewTests(Scenario):
         # The high finding coerced the reviewer's 'approve' into request_changes on the first SHA.
         develop_requests = [r for r in self.w.backend.requests if r.role == "develop"]
         self.assertIn(b"Test asserts nothing", develop_requests[1].files["prompt.md"])
+        # The second round is a follow-up: earlier findings and only the new change.
+        first, follow_up = review_requests
+        self.assertNotIn("incremental.diff", first.files)
+        self.assertNotIn(b"Follow-up round", first.files["prompt.md"])
+        self.assertIn(b"Follow-up round", follow_up.files["prompt.md"])
+        self.assertIn(b"Test asserts nothing", follow_up.files["previous-review.json"])
+        self.assertIn(b"MoreTests.cs", follow_up.files["incremental.diff"])
+        self.assertNotIn(b"DuplicateImpulseTests.cs", follow_up.files["incremental.diff"])
+        self.assertIn(b"DuplicateImpulseTests.cs", follow_up.files["branch.diff"])
 
     def test_unresolved_high_findings_block_after_the_iteration_limit(self):
         finding = {"severity": "critical", "file": "general", "line": 0, "title": "Data loss",
@@ -1418,6 +1445,32 @@ class MasterSyncTests(Scenario):
         self.w.pass_ci()
         self.assertEqual(self.w.run_until("ready"), "ready")
         self.assertEqual(len(self.w.gh.ready), 1)  # already ready for review; not marked twice
+
+    def test_a_master_merge_resets_the_verified_commit(self):
+        self.assertEqual(self.to_ready(), "ready")
+        record = self.w.record()
+        record["task"]["verified_sha"] = record["task"]["head_sha"]
+        self.w.store.save_record(record)
+        self.push_to_master({"docs/other.md": "other\n"})
+        self.mark_dirty()
+        self.w.tick(700)
+        self.assertNotIn("verified_sha", self.w.record()["task"])
+
+    def test_a_crlf_change_keeps_its_line_endings_in_the_verified_diff(self):
+        self.assertEqual(self.to_ready(), "ready")
+        task = self.w.record()["task"]
+        work = self.w.root / "crlf-change"
+        run_git(self.w.root, "clone", "--quiet", str(self.w.origin), str(work))
+        run_git(work, "checkout", "--quiet", task["branch"])
+        (work / "crlf.txt").write_bytes(b"one\r\ntwo\r\n")
+        run_git(work, "-c", "core.autocrlf=false", "add", "crlf.txt")
+        run_git(work, "-c", "user.name=Other", "-c", "user.email=other@example.invalid", "commit",
+                "-q", "-m", "crlf")
+        run_git(work, "push", "-q", "origin", f"HEAD:{task['branch']}")
+        head = run_git(work, "rev-parse", "HEAD").strip()
+        self.w.git.fetch()
+        diff = self.w.git.binary_diff(task["base_sha"], head)
+        self.assertIn(b"+one\r\n", diff)
 
     def test_changelog_entries_from_both_sides_are_kept(self):
         patch = (new_file_patch("tests/OpenSkiTime.Tests/DuplicateImpulseTests.cs", ["public class D {}"])

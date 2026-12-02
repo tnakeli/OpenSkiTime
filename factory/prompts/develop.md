@@ -34,6 +34,21 @@ disposable, network-restricted Windows VM. Nothing you do outside the repository
   real-window suite), list it under the tests you ran as not run with the reason, and finish
   the work order. A missing tool is never a reason for `status: "blocked"`; the factory and
   the maintainer run those checks separately.
+- Before you finish, review your own change the way the independent reviewer will. Reviews of
+  earlier work orders most often found:
+  - concurrency: two calls or events in quick succession (a toggle switched on and off, a
+    retry while the first attempt is still running) that race, publish stale state or
+    overwrite each other; serialize them or make the last one win explicitly;
+  - fail-closed behavior: an error, timeout, missing file or unsupported platform must leave
+    data unchanged and visible, never silently skip a check, publish partial data or claim
+    success;
+  - resource exhaustion: unbounded uploads, downloads, retries, buffers or connections that can
+    starve timing capture or result publishing;
+  - platform differences: code and tests that assume Windows behavior (paths, file locking,
+    credential storage, the status line) must still pass on Linux, or be limited to Windows
+    explicitly;
+  - tests that do not prove the behavior: assert the exact expected values, and cover the
+    failure and recovery paths that the acceptance criteria name.
 - Update documentation affected by the behavior change.
 - When the change is visible to a user, add one entry under `[Unreleased]` in `CHANGELOG.md`
   (desktop application) or `CHANGELOG-LIVE.md` (live timing server), in the style of the
