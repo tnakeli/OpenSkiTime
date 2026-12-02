@@ -9,6 +9,8 @@
           <TextBlock Text="PDF Factory" Classes="cardTitle" />
           <TextBlock Name="PdfSummaryText" Text="{Binding PdfSummary}" Classes="supportingText" TextWrapping="Wrap"
                      IsVisible="{Binding PdfSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock Text="{Binding PdfLiveNotice}" Classes="supportingText attention" TextWrapping="Wrap"
+                     IsVisible="{Binding PdfLiveNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         </StackPanel>
         <TextBlock Grid.Column="2" Text="Generating PDFs…" Classes="supportingText attention" IsVisible="{Binding IsPdfBusy}" VerticalAlignment="Center" />
         <Button Grid.Column="4" Content="Generate All" Command="{Binding GenerateAllPdfsCommand}" IsEnabled="{Binding !IsPdfBusy}" Classes="primaryAction" VerticalAlignment="Center" />
@@ -76,6 +78,13 @@
             </Panel>
           </DataTemplate></DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="LIVE" Width="Auto">
+          <DataGridTemplateColumn.CellTemplate><DataTemplate>
+            <CheckBox IsChecked="{Binding Live, Mode=OneWay}" Command="{Binding ToggleLiveCommand}"
+                      AutomationProperties.Name="{Binding Name, StringFormat='Share {0} live'}" HorizontalAlignment="Center" />
+          </DataTemplate></DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTextColumn Header="LIVE STATUS" Binding="{Binding LiveStatus}" Width="Auto" />
         <DataGridTemplateColumn Header="ACTIONS" Width="Auto">
           <DataGridTemplateColumn.CellTemplate><DataTemplate>
             <StackPanel Orientation="Horizontal" Spacing="6" Margin="12,0" VerticalAlignment="Center">

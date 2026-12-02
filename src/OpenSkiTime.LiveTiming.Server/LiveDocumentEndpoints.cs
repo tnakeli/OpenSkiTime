@@ -12,7 +12,7 @@ public static class LiveDocumentEndpoints
     /// One PDF as the raw request body. The session token is checked and the document must be listed before the body limit is raised to
     /// the declared size (at most 10 MiB) and any byte is read, so an unauthorized request never gets the larger limit.
     /// </summary>
-    public static async Task<IResult> Upload(Guid id, string documentId, HttpContext context, SessionStore store, TimeSpan uploadTimeout)
+    public static async Task<IResult> Upload(Guid id, string documentId, HttpContext context, SessionStore store, TimeSpan uploadTimeout, Func<Task>? listingChanged = null)
     {
         ArgumentNullException.ThrowIfNull(context); ArgumentNullException.ThrowIfNull(store);
         var header = context.Request.Headers.Authorization.ToString();
@@ -68,7 +68,8 @@ public static class LiveDocumentEndpoints
         catch (OperationCanceledException) when (!context.RequestAborted.IsCancellationRequested) { return Results.StatusCode(408); }
         catch (BadHttpRequestException ex) when (ex.StatusCode == 413) { return Results.StatusCode(413); }
         if (body is null || received != body.Length) { return Results.BadRequest(); }
-        store.AddDocument(id, documentId, body);
+        var changed = store.AddDocument(id, documentId, body);
+        if (changed && listingChanged is not null) { await listingChanged(); }
         return Results.Ok();
     }
 }

@@ -115,7 +115,8 @@ public sealed record TimingTimestampRow(string Key, int? Bib, string Name, IRead
     }
 }
 
-public sealed record TimingDragCompetitor(Guid Workspace, Guid ListId, int Bib, string Name, string? StartKey, IReadOnlyList<string> AssignedKeys);
+public sealed record TimingDragCompetitor(Guid Workspace, Guid ListId, int Bib, string Name, string? StartKey,
+    IReadOnlyList<string> AssignedKeys, TimingStatus Status);
 
 public sealed record TimingDropPreview(string Bib, string Result, bool IsValid)
 {

@@ -55,7 +55,7 @@ class TriageMixin:
             return False
         if self.pick_family("triage", order=TRIAGE_ORDER) is None:
             return False
-        busy = getattr(self, "_busy", set())
+        busy = self._busy_wos() if hasattr(self, "_busy_wos") else set()
         for listed in self.store.records():
             # Reloaded each time: with parallel VMs another worker may have triaged, or a tick
             # cancelled, this record while this worker's VM job ran without the lock.

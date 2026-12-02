@@ -44,19 +44,40 @@ FILE_TOOLS_ONLY = ("## Tool restriction\n\nUse only the file viewing and search 
                    "the terminal: a denied command ends this run without an answer.")
 
 
+FOLLOW_UP_ROUND = (
+    "## Follow-up round\n\n"
+    "You reviewed an earlier commit of this branch. Your earlier findings are in "
+    "`C:\\ostf\\in\\previous-review.json` and the changes made since then in "
+    "`C:\\ostf\\in\\incremental.diff`.\n\n"
+    "1. Check each earlier finding against the current code. Repeat it only if it is not fixed.\n"
+    "2. Review `incremental.diff` in full, as described above.\n"
+    "3. Report a new finding in code that `incremental.diff` does not change only when it is "
+    "critical or high and you are confident it is real; the earlier round already reviewed "
+    "that code.")
+
+
 def review_inputs(work_order: dict[str, Any], changed_files: list[str], diff: str,
-                  file_tools_only: bool = False) -> dict[str, bytes]:
+                  file_tools_only: bool = False, previous: dict[str, Any] | None = None,
+                  incremental: str | None = None) -> dict[str, bytes]:
     parts = [_template("review")]
     if file_tools_only:
         parts.append(FILE_TOOLS_ONLY)
+    follow_up = previous is not None and incremental is not None
+    if follow_up:
+        parts.append(FOLLOW_UP_ROUND)
     parts += [_data_section("Approved work order", work_order),
               _data_section("Files changed by the branch", "\n".join(changed_files))]
-    return {
+    files = {
         "prompt.md": "\n\n".join(parts).encode("utf-8"),
         "workorder.json": json.dumps(work_order, indent=2, ensure_ascii=False).encode("utf-8"),
         "branch.diff": diff.encode("utf-8"),
         "schema.json": schema_bytes("review"),
     }
+    if follow_up:
+        # The reviewer's own earlier output, already validated and normalized by the factory.
+        files["previous-review.json"] = json.dumps(previous, indent=2, ensure_ascii=False).encode("utf-8")
+        files["incremental.diff"] = incremental.encode("utf-8")
+    return files
 
 
 def triage_inputs(issue: dict[str, Any], comments: list[dict[str, Any]],

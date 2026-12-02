@@ -202,7 +202,8 @@
         "id": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Lowercase hexadecimal SHA-256 of the file. The ID identifies the content: the same ID always names the same bytes." },
         "title": { "type": "string", "description": "Title for display, one line of at most 100 characters." },
         "fileName": { "type": "string", "description": "Suggested file name: ASCII letters, digits, dot, dash, underscore and space, ending in .pdf." },
-        "bytes": { "type": "integer", "minimum": 1, "description": "Size of the file; at most 10 MiB." }
+        "bytes": { "type": "integer", "minimum": 1, "description": "Size of the file; at most 10 MiB." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "When PDF Factory generated this published version. Older publishers may omit it." }
       }
     },
     "DocumentList": {
@@ -223,7 +224,8 @@
         "maxDocuments": { "type": "integer", "description": "Documents per race." },
         "maxDocumentBytes": { "type": "integer", "description": "Size of one file." },
         "maxSessionBytes": { "type": "integer", "description": "Total size of the documents of one race." },
-        "maxServerBytes": { "type": "integer", "description": "Total size of the documents of all races on the server." }
+        "maxServerBytes": { "type": "integer", "description": "Total size of the documents of all races on the server." },
+        "atomicReplacement": { "type": "boolean", "description": "True when the server supports retaining published PDFs while replacements upload." }
       }
     },
     "Capabilities": {
