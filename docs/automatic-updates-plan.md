@@ -1,12 +1,12 @@
 # Automatic updates implementation plan
 
-Agreed 2026-11-26; not implemented yet. OpenSkiTime checks openskiti.me for a newer release, downloads the signed installer from GitHub Releases when the operator asks for it, and installs it with the existing Inno Setup installer when the operator clicks **Restart to update**. The application then starts again with the event series that was open. Nothing is installed without that click. The design is deliberately small: one static file, one download, one list of trusted signers, the existing installer, no channels and no new dependencies.
+Agreed 2026-11-26. The desktop checks openskiti.me for a newer release, downloads and verifies the signed installer on request, and hands off to Inno Setup when the operator clicks **Restart to update**. The installer-side restart and release checks are tracked in #223. After a successful update, the desktop reopens the prior event series if available.
 
 ## Decisions
 
 | Topic | Decision |
 |---|---|
-| Installation | Only after the operator clicks **Restart to update**. Never automatic, never on exit, never at startup. |
+| Installation | Setup launches after an accepted window close initiated by **Restart to update**. |
 | Update check | Always on; there is no setting. The About privacy text and the website privacy page say so. |
 | Mechanism | The application checks, downloads, verifies and launches; Inno Setup installs. The full installer (about 290 MB) is downloaded for every update. No delta updates, Velopack or MSIX. |
 | Race state | No update-specific rules. **Restart to update** closes the window through the normal close path; whatever closing allows or refuses, updating does too. |
