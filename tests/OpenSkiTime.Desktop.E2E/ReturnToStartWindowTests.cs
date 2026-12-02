@@ -112,9 +112,12 @@ public sealed class ReturnToStartWindowTests
 
     private static AutomationElement? FindBib(DesktopApp app, string grid, int bib)
     {
+        var container = app.Window.FindFirstDescendant(app.By.ByAutomationId(grid));
+        if (container is not { IsOffscreen: false }) { return null; }
+
         var column = grid is "RankingGrid" or "LatestFinishersGrid" ? 2 : 1;
         var text = bib.ToString(CultureInfo.InvariantCulture);
-        return app.ById(grid).FindAllDescendants(app.By.ByControlType(ControlType.DataItem))
+        return container.FindAllDescendants(app.By.ByControlType(ControlType.DataItem))
             .Select(row => row.FindAllDescendants(app.By.ByAutomationId("CellTextBlock")).ElementAtOrDefault(column))
             .FirstOrDefault(cell => cell is { IsOffscreen: false } && cell.Name == text);
     }
