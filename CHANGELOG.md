@@ -9,12 +9,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 
 - **Return to start** in Timing's on-course, ranking and latest-finisher menus returns one racer to the start queue. You can also drop the racer anywhere in **At start**. Resetting recorded finish or result times requires confirmation and retains the original impulses and audit history. ([#175](https://github.com/tnakeli/OpenSkiTime/issues/175))
+- **Enter time…** in the Timing TIMESTAMPS header and **Enter Start/Interm/Finish time…** in the TIMESTAMPS right-click menu open the manual timestamp editor for a missing impulse, in addition to double-click and F2. Validation and correction history are unchanged. ([#196](https://github.com/tnakeli/OpenSkiTime/issues/196))
 - **Announcements…** in Timing posts and clears race notices while Local or Cloud live timing is running. Posts and clears stay in the series file with the operator and time, and the upgrade saves a backup of older series files. ([#145](https://github.com/tnakeli/OpenSkiTime/issues/145))
 - **Ignore selected timestamps…** in Timing marks one or more unassigned start, finish or intermediate timestamps as ignored after confirmation. The operator and reason are recorded for each timestamp, and the whole selection can be restored in one undo. ([#142](https://github.com/tnakeli/OpenSkiTime/issues/142))
 
 - **Add competitor…** adds late or omitted entrants to a saved Club or FIS Run 1 list from Timing or Start lists. In Timing, it works before, during and after capture. The dialog supports saved competitors, offline FIS lookup and manual entry, and records the operator's reason and any required Jury decision. Recreate affected later start lists before timing those runs. ([#124](https://github.com/tnakeli/OpenSkiTime/issues/124))
 
 - **Competition Entries by Points (PDF Factory).** A seeding list of one competition, ordered by the saved FIS points of its discipline (lowest first, equal points share a rank). Athletes without points follow in a separate section, and FIS competitions are split by gender. ([#130](https://github.com/tnakeli/OpenSkiTime/issues/130))
+
+- **Timing report: confirm extra impulses.** When the only thing blocking **Save to XML** or **Send to FIS** is extra unassigned timing impulses, the report lists each one (run, channel, time of day) and asks for the operator and a reason. After confirmation, the impulses are ignored and the report is approved in one step, with the operator and reason recorded for each impulse. Cancelling, or any error, changes nothing. Impulses that may belong to a competitor, review items and unfinished starters stay blocked. ([#144](https://github.com/tnakeli/OpenSkiTime/issues/144))
 
 ### Changed
 

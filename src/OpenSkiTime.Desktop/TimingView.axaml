@@ -142,8 +142,12 @@
    </Grid></Border>
    <GridSplitter Grid.Column="3" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" VerticalAlignment="Stretch" Classes="paneSplitter" ToolTip.Tip="Drag to resize the panes" />
    <Border Grid.Column="4" Classes="racePane"><Grid RowDefinitions="Auto,*">
-    <Grid Classes="paneHeader">
+    <Grid Classes="paneHeader" ColumnDefinitions="*,Auto">
      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="TIMESTAMPS" Classes="raceHeadingText" /><TextBlock Text="· TIME OF DAY" Classes="raceHeadingNote" /></StackPanel>
+     <!-- Opens the same manual time editor as double-click and F2: the operator picks the timing position first. -->
+     <Button Grid.Column="1" Name="EnterManualTimestamp" Content="Enter time…" Classes="secondaryAction" Click="OpenManualTimestampMenu"
+             AutomationProperties.Name="Enter missing timestamp" MinHeight="24" Padding="10,1" FontSize="{DynamicResource LabelSize}" VerticalAlignment="Center"
+             ToolTip.Tip="Enter a missing start, intermediate or finish time of day manually. Also available by double-clicking a time cell, F2 or the right-click menu." />
     </Grid>
     <DataGrid Grid.Row="1" Name="TimestampsGrid" Classes="raceGrid timingGrid" ItemsSource="{Binding TimestampRows}" SelectionChanged="SelectCompetitor" PointerPressed="SelectContextCompetitor" LoadingRow="MarkForerunnerRow" Sorting="SortTimestampColumn"
      AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" CanUserSortColumns="True" RowHeight="28" GridLinesVisibility="Horizontal"

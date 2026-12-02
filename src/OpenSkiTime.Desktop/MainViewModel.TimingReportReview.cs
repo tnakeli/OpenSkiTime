@@ -113,13 +113,16 @@ public sealed partial class MainViewModel
         // The event file decides in one transaction whether this XML is a new revision or the latest one again, after the
         // same checks of the draft, the timing and the series revision, so a reused revision is never older than the data.
         ApprovedTimingReport approved;
-        try
-        {
-            approved = await workspace.ApproveTimingReportAsync(new(_reportDraft!.CompetitionId, _reportSaved!.Revision,
-                _current!.Revision, TimingOperator, DateTimeOffset.UtcNow, ReportSoftwareVersion));
-        }
+        var request = new ApproveTimingReportRequest(_reportDraft!.CompetitionId, _reportSaved!.Revision,
+            _current!.Revision, TimingOperator, DateTimeOffset.UtcNow, ReportSoftwareVersion);
+        try { approved = await workspace.ApproveTimingReportAsync(request); }
         // The event file explains what blocks approval (shared readiness check): show it as the list of blockers, not as one error.
-        catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Blockers) { ShowApprovalBlockers(ex.Message, fieldErrors); return null; }
+        // When extra Unassigned impulses are the only blockers, the operator may confirm them instead (one atomic commit).
+        catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Blockers)
+        {
+            if (await ConfirmExtraImpulsesAndApproveAsync(request, ex, fieldErrors) is not { } confirmedApproval) { return null; }
+            approved = confirmedApproval;
+        }
         // The event file found the same missing fields that ReportValidation already lists: the headline stays one sentence.
         catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Fields)
         { if (fieldErrors.Length == 0) { ReportValidation = ex.Message; } return null; }
@@ -189,8 +192,8 @@ public sealed partial class MainViewModel
         if (IsReportBusy || IsSubmissionBusy) { return; }
         if (!await FlushTimingReportAsync()) { return; }
         var file = workspace.FilePath;
-        IsReportBusy = true; IsReportSubmitting = true;
-        using var cancellation = new CancellationTokenSource(); _reportSubmissionCancellation = cancellation;
+        IsReportBusy = true;
+        using var cancellation = new CancellationTokenSource();
         var mode = test ? "TEST · " + SelectedFisTestScenario.Label.ToLowerInvariant() : "LIVE";
         var key = ReportDisplayKey(SelectedReportApproval);
         try
@@ -210,6 +213,8 @@ public sealed partial class MainViewModel
                 return;
             }
             key = approval.Id;
+            // Only now is something sent: progress and "Stop waiting" belong to the upload, not to the approval.
+            IsReportSubmitting = true; _reportSubmissionCancellation = cancellation;
             await SendXmlToFisAsync(approval.XmlFileName, approval.Xml, test, mode, outcome => { if (workspace.FilePath == file) { PublishReport(approval.Id, outcome); } },
                 response => PersistReportSubmissionAsync(approval, response, file), cancellation.Token);
         }
@@ -280,6 +285,12 @@ public sealed partial class MainViewModel
 
     public async Task<bool> FlushTimingReportAsync()
     {
+        // An unanswered extra-impulse confirmation is declined (nothing committed) so it cannot keep the report busy.
+        if (_extraImpulseDecision is not null)
+        {
+            _extraImpulseDecision.TrySetResult(false);
+            for (var i = 0; i < 100 && IsReportBusy; i++) { await Task.Delay(10); }
+        }
         if (IsReportBusy) { SetStatus("Wait for the timing report operation to finish, or stop image reading / FIS status checking, before closing this file.", true); return false; }
         _reportSaveDelay?.Cancel();
         await _reportSaveTask;

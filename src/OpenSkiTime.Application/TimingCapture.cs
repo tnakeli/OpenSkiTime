@@ -1056,6 +1056,30 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         _audit.Add(change); Rebuild();
     }
 
+    // A commit that appends audit rows to runs behind the workspace's back (report approval ignoring extra impulses) runs under the
+    // timing state gate, then the loaded run re-reads its audit, so later corrections use the committed audit version.
+    internal async Task<T> CommitExternalAuditAsync<T>(Func<CancellationToken, Task<T>> commit, CancellationToken ct)
+    {
+        await _state.WaitAsync(ct);
+        try
+        {
+            var result = await commit(ct);
+            if (_list is { } list)
+            {
+                try
+                {
+                    var durable = await store.ReadTimingAsync(list.Id, ct);
+                    if (durable.Audit.Count != _audit.Count) { _audit.Clear(); _audit.AddRange(durable.Audit); Rebuild(); }
+                }
+                // The commit is durable. A failed re-read leaves the old audit version, so the next correction is refused as
+                // a conflict instead of overwriting; reselecting the run reloads it.
+                catch (Exception ex) when (ex is SeriesFileException or IOException) { }
+            }
+            return result;
+        }
+        finally { _state.Release(); }
+    }
+
     public async Task IgnoreTimestampsAsync(Guid listId, long runSelectionVersion, IReadOnlyList<TimestampIgnoreTarget> targets,
         string operatorName, string reason, CancellationToken ct = default)
     {
