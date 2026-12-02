@@ -47,10 +47,10 @@ public partial class DesktopWorkflowTests
                 await timing.StartAsync(simulator, new("Synthetic", "Test", date, Simulation: true), "Operator");
                 var start = TimeSpan.FromHours(index == 0 ? 12 : 14).Ticks;
                 await timing.ArmAsync(plan.Entries[0].Bib, null); await simulator.PulseAsync(0, start);
-                await ReportUntil(() => timing.Snapshot!.Results[0].Status == TimingStatus.OnCourse);
+                await ReportUntilStatus(timing, timing.Snapshot!.Results[0].Bib, TimingStatus.OnCourse);
                 await timing.ArmAsync(null, plan.Entries[0].Bib);
                 await simulator.PulseAsync(1, start + TimeSpan.FromSeconds(index == 0 ? 60 : 75).Ticks);
-                await ReportUntil(() => timing.Snapshot!.Results[0].Status == TimingStatus.Finished);
+                await ReportUntilStatus(timing, timing.Snapshot!.Results[0].Bib, TimingStatus.Finished);
                 await timing.StopAsync();
                 revision = (await workspace.ReadAsync()).Revision;
             }
