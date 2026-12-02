@@ -45,6 +45,15 @@ public sealed class StandaloneE2ETests
             Assert.Equal(pdf, await http.GetByteArrayAsync($"{url}/{hash}"));
             Assert.Equal(6012, (await Read(http, worker.ResumeSession!)).Runs[0].Results[0].Hundredths);
 
+            // An unchanged selection should stay idle past the retry interval, even if the local file disappears.
+            File.Delete(path);
+            await Task.Delay(TimeSpan.FromSeconds(11));
+            Assert.Equal("Published", Assert.Single(worker.Health.PdfStatus!).Message);
+            // Refresh must verify the receipt again while retaining the last good server copy.
+            await worker.CommandAsync("refresh");
+            await ProcessFixture.Until(() => worker.Health.PdfStatus?.Any(x => x.Message.Contains("missing", StringComparison.Ordinal)) == true);
+            Assert.Equal(pdf, await http.GetByteArrayAsync($"{url}/{hash}"));
+
             await worker.CommandAsync("stop");
             await ProcessFixture.Until(() => worker.Health.State == PublisherState.Stopped);
             worker.OfferDocuments(new(race, []));

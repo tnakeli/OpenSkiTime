@@ -2,7 +2,7 @@ using System.Net;
 
 namespace OpenSkiTime.LiveTiming.Publishing;
 
-public sealed record LivePdfSyncResult(LivePdfStatus[] Reports, string? Error = null);
+public sealed record LivePdfSyncResult(LivePdfStatus[] Reports, string? Error = null, bool Retry = false);
 
 public static class LivePdfSynchronization
 {
@@ -75,12 +75,14 @@ public static class LivePdfSynchronization
             { statuses[report.FileName] = "Could not read the generated PDF. Check the file and permissions."; }
         }
 
+        string[] deferred;
         try
         {
             var result = await publisher.SyncAsync(documents, keep, ct);
+            deferred = result.Deferred ?? [];
             foreach (var document in documents)
             {
-                statuses[document.FileName] = result.Deferred is { Length: > 0 }
+                statuses[document.FileName] = deferred.Length > 0 && deferred.Contains(document.Id, StringComparer.Ordinal)
                     ? "Waiting for live results to publish first." : "Published";
             }
         }
@@ -88,32 +90,37 @@ public static class LivePdfSynchronization
         { return StatusForAll("Update this live server to publish PDFs."); }
         catch (LiveValidationException ex)
         { return await LimitAsync(ex.Message); }
-        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.ServiceUnavailable)
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.RequestEntityTooLarge)
+        { return StatusForAll("The live server rejected the PDF upload size. Check its limits."); }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.ServiceUnavailable)
         {
             ct.ThrowIfCancellationRequested();
-            return StatusForAll("Live server PDF capacity or upload limit reached. Retrying.");
+            return StatusForAll("Live server PDF capacity reached. Retrying.", retry: true);
         }
         catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException)
         {
             ct.ThrowIfCancellationRequested();
-            return StatusForAll("PDF publishing failed. Check the live server and connection. Retrying.");
+            return StatusForAll("PDF publishing failed. Check the live server and connection. Retrying.", retry: true);
         }
-        return new([.. statuses.Select(x => new LivePdfStatus(x.Key, x.Value))]);
+        return new([.. statuses.Select(x => new LivePdfStatus(x.Key, x.Value))], Retry: deferred.Length > 0);
 
         // Apply unchecks even if other selected replacements exceed a limit.
         async Task<LivePdfSyncResult> LimitAsync(string message)
         {
             try { await publisher.SyncAsync([], keep, ct); }
-            catch (Exception ex) when (ex is IOException or HttpRequestException
-                or OperationCanceledException or LiveValidationException or LiveDocumentsUnsupportedException)
+            catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException)
             {
                 ct.ThrowIfCancellationRequested();
-                return StatusForAll(message + " Could not synchronize removals.");
+                return StatusForAll(message + " Could not synchronize removals. Retrying.", retry: true);
             }
+            catch (LiveDocumentsUnsupportedException)
+            { return StatusForAll("Update this live server to publish PDFs."); }
+            catch (LiveValidationException)
+            { return StatusForAll(message + " Could not synchronize removals."); }
             return StatusForAll(message);
         }
 
-        LivePdfSyncResult StatusForAll(string message) => new([.. reports.Select(x =>
-            new LivePdfStatus(x.FileName, statuses.GetValueOrDefault(x.FileName, message)))], message);
+        LivePdfSyncResult StatusForAll(string message, bool retry = false) => new([.. reports.Select(x =>
+            new LivePdfStatus(x.FileName, statuses.GetValueOrDefault(x.FileName, message)))], message, retry);
     }
 }
