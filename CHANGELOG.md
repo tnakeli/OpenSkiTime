@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **Competition Entries by Points (PDF Factory).** A seeding list of one competition, ordered by the saved FIS points of its discipline (lowest first, equal points share a rank). Athletes without points follow in a separate section, and FIS competitions are split by gender. ([#130](https://github.com/tnakeli/OpenSkiTime/issues/130))
 
+- **Timing report: confirm extra impulses.** When the only thing blocking **Save to XML** or **Send to FIS** is extra unassigned timing impulses, the report lists each one (run, channel, time of day) and asks for the operator and a reason. After confirmation, the impulses are ignored and the report is approved in one step, with the operator and reason recorded for each impulse. Cancelling, or any error, changes nothing. Impulses that may belong to a competitor, review items and unfinished starters stay blocked. ([#144](https://github.com/tnakeli/OpenSkiTime/issues/144))
+
 ### Changed
 
 - **Timing report: actionable approval errors.** When **Save to XML** or **Send to FIS** is stopped because the timing is not ready, the report lists each blocking run with its unfinished bibs and every unresolved observation with its channel, time of day and reason, instead of one general message. Missing fields are listed with them, and a run without started or finished capture is named too. The list shows every blocker, scrolls inside its panel and shows no competitor names or raw device data. ([#143](https://github.com/tnakeli/OpenSkiTime/issues/143))
