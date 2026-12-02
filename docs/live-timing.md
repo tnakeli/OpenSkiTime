@@ -4,7 +4,7 @@ OpenSkiTime supplies three independent downstream channels: FIS Live Timing, Sta
 
 ## Publishing before the draw
 
-For a Club or FIS competition without a Run 1 start list, select it in **Competitions** and open **Live timing…**. Start Local or Cloud in the control panel and share the race URL. The page shows the race header, announcements, and “Start list not drawn yet.” **Publish entry names** is off by default. When enabled, the public page and viewers' favorites can show entry names. Turn it off to withdraw the names. Use **Announcements…** in Competitions to post or clear race notices.
+For a Club or FIS competition without a Run 1 start list, select it in **Competitions** and open **Live timing…**. Start Local or Cloud in the control panel and share the race URL. The page shows the race header, announcements, and “Start list not drawn yet.” **Publish entry names** is off by default. When enabled, the public page and viewers' favorites can show entry names. Changing this setting automatically updates running Local and Cloud channels. Turn it off to withdraw the names. Use **Announcements…** in Competitions to post or clear race notices.
 
 **Announcements…** is available for the selected competition when it has an active Local or Cloud session. After saving changes to the competition details, use **Refresh** in the control panel to publish the updated race header.
 

@@ -34,7 +34,13 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
 
     private async Task ApplyEntryVisibilityAsync()
     {
-        try { await connection!.PrepareAsync(Settings()); }
+        try
+        {
+            var prepared = await connection!.PrepareAsync(Settings());
+            var result = await session.ApplyAsync(prepared);
+            _operationError = result.Error;
+            Update();
+        }
         catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or LiveValidationException)
         { _operationError = "Could not update entry visibility. Refresh the publishing channel to retry."; Error = _operationError; }
     }

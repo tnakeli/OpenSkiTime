@@ -48,9 +48,18 @@ public sealed class LiveControlPanelConnectionTests
             }
             while (output.SnapshotRequestId is null);
             Assert.Equal(published, output.RequestedSettings!.EntriesPublished);
+            var version = published ? 2 : 3;
             var reply = new ControlPanelInput(output.SnapshotRequestId.Value, ControlPanelAction.State, competition,
-                PreDraw: preDraw with { EntriesPublished = published });
+                PreDraw: preDraw with
+                {
+                    Version = version,
+                    EntriesPublished = published,
+                    Entries = published ? [new("entry-1", "TEST", "Synthetic", "FIN", "", "")] : []
+                });
             await writer.WriteLineAsync(JsonSerializer.Serialize(reply, LiveJson.Options));
+            await ProcessFixture.Until(() => session.PreDraw?.Version == version);
+            Assert.Equal(published, session.PreDraw!.EntriesPublished);
+            Assert.Equal(published ? 1 : 0, session.PreDraw.Entries.Length);
         }
         await writer.DisposeAsync();
         parent.Dispose();
