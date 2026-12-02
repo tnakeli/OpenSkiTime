@@ -225,7 +225,7 @@ public sealed class SeriesBackupService : IAsyncDisposable
                 // The verified file instance stays open (with delete sharing) while it is moved into place, so the
                 // published file can be proven to be this very instance.
                 held = OwnedFileHandle.Open(temporary);
-            }).ConfigureAwait(false);
+            }, scrubRemovedPdfs: true).ConfigureAwait(false);
 
             // The ownership record is written only after the copy is published, never before: a failed or raced
             // publication leaves no record next to a file this service did not create.

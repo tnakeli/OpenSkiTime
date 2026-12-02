@@ -58,6 +58,64 @@
       </StackPanel>
     </Expander>
 
+    <!-- Custom PDFs: operator-supplied documents embedded in the .ost. Docked below the report list so the list keeps the full width. -->
+    <Border DockPanel.Dock="Bottom" Classes="card" Margin="0,8,0,0">
+      <StackPanel Spacing="{DynamicResource FormGap}" IsEnabled="{Binding !IsPdfBusy}">
+        <Grid Classes="cardHeader" ColumnDefinitions="Auto,12,*">
+          <TextBlock Text="Custom PDFs" Classes="cardTitle" VerticalAlignment="Center" />
+          <TextBlock Name="CustomPdfNoticeText" Grid.Column="2" Text="{Binding CustomPdfNotice}" Classes="supportingText" TextWrapping="Wrap" VerticalAlignment="Center"
+                     IsVisible="{Binding CustomPdfNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </Grid>
+        <local:FormRow>
+          <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field">
+            <TextBlock Text="TITLE" Classes="fieldLabel" />
+            <TextBox Name="CustomPdfTitleInput" Text="{Binding CustomPdfTitle}" MaxLength="100" />
+          </StackPanel>
+          <StackPanel Grid.Column="6" Grid.ColumnSpan="3" Classes="field">
+            <TextBlock Text="SCOPE" Classes="fieldLabel" />
+            <ComboBox Name="CustomPdfScopeInput" ItemsSource="{Binding CustomPdfScopes}" SelectedItem="{Binding SelectedCustomPdfScope}"
+                      HorizontalAlignment="Stretch" DisplayMemberBinding="{Binding Label}" />
+          </StackPanel>
+          <Button Name="AddCustomPdfButton" Grid.Column="9" Grid.ColumnSpan="3" Content="Add PDF…" Click="AddCustomPdf_Click" Classes="secondaryAction"
+                  VerticalAlignment="Bottom" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  ToolTip.Tip="Embed a PDF in this series file. It is not shared live until you tick Live." />
+        </local:FormRow>
+        <DataGrid Name="CustomPdfGrid" Classes="raceGrid" ItemsSource="{Binding CustomPdfs}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="220"
+                  RowHeight="36" ColumnHeaderHeight="32" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
+                  HorizontalGridLinesBrush="{DynamicResource LineBrush}">
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Header="TITLE" Width="*" MinWidth="220">
+              <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                <TextBox Text="{Binding PendingTitle}" MaxLength="100" Margin="6,0" VerticalAlignment="Center" AutomationProperties.Name="Custom PDF title">
+                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding RenameCommand}" /></TextBox.KeyBindings>
+                </TextBox>
+              </DataTemplate></DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="SCOPE" Binding="{Binding ScopeLabel}" Width="Auto" />
+            <DataGridTextColumn Header="FILE" Binding="{Binding FileLabel}" Width="Auto" />
+            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeLabel}" Width="Auto" />
+            <DataGridTemplateColumn Header="LIVE" Width="Auto">
+              <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                <CheckBox IsChecked="{Binding Live, Mode=OneWay}" Command="{Binding ToggleLiveCommand}"
+                          AutomationProperties.Name="{Binding Title, StringFormat='Share {0} live'}" HorizontalAlignment="Center" />
+              </DataTemplate></DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="LIVE STATUS" Binding="{Binding LiveStatus}" Width="Auto" />
+            <DataGridTemplateColumn Header="ACTIONS" Width="Auto">
+              <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="12,0" VerticalAlignment="Center">
+                  <Button Content="Rename" Command="{Binding RenameCommand}" Classes="secondaryAction" />
+                  <Button Content="Open" Command="{Binding OpenCommand}" Classes="secondaryAction" />
+                  <Button Content="Replace…" Click="ReplaceCustomPdf_Click" Classes="secondaryAction" />
+                  <Button Content="{Binding RemoveLabel}" Command="{Binding RemoveCommand}" Classes="dangerAction" />
+                </StackPanel>
+              </DataTemplate></DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+      </StackPanel>
+    </Border>
+
     <!-- Columns size to their content so no value is cut; a narrow window scrolls the grid instead. -->
     <DataGrid Name="PdfReportGrid" Classes="raceGrid" ItemsSource="{Binding PdfReports}" AutoGenerateColumns="False" IsReadOnly="True"
               RowHeight="36" ColumnHeaderHeight="32" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
