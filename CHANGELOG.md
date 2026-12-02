@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Jury reference for start-order moves.** Moving a starter in Start lists (Run 1 or Run 2) now requires the Jury reference, operator and reason, and records them with the time in the start-list history. Timing shows the Jury reference of a moved starter in At start, and the audit trail lists it with the revision. Earlier series files open unchanged. ([#214](https://github.com/tnakeli/OpenSkiTime/issues/214))
+
 - **Automatic series backups** make verified copies of changed series every five minutes and at race boundaries. Choose the destination in **Settings → Backups** and see the last successful backup or any warning in the status bar, including an overdue warning if the backup requested when you re-enable automatic backups has yet to succeed after ten minutes. ([#140](https://github.com/tnakeli/OpenSkiTime/issues/140))
 
 - **Live** in PDF Factory shares selected, verified reports with Local and Cloud live race pages. The selection travels with the series, and a replacement goes live after it uploads successfully. ([#150](https://github.com/tnakeli/OpenSkiTime/issues/150))

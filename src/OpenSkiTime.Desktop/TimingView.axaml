@@ -103,6 +103,7 @@
       <DataGridTextColumn Header="" Binding="{Binding Clock.Marker}" Width="26" />
       <DataGridTextColumn Header="BIB" Binding="{Binding BibText}" Width="56" />
       <local:CompetitorNameColumn Header="COMPETITOR" Binding="{Binding Name}" Width="*" MinWidth="100" />
+      <DataGridTextColumn Header="JURY" Binding="{Binding JuryReference}" Width="110" />
       <DataGridTextColumn Header="RUN 1" Binding="{Binding PreviousRunTime}" Width="78" IsVisible="{Binding ShowTimingTotal}" />
      </DataGrid.Columns>
     </DataGrid>

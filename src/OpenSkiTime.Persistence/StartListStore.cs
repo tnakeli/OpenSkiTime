@@ -70,6 +70,14 @@ internal sealed partial class SqliteSeriesFileSession
                 JsonSerializer.Serialize((changes ?? []).Where(x => x.Kind == StartListChangeKind.AddLateEntry));
             if (LateHistory(previousChanges) != LateHistory(plan.Changes))
             { throw new DomainValidationException("Use Add competitor to record a late entry. Recorded late entries must be preserved."); }
+            // A move without a Jury decision is only valid as one saved before it was recorded: identical to a move of the
+            // revision this one replaces. Every new or changed move needs its Jury reference, operator, reason and time.
+            var legacyMoves = (previousChanges ?? []).Where(x => x.Kind == StartListChangeKind.Move && x.Jury is null)
+                .Select(x => JsonSerializer.Serialize(x)).ToList();
+            foreach (var move in (plan.Changes ?? []).Where(x => x.Kind == StartListChangeKind.Move && x.Jury is null))
+            {
+                if (!legacyMoves.Remove(JsonSerializer.Serialize(move))) { FisStartOrder.RequireJuryDecision(move); }
+            }
             if (run is null)
             {
                 run = new RunRow { Id = Guid.NewGuid(), CompetitionId = plan.CompetitionId, Gender = field, Number = plan.RunNumber };

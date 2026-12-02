@@ -26,7 +26,9 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
     [
         new("TimingAudit", AuditArea.Events, "TimingAudit t" + ListJoin, "t.At", "r.CompetitionId", "r.Number", "t.Operator",
             AuditBibSql, "t.Reason"),
-        new("StartLists", AuditArea.Events, "StartLists t JOIN Runs r ON r.Id=t.RunId", "t.CreatedAt", "r.CompetitionId", "r.Number", "t.Operator", Summary: "'Revision ' || t.Revision || ' · ' || t.Reason"),
+        new("StartLists", AuditArea.Events, "StartLists t JOIN Runs r ON r.Id=t.RunId", "t.CreatedAt", "r.CompetitionId", "r.Number", "t.Operator",
+            // A revision that ends with a start-order move shows the move's Jury reference; the full record is in the details.
+            Summary: "'Revision ' || t.Revision || ' · ' || t.Reason || COALESCE(' · Jury ' || json_extract(t.PlanJson, '$.Changes[#-1].Jury.Reference'), '')"),
         new("TimingCaptures", AuditArea.Events, "TimingCaptures t" + ListJoin, "t.StartedAt", "r.CompetitionId", "r.Number", Summary: "CASE WHEN t.StoppedAt IS NULL THEN 'No recorded stop' WHEN t.CleanStop=1 THEN 'Clean stop' ELSE 'Unclean stop' END"),
         new("AuxiliaryCaptures", AuditArea.Events, "AuxiliaryCaptures t" + ListJoin, "t.StartedAt", "r.CompetitionId", "r.Number", Summary: "t.Role || ' · ' || CASE WHEN t.StoppedAt IS NULL THEN 'No recorded stop' WHEN t.CleanStop=1 THEN 'Clean stop' ELSE 'Unclean stop' END"),
         new("RaceInformation", AuditArea.Events, "RaceInformation t", "t.SavedAt", "t.CompetitionId", Summary: "'Revision ' || t.Revision"),

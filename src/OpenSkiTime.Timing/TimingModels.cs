@@ -147,6 +147,8 @@ public sealed record TimingResult(StartListEntry Entry, TimingStatus Status, lon
     // A forerunner row: timed through the queues, never ranked, never in competitor results; its time is not shown.
     public bool IsForerunner { get; init; }
     public string? ForerunnerLetter { get; init; }
+    // The Jury reference of the start-order move that put this starter where they are, when one was recorded.
+    public string? JuryReference { get; init; }
     public IReadOnlyList<TimingSplit> Splits { get; init; } = [];
     public DisqualificationDetails? Disqualification { get; init; }
     // The assigned start/finish is an operator-entered hand time (shown as "m" next to the time).

@@ -92,6 +92,7 @@
 
     <!-- Move the selected competitor (for example a penalty); the bib stays with the competitor until bibs are assigned again. -->
     <Border DockPanel.Dock="Bottom" Name="DrawMovePanel" Classes="card" Margin="0,12,0,0" IsVisible="{Binding CanEditStartList}">
+      <StackPanel Spacing="8">
       <local:FormRow>
         <StackPanel Grid.Column="0" Grid.ColumnSpan="4" Classes="field">
           <TextBlock Text="SELECTED" Classes="fieldLabel" />
@@ -105,11 +106,16 @@
           </Grid>
         </StackPanel>
         <StackPanel Grid.Column="4" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="MOVE TO" Classes="fieldLabel" /><TextBox Name="DrawMoveToInput" Text="{Binding DrawMoveToPosition}" PlaceholderText="Position" /></StackPanel>
-        <StackPanel Grid.Column="6" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="REASON" Classes="fieldLabel" /><TextBox Name="DrawMoveReasonInput" Text="{Binding DrawMoveReason}" PlaceholderText="For example: start penalty" /></StackPanel>
+        <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="REASON" Classes="fieldLabel" /><TextBox Name="DrawMoveReasonInput" Text="{Binding DrawMoveReason}" PlaceholderText="For example: start penalty" /></StackPanel>
+      </local:FormRow>
+      <local:FormRow>
+        <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="JURY REFERENCE" Classes="fieldLabel" /><TextBox Name="DrawMoveJuryReferenceInput" Text="{Binding DrawMoveJuryReference}" PlaceholderText="Jury decision number or details" /></StackPanel>
+        <StackPanel Grid.Column="6" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="OPERATOR" Classes="fieldLabel" /><TextBox Name="DrawMoveOperatorInput" Text="{Binding DrawMoveOperator}" /></StackPanel>
         <Button Grid.Column="10" Grid.ColumnSpan="2" Name="MoveDrawEntryButton" Content="Move" Command="{Binding MoveDrawEntryCommand}" Classes="secondaryAction"
                 VerticalAlignment="Bottom" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                 ToolTip.Tip="Moves the selected competitor to the position. The bib stays with the competitor; use Assign bibs to renumber." />
       </local:FormRow>
+      </StackPanel>
     </Border>
 
     <Grid RowDefinitions="Auto,*">

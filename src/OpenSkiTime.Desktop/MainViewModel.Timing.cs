@@ -41,6 +41,7 @@ public sealed record TimingGridRow(TimingResult Result, long? Total, int? TotalR
     public string BibText => Result.IsForerunner ? $"F · {Result.ForerunnerLetter}" : Bib.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public string Code => Result.Entry.Entrant.Athlete.FederationCode ?? "";
     public string Name => Result.Name;
+    public string JuryReference => Result.JuryReference ?? "";
     public string Surname => Result.Entry.Entrant.Athlete.Surname;
     public string FirstName => Result.Entry.Entrant.Athlete.FirstName;
     public string Status => Result.Status switch { TimingStatus.OnCourse => "On course", TimingStatus.Review => "No time", _ => Result.Status.ToString() };

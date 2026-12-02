@@ -1,0 +1,178 @@
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using OpenSkiTime.Application;
+using OpenSkiTime.Domain;
+using OpenSkiTime.Persistence;
+using OpenSkiTime.Timing;
+using Xunit;
+
+namespace OpenSkiTime.Tests;
+
+// A start-order Move records the Jury decision (reference, operator, reason, time). Moves saved before it was recorded
+// still replay and keep their fingerprints; new moves without it are refused in the domain and in the store.
+public sealed class JuryMoveTests : IDisposable
+{
+    private static readonly CompetitionValues s_race = new("Synthetic Slalom", "SL1", new(2026, 9, 27), Discipline.Slalom, RaceType.Fis, 2, 0, "1234");
+    private static readonly PointsListSource s_points = new("TEST", new(2026, 9, 1), new(2026, 10, 1));
+    private static readonly DateTimeOffset s_at = new(2026, 9, 26, 18, 0, 0, TimeSpan.Zero);
+    private static readonly JuryDecision s_jury = new("Jury decision 4/2026", "Jury secretary", new(2026, 9, 26, 17, 30, 0, TimeSpan.FromHours(2)));
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "openskitime-jury-move", Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+    private string PathFor(string name) { Directory.CreateDirectory(_root); return Path.Combine(_root, name); }
+
+    private static DrawEntrant[] Entrants(int count) => Enumerable.Range(1, count).Select(i => new DrawEntrant(
+        new Guid(i, 0, 0, new byte[8]), new($"TEST{i}", "Athlete", 2000, $"{100000 + i}", "FIN", "Synthetic", Gender.Female), i)).ToArray();
+    private static StartListPlan Draw() => FisStartOrder.FirstRun(Guid.NewGuid(), s_race, Gender.Female, Entrants(4), s_points, new(), "jury-seed");
+    private static StartListChange Move(StartListPlan plan, JuryDecision? jury, string reason = "Late at the gate")
+        => new(StartListChangeKind.Move, reason, plan.Entries[0].Entrant.CompetitorId, 3, Jury: jury);
+
+    [Fact]
+    public void NewMoveNeedsReferenceOperatorReasonAndTimeAndKeepsThemTrimmed()
+    {
+        var plan = Draw();
+        Assert.Throws<DomainValidationException>(() => FisStartOrder.ApplyNewMove(plan, Move(plan, null)));
+        Assert.Throws<DomainValidationException>(() => FisStartOrder.ApplyNewMove(plan, Move(plan, s_jury, " ")));
+        foreach (var bad in new[] { s_jury with { Reference = " " }, s_jury with { Operator = "" }, s_jury with { At = default },
+            s_jury with { Reference = new string('x', 201) } })
+        { Assert.Throws<DomainValidationException>(() => FisStartOrder.ApplyNewMove(plan, Move(plan, bad))); }
+        // A legacy-style move still replays through Apply, but a Jury decision on any other kind is refused.
+        Assert.Single(FisStartOrder.Apply(plan, Move(plan, null)).Changes!);
+        Assert.Throws<DomainValidationException>(() => FisStartOrder.Apply(plan,
+            new(StartListChangeKind.AssignBibs, "Bibs", FirstBib: 1, Jury: s_jury)));
+
+        var moved = FisStartOrder.ApplyNewMove(plan, Move(plan, s_jury with { Reference = " Jury decision 4/2026 ", Operator = " Jury secretary " }, " Late "));
+        var change = Assert.Single(moved.Changes!);
+        Assert.Equal("Late", change.Reason);
+        Assert.Equal(s_jury, change.Jury);
+        Assert.Equal(plan.Entries[0].Entrant.CompetitorId, moved.Entries[2].Entrant.CompetitorId);
+    }
+
+    [Fact]
+    public void ExistingMoveRejectionsStayTheSameWithJuryMetadata()
+    {
+        var plan = Draw();
+        var id = plan.Entries[0].Entrant.CompetitorId;
+        Assert.Throws<DomainValidationException>(() => FisStartOrder.ApplyNewMove(plan, new(StartListChangeKind.Move, "x", id, 5, Jury: s_jury)));
+        Assert.Throws<DomainValidationException>(() => FisStartOrder.ApplyNewMove(plan, new(StartListChangeKind.Move, "x", id, 0, Jury: s_jury)));
+        Assert.Throws<DomainValidationException>(() => FisStartOrder.ApplyNewMove(plan, new(StartListChangeKind.Move, "x", Guid.NewGuid(), 2, Jury: s_jury)));
+        Assert.Throws<DomainValidationException>(() => FisStartOrder.ApplyNewMove(plan, new(StartListChangeKind.Move, "x", id, 2, FirstBib: 9, Jury: s_jury)));
+        Assert.Throws<DomainValidationException>(() => FisStartOrder.ApplyNewMove(plan, new(StartListChangeKind.Move, "x", id, 2, SkippedBibs: [3], Jury: s_jury)));
+    }
+
+    [Fact]
+    public void LegacyMoveSerializesWithoutJuryAndRunTwoReplayKeepsTheDecision()
+    {
+        var first = TimingRulesTests.List(4);
+        var finishes = first.Plan.Entries.Select(e => new RunFinish(e.Entrant.CompetitorId, FinishStatus.Finished, 6000 + e.Bib * 100)).ToArray();
+        var later = FisStartOrder.SecondRun(first, finishes);
+        var legacy = FisStartOrder.Apply(later, Move(later, null));
+        Assert.DoesNotContain("Jury", JsonSerializer.Serialize(legacy), StringComparison.Ordinal);
+        Assert.Equal(JsonSerializer.Serialize(legacy), JsonSerializer.Serialize(FisStartOrder.WithChanges(later, legacy.Changes)));
+
+        var decided = FisStartOrder.ApplyNewMove(later, Move(later, s_jury));
+        var replay = LaterRunSource.ReplayMoves(FisStartOrder.SecondRun(first, finishes), decided);
+        Assert.False(replay.HasUnreplayable);
+        Assert.Equal(s_jury, Assert.Single(replay.Replayed).Jury);
+        Assert.Equal(JsonSerializer.Serialize(decided), JsonSerializer.Serialize(replay.Plan));
+    }
+
+    [Fact]
+    public void TimingShowsTheJuryReferenceOfTheMovedStarterOnly()
+    {
+        var first = TimingRulesTests.List(4);
+        var moved = FisStartOrder.ApplyNewMove(first.Plan, Move(first.Plan, s_jury));
+        var snapshot = TimingEngine.Replay(first with { Plan = moved }, [], [], 1, 2);
+        Assert.Equal(s_jury.Reference, snapshot.Results.Single(x => x.CompetitorId == moved.Entries[2].Entrant.CompetitorId).JuryReference);
+        Assert.Equal(3, snapshot.Results.Count(x => x.JuryReference is null));
+        var plain = TimingEngine.Replay(first, [], [], 1, 2);
+        Assert.All(plain.Results, x => Assert.Null(x.JuryReference));
+    }
+
+    private async Task<(SeriesWorkspace Workspace, StartListPlan Plan, StartListDesk Desk)> SeedAsync(string name)
+    {
+        var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        var series = await workspace.CreateAsync(PathFor(name), new("Synthetic", "Test", "Test", s_race.Date, s_race.Date, "FIN", "2026/27"));
+        series = await workspace.SaveCompetitionAsync(null, s_race, series.Revision);
+        var competitionId = series.Competitions[0].Id;
+        var entrants = new List<DrawEntrant>();
+        var revision = series.Revision;
+        foreach (var entrant in Entrants(4))
+        {
+            var saved = await workspace.SaveDeskRowAsync(null, entrant.Athlete, competitionId, true, null, revision);
+            revision = saved.Revision;
+            entrants.Add(entrant with { CompetitorId = saved.Value.Id });
+        }
+        var plan = FisStartOrder.FirstRun(competitionId, s_race, Gender.Female, entrants, s_points, new(), "jury-store-seed");
+        var desk = await workspace.SaveStartListAsync(new(plan, revision, "Operator", "Draw", s_at));
+        return (workspace, plan, desk);
+    }
+
+    [Fact]
+    public async Task StoreRefusesAMoveWithoutJuryDecisionAndKeepsTheDecisionAcrossBackupAndAudit()
+    {
+        var (workspace, drawn, desk) = await SeedAsync("jury.ost");
+        await using var _ = workspace;
+        // A move built without the Jury decision (as a legacy replay would be) is not accepted as a new change.
+        var bare = FisStartOrder.Apply(drawn, Move(drawn, null));
+        await Assert.ThrowsAsync<DomainValidationException>(() => workspace.SaveStartListAsync(new(bare, desk.SeriesRevision, "Operator", "Move", s_at)));
+        var unchanged = await workspace.ReadStartListsAsync(drawn.CompetitionId);
+        Assert.Equal(desk.SeriesRevision, unchanged.SeriesRevision);
+        Assert.Single(unchanged.Revisions);
+
+        var moved = FisStartOrder.ApplyNewMove(drawn, Move(drawn, s_jury));
+        desk = await workspace.SaveStartListAsync(new(moved, desk.SeriesRevision, "Operator", "Move", s_at));
+        Assert.Equal(2, desk.Revisions.Count);
+        var backup = PathFor("jury-transfer.ost");
+        await workspace.BackupAsync(backup);
+        await workspace.OpenAsync(backup);
+        var reopened = (await workspace.ReadStartListsAsync(drawn.CompetitionId)).Revisions.Single(x => x.Revision == 2).Plan;
+        var change = Assert.Single(reopened.Changes!);
+        Assert.Equal(s_jury, change.Jury);
+        Assert.Equal("Late at the gate", change.Reason);
+        Assert.Equal(moved.Entries, reopened.Entries);
+
+        var reader = new SqliteAuditTrailReader();
+        var record = Assert.Single((await reader.ReadAsync(backup, new(Source: "StartLists", Search: "Jury decision 4/2026"))).Records);
+        Assert.Equal("Revision 2 · Move · Jury Jury decision 4/2026", record.Summary);
+        Assert.Equal("Operator", record.Operator);
+        var detail = await reader.ReadDetailAsync(backup, record.Reference);
+        Assert.Contains("\"Reference\": \"Jury decision 4/2026\"", detail.Text, StringComparison.Ordinal);
+        Assert.Contains("\"Operator\": \"Jury secretary\"", detail.Text, StringComparison.Ordinal);
+        Assert.Contains("\"At\": \"2026-09-26T17:30:00", detail.Text, StringComparison.Ordinal);
+        Assert.Contains("\"Reason\": \"Late at the gate\"", detail.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Jury", (await reader.ReadAsync(backup, new(Source: "StartLists", Search: "Draw"))).Records.Single().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EarlierMoveWithoutJuryMetadataStillOpensReplaysAndAllowsLaterChanges()
+    {
+        var (workspace, drawn, desk) = await SeedAsync("legacy.ost");
+        var legacy = FisStartOrder.Apply(drawn, Move(drawn, null));
+        var path = PathFor("legacy.ost");
+        desk = await workspace.SaveStartListAsync(new(FisStartOrder.ApplyNewMove(drawn, Move(drawn, s_jury)), desk.SeriesRevision, "Operator", "Move", s_at));
+        await workspace.DisposeAsync();
+        // Rewrite the saved revision as a file from before the Jury decision was recorded.
+        var legacyJson = JsonSerializer.Serialize(legacy with { Entries = [] });
+        Assert.DoesNotContain("Jury", legacyJson, StringComparison.Ordinal);
+        using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE StartLists SET PlanJson=$json WHERE Revision=2";
+            command.Parameters.AddWithValue("$json", legacyJson);
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+        await using var reopened = new SeriesWorkspace(new SqliteSeriesFileStore());
+        await reopened.OpenAsync(path);
+        var read = await reopened.ReadStartListsAsync(drawn.CompetitionId);
+        var saved = read.Revisions.Single(x => x.Revision == 2);
+        Assert.Null(Assert.Single(saved.Plan.Changes!).Jury);
+        Assert.Equal(JsonSerializer.Serialize(legacy), JsonSerializer.Serialize(saved.Plan));
+        // The legacy move is carried into a later revision unchanged; a second move still needs its Jury decision.
+        var renumbered = FisStartOrder.Apply(saved.Plan, new(StartListChangeKind.AssignBibs, "Bibs", FirstBib: 21));
+        var next = await reopened.SaveStartListAsync(new(renumbered, read.SeriesRevision, "Operator", "Bibs", s_at));
+        Assert.Equal(3, next.Revisions.Count);
+        var another = FisStartOrder.Apply(renumbered, new(StartListChangeKind.Move, "Again", renumbered.Entries[3].Entrant.CompetitorId, 1));
+        await Assert.ThrowsAsync<DomainValidationException>(() => reopened.SaveStartListAsync(new(another, next.SeriesRevision, "Operator", "Again", s_at)));
+    }
+}
