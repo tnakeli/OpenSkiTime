@@ -36,6 +36,9 @@ public static class TimingEngine
             reviewed.Add(new(reviewedObservation, bib, ignored || unusedIntermediate, duplicate,
                 ignored || unusedIntermediate ? "Ignored" : duplicate is not null ? "Duplicate" : !usable ? "Review" : bib is null ? "Unassigned" : "Assigned"));
         }
+        // The latest recorded Jury decision of a start-order move, by competitor.
+        var juryReferences = (list.Plan.Changes ?? []).Where(x => x.Kind == StartListChangeKind.Move && x.Jury is not null && x.CompetitorId is not null)
+            .GroupBy(x => x.CompetitorId!.Value).ToDictionary(x => x.Key, x => x.Last().Jury!.Reference);
         var rows = new List<TimingResult>();
         var assignedByBib = reviewed.Where(x => x.Bib is not null && x.State == "Assigned")
             .GroupBy(x => x.Bib!.Value).ToDictionary(x => x.Key, x => x.Select(r => r.Observation).ToArray());
@@ -122,7 +125,7 @@ public static class TimingEngine
             // Intermediate times measured from an outdated EET start are not valid either.
             if (staleStart) { splits = OutdatedStartSplits(splits); }
             return new(entry, status, time, null, starts.FirstOrDefault()?.Key, finishes.FirstOrDefault()?.Key, detail)
-            { Splits = splits, Disqualification = status == TimingStatus.DSQ ? classification?.Disqualification : null,
+            { Splits = splits, JuryReference = juryReferences.GetValueOrDefault(entry.Entrant.CompetitorId), Disqualification = status == TimingStatus.DSQ ? classification?.Disqualification : null,
               StartManual = starts.Length == 1 && starts[0].EntrySource == ManualTimeSource.Hand,
               FinishManual = finishes.Length == 1 && finishes[0].EntrySource == ManualTimeSource.Hand,
               StartEet = starts.Length == 1 && starts[0].EntrySource == ManualTimeSource.Eet,

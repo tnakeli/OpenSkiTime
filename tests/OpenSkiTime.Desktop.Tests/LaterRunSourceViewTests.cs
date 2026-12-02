@@ -50,7 +50,7 @@ public sealed class LaterRunSourceViewTests
                 var second = (await setup.SaveStartListAsync(new(FisStartOrder.SecondRun(first, timing.Snapshot!.ToRunFinishes()), (await setup.ReadAsync()).Revision,
                     "Test", "Run 2", DateTimeOffset.UnixEpoch, TimingReplay.InputVersion(await setup.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
                 // The first Run 2 starter (bib 3) is moved to the end, then disqualified in Run 1: the move cannot be kept.
-                var moved = FisStartOrder.Apply(second.Plan, new(StartListChangeKind.Move, "Penalty", second.Plan.Entries[0].Entrant.CompetitorId, 3));
+                var moved = FisStartOrder.Apply(second.Plan, new(StartListChangeKind.Move, "Penalty", second.Plan.Entries[0].Entrant.CompetitorId, 3, Jury: new JuryDecision("Jury decision 5", "Jury secretary", DateTimeOffset.UnixEpoch)));
                 await setup.SaveStartListAsync(new(moved, (await setup.ReadAsync()).Revision, "Test", "Move", DateTimeOffset.UnixEpoch, second.SourceTimingVersion));
                 await timing.CorrectStatusesAsync([second.Plan.Entries[0].Bib], TimingStatus.DSQ, "Test", "Jury decision");
             }
@@ -115,7 +115,7 @@ public sealed class LaterRunSourceViewTests
                 var second = (await setup.SaveStartListAsync(new(FisStartOrder.SecondRun(first, timing.Snapshot!.ToRunFinishes()), (await setup.ReadAsync()).Revision,
                     "Test", "Run 2", DateTimeOffset.UnixEpoch, TimingReplay.InputVersion(await setup.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
                 movedCompetitor = second.Plan.Entries[0].Entrant.CompetitorId;
-                var moved = FisStartOrder.Apply(second.Plan, new(StartListChangeKind.Move, "Penalty", movedCompetitor, 3));
+                var moved = FisStartOrder.Apply(second.Plan, new(StartListChangeKind.Move, "Penalty", movedCompetitor, 3, Jury: new JuryDecision("Jury decision 5", "Jury secretary", DateTimeOffset.UnixEpoch)));
                 await setup.SaveStartListAsync(new(moved, (await setup.ReadAsync()).Revision, "Test", "Move", DateTimeOffset.UnixEpoch, second.SourceTimingVersion));
                 // The slowest starter stays the slowest: only a time changes, never the order.
                 var slowest = first.Plan.Entries.MaxBy(x => x.Bib)!;

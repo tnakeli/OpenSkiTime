@@ -520,7 +520,7 @@ internal sealed class FullRaceScenario(SyntheticRace race, string root, FullRace
     private StartListPlan MoveAfterDraw(StartListPlan drawn, string code, int toPosition)
     {
         var moved = drawn.Entries.Single(x => x.Entrant.Athlete.FederationCode == code);
-        var plan = FisStartOrder.Apply(drawn, new(StartListChangeKind.Move, "Late at the start gate: moved by the jury", moved.Entrant.CompetitorId, toPosition));
+        var plan = FisStartOrder.Apply(drawn, new(StartListChangeKind.Move, "Late at the start gate: moved by the jury", moved.Entrant.CompetitorId, toPosition, Jury: new JuryDecision("Jury decision 1", "Jury secretary", new DateTimeOffset(2026, 1, 10, 8, 0, 0, TimeSpan.Zero))));
         var others = drawn.Entries.Where(x => x != moved).Select(x => x.Entrant.CompetitorId);
         Check(plan.Entries.Single(x => x.Position == toPosition).Entrant.CompetitorId == moved.Entrant.CompetitorId
             && plan.Entries.Single(x => x.Entrant.CompetitorId == moved.Entrant.CompetitorId).Bib == moved.Bib

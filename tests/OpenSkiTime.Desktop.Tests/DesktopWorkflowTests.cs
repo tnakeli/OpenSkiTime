@@ -250,7 +250,7 @@ public partial class DesktopWorkflowTests
             var runTwo = vm.DrawRevision!;
             vm.DrawReverseCount = 30;
             Assert.True(vm.HasUnsavedRunInput);
-            vm.SelectedDrawRow = vm.DrawStartListRows[0]; vm.DrawMoveToPosition = "2"; vm.DrawMoveReason = "Synthetic penalty";
+            vm.SelectedDrawRow = vm.DrawStartListRows[0]; vm.DrawMoveToPosition = "2"; vm.DrawMoveReason = "Synthetic penalty"; vm.DrawMoveJuryReference = "J-1"; vm.DrawMoveOperator = "Jury secretary";
             await vm.MoveDrawEntryCommand.ExecuteAsync(null);
             Assert.True(vm.IsError);
             Assert.True(vm.HasUnsavedRunInput);

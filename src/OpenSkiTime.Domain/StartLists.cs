@@ -36,11 +36,18 @@ public sealed record ImportedStart(Guid CompetitorId, int Bib);
 /// complete order (and Run 1 bibs) taken from another timing program. The saved list is the draw (or Run 2 order) with
 /// these changes applied in sequence, so it stays verifiable and every change keeps its reason.
 /// </summary>
+/// <summary>
+/// The Jury decision behind a start-order Move: the decision reference or details, the operator who recorded it and when.
+/// The reason is the change's own Reason. Absent on moves saved before it was recorded, which stay valid.
+/// </summary>
+public sealed record JuryDecision(string Reference, string Operator, DateTimeOffset At);
 public sealed record StartListChange(StartListChangeKind Kind, string Reason, Guid? CompetitorId = null, int? ToPosition = null,
     int? FirstBib = null, IReadOnlyList<int>? SkippedBibs = null,
     // Omitted when null, so saved plans and approved-result fingerprints without an imported order are unchanged.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ImportedStart>? Order = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LateStartEntry? LateEntry = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LateStartEntry? LateEntry = null,
+    // Move only. Omitted when null, so moves and approved-result fingerprints from before it was recorded are unchanged.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JuryDecision? Jury = null);
 public enum FinishStatus { Finished, DNS, DNF, DSQ, NPS }
 public sealed record RunFinish(Guid CompetitorId, FinishStatus Status, long? Hundredths);
 // Gender: the field of the list; null is a list for all genders (non-FIS races). Setup: the flexible start order of a
@@ -184,6 +191,9 @@ public static class FisStartOrder
         { throw new DomainValidationException("Only an imported order lists every starter."); }
         if (change.LateEntry is not null && change.Kind != StartListChangeKind.AddLateEntry)
         { throw new DomainValidationException("Only a late-entry change supplies a new entrant."); }
+        if (change.Jury is { } jury && (change.Kind != StartListChangeKind.Move || string.IsNullOrWhiteSpace(jury.Reference)
+            || string.IsNullOrWhiteSpace(jury.Operator) || jury.Reference.Trim().Length > 200 || jury.Operator.Trim().Length > 100 || jury.At == default))
+        { throw new DomainValidationException("A start-order move records the Jury reference (at most 200 characters), operator and time."); }
         switch (change.Kind)
         {
             case StartListChangeKind.AddLateEntry:
@@ -255,8 +265,29 @@ public static class FisStartOrder
         return plan with
         {
             Entries = entries.Select((x, i) => x with { Position = i + 1 }).ToArray(),
-            Changes = [.. plan.Changes ?? [], change with { Reason = change.Reason.Trim() }],
+            Changes = [.. plan.Changes ?? [], change with { Reason = change.Reason.Trim(),
+                Jury = change.Jury is { } recorded ? recorded with { Reference = recorded.Reference.Trim(), Operator = recorded.Operator.Trim() } : null }],
         };
+    }
+
+    /// <summary>
+    /// Records a new start-order move. Unlike <see cref="Apply"/>, which also replays moves saved before the Jury decision was
+    /// recorded, a new move must carry its Jury reference, operator, reason and time.
+    /// </summary>
+    public static StartListPlan ApplyNewMove(StartListPlan plan, StartListChange change)
+    {
+        ArgumentNullException.ThrowIfNull(plan); ArgumentNullException.ThrowIfNull(change);
+        if (change.Kind != StartListChangeKind.Move) { throw new DomainValidationException("Only a start-order move is recorded this way."); }
+        RequireJuryDecision(change, plan.RunNumber);
+        return Apply(plan, change);
+    }
+
+    /// <summary>Throws unless a Run 1 or Run 2 move carries a complete Jury decision and a reason; later runs are unchanged.</summary>
+    public static void RequireJuryDecision(StartListChange change, int runNumber)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        if (runNumber <= 2 && change.Kind == StartListChangeKind.Move && (change.Jury is null || string.IsNullOrWhiteSpace(change.Reason)))
+        { throw new DomainValidationException("Enter the Jury reference, operator and reason for the start-order move."); }
     }
 
     /// <summary>The drawn (or Run 2) plan with the recorded changes applied in order.</summary>

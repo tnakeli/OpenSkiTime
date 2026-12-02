@@ -263,7 +263,7 @@ public sealed class FlexStartOrderTests
             }
             var plan = FlexStartOrder.FirstRun(competitionId, s_race, null, entrants, PointsListSource.None, new(), new([Block("N10", "a"), Block("M10", "b")]));
             // The last starter (M10) is moved to the first place; the list is N10, M10 sections reordered to M10, N10, N10, M10.
-            var moved = FisStartOrder.Apply(plan, new(StartListChangeKind.Move, "Penalty", plan.Entries[3].Entrant.CompetitorId, 1));
+            var moved = FisStartOrder.Apply(plan, new(StartListChangeKind.Move, "Penalty", plan.Entries[3].Entrant.CompetitorId, 1, Jury: new JuryDecision("Jury decision 2", "Jury secretary", s_at)));
             await workspace.SaveStartListAsync(new(moved, revision, "Operator", "Moved", s_at));
             var source = await new PdfReportSourceBuilder(new AlgeDecoderFactory()).BuildAsync(workspace, competitionId);
             var descriptor = ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.StartList && x.RunNumber == 1);

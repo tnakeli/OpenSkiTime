@@ -103,6 +103,9 @@
       <DataGridTextColumn Header="" Binding="{Binding Clock.Marker}" Width="26" />
       <DataGridTextColumn Header="BIB" Binding="{Binding BibText}" Width="56" />
       <local:CompetitorNameColumn Header="COMPETITOR" Binding="{Binding Name}" Width="*" MinWidth="100" />
+      <DataGridTemplateColumn Header="JURY" Width="110" IsVisible="{Binding ShowJuryColumn}">
+       <DataTemplate><TextBlock Text="{Binding JuryReference}" ToolTip.Tip="{Binding JuryReference}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Padding="4,0" /></DataTemplate>
+      </DataGridTemplateColumn>
       <DataGridTextColumn Header="RUN 1" Binding="{Binding PreviousRunTime}" Width="78" IsVisible="{Binding ShowTimingTotal}" />
      </DataGrid.Columns>
     </DataGrid>

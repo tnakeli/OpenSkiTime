@@ -293,7 +293,7 @@ public sealed class LaterRunSourceTests : IDisposable
     {
         await using var workspace = NewWorkspace();
         var race = await PrepareAsync(workspace, "manual-move.ost");
-        var moved = FisStartOrder.Apply(race.Second.Plan, new(StartListChangeKind.Move, "Penalty", race.Second.Plan.Entries[0].Entrant.CompetitorId, 3));
+        var moved = FisStartOrder.Apply(race.Second.Plan, new(StartListChangeKind.Move, "Penalty", race.Second.Plan.Entries[0].Entrant.CompetitorId, 3, Jury: new JuryDecision("Jury decision 5", "Jury secretary", TimingRulesTests.At)));
         await workspace.SaveStartListAsync(new(moved, (await workspace.ReadAsync()).Revision, "Operator", "Move", TimingRulesTests.At, race.Second.SourceTimingVersion));
         var slowest = race.First.Plan.Entries.Single(x => x.Bib == 4).Entrant.CompetitorId;
         await CorrectRun1Async(workspace, race, t => t.CorrectAsync(new(DecisionKind.Time, CompetitorId: slowest, Hundredths: 6450), "Operator", "Retimed"));
