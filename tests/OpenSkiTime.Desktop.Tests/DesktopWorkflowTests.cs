@@ -1164,12 +1164,14 @@ public partial class DesktopWorkflowTests
         public required string OpenPath { get; init; }
         public required string BackupPath { get; init; }
         public bool ConfirmDiscardResult { get; set; }
+        public Func<string, Task<bool>>? ConfirmReturnToStart { get; set; }
         public string? ExportPath { get; set; }
         public int? RequestedDiscardCount { get; private set; }
         public Task<string?> ChooseNewAsync(string suggestedName) => Task.FromResult<string?>(NewPath);
         public Task<string?> ChooseOpenAsync() => Task.FromResult<string?>(OpenPath);
         public Task<string?> ChooseBackupAsync(string suggestedName) => Task.FromResult<string?>(BackupPath);
         public Task<bool> ConfirmRemoveAsync(string competitionName) => Task.FromResult(true);
+        public Task<bool> ConfirmReturnToStartAsync(string racer) => ConfirmReturnToStart?.Invoke(racer) ?? Task.FromResult(false);
         public Task<string?> ChooseStartListExportAsync(string suggestedName, bool print) => Task.FromResult(ExportPath);
         public Task<string?> ChooseResultXmlExportAsync(string suggestedName) => Task.FromResult(ExportPath);
         public string? PdfTitle { get; private set; }

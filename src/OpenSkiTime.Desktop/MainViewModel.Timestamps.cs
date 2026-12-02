@@ -94,13 +94,17 @@ public sealed partial class MainViewModel
     }
 
     public TimingDragCompetitor? CreateTimingDrag(int bib) => workspace.Timing?.Snapshot is { } snapshot
-        && snapshot.Participants.FirstOrDefault(x => x.Bib == bib) is { } result
+        ? CreateTimingDrag(snapshot, bib) : null;
+
+    private TimingDragCompetitor? CreateTimingDrag(TimingSnapshot snapshot, int bib)
+        => snapshot.Participants.FirstOrDefault(x => x.Bib == bib) is { } result
         ? new(_timingDragWorkspace, snapshot.ListId, bib, result.Name, result.StartKey,
             snapshot.Observations.Where(x => x.Bib == bib && !x.Ignored && x.DuplicateOf is null && x.Observation.Kind == ObservationKind.Impulse)
-                .Select(x => x.Observation.Key).ToArray()) : null;
+                .Select(x => x.Observation.Key).ToArray(), result.Status) : null;
 
     public bool IsCurrentTimingDrag(TimingDragCompetitor? item) => item is not null && item.Workspace == _timingDragWorkspace
-        && item.ListId == workspace.Timing?.ListId && TimingRows.Any(x => x.Bib == item.Bib);
+        && workspace.Timing is { } timing && item.ListId == timing.ListId && item.ListId == timing.Snapshot?.ListId
+        && TimingRows.Any(x => x.Bib == item.Bib);
 
     public string? TimingDropProblem(TimingDragCompetitor item, TimingTimestampCell? cell, bool toStart)
     {
@@ -108,8 +112,9 @@ public sealed partial class MainViewModel
         if (!IsCurrentTimingDrag(item)) { return "Choose a competitor in the current run."; }
         if (toStart)
         {
-            var result = workspace.Timing!.Snapshot!.Participants.Single(x => x.Bib == item.Bib);
-            return result.StartKey == item.StartKey ? null : "The competitor's start changed. Drag again.";
+            var result = workspace.Timing!.Snapshot!.Participants.SingleOrDefault(x => x.Bib == item.Bib);
+            return result is not null && result.StartKey == item.StartKey && result.Status == item.Status
+                ? null : "The competitor's timing changed. Check the current row and try again.";
         }
         if (cell is null || cell.ListId != item.ListId) { return "Drop on a recorded timestamp."; }
         return null;
@@ -125,15 +130,32 @@ public sealed partial class MainViewModel
         return TimingDropPreview.From(preview);
     }
 
-    public Task DropTimingCompetitorAsync(TimingDragCompetitor item, TimingTimestampCell? cell, bool toStart) => GuardAsync(async () =>
+    public Task DropTimingCompetitorAsync(TimingDragCompetitor item, TimingTimestampCell? cell, bool toStart)
+        => GuardAsync(() => ApplyTimingDropAsync(item, cell, toStart, allowWaiting: true));
+
+    private async Task ApplyTimingDropAsync(TimingDragCompetitor item, TimingTimestampCell? cell, bool toStart, bool allowWaiting)
     {
         if (TimingDropProblem(item, cell, toStart) is { } problem) { throw new DomainValidationException(problem); }
         var timing = workspace.Timing!;
         if (toStart)
         {
-            if (timing.Snapshot!.Participants.Single(x => x.Bib == item.Bib).Status == TimingStatus.Ready)
+            var result = timing.Snapshot!.Participants.Single(x => x.Bib == item.Bib);
+            if (result.Status == TimingStatus.Ready && allowWaiting)
             { await timing.MoveWaitingToNextAsync(item.Bib, TimingOperator); }
-            else { await timing.MoveToStartAsync(item.ListId, item.Bib, item.StartKey, item.AssignedKeys, TimingOperator); }
+            else
+            {
+                if (!allowWaiting && result.Status is not (TimingStatus.OnCourse or TimingStatus.Finished))
+                { throw new DomainValidationException("Select one on-course or finished competitor in the active run."); }
+                if (result.Status == TimingStatus.Finished || result.Hundredths is not null || result.FinishKey is not null)
+                {
+                    var racer = result.IsForerunner ? $"forerunner {result.ForerunnerLetter}" : $"Bib {item.Bib}";
+                    if (!await dialogs.ConfirmReturnToStartAsync(racer)) { return; }
+                    if (!IsCurrentTimingDrag(item) || !ReferenceEquals(timing, workspace.Timing))
+                    { throw new DomainValidationException("The active run changed. Check the current run and try again."); }
+                }
+                await timing.MoveToStartAsync(item.ListId, item.Bib, item.StartKey, item.AssignedKeys, TimingOperator,
+                    expectedResult: result);
+            }
         }
         else { await timing.MoveTimestampAsync(item.ListId, item.Bib, cell!.Key, cell.Decision, item.AssignedKeys, TimingOperator); }
         SelectedTimingRow = TimingRows.FirstOrDefault(x => x.Bib == item.Bib);
@@ -141,12 +163,12 @@ public sealed partial class MainViewModel
         var who = TimingForerunner.IsKey(item.Bib) ? $"Forerunner {SelectedTimingRow?.Result.ForerunnerLetter}" : $"Bib {item.Bib}";
         SetStatus(toStart ? $"{who} restarted at start. Previous impulses retained." + (timing.IsHeld(0) ? " Start remains on hold." : " Next start is ready.")
             : $"{cell!.Position} {cell.Time} assigned to {who}. Original timestamp retained.");
-    });
+    }
 
     public string? StartQueueDropProblem(TimingDragCompetitor item, int targetBib)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (!IsCurrentTimingDrag(item)) { return "Choose a competitor in the current run."; }
+        if (TimingDropProblem(item, null, toStart: true) is { } problem) { return problem; }
         var waiting = workspace.Timing?.Snapshot is { } snapshot ? RaceFlow.Waiting(snapshot) : [];
         if (!waiting.Any(x => x.Bib == item.Bib) || !waiting.Any(x => x.Bib == targetBib) || item.Bib == targetBib)
         { return "Choose another waiting starter to change the order."; }

@@ -176,7 +176,7 @@ class Config:
     reviewers: tuple[str, ...] = ("codex", "gemini")
     required_checks: tuple[str, ...] = DEFAULT_REQUIRED_CHECKS
     master_workflow: str = "ci.yml"
-    max_review_iterations: int = 2
+    max_review_iterations: int = 4
     max_attempts: int = 2
     max_verify_failures: int = 2
     daily_runs_total: int = 30

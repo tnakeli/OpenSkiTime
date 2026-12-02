@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from typing import Any
 
 from . import render
@@ -40,8 +41,17 @@ class PipelineMixin:
 
     def _bundle(self, record: dict[str, Any], head: str):
         task = record["task"]
-        path = self.cfg.staging_dir / "bundles" / f"{record['work_order'].lower()}.bundle"
+        # One file per commit: the verify and the review of one change may run at the same time.
+        path = self.cfg.staging_dir / "bundles" / f"{record['work_order'].lower()}-{head[:12]}.bundle"
         self.git.bundle(task["branch"], head, path)
+        # Bundles of earlier commits are removed once nothing can still be copying them.
+        cutoff = time.time() - 6 * 3600
+        for old in path.parent.glob(f"{record['work_order'].lower()}-*.bundle"):
+            try:
+                if old != path and old.stat().st_mtime < cutoff:
+                    old.unlink()
+            except OSError:
+                pass
         return path
 
     def _pr_body(self, record: dict[str, Any], work_order: dict[str, Any]) -> str:
@@ -92,7 +102,8 @@ class PipelineMixin:
             return None
         for other in self.store.records():
             if other["work_order"] == record["work_order"] or other["state"] not in (
-                    "developing", "verifying", "publishing", "reviewing", "awaiting_ci", "ready"):
+                    "developing", "verifying", "publishing", "reviewing", "checking", "awaiting_ci",
+                    "ready"):
                 continue
             if other["state"] == "ready":
                 pull = (other.get("task") or {}).get("pr_number")
@@ -175,6 +186,8 @@ class PipelineMixin:
         old = task["head_sha"]
         task["head_sha"] = head
         task["base_sha"] = base
+        # The branch now starts from the new master: verification compares with that.
+        task.pop("verified_sha", None)
         task["ci_since"] = iso(self.clock.now())
         task.pop("pending_merge", None)
         self.audit.event("master_merged", work_order=record["work_order"], old=old, sha=head,
@@ -363,6 +376,15 @@ class PipelineMixin:
         task["e2e"] = bool(task.get("e2e")) or bool(work_order["desktop_e2e"]) or touches_prefix(
             changes, self.cfg.policy.desktop_e2e_prefixes)
         record["attempts"]["develop"] = 0
+        # Once a task has published an unverified commit it stays on the parallel check (which
+        # also runs with one VM), so that commit is never the baseline of a verification.
+        if getattr(self, "parallel", False) or task.get("parallel_check"):
+            # With several VMs the change is published first and then verified and reviewed at
+            # the same time (state "checking"); the pull request stays a draft meanwhile.
+            task["parallel_check"] = True
+            self.set_state(record, "publishing", f"patch from {family} passed policy validation")
+            return True
+        task["parallel_check"] = False
         self.set_state(record, "verifying", f"patch from {family} passed policy validation")
         return True
 
@@ -390,27 +412,67 @@ class PipelineMixin:
         adapter = adapter_for(self.cfg.family(family))
         env, files = self.credentials_for(family)
         timeout = self.cfg.timeouts.review
+        # A follow-up round: the same family reviewed an earlier commit of this branch.
+        earlier = task["reviews"].get(family) or {}
+        previous = incremental = None
+        if earlier.get("sha") and earlier["sha"] != head and earlier.get("base") == task["base_sha"]:
+            try:
+                incremental = self.git.diff(earlier["sha"], head)
+                previous = {"commit": earlier["sha"], "verdict": earlier.get("verdict"),
+                            "summary": earlier.get("summary", ""),
+                            "findings": earlier.get("findings", [])}
+            except GitError:
+                previous = incremental = None  # e.g. the earlier commit is gone: a full review
         return RunRequest(
             run_id=run_id, role="review", family=family,
             head_sha=head, base_sha=task["base_sha"], bundle=self._bundle(record, head),
             files=review_inputs(work_order, changed, self.git.diff(task["base_sha"], head),
-                                file_tools_only=family == "gemini"),
+                                file_tools_only=family == "gemini", previous=previous,
+                                incremental=incremental),
             profile=f"llm-{family}", timeout=timeout,
             command=adapter.command("review", timeout), secret_env=env, credential_files=files)
+
+    def check(self, record: dict[str, Any]) -> bool:
+        """One VM: the halves of a parallel check run one after the other."""
+        if self.verify_due(record):
+            self.verify(record)
+            return True  # a VM job ran: the tick ends here, as for every other step
+        return self.review(record)
+
+    def verify_due(self, record: dict[str, Any]) -> bool:
+        """A published change in "checking" whose verification has not finished yet."""
+        task = record.get("task") or {}
+        return record.get("state") == "checking" and (task.get("check_verify") or {}).get("sha") != task.get("head_sha")
 
     def verify(self, record: dict[str, Any]) -> bool:
         work_order = self._work_order(record)
         if work_order is None:
             return True
         task = record["task"]
+        checking = record["state"] == "checking"
+        if checking and not self.verify_due(record):
+            return self._conclude_checking(record, work_order)
         if not self.bump_attempt(record, "verify"):
             return True
-        patch_path = self.store.artifact_path(record["work_order"], task["pending_patch"])
-        request = self.verify_request(record, self.run_id(record, "verify"), task["head_sha"],
-                                      patch_path.read_bytes())
+        published = task["head_sha"]
+        if checking:
+            # The change is already published. Everything since the last commit that passed
+            # verification is verified on that commit, so an unverified (perhaps broken) commit
+            # never becomes the baseline that explains a failure away.
+            base = task.get("verified_sha") or task["base_sha"]
+            patch = self.git.binary_diff(base, published)
+        else:
+            base = task["head_sha"]
+            patch = self.store.artifact_path(record["work_order"], task["pending_patch"]).read_bytes()
+        request = self.verify_request(record, self.run_id(record, "verify"), base, patch)
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
+        if checking and (record["state"] != "checking" or task["head_sha"] != published):
+            # Checked before anything is written: the other half may have stopped the record.
+            self.audit.event("verify_discarded", work_order=record["work_order"],
+                             reason="the change moved on while it was verified")
+            return True
         if self.refund_if_not_agent_fault(record, "verify", result.status):
             return True
         if result.status == "timeout":
@@ -421,6 +483,21 @@ class PipelineMixin:
                                   known_e2e_failure=known_e2e_failure(task))
         if summary["e2e_preexisting_failure"]:
             task["known_e2e_failure"] = summary["e2e_preexisting_failure"]
+        if checking:
+            passed = result.status == "ok" and summary["passed"]
+            record["attempts"]["verify"] = 0
+            task["check_verify"] = {"sha": published, "passed": passed, "base": base}
+            if passed:
+                task["verified_sha"] = published
+                task["verification"] = summary
+                task["verification_log"] = None
+            else:
+                log = result.outputs.get("log.txt", b"").decode("utf-8", "replace")[-12_000:]
+                task["verification_log"] = json.dumps(summary) + "\n" + log
+            self.store.save_record(record)
+            self.audit.event("verify_result", work_order=record["work_order"], sha=published,
+                             passed=passed)
+            return self._conclude_checking(record, work_order)
         if result.status == "ok" and summary["passed"]:
             record["attempts"]["verify"] = 0
             task["verification_log"] = None
@@ -473,6 +550,9 @@ class PipelineMixin:
             new_head = self.git.apply_and_commit(
                 task["branch"], task["head_sha"], patch_path, message, self._author(),
                 lambda entries: validate_name_status(entries, work_order, self.cfg.policy))
+        parallel_check = bool(task.get("parallel_check"))
+        if parallel_check:
+            task["check_verify"] = None
         task["head_sha"] = new_head
         if task["developer"] not in task["contributors"]:
             task["contributors"].append(task["developer"])
@@ -480,7 +560,8 @@ class PipelineMixin:
         task["findings"] = []
         record["attempts"]["publish"] = 0
         self.audit.event("published", work_order=record["work_order"], sha=new_head)
-        self.set_state(record, "reviewing", f"published {new_head[:12]}")
+        self.set_state(record, "checking" if parallel_check else "reviewing",
+                       f"published {new_head[:12]}")
         self._update_pr(record, work_order)
         return True
 
@@ -530,6 +611,8 @@ class PipelineMixin:
             return True
         pending = [f for f in reviewers if (task["reviews"].get(f) or {}).get("sha") != head]
         if not pending:
+            if record["state"] == "checking":
+                return self._conclude_checking(record, work_order)
             return self._conclude_review(record, work_order)
         family = next((f for f in pending if self.family_ready(f, "review")), None)
         if family is None and any(self.family_ready(f, "review", ignore_busy=True) for f in pending):
@@ -553,6 +636,11 @@ class PipelineMixin:
         result = self.execute(record, request)
         record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
+        if record["state"] not in ("reviewing", "checking") or task["head_sha"] != head:
+            # Checked before anything is written or posted: the record moved on meanwhile.
+            self.audit.event("review_discarded", work_order=record["work_order"], family=family,
+                             reason="the work order moved on")
+            return True
         if self.refund_if_not_agent_fault(record, "review", result.status):
             return True
         if result.status != "ok":
@@ -572,15 +660,16 @@ class PipelineMixin:
             self.post(task["pr_number"], f"OpenSkiTime factory review: {family} at {head}",
                       "The review output looked like it contained a secret and was discarded.")
             return True
-        if family in task["contributors"] or task["head_sha"] != head:
+        if family in task["contributors"] or task["head_sha"] != head or record["state"] not in (
+                "reviewing", "checking"):
             self.audit.event("review_discarded", work_order=record["work_order"], family=family,
-                             reason="same family or head moved")
+                             reason="same family, head moved or the work order moved on")
             return True
         findings = normalize_findings(review["findings"], changed)
         verdict = review["verdict"]
         if any(f["severity"] in ("critical", "high") for f in findings):
             verdict = "request_changes"
-        task["reviews"][family] = {"sha": head, "verdict": verdict, "findings": findings,
+        task["reviews"][family] = {"sha": head, "base": task["base_sha"], "verdict": verdict, "findings": findings,
                                    "summary": review["summary"][:2000]}
         record["attempts"]["review"] = 0
         self.store.save_record(record)
@@ -592,12 +681,37 @@ class PipelineMixin:
                   "approved scope):",
                   render.fence(_findings_text(review["summary"], findings), 30_000))
         self._update_pr(record, work_order)
+        if record["state"] == "checking":
+            self._conclude_checking(record, work_order)
         return True
 
-    def _conclude_review(self, record: dict[str, Any], work_order: dict[str, Any]) -> bool:
+    def _conclude_checking(self, record: dict[str, Any], work_order: dict[str, Any]) -> bool:
+        """Both halves of a parallel check are in: verification of the patch and every required
+        review of the published head. Waits (False) until then."""
+        record = self.store.load_record(record["work_order"]) or record
         task = record["task"]
+        if record["state"] != "checking":
+            return False
         head = task["head_sha"]
-        current = [task["reviews"][f] for f in task["reviewers"]
+        verified = task.get("check_verify") or {}
+        reviewers = task.get("reviewers") or []
+        if verified.get("sha") != head or not reviewers or any(
+                (task["reviews"].get(f) or {}).get("sha") != head for f in reviewers):
+            return False
+        if not verified.get("passed"):
+            task["verify_failures"] = task.get("verify_failures", 0) + 1
+            if task["verify_failures"] > self.cfg.max_verify_failures:
+                self.block(record, "independent verification failed repeatedly",
+                           [(task.get("verification_log") or "")[:2000]])
+                return True
+            # The developer gets the failing log and the reviews of the same change at once.
+            task["findings"] = self._blocking_findings(task, head)[:30]
+            self.set_state(record, "developing", "independent verification failed; returning to developer")
+            return True
+        return self._conclude_review(record, work_order)
+
+    def _blocking_findings(self, task: dict[str, Any], head: str) -> list[dict[str, Any]]:
+        current = [task["reviews"][f] for f in task.get("reviewers") or []
                    if (task["reviews"].get(f) or {}).get("sha") == head]
         blocking = [f for r in current for f in r["findings"] if f["severity"] in BLOCKING]
         for review in current:
@@ -607,6 +721,12 @@ class PipelineMixin:
                                  "title": "The reviewer requested changes",
                                  "failure_scenario": review.get("summary", "")[:2000],
                                  "recommendation": "Address the reviewer's summary."})
+        return blocking
+
+    def _conclude_review(self, record: dict[str, Any], work_order: dict[str, Any]) -> bool:
+        task = record["task"]
+        head = task["head_sha"]
+        blocking = self._blocking_findings(task, head)
         severe = [f for f in blocking if f["severity"] in ("critical", "high")]
         if not blocking:
             task["ci_since"] = iso(self.clock.now())

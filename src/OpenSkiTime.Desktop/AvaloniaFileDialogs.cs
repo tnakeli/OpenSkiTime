@@ -17,6 +17,7 @@ public interface IFileDialogs
     Task<string?> ChooseSkiAlpProFileAsync() => Task.FromResult<string?>(null);
     Task<bool> ConfirmRedrawAsync() => Task.FromResult(true);
     Task<bool> ConfirmRedrawBlockAsync() => Task.FromResult(true);
+    Task<bool> ConfirmReturnToStartAsync(string racer) => Task.FromResult(false);
 }
 
 public sealed class AvaloniaFileDialogs(Window owner) : IFileDialogs
@@ -130,6 +131,11 @@ public sealed class AvaloniaFileDialogs(Window owner) : IFileDialogs
             "Draw block again replaces the selected block with a new draw. Bibs and the start order of that block will change, "
             + "and all recorded moves and bib changes are lost.",
             "Draw block again", "Keep start list");
+
+    public Task<bool> ConfirmReturnToStartAsync(string racer)
+        => ConfirmAsync("Return to start",
+            $"Return {racer} for a new attempt? The recorded start, split, finish and result times for this run will be cleared. Raw captured impulses and correction history will remain in the journal and audit.",
+            "Return to start", "Cancel");
 
     private async Task<bool> ConfirmAsync(string title, string message, string actionLabel, string cancelLabel)
     {

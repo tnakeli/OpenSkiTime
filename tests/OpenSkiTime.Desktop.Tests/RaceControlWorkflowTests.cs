@@ -32,29 +32,44 @@ public partial class DesktopWorkflowTests
     private static IEnumerable<MenuItem> AllTimingMenuItems(IEnumerable<object?> items) => items.OfType<MenuItem>()
         .SelectMany(x => new[] { x }.Concat(AllTimingMenuItems(x.Items)));
 
-    private static async Task DropTimingRacer(TimingView view, TimingDragCompetitor racer, string? timestampKey = null)
+    private static async Task DropTimingRacer(TimingView view, TimingDragCompetitor racer, string? timestampKey = null, int? waitingBib = null)
     {
         var vm = Assert.IsType<MainViewModel>(view.DataContext);
-        if (timestampKey is not null)
+        Control target = view.FindControl<Border>("StartDropTarget")!;
+        var highlight = target;
+        if (waitingBib is not null)
+        {
+            var grid = view.FindControl<DataGrid>("AtStartGrid")!;
+            var row = vm.AtStartRows.Single(x => x.Bib == waitingBib);
+            grid.ScrollIntoView(row, null);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            ((Window)TopLevel.GetTopLevel(view)!).UpdateLayout();
+            target = grid.GetVisualDescendants().OfType<DataGridRow>().Single(x => ReferenceEquals(x.DataContext, row));
+        }
+        else if (timestampKey is not null)
         {
             var row = vm.TimestampRows.Single(x => x.Cells.Any(c => c?.Key == timestampKey));
             view.FindControl<DataGrid>("TimestampsGrid")!.ScrollIntoView(row, null);
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             ((Window)TopLevel.GetTopLevel(view)!).UpdateLayout();
-        }
-        var target = timestampKey is null ? view.FindControl<Border>("StartDropTarget")!
-            : view.FindControl<DataGrid>("TimestampsGrid")!.GetVisualDescendants().OfType<Border>()
+            target = highlight = view.FindControl<DataGrid>("TimestampsGrid")!.GetVisualDescendants().OfType<Border>()
                 .First(x => x.Tag is TimingTimestampCell cell && cell.Key == timestampKey && x.Bounds.Width > 0);
+        }
         using var data = TimingView.CreateCompetitorDragData(racer);
         var over = new DragEventArgs(DragDrop.DragOverEvent, data, target, new Avalonia.Point(2, 2), KeyModifiers.None) { Source = target };
         target.RaiseEvent(over);
         Assert.Equal(DragDropEffects.Move, over.DragEffects);
-        Assert.Contains("timingDropTarget", target.Classes);
+        Assert.Contains("timingDropTarget", highlight.Classes);
+        if (waitingBib is not null)
+        {
+            Assert.DoesNotContain("timingDropAbove", target.Classes);
+            Assert.Equal($"Bib {racer.Bib} → next at start", vm.TimingDropHint);
+        }
         var drop = new DragEventArgs(DragDrop.DropEvent, data, target, new Avalonia.Point(2, 2), KeyModifiers.None) { Source = target };
         target.RaiseEvent(drop);
         await view.PendingTimingDrop;
         Assert.False(vm.IsError, vm.StatusMessage);
-        Assert.DoesNotContain("timingDropTarget", target.Classes);
+        Assert.DoesNotContain("timingDropTarget", highlight.Classes);
     }
 
     private static async Task DropStartQueueRow(TimingView view, TimingDragCompetitor racer, int targetBib)
@@ -129,7 +144,8 @@ public partial class DesktopWorkflowTests
             }
             var preferences = new TimingPreferencesStore(root);
             await SaveCachedFisPointsAsync(workspace, cache);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" }, fisStore: cache,
+            var dialogs = new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" };
+            using var vm = new MainViewModel(workspace, dialogs, fisStore: cache,
                 recentSeriesStore: new RecentSeriesStore(root), timingPreferencesStore: preferences);
             await vm.OpenSeriesCommand.ExecuteAsync(null);
             await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
@@ -250,7 +266,7 @@ public partial class DesktopWorkflowTests
             view.FindControl<DataGrid>("RunningGrid")!.SelectedItem = vm.RunningRows.Single(x => x.Bib == d);
             Assert.True(vm.ReturnToStartCommand.CanExecute(null));
             CaptureDraw(window, output, "race-false-start-selected.png");
-            await DropTimingRacer(view, vm.CreateTimingDrag(d)!);
+            await DropTimingRacer(view, vm.CreateTimingDrag(d)!, waitingBib: c);
             Assert.False(vm.IsError, vm.StatusMessage);
             Assert.Equal(d, vm.SelectedTimingRow!.Bib);
             Assert.Equal("Ready", vm.SelectedTimingRow.Status);
@@ -324,11 +340,20 @@ public partial class DesktopWorkflowTests
                 grid.ContextMenu!.Open(grid);
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 Assert.Contains(AllTimingMenuItems(grid.ContextMenu!.Items), x => Equals(x.Header, "DSQ · disqualified"));
-                var items = grid.ContextMenu.Items.OfType<MenuItem>().ToArray();
+                var items = grid.ContextMenu.Items.OfType<MenuItem>().Where(x => x.Header?.ToString()?.StartsWith("Enter ", StringComparison.Ordinal) != true).ToArray();
+                var enter = grid.ContextMenu.Items.OfType<MenuItem>().Where(x => x.Header?.ToString()?.StartsWith("Enter ", StringComparison.Ordinal) == true)
+                    .Select(x => x.Header!.ToString()!).ToArray();
+                Assert.Equal(name == "TimestampsGrid" ? ["Enter Start time…", .. Enumerable.Range(1, vm.TimingCheckpoints.Count).Select(i => $"Enter Interm {i} time…"), "Enter Finish time…"] : [], enter);
                 Assert.Equal(5, items.Count(x => x.Command == vm.ClassifyTimingCommand));
-                Assert.Equal(name == "TimestampsGrid" ? timestampActions : [],
+                Assert.Equal(name switch
+                    {
+                        "TimestampsGrid" => timestampActions,
+                        "RunningGrid" or "RankingGrid" or "LatestFinishersGrid" => ["Return to start"],
+                        _ => [],
+                    },
                     items.Where(x => x.Command != vm.ClassifyTimingCommand).Select(x => x.Header?.ToString()));
-                Assert.All(AllTimingMenuItems(grid.ContextMenu.Items).Where(x => x.Command is not null), x => Assert.NotNull(x.InputGesture));
+                Assert.All(AllTimingMenuItems(grid.ContextMenu.Items).Where(x => x.Command is not null && x.Command != vm.ReturnToStartCommand),
+                    x => Assert.NotNull(x.InputGesture));
                 grid.ContextMenu.Close();
             }
             // Completed racers appear in Ranking, never in the on-course queue.
@@ -420,8 +445,53 @@ public partial class DesktopWorkflowTests
             Assert.Empty(vm.RunningRows);
             Assert.False(vm.ShowTimingClassificationEditor);
             Assert.All(view.GetVisualDescendants().OfType<ComboBox>(), choice => Assert.Equal("TimingClassificationChoice", choice.Name));
-            await DropTimingRacer(view, vm.CreateTimingDrag(a)!);
+            var timing = workspace.Timing!;
+            var listId = timing.ListId!.Value;
+            var before = await workspace.ReadTimingAsync(listId);
+            var waitingBib = vm.AtStartRows[^1].Bib;
+            vm.SelectTimingBibs([a, waitingBib], a);
+            Assert.False(vm.ReturnToStartCommand.CanExecute(null));
+            await vm.ReturnToStartCommand.ExecuteAsync(null);
+            Assert.True(vm.IsError);
+            Assert.Equal(before.Audit, (await workspace.ReadTimingAsync(listId)).Audit);
+
+            vm.SelectTimingBibs([a], a);
+            var confirmations = new List<string>();
+            dialogs.ConfirmReturnToStart = racer => { confirmations.Add(racer); return Task.FromResult(false); };
+            TimingMenu(view, "RankingGrid", "Return to start");
+            await vm.ReturnToStartCommand.ExecutionTask!;
+            Assert.Equal("0:42.12", vm.FinishedTimingRows.Single(x => x.Bib == a).Time);
+            Assert.Equal(before.Audit, (await workspace.ReadTimingAsync(listId)).Audit);
+
+            dialogs.ConfirmReturnToStart = racer => { confirmations.Add(racer); return Task.FromResult(true); };
+            await DropTimingRacer(view, vm.CreateTimingDrag(a)!, waitingBib: waitingBib);
+            Assert.Equal([$"Bib {a}", $"Bib {a}"], confirmations);
             Assert.Equal("Ready", vm.TimingRows.Single(x => x.Bib == a).Status);
+            Assert.True(timing.IsHeld(0));
+            var afterReturn = await workspace.ReadTimingAsync(listId);
+            Assert.Equal(before.Packets.Select(x => Convert.ToHexString(x.Bytes)), afterReturn.Packets.Select(x => Convert.ToHexString(x.Bytes)));
+            Assert.Equal(4, vm.FinishedTimingRows.Count);
+            Assert.False(vm.ReturnToStartCommand.CanExecute(null));
+            await vm.ReturnToStartCommand.ExecuteAsync(null);
+            Assert.Equal(afterReturn.Audit, (await workspace.ReadTimingAsync(listId)).Audit);
+
+            await vm.ToggleTimingChannelCommand.ExecuteAsync("start");
+            await vm.ToggleTimingChannelCommand.ExecuteAsync("finish");
+            vm.SimulationTime = "12:02:00.0000";
+            Click(window, "Test start"); await vm.SimulatePulseCommand.ExecutionTask!;
+            await WaitTimingAsync(vm, () => vm.OnCourseRows.Count == 1
+                && vm.SelectedTimingRow?.Result.Status == TimingStatus.OnCourse);
+            TimingMenu(view, "RunningGrid", "Return to start");
+            await vm.ReturnToStartCommand.ExecutionTask!;
+            Assert.False(vm.IsError, vm.StatusMessage);
+            Assert.Equal(a, vm.AtStartRows[^1].Bib);
+            Assert.Equal(2, confirmations.Count);
+
+            vm.SimulationTime = "12:02:05.1234";
+            Click(window, "Test start"); await vm.SimulatePulseCommand.ExecutionTask!;
+            await WaitTimingAsync(vm, () => vm.OnCourseRows.Count == 1);
+            await Finish("12:02:18.5467", 5);
+            Assert.Equal(1342, vm.FinishedTimingRows.Single(x => x.Bib == a).Result.Hundredths);
             await vm.StopTimingAsync();
             window.Close();
         }

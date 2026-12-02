@@ -22,6 +22,57 @@ public partial class DesktopWorkflowTests
     private static long TimeOfDayTicks(string text) => TimingTime.TryTimeOfDay(text, out var ticks, out _) ? ticks
         : throw new ArgumentException("Invalid time of day.", nameof(text));
 
+    private sealed class PendingUpdateHandler : HttpMessageHandler
+    {
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Count;
+        public void Release() => _release.TrySetResult();
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Count);
+            await _release.Task.WaitAsync(cancellationToken);
+            throw new HttpRequestException("released");
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task TimingCaptureIsDurablySavedWhileAnUpdateCheckIsStillPending()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "openskitime-update-capture", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var handler = new PendingUpdateHandler();
+        try
+        {
+            var clock = new SimulatorTestClock(new DateTimeOffset(2026, 9, 27, 10, 15, 30, TimeSpan.Zero));
+            var client = new UpdateClient(new HttpClient(handler), UpdateEndpoint.Default, ProductInfo.Version);
+            var (workspace, vm) = await CreateTimingRunAsync(root, clock, client);
+            await using var ownedWorkspace = workspace;
+            using var ownedVm = vm;
+            UseSimulatorTiming(vm);
+            await vm.StartTimingAsync();
+            Assert.True(vm.IsTimingConnected, vm.StatusMessage);
+            var check = vm.CheckForUpdatesAsync();
+            for (var i = 0; i < 200 && Volatile.Read(ref handler.Count) == 0; i++) { await Task.Delay(10); }
+            Assert.Equal(1, Volatile.Read(ref handler.Count));
+            Assert.False(check.IsCompleted);
+
+            // The request stays pending while a synthetic start impulse is captured and saved.
+            await vm.ToggleTimingChannelCommand.ExecuteAsync("start");
+            if (workspace.Timing!.IsHeld(0)) { await vm.ToggleTimingChannelCommand.ExecuteAsync("start"); }
+            vm.SimulationTime = "10:15:31.0";
+            await vm.SimulatePulseCommand.ExecuteAsync("start");
+            await WaitTimingAsync(vm, () => workspace.Timing.Snapshot!.Observations.Count == 1);
+            Assert.False(check.IsCompleted);
+            var stored = await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value);
+            Assert.NotEmpty(stored.Packets);
+
+            handler.Release();
+            await check.WaitAsync(TimeSpan.FromSeconds(10));
+            await vm.StopTimingAsync();
+        }
+        finally { handler.Release(); Directory.Delete(root, recursive: true); }
+    }
+
     [AvaloniaFact]
     public async Task SimulatorClockFollowsThePcClockLiveAndPausesForTypedTimes()
     {

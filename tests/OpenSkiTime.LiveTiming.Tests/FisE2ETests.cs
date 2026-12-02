@@ -98,8 +98,10 @@ public sealed class FisE2ETests
         await using var worker = new PublisherProcess();
         await worker.StartAsync(ProcessFixture.Artifact("Worker"),
             new(PublisherKind.FisTcp, "127.0.0.1", "synthetic-test-secret", port), ProcessFixture.Host);
+        worker.OfferDocuments(new(Guid.NewGuid(), [new("start-list.pdf", "Synthetic PDF", "missing.pdf", new string('0', 64), null)]));
         worker.Offer(state);
         await ProcessFixture.Until(() => worker.Health.LastSuccessfulPublish is not null);
+        Assert.Null(worker.Health.PdfStatus);
         var beforeAnnouncement = worker.Health;
         var wireCount = messages.Count;
         var posted = state with

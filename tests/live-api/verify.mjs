@@ -347,13 +347,14 @@ try {
   // for an ID the manifest does not list, and the bytes are served with their security headers.
   const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(200, 0x20), Buffer.from('\n%%EOF\n')]);
   const documentId = crypto.createHash('sha256').update(pdf).digest('hex');
-  await call('PUT', '/documents', { documents: [{ id: documentId, title: 'Synthetic start list', fileName: 'start-list.pdf', bytes: pdf.length }] });
+  const updatedAt = '2026-12-01T10:00:00+00:00';
+  await call('PUT', '/document-selection', { documents: [{ id: documentId, title: 'Synthetic start list', fileName: 'start-list.pdf', bytes: pdf.length, updatedAt }], keepFileNames: ['start-list.pdf'] });
   assert.deepEqual(await (await fetch(`${origin}/api/sessions/${session.sessionId}/documents`)).json(), { documents: [] }, 'Declared documents are listed once received');
   const uploaded = await fetch(`${origin}/api/sessions/${session.sessionId}/documents/${documentId}`, { method: 'PUT', body: pdf,
     headers: { Authorization: `Bearer ${session.publisherToken}`, 'Content-Type': 'application/pdf' } });
   assert.equal(uploaded.status, 200);
   const documents = await (await fetch(`${origin}/api/sessions/${session.sessionId}/documents`)).json();
-  assert.deepEqual(documents, { documents: [{ id: documentId, title: 'Synthetic start list', fileName: 'start-list.pdf', bytes: pdf.length }] });
+  assert.deepEqual(documents, { documents: [{ id: documentId, title: 'Synthetic start list', fileName: 'start-list.pdf', bytes: pdf.length, updatedAt }] });
   received.push(['DocumentList', documents]);
   const served = await fetch(`${origin}/api/sessions/${session.sessionId}/documents/${documentId}`);
   assert.equal(served.status, 200);
@@ -366,6 +367,7 @@ try {
   const capabilities = await (await fetch(`${origin}/api/capabilities`)).json();
   received.push(['Capabilities', capabilities]);
   assert.equal(capabilities.documents.maxDocumentBytes, 10 * 1024 * 1024);
+  assert.equal(capabilities.documents.atomicReplacement, true);
 
   // Everything the server sent is documented.
   received.push(['State', await (await fetch(`${origin}/api/sessions/${session.sessionId}/state`)).json()]);

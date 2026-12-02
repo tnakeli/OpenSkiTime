@@ -108,6 +108,12 @@ class FakeGitHub:
     def rate_limited_until(self):
         return 0.0
 
+    def list_repo_comments(self, since):
+        self.calls.append("list_repo_comments")
+        return [dict(c, issue_url=f"https://api.github.com/repos/o/r/issues/{number}")
+                for number, comments in self.comments.items() for c in comments
+                if c["updated_at"] >= since]
+
     def list_issue_comments(self, number, since=None):
         return [dict(c) for c in self.comments.get(number, [])
                 if since is None or c["updated_at"] >= since]

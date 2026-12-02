@@ -22,6 +22,7 @@ public sealed class LiveControlSession : IAsyncDisposable
     private LiveSnapshot? _snapshot;
     private LivePreDraw? _preDraw;
     private string? _ledgerPipe;
+    private LivePdfSelection? _pdfSelection;
     private long _lastSnapshotVersion = -1;
     private string _error = "";
     private bool _disposed;
@@ -92,6 +93,12 @@ public sealed class LiveControlSession : IAsyncDisposable
                 foreach (var channel in _channels) { channel.Process.Offer(snapshot); }
                 _radio.Offer(snapshot);
             }
+            if (input.PdfSelection is { } documents && documents.CompetitionId == _competitionId)
+            {
+                _pdfSelection = documents;
+                foreach (var channel in _channels.Where(x => x.Kind is PublisherKind.Local or PublisherKind.Cloud))
+                { channel.Process.OfferDocuments(documents); }
+            }
             if (input.Action == ControlPanelAction.Reset) { await ResetAsync().ConfigureAwait(false); _competitionId = null; _snapshot = null; _preDraw = null; _ledgerPipe = null; _error = ""; }
             if (input.Action is ControlPanelAction.State or ControlPanelAction.Activate or ControlPanelAction.Reset) { return ReadState(input.RequestId); }
             var selected = _channels.SingleOrDefault(x => x.Kind == input.Channel) ?? throw new LiveValidationException("Choose a live channel.");
@@ -113,6 +120,8 @@ public sealed class LiveControlSession : IAsyncDisposable
                 selected.Options = options;
                 if (state is not null) { selected.Process.Offer(state); }
                 else if (_preDraw is { } beforeDraw) { selected.Process.OfferPreDraw(beforeDraw); }
+                if (selected.Kind is PublisherKind.Local or PublisherKind.Cloud && _pdfSelection is { } documentsForRace)
+                { selected.Process.OfferDocuments(documentsForRace); }
                 if (selected.Kind == PublisherKind.Cloud && OperatingSystem.IsWindows())
                 {
                     selected.CredentialTarget = "OpenSkiTime.LiveTiming:" + _competitionId!.Value.ToString("N") + ":" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(options.Endpoint)))[..16];
@@ -181,6 +190,7 @@ public sealed class LiveControlSession : IAsyncDisposable
     }
     private async Task ResetAsync()
     {
+        _pdfSelection = null;
         await ResetRadioAsync().ConfigureAwait(false);
         _ledgerPipe = null;
         Volatile.Write(ref _radioSettings, null);

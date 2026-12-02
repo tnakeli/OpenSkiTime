@@ -9,6 +9,7 @@ using OpenSkiTime.Desktop;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Persistence;
+using OpenSkiTime.Timing;
 using Xunit;
 
 namespace OpenSkiTime.Tests;
@@ -78,6 +79,10 @@ public partial class DesktopWorkflowTests
             // Save to XML says what is missing instead of writing a file.
             await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
             Assert.Contains("Complete the listed fields", vm.ReportStatus, StringComparison.Ordinal);
+            // Another refusal of the event file joins the missing fields in the list; the headline stays one sentence and the status bar shows an error.
+            Assert.Equal("Complete the listed fields before creating XML.", vm.ReportStatus);
+            Assert.Contains("Include every competition run before approving.", vm.ReportValidation, StringComparison.Ordinal);
+            Assert.True(vm.IsError);
 
             // The view shows the verdict, the shared test mode card and the response button; the raw text is hidden.
             var window = new Window { Width = 1280, Height = 900, Content = new TimingReportView { DataContext = vm } };
@@ -115,5 +120,175 @@ public partial class DesktopWorkflowTests
             finally { window.Close(); }
         }
         finally { Directory.Delete(folder, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task SavingAndSendingABlockedReportListsEveryBlockerInABoundedPanelAndKeepsTheStatusCompact()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "openskitime-report-blockers", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var file = Path.Combine(folder, "report.ost"); var date = new DateOnly(2026, 10, 3);
+            using var handler = new FisHandler(_ => throw new InvalidOperationException("A blocked report must never be sent."));
+            using var http = new HttpClient(handler);
+            var token = new ReportSettingsCredential(); token.Save(FisMemberToken);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var values = new CompetitionValues("Synthetic downhill", "DH", date, Discipline.Downhill, RaceType.Fis, 1, 0, "9991", Calendar: new CompetitionCalendarData(2027, "Synthetic Fell", "FIN", "NJR", "M"));
+            var series = await workspace.CreateAsync(file, new("Synthetic report", "Test slope", "Test club", date, date, "FIN", "2026/27"), [values]);
+            var competition = series.Competitions[0];
+
+            // Synthetic timing: bib A finishes, bib B never starts (incomplete) and 120 start impulses nobody claimed stay Unassigned.
+            var revision = series.Revision; var entrants = new List<DrawEntrant>();
+            for (var i = 0; i < 2; i++)
+            {
+                var athlete = new CompetitorValues("PRIVATESURNAME" + i, "Privatefirst", 2000, "90000" + i, "FIN", "Club", Gender.Male);
+                var saved = await workspace.SaveDeskRowAsync(null, athlete, competition.Id, true, null, revision);
+                revision = saved.Revision; entrants.Add(new(saved.Value.Id, athlete, 10 + i));
+            }
+            var plan = FisStartOrder.FirstRun(competition.Id, competition.Values, Gender.Male, entrants, new("1327", date, date), new(), "test");
+            var list = Assert.Single((await workspace.SaveStartListAsync(new(plan, revision, "op", "test", DateTimeOffset.UtcNow))).Revisions);
+            await workspace.Timing!.SelectRunAsync(list.Id);
+            var simulator = new SimulatorTimingSource();
+            await workspace.Timing.StartAsync(simulator, new("Synthetic fixture", "Test", date), "op");
+            var finisher = list.Plan.Entries[0].Bib; var idle = list.Plan.Entries[1].Bib;
+            var noon = TimeSpan.FromHours(12).Ticks;
+            await workspace.Timing.ArmAsync(finisher, null);
+            await simulator.PulseAsync(0, noon + TimeSpan.TicksPerSecond);
+            await UntilTimingAsync(() => workspace.Timing.Snapshot!.Results.Single(x => x.Bib == finisher).Status == TimingStatus.OnCourse);
+            await workspace.Timing.ArmAsync(null, finisher);
+            await simulator.PulseAsync(1, noon + 61 * TimeSpan.TicksPerSecond);
+            await UntilTimingAsync(() => workspace.Timing.Snapshot!.Results.Single(x => x.Bib == finisher).Status == TimingStatus.Finished);
+            for (var i = 0; i < 120; i++) { await simulator.PulseAsync(0, noon + (120 + i) * TimeSpan.TicksPerSecond); }
+            await UntilTimingAsync(() => workspace.Timing.Snapshot!.Unresolved == 120);
+            await workspace.Timing.StopAsync();
+
+            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+                fisStore: new FisLocalStore(folder, new ReportSettingsCredential(), token), recentSeriesStore: new RecentSeriesStore(folder),
+                reportDefaultsStore: new TimingReportDefaultsStore(folder), submissionHttp: http);
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            vm.TimingOperator = "Synthetic operator";
+            await vm.SelectReportCompetitionAsync(competition);
+            Assert.False(vm.IsError, vm.StatusMessage);
+
+            var window = new Window { Width = 1280, Height = 900, Content = new TimingReportView { DataContext = vm } };
+            window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            try
+            {
+                static void AssertBlockersListed(IReadOnlyList<string> lines, int idle)
+                {
+                    // Every blocker is listed: the incomplete bib of the run and all 120 observations in time order, nothing cut off.
+                    Assert.Contains($"Run 1 · Incomplete bibs (1): {idle}", lines);
+                    var observations = lines.Where(x => x.Contains("· Unassigned ·", StringComparison.Ordinal)).ToArray();
+                    Assert.Equal(120, observations.Length);
+                    Assert.Equal("Run 1 · Unassigned · Start · 12:02:00.0000000 · Not assigned to a competitor", observations[0]);
+                    Assert.Equal("Run 1 · Unassigned · Start · 12:03:59.0000000 · Not assigned to a competitor", observations[^1]);
+                    Assert.DoesNotContain(lines, x => x.Contains("more.", StringComparison.Ordinal));
+                    var text = string.Join("\n", lines);
+                    Assert.DoesNotContain("PRIVATE", text, StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain("Synthetic operator", text, StringComparison.Ordinal);
+                }
+                string[] Validation() => vm.ReportValidation.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+                // Save to XML: the blockers are listed next to the missing fields; the status line stays one short sentence.
+                await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
+                Assert.Equal("Complete the listed fields before creating XML.", vm.ReportStatus);
+                Assert.DoesNotContain('\n', vm.StatusMessage); Assert.True(vm.StatusMessage.Length < 200, vm.StatusMessage);
+                Assert.Contains(TimingReportReadiness.Headline, Validation());
+                AssertBlockersListed(Validation(), idle);
+                Assert.Empty(await workspace.ReadApprovedTimingReportsAsync(competition.Id));
+
+                // Send to FIS: the same blockers reach the outcome card, nothing is created and nothing leaves.
+                await vm.SendTimingReportToFisCommand.ExecuteAsync(null);
+                await vm.ConfirmSendTimingReportCommand.ExecuteAsync(null);
+                var outcome = Assert.IsType<FisUploadOutcome>(vm.ReportSubmissionOutcome);
+                Assert.True(outcome.IsError); Assert.Equal("XML not created", outcome.Title);
+                Assert.Contains("Nothing was sent", outcome.Hint, StringComparison.Ordinal);
+                AssertBlockersListed(outcome.Problems, idle);
+                Assert.DoesNotContain('\n', vm.StatusMessage); Assert.True(vm.StatusMessage.Length < 200, vm.StatusMessage);
+                Assert.Empty(handler.Calls); Assert.Empty(await workspace.ReadApprovedTimingReportsAsync(competition.Id));
+
+                // Both lists stay inside bounded scroll panels; the actions stay compact and visible.
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+                var validation = window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Name == "TimingReportValidationText");
+                var validationScroll = validation.FindAncestorOfType<ScrollViewer>()!;
+                Assert.True(validationScroll.IsEffectivelyVisible); Assert.Equal(200, validationScroll.MaxHeight);
+                Assert.True(validationScroll.Bounds.Height <= 200); Assert.True(validationScroll.Extent.Height > validationScroll.Viewport.Height);
+                Assert.True(validation.Bounds.Width <= validationScroll.Bounds.Width);
+                var problems = window.GetVisualDescendants().OfType<ScrollViewer>().Single(x => x.Name == "FisOutcomeProblems");
+                Assert.True(problems.IsEffectivelyVisible); Assert.True(problems.Bounds.Height <= 200); Assert.True(problems.Extent.Height > problems.Viewport.Height);
+                var save = window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "SaveTimingReportXmlButton");
+                var send = window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "SendTimingReportToFisButton");
+                Assert.True(save.IsEffectivelyVisible && send.IsEffectivelyVisible);
+                Assert.True(save.Bounds.Height <= 40 && send.Bounds.Height <= 40);
+            }
+            finally { window.Close(); }
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task SavingAndSendingAReadyReportWithMissingFieldsKeepsStatusAndOutcomeToOneSentence()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "openskitime-report-fields", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var file = Path.Combine(folder, "report.ost"); var date = new DateOnly(2026, 10, 3);
+            using var handler = new FisHandler(_ => throw new InvalidOperationException("An incomplete report must never be sent."));
+            using var http = new HttpClient(handler);
+            var token = new ReportSettingsCredential(); token.Save(FisMemberToken);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var values = new CompetitionValues("Synthetic downhill", "DH", date, Discipline.Downhill, RaceType.Fis, 1, 0, "9991", Calendar: new CompetitionCalendarData(2027, "Synthetic Fell", "FIN", "NJR", "M"));
+            var series = await workspace.CreateAsync(file, new("Synthetic report", "Test slope", "Test club", date, date, "FIN", "2026/27"), [values]);
+            var competition = series.Competitions[0];
+            var athlete = new CompetitorValues("PRIVATESURNAME", "Privatefirst", 2000, "900000", "FIN", "Club", Gender.Male);
+            var saved = await workspace.SaveDeskRowAsync(null, athlete, competition.Id, true, null, series.Revision);
+            var plan = FisStartOrder.FirstRun(competition.Id, competition.Values, Gender.Male, [new(saved.Value.Id, athlete, 10)], new("1327", date, date), new(), "test");
+            var list = Assert.Single((await workspace.SaveStartListAsync(new(plan, saved.Revision, "op", "test", DateTimeOffset.UtcNow))).Revisions);
+            await workspace.Timing!.SelectRunAsync(list.Id);
+            var simulator = new SimulatorTimingSource();
+            await workspace.Timing.StartAsync(simulator, new("Synthetic fixture", "Test", date), "op");
+            var bib = list.Plan.Entries[0].Bib; var noon = TimeSpan.FromHours(12).Ticks;
+            await workspace.Timing.ArmAsync(bib, null);
+            await simulator.PulseAsync(0, noon + TimeSpan.TicksPerSecond);
+            await UntilTimingAsync(() => workspace.Timing.Snapshot!.Results.Single(x => x.Bib == bib).Status == TimingStatus.OnCourse);
+            await workspace.Timing.ArmAsync(null, bib);
+            await simulator.PulseAsync(1, noon + 61 * TimeSpan.TicksPerSecond);
+            await UntilTimingAsync(() => workspace.Timing.Snapshot!.Results.Single(x => x.Bib == bib).Status == TimingStatus.Finished);
+            await workspace.Timing.StopAsync();
+
+            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+                fisStore: new FisLocalStore(folder, new ReportSettingsCredential(), token), recentSeriesStore: new RecentSeriesStore(folder),
+                reportDefaultsStore: new TimingReportDefaultsStore(folder), submissionHttp: http);
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            vm.TimingOperator = "Synthetic operator";
+            await vm.SelectReportCompetitionAsync(competition);
+            Assert.False(vm.IsError, vm.StatusMessage);
+
+            await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
+            var fields = vm.ReportValidation.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.True(fields.Length > 3, vm.ReportValidation);
+            Assert.Equal("Complete the listed fields before creating XML.", vm.ReportStatus);
+            Assert.Equal(vm.ReportStatus, vm.StatusMessage); Assert.True(vm.IsError);
+            Assert.DoesNotContain(TimingReportReadiness.Headline, vm.ReportValidation, StringComparison.Ordinal);
+
+            await vm.SendTimingReportToFisCommand.ExecuteAsync(null);
+            await vm.ConfirmSendTimingReportCommand.ExecuteAsync(null);
+            var outcome = Assert.IsType<FisUploadOutcome>(vm.ReportSubmissionOutcome);
+            Assert.Equal("XML not created", outcome.Title);
+            Assert.Equal("Complete these fields first:", outcome.Detail);
+            Assert.Equal(fields, outcome.Problems);
+            Assert.DoesNotContain('\n', vm.StatusMessage);
+            Assert.Empty(handler.Calls); Assert.Empty(await workspace.ReadApprovedTimingReportsAsync(competition.Id));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    private static async Task UntilTimingAsync(Func<bool> condition, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        try { while (!condition()) { await Task.Delay(10, timeout.Token); } }
+        catch (TaskCanceledException) { throw new TimeoutException("Condition at line " + line + " was not met."); }
     }
 }

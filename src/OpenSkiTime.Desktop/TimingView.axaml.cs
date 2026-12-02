@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using Avalonia.Controls.Primitives;
 using System.ComponentModel;
 using System.Windows.Input;
+using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Desktop;
 
@@ -248,7 +249,7 @@ public sealed partial class TimingView : UserControl
             new("Move up in start order", "Ctrl+Up", vm.MoveStartRowCommand, "up"),
             new("Move down in start order", "Ctrl+Down", vm.MoveStartRowCommand, "down"),
             new("Next at finish", "F6", vm.ExpectSelectedCommand, "finish"),
-            new("Back to start", "F8", vm.ReturnToStartCommand),
+            new("Return to start", "F8", vm.ReturnToStartCommand),
             new("DNS · did not start", "Ctrl+D", vm.ClassifyTimingCommand, "DNS"),
             new("DNF · did not finish", "Ctrl+F", vm.ClassifyTimingCommand, "DNF"),
             new("DSQ · disqualified", "Ctrl+Q", vm.ClassifyTimingCommand, "DSQ"),
@@ -261,13 +262,20 @@ public sealed partial class TimingView : UserControl
         ];
         foreach (var name in GridNames)
         {
+            var grid = this.FindControl<DataGrid>(name)!;
             var menu = new ContextMenu();
+            if (name is "RunningGrid" or "RankingGrid" or "LatestFinishersGrid")
+            {
+                var returnItem = new MenuItem { Header = "Return to start", Command = vm.ReturnToStartCommand };
+                menu.Opened += (_, _) => returnItem.IsEnabled = grid.SelectedItems.Count == 1
+                    && grid.SelectedItem is TimingGridRow row && row.Bib == vm.SelectedTimingRow?.Bib;
+                menu.Items.Add(returnItem);
+            }
             foreach (var action in _actions.Where(x => x.Command == vm.ClassifyTimingCommand))
             {
                 var item = new MenuItem { Header = action.Header, InputGesture = KeyGesture.Parse(action.Gesture), Command = action.Command, CommandParameter = action.Parameter };
                 menu.Items.Add(item);
             }
-            var grid = this.FindControl<DataGrid>(name)!;
             if (name == "TimestampsGrid") { AddTimestampActions(menu, grid); }
             grid.ContextMenu = menu;
         }
@@ -286,6 +294,8 @@ public sealed partial class TimingView : UserControl
         var action = _actions.FirstOrDefault(x => KeyGesture.Parse(x.Gesture).Matches(e));
         if (action is null) { return; }
         if (grid.Name != "AtStartGrid" && action.Command == _viewModel?.MoveStartRowCommand) { return; }
+        if (action.Command == _viewModel?.ReturnToStartCommand
+            && !RaceFlow.CanReturnToStart(_viewModel.SelectedTimingRow?.Result)) { return; }
         e.Handled = true;
         if (action.Command == _viewModel?.IgnoreLastFinishCommand && _viewModel.CanIgnoreLastFinish != true) { return; }
         if (action.Command.CanExecute(action.Parameter)) { action.Command.Execute(action.Parameter); }

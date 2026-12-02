@@ -16,6 +16,8 @@ public sealed class SessionStore
     private sealed class DocumentRoom
     {
         public LiveDocumentInfo[] Manifest = [];
+        public LiveDocumentInfo[] Listed = [];
+        public string[]? KeepFileNames;
         public readonly Dictionary<string, byte[]> Bytes = [];
     }
     // Race radio of one session: worker health and a RAM-only ring of clips. Removed with the session (delete, Delete All
@@ -420,21 +422,35 @@ public sealed class SessionStore
     /// <summary>The server-wide limit for stored PDF documents, as reported to publishers.</summary>
     public LiveDocumentCapability DocumentCapability => LiveDocuments.Capability(_documentBytes);
     /// <summary>
-    /// Replaces the session's document manifest after validating it completely. Documents already received stay when the new
-    /// manifest lists them; every other document is removed at once. The reply names the documents still to upload. A manifest
-    /// reserves nothing server-wide: the server-wide limit counts received bytes (AddDocument).
+    /// Declares the session's desired documents. An atomic selection retains published copies by filename until a verified
+    /// replacement is ready; removed selections leave the listing immediately. A legacy manifest keeps only its listed IDs.
+    /// The reply names missing bytes. Declaring a manifest reserves no server-wide memory.
     /// </summary>
-    public LiveDocumentManifestReply SetDocuments(Guid id, LiveDocumentManifest manifest)
+    public LiveDocumentManifestReply SetDocuments(Guid id, LiveDocumentManifest manifest) => SetDocuments(id, manifest, out _);
+
+    internal LiveDocumentManifestReply SetDocuments(Guid id, LiveDocumentManifest manifest, out bool listingChanged)
     {
         ArgumentNullException.ThrowIfNull(manifest); LiveDocuments.Validate(manifest);
         lock (_gate)
         {
             Prune();
             var room = DocumentsOf(id);
+            var previous = room.Listed;
             // A kept document must be declared with its real size, because the per-session limits count declared sizes.
             if (manifest.Documents.Any(x => room.Bytes.TryGetValue(x.Id, out var kept) && kept.Length != x.Bytes)) { throw new LiveValidationException("Invalid live document manifest."); }
+            if (manifest.KeepFileNames is { } keep)
+            {
+                var retained = room.Listed.Where(x => keep.Contains(x.FileName, StringComparer.Ordinal)).ToArray();
+                var unchanged = retained.Where(old => manifest.Documents.All(next => next.FileName != old.FileName && next.Id != old.Id)).ToArray();
+                if (manifest.Documents.Length + unchanged.Length > LiveDocuments.MaxDocuments
+                    || manifest.Documents.Sum(x => (long)x.Bytes) + unchanged.Sum(x => (long)x.Bytes) > LiveDocuments.MaxSessionBytes)
+                { throw new LiveValidationException("The selected and retained documents exceed the session limit."); }
+                room.Listed = retained;
+            }
             room.Manifest = [.. manifest.Documents];
-            foreach (var stale in room.Bytes.Keys.Where(x => room.Manifest.All(d => d.Id != x)).ToArray()) { room.Bytes.Remove(stale); }
+            room.KeepFileNames = manifest.KeepFileNames;
+            UpdateDocumentListing(room);
+            listingChanged = !previous.SequenceEqual(room.Listed);
             return new([.. room.Manifest.Where(x => !room.Bytes.ContainsKey(x.Id)).Select(x => x.Id)]);
         }
     }
@@ -499,7 +515,7 @@ public sealed class SessionStore
     /// hash is computed outside the lock. Over the server-wide limit the upload is refused (503) and no other session loses
     /// anything. A repeated upload of a stored document changes nothing. Uploads in flight of other documents keep their reservations.
     /// </summary>
-    public void AddDocument(Guid id, string documentId, byte[] data)
+    public bool AddDocument(Guid id, string documentId, byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
         var declared = DocumentSlot(id, documentId) ?? throw new LiveConflictException();
@@ -509,14 +525,45 @@ public sealed class SessionStore
             Prune();
             // The manifest may have changed while the body was read: the bytes must still be the declared document.
             if (_sessions.GetValueOrDefault(id)?.Documents is not { } room || room.Manifest.All(x => x != declared)) { throw new LiveConflictException(); }
-            if (room.Bytes.ContainsKey(documentId)) { return; }
+            if (room.Bytes.ContainsKey(documentId)) { return false; }
             // This upload's own reservation is part of _uploadBytes at the size that was reserved; other uploads in flight must still fit.
             var reserved = _uploads.GetValueOrDefault((id, documentId));
             if (reserved != 0 && reserved != data.Length) { throw new LiveConflictException(); }
             if (DocumentBytesInUse() + _uploadBytes - reserved + data.Length > _documentBytes) { throw new LiveCapacityException(); }
+            var previous = room.Listed;
             room.Bytes[documentId] = data;
+            UpdateDocumentListing(room);
+            return !previous.SequenceEqual(room.Listed);
         }
     }
+    private static void UpdateDocumentListing(DocumentRoom room)
+    {
+        if (room.KeepFileNames is not { } keep)
+        {
+            room.Listed = [.. room.Manifest.Where(x => room.Bytes.ContainsKey(x.Id))];
+        }
+        else
+        {
+            var listed = room.Listed.ToList();
+            // Make room for growing slots by applying ready replacements which shrink the list first.
+            var ready = room.Manifest.Where(x => room.Bytes.ContainsKey(x.Id))
+                .OrderBy(x => x.Bytes - listed.Where(old => old.FileName == x.FileName || old.Id == x.Id).Sum(old => old.Bytes)).ToArray();
+            foreach (var next in ready)
+            {
+                var other = listed.Where(old => old.FileName != next.FileName && old.Id != next.Id).ToList();
+                if (other.Count >= LiveDocuments.MaxDocuments || other.Sum(x => (long)x.Bytes) + next.Bytes > LiveDocuments.MaxSessionBytes)
+                { continue; }
+                other.Add(next);
+                listed = other;
+            }
+            room.Listed = [.. listed.OrderBy(x => Array.IndexOf(keep, x.FileName))];
+        }
+        foreach (var stale in room.Bytes.Keys.Where(id => room.Manifest.All(x => x.Id != id) && room.Listed.All(x => x.Id != id)).ToArray())
+        {
+            room.Bytes.Remove(stale);
+        }
+    }
+
     /// <summary>Whether the session's active manifest still lists this exact document and its bytes are stored; checked after a validated retry.</summary>
     public bool IsStored(Guid id, LiveDocumentInfo declared)
     {
@@ -533,7 +580,7 @@ public sealed class SessionStore
         lock (_gate)
         {
             Prune();
-            return _sessions.GetValueOrDefault(id)?.Documents is { } room ? [.. room.Manifest.Where(x => room.Bytes.ContainsKey(x.Id))] : [];
+            return _sessions.GetValueOrDefault(id)?.Documents is { } room ? [.. room.Listed] : [];
         }
     }
     /// <summary>A document's metadata and bytes, only while the session's active manifest lists it and its bytes were received.</summary>
@@ -542,7 +589,7 @@ public sealed class SessionStore
         lock (_gate)
         {
             Prune();
-            return _sessions.GetValueOrDefault(id)?.Documents is { } room && room.Manifest.FirstOrDefault(x => x.Id == documentId) is { } info
+            return _sessions.GetValueOrDefault(id)?.Documents is { } room && room.Listed.FirstOrDefault(x => x.Id == documentId) is { } info
                 && room.Bytes.TryGetValue(documentId, out var bytes) ? (info, bytes) : null;
         }
     }

@@ -24,6 +24,8 @@ public sealed class PublisherProcess : IAsyncDisposable
     public LiveSession? ResumeSession { get; set; }
     public PublisherHealth Health => Volatile.Read(ref _health);
     public int? ProcessId => _process is { HasExited: false } ? _process.Id : null;
+    private LivePdfSelection? _documents;
+    public void OfferDocuments(LivePdfSelection selection) => Volatile.Write(ref _documents, selection);
     public void Offer(LiveSnapshot state) => Volatile.Write(ref _latest, new("state", Snapshot: state));
     public void OfferPreDraw(LivePreDraw state) => Volatile.Write(ref _latest, new("state", PreDraw: state));
     public async Task StartAsync(string workerAssembly, PublisherOptions options, string? dotnetHost = null, CancellationToken ct = default)
@@ -77,6 +79,7 @@ public sealed class PublisherProcess : IAsyncDisposable
     {
         await using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
         WorkerInput? sent = null;
+        LivePdfSelection? sentDocuments = null;
         try
         {
             while (!ct.IsCancellationRequested)
@@ -85,6 +88,13 @@ public sealed class PublisherProcess : IAsyncDisposable
                 var latest = Volatile.Read(ref _latest);
                 if (latest is not null && !ReferenceEquals(latest, sent))
                 { await writer.WriteLineAsync(JsonSerializer.Serialize(latest, LiveJson.Options).AsMemory(), ct); sent = latest; }
+                var documents = Volatile.Read(ref _documents);
+                if (_options?.Kind is PublisherKind.Local or PublisherKind.Cloud
+                    && documents is not null && !ReferenceEquals(documents, sentDocuments))
+                {
+                    await writer.WriteLineAsync(JsonSerializer.Serialize(new WorkerInput("documents", PdfSelection: documents), LiveJson.Options).AsMemory(), ct);
+                    sentDocuments = documents;
+                }
                 await Task.Delay(100, ct);
             }
         }
@@ -98,7 +108,7 @@ public sealed class PublisherProcess : IAsyncDisposable
         {
             while (await reader.ReadLineAsync(ct) is { } line)
             {
-                if (line.Length > 8192) { throw new IOException("Invalid worker status."); }
+                if (line.Length > 16384) { throw new IOException("Invalid worker status."); }
                 var status = JsonSerializer.Deserialize<WorkerOutput>(line, LiveJson.Options);
                 if (status is not null) { ResumeSession = status.Session; Volatile.Write(ref _health, status.Health); }
             }

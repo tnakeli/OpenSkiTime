@@ -31,11 +31,15 @@ public sealed record EventPrintProfile(PrintPageSize PageSize = PrintPageSize.A4
 }
 public sealed record GeneratedPdf(string ReportId, string FileName, DateTimeOffset GeneratedAt,
     string SourceVersion, string PdfHash);
-public sealed record PdfFactorySettings(EventPrintProfile Profile, IReadOnlyList<GeneratedPdf> Reports);
+public sealed record PdfFactorySettings(EventPrintProfile Profile, IReadOnlyList<GeneratedPdf> Reports)
+{
+    public IReadOnlyList<string> LiveReports { get; init; } = [];
+}
 public interface IPdfFactoryStore
 {
     Task<PdfFactorySettings> ReadPdfFactoryAsync(CancellationToken ct = default);
     Task SavePrintProfileAsync(EventPrintProfile profile, CancellationToken ct = default);
+    Task SetPdfLiveAsync(string reportId, bool enabled, CancellationToken ct = default);
     Task SaveGeneratedPdfAsync(GeneratedPdf report, CancellationToken ct = default);
 }
 public sealed partial class SeriesWorkspace
@@ -48,6 +52,12 @@ public sealed partial class SeriesWorkspace
         => WithSessionAsync(async s => { await PdfStore(s).SavePrintProfileAsync(profile, ct); return true; }, ct);
     public Task SaveGeneratedPdfAsync(GeneratedPdf report, CancellationToken ct = default)
         => WithSessionAsync(async s => { await PdfStore(s).SaveGeneratedPdfAsync(report, ct); return true; }, ct);
+    public Task SetPdfLiveForFileAsync(string filePath, string reportId, bool enabled, CancellationToken ct = default)
+        => WithSessionAsync(async s =>
+        {
+            if (s.FilePath != filePath) { throw new SeriesConflictException(); }
+            await PdfStore(s).SetPdfLiveAsync(reportId, enabled, ct); return true;
+        }, ct);
     public Task SaveGeneratedPdfForFileAsync(string filePath, GeneratedPdf report, CancellationToken ct = default)
         => WithSessionAsync(async s =>
         {

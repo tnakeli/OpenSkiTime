@@ -47,7 +47,8 @@ public sealed partial class MainViewModel
         ? $"{SelectedTimingBibs.Count} competitors selected" : SelectedTimingRow?.Label ?? "Select a competitor";
     public string SelectedTimingProblem => SelectedTimingRow?.Result.Status == TimingStatus.Review ? SelectedTimingRow.Detail : "";
     public bool HasSelectedTimingProblem => SelectedTimingProblem.Length > 0;
-    public bool CanReturnToStart => RaceFlow.CanReturnToStart(SelectedTimingRow?.Result);
+    public bool CanReturnToStart => SelectedTimingBibs.Count == 1
+        && SelectedTimingRow?.Result.Status is TimingStatus.OnCourse or TimingStatus.Finished;
     private ObservationReview? LastFinishObservation => workspace.Timing?.Snapshot?.Observations.LastOrDefault(x =>
         x.Observation.Channel == 1 && x.State is "Assigned" or "Unassigned");
     // Keyboard actions act on what the screen shows. Input processed since the last refresh must not redirect them.
@@ -289,11 +290,14 @@ public sealed partial class MainViewModel
     [RelayCommand(CanExecute = nameof(CanReturnToStart))]
     private async Task ReturnToStartAsync() => await GuardAsync(async () =>
     {
-        if (SelectedTimingRow?.Result is not { StartKey: { } key } row || workspace.Timing is not { } timing) { return; }
-        await timing.ReturnToStartAsync(row.Bib, key, TimingOperator);
-        RefreshTiming();
-        SetStatus($"Bib {row.Bib} returned to start. Original pulse retained."
-            + (timing.IsHeld(0) ? " Start is still on hold." : " Ready for the next start impulse."));
+        if (!CanReturnToStart || SelectedTimingRow is not { } row || _shownTiming is not { } shown
+            || CreateTimingDrag(shown, row.Bib) is not { } item || !IsCurrentTimingDrag(item))
+        { throw new DomainValidationException("Select one on-course or finished competitor in the active run."); }
+        var current = workspace.Timing!.Snapshot!.Participants.SingleOrDefault(x => x.Bib == item.Bib);
+        if (current is null || current.Status != row.Result.Status || current.StartKey != row.Result.StartKey
+            || current.FinishKey != row.Result.FinishKey || current.Hundredths != row.Result.Hundredths)
+        { throw new DomainValidationException("The competitor's timing changed. Check the current row and try again."); }
+        await ApplyTimingDropAsync(item, null, toStart: true, allowWaiting: false);
     });
 
     [RelayCommand] private async Task IgnoreLastFinishAsync() => await GuardAsync(async () =>

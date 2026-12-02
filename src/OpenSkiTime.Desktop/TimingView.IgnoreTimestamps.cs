@@ -41,6 +41,7 @@ public sealed partial class TimingView
         };
         menu.Opened += (_, _) =>
         {
+            RebuildManualTimestampItems(menu);
             ignore.IsEnabled = UnassignedSelection(grid) is not null;
             undo.IsEnabled = IgnoredSelection(grid) is not null;
         };

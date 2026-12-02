@@ -26,8 +26,17 @@ public sealed class ControlPanelProcess : IAsyncDisposable
     public void Offer(Guid competitionId, LiveSnapshot snapshot, string? ledgerPipe = null) => Volatile.Write(ref _latest, new(Guid.Empty, ControlPanelAction.State, competitionId, snapshot, LedgerPipe: ledgerPipe));
     public void OfferPreDraw(Guid competitionId, LivePreDraw state, string ledgerPipe)
         => Volatile.Write(ref _latest, new(Guid.Empty, ControlPanelAction.State, competitionId, PreDraw: state, LedgerPipe: ledgerPipe));
-
-    public void ClearSnapshot() => Volatile.Write(ref _latest, null);
+    private ControlPanelInput? _documents;
+    public void OfferDocuments(LivePdfSelection selection)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        Volatile.Write(ref _documents, new(Guid.Empty, ControlPanelAction.State, selection.CompetitionId, PdfSelection: selection));
+    }
+    public void ClearSnapshot()
+    {
+        Volatile.Write(ref _latest, null);
+        Volatile.Write(ref _documents, null);
+    }
 
     public async Task StartAsync(string executable, LiveConnectionSettings settings, CancellationToken ct = default)
     {
@@ -64,7 +73,7 @@ public sealed class ControlPanelProcess : IAsyncDisposable
     private async Task PumpAsync(Stream pipe)
     {
         await using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
-        ControlPanelInput? sent = null;
+        ControlPanelInput? sent = null, sentDocuments = null;
         try
         {
             while (!_stop.IsCancellationRequested)
@@ -73,6 +82,12 @@ public sealed class ControlPanelProcess : IAsyncDisposable
                 var latest = Volatile.Read(ref _latest);
                 if (latest is not null && !ReferenceEquals(latest, sent))
                 { await writer.WriteLineAsync(JsonSerializer.Serialize(latest, LiveJson.Options).AsMemory(), _stop.Token); sent = latest; }
+                var documents = Volatile.Read(ref _documents);
+                if (documents is not null && documents.CompetitionId == latest?.CompetitionId && !ReferenceEquals(documents, sentDocuments))
+                {
+                    await writer.WriteLineAsync(JsonSerializer.Serialize(documents, LiveJson.Options).AsMemory(), _stop.Token);
+                    sentDocuments = documents;
+                }
                 await Task.Delay(100, _stop.Token);
             }
         }

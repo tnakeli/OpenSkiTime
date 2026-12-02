@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Desktop;
 
@@ -96,10 +97,10 @@ public sealed partial class TimingView
     }
 
     private static (Control? Target, TimingTimestampCell? Cell, bool ToStart, int? QueueTargetBib,
-        bool VisuallyAbove) DropTarget(object? source, DragEventArgs e)
+        bool VisuallyAbove) DropTarget(object? source, DragEventArgs e, bool waiting)
     {
         var ancestors = Ancestry(source).ToArray();
-        if (ancestors.OfType<DataGrid>().Any(x => x.Name == "AtStartGrid")
+        if (waiting && ancestors.OfType<DataGrid>().Any(x => x.Name == "AtStartGrid")
             && ancestors.OfType<DataGridRow>().FirstOrDefault() is { DataContext: TimingGridRow racer } row)
         { return (row, null, true, racer.Bib, e.GetPosition(row).Y < row.Bounds.Height / 2); }
         if (ancestors.OfType<Control>().FirstOrDefault(x => x.Name == "StartDropTarget") is { } start)
@@ -133,7 +134,7 @@ public sealed partial class TimingView
             e.Handled = true;
             return;
         }
-        var target = DropTarget(e.Source, e);
+        var target = DropTarget(e.Source, e, item.Status == TimingStatus.Ready);
         var problem = target.Target is null ? "Drop on At start or a recorded timestamp."
             : target.QueueTargetBib is { } bib ? vm.StartQueueDropProblem(item, bib)
             : vm.TimingDropProblem(item, target.Cell, target.ToStart);
@@ -192,7 +193,7 @@ public sealed partial class TimingView
             if (!vm.IsError) { e.DragEffects = DragDropEffects.Move; }
             return;
         }
-        var target = DropTarget(e.Source, e);
+        var target = DropTarget(e.Source, e, item.Status == TimingStatus.Ready);
         if (target.Target is null) { return; }
         e.Handled = true;
         if (target.QueueTargetBib is { } bib)

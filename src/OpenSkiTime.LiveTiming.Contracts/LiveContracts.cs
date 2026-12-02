@@ -147,6 +147,9 @@ public sealed record PublisherHealth(PublisherState State, string Endpoint = "",
     /// <summary>Latest load report of a standalone live timing server, and the publisher's round trip for fetching it.</summary>
     public LiveServerStats? Server { get; init; }
     public int? RoundTripMs { get; init; }
+    public Guid? PdfCompetitionId { get; init; }
+    public string? PdfError { get; init; }
+    public LivePdfStatus[]? PdfStatus { get; init; }
 }
 /// <summary>
 /// Operator-only load report of a standalone server: viewers of this session and of the whole server, recent API response
@@ -163,7 +166,7 @@ public sealed record LiveResourceStats(double CpuPercent, int Processors, long W
     long ThreadPoolQueue);
 public sealed record PublisherOptions(PublisherKind Kind, string Endpoint, string FisPassword = "", int TcpPort = 1550,
     string? LocalServerAssembly = null, LiveSession? ResumeSession = null, string? LocalSigningKey = null, string? PublisherKey = null, string? LedgerPipe = null, Guid? CompetitionId = null);
-public sealed record WorkerInput(string Command, PublisherOptions? Options = null, LiveSnapshot? Snapshot = null, LivePreDraw? PreDraw = null);
+public sealed record WorkerInput(string Command, PublisherOptions? Options = null, LiveSnapshot? Snapshot = null, LivePreDraw? PreDraw = null, LivePdfSelection? PdfSelection = null);
 // Private current-user IPC only. Never serialize this envelope into diagnostic logs.
 public sealed record WorkerOutput(PublisherHealth Health, LiveSession? Session);
 /// <summary>

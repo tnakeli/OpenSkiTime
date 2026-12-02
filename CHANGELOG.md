@@ -9,7 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 
 - Start Local or Cloud live timing from Competitions before drawing Run 1 for Club and FIS competitions. Manage announcements for the selected race and refresh the public race header after saving changes. The public page can show entry names when enabled. Opening Timing after saving the start list publishes results on the same URL. ([#147](https://github.com/tnakeli/OpenSkiTime/issues/147))
+- **Live** in PDF Factory shares selected, verified reports with Local and Cloud live race pages. The selection travels with the series, and a replacement goes live after it uploads successfully. ([#150](https://github.com/tnakeli/OpenSkiTime/issues/150))
 
+- **Return to start** in Timing's on-course, ranking and latest-finisher menus returns one racer to the start queue. You can also drop the racer anywhere in **At start**. Resetting recorded finish or result times requires confirmation and retains the original impulses and audit history. ([#175](https://github.com/tnakeli/OpenSkiTime/issues/175))
+- **Enter time…** in the Timing TIMESTAMPS header and **Enter Start/Interm/Finish time…** in the TIMESTAMPS right-click menu open the manual timestamp editor for a missing impulse, in addition to double-click and F2. Validation and correction history are unchanged. ([#196](https://github.com/tnakeli/OpenSkiTime/issues/196))
 - **Announcements…** in Timing posts and clears race notices while Local or Cloud live timing is running. Posts and clears stay in the series file with the operator and time, and the upgrade saves a backup of older series files. ([#145](https://github.com/tnakeli/OpenSkiTime/issues/145))
 - **Ignore selected timestamps…** in Timing marks one or more unassigned start, finish or intermediate timestamps as ignored after confirmation. The operator and reason are recorded for each timestamp, and the whole selection can be restored in one undo. ([#142](https://github.com/tnakeli/OpenSkiTime/issues/142))
 
@@ -17,7 +20,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **Competition Entries by Points (PDF Factory).** A seeding list of one competition, ordered by the saved FIS points of its discipline (lowest first, equal points share a rank). Athletes without points follow in a separate section, and FIS competitions are split by gender. ([#130](https://github.com/tnakeli/OpenSkiTime/issues/130))
 
+- **Timing report: confirm extra impulses.** When the only thing blocking **Save to XML** or **Send to FIS** is extra unassigned timing impulses, the report lists each one (run, channel, time of day) and asks for the operator and a reason. After confirmation, the impulses are ignored and the report is approved in one step, with the operator and reason recorded for each impulse. Cancelling, or any error, changes nothing. Impulses that may belong to a competitor, review items and unfinished starters stay blocked. ([#144](https://github.com/tnakeli/OpenSkiTime/issues/144))
+
 ### Changed
+
+- **Timing report: actionable approval errors.** When **Save to XML** or **Send to FIS** is stopped because the timing is not ready, the report lists each blocking run with its unfinished bibs and every unresolved observation with its channel, time of day and reason, instead of one general message. Missing fields are listed with them, and a run without started or finished capture is named too. The list shows every blocker, scrolls inside its panel and shows no competitor names or raw device data. ([#143](https://github.com/tnakeli/OpenSkiTime/issues/143))
 
 - **Competitors can be saved unfinished.** A name in capitals that cannot be split into surname and first name (from regs.fissi.fi or a paste) is now a note on the row and no longer blocks **Save**. A Code change on a name match still needs **Match checked**.
 - **Update from FIS list** also updates unsaved rows, so competitors just read from regs.fissi.fi get their names, clubs and points from the FIS list before the first **Save**.

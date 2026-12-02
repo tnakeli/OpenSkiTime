@@ -5,10 +5,12 @@ using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Reporting;
+using OpenSkiTime.LiveTiming;
+using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Desktop;
 
-public sealed class PdfFactoryRow
+public sealed class PdfFactoryRow : ObservableObject
 {
     public PdfReportDescriptor Descriptor { get; }
     public string Name => Descriptor.DisplayName;
@@ -27,7 +29,13 @@ public sealed class PdfFactoryRow
     public bool IsNotGenerated => !CanOpen;
     public IAsyncRelayCommand GenerateCommand { get; }
     public IRelayCommand OpenCommand { get; }
-    public PdfFactoryRow(PdfReportDescriptor descriptor, string outputPath, PdfReportStatus status, Func<Task> generate, Action open)
+    public IAsyncRelayCommand ToggleLiveCommand { get; }
+    private bool _live;
+    public bool Live { get => _live; internal set => SetProperty(ref _live, value); }
+    internal void RefreshLiveCheckBox() => OnPropertyChanged(nameof(Live));
+    private string _liveStatus = "";
+    public string LiveStatus { get => _liveStatus; internal set => SetProperty(ref _liveStatus, value); }
+    public PdfFactoryRow(PdfReportDescriptor descriptor, string outputPath, PdfReportStatus status, Func<Task> generate, Action open, bool live = false, Func<PdfFactoryRow, Task>? toggleLive = null)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         Descriptor = descriptor;
@@ -36,6 +44,8 @@ public sealed class PdfFactoryRow
         CanOpen = status != PdfReportStatus.NotGenerated;
         GenerateCommand = new AsyncRelayCommand(generate);
         OpenCommand = new RelayCommand(open);
+        _live = live;
+        ToggleLiveCommand = new AsyncRelayCommand(() => toggleLive?.Invoke(this) ?? Task.CompletedTask);
     }
 }
 
@@ -49,6 +59,7 @@ public sealed partial class MainViewModel
     public ObservableCollection<PdfFactoryRow> PdfReports { get; } = [];
     [ObservableProperty] private CompetitionDetails? _pdfCompetition;
     [ObservableProperty] private bool _isPdfBusy;
+    [ObservableProperty] private string _pdfLiveNotice = "";
     [ObservableProperty] private string _pdfSummary = "Save an event series as an .ost file first.";
     [ObservableProperty] private string _pdfTemplateLabel = "Default OpenSkiTime styling";
     [ObservableProperty] private decimal _pdfTopMargin = 15;
@@ -97,8 +108,10 @@ public sealed partial class MainViewModel
             {
                 var descriptor = row.Descriptor;
                 var outputPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source.FilePath)!, descriptor.RelativePath));
-                PdfReports.Add(new(descriptor, outputPath, row.Status, () => GeneratePdfAsync(descriptor.Id), () => OpenPdf(outputPath)));
+                PdfReports.Add(new(descriptor, outputPath, row.Status, () => GeneratePdfAsync(descriptor.Id), () => OpenPdf(outputPath),
+                    source.Settings.LiveReports.Contains(descriptor.Id), row => TogglePdfLiveAsync(source.FilePath, row)));
             }
+            UpdatePdfLiveStatuses(_livePanel?.State);
             PdfSummary = $"{rows.Length} reports | PDFs are stored beside {Path.GetFileName(source.FilePath)}.";
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -108,6 +121,122 @@ public sealed partial class MainViewModel
             SetStatus(PdfSummary, true);
         }
     }
+    private async Task TogglePdfLiveAsync(string file, PdfFactoryRow row)
+    {
+        if (IsPdfBusy) { return; }
+        try
+        {
+            var selected = !row.Live;
+            await Task.Run(() => workspace.SetPdfLiveForFileAsync(file, row.Descriptor.Id, selected));
+            row.Live = selected;
+            if (workspace.FilePath == file && PdfReports.FirstOrDefault(x => x.Descriptor.Id == row.Descriptor.Id) is { } current)
+            { current.Live = selected; }
+            UpdatePdfLiveStatuses(null);
+            InvalidateLivePdfInputs();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            row.RefreshLiveCheckBox();
+            row.LiveStatus = "Could not save Live selection. Check the series file and retry.";
+            SetStatus(row.LiveStatus, true);
+        }
+    }
+
+    private static string LivePdfName(PdfReportDescriptor report) =>
+        report.Type + (report.RunNumber is { } run ? "-" + run.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") + ".pdf";
+
+    internal static LivePdfSelection BuildPdfSelection(PdfReportSource source, Guid competitionId)
+    {
+        var reports = ReportCatalog.GetAvailableReports(source)
+            .Where(x => source.Settings.LiveReports.Contains(x.Id))
+            .Take(LiveDocuments.MaxReportSelections)
+            .Select(report =>
+            {
+                var receipt = source.Settings.Reports.FirstOrDefault(x => x.ReportId == report.Id && x.FileName == report.RelativePath);
+                var path = receipt is null ? null : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source.FilePath)!, report.RelativePath));
+                // Each message has at most 40 entries, with room for JSON escaping within the 2 MiB limit.
+                if (path?.Length > LiveDocuments.MaxLocalPath) { path = ""; }
+                var hash = receipt is null ? null : receipt.PdfHash is { Length: 64 } value ? value.ToLowerInvariant() : "";
+                return new LivePdfSource(LivePdfName(report), report.DisplayName, path, hash,
+                    receipt?.GeneratedAt, receipt?.SourceVersion == ReportStatusService.VersionFor(source, report));
+            }).ToArray();
+        return new(competitionId, reports);
+    }
+
+    private DateTimeOffset _nextPdfOffer;
+    private bool _preparingLivePdfs;
+    private LivePdfSelection? _lastPdfOffer;
+    private LivePdfInputs? _preparedPdfInputs;
+    private bool _livePdfUsesTiming;
+    private long _pdfSettingsRevision;
+
+    private sealed record LivePdfInputs(string File, Guid Competition, long? SeriesRevision,
+        TimingWorkspace? Timing, TimingSnapshot? Snapshot, long SettingsRevision);
+
+    private void InvalidateLivePdfInputs()
+    {
+        _pdfSettingsRevision++;
+        _nextPdfOffer = default;
+    }
+
+    private async Task OfferLivePdfsAsync(LivePdfInputs inputs, LiveTiming.Client.ControlPanelProcess panel)
+    {
+        _preparingLivePdfs = true;
+        var competition = inputs.Competition;
+        bool IsCurrentWorkspace() => !_liveDisposed && _livePanel == panel && _liveCompetitionId == competition
+            && TimingCompetition?.Id == competition && workspace.FilePath == inputs.File && workspace.Timing == inputs.Timing;
+        try
+        {
+            var (selection, usesTiming) = await Task.Run(async () =>
+            {
+                var settings = await workspace.ReadPdfFactoryAsync();
+                if (settings.LiveReports.Count == 0) { return (new LivePdfSelection(competition, []), false); }
+                // Series-only selections don't need competition replay.
+                var scope = competition.ToString("N") + "/";
+                Guid? sourceRace = settings.LiveReports.Any(x => x.StartsWith(scope, StringComparison.Ordinal)) ? competition : null;
+                var source = await new PdfReportSourceBuilder(new Devices.AlgeDecoderFactory()).BuildAsync(workspace, sourceRace);
+                return (BuildPdfSelection(source, competition), sourceRace is not null);
+            });
+            if (!IsCurrentWorkspace() || _pdfSettingsRevision != inputs.SettingsRevision || _current?.Revision != inputs.SeriesRevision) { return; }
+            _livePdfUsesTiming = usesTiming;
+            _preparedPdfInputs = usesTiming ? inputs : inputs with { Snapshot = null };
+            if (_lastPdfOffer?.CompetitionId == competition && _lastPdfOffer.Reports.SequenceEqual(selection.Reports)) { return; }
+            _lastPdfOffer = selection;
+            panel.OfferDocuments(selection);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (IsCurrentWorkspace())
+            { PdfSummary = "Could not prepare live PDFs. Check the series file. Live results continue."; }
+        }
+        finally { _preparingLivePdfs = false; }
+    }
+
+    private void UpdatePdfLiveStatuses(ControlPanelOutput? panel)
+    {
+        var active = panel?.Channels.Where(x => x.Kind is PublisherKind.Local or PublisherKind.Cloud
+            && x.Health.State is PublisherState.Starting or PublisherState.Running or PublisherState.Reconnecting).ToArray() ?? [];
+        PdfLiveNotice = string.Join(" | ", (panel?.Channels ?? []).Where(x =>
+                x.Kind is PublisherKind.Local or PublisherKind.Cloud && x.Health.PdfCompetitionId == _liveCompetitionId
+                && x.Health.PdfError is not null && (x.Health.PublicUrl is not null || x.Health.State == PublisherState.Starting))
+            .Select(x => x.Kind + " · " + x.Health.PdfError));
+        foreach (var row in PdfReports)
+        {
+            if (!row.Live) { row.LiveStatus = ""; continue; }
+            var name = LivePdfName(row.Descriptor);
+            if (active.Length == 0 || (row.Descriptor.CompetitionId is { } race && race != _liveCompetitionId))
+            {
+                row.LiveStatus = row.IsOutdated ? "Outdated. Regenerate to update the live copy."
+                    : row.CanOpen ? "Selected for Local / Cloud" : "Generate this report to share it.";
+                continue;
+            }
+            row.LiveStatus = string.Join(" | ", active.Select(channel => channel.Kind + " · "
+                + (channel.Health.PdfCompetitionId == _liveCompetitionId
+                    ? channel.Health.PdfStatus?.FirstOrDefault(x => x.FileName == name)?.Message ?? channel.Health.PdfError ?? "Waiting to publish"
+                    : "Waiting to publish")));
+        }
+    }
+
     private void OpenPdf(string outputPath)
     {
         try { _pdfOpener.Open(outputPath); }
@@ -138,6 +267,7 @@ public sealed partial class MainViewModel
                 if (descriptor is null) { return; }
                 outcomes = [await _pdfGenerator.GenerateAsync(source, descriptor, SaveMetadata, DateTimeOffset.Now)];
             }
+            InvalidateLivePdfInputs();
             var failures = outcomes.Where(x => !x.Success).ToArray();
             var skipped = id is null ? ReportCatalog.GetAvailableReports(source).Count(x => !x.CanGenerate) : 0;
             await RefreshPdfFactoryAsync();
@@ -196,6 +326,7 @@ public sealed partial class MainViewModel
             var profile = CurrentPdfProfile();
             profile.Validate();
             await Task.Run(() => workspace.SavePrintProfileAsync(profile));
+            InvalidateLivePdfInputs();
             await RefreshPdfFactoryAsync();
             SetStatus("Print profile saved. Existing PDFs can be regenerated with this profile.");
         });

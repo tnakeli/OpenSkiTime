@@ -276,10 +276,11 @@ public sealed class TimingTutorialTests
             });
             video.Step("rerun", () =>
             {
-                // Dropped on the empty space of At start, the racer starts next (a row would reorder the waiting racers).
+                // A finished racer can be dropped anywhere in At start, then confirmed for a new attempt.
                 var start = app.ById("AtStartGrid").BoundingRectangle;
                 video.Drag(t.Name("RankingGrid", second), new(start.Left + 160, start.Bottom - 20), "grab", "drop", 900);
-                Thread.Sleep(400);
+                var confirmation = app.Retry(() => app.Window.ModalWindows.FirstOrDefault(x => x.Title == "Return to start"));
+                app.Click("Return to start", confirmation);
                 video.Fire(() => t.Pulse("Test start"), "pulse");
                 Thread.Sleep(600);
                 video.Move(t.Name("RunningGrid", second));
