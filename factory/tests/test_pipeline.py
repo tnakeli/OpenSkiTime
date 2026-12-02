@@ -334,11 +334,14 @@ class RecoveryAndLeakTests(Scenario):
         def down(number, since=None):
             raise GitHubError("bad gateway", 502)
 
+        # The repository-wide comment list and the issue's own comments are both unreadable.
         self.w.gh.list_issue_comments = down
+        self.w.gh.list_repo_comments = lambda since: down(0)
         self.w.tick()
         self.assertEqual(self.w.record()["state"], "awaiting_ci")
         self.assertEqual(self.w.gh.ready, [])
         self.w.gh.list_issue_comments = original
+        del self.w.gh.list_repo_comments
         self.w.tick()
         self.assertEqual(self.w.record()["state"], "ready")
 
@@ -933,6 +936,61 @@ class RetryTests(Scenario):
         self.w.approve_latest()
         self.w.tick()
         self.assertNotEqual(self.w.record()["state"], "proposed")
+
+
+class CommentPollTests(Scenario):
+    def reads(self):
+        reads = []
+        original = self.w.gh.list_issue_comments
+        self.w.gh.list_issue_comments = lambda n, since=None: (reads.append(n), original(n, since))[1]
+        return reads
+
+    def test_only_issues_with_new_comments_are_read(self):
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+        self.w.gh.add_issue(43, "Other", "Text")
+        self.w.tick(300)
+        self.w.tick(300)  # the factory's own proposal comment is past the cursor margin
+        reads = self.reads()
+        self.w.tick(300)
+        self.assertEqual(reads, [])  # nothing new: one repository-wide request only
+        self.w.approve_latest()
+        self.w.tick()
+        self.assertIn(42, reads)
+        self.assertNotEqual(self.w.record()["state"], "proposed")
+
+    def test_a_failed_repository_read_falls_back_to_every_record(self):
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+        self.w.tick()
+        reads = self.reads()
+
+        def failing(since):
+            raise GitHubError("bad gateway", 502)
+
+        self.w.gh.list_repo_comments = failing
+        self.w.approve_latest()
+        self.w.tick()
+        self.assertIn(42, reads)
+        self.assertNotEqual(self.w.record()["state"], "proposed")
+
+    def test_a_comment_on_a_busy_or_failing_record_stays_pending(self):
+        self.assertEqual(self.w.run_until("proposed"), "proposed")
+        self.w.tick()
+        original = self.w.gh.list_issue_comments
+        failures = iter([True])
+
+        def flaky(number, since=None):
+            if next(failures, False):
+                raise GitHubError("bad gateway", 502)
+            return original(number, since)
+
+        self.w.gh.list_issue_comments = flaky
+        self.w.approve_latest()
+        self.w.tick()
+        self.assertEqual(self.w.record()["state"], "proposed")
+        self.assertIn(42, self.w.store.load_global()["pending_comment_issues"])
+        self.w.tick()
+        self.assertNotEqual(self.w.record()["state"], "proposed")
+        self.assertEqual(self.w.store.load_global()["pending_comment_issues"], [])
 
 
 class RateLimitTests(Scenario):

@@ -20,7 +20,7 @@ API = "https://api.github.com"
 READ_METHODS = (
     "get_user", "list_open_issues", "get_issue", "list_issue_comments", "find_open_pull",
     "get_pull", "check_runs", "latest_completed_run", "run_jobs", "required_checks", "list_labels",
-    "rate_limited_until",
+    "rate_limited_until", "list_repo_comments",
 )
 MUTATION_METHODS = (
     "create_comment", "add_labels", "remove_label", "create_issue", "create_pull", "update_pull",
@@ -158,6 +158,12 @@ class RestGitHub:
         if since:
             query += "&since=" + urllib.parse.quote(since, safe="")
         return self._paged(self._repo(f"/issues/{int(number)}/comments{query}"), limit=1_000_000)
+
+    def list_repo_comments(self, since: str) -> list[dict[str, Any]]:
+        """Every issue and pull request comment of the repository updated at or after `since`:
+        one request per tick tells which issues need their comments read."""
+        query = "?per_page=100&sort=updated&direction=asc&since=" + urllib.parse.quote(since, safe="")
+        return self._paged(self._repo(f"/issues/comments{query}"), limit=1_000_000)
 
     def find_open_pull(self, branch: str) -> dict[str, Any] | None:
         owner = self.repo.split("/", 1)[0]

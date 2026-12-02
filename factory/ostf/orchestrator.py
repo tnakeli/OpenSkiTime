@@ -94,15 +94,27 @@ class Orchestrator(TriageMixin, PipelineMixin):
             # Every GitHub step would fail until the limit resets; running VM jobs continue.
             return "rate limited"
         unchecked: set[str] = set(self._busy)
+        started = self.clock.now()
+        commented = self._commented_issues()
+        pending: set[int] = set()  # commented issues whose comments still have to be read
         for record in self.store.records():
+            issue = int(record["issue"])
+            due = commented is None or issue in commented
             if record["work_order"] in unchecked:
+                if due:
+                    pending.add(issue)  # a busy record's comments are read on a later tick
                 continue
             if record["state"] in COMMAND_STATES:
+                if not due:
+                    continue  # no comment on its issue since the last read
                 self._guard(record, self.process_commands, record)
                 if self._last_step_failed:
                     # A revoke may be waiting unseen: fail closed for this record until the
                     # commands have been read successfully.
                     unchecked.add(record["work_order"])
+                    pending.add(issue)
+        if commented is not None or not pending:
+            self._save_comment_cursor(started, pending)
         self._guard(None, self.check_master)
         for record in self.store.records():
             if record["work_order"] in unchecked:
@@ -465,6 +477,37 @@ class Orchestrator(TriageMixin, PipelineMixin):
     # ---------------------------------------------------------------------------------
     # Maintainer commands
     # ---------------------------------------------------------------------------------
+    COMMENT_CURSOR_MARGIN = dt.timedelta(minutes=2)
+
+    def _commented_issues(self) -> set[int] | None:
+        """The issues with a comment since the last complete read, from one repository-wide
+        request; None reads every record's comments (first tick, or the request failed)."""
+        state = self.store.load_global()
+        cursor = state.get("repo_comments_since")
+        lister = getattr(self.gh, "list_repo_comments", None)
+        if not cursor or not callable(lister):
+            return None
+        try:
+            comments = lister(cursor)
+        except Exception as error:  # noqa: BLE001 - falls back to reading every record
+            self.audit.event("step_error", step="list_repo_comments",
+                             error=f"{type(error).__name__}: {error}", transient=_transient(error))
+            return None
+        issues = {int(n) for n in state.get("pending_comment_issues", [])}
+        for comment in comments:
+            tail = str(comment.get("issue_url") or "").rstrip("/").rsplit("/", 1)[-1]
+            if tail.isdigit():
+                issues.add(int(tail))
+        return issues
+
+    def _save_comment_cursor(self, started: dt.datetime, pending: set[int]) -> None:
+        # The margin covers clock skew to GitHub; re-reading a comment is harmless because each
+        # record keeps its own cursor. Issues not read yet stay pending until they are.
+        state = self.store.load_global()
+        state["repo_comments_since"] = iso(started - self.COMMENT_CURSOR_MARGIN)
+        state["pending_comment_issues"] = sorted(pending)
+        self.store.save_global(state)
+
     def _new_comments(self, record: dict[str, Any]) -> list[dict[str, Any]]:
         comments = self.gh.list_issue_comments(record["issue"], since=record.get("comments_seen_at"))
         seen = int(record.get("comments_seen") or 0)
