@@ -112,7 +112,9 @@ public partial class DesktopWorkflowTests
             var replacement = SyntheticPdf("two", 512);
             await vm.ReplaceCustomPdfAsync(row, setup.Write("b2.pdf", replacement));
             row = Assert.Single(vm.CustomPdfs);
-            Assert.Equal(("b2.pdf", true, "Second"), (row.FileLabel, row.Live, row.ScopeLabel));
+            // Replacing never carries the Live choice over to the new bytes.
+            Assert.Equal(("b2.pdf", false, "Second"), (row.FileLabel, row.Live, row.ScopeLabel));
+            Assert.Empty((await setup.Workspace.ReadPdfFactoryAsync()).LiveReports);
             Assert.Equal(replacement, (await setup.Workspace.ReadCustomPdfForFileAsync(setup.Path, row.Info.Id)).Bytes);
 
             // The first Remove only asks; nothing is deleted until the confirmation.
@@ -190,11 +192,12 @@ public partial class DesktopWorkflowTests
             var empty = (Guid competition) => new LivePdfSelection(competition, []);
 
             var forFirst = MainViewModel.AddCustomPdfs(empty(setup.First), settings, Stage);
-            Assert.Equal(["everyone.pdf", "first.pdf"], forFirst.Reports.Select(x => x.FileName));
+            string Name(string title, string stem) => stem + "-" + settings.CustomPdfs.Single(x => x.Title == title).Id.ToString("N")[..8] + ".pdf";
+            Assert.Equal([Name("For everyone", "everyone"), Name("First only", "first")], forFirst.Reports.Select(x => x.FileName));
             Assert.Equal(["For everyone", "First only"], forFirst.Reports.Select(x => x.Title));
             var forSecond = MainViewModel.AddCustomPdfs(empty(setup.Second), settings, Stage);
             var everyone = Assert.Single(forSecond.Reports);
-            Assert.Equal(("everyone.pdf", "For everyone"), (everyone.FileName, everyone.Title));
+            Assert.Equal((Name("For everyone", "everyone"), "For everyone"), (everyone.FileName, everyone.Title));
             Assert.All(forFirst.Reports.Concat(forSecond.Reports), x => Assert.True(x.Embedded));
             // The selection carries the SHA-256 and a staged file path, never the bytes.
             Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(seriesBytes)), everyone.ReceiptHash);
@@ -234,13 +237,70 @@ public partial class DesktopWorkflowTests
             Assert.NotEqual(before, renamed);
 
             await vm.ReplaceCustomPdfAsync(vm.CustomPdfs.Single(), setup.Write("rules-v2.pdf", SyntheticPdf("v2")));
+            // The replacement is not offered until the operator ticks Live for it again.
+            Assert.Empty(MainViewModel.AddCustomPdfs(new(setup.First, []), await setup.Workspace.ReadPdfFactoryAsync(), i => "p-" + i.Sha256).Reports);
+            await vm.CustomPdfs.Single().ToggleLiveCommand.ExecuteAsync(null);
             var replaced = Offer(await setup.Workspace.ReadPdfFactoryAsync());
-            Assert.Equal("rules-v2.pdf", replaced.FileName);
+            Assert.Equal("rules-v2-" + vm.CustomPdfs.Single().Info.Id.ToString("N")[..8] + ".pdf", replaced.FileName);
             Assert.NotEqual(before.ReceiptHash, replaced.ReceiptHash);
 
             await vm.CustomPdfs.Single().RemoveCommand.ExecuteAsync(null);
             await vm.CustomPdfs.Single().RemoveCommand.ExecuteAsync(null);
             Assert.Empty(MainViewModel.AddCustomPdfs(new(setup.First, []), await setup.Workspace.ReadPdfFactoryAsync(), i => "p-" + i.Sha256).Reports);
+        }
+        finally { await CleanUpAsync(setup); }
+    }
+
+    [AvaloniaFact]
+    public async Task RemovingOneOfTwoSameNamedPdfsKeepsTheSurvivorsPublishedNameAndNeverReusesTheRemovedName()
+    {
+        var setup = await OpenCustomPdfSeriesAsync();
+        try
+        {
+            var vm = setup.Vm;
+            // Both files are called rules.pdf (in different folders), so both sanitize to the same live name.
+            Directory.CreateDirectory(Path.Combine(setup.Root, "other"));
+            vm.CustomPdfTitle = "Rules A";
+            await vm.AddCustomPdfAsync(setup.Write("rules.pdf", SyntheticPdf("a")));
+            vm.CustomPdfTitle = "Rules B";
+            await vm.AddCustomPdfAsync(setup.Write(Path.Combine("other", "rules.pdf"), SyntheticPdf("b")));
+            foreach (var row in vm.CustomPdfs.ToArray()) { await vm.CustomPdfs.Single(x => x.Title == row.Title).ToggleLiveCommand.ExecuteAsync(null); }
+
+            var both = await setup.Workspace.ReadPdfFactoryAsync();
+            LivePdfSource[] Offer(PdfFactorySettings s) => [.. MainViewModel.AddCustomPdfs(new(setup.First, []), s, i => "p-" + i.Sha256).Reports];
+            var before = Offer(both);
+            Assert.Equal(2, before.Select(x => x.FileName).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            var a = before.Single(x => x.Title == "Rules A");
+            var b = before.Single(x => x.Title == "Rules B");
+
+            await vm.CustomPdfs.Single(x => x.Title == "Rules A").RemoveCommand.ExecuteAsync(null);
+            await vm.CustomPdfs.Single(x => x.Title == "Rules A").RemoveCommand.ExecuteAsync(null);
+            var after = Offer(await setup.Workspace.ReadPdfFactoryAsync());
+            var survivor = Assert.Single(after);
+            Assert.Equal(b.FileName, survivor.FileName);
+            Assert.NotEqual(a.FileName, survivor.FileName);
+        }
+        finally { await CleanUpAsync(setup); }
+    }
+
+    [AvaloniaFact]
+    public async Task ClosingTheSeriesClearsCustomPdfRowsAndNotices()
+    {
+        var setup = await OpenCustomPdfSeriesAsync();
+        try
+        {
+            var vm = setup.Vm;
+            vm.CustomPdfTitle = "Kept";
+            await vm.AddCustomPdfAsync(setup.Write("kept.pdf", SyntheticPdf("kept")));
+            Assert.Single(vm.CustomPdfs);
+            Assert.NotEqual("", vm.CustomPdfNotice);
+            vm.CustomPdfTitle = "Typed";
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            await vm.ShowPdfFactoryCommand.ExecuteAsync(null);
+            Assert.Empty(vm.CustomPdfs);
+            Assert.Empty(vm.CustomPdfScopes);
+            Assert.Null(vm.SelectedCustomPdfScope);
+            Assert.Equal(("", ""), (vm.CustomPdfTitle, vm.CustomPdfNotice));
         }
         finally { await CleanUpAsync(setup); }
     }

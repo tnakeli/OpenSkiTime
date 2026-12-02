@@ -15,8 +15,7 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
     public async Task<PdfFactorySettings> ReadPdfFactoryAsync(CancellationToken ct = default)
     {
         CheckOpen();
-        await using var connection = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(FilePath, SqliteOpenMode.ReadOnly));
-        await connection.OpenAsync(ct);
+        await using var connection = await OpenPdfConnectionAsync(SqliteOpenMode.ReadOnly, ct);
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='PdfFactory'";
         if ((long)(await command.ExecuteScalarAsync(ct))! == 0) { return new(new(), []); }
@@ -68,8 +67,16 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
     private async Task SavePdfSettingAsync(string id, string json, CancellationToken ct, string? requiredKey = null)
     {
         CheckOpen();
-        await using var connection = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(FilePath, SqliteOpenMode.ReadWrite));
-        await connection.OpenAsync(ct);
+        try
+        {
+            await using var connection = await OpenPdfConnectionAsync(SqliteOpenMode.ReadWrite, ct);
+            await SavePdfSettingCoreAsync(connection, id, json, requiredKey, ct);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
+        { throw SqliteSeriesFileStore.FileError(ex); }
+    }
+    private static async Task SavePdfSettingCoreAsync(SqliteConnection connection, string id, string json, string? requiredKey, CancellationToken ct)
+    {
         await using (var durability = connection.CreateCommand())
         {
             durability.CommandText = "PRAGMA synchronous=FULL";

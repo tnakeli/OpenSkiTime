@@ -80,8 +80,6 @@ public sealed partial class SeriesWorkspace
         return WithSessionAsync(async s =>
         {
             if (s.FilePath != filePath) { throw new SeriesConflictException(); }
-            if (scope == CustomPdfScope.Competition && (await s.ReadAsync(ct)).Competitions.All(x => x.Id != competitionId))
-            { throw new DomainValidationException("The competition no longer exists in this event series."); }
             var info = new CustomPdfInfo(id, cleanTitle, scope, competitionId, name, bytes.LongLength, CustomPdfRules.Sha256(bytes), now, now);
             await PdfStore(s).AddCustomPdfAsync(info, bytes, ct);
             return info;

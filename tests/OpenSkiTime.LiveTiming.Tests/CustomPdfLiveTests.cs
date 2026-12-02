@@ -80,6 +80,33 @@ public sealed class CustomPdfLiveTests : IDisposable
     }
 
     [Fact]
+    public async Task TwoSelectedCopiesOfTheSamePdfPublishOnceAndNameTheDuplicateWithoutBlockingOtherPdfs()
+    {
+        await using var server = new ServerProcess(); await server.Start();
+        using var http = new HttpClient();
+        var session = await PublishAsync(http, server);
+        using var publisher = new LiveDocumentPublisher(server.Endpoint, session);
+        var race = Guid.NewGuid();
+        var map = LiveDocumentTests.Pdf(3000, 2);
+        var rules = LiveDocumentTests.Pdf(2000, 1);
+        var selection = new LivePdfSelection(race, [Source("map-a.pdf", "Course map", map), Source("map-b.pdf", "Map again", map), Source("rules.pdf", "Event rules", rules)]);
+        var result = await LivePdfSynchronization.SyncAsync(publisher, selection, default);
+        var messages = result.Reports.ToDictionary(x => x.FileName, x => x.Message);
+        Assert.Equal("Published", messages["map-a.pdf"]);
+        Assert.Equal("Published", messages["rules.pdf"]);
+        Assert.Equal("Same content as \"Course map\", which is published instead. Uncheck one of the two copies.", messages["map-b.pdf"]);
+        Assert.Null(result.Error);
+        Assert.Equal([("Course map", "map-a.pdf"), ("Event rules", "rules.pdf")],
+            (await ListedAsync(http, server, session)).Select(x => (x.Title, x.FileName)).Order());
+
+        // Removing the first copy offers the second one under its own name; the duplicate name is retracted, not retained.
+        var onlySecond = new LivePdfSelection(race, [selection.Reports[1], selection.Reports[2]]);
+        await LivePdfSynchronization.SyncAsync(publisher, onlySecond, default);
+        Assert.Equal([("Event rules", "rules.pdf"), ("Map again", "map-b.pdf")],
+            (await ListedAsync(http, server, session)).Select(x => (x.Title, x.FileName)).Order());
+    }
+
+    [Fact]
     public async Task DocumentCountAndSessionSizeLimitsRejectTheSelectionWithActionableMessagesAndPublishNothing()
     {
         await using var server = new ServerProcess(); await server.Start();

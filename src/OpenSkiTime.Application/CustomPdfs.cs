@@ -129,8 +129,10 @@ public static class CustomPdfRules
         => (info ?? throw new ArgumentNullException(nameof(info))).Scope == CustomPdfScope.Series || info.CompetitionId == competitionId;
 
     /// <summary>
-    /// Unique live file names for a competition session: the sanitized original name, with the first eight characters of the id added
-    /// when another document of the session (taken names included) already uses it. Stable for a given set of documents.
+    /// Live file names for a competition session: the sanitized original name plus the first eight characters of the id. The name
+    /// depends only on the PDF itself, never on which other PDFs are selected, so removing or unchecking one PDF can never move
+    /// another PDF onto a name the live worker still retains for a removed one. The full id is used in the (practically impossible)
+    /// case that two documents of the session or a taken name would still collide.
     /// </summary>
     public static IReadOnlyDictionary<Guid, string> LiveNames(IEnumerable<CustomPdfInfo> documents, IEnumerable<string> takenNames)
     {
@@ -138,16 +140,18 @@ public static class CustomPdfRules
         var names = new Dictionary<Guid, string>();
         foreach (var info in documents.OrderBy(x => x.AddedAt).ThenBy(x => x.Id))
         {
-            var name = info.LiveFileName;
-            if (!used.Add(name))
-            {
-                var suffix = "-" + info.Id.ToString("N")[..8] + ".pdf";
-                name = name[..^4][..Math.Min(name.Length - 4, MaxFileNameLength - suffix.Length)].TrimEnd(' ', '.') + suffix;
-                used.Add(name);
-            }
+            var name = StableLiveName(info, 8);
+            if (!used.Add(name)) { name = StableLiveName(info, 32); used.Add(name); }
             names[info.Id] = name;
         }
         return names;
+    }
+
+    private static string StableLiveName(CustomPdfInfo info, int idLength)
+    {
+        var suffix = "-" + info.Id.ToString("N")[..idLength] + ".pdf";
+        var stem = info.LiveFileName[..^4];
+        return stem[..Math.Min(stem.Length, MaxFileNameLength - suffix.Length)].TrimEnd(' ', '.') + suffix;
     }
 
     public static string DescribeSize(long bytes) => bytes < 1024 * 1024

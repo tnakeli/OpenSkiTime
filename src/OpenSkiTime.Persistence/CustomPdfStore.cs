@@ -41,14 +41,21 @@ internal sealed partial class SqliteSeriesFileSession
         CustomPdfRules.ValidateScope(info.Scope, info.CompetitionId);
         if (bytes.LongLength != info.Length || CustomPdfRules.Sha256(bytes) != info.Sha256)
         { throw new DomainValidationException("The PDF changed while it was being added. Choose the file again."); }
+        // Serialize (base64 of up to 10 MiB) before the write transaction opens, so timing capture never waits for it.
+        var metaJson = JsonSerializer.Serialize(StoredCustomPdf.From(info));
+        var dataJson = JsonSerializer.Serialize(Data(info, bytes));
         await InPdfTransactionAsync<bool>(async (connection, transaction) =>
         {
+            // The owner is checked in the transaction that inserts the PDF, so a concurrent competition removal cannot orphan it.
+            if (info.Scope == CustomPdfScope.Competition && await CountAsync(connection, transaction,
+                "SELECT count(*) FROM Competitions WHERE Id=$id COLLATE NOCASE", ct, ("$id", info.CompetitionId!.Value.ToString())) == 0)
+            { throw new DomainValidationException("The competition no longer exists in this event series."); }
             if (await CountAsync(connection, transaction, "SELECT count(*) FROM PdfFactory WHERE Id LIKE 'custom/%'", ct) >= CustomPdfRules.MaxPerSeries)
             { throw new DomainValidationException($"A series holds at most {CustomPdfRules.MaxPerSeries} custom PDFs. Remove one before adding another."); }
             if (await ReadRowAsync(connection, transaction, info.ReportId, ct) is not null)
             { throw new SeriesConflictException(); }
-            await UpsertAsync(connection, transaction, info.ReportId, JsonSerializer.Serialize(StoredCustomPdf.From(info)), ct);
-            await UpsertAsync(connection, transaction, CustomDataPrefix + info.Id.ToString("N"), JsonSerializer.Serialize(Data(info, bytes)), ct);
+            await UpsertAsync(connection, transaction, info.ReportId, metaJson, ct);
+            await UpsertAsync(connection, transaction, CustomDataPrefix + info.Id.ToString("N"), dataJson, ct);
             return true;
         }, ct);
     }
@@ -62,16 +69,24 @@ internal sealed partial class SqliteSeriesFileSession
             return updated;
         }, ct);
 
+    /// <summary>
+    /// Replaces the bytes and original file name. The Live selection is cleared in the same transaction: new content is never
+    /// published without a fresh Live choice, and the next synchronization retracts the old version.
+    /// </summary>
     public Task<CustomPdfInfo> ReplaceCustomPdfAsync(Guid id, string originalFileName, byte[] bytes, DateTimeOffset at, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         CustomPdfRules.ValidatePdf(bytes);
+        // Hash and serialize before the write transaction opens, so timing capture never waits for this work.
+        var hash = CustomPdfRules.Sha256(bytes);
+        var dataJson = JsonSerializer.Serialize(new StoredCustomData(CustomPdfInfo.IdPrefix + id.ToString("N"), originalFileName, at, "custom", hash, bytes));
         return InPdfTransactionAsync(async (connection, transaction) =>
         {
             var info = await RequireInfoAsync(connection, transaction, id, ct);
-            var updated = info with { OriginalFileName = originalFileName, Length = bytes.LongLength, Sha256 = CustomPdfRules.Sha256(bytes), UpdatedAt = at };
+            var updated = info with { OriginalFileName = originalFileName, Length = bytes.LongLength, Sha256 = hash, UpdatedAt = at };
             await UpsertAsync(connection, transaction, info.ReportId, JsonSerializer.Serialize(StoredCustomPdf.From(updated)), ct);
-            await UpsertAsync(connection, transaction, CustomDataPrefix + id.ToString("N"), JsonSerializer.Serialize(Data(updated, bytes)), ct);
+            await UpsertAsync(connection, transaction, CustomDataPrefix + id.ToString("N"), dataJson, ct);
+            await DeleteRowAsync(connection, transaction, "live/" + info.ReportId, ct);
             return updated;
         }, ct);
     }
@@ -87,16 +102,35 @@ internal sealed partial class SqliteSeriesFileSession
     public async Task<CustomPdfContent> ReadCustomPdfAsync(Guid id, CancellationToken ct = default)
     {
         CheckOpen();
-        await using var connection = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(FilePath, SqliteOpenMode.ReadOnly));
-        await connection.OpenAsync(ct);
-        await using var transaction = connection.BeginTransaction();
-        if (await TableMissingAsync(connection, transaction, ct)) { throw new DomainValidationException("This custom PDF no longer exists. Reopen PDF Factory to see the current list."); }
-        var info = await RequireInfoAsync(connection, transaction, id, ct);
-        var json = await ReadRowAsync(connection, transaction, CustomDataPrefix + id.ToString("N"), ct)
-            ?? throw new SeriesFileException("The embedded PDF \"" + info.Title + "\" is missing from this series file. Replace it with the original PDF.");
-        var data = StoredJson.Read<StoredCustomData>(json, "embedded custom PDF");
-        CustomPdfRules.VerifyStored(info, data.Data ?? []);
-        return new(info, data.Data!);
+        try
+        {
+            await using var connection = await OpenPdfConnectionAsync(SqliteOpenMode.ReadOnly, ct);
+            await using var transaction = connection.BeginTransaction();
+            if (await TableMissingAsync(connection, transaction, ct)) { throw new DomainValidationException("This custom PDF no longer exists. Reopen PDF Factory to see the current list."); }
+            var info = await RequireInfoAsync(connection, transaction, id, ct);
+            var json = await ReadRowAsync(connection, transaction, CustomDataPrefix + id.ToString("N"), ct)
+                ?? throw new SeriesFileException("The embedded PDF \"" + info.Title + "\" is missing from this series file. Replace it with the original PDF.");
+            var data = StoredJson.Read<StoredCustomData>(json, "embedded custom PDF");
+            CustomPdfRules.VerifyStored(info, data.Data ?? []);
+            return new(info, data.Data!);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
+        { throw SqliteSeriesFileStore.FileError(ex); }
+    }
+
+    /// <summary>Opens a PDF Factory connection that does not trust schema-defined functions of the file.</summary>
+    private async Task<SqliteConnection> OpenPdfConnectionAsync(SqliteOpenMode mode, CancellationToken ct)
+    {
+        var connection = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(FilePath, mode));
+        try
+        {
+            await connection.OpenAsync(ct);
+            await using var untrusted = connection.CreateCommand();
+            untrusted.CommandText = "PRAGMA trusted_schema=OFF";
+            await untrusted.ExecuteNonQueryAsync(ct);
+            return connection;
+        }
+        catch { await connection.DisposeAsync(); throw; }
     }
 
     /// <summary>Removes the custom PDFs of a competition that is being deleted, inside the caller's transaction.</summary>
@@ -121,8 +155,7 @@ internal sealed partial class SqliteSeriesFileSession
         CheckOpen();
         try
         {
-            await using var connection = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(FilePath, SqliteOpenMode.ReadWrite));
-            await connection.OpenAsync(ct);
+            await using var connection = await OpenPdfConnectionAsync(SqliteOpenMode.ReadWrite, ct);
             await using (var durability = connection.CreateCommand())
             {
                 durability.CommandText = "PRAGMA synchronous=FULL";
@@ -146,11 +179,13 @@ internal sealed partial class SqliteSeriesFileSession
     private static async Task<bool> TableMissingAsync(SqliteConnection connection, SqliteTransaction transaction, CancellationToken ct)
         => await CountAsync(connection, transaction, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='PdfFactory'", ct) == 0;
 
-    private static async Task<long> CountAsync(SqliteConnection connection, SqliteTransaction transaction, string sql, CancellationToken ct)
+    private static async Task<long> CountAsync(SqliteConnection connection, SqliteTransaction transaction, string sql, CancellationToken ct,
+        (string Name, object Value)? parameter = null)
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = sql;
+        if (parameter is { } p) { command.Parameters.AddWithValue(p.Name, p.Value); }
         return (long)(await command.ExecuteScalarAsync(ct))!;
     }
 
@@ -177,6 +212,15 @@ internal sealed partial class SqliteSeriesFileSession
         command.CommandText = "INSERT INTO PdfFactory (Id, Json) VALUES ($id, $json) ON CONFLICT(Id) DO UPDATE SET Json=excluded.Json";
         command.Parameters.AddWithValue("$id", id);
         command.Parameters.AddWithValue("$json", json);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task DeleteRowAsync(SqliteConnection connection, SqliteTransaction transaction, string id, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM PdfFactory WHERE Id=$id";
+        command.Parameters.AddWithValue("$id", id);
         await command.ExecuteNonQueryAsync(ct);
     }
 

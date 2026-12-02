@@ -89,6 +89,7 @@ public sealed partial class MainViewModel
         if (!workspace.IsOpen)
         {
             PdfReports.Clear();
+            ClearCustomPdfs();
             PdfSummary = "Save an event series as an .ost file first.";
             return;
         }
@@ -254,7 +255,7 @@ public sealed partial class MainViewModel
                     : "Waiting to publish")));
         }
         var offered = _liveCompetitionId is { } live
-            ? CustomPdfRules.LiveNames(_customPdfInfos.Where(x => x.Live && CustomPdfRules.IsOfferedTo(x, live)), GeneratedLiveNames())
+            ? CustomPdfRules.LiveNames(CustomPdfs.Where(x => x.Live && CustomPdfRules.IsOfferedTo(x.Info, live)).Select(x => x.Info), GeneratedLiveNames())
             : new Dictionary<Guid, string>();
         foreach (var row in CustomPdfs)
         {

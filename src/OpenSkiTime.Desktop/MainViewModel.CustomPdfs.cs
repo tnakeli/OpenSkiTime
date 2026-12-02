@@ -52,22 +52,33 @@ public sealed class CustomPdfRow : ObservableObject
 public sealed partial class MainViewModel
 {
     private readonly CustomPdfStaging _customPdfStaging = new();
-    private IReadOnlyList<CustomPdfInfo> _customPdfInfos = [];
+    private string? _customPdfFile;
     public ObservableCollection<CustomPdfRow> CustomPdfs { get; } = [];
     public ObservableCollection<CustomPdfScopeChoice> CustomPdfScopes { get; } = [];
     [ObservableProperty] private string _customPdfTitle = "";
     [ObservableProperty] private CustomPdfScopeChoice? _selectedCustomPdfScope;
     [ObservableProperty] private string _customPdfNotice = "";
 
+    /// <summary>Forgets everything shown for the previous series file, so no stale row or notice can act on another file.</summary>
+    private void ClearCustomPdfs()
+    {
+        _customPdfFile = null;
+        CustomPdfs.Clear();
+        CustomPdfScopes.Clear();
+        SelectedCustomPdfScope = null;
+        CustomPdfTitle = "";
+        CustomPdfNotice = "";
+    }
+
     private void RebuildCustomPdfs(PdfFactorySettings settings, string file)
     {
+        if (_customPdfFile != file) { ClearCustomPdfs(); _customPdfFile = file; }
         var selectedBefore = SelectedCustomPdfScope;
         var choices = new List<CustomPdfScopeChoice> { new("Whole series", CustomPdfScope.Series, null) };
         choices.AddRange(Competitions.Select(x => new CustomPdfScopeChoice(x.Values.ShortLabel, CustomPdfScope.Competition, x.Id)));
         CustomPdfScopes.Clear();
         foreach (var choice in choices) { CustomPdfScopes.Add(choice); }
         SelectedCustomPdfScope = CustomPdfScopes.FirstOrDefault(x => x == selectedBefore) ?? CustomPdfScopes[0];
-        _customPdfInfos = settings.CustomPdfs;
         CustomPdfs.Clear();
         foreach (var info in settings.CustomPdfs)
         {
@@ -143,8 +154,9 @@ public sealed partial class MainViewModel
         {
             var selected = !row.Live;
             await Task.Run(() => workspace.SetPdfLiveForFileAsync(file, row.Info.ReportId, selected));
+            if (workspace.FilePath != file) { return; }
             row.Live = selected;
-            UpdatePdfLiveStatuses(null);
+            UpdatePdfLiveStatuses(_livePanel?.State);
             InvalidateLivePdfInputs();
         }
         catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException

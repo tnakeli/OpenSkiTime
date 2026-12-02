@@ -20,6 +20,7 @@ public static class LivePdfSynchronization
         }
 
         var documents = new List<LiveDocument>();
+        var firstByHash = new Dictionary<string, string>(StringComparer.Ordinal);
         long bytes = 0;
         foreach (var report in removalsOnly ? [] : reports)
         {
@@ -66,6 +67,15 @@ public static class LivePdfSynchronization
                     statuses[report.FileName] = "Outdated. Regenerate to update the live copy.";
                     continue;
                 }
+                // The manifest identifies documents by content hash, so two selected copies cannot both be offered. The first one
+                // in selection order is published; the other is named in its status and does not block unrelated PDFs.
+                if (firstByHash.TryGetValue(report.ReceiptHash, out var original))
+                {
+                    statuses[report.FileName] = $"Same content as \"{original}\", which is published instead. Uncheck one of the two copies.";
+                    keep = [.. keep.Where(x => x != report.FileName)];
+                    continue;
+                }
+                firstByHash[report.ReceiptHash] = report.Title;
                 bytes += content.Length;
                 if (bytes > LiveDocuments.MaxSessionBytes) { return await LimitAsync("Selected PDFs exceed the 50 MiB competition limit."); }
                 documents.Add(new(report.Title, report.FileName, content, report.UpdatedAt));

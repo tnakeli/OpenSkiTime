@@ -157,7 +157,12 @@ public sealed class CustomPdfTests : IDisposable
         await workspace.OpenAsync(path);
         var settings = await workspace.ReadPdfFactoryAsync();
         var stored = settings.CustomPdfs.Single();
-        Assert.Equal(("Bulletin 2", CustomPdfScope.Competition, second, "bulletin v2.pdf", true), (stored.Title, stored.Scope, stored.CompetitionId, stored.OriginalFileName, stored.Live));
+        // Replacing clears Live: new bytes are never published without a fresh Live choice, and no orphan Live row remains.
+        Assert.Equal(("Bulletin 2", CustomPdfScope.Competition, second, "bulletin v2.pdf", false), (stored.Title, stored.Scope, stored.CompetitionId, stored.OriginalFileName, stored.Live));
+        Assert.Empty(settings.LiveReports);
+        Assert.Equal(0, await RowCountAsync(path, "live/custom%"));
+        await workspace.SetPdfLiveForFileAsync(path, added.ReportId, true);
+        Assert.True((await workspace.ReadPdfFactoryAsync()).CustomPdfs.Single().Live);
         Assert.Equal(replacementBytes, (await workspace.ReadCustomPdfForFileAsync(path, id)).Bytes);
 
         await workspace.RemoveCustomPdfForFileAsync(path, id);
@@ -314,11 +319,24 @@ public sealed class CustomPdfTests : IDisposable
         var second = Info(Guid.Parse("22222222-2222-2222-2222-222222222222"), new string('a', 300) + ".pdf", s_at.AddSeconds(1));
         var third = Info(Guid.Parse("33333333-3333-3333-3333-333333333333"), "StartList-1.pdf", s_at.AddSeconds(2));
         var names = CustomPdfRules.LiveNames([third, second, first], ["StartList-1.pdf"]);
-        Assert.Equal(name, names[first.Id]);
+        Assert.Equal(name[..87] + "-11111111.pdf", names[first.Id]);
         Assert.Equal(name[..87] + "-22222222.pdf", names[second.Id]);
         Assert.Equal("StartList-1-33333333.pdf", names[third.Id]);
         Assert.Equal(3, names.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(names.Values, x => Assert.True(IsLiveFileName(x), x));
+    }
+
+    [Fact]
+    public void LiveNamesOfDocumentsWithTheSameFileNameDoNotDependOnTheOtherSelectedDocuments()
+    {
+        var first = Info(Guid.Parse("11111111-1111-1111-1111-111111111111"), "rules.pdf", s_at);
+        var second = Info(Guid.Parse("22222222-2222-2222-2222-222222222222"), "rules.pdf", s_at.AddSeconds(1));
+        var both = CustomPdfRules.LiveNames([first, second], []);
+        Assert.Equal("rules-11111111.pdf", both[first.Id]);
+        Assert.Equal("rules-22222222.pdf", both[second.Id]);
+        // Removing or unchecking the first never moves the survivor onto the first one's name.
+        Assert.Equal("rules-22222222.pdf", CustomPdfRules.LiveNames([second], [])[second.Id]);
+        Assert.Equal("rules-11111111.pdf", CustomPdfRules.LiveNames([first], [])[first.Id]);
     }
 
     [Fact]
