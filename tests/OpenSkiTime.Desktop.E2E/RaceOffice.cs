@@ -288,20 +288,65 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
             app.WaitUntil(() => app.ById(grid).FindAllDescendants(app.By.ByControlType(ControlType.DataItem)).Length == rows,
                 $"{rows} racer(s) shown in {grid}");
         }
-        var identity = bib.ToString(CultureInfo.InvariantCulture) + " · ";
         if (grid == "AtStartGrid")
         {
-            app.WaitUntil(() => app.Window.FindAllDescendants(app.By.ByControlType(ControlType.Text)).Any(x => x.Name.StartsWith("Next · " + identity, StringComparison.Ordinal)),
+            app.WaitUntil(() => app.Window.FindAllDescendants(app.By.ByControlType(ControlType.Text)).Any(x => Names(x.Name, "Next", "NEXT", bib)),
                 $"bib {bib} is the next starter");
         }
+        SelectCompetitor(grid, bib);
+        app.Click(status);
+        Pause(300);
+    }
+
+    // A racer line (queue banner or the status bar's selected competitor). UI Automation reports either the line's
+    // automation label ("Next · 8 · Name", or "8 · Name" without a caption) or its visible text ("NEXT   8 SURNAME First").
+    private static bool Names(string? name, string? labelCaption, string visibleCaption, int bib)
+    {
+        var text = bib.ToString(CultureInfo.InvariantCulture);
+        var label = (labelCaption is null ? "" : labelCaption + " · ") + text + " · ";
+        if ((name ?? "").StartsWith(label, StringComparison.Ordinal)) { return true; }
+        var parts = (name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 2 && parts[0] == visibleCaption && parts[1] == text && parts[2] != "competitors";
+    }
+
+    // Selects the row and waits until the status bar names that competitor (SelectedTimingIdentity), the one the
+    // status actions and Edit result apply to.
+    private void SelectCompetitor(string grid, int bib)
+    {
         for (var attempt = 0; ; attempt++)
         {
             SelectRow(grid, bib);
-            try { app.WaitUntil(() => app.Window.FindAllDescendants(app.By.ByControlType(ControlType.Text)).Any(x => x.Name.StartsWith(identity, StringComparison.Ordinal)), $"bib {bib} selected", TimeSpan.FromSeconds(3)); break; }
+            try { app.WaitUntil(() => Names(SelectedIdentity(), null, "SELECTED", bib), $"bib {bib} selected in {grid}", TimeSpan.FromSeconds(3)); return; }
             catch (TimeoutException) when (attempt < 2) { }
+            catch (TimeoutException ex) { throw new TimeoutException($"{ex.Message} ({DescribeSelection(grid, bib)})", ex); }
         }
-        app.Click(status);
-        Pause(300);
+    }
+
+    private string SelectedIdentity() => app.Window.FindFirstDescendant(app.By.ByAutomationId("SelectedTimingCompetitor"))?.Name ?? "<no selection line>";
+
+    // What the screen showed when a selection did not take: enough to tell a missed click from a lost selection.
+    private string DescribeSelection(string grid, int bib)
+    {
+        try
+        {
+            var gridElement = app.ById(grid);
+            var cell = FindRowCell(grid, bib);
+            return string.Create(CultureInfo.InvariantCulture,
+                $"selected '{SelectedIdentity()}', input {(DesktopApp.PhysicalInput ? "mouse" : "patterns")}, window {app.Window.BoundingRectangle}, "
+                + $"{grid} {gridElement.BoundingRectangle} with {gridElement.FindAllDescendants(app.By.ByControlType(ControlType.DataItem)).Length} rows, "
+                + $"bib cell {(cell is null ? "not found" : cell.BoundingRectangle.ToString() + (cell.IsOffscreen ? " offscreen" : ""))}, "
+                + $"focused '{app.Automation.FocusedElement()?.Name}' ({app.Automation.FocusedElement()?.AutomationId})");
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or TimeoutException) { return "state unavailable: " + ex.Message; }
+    }
+
+    private AutomationElement? FindRowCell(string grid, int bib)
+    {
+        var text = bib.ToString(CultureInfo.InvariantCulture);
+        var column = grid == "RankingGrid" ? 2 : 1; // marker, [rank,] bib
+        return app.ById(grid).FindAllDescendants(app.By.ByControlType(ControlType.DataItem))
+            .Select(r => r.FindAllDescendants(app.By.ByAutomationId("CellTextBlock")).ElementAtOrDefault(column))
+            .FirstOrDefault(c => c?.Name == text);
     }
 
     // Selects the competitor's row. Rows outside the visible part of a virtualized grid are not in the automation tree,
@@ -323,6 +368,17 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
         if (FastImpulses && row.Patterns.SelectionItem.IsSupported) { row.Patterns.SelectionItem.Pattern.Select(); }
         else if (DesktopApp.PhysicalInput)
         {
+            // A realized row can lie outside the grid's visible area; a click there lands on another control.
+            var view = app.ById(grid).BoundingRectangle;
+            for (var scroll = 0; scroll < 20; scroll++)
+            {
+                var current = cell.BoundingRectangle;
+                if (!current.IsEmpty && current.Top >= view.Top && current.Bottom <= view.Bottom) { break; }
+                Mouse.MoveTo(new System.Drawing.Point(view.Left + view.Width / 2, view.Top + view.Height / 2));
+                Mouse.Scroll(current.IsEmpty || current.Top >= view.Top ? -1 : 1);
+                Pause(150);
+                cell = FindRowCell(grid, bib) ?? cell;
+            }
             var bounds = cell.BoundingRectangle;
             Mouse.Click(new System.Drawing.Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2));
         }
@@ -345,12 +401,13 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
     // Post-run disqualification through the classification dialog: status, gate, reason and judge, then save and close.
     public void Disqualify(int bib, SyntheticRun plan)
     {
-        SelectRow("RankingGrid", bib);
+        SelectCompetitor("RankingGrid", bib);
         var toggle = app.ById("EditClassificationToggle");
         if (toggle.Patterns.Toggle.PatternOrDefault?.ToggleState.ValueOrDefault != FlaUI.Core.Definitions.ToggleState.On) { DesktopApp.Invoke(toggle); }
         Pause(400);
-        // The dialog is its own top-level window.
-        var dialog = app.Retry(() => app.Automation.GetDesktop().FindFirstChild(app.By.ByName("Edit result").And(app.By.ByControlType(ControlType.Window))));
+        // The dialog is a window owned by the main window; UI Automation lists owned windows under their owner.
+        var isDialog = app.By.ByName("Edit result").And(app.By.ByControlType(ControlType.Window));
+        var dialog = app.Retry(() => app.Window.FindFirstDescendant(isDialog) ?? app.Automation.GetDesktop().FindFirstChild(isDialog));
         Select(app.ById("TimingClassificationChoice", dialog), "DSQ");
         app.SetText(FieldAfter("STATUS", "GATE (OPTIONAL)", dialog), plan.DsqGate!.Value.ToString(CultureInfo.InvariantCulture)); Pause();
         app.SetText(FieldAfter("STATUS", "DSQ REASON / ICR RULE (OPTIONAL)", dialog), plan.DsqReason!); Pause();

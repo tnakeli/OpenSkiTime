@@ -159,6 +159,7 @@ public sealed partial class MainViewModel
         SelectedTimingRow = TimingRows.FirstOrDefault(x => x.Bib == activeBib)
             ?? TimingRows.FirstOrDefault(x => SelectedTimingBibs.Count > 0 && x.Bib == SelectedTimingBibs[0]);
         OnPropertyChanged(nameof(SelectedTimingIdentity));
+        OnPropertyChanged(nameof(SelectedTimingBanner));
         OnPropertyChanged(nameof(TimingClassificationTarget));
         OnResultEditorTargetChanged();
     }
@@ -236,6 +237,7 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(SelectedTimingBibs));
         }
         OnPropertyChanged(nameof(SelectedTimingIdentity));
+        OnPropertyChanged(nameof(SelectedTimingBanner));
         OnPropertyChanged(nameof(TimingClassificationTarget));
         OnResultEditorTargetChanged();
         OnPropertyChanged(nameof(SelectedTimingProblem));

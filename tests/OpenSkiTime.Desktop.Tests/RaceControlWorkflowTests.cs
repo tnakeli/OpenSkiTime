@@ -196,6 +196,11 @@ public partial class DesktopWorkflowTests
             window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None); await vm.ExpectSelectedCommand.ExecutionTask!;
             Assert.Equal(a, vm.AtStartRows[^1].Bib);
             vm.SelectedTimingRow = vm.TimingRows.Single(x => x.Bib == a);
+            // The status actions name the competitor they apply to, also for screen readers and UI tests.
+            var selected = window.FindControl<TextBlock>("SelectedTimingCompetitor")!;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal($"{a} · {vm.TimingRows.Single(x => x.Bib == a).Name}", Avalonia.Automation.AutomationProperties.GetName(selected));
+            Assert.Equal(a.ToString(System.Globalization.CultureInfo.InvariantCulture), vm.SelectedTimingBanner.Lead);
             await DropTimingStatus(view, vm.CreateTimingDrag(c)!, "DSQ");
             Assert.Equal("DSQ", vm.TimingRows.Single(x => x.Bib == c).Status);
             await DropTimingStatus(view, vm.CreateTimingDrag(c)!, "Clear");
@@ -212,6 +217,9 @@ public partial class DesktopWorkflowTests
             Assert.Equal(new[] { b, c }, vm.SelectedTimingBibs.Order());
             Assert.Equal(2, startGrid.SelectedItems.Count);
             Assert.Equal("2 competitors selected", vm.SelectedTimingIdentity);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal("2 competitors selected", Avalonia.Automation.AutomationProperties.GetName(selected));
+            Assert.Equal("2 competitors selected", vm.SelectedTimingBanner.Note);
             CaptureDraw(window, Environment.GetEnvironmentVariable("OPENSKITIME_RACE_VISUAL_DIR"), "race-multi-selected.png");
             TimingMenu(view, "AtStartGrid", "DNS · did not start"); await vm.ClassifyTimingCommand.ExecutionTask!;
             Assert.Equal("DNS", vm.TimingRows.Single(x => x.Bib == b).Status);

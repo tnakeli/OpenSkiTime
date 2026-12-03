@@ -8,6 +8,6 @@ With **Settings > About > Advanced > Enable advanced mode**, **Audit trail** app
 
 Selecting a start-list run, timing run or results competition updates the shared competition context. Moving to Event series, Competitions, Competitors or Settings retains the active competition. Editing its name updates the shared heading when the saved series is reloaded. Closing the series clears the selection and name.
 
-The window title displays the open series file path, or OpenSkiTime when no file is open. Start lists and Timing do not repeat the competition/run/codex heading inside their content; operational state and draw help remain visible, and the timing summary (starters, on course, finished) is at the right of the status bar while Timing is open.
+The window title displays the open series file path, or OpenSkiTime when no file is open. Start lists and Timing do not repeat the competition/run/codex heading inside their content; operational state and draw help remain visible, and while Timing is open the right of the status bar shows the selected competitor (the one the status actions DNS, DNF, DSQ and NPS apply to, or how many are selected) followed by the timing summary (starters, on course, finished).
 
 Read-only competition and calendar date columns display `dd.MM.yyyy` without writing their formatted text back to date models. Rendering under an English or Finnish system culture must neither change a race date nor trigger date-conversion feedback. Date edits go through the reviewed competition/series forms.

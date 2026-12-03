@@ -45,6 +45,10 @@ public sealed partial class MainViewModel
     public bool HasTimingIntermediates => TimingCheckpoints.Count > 0;
     public string SelectedTimingIdentity => SelectedTimingBibs.Count > 1
         ? $"{SelectedTimingBibs.Count} competitors selected" : SelectedTimingRow?.Label ?? "Select a competitor";
+    // The competitor the status actions apply to, shown above them with the person-name rule.
+    public QueueBanner SelectedTimingBanner => SelectedTimingBibs.Count > 1
+        ? QueueBanner.Message($"{SelectedTimingBibs.Count} competitors selected")
+        : SelectedTimingRow is { } row ? new(row.BibText, row.Surname, row.FirstName, "") : QueueBanner.Message("Select a competitor");
     public string SelectedTimingProblem => SelectedTimingRow?.Result.Status == TimingStatus.Review ? SelectedTimingRow.Detail : "";
     public bool HasSelectedTimingProblem => SelectedTimingProblem.Length > 0;
     public bool CanReturnToStart => SelectedTimingBibs.Count == 1
