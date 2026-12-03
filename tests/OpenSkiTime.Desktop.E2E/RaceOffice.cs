@@ -288,22 +288,32 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
             app.WaitUntil(() => app.ById(grid).FindAllDescendants(app.By.ByControlType(ControlType.DataItem)).Length == rows,
                 $"{rows} racer(s) shown in {grid}");
         }
-        var identity = bib.ToString(CultureInfo.InvariantCulture) + " · ";
         if (grid == "AtStartGrid")
         {
-            app.WaitUntil(() => app.Window.FindAllDescendants(app.By.ByControlType(ControlType.Text)).Any(x => x.Name.StartsWith("Next · " + identity, StringComparison.Ordinal)),
+            app.WaitUntil(() => app.Window.FindAllDescendants(app.By.ByControlType(ControlType.Text)).Any(x => Names(x.Name, "Next", "NEXT", bib)),
                 $"bib {bib} is the next starter");
         }
         for (var attempt = 0; ; attempt++)
         {
             SelectRow(grid, bib);
             // The status bar names the competitor the status actions apply to (SelectedTimingIdentity).
-            try { app.WaitUntil(() => SelectedIdentity().StartsWith(identity, StringComparison.Ordinal), $"bib {bib} selected", TimeSpan.FromSeconds(3)); break; }
+            try { app.WaitUntil(() => Names(SelectedIdentity(), null, "SELECTED", bib), $"bib {bib} selected", TimeSpan.FromSeconds(3)); break; }
             catch (TimeoutException) when (attempt < 2) { }
             catch (TimeoutException ex) { throw new TimeoutException($"{ex.Message} ({DescribeSelection(grid, bib)})", ex); }
         }
         app.Click(status);
         Pause(300);
+    }
+
+    // A racer line (queue banner or the status bar's selected competitor). UI Automation reports either the line's
+    // automation label ("Next · 8 · Name", or "8 · Name" without a caption) or its visible text ("NEXT   8 SURNAME First").
+    private static bool Names(string? name, string? labelCaption, string visibleCaption, int bib)
+    {
+        var text = bib.ToString(CultureInfo.InvariantCulture);
+        var label = (labelCaption is null ? "" : labelCaption + " · ") + text + " · ";
+        if ((name ?? "").StartsWith(label, StringComparison.Ordinal)) { return true; }
+        var parts = (name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 2 && parts[0] == visibleCaption && parts[1] == text && parts[2] != "competitors";
     }
 
     private string SelectedIdentity() => app.Window.FindFirstDescendant(app.By.ByAutomationId("SelectedTimingCompetitor"))?.Name ?? "<no selection line>";
