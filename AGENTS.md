@@ -27,7 +27,7 @@
 
 Desktop UI guidelines are in `src/OpenSkiTime.Desktop/AGENTS.md`.
 
-The agent factory (`factory/`) and its rules for work orders, approvals and agent reviews are described in [docs/factory/workflow.md](docs/factory/workflow.md). When you run inside the factory, the approved work order defines the scope of the task.
+Pull requests may also come from the maintainer's agent factory, which is maintained outside this repository. When you run inside the factory, the approved work order defines the scope of the task.
 
 ## Code review priorities
 
