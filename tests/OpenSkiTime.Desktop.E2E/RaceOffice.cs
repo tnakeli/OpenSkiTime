@@ -293,14 +293,7 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
             app.WaitUntil(() => app.Window.FindAllDescendants(app.By.ByControlType(ControlType.Text)).Any(x => Names(x.Name, "Next", "NEXT", bib)),
                 $"bib {bib} is the next starter");
         }
-        for (var attempt = 0; ; attempt++)
-        {
-            SelectRow(grid, bib);
-            // The status bar names the competitor the status actions apply to (SelectedTimingIdentity).
-            try { app.WaitUntil(() => Names(SelectedIdentity(), null, "SELECTED", bib), $"bib {bib} selected", TimeSpan.FromSeconds(3)); break; }
-            catch (TimeoutException) when (attempt < 2) { }
-            catch (TimeoutException ex) { throw new TimeoutException($"{ex.Message} ({DescribeSelection(grid, bib)})", ex); }
-        }
+        SelectCompetitor(grid, bib);
         app.Click(status);
         Pause(300);
     }
@@ -314,6 +307,19 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
         if ((name ?? "").StartsWith(label, StringComparison.Ordinal)) { return true; }
         var parts = (name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return parts.Length > 2 && parts[0] == visibleCaption && parts[1] == text && parts[2] != "competitors";
+    }
+
+    // Selects the row and waits until the status bar names that competitor (SelectedTimingIdentity), the one the
+    // status actions and Edit result apply to.
+    private void SelectCompetitor(string grid, int bib)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            SelectRow(grid, bib);
+            try { app.WaitUntil(() => Names(SelectedIdentity(), null, "SELECTED", bib), $"bib {bib} selected in {grid}", TimeSpan.FromSeconds(3)); return; }
+            catch (TimeoutException) when (attempt < 2) { }
+            catch (TimeoutException ex) { throw new TimeoutException($"{ex.Message} ({DescribeSelection(grid, bib)})", ex); }
+        }
     }
 
     private string SelectedIdentity() => app.Window.FindFirstDescendant(app.By.ByAutomationId("SelectedTimingCompetitor"))?.Name ?? "<no selection line>";
@@ -395,12 +401,13 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
     // Post-run disqualification through the classification dialog: status, gate, reason and judge, then save and close.
     public void Disqualify(int bib, SyntheticRun plan)
     {
-        SelectRow("RankingGrid", bib);
+        SelectCompetitor("RankingGrid", bib);
         var toggle = app.ById("EditClassificationToggle");
         if (toggle.Patterns.Toggle.PatternOrDefault?.ToggleState.ValueOrDefault != FlaUI.Core.Definitions.ToggleState.On) { DesktopApp.Invoke(toggle); }
         Pause(400);
-        // The dialog is its own top-level window.
-        var dialog = app.Retry(() => app.Automation.GetDesktop().FindFirstChild(app.By.ByName("Edit result").And(app.By.ByControlType(ControlType.Window))));
+        // The dialog is a window owned by the main window; UI Automation lists owned windows under their owner.
+        var isDialog = app.By.ByName("Edit result").And(app.By.ByControlType(ControlType.Window));
+        var dialog = app.Retry(() => app.Window.FindFirstDescendant(isDialog) ?? app.Automation.GetDesktop().FindFirstChild(isDialog));
         Select(app.ById("TimingClassificationChoice", dialog), "DSQ");
         app.SetText(FieldAfter("STATUS", "GATE (OPTIONAL)", dialog), plan.DsqGate!.Value.ToString(CultureInfo.InvariantCulture)); Pause();
         app.SetText(FieldAfter("STATUS", "DSQ REASON / ICR RULE (OPTIONAL)", dialog), plan.DsqReason!); Pause();
