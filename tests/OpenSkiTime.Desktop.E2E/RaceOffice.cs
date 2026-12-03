@@ -297,7 +297,8 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
         for (var attempt = 0; ; attempt++)
         {
             SelectRow(grid, bib);
-            try { app.WaitUntil(() => app.Window.FindAllDescendants(app.By.ByControlType(ControlType.Text)).Any(x => x.Name.StartsWith(identity, StringComparison.Ordinal)), $"bib {bib} selected", TimeSpan.FromSeconds(3)); break; }
+            // The line above the status actions names the competitor they apply to (SelectedTimingIdentity).
+            try { app.WaitUntil(() => (app.Window.FindFirstDescendant(app.By.ByAutomationId("SelectedTimingCompetitor"))?.Name ?? "").StartsWith(identity, StringComparison.Ordinal), $"bib {bib} selected", TimeSpan.FromSeconds(3)); break; }
             catch (TimeoutException) when (attempt < 2) { }
         }
         app.Click(status);
