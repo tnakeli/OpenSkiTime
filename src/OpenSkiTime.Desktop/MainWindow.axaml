@@ -644,7 +644,7 @@
       <!-- Timing: the competitor the status actions apply to (its automation name is read by screen readers and UI
            tests), then starters, on course and finished of the open run. -->
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16" Margin="12,0,0,0" VerticalAlignment="Center" IsVisible="{Binding IsTimingSection}">
-        <TextBlock Name="SelectedTimingCompetitor" FontSize="12" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"
+        <TextBlock Name="SelectedTimingCompetitor" FontSize="12" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" MaxWidth="320" TextTrimming="CharacterEllipsis"
                    AutomationProperties.Name="{Binding SelectedTimingIdentity}"><Run Text="SELECTED" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" /><Run Text="  " /><Run Text="{Binding SelectedTimingBanner.Lead}" FontWeight="Bold" /><Run Text=" " /><Run Text="{Binding SelectedTimingBanner.Surname}" FontWeight="Bold" /><Run Text=" " /><Run Text="{Binding SelectedTimingBanner.FirstName}" /><Run Text="{Binding SelectedTimingBanner.Note}" /></TextBlock>
         <TextBlock Name="TimingSummaryText" Text="{Binding TimingSummary}" FontSize="12" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
       </StackPanel>
