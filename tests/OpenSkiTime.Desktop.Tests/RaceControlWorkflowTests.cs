@@ -119,6 +119,33 @@ public partial class DesktopWorkflowTests
         Assert.DoesNotContain("timingStatusDropTarget", button.Classes);
     }
 
+    private static void AssertAtStartHeaderFits(TimingView view)
+    {
+        var window = (Window)TopLevel.GetTopLevel(view)!;
+        window.UpdateLayout();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var pane = view.FindControl<Border>("StartDropTarget")!;
+        var add = view.FindControl<Button>("TimingAddCompetitorButton")!;
+        var toggle = view.FindControl<Avalonia.Controls.Primitives.ToggleButton>("ForerunnersToggle")!;
+        Assert.True(add.IsEffectivelyVisible);
+        Assert.True(toggle.IsEffectivelyVisible);
+        var items = new Control[] { view.FindControl<TextBlock>("AtStartTitle")!, view.FindControl<Border>("AtStartCount")!, add, toggle };
+        var rects = items.Select(x =>
+        {
+            Assert.True(x.Bounds.Width > 0 && x.Bounds.Height > 0, $"{x.Name} has no bounds");
+            var origin = x.TranslatePoint(new Point(0, 0), pane);
+            Assert.NotNull(origin);
+            return new Rect(origin!.Value, x.Bounds.Size);
+        }).ToArray();
+        var paneRect = new Rect(pane.Bounds.Size);
+        for (var i = 0; i < rects.Length; i++)
+        {
+            Assert.True(paneRect.Contains(rects[i].TopLeft) && paneRect.Contains(rects[i].BottomRight), $"{items[i].Name} lies outside the At Start pane");
+            for (var j = i + 1; j < rects.Length; j++) { Assert.False(rects[i].Intersects(rects[j]), $"{items[i].Name} overlaps {items[j].Name}"); }
+        }
+    }
+
     [AvaloniaFact]
     public async Task RaceControlKeepsQueuesVisibleAndSupportsFastClassificationAndFalseFinishRecovery()
     {
@@ -330,8 +357,10 @@ public partial class DesktopWorkflowTests
             Click(window, "Test start"); await vm.SimulatePulseCommand.ExecutionTask!;
             await WaitTimingAsync(vm, () => vm.OnCourseRows.Count == 2);
             CaptureDraw(window, output, "race-live-1366.png");
+            AssertAtStartHeaderFits(view);
             window.Width = 980; window.Height = 680;
             CaptureDraw(window, output, "race-live-980.png");
+            AssertAtStartHeaderFits(view);
             Assert.True(view.FindControl<DataGrid>("AtStartGrid")!.Bounds.Height > 100);
             Assert.True(view.FindControl<DataGrid>("RunningGrid")!.Bounds.Height > 80);
             // At start, On course, Timestamps and Ranking, plus the latest finishers above the ranking once someone finished.
