@@ -42,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Timing status bar** keeps a long message, such as an ignored finish impulse or a HOLD notice, apart from SELECTED and the race counters at 980 px width. The message wraps in the space left of them, and the capture label moves to the line below. ([#234](https://github.com/tnakeli/OpenSkiTime/issues/234))
 - **Publish entry names** applies rapid changes in order and restores the checkbox if a withdrawal fails to prepare. An unsuccessful attempt to open another competition before the draw keeps the active race publishing. ([#147](https://github.com/tnakeli/OpenSkiTime/issues/147))
 
 - **Run 2 is no longer blocked by every Run 1 audit change.** A later start list stays valid while the start order recalculated from the current Run 1 results is unchanged: an ignored impulse, a status set and cleared, or a time correction that keeps the order no longer stops saving, exporting, marking started or capture. A correction that changes the order, or an incomplete Run 1, still blocks them, now also after a start-queue move or an empty capture session, and the message names the changed bibs with their previous and current result and the run number. Recreating a later list keeps the manual moves that still apply and lists any that do not by bib before they are dropped. ([#131](https://github.com/tnakeli/OpenSkiTime/issues/131))
