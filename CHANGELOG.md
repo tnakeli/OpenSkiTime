@@ -42,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Timing status bar** keeps a long message, such as an ignored finish impulse or a HOLD notice, apart from SELECTED and the race counters at 980 px width. The message wraps in the space left of them, and the capture label moves to the line below. ([#234](https://github.com/tnakeli/OpenSkiTime/issues/234))
 - **At start header** in Timing keeps its title, starter count, **Add competitor…** and **Forerunners** fully visible in narrow windows; the actions move to a second row when they do not fit. ([#233](https://github.com/tnakeli/OpenSkiTime/issues/233))
 - **Publish entry names** applies rapid changes in order and restores the checkbox if a withdrawal fails to prepare. An unsuccessful attempt to open another competition before the draw keeps the active race publishing. ([#147](https://github.com/tnakeli/OpenSkiTime/issues/147))
 
