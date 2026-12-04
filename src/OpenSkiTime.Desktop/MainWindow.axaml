@@ -639,9 +639,11 @@
           <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Classes="statusText" Classes.error="{Binding IsError}"
                      FontSize="12" TextWrapping="Wrap" />
         </Grid>
-        <Grid ColumnDefinitions="Auto,*">
-          <TextBlock Text="{Binding TimingCaptureLabel}" FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="560" Margin="0,0,12,0" IsVisible="{Binding IsTimingConnected}" />
-          <TextBlock Grid.Column="1" Name="AutomaticBackupStatusText" Text="{Binding AutomaticBackupStatusText}" Classes="statusText"
+        <!-- The capture label takes the star width and trims; the backup status takes at most 320 px and wraps. An Auto
+             label column would measure a long label at its full width and push it under the Timing summary. -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <TextBlock Text="{Binding TimingCaptureLabel}" FontSize="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding IsTimingConnected}" />
+          <TextBlock Grid.Column="1" Name="AutomaticBackupStatusText" Text="{Binding AutomaticBackupStatusText}" Classes="statusText" MaxWidth="320"
                      Classes.error="{Binding AutomaticBackupWarning}" TextWrapping="Wrap" IsVisible="{Binding HasAutomaticBackupStatus}" />
         </Grid>
       </StackPanel>
