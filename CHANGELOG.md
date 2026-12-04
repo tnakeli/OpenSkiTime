@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- The Club later-run options **Reverse start order**, **Reverse results** and **Same order** are now documented: the first and last use the saved previous-run start list and can be prepared once the previous run has started, while **Reverse results** in any block requires previous-run results. ([#230](https://github.com/tnakeli/OpenSkiTime/issues/230))
 - **Restart to update** in **Settings → About** installs a verified newer version on installed Windows copies when you choose to restart. OpenSkiTime reopens the previous event series after a successful update and points you to the installer log if the running version does not match the update. ([#155](https://github.com/tnakeli/OpenSkiTime/issues/155))
 - **Announcements…** is available during FIS-only live timing after the draw. FIS receives the newest active notice, shortened to 200 characters when needed, and falls back to the next active notice when the newest is cleared. ([#148](https://github.com/tnakeli/OpenSkiTime/issues/148))
 
