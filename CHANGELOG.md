@@ -42,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **At start header** in Timing keeps its title, starter count, **Add competitor…** and **Forerunners** fully visible in narrow windows; the actions move to a second row when they do not fit. ([#233](https://github.com/tnakeli/OpenSkiTime/issues/233))
 - **Publish entry names** applies rapid changes in order and restores the checkbox if a withdrawal fails to prepare. An unsuccessful attempt to open another competition before the draw keeps the active race publishing. ([#147](https://github.com/tnakeli/OpenSkiTime/issues/147))
 
 - **Run 2 is no longer blocked by every Run 1 audit change.** A later start list stays valid while the start order recalculated from the current Run 1 results is unchanged: an ignored impulse, a status set and cleared, or a time correction that keeps the order no longer stops saving, exporting, marking started or capture. A correction that changes the order, or an incomplete Run 1, still blocks them, now also after a start-queue move or an empty capture session, and the message names the changed bibs with their previous and current result and the run number. Recreating a later list keeps the manual moves that still apply and lists any that do not by bib before they are dropped. ([#131](https://github.com/tnakeli/OpenSkiTime/issues/131))
