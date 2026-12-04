@@ -17,7 +17,7 @@ OpenSkiTime is a desktop race-office application for alpine skiing. It brings re
 3. **Competitors:** edit a dense, keyboard-friendly grid, paste rows from Excel, assign participation per competition, review highlighted changes and save them together. Save and apply category rules. An optional alpine FIS points-list download supports searching and updating athletes by code; the list can then be used offline.
 4. **Start lists:** choose a competition and run, draw the first-run bib order, then export TSV or open a printable view. Prepare Run 2 from classified Run 1 results, with first-run times visible alongside its starters. Club races can put several classes, men and women together, in one list and arrange the order of each class and run freely.
 5. **Timing:** use **At start**, **Running**, **Timestamps** and **Ranking** to follow the race. Reorder starters, assign impulses, see elapsed times and splits, and classify competitors. Original device input and correction history remain in the event file.
-6. **Results:** prepare jury, course, forerunner and weather information; review calculated race points and the FIS penalty; then record TD approval and export the approved XML. The approved results are sent to FIS from the application, with an optional test mode.
+6. **Results:** prepare jury, course, forerunner and weather information; review calculated race points and the FIS penalty; then save the results XML as an immutable revision with **Save to XML**. **Send to FIS** submits the results from the application, with an optional test mode.
 7. **Timing report:** review automatically populated A timing, collect optional B and hand-clock evidence, read receipt images or a timing device in one review dialog, and prepare the alpine timing report XML. Equipment and timekeeper defaults are reusable; the report is sent to FIS like the results.
 
 ### 1 · Event series
@@ -72,9 +72,9 @@ Prepare race information before timing begins, or complete it afterwards. Jury m
 
 ![Race information with fictional officials, a course setter, forerunner and run conditions](docs/screenshots/07-race-information.png)
 
-After the required runs are complete, Results assembles classified times and race points and calculates the FIS penalty using the saved starter points and matching points-list rule tables. Review the finishers, best starters and calculation with the TD. **TD approves · create XML** stores the exact XML and race-information snapshot as an immutable revision in the event file; **Export approved XML** writes that saved revision.
+After the required runs are complete, Results assembles classified times and race points and calculates the FIS penalty using the saved starter points and matching points-list rule tables. Review the finishers, best starters and calculation with the TD. **Save to XML** stores the exact XML and race-information snapshot as an immutable revision in the event file before the destination picker opens, then writes that saved revision to the file you choose. If you cancel the picker, the revision is kept in the event file.
 
-**Send to FIS** sends the approved file through the FIS Member API with the FIS Member Section token saved in Settings. Normal mode is the default; **test mode** lets FIS validate the file without storing it. See [race information and XML operation](docs/results-race-information.md) and [FIS penalty calculation](docs/fis-penalty-review.md).
+**Send to FIS** creates or reuses the current XML revision and sends it through the FIS Member API with the FIS Member Section token saved in Settings. Normal mode is the default; **test mode** lets FIS validate the file without storing it. See [race information and XML operation](docs/results-race-information.md) and [FIS penalty calculation](docs/fis-penalty-review.md).
 
 ### 7 · Timing report
 
