@@ -84,14 +84,15 @@
     <RowDefinition Height="*" MinHeight="120" />
    </Grid.RowDefinitions>
    <Border Name="StartDropTarget" Classes="racePane"><Grid RowDefinitions="Auto,Auto,*">
-    <Grid Classes="paneHeader" ColumnDefinitions="*,Auto,Auto">
-     <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="AT START" Classes="raceHeadingText" /><Border Classes="chip"><TextBlock Text="{Binding AtStartRows.Count}" /></Border></StackPanel>
+    <!-- A WrapPanel lets the actions flow onto a second row when the pane is too narrow for all header elements. -->
+    <WrapPanel Name="AtStartHeader" MinHeight="32" Orientation="Horizontal">
+     <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,0" VerticalAlignment="Center"><TextBlock Name="AtStartTitle" Text="AT START" Classes="raceHeadingText" /><Border Name="AtStartCount" Classes="chip"><TextBlock Text="{Binding AtStartRows.Count}" /></Border></StackPanel>
      <!-- Quick forerunner entry: they start before the competitors and are shown in Results. -->
-     <Button Grid.Column="1" Name="TimingAddCompetitorButton" Content="Add competitor…" Classes="secondaryAction" Click="AddCompetitor_Click"
+     <Button Name="TimingAddCompetitorButton" Content="Add competitor…" Classes="secondaryAction" Click="AddCompetitor_Click" Margin="0,2,8,2" VerticalAlignment="Center"
              IsVisible="{Binding CanAddTimingCompetitor}" />
-     <ToggleButton Grid.Column="2" Name="ForerunnersToggle" Content="Forerunners" Classes="secondaryAction" IsChecked="{Binding ShowForerunnerEditor}"
-                   MinHeight="24" Padding="10,1" FontSize="{DynamicResource LabelSize}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip.Tip="{Binding ForerunnerSummary}" />
-    </Grid>
+     <ToggleButton Name="ForerunnersToggle" Content="Forerunners" Classes="secondaryAction" IsChecked="{Binding ShowForerunnerEditor}"
+                   MinHeight="24" Padding="10,1" FontSize="{DynamicResource LabelSize}" Margin="0,2,8,2" VerticalAlignment="Center" ToolTip.Tip="{Binding ForerunnerSummary}" />
+    </WrapPanel>
     <Grid Grid.Row="1">
      <TextBlock Classes="raceQueueHint" AutomationProperties.Name="{Binding NextStartLabel, StringFormat='Next · {0}'}"><Run Text="NEXT" Classes="queueCaption" /><Run Text="   " /><Run Text="{Binding NextStartBanner.Lead}" FontWeight="Bold" /><Run Text=" " /><Run Text="{Binding NextStartBanner.Surname}" FontWeight="Bold" /><Run Text=" " /><Run Text="{Binding NextStartBanner.FirstName}" /><Run Text="{Binding NextStartBanner.Note}" /></TextBlock>
      <TextBlock Text="{Binding TimingDropHint}" IsVisible="{Binding IsTimingDragging}" Classes="raceQueueHint raceDropHint" />
