@@ -212,6 +212,9 @@ public partial class DesktopWorkflowTests
             Assert.True(vm.CanManageSelectedCompetitionAnnouncements);
             vm.SelectedCompetition = vm.Competitions.Single(c => c.Id != competition.Id);
             Assert.False(vm.CanManageSelectedCompetitionAnnouncements);
+            // The panel still publishes this competition, so its Announcements… acts on it whatever the desktop selection is.
+            vm.HandlePanelAnnouncementRequests(1);
+            Assert.False(vm.IsError, vm.StatusMessage);
             vm.SelectedCompetition = vm.Competitions.Single(c => c.Id == competition.Id);
             Assert.True(vm.CanManageSelectedCompetitionAnnouncements);
 
