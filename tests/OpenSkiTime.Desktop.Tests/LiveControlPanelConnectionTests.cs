@@ -11,6 +11,19 @@ namespace OpenSkiTime.Tests;
 public sealed class LiveControlPanelConnectionTests
 {
     [Fact]
+    public async Task AnnouncementPressesAreCountedInEveryStatusLine()
+    {
+        await using var session = new LiveControlSession();
+        Assert.Equal(0, session.ReadState().AnnouncementRequests);
+        session.RequestAnnouncements();
+        session.RequestAnnouncements();
+        var line = JsonSerializer.Serialize(session.ReadState(), LiveJson.Options);
+        Assert.Equal(2, JsonSerializer.Deserialize<ControlPanelOutput>(line, LiveJson.Options)!.AnnouncementRequests);
+        // A status line from an older panel has no count: nothing is requested.
+        Assert.Equal(0, JsonSerializer.Deserialize<ControlPanelOutput>("""{"requestId":"00000000-0000-0000-0000-000000000000","channels":[]}""", LiveJson.Options)!.AnnouncementRequests);
+    }
+
+    [Fact]
     public async Task PreDrawEntryToggleSerializesRapidChangesAndRestoresAfterFailedWithdrawal()
     {
         var name = "OpenSkiTime-panel-test-" + Guid.NewGuid().ToString("N");

@@ -268,6 +268,7 @@ public sealed partial class MainViewModel
         UpdateAnnouncementAvailability();
         if (updateError) { LiveTimingError = state.Error; }
         UpdatePdfLiveStatuses(state);
+        HandlePanelAnnouncementRequests(state.AnnouncementRequests);
     }
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Optional state projection cannot interrupt capture.")]
     private void PollLiveTiming()
@@ -288,6 +289,8 @@ public sealed partial class MainViewModel
                     if (TimingCompetition?.Id == preDraw.Id && workspace.Timing?.ReadProjection() is { } next
                         && next.List.Id == _timingList?.Id && next.Snapshot.StartOrder.Count > 0 && _liveControlGate.CurrentCount > 0)
                     { _ = RunLiveControlAsync(BuildLiveSnapshotAsync); }
+                    // Documents are shared before the draw too: series PDFs, competition PDFs and generated entry lists.
+                    OfferLivePdfsWhenDue(preDraw.Id, workspace.Timing, null);
                     return;
                 }
             }
@@ -308,21 +311,7 @@ public sealed partial class MainViewModel
                 return;
             }
             var projection = workspace.Timing?.ReadProjection();
-            if (!_preparingLivePdfs && _liveCompetitionId is { } competition && workspace.FilePath is { } file
-                && DateTimeOffset.UtcNow >= _nextPdfOffer && _livePanel.State.Channels.Any(x =>
-                    x.Kind is PublisherKind.Local or PublisherKind.Cloud
-                    && (x.Health.State is PublisherState.Starting or PublisherState.Running or PublisherState.Reconnecting
-                        || x.Health.State == PublisherState.Stopped && x.Health.PublicUrl is not null)))
-            {
-                var inputs = new LivePdfInputs(file, competition, _current?.Revision, workspace.Timing,
-                    projection?.Snapshot, _pdfSettingsRevision);
-                var comparableInputs = _livePdfUsesTiming ? inputs : inputs with { Snapshot = null };
-                if (comparableInputs != _preparedPdfInputs)
-                {
-                    _nextPdfOffer = DateTimeOffset.UtcNow.AddSeconds(5);
-                    _ = OfferLivePdfsAsync(inputs, _livePanel);
-                }
-            }
+            if (_liveCompetitionId is { } competition) { OfferLivePdfsWhenDue(competition, workspace.Timing, projection?.Snapshot); }
             if (projection is not { } observed || ReferenceEquals(observed.Snapshot, _liveObservedTiming)
                 || _liveSnapshot is null || observed.List.Id != _timingList?.Id) { return; }
             var (list, current) = observed;

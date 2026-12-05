@@ -17,6 +17,24 @@ namespace OpenSkiTime.Tests;
 public sealed class LiveTimingLayoutTests
 {
     [AvaloniaFact]
+    public async Task PanelAnnouncementPressOpensOnlyOnceAndExplainsWhenNoSessionCanCarryNotices()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        using var vm = new MainViewModel(workspace, new AvaloniaFileDialogs(new Window()));
+        vm.HandlePanelAnnouncementRequests(1);
+        Assert.True(vm.IsError);
+        Assert.Contains("to manage announcements", vm.StatusMessage, StringComparison.Ordinal);
+        // Every status line repeats the count: the same press is handled once.
+        vm.SetStatus("Ready");
+        vm.HandlePanelAnnouncementRequests(1);
+        Assert.Equal("Ready", vm.StatusMessage);
+        // A restarted panel counts from zero again.
+        vm.HandlePanelAnnouncementRequests(0);
+        vm.HandlePanelAnnouncementRequests(1);
+        Assert.Contains("to manage announcements", vm.StatusMessage, StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
     public async Task TimingStripIsCompactAndExposesDetailedHealthOnHover()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
@@ -33,7 +51,17 @@ public sealed class LiveTimingLayoutTests
             var button = view.FindControl<Button>("LiveTimingButton")!;
             Assert.Null(button.Flyout); Assert.Same(vm.OpenLiveTimingCommand, button.Command);
             Assert.Contains("secondaryAction", button.Classes);
+            // Announcements… sits beside Live timing… while the panel is open, disabled until a session can carry notices.
+            var announcements = view.FindControl<Button>("RaceAnnouncementsButton")!;
+            Assert.False(announcements.IsVisible);
             Assert.True(view.Bounds.Width < 310, $"Live strip width {view.Bounds.Width}");
+            vm.ShowAnnouncementsButton = true;
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.True(announcements.IsEffectivelyVisible);
+            Assert.False(announcements.IsEffectivelyEnabled);
+            Assert.Same(vm.OpenAnnouncementsCommand, announcements.Command);
+            Assert.Equal(24, button.Bounds.Height);
+            Assert.Equal(24, announcements.Bounds.Height);
             var labels = view.GetVisualDescendants().OfType<TextBlock>().Where(x => x.Text is "Local" or "Cloud" or "FIS").ToArray();
             Assert.Equal(3, labels.Length);
             // Each channel's dot shows its state: running, problem, stopped.
@@ -113,6 +141,10 @@ public sealed class LiveTimingLayoutTests
             var budget = window.GetVisualDescendants().OfType<NumericUpDown>().Single(x => x.Value == 5m);
             Assert.True(budget.Bounds.Width > 150);
             Assert.False(window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "SaveRadioButton").IsEffectivelyEnabled);
+            // Announcements… asks OpenSkiTime to open its dialog; without a connected competition there is nothing to ask for.
+            var announcements = window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "PanelAnnouncementsButton");
+            Assert.Same(vm.RequestAnnouncementsCommand, announcements.Command);
+            Assert.False(announcements.IsEffectivelyEnabled);
             Assert.Equal(2, window.GetVisualDescendants().OfType<ComboBox>().Count(x => x.SelectedItem is RadioChoice));
             Save(window, $"live-control-panel-{width}.png");
             foreach (var scroll in window.GetVisualDescendants().OfType<ScrollViewer>().Where(x => x.Extent.Height > x.Viewport.Height))

@@ -10,6 +10,8 @@ namespace OpenSkiTime.Desktop;
 public sealed partial class MainViewModel
 {
     [ObservableProperty] private bool _canManageAnnouncements;
+    // Shown beside Live timing… while the control panel is open; without live it would only cost width in a narrow window.
+    [ObservableProperty] private bool _showAnnouncementsButton;
     [ObservableProperty] private bool _canManageSelectedCompetitionAnnouncements;
     [ObservableProperty] private string _announcementServerNotice = "";
     [ObservableProperty] private bool _hasFisAnnouncementSession;
@@ -28,6 +30,7 @@ public sealed partial class MainViewModel
     private void UpdateAnnouncementAvailability()
     {
         CanManageAnnouncements = TimingCompetition is { } race && HasLiveAnnouncementSession(race.Id);
+        ShowAnnouncementsButton = _livePanel?.IsConnected == true;
         HasFisAnnouncementSession = TimingCompetition is { } timing && HasPostDrawFisAnnouncementSession(timing.Id);
         UpdateSelectedCompetitionAnnouncementAvailability();
         AnnouncementServerNotice = _liveCompetitionId is { } id && HasLiveAnnouncementSession(id)
@@ -36,28 +39,56 @@ public sealed partial class MainViewModel
             : "";
     }
 
-    [RelayCommand]
-    private Task OpenAnnouncementsAsync() => OpenAnnouncementsAsync(competitionSelection: false);
+    private int _panelAnnouncementRequests;
+    private AnnouncementDialog? _announcementDialog;
 
-    [RelayCommand]
-    private Task OpenCompetitionAnnouncementsAsync() => OpenAnnouncementsAsync(competitionSelection: true);
-
-    private async Task OpenAnnouncementsAsync(bool competitionSelection)
+    // The control panel counts its Announcements… presses; a restarted panel counts from zero again.
+    internal void HandlePanelAnnouncementRequests(int requests)
     {
-        var race = competitionSelection ? SelectedCompetition : TimingCompetition;
+        var opened = requests > _panelAnnouncementRequests;
+        _panelAnnouncementRequests = requests;
+        if (!opened) { return; }
+        if (PanelAnnouncementCompetition() is not null) { _ = OpenAnnouncementsAsync(PanelAnnouncementCompetition, activate: true); }
+        // The status bar, not LiveTimingError: the panel's own error replaces that on every status line.
+        else { SetStatus("Start Local, Cloud or post-draw FIS live timing for this competition to manage announcements.", error: true); }
+    }
+
+    // The panel shows the competition it publishes, whatever is selected in the desktop: before the draw the published
+    // competition, after it the competition open in Timing.
+    private Guid? PanelAnnouncementCompetition()
+        => _liveCompetitionId is { } id && (_preDrawCompetition?.Id == id || TimingCompetition?.Id == id) && HasLiveAnnouncementSession(id) ? id : null;
+
+    [RelayCommand]
+    private Task OpenAnnouncementsAsync() => OpenAnnouncementsAsync(() => TimingCompetition?.Id);
+
+    [RelayCommand]
+    private Task OpenCompetitionAnnouncementsAsync() => OpenAnnouncementsAsync(() => SelectedCompetition?.Id);
+
+    // target names the competition the command acts on; it is read again after the announcement history is loaded, so a
+    // selection or live change meanwhile opens nothing.
+    private async Task OpenAnnouncementsAsync(Func<Guid?> target, bool activate = false)
+    {
+        var race = target();
         if (Avalonia.Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: { } owner }
-            || race is null || !HasLiveAnnouncementSession(race.Id)) { return; }
+            || race is not { } id || !HasLiveAnnouncementSession(id)) { return; }
+        if (_announcementDialog is { } open) { open.Activate(); return; }
 
         await RunLiveControlAsync(async () =>
         {
-            bool CanOpen() => HasLiveAnnouncementSession(race.Id)
-                && (competitionSelection ? SelectedCompetition : TimingCompetition)?.Id == race.Id;
+            bool CanOpen() => HasLiveAnnouncementSession(id) && target() == id;
 
             if (!CanOpen()) { return; }
             // SQLite operations can wait for another writer. Keep the desktop dispatcher free.
-            var active = await Task.Run(() => workspace.ReadAnnouncementsAsync(race.Id));
-            if (CanOpen())
-            { _ = new AnnouncementDialog(this, race.Id, active).ShowDialog(owner); }
+            var active = await Task.Run(() => workspace.ReadAnnouncementsAsync(id));
+            if (CanOpen() && _announcementDialog is null)
+            {
+                // Opened from the control panel: bring OpenSkiTime forward so the dialog is not hidden behind the panel.
+                if (activate) { owner.Activate(); }
+                var dialog = new AnnouncementDialog(this, id, active);
+                _announcementDialog = dialog;
+                dialog.Closed += (_, _) => { if (ReferenceEquals(_announcementDialog, dialog)) { _announcementDialog = null; } };
+                _ = dialog.ShowDialog(owner);
+            }
         });
     }
 

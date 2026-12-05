@@ -181,12 +181,30 @@ public sealed partial class MainViewModel
         _nextPdfOffer = default;
     }
 
+    // The competition whose live session receives documents: the one published before its draw, or the one open in Timing.
+    private Guid? LivePdfCompetition => _preDrawCompetition?.Id ?? TimingCompetition?.Id;
+
+    // Offers the selected PDFs to the panel while a Local or Cloud session runs (or is stopped but still public), at most every
+    // five seconds and only when the series, PDF settings or (for run reports) timing changed.
+    private void OfferLivePdfsWhenDue(Guid competition, TimingWorkspace? timing, TimingSnapshot? snapshot)
+    {
+        if (_preparingLivePdfs || _livePanel is not { } panel || workspace.FilePath is not { } file || DateTimeOffset.UtcNow < _nextPdfOffer
+            || !panel.State.Channels.Any(x => x.Kind is PublisherKind.Local or PublisherKind.Cloud
+                && (x.Health.State is PublisherState.Starting or PublisherState.Running or PublisherState.Reconnecting
+                    || x.Health.State == PublisherState.Stopped && x.Health.PublicUrl is not null))) { return; }
+        var inputs = new LivePdfInputs(file, competition, _current?.Revision, timing, snapshot, _pdfSettingsRevision);
+        var comparableInputs = _livePdfUsesTiming ? inputs : inputs with { Snapshot = null };
+        if (comparableInputs == _preparedPdfInputs) { return; }
+        _nextPdfOffer = DateTimeOffset.UtcNow.AddSeconds(5);
+        _ = OfferLivePdfsAsync(inputs, panel);
+    }
+
     private async Task OfferLivePdfsAsync(LivePdfInputs inputs, LiveTiming.Client.ControlPanelProcess panel)
     {
         _preparingLivePdfs = true;
         var competition = inputs.Competition;
         bool IsCurrentWorkspace() => !_liveDisposed && _livePanel == panel && _liveCompetitionId == competition
-            && TimingCompetition?.Id == competition && workspace.FilePath == inputs.File && workspace.Timing == inputs.Timing;
+            && LivePdfCompetition == competition && workspace.FilePath == inputs.File && workspace.Timing == inputs.Timing;
         try
         {
             var (selection, usesTiming) = await Task.Run(async () =>

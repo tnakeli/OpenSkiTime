@@ -11,8 +11,10 @@
      </StackPanel>
     </Border>
    </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-  <Button Name="LiveTimingButton" Classes="secondaryAction" Content="Live timing…" Command="{Binding OpenLiveTimingCommand}" Padding="8,1" MinHeight="24" FontSize="12" ToolTip.Tip="Open the Live timing control panel" />
-  <Button Name="RaceAnnouncementsButton" Classes="secondaryAction" Content="Announcements…"
-          Command="{Binding OpenAnnouncementsCommand}" IsVisible="{Binding CanManageAnnouncements}" />
+  <Button Name="LiveTimingButton" Classes="secondaryAction compactAction" Content="Live timing…" Command="{Binding OpenLiveTimingCommand}" ToolTip.Tip="Open the Live timing control panel" />
+  <!-- Beside Live timing… while the control panel is open; enabled once a Local, Cloud or post-draw FIS session runs. -->
+  <Button Name="RaceAnnouncementsButton" Classes="secondaryAction compactAction" Content="Announcements…"
+          Command="{Binding OpenAnnouncementsCommand}" IsVisible="{Binding ShowAnnouncementsButton}" IsEnabled="{Binding CanManageAnnouncements}"
+          ToolTip.Tip="Post or clear race notices. Start Local, Cloud or post-draw FIS live timing first." />
  </StackPanel>
 </UserControl>
