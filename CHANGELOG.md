@@ -6,31 +6,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-05
+
+This version uses live protocol 2. Series files from earlier versions are upgraded when opened; a backup copy is kept next to the file. Files saved by 0.6.0 cannot be opened by earlier versions. Runs timed by earlier versions keep their results.
+
 ### Added
 
 - **Racers on course: confirm before leaving Timing.** Leaving Timing for another view, opening or closing an event series, or closing OpenSkiTime while competitors are on course asks first; **Stay in Timing** keeps capture running.
 - The Club later-run options **Reverse start order**, **Reverse results** and **Same order** are now documented: the first and last use the saved previous-run start list and can be prepared once the previous run has started, while **Reverse results** in any block requires previous-run results. ([#230](https://github.com/tnakeli/OpenSkiTime/issues/230))
 - **Restart to update** in **Settings → About** installs a verified newer version on installed Windows copies when you choose to restart. OpenSkiTime reopens the previous event series after a successful update and points you to the installer log if the running version does not match the update. ([#155](https://github.com/tnakeli/OpenSkiTime/issues/155))
 - **Announcements…** is available during FIS-only live timing after the draw. FIS receives the newest active notice, shortened to 200 characters when needed, and falls back to the next active notice when the newest is cleared. ([#148](https://github.com/tnakeli/OpenSkiTime/issues/148))
-
 - **Jury reference for start-order moves.** Moving a starter in Start lists (Run 1 or Run 2) now requires the Jury reference, operator and reason, and records them with the time in the start-list history. Timing shows the Jury reference of a moved starter in At start, and the audit trail lists it with the revision. Earlier series files open unchanged. ([#214](https://github.com/tnakeli/OpenSkiTime/issues/214))
-
 - **Custom PDFs** in PDF Factory add your own documents, such as event rules or a course map, with a title and a scope of the whole series or one competition. Rename, replace, open and remove them in the view; the PDF and its original file name are saved in the series file and travel with **Backup / transfer**. Tick **Live** to share one on the Local and Cloud live pages; nothing is shared until you do, and FIS live timing never receives PDFs. ([#151](https://github.com/tnakeli/OpenSkiTime/issues/151))
 - **Download update** in **Settings → About** lets operators of installed Windows copies download and cancel an offered installer. About shows progress and saves the installer only after verification. If the download fails, About offers the download page. ([#154](https://github.com/tnakeli/OpenSkiTime/issues/154))
 - Start Local or Cloud live timing from Competitions before drawing Run 1 for Club and FIS competitions. Manage announcements for the selected race and refresh the public race header after saving changes. The public page can show entry names when enabled. Opening Timing after saving the start list publishes results on the same URL. ([#147](https://github.com/tnakeli/OpenSkiTime/issues/147))
 - **Automatic series backups** make verified copies of changed series every five minutes and at race boundaries. Choose the destination in **Settings → Backups** and see the last successful backup or any warning in the status bar, including an overdue warning if the backup requested when you re-enable automatic backups has yet to succeed after ten minutes. ([#140](https://github.com/tnakeli/OpenSkiTime/issues/140))
-
 - **Live** in PDF Factory shares selected, verified reports with Local and Cloud live race pages. The selection travels with the series, and a replacement goes live after it uploads successfully. ([#150](https://github.com/tnakeli/OpenSkiTime/issues/150))
-
 - **Return to start** in Timing's on-course, ranking and latest-finisher menus returns one racer to the start queue. You can also drop the racer anywhere in **At start**. Resetting recorded finish or result times requires confirmation and retains the original impulses and audit history. ([#175](https://github.com/tnakeli/OpenSkiTime/issues/175))
 - **Enter time…** in the Timing TIMESTAMPS header and **Enter Start/Interm/Finish time…** in the TIMESTAMPS right-click menu open the manual timestamp editor for a missing impulse, in addition to double-click and F2. Validation and correction history are unchanged. ([#196](https://github.com/tnakeli/OpenSkiTime/issues/196))
 - **Announcements…** in Timing posts and clears race notices while Local or Cloud live timing is running. Posts and clears stay in the series file with the operator and time, and the upgrade saves a backup of older series files. ([#145](https://github.com/tnakeli/OpenSkiTime/issues/145))
 - **Ignore selected timestamps…** in Timing marks one or more unassigned start, finish or intermediate timestamps as ignored after confirmation. The operator and reason are recorded for each timestamp, and the whole selection can be restored in one undo. ([#142](https://github.com/tnakeli/OpenSkiTime/issues/142))
-
 - **Add competitor…** adds late or omitted entrants to a saved Club or FIS Run 1 list from Timing or Start lists. In Timing, it works before, during and after capture. The dialog supports saved competitors, offline FIS lookup and manual entry, and records the operator's reason and any required Jury decision. Recreate affected later start lists before timing those runs. ([#124](https://github.com/tnakeli/OpenSkiTime/issues/124))
-
 - **Competition Entries by Points (PDF Factory).** A seeding list of one competition, ordered by the saved FIS points of its discipline (lowest first, equal points share a rank). Athletes without points follow in a separate section, and FIS competitions are split by gender. ([#130](https://github.com/tnakeli/OpenSkiTime/issues/130))
-
 - **Timing report: confirm extra impulses.** When the only thing blocking **Save to XML** or **Send to FIS** is extra unassigned timing impulses, the report lists each one (run, channel, time of day) and asks for the operator and a reason. After confirmation, the impulses are ignored and the report is approved in one step, with the operator and reason recorded for each impulse. Cancelling, or any error, changes nothing. Impulses that may belong to a competitor, review items and unfinished starters stay blocked. ([#144](https://github.com/tnakeli/OpenSkiTime/issues/144))
 
 ### Changed
@@ -39,7 +36,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Add competitor…** no longer has an **Enter manually** button: search the FIS list, or simply type the competitor's details. Editing a chosen FIS match turns it back into a typed entry.
 - **ALGE Timy USB files are included.** The Windows installer and portable package include ALGE-TIMING's Timy USB driver setup and USB library, with ALGE-TIMING's permission. When Timing uses a Timy over USB and the driver is missing, OpenSkiTime offers to start the driver setup. A library copied to `%LOCALAPPDATA%\OpenSkiTime	imy-usb` is still used first.
 - **Timing report: actionable approval errors.** When **Save to XML** or **Send to FIS** is stopped because the timing is not ready, the report lists each blocking run with its unfinished bibs and every unresolved observation with its channel, time of day and reason, instead of one general message. Missing fields are listed with them, and a run without started or finished capture is named too. The list shows every blocker, scrolls inside its panel and shows no competitor names or raw device data. ([#143](https://github.com/tnakeli/OpenSkiTime/issues/143))
-
 - **Competitors can be saved unfinished.** A name in capitals that cannot be split into surname and first name (from regs.fissi.fi or a paste) is now a note on the row and no longer blocks **Save**. A Code change on a name match still needs **Match checked**.
 - **Update from FIS list** also updates unsaved rows, so competitors just read from regs.fissi.fi get their names, clubs and points from the FIS list before the first **Save**.
 - **Competitors fill the window.** The grid takes the free height, so its header and horizontal scroll bar stay in view and the mouse wheel no longer scrolls the page under it. Scroll bars are always visible and Shift with the mouse wheel scrolls sideways. The update and category tools below the grid open one at a time, warnings fold into one line, and a row to check shows ⚠. Points columns of disciplines without a competition in the series are hidden.
@@ -48,17 +44,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Fixed
 
 - **Timing: a racer on course keeps running after returning to Timing.** A Timy over USB delivers the time of day it held from the previous visit first, and that late reading was taken for a changed device clock: the running time stopped and the finish gave *No time*. A late reading now waits for the next one, so the start and finish stay on one clock. Timing recorded by earlier versions keeps its results; correct such a result with **Edit result**.
-- **Timing: the Add competitor… and Forerunners labels line up.**
 - **PDF Factory opens in the report order** on every visit; a column sort lasts for the visit.
 - **PDF Factory: Start lists no longer turn Outdated after timing.** Start lists and entry reports now change their status only when their own content changes (competitors, saved start lists, event information or layout), not on every timing capture.
 - **PDFs selected for Live are shared before the draw too.** When live timing was started from Competitions before the draw, no PDF reached the Local or Cloud page; series PDFs and the competition's PDFs are now listed under **Documents** from the start.
-- **Timing buttons share one compact size.** **Add competitor…**, **Edit result…**, **Live timing…**, the training buttons and the other header and status bar actions in Timing are as low as **Forerunners** and **Enter time…**, so the queues keep more rows. **Announcements…** sits beside **Live timing…** while the control panel is open and is also in the control panel itself; in Competitions it is shown with **Live timing…** for the selected competition.
+- **Timing buttons share one compact size.** **Add competitor…**, **Edit result…**, **Live timing…**, the training buttons and the other header and status bar actions in Timing are as low as **Forerunners** and **Enter time…**, so the queues keep more rows, and the labels of **Add competitor…** and **Forerunners** line up. **Announcements…** sits beside **Live timing…** while the control panel is open and is also in the control panel itself; in Competitions it is shown with **Live timing…** for the selected competition.
 - **Removing a competition with announcements** now says that its announcement history keeps it, like start-list history and race information, instead of reporting a general data rule error. Announcements can be posted before the draw, so this also applies to a competition without a start list.
 - **A malformed timing packet no longer locks a later start list.** A packet kept as raw input without a timing impulse (for example from the simulator or a replay file) no longer stops redrawing the start list or adding a late entry, the same rule that already applied to starting capture. The packet stays unchanged with the start-list revision that received it.
 - **Timing status bar** keeps a long message, such as an ignored finish impulse or a HOLD notice, apart from SELECTED and the race counters at 980 px width. The message wraps in the space left of them, and the capture label moves to the line below. ([#234](https://github.com/tnakeli/OpenSkiTime/issues/234))
 - **At start header** in Timing keeps its title, starter count, **Add competitor…** and **Forerunners** fully visible in narrow windows; the actions move to a second row when they do not fit. ([#233](https://github.com/tnakeli/OpenSkiTime/issues/233))
 - **Publish entry names** applies rapid changes in order and restores the checkbox if a withdrawal fails to prepare. An unsuccessful attempt to open another competition before the draw keeps the active race publishing. ([#147](https://github.com/tnakeli/OpenSkiTime/issues/147))
-
 - **Run 2 is no longer blocked by every Run 1 audit change.** A later start list stays valid while the start order recalculated from the current Run 1 results is unchanged: an ignored impulse, a status set and cleared, or a time correction that keeps the order no longer stops saving, exporting, marking started or capture. A correction that changes the order, or an incomplete Run 1, still blocks them, now also after a start-queue move or an empty capture session, and the message names the changed bibs with their previous and current result and the run number. Recreating a later list keeps the manual moves that still apply and lists any that do not by bib before they are dropped. ([#131](https://github.com/tnakeli/OpenSkiTime/issues/131))
 - **Timy USB: a blocked ALGE library is named.** When Windows has marked `AlgeTimyUsb.dll` as downloaded from the internet (it does so for files extracted from a downloaded ZIP), Settings and Timing now say so and tell how to unblock it, instead of reporting `FileLoadException`. The installation guide includes the Unblock step.
 
@@ -233,7 +227,8 @@ First public preview of the Windows application, for rehearsals and evaluation. 
 - Local category draws, special Cup, youth, snow-seed and three-run formats are not supported. Automatic backup-time substitution and production FIS submission are pending.
 - ALGE native USB needs the vendor driver and SDK, installed separately.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/tnakeli/OpenSkiTime/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/tnakeli/OpenSkiTime/compare/v0.5.0...v0.5.2
 [0.5.0]: https://github.com/tnakeli/OpenSkiTime/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/tnakeli/OpenSkiTime/compare/v0.3.0...v0.4.0
