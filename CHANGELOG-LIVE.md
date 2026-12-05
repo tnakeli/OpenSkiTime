@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-05
+
+Live protocol: 2
+
 ### Added
 
 - Live API v2 adds pre-draw races with `?api=2` and `WatchSync(sessionId, 2)`. The race page can show announcements and optional entries before the draw. Live API v1 keeps working for at least 12 months after this release, and publisher protocol stays at version 2. ([#147](https://github.com/tnakeli/OpenSkiTime/issues/147))
@@ -217,7 +221,8 @@ Live protocol: 1 (implicit)
 
 - First hosted deployment: public race list, responsive race view, publisher keys for session creation and `security.txt`.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.11.0...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.12.0...HEAD
+[0.12.0]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.11.0...live-v0.12.0
 [0.11.0]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.10.0...live-v0.11.0
 [0.10.0]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.9.0...live-v0.10.0
 [0.9.0]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.8.1...live-v0.9.0
