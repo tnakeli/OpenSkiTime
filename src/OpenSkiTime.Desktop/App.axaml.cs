@@ -31,7 +31,8 @@ public sealed class App : Avalonia.Application, IDisposable
             var window = new MainWindow();
             _viewModel = new MainViewModel(_workspace, new AvaloniaFileDialogs(window),
                 new AvaloniaEntryExchange(window), timingPreferencesStore: new TimingPreferencesStore(),
-                updateClient: CreateUpdateClient(), installedCopy: installedCopy);
+                updateClient: CreateUpdateClient(), installedCopy: installedCopy,
+                algeDriverSetup: OperatingSystem.IsWindows() ? new WindowsAlgeDriverSetup() : null);
             _viewModel.LoadTimingPreferences();
             _viewModel.LoadUiPreferences();
             if (_updateRestart is { } restart)

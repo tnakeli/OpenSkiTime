@@ -15,7 +15,7 @@ public sealed partial class MainViewModel
     private bool _reportSettingsLoaded;
     public TimingReportDefaults ReportDefaults { get { EnsureReportSettingsLoaded(); return _reportDefaults ?? new(); } }
     [ObservableProperty] private int _selectedSettingsTab;
-    [RelayCommand] private void ShowTimingReportSettings() { SelectedSettingsTab = 2; ShowSettings(); }
+    [RelayCommand] private Task ShowTimingReportSettingsAsync() => ShowSettingsTabAsync(2);
     public TimingReportPersonEditor ReportDefaultChief { get; } = new();
     public TimingReportPersonEditor ReportDefaultTimekeeper { get; } = new();
     public IReadOnlyList<string> ReportConnectionModes { get; } = ["Cable", "Radio", "LAN", "WLAN", "Mobile", "USB", "Other"];

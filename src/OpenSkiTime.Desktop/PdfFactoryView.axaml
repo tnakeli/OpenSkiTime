@@ -81,10 +81,11 @@
                   ToolTip.Tip="Embed a PDF in this series file. It is not shared live until you tick Live." />
         </local:FormRow>
         <DataGrid Name="CustomPdfGrid" Classes="raceGrid" ItemsSource="{Binding CustomPdfs}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="220"
+                  local:GridColumnFilters.IsEnabled="True"
                   RowHeight="36" ColumnHeaderHeight="32" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
                   HorizontalGridLinesBrush="{DynamicResource LineBrush}">
           <DataGrid.Columns>
-            <DataGridTemplateColumn Header="TITLE" Width="*" MinWidth="220">
+            <DataGridTemplateColumn Header="TITLE" Width="*" MinWidth="220" SortMemberPath="Title">
               <DataGridTemplateColumn.CellTemplate><DataTemplate>
                 <TextBox Text="{Binding PendingTitle}" MaxLength="100" Margin="6,0" VerticalAlignment="Center" AutomationProperties.Name="Custom PDF title">
                   <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding RenameCommand}" /></TextBox.KeyBindings>
@@ -93,15 +94,15 @@
             </DataGridTemplateColumn>
             <DataGridTextColumn Header="SCOPE" Binding="{Binding ScopeLabel}" Width="Auto" />
             <DataGridTextColumn Header="FILE" Binding="{Binding FileLabel}" Width="Auto" />
-            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeLabel}" Width="Auto" />
-            <DataGridTemplateColumn Header="LIVE" Width="Auto">
+            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeLabel}" Width="Auto" SortMemberPath="Bytes" Tag="filter:SizeLabel" />
+            <DataGridTemplateColumn Header="LIVE" Width="Auto" SortMemberPath="Live">
               <DataGridTemplateColumn.CellTemplate><DataTemplate>
                 <CheckBox IsChecked="{Binding Live, Mode=OneWay}" Command="{Binding ToggleLiveCommand}"
                           AutomationProperties.Name="{Binding Title, StringFormat='Share {0} live'}" HorizontalAlignment="Center" />
               </DataTemplate></DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTextColumn Header="LIVE STATUS" Binding="{Binding LiveStatus}" Width="Auto" />
-            <DataGridTemplateColumn Header="ACTIONS" Width="Auto">
+            <DataGridTemplateColumn Header="ACTIONS" Width="Auto" CanUserSort="False">
               <DataGridTemplateColumn.CellTemplate><DataTemplate>
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="12,0" VerticalAlignment="Center">
                   <Button Content="Rename" Command="{Binding RenameCommand}" Classes="secondaryAction" />
@@ -118,16 +119,17 @@
 
     <!-- Columns size to their content so no value is cut; a narrow window scrolls the grid instead. -->
     <DataGrid Name="PdfReportGrid" Classes="raceGrid" ItemsSource="{Binding PdfReports}" AutoGenerateColumns="False" IsReadOnly="True"
+              local:GridColumnFilters.IsEnabled="True"
               RowHeight="36" ColumnHeaderHeight="32" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
               HorizontalGridLinesBrush="{DynamicResource LineBrush}" IsEnabled="{Binding !IsPdfBusy}">
       <DataGrid.Columns>
         <DataGridTextColumn Header="REPORT" Binding="{Binding Name}" Width="Auto" FontWeight="SemiBold" />
-        <DataGridTemplateColumn Header="OUTPUT FILE" Width="*" MinWidth="260">
+        <DataGridTemplateColumn Header="OUTPUT FILE" Width="*" MinWidth="260" SortMemberPath="RelativePath">
           <DataGridTemplateColumn.CellTemplate><DataTemplate>
             <TextBlock Text="{Binding RelativePath}" ToolTip.Tip="{Binding OutputPath}" VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis" />
           </DataTemplate></DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTemplateColumn Header="STATUS" Width="Auto">
+        <DataGridTemplateColumn Header="STATUS" Width="Auto" SortMemberPath="Status">
           <DataGridTemplateColumn.CellTemplate><DataTemplate>
             <Panel Margin="12,0" VerticalAlignment="Center" ToolTip.Tip="{Binding Reason}">
               <Border Classes="chip green" IsVisible="{Binding IsGenerated}"><TextBlock Text="{Binding Status}" /></Border>
@@ -136,14 +138,14 @@
             </Panel>
           </DataTemplate></DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTemplateColumn Header="LIVE" Width="Auto">
+        <DataGridTemplateColumn Header="LIVE" Width="Auto" SortMemberPath="Live">
           <DataGridTemplateColumn.CellTemplate><DataTemplate>
             <CheckBox IsChecked="{Binding Live, Mode=OneWay}" Command="{Binding ToggleLiveCommand}"
                       AutomationProperties.Name="{Binding Name, StringFormat='Share {0} live'}" HorizontalAlignment="Center" />
           </DataTemplate></DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
         <DataGridTextColumn Header="LIVE STATUS" Binding="{Binding LiveStatus}" Width="Auto" />
-        <DataGridTemplateColumn Header="ACTIONS" Width="Auto">
+        <DataGridTemplateColumn Header="ACTIONS" Width="Auto" CanUserSort="False">
           <DataGridTemplateColumn.CellTemplate><DataTemplate>
             <StackPanel Orientation="Horizontal" Spacing="6" Margin="12,0" VerticalAlignment="Center">
               <Button Content="{Binding GenerateLabel}" Command="{Binding GenerateCommand}" IsEnabled="{Binding CanGenerate}" ToolTip.Tip="{Binding Reason}" Classes="secondaryAction" />

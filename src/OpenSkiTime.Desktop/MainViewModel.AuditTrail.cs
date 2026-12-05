@@ -129,7 +129,7 @@ public sealed partial class MainViewModel
 
     [RelayCommand] private async Task ShowAuditTrailAsync()
     {
-        if (!AdvancedMode || !await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
+        if (!AdvancedMode || !await ConfirmLeavingTimingAsync() || !await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
         SwitchSection(WorkspaceSection.AuditTrail);
         if (!IsAuditTrailSection) { return; }
         var competitionId = AuditCompetition?.Id;

@@ -71,7 +71,26 @@ public partial class DesktopWorkflowTests
                 dialog.FindControl<TextBox>("LateSearch")!.Text = offlineAthlete.Code;
                 var results = dialog.FindControl<ListBox>("LateMatches")!;
                 await WaitUntil(() => results.Items.Count == 2);
+                // No separate manual mode: the found competitor fills fields that stay editable, and editing one turns the
+                // entry into a typed competitor without the found record or its points.
+                Assert.DoesNotContain(dialog.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "Enter manually"));
+                results.SelectedIndex = 1;
+                var surname = dialog.FindControl<TextBox>("LateSurname")!;
+                Assert.Equal("EXTRA", surname.Text);
+                Assert.True(surname.IsEffectivelyEnabled);
+                Assert.Contains("ARCHIVE", dialog.FindControl<TextBlock>("LatePointsStatus")!.Text, StringComparison.Ordinal);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.Same(results.Items[1], results.SelectedItem); // Filling the fields is no edit.
+                surname.Text = "EXTRAS";
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.Null(results.SelectedItem);
+                Assert.Equal("EXTRAS", surname.Text);
+                Assert.Equal("Synthetic", dialog.FindControl<TextBox>("LateFirstName")!.Text);
+                Assert.Equal("No verified discipline points selected.", dialog.FindControl<TextBlock>("LatePointsStatus")!.Text);
                 results.SelectedIndex = 0; // The existing registration precedes the matched offline record.
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.Equal("EXTRA", surname.Text);
+                Assert.Same(results.Items[0], results.SelectedItem);
                 dialog.FindControl<TextBox>("LateReason")!.Text = "Omitted competitor";
                 dialog.FindControl<TextBox>("LateJuryReference")!.Text = "Jury minute 8";
                 var acknowledgement = dialog.FindControl<CheckBox>("LateMissingPoints")!;

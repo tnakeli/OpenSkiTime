@@ -133,6 +133,14 @@ public partial class DesktopWorkflowTests
         // Header actions share the compact size, so Add competitor… is as low as Forerunners.
         Assert.Equal(toggle.Bounds.Height, add.Bounds.Height);
         Assert.Equal(24, add.Bounds.Height);
+        // The two buttons stay side by side on one line, also when the pane wraps them below the title; only a pane
+        // narrower than both splits them.
+        var actions = view.FindControl<WrapPanel>("AtStartActions")!;
+        if (pane.Bounds.Width >= add.Bounds.Width + toggle.Bounds.Width + 8 + actions.Margin.Left + actions.Margin.Right)
+        {
+            Assert.Equal(add.TranslatePoint(default, view)!.Value.Y, toggle.TranslatePoint(default, view)!.Value.Y);
+            Assert.True(toggle.TranslatePoint(default, view)!.Value.X > add.TranslatePoint(default, view)!.Value.X);
+        }
         var items = new Control[] { view.FindControl<TextBlock>("AtStartTitle")!, view.FindControl<Border>("AtStartCount")!, add, toggle };
         var rects = items.Select(x =>
         {
@@ -301,6 +309,19 @@ public partial class DesktopWorkflowTests
             Click(window, "Test start"); await vm.SimulatePulseCommand.ExecutionTask!;
             await WaitTimingAsync(vm, () => vm.OnCourseRows.Count == 2);
             Assert.Equal(a, vm.RunningRows[^1].Bib); // earliest expected finish stays at the bottom
+            // With racers on course, every way out of Timing asks first; declining keeps Timing and its capture.
+            var warnings = new List<string>();
+            dialogs.ConfirmLeaveTiming = warning => { warnings.Add(warning); return Task.FromResult(false); };
+            await vm.ShowCompetitionsCommand.ExecuteAsync(null);
+            await vm.ShowSettingsCommand.ExecuteAsync(null);
+            await vm.ShowPdfFactoryCommand.ExecuteAsync(null);
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            Assert.False(await vm.ConfirmLeavingTimingAsync()); // the window's Closing asks the same
+            Assert.True(vm.IsTimingSection);
+            Assert.True(vm.IsOpen);
+            Assert.Equal(5, warnings.Count);
+            Assert.All(warnings, x => Assert.StartsWith("2 competitors are on course.", x, StringComparison.Ordinal));
+            dialogs.ConfirmLeaveTiming = null;
             view.FindControl<DataGrid>("RunningGrid")!.SelectedItem = vm.RunningRows.Single(x => x.Bib == d);
             Assert.True(vm.ReturnToStartCommand.CanExecute(null));
             CaptureDraw(window, output, "race-false-start-selected.png");

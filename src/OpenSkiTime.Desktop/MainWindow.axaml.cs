@@ -67,7 +67,7 @@ public partial class MainWindow : Window
         var ready = false;
         try
         {
-            ready = vm.CanLeaveDrawInput() && await vm.PrepareWindowCloseAsync();
+            ready = vm.CanLeaveDrawInput() && await vm.ConfirmLeavingTimingAsync() && await vm.PrepareWindowCloseAsync();
         }
         finally
         {

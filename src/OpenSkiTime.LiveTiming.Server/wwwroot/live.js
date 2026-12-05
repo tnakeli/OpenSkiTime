@@ -155,6 +155,29 @@
   // One element with optional class and text.
   const element = (tag, className, text) => { const e = document.createElement(tag); if (className) e.className = className; if (text != null) e.textContent = text; return e; };
   let documentRequest;
+  // Shared documents have their own view, chosen with a Documents button beside the Run buttons (Entries before the draw).
+  let documentCount = 0, documentsShown = false;
+  function documentsView() {
+    const shown = documentsShown && documentCount > 0;
+    document.body.classList.toggle('documents-view', shown);
+    get('documents').hidden = !shown;
+  }
+  function viewButton(label, pressed, onclick, documents) {
+    const b = element('button', '', label);
+    b.setAttribute('aria-pressed', pressed);
+    if (documents) b.dataset.documents = '';
+    b.onclick = onclick;
+    get('runs').append(b);
+  }
+  function documentsButton() {
+    if (documentCount > 0) viewButton('Documents', documentsShown, () => { documentsShown = true; render(state); }, true);
+  }
+  function hideDocuments() {
+    documentRequest?.abort();
+    documentCount = 0; documentsShown = false;
+    get('runs').querySelector('[data-documents]')?.remove();
+    documentsView();
+  }
   async function refreshDocuments() {
     documentRequest?.abort();
     const request = documentRequest = new AbortController();
@@ -179,7 +202,9 @@
         row.append(link, details);
         return row;
       }));
-      get('documents').hidden = documents.length === 0;
+      documentCount = documents.length;
+      if (documentCount === 0) documentsShown = false;
+      render(state);
     } catch { /* The next subscription or change will refresh the list. */ }
   }
   // The person name rule of OpenSkiTime: surname in bold capitals, then the first name ("KORPI Sofia").
@@ -344,14 +369,19 @@
       get('track').replaceChildren();
       get('forerunners').hidden = get('summary').hidden = true;
       get('updated').textContent = '';
+      if (documentCount > 0) viewButton('Entries', !documentsShown, () => { documentsShown = false; render(state); });
+      documentsButton();
+      documentsView();
       return;
     }
-    if (!next) { liveRadio.update(id, null); get('name').textContent = 'Live timing unavailable'; get('metadata').textContent = ''; get('course').textContent = ended ? 'Session ended' : preDrawDisconnected ? 'Connection lost' : 'Awaiting publisher'; get('course').hidden = false; get('track').replaceChildren(); get('forerunners').hidden = true; get('summary').hidden = true; get('updated').textContent = ''; title(); return; }
+    if (!next) { documentsShown = false; documentsView(); liveRadio.update(id, null); get('name').textContent = 'Live timing unavailable'; get('metadata').textContent = ''; get('course').textContent = ended ? 'Session ended' : preDrawDisconnected ? 'Connection lost' : 'Awaiting publisher'; get('course').hidden = false; get('track').replaceChildren(); get('forerunners').hidden = true; get('summary').hidden = true; get('updated').textContent = ''; title(); return; }
     get('name').textContent = next.competition.name; title(next.competition.name);
     get('metadata').textContent = `${next.competition.place} · ${next.competition.discipline} · ${next.competition.date}`;
     // A viewer may look at another run; when the race moves on to a new current run, every viewer follows it.
     if (next.currentRun !== followedRun || !next.runs.some(r => r.number === selectedRun)) { selectedRun = followedRun = next.currentRun; }
-    next.runs.forEach(r => { const b = document.createElement('button'); b.textContent = `Run ${r.number}`; b.setAttribute('aria-pressed', r.number === selectedRun); b.onclick = () => { selectedRun = r.number; render(state); }; get('runs').append(b); });
+    next.runs.forEach(r => viewButton(`Run ${r.number}`, !documentsShown && r.number === selectedRun, () => { selectedRun = r.number; documentsShown = false; render(state); }));
+    documentsButton();
+    documentsView();
     const run = next.runs.find(r => r.number === selectedRun);
     const competitor = bib => next.competitors.find(c => c.bib === bib);
     // A race with racers of one nation only shows no nation anywhere.
@@ -575,7 +605,7 @@
     if (socket !== current) return;
     sync = step.sync;
     if (step.show) { preDrawDisconnected = false; preDraw = null; entriesHidden = false; stale = sync.phase === 'awaiting' && !!sync.state; ended = sync.phase === 'deleted'; render(ended ? null : sync.state); }
-    if (ended || stale) { documentRequest?.abort(); get('documents').hidden = true; }
+    if (ended || stale) hideDocuments();
     if (step.resync) {
       const delay = Math.max(500 + Math.random() * 4500, lastResync + 3000 - Date.now());
       setTimeout(() => {

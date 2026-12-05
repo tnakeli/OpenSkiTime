@@ -53,6 +53,33 @@ public partial class DesktopWorkflowTests
             Assert.Equal(6, grid.Columns.Count);
             Assert.Contains(grid.Columns, column => Equals("LIVE", column.Header));
             Assert.True(grid.Bounds.Width > 800);
+            // Like the Competitors grid: resizable columns, a sort button and a filter funnel on every column with data.
+            Assert.True(grid.CanUserResizeColumns);
+            Assert.True(grid.CanUserSortColumns);
+            foreach (var key in new[] { "Name", "RelativePath", "Status", "Live", "LiveStatus" })
+            {
+                Assert.Contains(grid.GetVisualDescendants().OfType<Button>(), x => x.Name == "GridSort_" + key);
+                Assert.Contains(grid.GetVisualDescendants().OfType<Button>(), x => x.Name == "GridFilterButton_" + key);
+            }
+            GridColumnFilters.SetFilter(grid, "Name", "start list");
+            Assert.Equal(3, grid.CollectionView.Cast<object>().Count());
+            Assert.All(grid.CollectionView.Cast<PdfFactoryRow>(), x => Assert.Equal(PdfReportType.StartList, x.Descriptor.Type));
+            GridColumnFilters.SetFilter(grid, "Name", "");
+            Assert.Equal(vm.PdfReports.Count, grid.CollectionView.Cast<object>().Count());
+            var sortName = grid.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "GridSort_Name");
+            sortName.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            var sortedNames = grid.CollectionView.Cast<PdfFactoryRow>().Select(x => x.Name).ToArray();
+            Assert.Equal(sortedNames.Order(StringComparer.CurrentCulture), sortedNames);
+            Assert.Equal("↑", Assert.IsType<TextBlock>(sortName.Content).Text);
+            sortName.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            sortedNames = grid.CollectionView.Cast<PdfFactoryRow>().Select(x => x.Name).ToArray();
+            Assert.Equal(sortedNames.OrderDescending(StringComparer.CurrentCulture), sortedNames);
+            Assert.Equal("↓", Assert.IsType<TextBlock>(sortName.Content).Text);
+            ((Avalonia.Collections.DataGridCollectionView)grid.CollectionView).SortDescriptions.Clear();
+            var customGrid = window.GetVisualDescendants().OfType<DataGrid>().Single(x => x.Name == "CustomPdfGrid");
+            Assert.True(customGrid.CanUserResizeColumns);
+            Assert.Equal(["Title", "ScopeLabel", "FileLabel", "Bytes", "Live", "LiveStatus"],
+                customGrid.Columns.Where(x => x.CanUserSort).Select(x => x.SortMemberPath));
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "Refresh"));
             var factoryView = window.GetVisualDescendants().OfType<PdfFactoryView>().Single();
             // The only choice list of the view is the scope of a new custom PDF.

@@ -12,10 +12,14 @@ Local race operation works offline. Cloud live publishing and external lookups
 are optional and send data only when requested by the operator. See
 https://openskiti.me/privacy/ for details.
 
-ALGE native USB operation requires the vendor driver and SDK, installed
-separately. These components are not included in this package. The isolated
-TimyUsbHost transport helper requires Windows .NET Framework 4.8, included in
-supported Windows 11 installations. The .NET 10 runtime is bundled for the
+ALGE native USB operation uses ALGE-TIMING's Timy USB driver (setup 2.80.0)
+and USB library (ALGE-Timy-USB.NET, AlgeTimyUsb.dll). Both are included in the
+alge folder of this package with ALGE-TIMING's permission. They remain
+ALGE-TIMING's software under ALGE-TIMING's terms and are not covered by the
+OpenSkiTime license. OpenSkiTime offers to start the driver setup when Timing
+uses a Timy over USB and the driver is missing; installing it requires
+administrator rights. The isolated TimyUsbHost transport helper requires
+Windows .NET Framework 4.8, included in supported Windows 11 installations. The .NET 10 runtime is bundled for the
 main application and live timing processes.
 
 Back up event series before changing versions. Files of earlier supported

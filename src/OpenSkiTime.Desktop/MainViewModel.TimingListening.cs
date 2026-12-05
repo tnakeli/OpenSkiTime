@@ -155,6 +155,7 @@ public sealed partial class MainViewModel
             SetStatus("Timing is on HOLD. Check the race, then resume each timing position before assigning impulses.");
             // B Clock follows only after A is capturing. It runs detached and reports through B Clock status only.
             StartBackupClock(date, since);
+            OfferAlgeDriverWhenMissing(capture.Select(x => x.Connection.Source));
         }
         catch (DomainValidationException ex) { SetTimingProblem(ex.Message); }
         catch (Exception ex) when (ex is SeriesFileException or SeriesConflictException or IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -225,11 +226,7 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
-    private void ShowTimingDevices()
-    {
-        SelectedSettingsTab = TimingDevicesTab;
-        ShowSettings();
-    }
+    private Task ShowTimingDevicesAsync() => ShowSettingsTabAsync(TimingDevicesTab);
 
     // Edited device settings are used at once. Typing is collected for a moment, so a half-typed port is not opened.
     private void OnTimingSettingChanged()

@@ -17,7 +17,8 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     Reporting.ReportGenerationService? pdfGenerator = null, Reporting.IPdfOpener? pdfOpener = null,
     TimeProvider? timeProvider = null, UiPreferencesStore? uiPreferencesStore = null,
     IAuditTrailReader? auditReader = null, DebugBundleExporter? debugBundleExporter = null,
-    UpdateClient? updateClient = null, bool installedCopy = false, AutomaticBackupPreferencesStore? backupPreferencesStore = null) : ObservableObject, IDisposable
+    UpdateClient? updateClient = null, bool installedCopy = false, AutomaticBackupPreferencesStore? backupPreferencesStore = null,
+    IAlgeDriverSetup? algeDriverSetup = null) : ObservableObject, IDisposable
 {
     private static readonly string[] s_dateFormats = ["dd.MM.yyyy", "d.M.yyyy"];
     private readonly RecentSeriesStore _recentSeriesStore = recentSeriesStore ?? new();
@@ -111,11 +112,12 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         OnPropertyChanged(nameof(ActiveRaceName));
     }
 
-    [RelayCommand] private void ShowSeries() => SwitchSection(WorkspaceSection.Series);
-    [RelayCommand] private void ShowCompetitions() => SwitchSection(WorkspaceSection.Competitions);
-    [RelayCommand] private void ShowCompetitors() => SwitchSection(WorkspaceSection.Competitors);
+    [RelayCommand] private async Task ShowSeriesAsync() { if (await ConfirmLeavingTimingAsync()) { SwitchSection(WorkspaceSection.Series); } }
+    [RelayCommand] private async Task ShowCompetitionsAsync() { if (await ConfirmLeavingTimingAsync()) { SwitchSection(WorkspaceSection.Competitions); } }
+    [RelayCommand] private async Task ShowCompetitorsAsync() { if (await ConfirmLeavingTimingAsync()) { SwitchSection(WorkspaceSection.Competitors); } }
     [RelayCommand] private async Task ShowResultsAsync()
     {
+        if (!await ConfirmLeavingTimingAsync()) { return; }
         SwitchSection(WorkspaceSection.Results);
         if (!IsResultsSection) { return; }
         await TimingListeningTask; // capture of the view just left has ended
@@ -123,8 +125,13 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             ?? FisCompetitions.FirstOrDefault();
         await SelectResultsCompetitionAsync(selected);
     }
-    [RelayCommand] private void ShowSettings()
+    [RelayCommand] private Task ShowSettingsAsync() => ShowSettingsTabAsync(null);
+
+    // Opens Settings, on the given tab when one is named, after confirming to leave Timing with racers on course.
+    private async Task ShowSettingsTabAsync(int? tab)
     {
+        if (!await ConfirmLeavingTimingAsync()) { return; }
+        if (tab is { } selected) { SelectedSettingsTab = selected; }
         _ = GetAutomaticBackupSettings();
         SwitchSection(WorkspaceSection.Settings);
         if (IsSettingsSection) { RefreshFisSettingsStatus(); RefreshLivePublisherKeyStatus(); LiveRadioKeyProvider ??= LiveRadioKeyChoices[0]; RefreshLiveRadioKeyStatus(); }
@@ -222,7 +229,12 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     }
 
     [RelayCommand]
-    private void NewSeries()
+    private async Task NewSeriesAsync()
+    {
+        if (await ConfirmLeavingTimingAsync()) { StartNewSeries(); }
+    }
+
+    private void StartNewSeries()
     {
         if (!CanLeaveDrawInput()) { return; }
         if (HasDeskDrafts)
@@ -383,7 +395,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             IsOpen = false;
             ActiveSection = WorkspaceSection.Series;
             FileLabel = "No series file open";
-            NewSeries();
+            StartNewSeries();
             SetStatus("Event series closed. All completed changes are saved.");
             await backupFinished;
         });

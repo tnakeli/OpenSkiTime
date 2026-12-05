@@ -372,6 +372,9 @@ public static class EntryReportBuilder
 
 public sealed class PdfReportSourceBuilder(ITimingDecoderFactory decoders)
 {
+    /// <summary>Changes when report rendering changes, so every generated PDF becomes outdated.</summary>
+    public const int RendererVersion = 8;
+
     public async Task<PdfReportSource> BuildAsync(SeriesWorkspace workspace, Guid? competitionId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(workspace);
@@ -440,7 +443,7 @@ public sealed class PdfReportSourceBuilder(ITimingDecoderFactory decoders)
             if (after.Revision != series.Revision || workspace.FilePath != path) { continue; }
             var version = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
             {
-                RendererVersion = 8, series.Revision, settings.Profile,
+                RendererVersion, series.Revision, settings.Profile,
                 Timing = runs.Select(x => ResultSourceFingerprint.Create(x.Source)).ToArray(),
                 timingReport, information, Approvals = finals.Select(x => x.Approval is { } a
                     ? new { a.Id, a.Revision, a.CalculatedPenalty, a.AppliedPenalty } : null).ToArray()

@@ -83,18 +83,21 @@ public sealed partial class LateEntryDialog : Window
         if (Find<ListBox>("LateMatches").SelectedItem is Match match) { UseMatch(match); }
     }
 
-    private void Manual_Click(object? sender, RoutedEventArgs e)
+    // The competitor fields are always editable: a found competitor fills them, and editing any of them makes the entry a
+    // manually typed competitor (a new registration without the found record or its points).
+    private void IdentityEdited(object? sender, RoutedEventArgs e)
     {
+        // TextChanged may arrive after the fields were filled: only a value that differs from the found competitor counts.
+        if (_selected?.Values is not { } found || ShowsValues(found)) { return; }
+        _selected = null;
         Find<ListBox>("LateMatches").SelectedItem = null;
-        UseMatch(null);
-        Find<TextBox>("LateSurname").Focus();
+        ShowPoints(null);
     }
 
     private void UseMatch(Match? match)
     {
         _selected = match;
         var athlete = match?.Values;
-        Find<StackPanel>("LateIdentityFields").IsEnabled = match is null;
         Find<TextBox>("LateSurname").Text = athlete?.Surname;
         Find<TextBox>("LateFirstName").Text = athlete?.FirstName;
         Find<TextBox>("LateYear").Text = athlete?.BirthYear?.ToString(CultureInfo.InvariantCulture);
@@ -108,6 +111,20 @@ public sealed partial class LateEntryDialog : Window
             if (_list.Plan.Setup.BlockOf(category) is not null) { Find<ComboBox>("LateClass").SelectedItem = category; }
         }
         ClassChanged(null, null);
+        ShowPoints(match);
+    }
+
+    private bool ShowsValues(CompetitorValues values)
+    {
+        bool Same(string name, string? value) => string.Equals(Find<TextBox>(name).Text ?? "", value ?? "", StringComparison.Ordinal);
+        return Same("LateSurname", values.Surname) && Same("LateFirstName", values.FirstName)
+            && Same("LateYear", values.BirthYear?.ToString(CultureInfo.InvariantCulture)) && Same("LateCode", values.FederationCode)
+            && Same("LateNation", values.Nation) && Same("LateClub", values.Club)
+            && Equals(Find<ComboBox>("LateGender").SelectedItem, values.Gender ?? _list.Plan.Gender);
+    }
+
+    private void ShowPoints(Match? match)
+    {
         var (points, info, _) = ResolvePoints(match);
         var value = DisciplinePoints(points);
         var otherEdition = IsFis && value is not null && !_list.Plan.PointsList.IsSameEdition(info?.ToSource());

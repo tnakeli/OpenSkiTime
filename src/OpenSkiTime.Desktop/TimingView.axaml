@@ -88,10 +88,14 @@
     <WrapPanel Name="AtStartHeader" MinHeight="32" Orientation="Horizontal">
      <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,0" VerticalAlignment="Center"><TextBlock Name="AtStartTitle" Text="AT START" Classes="raceHeadingText" /><Border Name="AtStartCount" Classes="chip"><TextBlock Text="{Binding AtStartRows.Count}" /></Border></StackPanel>
      <!-- Quick forerunner entry: they start before the competitors and are shown in Results. -->
-     <Button Name="TimingAddCompetitorButton" Content="Add competitor…" Classes="secondaryAction compactAction" Click="AddCompetitor_Click" Margin="0,2,8,2" VerticalAlignment="Center"
-             IsVisible="{Binding CanAddTimingCompetitor}" />
-     <ToggleButton Name="ForerunnersToggle" Content="Forerunners" Classes="secondaryAction compactAction" IsChecked="{Binding ShowForerunnerEditor}"
-                   Margin="0,2,8,2" VerticalAlignment="Center" ToolTip.Tip="{Binding ForerunnerSummary}" />
+     <!-- One group, so that in a narrow pane both buttons wrap below the title together and stay on one line; only a
+          pane narrower than the two buttons splits them. -->
+     <WrapPanel Name="AtStartActions" Orientation="Horizontal" ItemSpacing="8" LineSpacing="2" Margin="12,2,8,2" VerticalAlignment="Center">
+      <Button Name="TimingAddCompetitorButton" Content="Add competitor…" Classes="secondaryAction compactAction" Click="AddCompetitor_Click" VerticalAlignment="Center"
+              IsVisible="{Binding CanAddTimingCompetitor}" />
+      <ToggleButton Name="ForerunnersToggle" Content="Forerunners" Classes="secondaryAction compactAction" IsChecked="{Binding ShowForerunnerEditor}"
+                    VerticalAlignment="Center" ToolTip.Tip="{Binding ForerunnerSummary}" />
+     </WrapPanel>
     </WrapPanel>
     <Grid Grid.Row="1">
      <TextBlock Classes="raceQueueHint" AutomationProperties.Name="{Binding NextStartLabel, StringFormat='Next · {0}'}"><Run Text="NEXT" Classes="queueCaption" /><Run Text="   " /><Run Text="{Binding NextStartBanner.Lead}" FontWeight="Bold" /><Run Text=" " /><Run Text="{Binding NextStartBanner.Surname}" FontWeight="Bold" /><Run Text=" " /><Run Text="{Binding NextStartBanner.FirstName}" /><Run Text="{Binding NextStartBanner.Note}" /></TextBlock>
