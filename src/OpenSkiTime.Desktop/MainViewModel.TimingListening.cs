@@ -155,7 +155,8 @@ public sealed partial class MainViewModel
             SetStatus("Timing is on HOLD. Check the race, then resume each timing position before assigning impulses.");
             // B Clock follows only after A is capturing. It runs detached and reports through B Clock status only.
             StartBackupClock(date, since);
-            OfferAlgeDriverWhenMissing(capture.Select(x => x.Connection.Source));
+            // B Clock may use a Timy over USB even when primary timing does not.
+            OfferAlgeDriverWhenMissing(capture.Select(x => x.Connection.Source).Concat(BackupTimingRoles.Select(x => x.EffectiveSourceType).OfType<TimingSourceType>()));
         }
         catch (DomainValidationException ex) { SetTimingProblem(ex.Message); }
         catch (Exception ex) when (ex is SeriesFileException or SeriesConflictException or IOException or UnauthorizedAccessException or InvalidOperationException)

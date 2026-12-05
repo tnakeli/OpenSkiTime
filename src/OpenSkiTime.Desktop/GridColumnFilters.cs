@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Avalonia;
@@ -30,7 +31,10 @@ public static class GridColumnFilters
     {
         public readonly Dictionary<string, string> Filters = new(StringComparer.Ordinal);
         public readonly List<Action> Indicators = [];
+        public readonly HashSet<INotifyPropertyChanged> Watched = [];
+        public INotifyCollectionChanged? Collection;
         public bool Installed;
+        public bool RefreshQueued;
     }
 
     private static readonly ConditionalWeakTable<DataGrid, State> s_states = new();
@@ -46,7 +50,12 @@ public static class GridColumnFilters
             grid.CanUserResizeColumns = true;
             // XAML sets the columns after the attributes; install the headers once the grid is in the tree.
             grid.AttachedToVisualTree += (_, _) => Install(grid, state);
-            grid.PropertyChanged += (_, args) => { if (args.Property == DataGrid.ItemsSourceProperty) { ApplyFilter(grid, state); } };
+            grid.PropertyChanged += (_, args) =>
+            {
+                if (args.Property != DataGrid.ItemsSourceProperty) { return; }
+                Watch(grid, state);
+                ApplyFilter(grid, state);
+            };
             grid.Sorting += (_, _) => Dispatcher.UIThread.Post(() => state.Indicators.ForEach(update => update()));
         });
     }
@@ -63,6 +72,52 @@ public static class GridColumnFilters
         if (string.IsNullOrWhiteSpace(text)) { state.Filters.Remove(key); } else { state.Filters[key] = text.Trim(); }
         ApplyFilter(grid, state);
         state.Indicators.ForEach(update => update());
+    }
+
+    // A filtered row whose value changes (a status, a Live check box) is filtered again: the collection view only filters
+    // rows when they are added. Rows are watched while the grid has an items source; refreshes are batched per UI turn.
+    private static void Watch(DataGrid grid, State state)
+    {
+        foreach (var item in state.Watched) { item.PropertyChanged -= OnItemChanged; }
+        state.Watched.Clear();
+        if (state.Collection is { } old) { old.CollectionChanged -= OnCollectionChanged; }
+        state.Collection = grid.ItemsSource as INotifyCollectionChanged;
+        if (state.Collection is { } current) { current.CollectionChanged += OnCollectionChanged; }
+        AddItems(grid.ItemsSource);
+
+        void AddItems(System.Collections.IEnumerable? items)
+        {
+            foreach (var item in items?.OfType<INotifyPropertyChanged>() ?? [])
+            {
+                if (state.Watched.Add(item)) { item.PropertyChanged += OnItemChanged; }
+            }
+        }
+        void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (e.Action == NotifyCollectionChangedAction.Reset)
+            {
+                foreach (var item in state.Watched) { item.PropertyChanged -= OnItemChanged; }
+                state.Watched.Clear();
+                AddItems(grid.ItemsSource);
+                return;
+            }
+            foreach (var item in e.OldItems?.OfType<INotifyPropertyChanged>() ?? [])
+            {
+                if (state.Watched.Remove(item)) { item.PropertyChanged -= OnItemChanged; }
+            }
+            AddItems(e.NewItems);
+        }
+        void OnItemChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (state.Filters.Count == 0 || state.RefreshQueued
+                || (e.PropertyName is { Length: > 0 } name && !state.Filters.Keys.Any(key => key.Split('.')[0] == name))) { return; }
+            state.RefreshQueued = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                state.RefreshQueued = false;
+                if (state.Filters.Count > 0 && grid.CollectionView is DataGridCollectionView view) { view.Refresh(); }
+            });
+        }
     }
 
     private static string? SortKey(DataGridColumn column)

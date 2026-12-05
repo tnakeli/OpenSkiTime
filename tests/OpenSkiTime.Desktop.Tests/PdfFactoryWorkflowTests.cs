@@ -66,6 +66,17 @@ public partial class DesktopWorkflowTests
             Assert.All(grid.CollectionView.Cast<PdfFactoryRow>(), x => Assert.Equal(PdfReportType.StartList, x.Descriptor.Type));
             GridColumnFilters.SetFilter(grid, "Name", "");
             Assert.Equal(vm.PdfReports.Count, grid.CollectionView.Cast<object>().Count());
+            // A row whose filtered value changes is filtered again.
+            Assert.All(vm.PdfReports, x => Assert.False(x.Live));
+            GridColumnFilters.SetFilter(grid, "Live", "Yes");
+            Assert.Empty(grid.CollectionView.Cast<object>());
+            vm.PdfReports[0].Live = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal([vm.PdfReports[0]], grid.CollectionView.Cast<PdfFactoryRow>());
+            vm.PdfReports[0].Live = false;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Empty(grid.CollectionView.Cast<object>());
+            GridColumnFilters.SetFilter(grid, "Live", "");
             var sortName = grid.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "GridSort_Name");
             sortName.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             var sortedNames = grid.CollectionView.Cast<PdfFactoryRow>().Select(x => x.Name).ToArray();

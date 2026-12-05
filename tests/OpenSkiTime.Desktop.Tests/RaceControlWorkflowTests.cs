@@ -321,6 +321,12 @@ public partial class DesktopWorkflowTests
             Assert.True(vm.IsOpen);
             Assert.Equal(5, warnings.Count);
             Assert.All(warnings, x => Assert.StartsWith("2 competitors are on course.", x, StringComparison.Ordinal));
+            // The saved timing decides, not the on-course list, which is refreshed on a timer and can lag a new start.
+            var shown = vm.OnCourseRows.ToArray();
+            vm.OnCourseRows.Clear();
+            Assert.False(await vm.ConfirmLeavingTimingAsync());
+            Assert.StartsWith("2 competitors are on course.", warnings[^1], StringComparison.Ordinal);
+            foreach (var row in shown) { vm.OnCourseRows.Add(row); }
             dialogs.ConfirmLeaveTiming = null;
             view.FindControl<DataGrid>("RunningGrid")!.SelectedItem = vm.RunningRows.Single(x => x.Bib == d);
             Assert.True(vm.ReturnToStartCommand.CanExecute(null));

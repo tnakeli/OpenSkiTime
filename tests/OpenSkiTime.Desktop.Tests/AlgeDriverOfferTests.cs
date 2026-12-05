@@ -1,4 +1,5 @@
 using Avalonia.Headless.XUnit;
+using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
 using Xunit;
 
@@ -16,9 +17,10 @@ public partial class DesktopWorkflowTests
 
     [AvaloniaTheory]
     [InlineData(false, true, true)]   // missing driver, accepted: the bundled setup starts
+    [InlineData(false, true, true, true)] // only the B Clock uses a Timy over USB
     [InlineData(false, false, true)]  // missing driver, declined: nothing starts, timing still waits for the Timy
     [InlineData(true, true, false)]   // driver installed: no question
-    public async Task TimyUsbTimingOffersTheBundledAlgeDriverOnceWhenItIsMissing(bool installed, bool accept, bool asks)
+    public async Task TimyUsbTimingOffersTheBundledAlgeDriverOnceWhenItIsMissing(bool installed, bool accept, bool asks, bool onlyBackup = false)
     {
         var root = Path.Combine(Path.GetTempPath(), "openskitime-alge-driver", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -33,6 +35,12 @@ public partial class DesktopWorkflowTests
             using var ownedVm = vm;
             vm.ShowTimingDevicesCommand.Execute(null); // Timy USB is the default device of every role
             await vm.TimingListeningTask;
+            if (onlyBackup)
+            {
+                UseSimulatorTiming(vm);
+                await vm.AddBackupClockCommand.ExecuteAsync(null);
+                Assert.All(vm.BackupTimingRoles, x => Assert.Equal(TimingSourceType.TimyUsb, x.EffectiveSourceType));
+            }
             await vm.ReturnToTimingCommand.ExecuteAsync(null);
             await vm.AlgeDriverOfferTask;
             Assert.True(vm.IsTimingConnected, vm.TimingProblem); // capture never waits for the answer
