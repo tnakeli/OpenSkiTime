@@ -181,6 +181,7 @@ public sealed partial class TimingView : UserControl
             var button = new Button { Content = $"Test I{i}", Command = _viewModel?.SimulatePulseCommand,
                 CommandParameter = $"intermediate:{i}" };
             button.Classes.Add("secondaryAction");
+            button.Classes.Add("compactAction");
             button.Bind(IsEnabledProperty, new Binding(nameof(MainViewModel.IsTimingConnected)) { Source = _viewModel });
             simulatorButtons.Children.Add(button);
         }

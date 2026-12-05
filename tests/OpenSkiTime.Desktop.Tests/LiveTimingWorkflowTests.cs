@@ -170,6 +170,10 @@ public partial class DesktopWorkflowTests
             series = await workspace.ReadAsync();
             await workspace.SaveCompetitionAsync(null, competition.Values with { Name = "Second race", ShortLabel = "SL2",
                 RaceType = RaceType.Club, FisCode = null }, series.Revision);
+            // A whole-series PDF selected for Live is shared before the draw too.
+            var rules = await workspace.AddCustomPdfForFileAsync(file, Guid.NewGuid(), "Synthetic race rules", CustomPdfScope.Series, null,
+                "rules.pdf", [.. "%PDF-1.4\n% synthetic rules\n%%EOF\n"u8.ToArray()], DateTimeOffset.UtcNow);
+            await workspace.SetPdfLiveForFileAsync(file, rules.ReportId, true);
             using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" }, recentSeriesStore: new RecentSeriesStore(root));
             await vm.OpenSeriesCommand.ExecuteAsync(null);
             vm.ShowCompetitionsCommand.Execute(null);
@@ -196,6 +200,15 @@ public partial class DesktopWorkflowTests
             Assert.Equal("L", preDraw.PreDraw.Competition.Gender);
             Assert.False(preDraw.PreDraw.EntriesPublished);
             Assert.Empty(preDraw.PreDraw.Entries);
+            using (var wait = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
+            {
+                while (true)
+                {
+                    var listed = await http.GetFromJsonAsync<LiveDocumentList>(vm.LiveLocalEndpoint + $"/api/sessions/{id}/documents", LiveJson.Options, wait.Token);
+                    if (listed!.Documents.Length == 1) { Assert.Equal("Synthetic race rules", listed.Documents[0].Title); break; }
+                    await Task.Delay(100, wait.Token); Dispatcher.UIThread.RunJobs();
+                }
+            }
             Assert.True(vm.CanManageSelectedCompetitionAnnouncements);
             vm.SelectedCompetition = vm.Competitions.Single(c => c.Id != competition.Id);
             Assert.False(vm.CanManageSelectedCompetitionAnnouncements);

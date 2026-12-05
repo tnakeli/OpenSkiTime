@@ -10,6 +10,8 @@ namespace OpenSkiTime.Desktop;
 public sealed partial class MainViewModel
 {
     [ObservableProperty] private bool _canManageAnnouncements;
+    // Shown beside Live timing… while the control panel is open; without live it would only cost width in a narrow window.
+    [ObservableProperty] private bool _showAnnouncementsButton;
     [ObservableProperty] private bool _canManageSelectedCompetitionAnnouncements;
     [ObservableProperty] private string _announcementServerNotice = "";
     [ObservableProperty] private bool _hasFisAnnouncementSession;
@@ -28,6 +30,7 @@ public sealed partial class MainViewModel
     private void UpdateAnnouncementAvailability()
     {
         CanManageAnnouncements = TimingCompetition is { } race && HasLiveAnnouncementSession(race.Id);
+        ShowAnnouncementsButton = _livePanel?.IsConnected == true;
         HasFisAnnouncementSession = TimingCompetition is { } timing && HasPostDrawFisAnnouncementSession(timing.Id);
         UpdateSelectedCompetitionAnnouncementAvailability();
         AnnouncementServerNotice = _liveCompetitionId is { } id && HasLiveAnnouncementSession(id)
@@ -36,17 +39,35 @@ public sealed partial class MainViewModel
             : "";
     }
 
+    private int _panelAnnouncementRequests;
+    private AnnouncementDialog? _announcementDialog;
+
+    // The control panel counts its Announcements… presses; a restarted panel counts from zero again.
+    internal void HandlePanelAnnouncementRequests(int requests)
+    {
+        var opened = requests > _panelAnnouncementRequests;
+        _panelAnnouncementRequests = requests;
+        if (!opened) { return; }
+        if (_liveCompetitionId is { } id && TimingCompetition?.Id == id && HasLiveAnnouncementSession(id))
+        { _ = OpenAnnouncementsAsync(competitionSelection: false, activate: true); }
+        else if (_liveCompetitionId is { } preDraw && SelectedCompetition?.Id == preDraw && HasLiveAnnouncementSession(preDraw))
+        { _ = OpenAnnouncementsAsync(competitionSelection: true, activate: true); }
+        // The status bar, not LiveTimingError: the panel's own error replaces that on every status line.
+        else { SetStatus("Start Local, Cloud or post-draw FIS live timing for this competition to manage announcements.", error: true); }
+    }
+
     [RelayCommand]
     private Task OpenAnnouncementsAsync() => OpenAnnouncementsAsync(competitionSelection: false);
 
     [RelayCommand]
     private Task OpenCompetitionAnnouncementsAsync() => OpenAnnouncementsAsync(competitionSelection: true);
 
-    private async Task OpenAnnouncementsAsync(bool competitionSelection)
+    private async Task OpenAnnouncementsAsync(bool competitionSelection, bool activate = false)
     {
         var race = competitionSelection ? SelectedCompetition : TimingCompetition;
         if (Avalonia.Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: { } owner }
             || race is null || !HasLiveAnnouncementSession(race.Id)) { return; }
+        if (_announcementDialog is { } open) { open.Activate(); return; }
 
         await RunLiveControlAsync(async () =>
         {
@@ -56,8 +77,15 @@ public sealed partial class MainViewModel
             if (!CanOpen()) { return; }
             // SQLite operations can wait for another writer. Keep the desktop dispatcher free.
             var active = await Task.Run(() => workspace.ReadAnnouncementsAsync(race.Id));
-            if (CanOpen())
-            { _ = new AnnouncementDialog(this, race.Id, active).ShowDialog(owner); }
+            if (CanOpen() && _announcementDialog is null)
+            {
+                // Opened from the control panel: bring OpenSkiTime forward so the dialog is not hidden behind the panel.
+                if (activate) { owner.Activate(); }
+                var dialog = new AnnouncementDialog(this, race.Id, active);
+                _announcementDialog = dialog;
+                dialog.Closed += (_, _) => { if (ReferenceEquals(_announcementDialog, dialog)) { _announcementDialog = null; } };
+                _ = dialog.ShowDialog(owner);
+            }
         });
     }
 

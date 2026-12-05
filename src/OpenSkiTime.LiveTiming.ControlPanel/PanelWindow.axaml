@@ -16,7 +16,11 @@
   <Grid Grid.Row="1" ColumnDefinitions="*,12,*" Margin="12,8">
    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel Spacing="8">
-     <TextBlock Text="Publishing channels" Classes="heading" />
+     <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="Publishing channels" Classes="heading" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Name="PanelAnnouncementsButton" Content="Announcements…" Command="{Binding RequestAnnouncementsCommand}"
+              IsEnabled="{Binding CanRequestAnnouncements}" ToolTip.Tip="Post or clear race notices in OpenSkiTime" />
+     </Grid>
      <CheckBox Content="Publish entry names" IsVisible="{Binding PreDrawActive}" IsChecked="{Binding EntriesPublished}" />
      <ItemsControl ItemsSource="{Binding Channels}"><ItemsControl.ItemTemplate><DataTemplate>
       <Border Classes="card" Margin="0,0,0,8">

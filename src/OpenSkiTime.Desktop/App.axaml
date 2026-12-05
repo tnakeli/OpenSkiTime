@@ -585,6 +585,12 @@
       <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
+    <!-- A small action in a pane header or status bar. Declared after the secondary styles so its size wins. -->
+    <Style Selector="Button.compactAction, ToggleButton.compactAction">
+      <Setter Property="MinHeight" Value="{DynamicResource CompactControlHeight}" />
+      <Setter Property="Padding" Value="{DynamicResource CompactControlPadding}" />
+      <Setter Property="FontSize" Value="{DynamicResource LabelSize}" />
+    </Style>
     <Style Selector="ToggleButton.secondaryAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />

@@ -597,7 +597,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         }
     }
 
-    private void SetStatus(string text, bool error = false)
+    internal void SetStatus(string text, bool error = false)
     {
         StatusMessage = text;
         IsError = error;

@@ -651,7 +651,8 @@
           }
           // An older server has no WatchSync: subscribe as earlier pages did and take its complete states.
           else if (message.type === 3 && message.invocationId === '1' && message.error) send(current, {type: 1, target: 'Watch', arguments: [id], invocationId: '2'});
-          else if (message.type === 3 && ['1', '2'].includes(message.invocationId) && !message.error)
+          // Every successful subscription, the Live API v2 one included, then watches the session's documents.
+          else if (message.type === 3 && ['v2', '1', '2'].includes(message.invocationId) && !message.error)
             send(current, {type: 1, target: 'WatchDocuments', arguments: [], invocationId: 'documents'});
           else if (message.type === 1 && message.target === 'State') apply(current, liveSyncLegacy(sync, current, message.arguments[0]));
           else if (message.type === 7) drop(current);

@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- The race page shows its **Documents** again. A page that subscribed with Live API v2 never asked for the document list, so published PDFs stayed hidden although the server listed them.
+
 ## [0.12.0] - 2026-12-05
 
 Live protocol: 2

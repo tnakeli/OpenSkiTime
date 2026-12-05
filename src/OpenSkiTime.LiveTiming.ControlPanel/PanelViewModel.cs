@@ -25,6 +25,7 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
     [ObservableProperty] private bool _busy;
     [ObservableProperty] private bool _entriesPublished;
     [ObservableProperty] private bool _preDrawActive;
+    [ObservableProperty] private bool _canRequestAnnouncements;
     private Guid? _entrySettingsCompetition;
     private bool _entryVisibilityPending;
     private bool _restoringEntryVisibility;
@@ -132,6 +133,7 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
         }
         else if (!Busy) { RestoreEntryVisibility(); }
         PreDrawActive = session.PreDraw is not null;
+        CanRequestAnnouncements = connection is not null && session.CompetitionId is not null;
         Competition = session.Snapshot is { } snapshot ? $"{snapshot.Competition.Name}  /  Run {snapshot.CurrentRun}" : session.PreDraw is { } preDraw ? $"{preDraw.Competition.Name}  /  Start list not drawn yet" : "Waiting for a timing run";
         foreach (var channel in Channels)
         {
@@ -213,6 +215,12 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
             if (_entryVisibilityPending) { await ApplyEntryVisibilityAsync(); }
             else { Busy = false; }
         }
+    }
+    // OpenSkiTime owns the announcement history in the series file, so it opens the dialog and saves the changes.
+    [RelayCommand]
+    private void RequestAnnouncements()
+    {
+        if (CanRequestAnnouncements) { session.RequestAnnouncements(); }
     }
     [RelayCommand]
     private async Task CopyUrlAsync(PanelChannel channel)

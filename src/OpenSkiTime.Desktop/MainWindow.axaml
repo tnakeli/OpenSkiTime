@@ -216,7 +216,7 @@
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Name="CompetitionLiveTimingButton" Classes="secondaryAction" Content="Live timing…" Command="{Binding OpenCompetitionLiveTimingCommand}" IsVisible="{Binding SelectedCompetition, Converter={x:Static ObjectConverters.IsNotNull}}" />
-              <Button Classes="secondaryAction" Content="Announcements…" Command="{Binding OpenCompetitionAnnouncementsCommand}" IsVisible="{Binding CanManageSelectedCompetitionAnnouncements}" />
+              <Button Name="CompetitionAnnouncementsButton" Classes="secondaryAction" Content="Announcements…" Command="{Binding OpenCompetitionAnnouncementsCommand}" IsVisible="{Binding SelectedCompetition, Converter={x:Static ObjectConverters.IsNotNull}}" IsEnabled="{Binding CanManageSelectedCompetitionAnnouncements}" ToolTip.Tip="Post or clear race notices. Start Local or Cloud live timing for this competition first." />
               <TextBlock Text="{Binding LiveTimingError}" IsVisible="{Binding HasLiveTimingError}" VerticalAlignment="Center" />
             </StackPanel>
             <Button Grid.Column="1" Content="Add competition" Command="{Binding NewCompetitionCommand}" Classes="primaryAction" />

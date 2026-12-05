@@ -130,6 +130,9 @@ public partial class DesktopWorkflowTests
         var toggle = view.FindControl<Avalonia.Controls.Primitives.ToggleButton>("ForerunnersToggle")!;
         Assert.True(add.IsEffectivelyVisible);
         Assert.True(toggle.IsEffectivelyVisible);
+        // Header actions share the compact size, so Add competitor… is as low as Forerunners.
+        Assert.Equal(toggle.Bounds.Height, add.Bounds.Height);
+        Assert.Equal(24, add.Bounds.Height);
         var items = new Control[] { view.FindControl<TextBlock>("AtStartTitle")!, view.FindControl<Border>("AtStartCount")!, add, toggle };
         var rects = items.Select(x =>
         {
