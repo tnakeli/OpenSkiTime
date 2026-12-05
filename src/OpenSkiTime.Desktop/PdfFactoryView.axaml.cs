@@ -6,7 +6,17 @@ namespace OpenSkiTime.Desktop;
 
 public sealed partial class PdfFactoryView : UserControl
 {
-    public PdfFactoryView() { InitializeComponent(); }
+    public PdfFactoryView()
+    {
+        InitializeComponent();
+        // The view stays loaded while hidden. Each visit starts in the logical report order; a sort is for the visit only.
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property != IsVisibleProperty || e.NewValue is not true) { return; }
+            GridColumnFilters.ResetSort(PdfReportGrid);
+            GridColumnFilters.ResetSort(CustomPdfGrid);
+        };
+    }
     private async void AddCustomPdf_Click(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not MainViewModel vm || !vm.CanChooseCustomPdf() || TopLevel.GetTopLevel(this) is not { } top) { return; }

@@ -276,6 +276,9 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task OpenTimingRunAsync(DrawDestination destination)
     {
+        // Another run or competition leaves the one being timed.
+        if ((TimingCompetition?.Id != destination.Competition.Id || _timingList?.Plan.RunNumber != destination.Run)
+            && !await ConfirmLeavingTimingAsync()) { return; }
         _openingTimingRun = true;
         try { await GuardAsync(() => ShowTimingRunAsync(destination)); }
         finally { _openingTimingRun = false; }

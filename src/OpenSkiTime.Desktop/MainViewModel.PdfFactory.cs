@@ -70,7 +70,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task ShowPdfFactoryAsync()
     {
-        if (IsPdfBusy) { return; }
+        if (IsPdfBusy || !await ConfirmLeavingTimingAsync()) { return; }
         if (!await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
         SwitchSection(WorkspaceSection.PdfFactory);
         if (!IsPdfFactorySection) { return; }

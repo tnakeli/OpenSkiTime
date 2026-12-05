@@ -86,7 +86,7 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
-    private void ShowAbout() { SelectedSettingsTab = AboutSettingsTab; ShowSettings(); }
+    private Task ShowAboutAsync() => ShowSettingsTabAsync(AboutSettingsTab);
 
     [RelayCommand(CanExecute = nameof(CanCheckForUpdates))]
     public async Task CheckForUpdatesAsync()

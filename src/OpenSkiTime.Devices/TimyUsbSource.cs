@@ -5,8 +5,9 @@ using OpenSkiTime.Application;
 namespace OpenSkiTime.Devices;
 
 // The vendor library runs in a small isolated Windows host (.NET Framework) that forwards both original SDK byte/text
-// fields, not parsed timing lines. No vendor binary is redistributed with this repository or downloaded by the
-// application: the operator installs ALGE's driver and copies ALGE's library to SdkDirectory (docs/timing.md).
+// fields, not parsed timing lines. No vendor binary is in this repository or downloaded by the application: the Windows
+// installer ships ALGE's library in BundledDirectory (redistributed with ALGE's permission, docs/timing.md), and an
+// operator may place another library version in SdkDirectory, which is used first.
 // With retry (live capture), a missing library or a stopped host is reported and tried again until capture stops, so
 // timing starts by itself once the problem is fixed. A device read does not retry.
 public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory = null, bool retry = false, TimeSpan? retryDelay = null) : ITimingSource
@@ -16,6 +17,8 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
     private int _stream;
     private string _source = "Timy USB";
     public static string SdkDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenSkiTime", "timy-usb");
+    /// <summary>ALGE's library and driver setup as shipped by the Windows installer, beside the application.</summary>
+    public static string BundledDirectory => Path.Combine(AppContext.BaseDirectory, "alge");
 
     public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
     {
@@ -43,10 +46,12 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
     private async Task ReceiveOnceAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
     {
         if (!OperatingSystem.IsWindows() || !Environment.Is64BitProcess) { throw new IOException("Timy USB requires 64-bit Windows. Use the MT1 serial adapter on other platforms."); }
-        var folder = sdkDirectory ?? SdkDirectory;
-        // The host loads the first library present, in this order.
-        var library = s_libraries.Select(x => Path.Combine(folder, x)).FirstOrDefault(File.Exists)
-            ?? throw new IOException($"ALGE's USB library is missing. Copy AlgeTimyUsb.dll to {folder} (see the installation guide).");
+        // The operator's own library comes first, then the one the installer ships; in each folder the host loads the first
+        // library present, in this order.
+        var folders = sdkDirectory is null ? new[] { SdkDirectory, BundledDirectory } : [sdkDirectory];
+        var library = folders.SelectMany(folder => s_libraries.Select(x => Path.Combine(folder, x))).FirstOrDefault(File.Exists)
+            ?? throw new IOException($"ALGE's USB library is missing. Reinstall OpenSkiTime, or copy AlgeTimyUsb.dll to {folders[0]} (see the installation guide).");
+        var folder = Path.GetDirectoryName(library)!;
         if (IsBlockedDownload(library))
         {
             throw new IOException($"Windows blocks {Path.GetFileName(library)} because it came from the internet. "

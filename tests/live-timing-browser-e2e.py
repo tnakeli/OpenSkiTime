@@ -30,7 +30,9 @@ def check_icons(page):
     expect(page.locator('head link[rel="icon"][href="/favicon.svg"][type="image/svg+xml"]')).to_have_count(1)
     expect(page.locator('head link[rel="apple-touch-icon"][href="/apple-touch-icon.png"]')).to_have_count(1)
     for href in page.eval_on_selector_all('head link[rel="icon"], head link[rel="apple-touch-icon"]', 'links => links.map(link => link.href)'):
-        status = page.evaluate('async url => (await fetch(url)).status', href)
+        # A query string makes this a request of its own: Chromium fetches the page's favicon itself, and a routed fetch of
+        # that same URL meanwhile fails with "Failed to fetch".
+        status = page.evaluate('async url => (await fetch(url + "?e2e")).status', href)
         assert status == 200, f'{href} answered {status}'
 
 
@@ -116,7 +118,18 @@ def check_pdf(page, base, sid, token, request, require_viewer=True, browser_labe
     document = declare(pdf, 'Synthetic start list')
     expect(section).to_be_hidden()
     send(document, pdf)
-    expect(section).to_be_visible(timeout=10000)
+    # Documents have their own view: a Documents button beside the Run buttons opens it, and the race view stays meanwhile.
+    documents_button = page.locator('#runs button', has_text='Documents')
+    expect(documents_button).to_be_visible(timeout=10000)
+    expect(documents_button).to_have_attribute('aria-pressed', 'false')
+    expect(section).to_be_hidden()
+    expect(page.locator('.table')).to_be_visible()
+    documents_button.click()
+    expect(section).to_be_visible()
+    expect(documents_button).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('.table')).to_be_hidden()
+    expect(page.locator('#filters')).to_be_hidden()
+    expect(page.locator('#runs button', has_text='Run 1')).to_have_attribute('aria-pressed', 'false')
     expect(link).to_have_text('Synthetic start list')
     expect(link).to_have_attribute('target', '_blank')
     expect(link).to_have_attribute('href', f'{collection}/{document}')
@@ -179,8 +192,18 @@ def check_pdf(page, base, sid, token, request, require_viewer=True, browser_labe
     expect(link).to_have_attribute('target', '_blank')
     expect(section.locator('.muted')).to_contain_text(f'{len(replacement)} B')
     assert section.bounding_box()['width'] < 390
+    # The Run button returns to the race view.
+    page.locator('#runs button', has_text='Run 1').click()
+    expect(section).to_be_hidden()
+    expect(page.locator('.table')).to_be_visible()
+    expect(page.locator('#runs button', has_text='Run 1')).to_have_attribute('aria-pressed', 'true')
+    documents_button.click()
+    expect(section).to_be_visible()
+    # When the last document is withdrawn, the button goes and the race view returns.
     request('PUT', selection, {'documents': [], 'keepFileNames': []}, token)
     expect(section).to_be_hidden(timeout=10000)
+    expect(documents_button).to_have_count(0)
+    expect(page.locator('.table')).to_be_visible()
     page.set_viewport_size({'width': 1100, 'height': 844})
     return viewer_checked
 
@@ -315,7 +338,9 @@ def main():
             # The browser may contact only this offline service.
             # While blocked, the page cannot reach the hub: SignalR negotiation fails as in a network outage.
             blocked = {'on': False}
-            context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base)
+            # Only network requests are restricted: the browser's built-in PDF viewer loads its own (non-HTTP) resources.
+            context.route('**/*', lambda route: route.continue_() if not route.request.url.startswith(('http:', 'https:'))
+                          or route.request.url.startswith(base)
                           and not (blocked['on'] and '/live/negotiate' in route.request.url) else route.abort())
             # Viewer WebSockets pass through a proxy that can silence the server like a half-open connection after a revision
             # swap, lose deltas, and drop the connection.

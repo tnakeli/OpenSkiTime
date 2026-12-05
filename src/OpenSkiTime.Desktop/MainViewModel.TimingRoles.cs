@@ -31,7 +31,7 @@ public sealed partial class MainViewModel
     public bool IsTimingSimulator => PrimaryTimingRoles.FirstOrDefault()?.SourceType == TimingSourceType.Simulator;
     public string TimingDeviceHelp => PrimaryTimingRoles.FirstOrDefault()?.SourceType switch
     {
-        TimingSourceType.TimyUsb => "Timy PC Timer mode · needs ALGE's USB driver and library, installed once (see the installation guide).",
+        TimingSourceType.TimyUsb => "Timy PC Timer mode · ALGE's USB driver and library come with OpenSkiTime; Timing offers to install a missing driver.",
         TimingSourceType.Mt1Serial => "Choose the MT1 virtual COM port. Each role uses its own channel on this device.",
         TimingSourceType.AlgeResults => "Each ALGE Results role has its own account and device ID; different clubs may use different accounts. Timekeeper role required.",
         TimingSourceType.ReplayFile => "Replays a raw ALGE ASCII file as training data.",

@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- Shared PDFs have their own view: a **Documents** button beside the Run buttons (or **Entries** before the draw) shows the document list instead of the results, and a Run button returns to the race.
+
 ### Fixed
 
 - The race page shows its **Documents** again. A page that subscribed with Live API v2 never asked for the document list, so published PDFs stayed hidden although the server listed them.

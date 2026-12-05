@@ -137,7 +137,7 @@ public sealed partial class MainViewModel
                 foreach (var device in capture)
                 {
                     inputs.Add(new(TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, () => _simulator = new(), live: true),
-                        device.Options with { ContinuesClock = true }));
+                        device.Options with { ContinuesClock = true, LateReadingsWait = true }));
                 }
                 await timing.FollowStartOrderAsync(FollowTimingOrder);
                 await HoldTimingChannelsAsync(timing);
@@ -155,6 +155,8 @@ public sealed partial class MainViewModel
             SetStatus("Timing is on HOLD. Check the race, then resume each timing position before assigning impulses.");
             // B Clock follows only after A is capturing. It runs detached and reports through B Clock status only.
             StartBackupClock(date, since);
+            // B Clock may use a Timy over USB even when primary timing does not.
+            OfferAlgeDriverWhenMissing(capture.Select(x => x.Connection.Source).Concat(BackupTimingRoles.Select(x => x.EffectiveSourceType).OfType<TimingSourceType>()));
         }
         catch (DomainValidationException ex) { SetTimingProblem(ex.Message); }
         catch (Exception ex) when (ex is SeriesFileException or SeriesConflictException or IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -225,11 +227,7 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
-    private void ShowTimingDevices()
-    {
-        SelectedSettingsTab = TimingDevicesTab;
-        ShowSettings();
-    }
+    private Task ShowTimingDevicesAsync() => ShowSettingsTabAsync(TimingDevicesTab);
 
     // Edited device settings are used at once. Typing is collected for a moment, so a half-typed port is not opened.
     private void OnTimingSettingChanged()

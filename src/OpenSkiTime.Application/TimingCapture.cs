@@ -23,6 +23,11 @@ public sealed record CaptureOptions(string Device, string Endpoint, DateOnly Dev
     // verified to have run on (ClockContinuity). False keeps every session in its own clock context, as in earlier files.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool ContinuesClock { get; init; }
+    // Continuity rule 2 (from 0.6.0): a reading that arrives late decides nothing until a later reading of the session
+    // confirms either the previous clock or a changed one (ClockContinuity). False keeps the first rule, so sessions of
+    // earlier files replay exactly as they were recorded.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LateReadingsWait { get; init; }
 
     // Physical channel that this session maps to a timing position (0 start, 1 finish, 2.. intermediates), if any.
     public int? Channel(int position) => Routes is not null ? Routes.FirstOrDefault(x => x.Position == position)?.Channel

@@ -581,6 +581,8 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="FontSize" Value="{DynamicResource BodySize}" />
       <Setter Property="FontWeight" Value="SemiBold" />
+      <!-- Centred like the action buttons, so a toggle's label lines up with a button's beside it. -->
+      <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />

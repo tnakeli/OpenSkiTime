@@ -134,7 +134,7 @@ public sealed partial class MainViewModel
 
     private async Task ChangeSeriesFileAsync(Func<Task> action)
     {
-        if (_changingSeriesFile) { return; }
+        if (_changingSeriesFile || !await ConfirmLeavingTimingAsync()) { return; }
         _changingSeriesFile = true;
         try { await GuardAsync(action); }
         finally { _changingSeriesFile = false; }

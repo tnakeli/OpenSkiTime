@@ -103,6 +103,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task ShowTimingReportAsync()
     {
+        if (!await ConfirmLeavingTimingAsync()) { return; }
         SwitchSection(WorkspaceSection.TimingReport);
         if (!IsTimingReportSection) { return; }
         await TimingListeningTask; // capture of the view just left has ended

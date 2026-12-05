@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Racers on course: confirm before leaving Timing.** Leaving Timing for another view, opening or closing an event series, or closing OpenSkiTime while competitors are on course asks first; **Stay in Timing** keeps capture running.
 - The Club later-run options **Reverse start order**, **Reverse results** and **Same order** are now documented: the first and last use the saved previous-run start list and can be prepared once the previous run has started, while **Reverse results** in any block requires previous-run results. ([#230](https://github.com/tnakeli/OpenSkiTime/issues/230))
 - **Restart to update** in **Settings → About** installs a verified newer version on installed Windows copies when you choose to restart. OpenSkiTime reopens the previous event series after a successful update and points you to the installer log if the running version does not match the update. ([#155](https://github.com/tnakeli/OpenSkiTime/issues/155))
 - **Announcements…** is available during FIS-only live timing after the draw. FIS receives the newest active notice, shortened to 200 characters when needed, and falls back to the next active notice when the newest is cleared. ([#148](https://github.com/tnakeli/OpenSkiTime/issues/148))
@@ -34,6 +35,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- **PDF Factory tables sort, filter and resize per column**, with the same header buttons as Competitors.
+- **Add competitor…** no longer has an **Enter manually** button: search the FIS list, or simply type the competitor's details. Editing a chosen FIS match turns it back into a typed entry.
+- **ALGE Timy USB files are included.** The Windows installer and portable package include ALGE-TIMING's Timy USB driver setup and USB library, with ALGE-TIMING's permission. When Timing uses a Timy over USB and the driver is missing, OpenSkiTime offers to start the driver setup. A library copied to `%LOCALAPPDATA%\OpenSkiTime	imy-usb` is still used first.
 - **Timing report: actionable approval errors.** When **Save to XML** or **Send to FIS** is stopped because the timing is not ready, the report lists each blocking run with its unfinished bibs and every unresolved observation with its channel, time of day and reason, instead of one general message. Missing fields are listed with them, and a run without started or finished capture is named too. The list shows every blocker, scrolls inside its panel and shows no competitor names or raw device data. ([#143](https://github.com/tnakeli/OpenSkiTime/issues/143))
 
 - **Competitors can be saved unfinished.** A name in capitals that cannot be split into surname and first name (from regs.fissi.fi or a paste) is now a note on the row and no longer blocks **Save**. A Code change on a name match still needs **Match checked**.
@@ -43,6 +47,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Timing: a racer on course keeps running after returning to Timing.** A Timy over USB delivers the time of day it held from the previous visit first, and that late reading was taken for a changed device clock: the running time stopped and the finish gave *No time*. A late reading now waits for the next one, so the start and finish stay on one clock. Timing recorded by earlier versions keeps its results; correct such a result with **Edit result**.
+- **Timing: the Add competitor… and Forerunners labels line up.**
+- **PDF Factory opens in the report order** on every visit; a column sort lasts for the visit.
+- **PDF Factory: Start lists no longer turn Outdated after timing.** Start lists and entry reports now change their status only when their own content changes (competitors, saved start lists, event information or layout), not on every timing capture.
 - **PDFs selected for Live are shared before the draw too.** When live timing was started from Competitions before the draw, no PDF reached the Local or Cloud page; series PDFs and the competition's PDFs are now listed under **Documents** from the start.
 - **Timing buttons share one compact size.** **Add competitor…**, **Edit result…**, **Live timing…**, the training buttons and the other header and status bar actions in Timing are as low as **Forerunners** and **Enter time…**, so the queues keep more rows. **Announcements…** sits beside **Live timing…** while the control panel is open and is also in the control panel itself; in Competitions it is shown with **Live timing…** for the selected competition.
 - **Removing a competition with announcements** now says that its announcement history keeps it, like start-list history and race information, instead of reporting a general data rule error. Announcements can be posted before the draw, so this also applies to a competition without a start list.

@@ -46,6 +46,8 @@ public sealed class ClassResultsTests
             var secondPlan = FlexStartOrder.LaterRun(desk.Revisions.Single(), [], blocks);
             desk = await workspace.SaveStartListAsync(new(secondPlan, desk.SeriesRevision, "Test", "Run 2", s_at, version));
             var second = desk.Revisions.Single(x => x.Plan.RunNumber == 2);
+            var builder = new PdfReportSourceBuilder(new AlgeDecoderFactory());
+            var beforeRun2 = await builder.BuildAsync(workspace, competition.Id);
             // Run 2 is faster for the higher bibs, but not enough to change the order. In N10 bib 2 does not finish
             // and bib 3 is disqualified at gate 4; with both runs finished the race is complete.
             await TimeAsync(workspace, second, bib => bib is 2 or 3 ? null : 6000 - bib * 5);
@@ -56,8 +58,15 @@ public sealed class ClassResultsTests
                     Disqualification: status == TimingStatus.DSQ ? new DisqualificationDetails(4, "Missed gate", "Judge") : null), "Test", "Classified");
             }
 
-            var source = await new PdfReportSourceBuilder(new AlgeDecoderFactory()).BuildAsync(workspace, competition.Id);
+            var source = await builder.BuildAsync(workspace, competition.Id);
             var catalog = ReportCatalog.GetAvailableReports(source);
+            // Timing Run 2 outdates the results, but not the start lists or entries, which show no Run 2 timing.
+            string Version(PdfReportSource from, PdfReportType type, int? run = null)
+                => ReportStatusService.VersionFor(from, ReportCatalog.GetAvailableReports(from).Single(x => x.Type == type && x.RunNumber == run));
+            Assert.Equal(Version(beforeRun2, PdfReportType.StartList, 1), Version(source, PdfReportType.StartList, 1));
+            Assert.Equal(Version(beforeRun2, PdfReportType.StartList, 2), Version(source, PdfReportType.StartList, 2));
+            Assert.Equal(Version(beforeRun2, PdfReportType.CompetitionEntries), Version(source, PdfReportType.CompetitionEntries));
+            Assert.NotEqual(Version(beforeRun2, PdfReportType.ClassResults), Version(source, PdfReportType.ClassResults));
             Assert.DoesNotContain(catalog, x => x.Type is PdfReportType.OfficialResults or PdfReportType.PenaltyCalculation);
             var descriptor = catalog.Single(x => x.Type == PdfReportType.ClassResults);
             Assert.True(descriptor.CanGenerate, descriptor.UnavailableReason);

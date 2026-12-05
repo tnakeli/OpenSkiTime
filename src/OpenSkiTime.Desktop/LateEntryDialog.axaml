@@ -23,21 +23,18 @@
     </Border>
     <Border Classes="card">
       <StackPanel Spacing="{DynamicResource FormGap}">
-        <Grid Classes="cardHeader" ColumnDefinitions="*,Auto">
-          <TextBlock Classes="cardTitle" Text="Competitor" />
-          <Button Grid.Column="1" Content="Enter manually" Classes="secondaryAction" Click="Manual_Click" />
-        </Grid>
+        <Grid Classes="cardHeader"><TextBlock Classes="cardTitle" Text="Competitor" /></Grid>
         <StackPanel Name="LateIdentityFields" Spacing="{DynamicResource FormGap}">
           <local:FormRow>
-            <StackPanel Grid.ColumnSpan="5" Classes="field"><TextBlock Classes="fieldLabel" Text="SURNAME" /><TextBox Name="LateSurname" /></StackPanel>
-            <StackPanel Grid.Column="5" Grid.ColumnSpan="5" Classes="field"><TextBlock Classes="fieldLabel" Text="FIRST NAME" /><TextBox Name="LateFirstName" /></StackPanel>
-            <StackPanel Grid.Column="10" Grid.ColumnSpan="2" Classes="field"><TextBlock Classes="fieldLabel" Text="BIRTH YEAR" /><TextBox Name="LateYear" /></StackPanel>
+            <StackPanel Grid.ColumnSpan="5" Classes="field"><TextBlock Classes="fieldLabel" Text="SURNAME" /><TextBox Name="LateSurname" TextChanged="IdentityEdited" /></StackPanel>
+            <StackPanel Grid.Column="5" Grid.ColumnSpan="5" Classes="field"><TextBlock Classes="fieldLabel" Text="FIRST NAME" /><TextBox Name="LateFirstName" TextChanged="IdentityEdited" /></StackPanel>
+            <StackPanel Grid.Column="10" Grid.ColumnSpan="2" Classes="field"><TextBlock Classes="fieldLabel" Text="BIRTH YEAR" /><TextBox Name="LateYear" TextChanged="IdentityEdited" /></StackPanel>
           </local:FormRow>
           <local:FormRow>
-            <StackPanel Grid.ColumnSpan="3" Classes="field"><TextBlock Classes="fieldLabel" Text="CODE" /><TextBox Name="LateCode" /></StackPanel>
-            <StackPanel Grid.Column="3" Grid.ColumnSpan="2" Classes="field"><TextBlock Classes="fieldLabel" Text="NATION" /><TextBox Name="LateNation" /></StackPanel>
-            <StackPanel Grid.Column="5" Grid.ColumnSpan="5" Classes="field"><TextBlock Classes="fieldLabel" Text="CLUB" /><TextBox Name="LateClub" /></StackPanel>
-            <StackPanel Grid.Column="10" Grid.ColumnSpan="2" Classes="field"><TextBlock Classes="fieldLabel" Text="GENDER" /><ComboBox Name="LateGender" /></StackPanel>
+            <StackPanel Grid.ColumnSpan="3" Classes="field"><TextBlock Classes="fieldLabel" Text="CODE" /><TextBox Name="LateCode" TextChanged="IdentityEdited" /></StackPanel>
+            <StackPanel Grid.Column="3" Grid.ColumnSpan="2" Classes="field"><TextBlock Classes="fieldLabel" Text="NATION" /><TextBox Name="LateNation" TextChanged="IdentityEdited" /></StackPanel>
+            <StackPanel Grid.Column="5" Grid.ColumnSpan="5" Classes="field"><TextBlock Classes="fieldLabel" Text="CLUB" /><TextBox Name="LateClub" TextChanged="IdentityEdited" /></StackPanel>
+            <StackPanel Grid.Column="10" Grid.ColumnSpan="2" Classes="field"><TextBlock Classes="fieldLabel" Text="GENDER" /><ComboBox Name="LateGender" SelectionChanged="IdentityEdited" /></StackPanel>
           </local:FormRow>
       </StackPanel>
       <TextBlock Name="LatePointsStatus" Classes="supportingText" TextWrapping="Wrap" />

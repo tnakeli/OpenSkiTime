@@ -17,7 +17,7 @@ public sealed class ClockContinuityTests : IDisposable
 
     // One line of the device and the seconds after the first line at which the computer received it.
     private sealed record Line(double Second, string Text);
-    private sealed record Part(Line[] Lines, bool Continues = true, string Endpoint = "Timy USB ", string? Group = null);
+    private sealed record Part(Line[] Lines, bool Continues = true, string Endpoint = "Timy USB ", string? Group = null, bool Waits = true);
 
     private async Task<(TimingSnapshot Live, TimingSnapshot Replay)> RunAsync(params Part[] parts)
     {
@@ -30,7 +30,7 @@ public sealed class ClockContinuityTests : IDisposable
         foreach (var part in parts)
         {
             var source = new TimedSource(part.Lines.Select(x => (s_at.AddSeconds(x.Second), x.Text)).ToArray());
-            await timing.StartAsync(source, new("Timy 2/3 · USB", part.Endpoint, TimingRulesTests.Date) { ContinuesClock = part.Continues, ClockGroup = part.Group }, "Operator");
+            await timing.StartAsync(source, new("Timy 2/3 · USB", part.Endpoint, TimingRulesTests.Date) { ContinuesClock = part.Continues, LateReadingsWait = part.Waits, ClockGroup = part.Group }, "Operator");
             await source.Delivered.Task.WaitAsync(TimeSpan.FromSeconds(20));
             await TimingStorageTests.UntilAsync(() => timing.Pending == 0);
             await timing.StopAsync();
@@ -78,6 +78,36 @@ public sealed class ClockContinuityTests : IDisposable
     {
         var (live, _) = await RunAsync(s_start, new([new(30.05, "12:00:30.0  \r"), new(35.02, " 0044 C2 12:00:35.0000\r"), new(46.5, " 0001* C1 12:00:46.4567\r")], Endpoint: "Timy USB 2"));
         Assert.Equal(TimingStatus.Review, live.Results.Single(x => x.Bib == 1).Status);
+    }
+
+    [Theory]
+    [InlineData(true, TimingStatus.Finished)]
+    [InlineData(false, TimingStatus.Review)] // sessions recorded before rule 2 replay as they were recorded
+    public async Task AStaleTimeOfDayDeliveredFirstOnReturnDoesNotEndContinuity(bool waits, TimingStatus expected)
+    {
+        // Timy USB delivers the time of day it held from the previous visit before the current one (seen on a real Timy 3).
+        var (live, _) = await RunAsync(s_start with { Waits = waits }, new([new(30.0, "12:00:02.0  \r"), new(30.02, "12:00:30.0  \r"), new(35.02, " 0044 C2 12:00:35.0000\r"), new(46.5, " 0001* C1 12:00:46.4567\r")], Waits: waits));
+        Assert.Equal(expected, live.Results.Single(x => x.Bib == 1).Status);
+        if (waits) { Assert.Equal(4545L, live.Results.Single(x => x.Bib == 1).Hundredths); }
+    }
+
+    [Fact]
+    public async Task ALateImpulseDeliveredTwiceIsNoEvidenceOfAClockSetBack()
+    {
+        var (live, _) = await RunAsync(s_start, new([new(30.0, " 0009 C1 12:00:20.0000\r"), new(30.02, " 0009 C1 12:00:20.0000\r"), new(30.1, "12:00:30.0  \r"), new(35.02, " 0044 C2 12:00:35.0000\r"), new(46.5, " 0001* C1 12:00:46.4567\r")]));
+        Assert.Equal((TimingStatus.Finished, 4545L), (live.Results.Single(x => x.Bib == 1).Status, live.Results.Single(x => x.Bib == 1).Hundredths));
+    }
+
+    [Fact]
+    public async Task AClockSetBackWhileAwayStartsTheClockThatTheNextVisitContinues()
+    {
+        // Visit 2 runs five seconds behind visit 1: its readings agree with each other, so they start a new clock. Bib 2
+        // starts in visit 2 and finishes in visit 3, which continues that clock.
+        var (live, _) = await RunAsync(s_start,
+            new([new(30.0, "12:00:25.0  \r"), new(31.0, "12:00:26.0  \r"), new(32.0, " 0045 C2 12:00:27.0000\r"), new(33.0, " 0002* C0 12:00:28.0000\r")]),
+            new([new(60.0, "12:00:55.0  \r"), new(61.0, " 0047 C2 12:00:56.0000\r"), new(75.5, " 0002* C1 12:01:10.5000\r")]));
+        Assert.Equal((TimingStatus.Finished, 4250L), (live.Results.Single(x => x.Bib == 2).Status, live.Results.Single(x => x.Bib == 2).Hundredths));
+        Assert.Equal(TimingStatus.OnCourse, live.Results.Single(x => x.Bib == 1).Status);
     }
 
     [Fact]

@@ -18,6 +18,7 @@ public sealed class CustomPdfRow : ObservableObject
     public string ScopeLabel { get; }
     public string FileLabel => Info.OriginalFileName;
     public string SizeLabel => CustomPdfRules.DescribeSize(Info.Length);
+    public long Bytes => Info.Length;
     public IAsyncRelayCommand RenameCommand { get; }
     public IRelayCommand OpenCommand { get; }
     public IAsyncRelayCommand RemoveCommand { get; }

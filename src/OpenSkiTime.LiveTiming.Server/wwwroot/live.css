@@ -217,5 +217,8 @@ tr.group .count { margin-left: 8px; font-weight: 400; color: var(--text-2); font
 
 #preDrawEntries { list-style: none; margin: 0; padding: 0; }
 #preDrawEntries li { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
+/* The Documents view replaces the race view until a Run (or Entries) button is chosen again. */
+body.documents-view .banner, body.documents-view #filters, body.documents-view #preDrawEntries, body.documents-view .table,
+body.documents-view #summary, body.documents-view #splitMode { display: none !important; }
 .documents li { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding-block: .25rem; overflow-wrap: anywhere; }
 .documents li .muted { font-variant-numeric: tabular-nums; }

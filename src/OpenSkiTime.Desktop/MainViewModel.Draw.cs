@@ -269,7 +269,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task OpenDrawRunAsync(DrawDestination destination)
     {
-        if (IsDrawBusy || !CanLeaveDrawInput()) { return; }
+        if (IsDrawBusy || !CanLeaveDrawInput() || !await ConfirmLeavingTimingAsync()) { return; }
         var competition = Competitions.FirstOrDefault(x => x.Id == destination.Competition.Id);
         if (competition is null || destination.Run < 1 || destination.Run > competition.Values.RunCount) { return; }
         var available = false;
