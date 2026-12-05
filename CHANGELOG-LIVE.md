@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-05
+
 ### Changed
 
 - Shared PDFs have their own view: a **Documents** button beside the Run buttons (or **Entries** before the draw) shows the document list instead of the results, and a Run button returns to the race.
@@ -229,7 +231,8 @@ Live protocol: 1 (implicit)
 
 - First hosted deployment: public race list, responsive race view, publisher keys for session creation and `security.txt`.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.12.0...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.12.1...HEAD
+[0.12.1]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.12.0...live-v0.12.1
 [0.12.0]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.11.0...live-v0.12.0
 [0.11.0]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.10.0...live-v0.11.0
 [0.10.0]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.9.0...live-v0.10.0
