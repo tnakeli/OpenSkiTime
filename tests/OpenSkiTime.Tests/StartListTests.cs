@@ -128,6 +128,33 @@ public sealed class StartListTests
     }
 
     [Fact]
+    public async Task ACompetitionWithAnnouncementHistoryIsNotRemovedAndKeepsItsAnnouncements()
+    {
+        // Announcements can be posted before the draw, so a competition can hold them without any start list.
+        using var folder = new TestFolder();
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        var created = await workspace.CreateAsync(folder.PathFor("announcements.ost"),
+            new("Synthetic series", "Test location", "Test club", s_race.Date, s_race.Date, "FIN", "2026/27"),
+            [s_race with { Name = "Announced race", ShortLabel = "ANN" }, s_race with { Name = "Quiet race", ShortLabel = "QUIET" }]);
+        var announced = created.Competitions.Single(x => x.Values.ShortLabel == "ANN").Id;
+        var quiet = created.Competitions.Single(x => x.Values.ShortLabel == "QUIET").Id;
+        await workspace.ChangeAnnouncementsAsync(announced, new AnnouncementChange(AnnouncementAction.Post, "Race desk", s_at, Text: "Course hold"));
+        var series = await workspace.ReadAsync();
+
+        var refused = await Assert.ThrowsAsync<DomainValidationException>(() => workspace.RemoveCompetitionAsync(announced, series.Revision));
+        Assert.Equal("This competition has announcement history and cannot be removed.", refused.Message);
+        Assert.Equal(series.Revision, (await workspace.ReadAsync()).Revision);
+        Assert.Equal("Course hold", Assert.Single(await workspace.ReadAnnouncementsAsync(announced)).Text);
+
+        // A cleared announcement is still history.
+        await workspace.ChangeAnnouncementsAsync(announced, new AnnouncementChange(AnnouncementAction.ClearAll, "Race desk", s_at.AddMinutes(1)));
+        await Assert.ThrowsAsync<DomainValidationException>(() => workspace.RemoveCompetitionAsync(announced, series.Revision));
+
+        var removed = await workspace.RemoveCompetitionAsync(quiet, series.Revision);
+        Assert.Equal(announced, Assert.Single(removed.Competitions).Id);
+    }
+
+    [Fact]
     public async Task SaveAndTransferPreserveDrawInputsWithoutAnApprovalStep()
     {
         using var folder = new TestFolder();

@@ -525,6 +525,34 @@ public sealed class LaterRunSourceTests : IDisposable
             var impulse = Assert.Single(timing.Snapshot!.Observations, x => x.Observation.Kind == ObservationKind.Impulse && x.State == "Unassigned").Observation;
             await timing.CorrectAsync(new(DecisionKind.Assignment, ObservationKey: impulse.Key, Ignored: true), "Operator", "Not a starter");
         });
+        Assert.NotEqual(race.Second.SourceTimingVersion, TimingReplay.InputVersion(await workspace.ReadTimingAsync(race.First.Id)));
+        await AssertRun2AllowedAsync(workspace, race);
+    }
+
+    [Fact]
+    public async Task AMalformedSimulatorPacketOnRun2DoesNotLockItsStartList()
+    {
+        // The same predicate as capture start: a packet kept as raw input without a decoded impulse is not timing.
+        await using var workspace = NewWorkspace();
+        var race = await PrepareAsync(workspace, "malformed-run2.ost");
+        await workspace.Timing!.SelectRunAsync(race.Second.Id);
+        var source = new LineSource(["garbage\r"]);
+        await workspace.Timing.StartAsync(source, SimulatorOptions(), "Operator");
+        await source.Delivered.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await TimingStorageTests.UntilAsync(() => workspace.Timing.Pending == 0);
+        await workspace.Timing.StopAsync();
+        var raw = await workspace.ReadTimingAsync(race.Second.Id);
+        Assert.Equal("garbage\r", System.Text.Encoding.ASCII.GetString(Assert.Single(raw.Packets, x => x.Protocol == "alge-ascii/v1").Bytes));
+
+        var list = await LatestRun2Async(workspace, race);
+        Assert.Equal(race.Second.Id, list.Id);
+        Assert.False(list.HasCapture);
+        var desk = await workspace.SaveStartListAsync(new(list.Plan, (await workspace.ReadAsync()).Revision, "Operator", "Redraw", TimingRulesTests.At,
+            list.SourceTimingVersion));
+        Assert.Equal(list.Revision + 1, desk.Revisions.Where(x => x.Plan.RunNumber == 2).Max(x => x.Revision));
+        // The redraw adds a revision; the raw input stays unchanged on the revision that received it.
+        Assert.Equal(raw.Packets.Select(x => Convert.ToHexString(x.Bytes)),
+            (await workspace.ReadTimingAsync(race.Second.Id)).Packets.Select(x => Convert.ToHexString(x.Bytes)));
     }
 
     [Fact]
@@ -600,7 +628,8 @@ public sealed class LaterRunSourceTests : IDisposable
         Assert.False(TimingReplay.HasPhysicalImpulses(session, [Packet("garbage\r")], decoders));
         Assert.True(TimingReplay.HasPhysicalImpulses(session, [Packet(" 0001 C0 12:00:00.0000 00\r")], decoders));
         Assert.True(TimingReplay.HasPhysicalImpulses(session, [Packet("garbage\r")], null));
-        // ... but a delivered packet still makes the revision training, which the redraw lock and set-aside path keep protecting.
+        // ... but a delivered packet still makes the revision training: real capture is refused on it until the training times
+        // are set aside, and a redraw leaves it unchanged as an earlier revision.
         Assert.True(TimingReplay.HasImpulses(session, [Packet("garbage\r")], decoders));
         Assert.True(TimingReplay.HasImpulses(session, [Packet("garbage\r")], null));
     }
