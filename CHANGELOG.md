@@ -43,6 +43,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Removing a competition with announcements** now says that its announcement history keeps it, like start-list history and race information, instead of reporting a general data rule error. Announcements can be posted before the draw, so this also applies to a competition without a start list.
+- **A malformed timing packet no longer locks a later start list.** A packet kept as raw input without a timing impulse (for example from the simulator or a replay file) no longer stops redrawing the start list or adding a late entry, the same rule that already applied to starting capture. The packet stays unchanged with the start-list revision that received it.
 - **Timing status bar** keeps a long message, such as an ignored finish impulse or a HOLD notice, apart from SELECTED and the race counters at 980 px width. The message wraps in the space left of them, and the capture label moves to the line below. ([#234](https://github.com/tnakeli/OpenSkiTime/issues/234))
 - **At start header** in Timing keeps its title, starter count, **Add competitor…** and **Forerunners** fully visible in narrow windows; the actions move to a second row when they do not fit. ([#233](https://github.com/tnakeli/OpenSkiTime/issues/233))
 - **Publish entry names** applies rapid changes in order and restores the checkbox if a withdrawal fails to prepare. An unsuccessful attempt to open another competition before the draw keeps the active race publishing. ([#147](https://github.com/tnakeli/OpenSkiTime/issues/147))

@@ -555,6 +555,9 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
             { throw new DomainValidationException("This competition has start-list history and cannot be removed."); }
             if (await db.Set<RaceInformationRow>().AnyAsync(x => x.CompetitionId == id, ct))
             { throw new DomainValidationException("This competition has saved race information and cannot be removed."); }
+            // Announcement history is immutable, like the start-list and race information history above.
+            if (await db.Database.SqlQuery<int>($"SELECT 1 AS Value FROM CompetitionAnnouncements WHERE CompetitionId = {id} LIMIT 1").AnyAsync(ct))
+            { throw new DomainValidationException("This competition has announcement history and cannot be removed."); }
             db.Competitions.Remove(competition);
             await RemoveCompetitionCustomPdfsAsync(db, id, ct);
             series.Revision++;

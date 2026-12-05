@@ -215,13 +215,6 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
         finally { _captureOwnership.Release(); }
     }
 
-    private async Task<bool> HasImpulsesAsync(SeriesDbContext db, CaptureSession session, CancellationToken ct)
-    {
-        var packets = await db.RawPackets.AsNoTracking().Where(x => x.SessionId == session.Id).OrderBy(x => x.Sequence).ToArrayAsync(ct);
-        return TimingReplay.HasImpulses(session, packets.Select(x => new RawTimingPacket(x.SessionId, x.Sequence, x.ReceivedAt,
-            x.Protocol, x.Source, x.Stream, x.Bytes)), inputDecoders);
-    }
-
     private async Task<bool> HasPhysicalImpulsesAsync(SeriesDbContext db, CaptureSession session, CancellationToken ct)
     {
         var packets = await db.RawPackets.AsNoTracking().Where(x => x.SessionId == session.Id).OrderBy(x => x.Sequence).ToArrayAsync(ct);
@@ -231,14 +224,16 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
 
     // A run whose starting order can no longer change: started, being captured now, or holding timing input. A pre-start
     // queue move (DecisionKind.StartOrder) is an order decision on this list, not timing: with queueMovesLock false it
-    // does not count, so the list can still be redrawn.
+    // does not count, so the list can still be redrawn. A malformed packet or heartbeat without a decoded impulse is not
+    // timing either, as for capture start (HasActualTimingAsync). A redraw saves a new revision, so the raw input and any
+    // training times stay unchanged on the revision that holds them.
     private async Task<bool> HasTimingInputAsync(SeriesDbContext db, Guid listId, CancellationToken ct, bool queueMovesLock = true)
     {
         if (await db.StartLists.AnyAsync(x => x.Id == listId && x.StartedAt != null, ct)
             || await HasAuditAsync(db, listId, queueMovesLock, ct)) { return true; }
         foreach (var row in await db.Captures.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct))
         {
-            if (_activeCaptureIds.Contains(row.Id) || await HasImpulsesAsync(db, ToCapture(row), ct)) { return true; }
+            if (_activeCaptureIds.Contains(row.Id) || await HasPhysicalImpulsesAsync(db, ToCapture(row), ct)) { return true; }
         }
         return false;
     }

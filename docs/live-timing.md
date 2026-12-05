@@ -35,7 +35,7 @@ The page starts with one compact bar: the competition name with place, disciplin
 
 ## Race announcements
 
-Open **Announcements…** in Timing while Local, Cloud or post-draw FIS live timing is running for the competition. Enter a message and operator, then choose **Post**. Select a message and choose **Clear selected**, or choose **Clear all** to remove every active message. A competition can have up to 10 active messages of up to 250 Unicode characters each. Messages appear newest first and stay active until cleared. Both the post and each clear are saved with the operator and time in the series file.
+Open **Announcements…** in Timing while Local, Cloud or post-draw FIS live timing is running for the competition. Enter a message and operator, then choose **Post**. Select a message and choose **Clear selected**, or choose **Clear all** to remove every active message. A competition can have up to 10 active messages of up to 250 Unicode characters each. Messages appear newest first and stay active until cleared. Both the post and each clear are saved with the operator and time in the series file. This history cannot be deleted, so a competition with announcements, active or cleared, can no longer be removed from the series.
 
 The race page shows announcements as plain text and updates them without reloading. Active announcements return with the full race state after a server restart. A server that lacks announcement support displays an update notice in the desktop controls while continuing to accept results. Publishers can detect support via the `X-OpenSkiTime-Live-Announcements: 1` response header.
 
