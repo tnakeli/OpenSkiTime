@@ -47,7 +47,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
-- **Timing: a racer on course keeps running after returning to Timing.** A Timy over USB delivers the time of day it held from the previous visit first, and that late reading was taken for a changed device clock: the running time stopped and the finish gave *No time*. A late reading now waits for the next one, so the start and finish stay on one clock. Results already recorded this way are timed again when the run is opened.
+- **Timing: a racer on course keeps running after returning to Timing.** A Timy over USB delivers the time of day it held from the previous visit first, and that late reading was taken for a changed device clock: the running time stopped and the finish gave *No time*. A late reading now waits for the next one, so the start and finish stay on one clock. Timing recorded by earlier versions keeps its results; correct such a result with **Edit result**.
 - **Timing: the Add competitor… and Forerunners labels line up.**
 - **PDF Factory opens in the report order** on every visit; a column sort lasts for the visit.
 - **PDF Factory: Start lists no longer turn Outdated after timing.** Start lists and entry reports now change their status only when their own content changes (competitors, saved start lists, event information or layout), not on every timing capture.

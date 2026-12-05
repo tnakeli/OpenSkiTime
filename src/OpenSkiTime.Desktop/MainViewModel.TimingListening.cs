@@ -137,7 +137,7 @@ public sealed partial class MainViewModel
                 foreach (var device in capture)
                 {
                     inputs.Add(new(TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, () => _simulator = new(), live: true),
-                        device.Options with { ContinuesClock = true }));
+                        device.Options with { ContinuesClock = true, LateReadingsWait = true }));
                 }
                 await timing.FollowStartOrderAsync(FollowTimingOrder);
                 await HoldTimingChannelsAsync(timing);
