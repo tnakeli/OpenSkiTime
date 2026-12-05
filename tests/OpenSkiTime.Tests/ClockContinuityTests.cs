@@ -81,6 +81,14 @@ public sealed class ClockContinuityTests : IDisposable
     }
 
     [Fact]
+    public async Task AStaleTimeOfDayDeliveredFirstOnReturnDoesNotEndContinuity()
+    {
+        // Timy USB delivers the time of day it held from the previous visit before the current one (seen on a real Timy 3).
+        var (live, _) = await RunAsync(s_start, new([new(30.0, "12:00:02.0  \r"), new(30.02, "12:00:30.0  \r"), new(35.02, " 0044 C2 12:00:35.0000\r"), new(46.5, " 0001* C1 12:00:46.4567\r")]));
+        Assert.Equal((TimingStatus.Finished, 4545L), (live.Results.Single(x => x.Bib == 1).Status, live.Results.Single(x => x.Bib == 1).Hundredths));
+    }
+
+    [Fact]
     public async Task ALateImpulseBeforeTheFirstHeartbeatDoesNotSplitTheRestOfTheSession()
     {
         // The device delivers an impulse it stored while timing was off, then its heartbeat and the real finish.

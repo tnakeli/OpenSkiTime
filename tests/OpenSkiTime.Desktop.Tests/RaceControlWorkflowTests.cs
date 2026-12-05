@@ -139,6 +139,9 @@ public partial class DesktopWorkflowTests
         if (pane.Bounds.Width >= add.Bounds.Width + toggle.Bounds.Width + 8 + actions.Margin.Left + actions.Margin.Right)
         {
             Assert.Equal(add.TranslatePoint(default, view)!.Value.Y, toggle.TranslatePoint(default, view)!.Value.Y);
+            // Their labels line up too, not only the button frames.
+            double LabelTop(Control button) => button.GetVisualDescendants().OfType<TextBlock>().First().TranslatePoint(default, view)!.Value.Y;
+            Assert.Equal(LabelTop(add), LabelTop(toggle), 0.5);
             Assert.True(toggle.TranslatePoint(default, view)!.Value.X > add.TranslatePoint(default, view)!.Value.X);
         }
         var items = new Control[] { view.FindControl<TextBlock>("AtStartTitle")!, view.FindControl<Border>("AtStartCount")!, add, toggle };
@@ -321,15 +324,15 @@ public partial class DesktopWorkflowTests
             Assert.True(vm.IsOpen);
             Assert.Equal(5, warnings.Count);
             Assert.All(warnings, x => Assert.StartsWith("2 competitors are on course.", x, StringComparison.Ordinal));
-            // The saved timing decides, not the on-course list, which is refreshed on a timer and can lag a new start.
-            var shown = vm.OnCourseRows.ToArray();
-            vm.OnCourseRows.Clear();
-            Assert.False(await vm.ConfirmLeavingTimingAsync());
-            Assert.StartsWith("2 competitors are on course.", warnings[^1], StringComparison.Ordinal);
-            foreach (var row in shown) { vm.OnCourseRows.Add(row); }
             dialogs.ConfirmLeaveTiming = null;
-            view.FindControl<DataGrid>("RunningGrid")!.SelectedItem = vm.RunningRows.Single(x => x.Bib == d);
-            Assert.True(vm.ReturnToStartCommand.CanExecute(null));
+            // A click during a timer refresh is ignored by design; select again until it takes effect.
+            var running = view.FindControl<DataGrid>("RunningGrid")!;
+            await WaitTimingAsync(vm, () =>
+            {
+                running.SelectedItem = null;
+                running.SelectedItem = vm.RunningRows.Single(x => x.Bib == d);
+                return vm.ReturnToStartCommand.CanExecute(null);
+            });
             CaptureDraw(window, output, "race-false-start-selected.png");
             await DropTimingRacer(view, vm.CreateTimingDrag(d)!, waitingBib: c);
             Assert.False(vm.IsError, vm.StatusMessage);
@@ -557,6 +560,14 @@ public partial class DesktopWorkflowTests
             vm.SimulationTime = "12:02:05.1234";
             Click(window, "Test start"); await vm.SimulatePulseCommand.ExecutionTask!;
             await WaitTimingAsync(vm, () => vm.OnCourseRows.Count == 1);
+            // Leaving asks from the saved timing, not from the on-course list, which is refreshed on a timer and can lag a
+            // new start. (The finish below changes the timing, so the list is rebuilt.)
+            vm.OnCourseRows.Clear();
+            var leaveWarnings = new List<string>();
+            dialogs.ConfirmLeaveTiming = warning => { leaveWarnings.Add(warning); return Task.FromResult(false); };
+            Assert.False(await vm.ConfirmLeavingTimingAsync());
+            Assert.StartsWith("1 competitor is on course.", Assert.Single(leaveWarnings), StringComparison.Ordinal);
+            dialogs.ConfirmLeaveTiming = null;
             await Finish("12:02:18.5467", 5);
             Assert.Equal(1342, vm.FinishedTimingRows.Single(x => x.Bib == a).Result.Hundredths);
             await vm.StopTimingAsync();

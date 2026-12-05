@@ -60,6 +60,14 @@ public static class GridColumnFilters
         });
     }
 
+    /// <summary>Returns the grid to the order of its items source, as when the view opens.</summary>
+    public static void ResetSort(DataGrid grid)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        if (grid.CollectionView is DataGridCollectionView { SortDescriptions.Count: > 0 } view) { view.SortDescriptions.Clear(); }
+        if (s_states.TryGetValue(grid, out var state)) { state.Indicators.ForEach(update => update()); }
+    }
+
     /// <summary>The active filter text of a column (tests and automation).</summary>
     public static string GetFilter(DataGrid grid, string key)
         => s_states.TryGetValue(grid, out var state) ? state.Filters.GetValueOrDefault(key, "") : "";

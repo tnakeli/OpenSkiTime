@@ -61,8 +61,10 @@ internal sealed class ClockContinuity
         if (!session.Options.Simulation)
         {
             var difference = (ticks - last.DeviceTicks) - (packet.ReceivedAt - last.ReceivedAt).Ticks;
-            // An impulse delivered late says nothing about the clock. Wait for the next reading.
-            if (Math.Abs(difference) > Tolerance.Ticks) { return (own, observation.Kind != ObservationKind.Impulse || difference > 0); }
+            // A reading delivered late says nothing about the clock: an impulse stored while timing was off, or a time of day
+            // the USB library still held from the previous visit and delivers first when Timing opens again. Wait for the next
+            // reading. A clock set back stays undecided and so keeps its own context; a clock ahead is decided at once.
+            if (Math.Abs(difference) > Tolerance.Ticks) { return (own, difference > 0); }
             if (observation.Kind != ObservationKind.Impulse) { return (last.ClockId, false); }
             // Only a record number on both sides is evidence. The first impulse on time decides for the whole session, so
             // a competitor who starts and finishes in it is never split between two clocks.

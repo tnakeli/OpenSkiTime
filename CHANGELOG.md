@@ -47,8 +47,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Timing: a racer on course keeps running after returning to Timing.** A Timy over USB delivers the time of day it held from the previous visit first, and that late reading was taken for a changed device clock: the running time stopped and the finish gave *No time*. A late reading now waits for the next one, so the start and finish stay on one clock. Results already recorded this way are timed again when the run is opened.
+- **Timing: the Add competitor… and Forerunners labels line up.**
+- **PDF Factory opens in the report order** on every visit; a column sort lasts for the visit.
 - **PDF Factory: Start lists no longer turn Outdated after timing.** Start lists and entry reports now change their status only when their own content changes (competitors, saved start lists, event information or layout), not on every timing capture.
-- **Timing: Add competitor… and Forerunners line up** in the At start header.
 - **PDFs selected for Live are shared before the draw too.** When live timing was started from Competitions before the draw, no PDF reached the Local or Cloud page; series PDFs and the competition's PDFs are now listed under **Documents** from the start.
 - **Timing buttons share one compact size.** **Add competitor…**, **Edit result…**, **Live timing…**, the training buttons and the other header and status bar actions in Timing are as low as **Forerunners** and **Enter time…**, so the queues keep more rows. **Announcements…** sits beside **Live timing…** while the control panel is open and is also in the control panel itself; in Competitions it is shown with **Live timing…** for the selected competition.
 - **Removing a competition with announcements** now says that its announcement history keeps it, like start-list history and race information, instead of reporting a general data rule error. Announcements can be posted before the draw, so this also applies to a competition without a start list.

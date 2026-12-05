@@ -86,7 +86,14 @@ public partial class DesktopWorkflowTests
             sortedNames = grid.CollectionView.Cast<PdfFactoryRow>().Select(x => x.Name).ToArray();
             Assert.Equal(sortedNames.OrderDescending(StringComparer.CurrentCulture), sortedNames);
             Assert.Equal("↓", Assert.IsType<TextBlock>(sortName.Content).Text);
-            ((Avalonia.Collections.DataGridCollectionView)grid.CollectionView).SortDescriptions.Clear();
+            // Every visit starts in the logical report order again.
+            await vm.ShowCompetitionsCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            await vm.ShowPdfFactoryCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.IsPdfFactorySection);
+            Assert.Equal(vm.PdfReports, grid.CollectionView.Cast<PdfFactoryRow>());
+            Assert.Equal("↕", Assert.IsType<TextBlock>(sortName.Content).Text);
             var customGrid = window.GetVisualDescendants().OfType<DataGrid>().Single(x => x.Name == "CustomPdfGrid");
             Assert.True(customGrid.CanUserResizeColumns);
             Assert.Equal(["Title", "ScopeLabel", "FileLabel", "Bytes", "Live", "LiveStatus"],
