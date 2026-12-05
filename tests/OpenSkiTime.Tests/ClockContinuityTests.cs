@@ -92,6 +92,13 @@ public sealed class ClockContinuityTests : IDisposable
     }
 
     [Fact]
+    public async Task ALateImpulseDeliveredTwiceIsNoEvidenceOfAClockSetBack()
+    {
+        var (live, _) = await RunAsync(s_start, new([new(30.0, " 0009 C1 12:00:20.0000\r"), new(30.02, " 0009 C1 12:00:20.0000\r"), new(30.1, "12:00:30.0  \r"), new(35.02, " 0044 C2 12:00:35.0000\r"), new(46.5, " 0001* C1 12:00:46.4567\r")]));
+        Assert.Equal((TimingStatus.Finished, 4545L), (live.Results.Single(x => x.Bib == 1).Status, live.Results.Single(x => x.Bib == 1).Hundredths));
+    }
+
+    [Fact]
     public async Task AClockSetBackWhileAwayStartsTheClockThatTheNextVisitContinues()
     {
         // Visit 2 runs five seconds behind visit 1: its readings agree with each other, so they start a new clock. Bib 2

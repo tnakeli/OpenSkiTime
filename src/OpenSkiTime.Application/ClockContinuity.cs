@@ -71,11 +71,16 @@ internal sealed class ClockContinuity
             if (session.Options.LateReadingsWait && difference < -Tolerance.Ticks)
             {
                 // Late against the previous clock. A second reading that runs on from the first late one shows a clock set
-                // back: decide the new clock, so this session becomes the reference of the next visit.
+                // back: decide the new clock, so this session becomes the reference of the next visit. Only a device clock
+                // that visibly ran on is evidence; a repeat of the same time (a buffered impulse delivered twice) is not.
                 var pending = (session.Id, device);
-                if (_late.TryGetValue(pending, out var first)
-                    && Math.Abs((ticks - first.DeviceTicks) - (packet.ReceivedAt - first.ReceivedAt).Ticks) <= Tolerance.Ticks)
-                { _late.Remove(pending); return (own, true); }
+                if (_late.TryGetValue(pending, out var first))
+                {
+                    var ran = ticks - first.DeviceTicks;
+                    if (ran > Tolerance.Ticks && Math.Abs(ran - (packet.ReceivedAt - first.ReceivedAt).Ticks) <= Tolerance.Ticks)
+                    { _late.Remove(pending); return (own, true); }
+                    if (Math.Abs(ran) <= Tolerance.Ticks) { return (own, false); }
+                }
                 _late[pending] = new(session.Id, own, ticks, packet.ReceivedAt, observation.RecordNumber);
                 return (own, false);
             }
