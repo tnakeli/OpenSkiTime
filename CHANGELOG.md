@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-06
+
+This version uses live protocol 2 and keeps the `.ost` series format of 0.6.0. It is published to verify updating an installed 0.6.2 with **Download update** and **Restart to update** in **Settings → About**.
+
 ### Changed
 
 - **ALGE driver is installed in Settings → Timing.** When a timing role uses Timy USB and the ALGE driver is missing, Settings → Timing shows **Install ALGE driver**, where the devices are configured and tested. Timing no longer asks to install the driver; it only shows a status message that points to Settings → Timing.
@@ -243,7 +247,8 @@ First public preview of the Windows application, for rehearsals and evaluation. 
 - Local category draws, special Cup, youth, snow-seed and three-run formats are not supported. Automatic backup-time substitution and production FIS submission are pending.
 - ALGE native USB needs the vendor driver and SDK, installed separately.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/tnakeli/OpenSkiTime/compare/v0.5.2...v0.6.0
