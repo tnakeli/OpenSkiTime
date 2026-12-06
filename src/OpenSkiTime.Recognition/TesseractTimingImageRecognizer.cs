@@ -38,6 +38,65 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
             { throw new DomainValidationException("The image must be between 20 pixels per side and 40 megapixels. Crop the receipt and try again."); }
             using var engine = new TesseractEngine(directory, "eng", EngineMode.LstmOnly);
             engine.SetVariable("preserve_interword_spaces", "1");
+            var whole = RecognizeImage(engine, pixels, ct);
+            if (whole is not null && Proposed(whole) >= MinimumProposedShare * Records(whole)) { return whole; }
+            // No receipt was found in the photograph as a whole, or most of its rows stayed unresolved: a small,
+            // creased receipt on a patterned background. Locate its printed rows without OCR, crop and enlarge them,
+            // and read them again. Both readings follow the same rules; the one that resolves more rows is used.
+            var located = RecognizeLocated(engine, pixels, ct);
+            if (located is not null && (whole is null || Proposed(located) > Proposed(whole))) { return located; }
+            return whole ?? WholeImage(engine, pixels, ct);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or TypeInitializationException)
+        { throw new DomainValidationException("Offline OCR could not load. Install the Microsoft Visual C++ 2015-2022 runtime (x64) and retain the application's native OCR libraries."); }
+    }
+
+    // Printed characters about this tall (in pixels) are read reliably; smaller receipts are enlarged up to this limit.
+    private const double TargetCharacterHeight = 32;
+    private const double MaximumEnlargement = 4;
+    private const double MaximumEnlargedPixels = 12_000_000;
+    // Sauvola sensitivity for enlarged receipt crops: low, so that faint thermal strokes stay connected.
+    private const float LocatedContrastFactor = 0.08f;
+    private const double MinimumProposedShare = 0.6;
+
+    private static int Proposed(TimingImageText text) =>
+        text.Lines.Count(x => TimingEvidenceMatching.ParseLine("count", x.Text, new DateOnly(2000, 1, 1)).Count > 0);
+
+    private static int Records(TimingImageText text) => Proposed(text)
+        + text.Lines.Count(x => x.Text.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal));
+
+    private static TimingImageText? RecognizeLocated(TesseractEngine engine, Pix pixels, CancellationToken ct)
+    {
+        using var gray = pixels.ConvertTo8(0);
+        if (ReceiptTextLocator.Locate(ToRaster(gray, new Rect(0, 0, gray.Width, gray.Height), ct), ct) is not { } block) { return null; }
+        var scale = Math.Clamp(TargetCharacterHeight / block.CharacterHeight, 1.0, MaximumEnlargement);
+        scale = Math.Min(scale, Math.Sqrt(MaximumEnlargedPixels / ((double)block.Width * block.Height)));
+        using var crop = CropGray(gray, new Rect(block.X, block.Y, block.Width, block.Height), ct);
+        using var enlarged = scale > 1.05 ? crop.Scale((float)scale, (float)scale) : null;
+        var source = enlarged ?? crop;
+        var factor = (double)source.Width / crop.Width;
+        // Thermal print is faint and the paper is creased: a global threshold breaks thin strokes. Threshold each
+        // pixel against its surroundings (a window about two characters tall) before reading.
+        var radius = Math.Max(ContrastWindowRadius, (int)Math.Round(block.CharacterHeight * factor));
+        using var binary = source.BinarizeSauvola(radius, LocatedContrastFactor, true);
+        using var target = binary.ConvertTo8(0);
+        ct.ThrowIfCancellationRequested();
+        if (RecognizeImage(engine, target, ct) is not { } found) { return null; }
+        return new(found.Engine + " / located receipt", found.Lines.Select(line => line with
+        {
+            X = block.X + (int)Math.Floor(line.X / factor), Y = block.Y + (int)Math.Floor(line.Y / factor),
+            Width = (int)Math.Ceiling(line.Width / factor), Height = (int)Math.Ceiling(line.Height / factor),
+        }).ToArray());
+    }
+
+    private static TimingImageText WholeImage(TesseractEngine engine, Pix pixels, CancellationToken ct) =>
+        new("Tesseract 5.2 / tessdata_fast 8741641",
+            ReadLines(engine, pixels, new(0, 0, pixels.Width, pixels.Height), ct).Select(line => MarkImageBoundary(line, pixels.Width, pixels.Height)).ToArray());
+
+    // Reads a receipt in the image, or returns null when no receipt column is found.
+    private static TimingImageText? RecognizeImage(TesseractEngine engine, Pix pixels, CancellationToken ct)
+    {
+        {
             var words = new List<RecognizedTimingLine>();
             var lines = ReadLines(engine, pixels, new(0, 0, pixels.Width, pixels.Height), ct, words);
             var receiptColumn = FindReceiptColumn(lines, words, pixels.Width, pixels.Height);
@@ -59,11 +118,8 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
                         + (useLocalContrast ? " / localized contrast" : "") + (digitShapes ? " / receipt digit shapes" : ""), receiptLines.OrderBy(x => x.Y).ToArray());
                 }
             }
-            return new("Tesseract 5.2 / tessdata_fast 8741641",
-                lines.Select(line => MarkImageBoundary(line, pixels.Width, pixels.Height)).ToArray());
+            return null;
         }
-        catch (Exception ex) when (ex is DllNotFoundException or TypeInitializationException)
-        { throw new DomainValidationException("Offline OCR could not load. Install the Microsoft Visual C++ 2015-2022 runtime (x64) and retain the application's native OCR libraries."); }
     }
 
     private static List<RecognizedTimingLine> ReadLines(TesseractEngine engine, Pix pixels, Rect area, CancellationToken ct,
@@ -227,8 +283,11 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
         if (reader is not null)
         {
             digitShapes = true;
-            var independent = rows.Select((row, i) => readings[i].Count > 1 ? reader.Read((row.Y + row.Height / 2.0) * glyphScale) : null).ToArray();
-            decisions = AlgeReceiptRows.DecideRows(readings, independent);
+            var independent = reader.CanRead
+                ? rows.Select((row, i) => readings[i].Count > 1 ? reader.Read((row.Y + row.Height / 2.0) * glyphScale) : null).ToArray()
+                : null;
+            decisions = AlgeReceiptRows.DecideRows(readings, independent,
+                (i, digits) => reader.Contradicts((rows[i].Y + rows[i].Height / 2.0) * glyphScale, digits));
         }
         var result = rows.Select((row, i) => row with { Text = decisions[i].Text }).ToList();
         return useLocalContrast

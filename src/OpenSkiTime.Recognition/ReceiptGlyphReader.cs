@@ -38,16 +38,28 @@ public sealed class ReceiptGlyphReader
     private const double MaximumSuspectShare = 0.05;
 
     private readonly GrayRaster _image;
-    private double[][] _templates;
-    private readonly (double A, double B)[] _slotX;
-    private readonly double[] _slotDy;
+    private double[]?[] _templates;
+    // A veto-only reader knows too few digit shapes, or reads too few rows, to read a row on its own. It only
+    // checks proposed digits: a digit that another known shape matches clearly better stops the proposal.
+    public bool CanRead { get; private set; }
+    private const int MinimumVetoDigits = 6;
+    // A veto needs another digit shape that matches at least this well and clearly better than the proposed digit.
+    public const double VetoScore = 0.5;
+    public const double VetoMargin = 0.05;
+    // Vetoes only ever stop proposals, so a veto-only reader may stop some correct rows; beyond this share of
+    // the held-out agreed rows it is too unreliable to be useful.
+    private const double MaximumFalseVetoShare = 0.4;
+    // Digit positions of the training rows. A creased or curved receipt shifts positions unevenly, so the position of
+    // a slot in any row is fitted locally from the training rows nearest to it.
+    private readonly (double RowY, double[] X, double[] Dy)[] _anchors;
     private readonly double _width, _height, _pitch;
+    private const int LocalRows = 8;
 
-    private ReceiptGlyphReader(GrayRaster image, double[][] templates, (double, double)[] slotX, double[] slotDy,
+    private ReceiptGlyphReader(GrayRaster image, double[][] templates, (double, double[], double[])[] anchors,
         double width, double height, double pitch)
-    { _image = image; _templates = templates; _slotX = slotX; _slotDy = slotDy; _width = width; _height = height; _pitch = pitch; }
+    { _image = image; _templates = templates; _anchors = anchors; _width = width; _height = height; _pitch = pitch; }
 
-    public int DigitCount => _slotX.Length;
+    public int DigitCount => _anchors[0].X.Length;
 
     /// <summary>
     /// Selects the time digits from the recognized symbols of one row (in reading order, each with the index of
@@ -87,17 +99,20 @@ public sealed class ReceiptGlyphReader
         // Sample slightly narrower than the pitch so that neighbouring digits do not enter the comparison.
         var width = pitch * 0.85;
         if (height < 6 || pitch < 3) { return null; }
-        // Positions drift linearly with the row when the receipt is photographed at a slight angle.
-        var slotX = new (double, double)[count]; var slotDy = new double[count];
-        for (var k = 0; k < count; k++)
-        {
-            slotX[k] = Fit(rows.Select(r => (r.RowCenterY, r.Digits[k].CenterX)).ToArray());
-            slotDy[k] = Median(rows.Select(r => r.Digits[k].CenterY - r.RowCenterY));
-        }
-        var residual = rows.SelectMany(r => r.Digits.Select((d, k) => Math.Abs(d.CenterX - (slotX[k].Item1 + slotX[k].Item2 * r.RowCenterY))));
+        var anchors = rows.Select(r => (r.RowCenterY, r.Digits.Select(d => d.CenterX).ToArray(), r.Digits.Select(d => d.CenterY - r.RowCenterY).ToArray()))
+            .OrderBy(x => x.RowCenterY).ToArray();
+        // Each row's positions, predicted from its neighbours alone, must agree with where its digits were found.
+        var residual = anchors.SelectMany((a, i) => Enumerable.Range(0, count).Select(k =>
+            Math.Abs(a.Item2[k] - LocalSlot(anchors.Where((_, j) => j != i).ToArray(), k, a.RowCenterY).X)));
         if (Median(residual) > pitch / 4) { return null; }
+        var reader = new ReceiptGlyphReader(image, [], anchors, width, height, pitch);
+        return reader.TrainFull(rows) ?? reader.TrainVeto(rows);
+    }
+
+    private ReceiptGlyphReader? TrainFull(IReadOnlyList<GlyphTrainingRow> rows)
+    {
+        var reader = this;
         if (rows.SelectMany(x => x.Digits).GroupBy(x => x.Digit).Count(g => g.Count() >= MinimumSamplesPerDigit) < 10) { return null; }
-        var reader = new ReceiptGlyphReader(image, [], slotX, slotDy, width, height, pitch);
         // Two-fold cross-validation: shapes learned from one half read the other half. A few disagreeing rows
         // are treated as suspect labels and removed; the remaining rows must then cross-validate without error.
         var first = reader.CrossValidate(rows);
@@ -109,7 +124,28 @@ public sealed class ReceiptGlyphReader
         var all = reader.LearnTemplates(trusted);
         if (all is null) { return null; }
         reader._templates = all;
+        reader.CanRead = true;
         return reader;
+    }
+
+    // Veto-only: shapes learned from one half must rarely contradict the agreed digits of the other half.
+    private ReceiptGlyphReader? TrainVeto(IReadOnlyList<GlyphTrainingRow> rows)
+    {
+        var halves = new[] { rows.Where((_, i) => i % 2 == 0).ToArray(), rows.Where((_, i) => i % 2 == 1).ToArray() };
+        var vetoes = 0;
+        for (var fold = 0; fold < 2; fold++)
+        {
+            var templates = LearnTemplates(halves[fold], everyDigit: false);
+            if (templates is null) { return null; }
+            _templates = templates;
+            vetoes += halves[1 - fold].Count(row => Contradicts(row.RowCenterY, string.Concat(row.Digits.Select(x => x.Digit))));
+        }
+        if (vetoes > MaximumFalseVetoShare * rows.Count) { return null; }
+        var all = LearnTemplates(rows, everyDigit: false);
+        if (all is null) { return null; }
+        _templates = all;
+        CanRead = false;
+        return this;
     }
 
     private (int Read, HashSet<GlyphTrainingRow> Misread)? CrossValidate(IReadOnlyList<GlyphTrainingRow> rows)
@@ -133,10 +169,11 @@ public sealed class ReceiptGlyphReader
 
     // Templates come from the fitted grid, not from OCR symbol boxes (which merge and split glyphs).
     // Each sample is then aligned to the current template of its known digit, refining the templates twice.
-    private double[][]? LearnTemplates(IReadOnlyList<GlyphTrainingRow> rows)
+    private double[]?[]? LearnTemplates(IReadOnlyList<GlyphTrainingRow> rows, bool everyDigit = true)
     {
-        if (rows.SelectMany(x => x.Digits).GroupBy(x => x.Digit).Count(g => g.Count() >= MinimumSamplesPerDigit) < 10) { return null; }
-        var templates = new double[10][];
+        var trained = rows.SelectMany(x => x.Digits).GroupBy(x => x.Digit).Count(g => g.Count() >= MinimumSamplesPerDigit);
+        if (trained < (everyDigit ? 10 : MinimumVetoDigits)) { return null; }
+        var templates = new double[]?[10];
         var patch = new double[PatchSize];
         for (var pass = 0; pass < 3; pass++)
         {
@@ -147,16 +184,24 @@ public sealed class ReceiptGlyphReader
                 for (var k = 0; k < row.Digits.Count; k++)
                 {
                     var digit = row.Digits[k].Digit - '0';
+                    if (pass > 0 && templates[digit] is null) { continue; }
                     var grid = GridAt(Slot(k, row.RowCenterY));
-                    var found = pass == 0 ? Fill(grid, 0, 0, patch) : Best(grid, templates[digit], patch);
+                    var found = pass == 0 ? Fill(grid, 0, 0, patch) : Best(grid, templates[digit]!, patch);
                     if (!found) { continue; }
                     samples[digit]++;
                     for (var i = 0; i < PatchSize; i++) { sums[digit][i] += patch[i]; }
                 }
             }
-            // Every digit needs printed (non-blank) samples and a shape; a blank template would never compete.
-            for (var d = 0; d < 10; d++) { if (samples[d] < MinimumSamplesPerDigit || !Normalize(sums[d])) { return null; } }
-            templates = sums;
+            // A digit needs printed (non-blank) samples and a shape; a blank template would never compete. Without
+            // them every digit is required for a full reader; a veto-only reader leaves that digit without a shape.
+            var next = new double[]?[10];
+            for (var d = 0; d < 10; d++)
+            {
+                if (samples[d] >= MinimumSamplesPerDigit && Normalize(sums[d])) { next[d] = sums[d]; }
+                else if (everyDigit) { return null; }
+            }
+            if (next.Count(x => x is not null) < (everyDigit ? 10 : MinimumVetoDigits)) { return null; }
+            templates = next;
         }
         return templates;
     }
@@ -164,18 +209,12 @@ public sealed class ReceiptGlyphReader
     /// <summary>Reads the digits of the row centred at <paramref name="rowCenterY"/>, or null if any digit is unclear.</summary>
     public string? Read(double rowCenterY)
     {
-        var digits = new char[_slotX.Length];
-        var scores = new double[10];
+        if (_templates.Any(x => x is null)) { return null; }
+        var digits = new char[DigitCount];
         var patch = new double[PatchSize];
         for (var k = 0; k < digits.Length; k++)
         {
-            Array.Fill(scores, -1);
-            var grid = GridAt(Slot(k, rowCenterY));
-            foreach (var (dx, dy) in Shifts())
-            {
-                if (!Fill(grid, dx, dy, patch)) { continue; }
-                for (var d = 0; d < 10; d++) { scores[d] = Math.Max(scores[d], Dot(patch, _templates[d])); }
-            }
+            var scores = Scores(k, rowCenterY, patch);
             int first = 0, second = 1;
             if (scores[second] > scores[first]) { (first, second) = (second, first); }
             for (var d = 2; d < 10; d++)
@@ -189,7 +228,16 @@ public sealed class ReceiptGlyphReader
         return new string(digits);
     }
 
-    private (double X, double Y) Slot(int k, double rowCenterY) => (_slotX[k].A + _slotX[k].B * rowCenterY, rowCenterY + _slotDy[k]);
+    private (double X, double Y) Slot(int k, double rowCenterY) => LocalSlot(_anchors, k, rowCenterY);
+
+    // Position of slot k in the row centred at rowCenterY: a straight-line fit of the slot over the nearest rows.
+    private static (double X, double Y) LocalSlot((double RowY, double[] X, double[] Dy)[] anchors, int k, double rowCenterY)
+    {
+        // At least half of the rows: a narrower fit follows creases but extrapolates badly beyond the training rows.
+        var near = anchors.OrderBy(a => Math.Abs(a.RowY - rowCenterY)).ThenBy(a => a.RowY).Take(Math.Max(LocalRows, anchors.Length / 2)).ToArray();
+        var line = Fit(near.Select(a => (a.RowY, a.X[k])).ToArray());
+        return (line.A + line.B * rowCenterY, rowCenterY + Median(near.Select(a => a.Dy[k])));
+    }
 
     private const int PatchSize = SampleColumns * SampleRows;
 
@@ -253,6 +301,40 @@ public sealed class ReceiptGlyphReader
     }
 
     // The shifted patch that best matches the template, written to patch.
+    /// <summary>
+    /// True when a known digit shape matches some position clearly better (by <see cref="VetoMargin"/>) than the
+    /// proposed digit there. Positions whose proposed digit has no learned shape are not checked.
+    /// </summary>
+    public bool Contradicts(double rowCenterY, string digits)
+    {
+        ArgumentNullException.ThrowIfNull(digits);
+        if (digits.Length != DigitCount || !digits.All(char.IsAsciiDigit)) { return false; }
+        var patch = new double[PatchSize];
+        for (var k = 0; k < digits.Length; k++)
+        {
+            var proposed = digits[k] - '0';
+            if (_templates[proposed] is null) { continue; }
+            var scores = Scores(k, rowCenterY, patch);
+            var best = Enumerable.Range(0, 10).Where(d => _templates[d] is not null).MaxBy(d => scores[d]);
+            if (best != proposed && scores[best] >= VetoScore && scores[best] - scores[proposed] >= VetoMargin) { return true; }
+        }
+        return false;
+    }
+
+    // The best correlation of every known digit shape with slot k over the shift window (-1 for unknown shapes).
+    private double[] Scores(int k, double rowCenterY, double[] patch)
+    {
+        var scores = new double[10];
+        Array.Fill(scores, -1);
+        var grid = GridAt(Slot(k, rowCenterY));
+        foreach (var (dx, dy) in Shifts())
+        {
+            if (!Fill(grid, dx, dy, patch)) { continue; }
+            for (var d = 0; d < 10; d++) { if (_templates[d] is { } template) { scores[d] = Math.Max(scores[d], Dot(patch, template)); } }
+        }
+        return scores;
+    }
+
     private bool Best(Grid grid, double[] template, double[] patch)
     {
         var candidate = new double[PatchSize];

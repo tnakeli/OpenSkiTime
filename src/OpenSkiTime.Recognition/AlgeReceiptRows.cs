@@ -31,6 +31,8 @@ public static partial class AlgeReceiptRows
     [GeneratedRegex(@"(?:^|[ \t])(?<sequence>[0-9]{1,6})[ \t.]*(?<channel>[C€][01OoIil]{1,2})M?(?<rest>(?:[ \t].*)?)$",
         RegexOptions.CultureInvariant)]
     private static partial Regex RecordPrefix();
+    [GeneratedRegex(@"^[ 	]*[0-9][ 	]+(?<time>[0-9]{2}.*)$", RegexOptions.CultureInvariant)]
+    private static partial Regex ChannelDigitThenTime();
 
     /// <summary>
     /// Reads one OCR alternative as a complete ALGE record: sequence, channel, then hour, minute, second and
@@ -43,7 +45,25 @@ public static partial class AlgeReceiptRows
         ArgumentNullException.ThrowIfNull(text);
         var match = RecordPrefix().Match(text.Trim());
         if (!match.Success) { return null; }
-        var rest = match.Groups["rest"].Value;
+        if (ParseTimeAfterChannel(match.Groups["rest"].Value) is not { } time) { return null; }
+        var channelText = match.Groups["channel"].Value[1..];
+        int? channel = channelText.All(c => c is '0' or 'O' or 'o') ? 0 : channelText.All(c => c is '1' or 'I' or 'i' or 'l') ? 1 : null;
+        return new(match.Groups["sequence"].Value, channel, time.Clock, time.Fraction);
+    }
+
+    // The time field after a channel. A single digit may stand between them ("C 3 13:18:04.1177", "CO 3 13:31:06.2664":
+    // the channel digit or the M read apart). It is accepted only before a complete time with a two-digit hour, so the
+    // single digit can never be part of the hour; it is not used.
+    private static (string Clock, string Fraction)? ParseTimeAfterChannel(string rest)
+    {
+        if (ParseTime(rest) is { } time) { return time; }
+        return ChannelDigitThenTime().Match(rest) is { Success: true } split && split.Groups["time"].Value[..2].All(char.IsAsciiDigit)
+            ? ParseTime(split.Groups["time"].Value) : null;
+    }
+
+    // Reads the time field of a record: digits and separators only, in exactly the field structure described above.
+    private static (string Clock, string Fraction)? ParseTime(string rest)
+    {
         if (rest.Any(c => !char.IsAsciiDigit(c) && !Separators.Contains(c, StringComparison.Ordinal))) { return null; }
         var groups = rest.Split(Separators.ToCharArray(), StringSplitOptions.RemoveEmptyEntries);
         string hour, minute, second, fraction;
@@ -67,35 +87,35 @@ public static partial class AlgeReceiptRows
         }
         else { return null; }
         if (!TimingTime.TryTimeOfDay(hour + ":" + minute + ":" + second + "." + fraction, out _, out _)) { return null; }
-        var channelText = match.Groups["channel"].Value[1..];
-        int? channel = channelText.All(c => c is '0' or 'O' or 'o') ? 0 : channelText.All(c => c is '1' or 'I' or 'i' or 'l') ? 1 : null;
-        return new(match.Groups["sequence"].Value, channel, hour + minute + second, fraction);
+        return (hour + minute + second, fraction);
     }
 
     /// <summary>
-    /// Reads any alternative into a time-of-day reading: a complete ALGE record first, otherwise any
-    /// timestamp the evidence parser would extract. Several timestamps in one alternative are a conflict.
+    /// Reads any alternative into a time-of-day reading: a complete ALGE record, or, when the sequence and channel
+    /// are illegible, the time field that ends the text, with the same field structure. A recognizable record whose
+    /// time field is damaged gives no reading: its legible part is never read as a shorter or shifted time.
+    /// Several timestamps in one alternative are a conflict; timestamp text that is not a complete time field
+    /// (for example a damaged record) is a dissent: it gives no reading and stops the row from being proposed.
     /// </summary>
-    private static (AlgeReceiptReading? Reading, bool Conflict) Read(string text)
+    private static (AlgeReceiptReading? Reading, bool Conflict, bool Damaged) Read(string text)
     {
         // A row already marked for review (for example clipped at the image edge) is never read again.
-        if (text.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal)) { return (null, false); }
-        var record = ParseRecord(text);
+        if (text.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal)) { return (null, false, false); }
         var stamps = TimingEvidenceMatching.ParseLine("row", text, new DateOnly(2000, 1, 1));
-        if (record is not null)
+        var trimmed = text.Trim();
+        var reading = ParseRecord(trimmed);
+        if (reading is null && !RecordPrefix().IsMatch(trimmed))
         {
-            // Another timestamp elsewhere in the same text (for example beside the record) is a conflict.
-            var own = TimingTime.TryTimeOfDay(record.Time, out var ticks, out _) ? new DateTime(2000, 1, 1).Ticks + ticks : (long?)null;
-            return stamps.Any(x => x.Ticks != own) ? (null, true) : (record, false);
+            var start = trimmed.Length;
+            while (start > 0 && (char.IsAsciiDigit(trimmed[start - 1]) || Separators.Contains(trimmed[start - 1], StringComparison.Ordinal))) { start--; }
+            var run = trimmed[start..];
+            var time = start > 0 && trimmed[start - 1] is 'C' or 'c' or '€' ? ParseTimeAfterChannel(run) : ParseTime(run);
+            if (time is { } value) { reading = new(null, null, value.Clock, value.Fraction); }
         }
-        if (stamps.Count == 0) { return (null, false); }
-        if (stamps.Count > 1) { return (null, true); }
-        var stamp = stamps[0];
-        var time = TimeSpan.FromTicks(stamp.Ticks - new DateTime(2000, 1, 1).Ticks);
-        var clock = time.Hours.ToString("00", CultureInfo.InvariantCulture) + time.Minutes.ToString("00", CultureInfo.InvariantCulture)
-            + time.Seconds.ToString("00", CultureInfo.InvariantCulture);
-        var fraction = (time.Ticks % TimeSpan.TicksPerSecond).ToString("0000000", CultureInfo.InvariantCulture)[..stamp.Precision];
-        return (new(null, stamp.Channel, clock, fraction), false);
+        if (reading is null) { return stamps.Count > 1 ? (null, true, false) : (null, false, stamps.Count == 1); }
+        // Another timestamp elsewhere in the same text (for example beside the record) is a conflict.
+        var own = TimingTime.TryTimeOfDay(reading.Time, out var ticks, out _) ? new DateTime(2000, 1, 1).Ticks + ticks : (long?)null;
+        return stamps.Any(x => x.Ticks != own) ? (null, true, false) : (reading, false, false);
     }
 
     /// <summary>
@@ -112,7 +132,7 @@ public static partial class AlgeReceiptRows
     /// (HHMMSS followed by the fraction) read by an independent reader such as <see cref="ReceiptGlyphReader"/>.
     /// </summary>
     public static IReadOnlyList<AlgeReceiptDecision> DecideRows(IReadOnlyList<IReadOnlyList<string>> rows,
-        IReadOnlyList<string?>? independentDigits)
+        IReadOnlyList<string?>? independentDigits, Func<int, string, bool>? contradicts = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
         if (independentDigits is not null && independentDigits.Count != rows.Count)
@@ -122,7 +142,7 @@ public static partial class AlgeReceiptRows
         // or invented fractional digit cannot pass as a different (coarser or finer) precision.
         // Only rows that could be proposed on their own count: no conflict and at least two complete readings that
         // agree on time and channel. A tie between precisions leaves the precision unknown (nothing is filtered).
-        var precisions = readings.Where(row => !row.Any(x => x.Conflict))
+        var precisions = readings.Where(row => !row.Any(x => x.Conflict || x.Damaged))
             .Select(row => row.Where(x => x.Reading is not null).Select(x => x.Reading!).ToArray())
             .Where(row => row.Length >= MinimumAgreeingReadings && row.Select(x => x.Time).Distinct(StringComparer.Ordinal).Count() == 1
                 && row.Where(x => x.Channel is not null).Select(x => x.Channel).Distinct().Count() <= 1)
@@ -138,6 +158,7 @@ public static partial class AlgeReceiptRows
             string Review(string reason) => TimingEvidenceMatching.OcrReviewRequiredPrefix + reason + ": "
                 + string.Join(" | ", alternatives.Select(x => x.Trim()).Where(x => x.Length > 0).Distinct(StringComparer.Ordinal));
             if (readings[i].Any(x => x.Conflict)) { decisions[i] = (Review("Several timestamps in one row"), null); continue; }
+            if (readings[i].Any(x => x.Damaged)) { decisions[i] = (Review("Incomplete or damaged record"), null); continue; }
             if (values.Length == 0) { decisions[i] = (alternatives.Count > 0 ? alternatives[0] : "", null); continue; }
             // Channels are compared across every complete reading, before any narrowing: the digit reader reads
             // only the time, and a reading's channel stays evidence even when its time is incomplete.
@@ -174,6 +195,9 @@ public static partial class AlgeReceiptRows
             { decisions[i] = (Review("Readings disagree"), null); continue; }
             if (precision is { } digits && values[0].Fraction.Length != digits)
             { decisions[i] = (Review("Fraction precision differs from the receipt"), null); continue; }
+            // An independent digit-shape check can stop, but never make, a proposal.
+            if (contradicts?.Invoke(i, values[0].Clock + values[0].Fraction) == true)
+            { decisions[i] = (Review("Digit reader reads a digit differently"), null); continue; }
             var sequences = values.Where(x => x.Sequence is not null).Select(x => x.Sequence).Distinct(StringComparer.Ordinal).ToArray();
             var accepted = values[0] with { Sequence = sequences.Length == 1 ? sequences[0] : null, Channel = channels.Length == 1 ? channels[0] : null };
             decisions[i] = (Canonical(accepted), accepted);
@@ -181,7 +205,7 @@ public static partial class AlgeReceiptRows
         // Records print in impulse order. A misread hour, minute or second that breaks the order is rejected:
         // keep the longest chronological subsequence of proposed rows and send the rest to review.
         var proposed = Enumerable.Range(0, rows.Count).Where(i => decisions[i].Accepted is not null).ToArray();
-        var ordered = LongestNonDecreasing(proposed.Select(i => decisions[i].Accepted!.Clock + decisions[i].Accepted!.Fraction.PadRight(7, '0')).ToArray());
+        var ordered = PrintedOrder(proposed.Select(i => decisions[i].Accepted!).ToArray());
         for (var k = 0; k < proposed.Length; k++)
         {
             if (ordered.Contains(k)) { continue; }
@@ -208,9 +232,30 @@ public static partial class AlgeReceiptRows
     private static string Canonical(AlgeReceiptReading reading) =>
         (reading.Sequence ?? "?") + (reading.Channel is { } channel ? " C" + channel.ToString(CultureInfo.InvariantCulture) : "") + " " + reading.Time;
 
+    // Rows in printed order may pass midnight once (a session from 23:31 to 01:27). A wrap is accepted only when it
+    // keeps strictly more rows in order than no wrap, and only with at least two morning rows after it, so that a
+    // single misread hour cannot pass as the next day. Rows kept under every best wrap position are kept.
+    private const int MinimumRowsAfterMidnight = 2;
+
+    private static HashSet<int> PrintedOrder(AlgeReceiptReading[] readings)
+    {
+        string Key(AlgeReceiptReading x, bool nextDay) => (nextDay ? "1" : "0") + x.Clock + x.Fraction.PadRight(7, '0');
+        var plain = LongestNonDecreasing(readings.Select(x => Key(x, false)).ToArray(), out var plainLength);
+        HashSet<int>? kept = null; var keptLength = plainLength;
+        for (var wrap = 1; wrap < readings.Length; wrap++)
+        {
+            var keys = readings.Select((x, k) => Key(x, k >= wrap && string.CompareOrdinal(x.Clock, "120000") < 0)).ToArray();
+            var chain = LongestNonDecreasing(keys, out var length);
+            if (chain.Count(k => k >= wrap && keys[k][0] == '1') < MinimumRowsAfterMidnight || length < keptLength || length == plainLength) { continue; }
+            if (length > keptLength || kept is null) { kept = chain; keptLength = length; }
+            else { kept.IntersectWith(chain); }
+        }
+        return kept ?? plain;
+    }
+
     // Indices of one longest non-decreasing subsequence. Ties between equally long subsequences
     // cannot be resolved from order alone; every element outside all of them goes to review.
-    private static HashSet<int> LongestNonDecreasing(string[] keys)
+    private static HashSet<int> LongestNonDecreasing(string[] keys, out int length)
     {
         var n = keys.Length;
         var forward = new int[n]; var backward = new int[n];
@@ -225,6 +270,7 @@ public static partial class AlgeReceiptRows
             for (var j = i + 1; j < n; j++) { if (string.CompareOrdinal(keys[i], keys[j]) <= 0) { backward[i] = Math.Max(backward[i], backward[j] + 1); } }
         }
         var best = n == 0 ? 0 : Enumerable.Range(0, n).Max(i => forward[i] + backward[i] - 1);
+        length = best;
         // Keep an element only if it lies on every longest chain's level uniquely: it must belong to some
         // longest chain and no other element of a longest chain may share its position in the chain.
         var onLongest = Enumerable.Range(0, n).Where(i => forward[i] + backward[i] - 1 == best).ToArray();

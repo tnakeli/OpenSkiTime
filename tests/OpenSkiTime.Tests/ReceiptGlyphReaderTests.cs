@@ -141,12 +141,32 @@ public sealed class ReceiptGlyphReaderTests
     }
 
     [Fact]
-    public void RefusesDigitsWithoutPrintedSamples()
+    public void ADigitWithoutPrintedSamplesLeavesOnlyAVetoReader()
     {
-        // Labels name the digit 9, but none of its glyphs is visible: no template can be learned for it.
+        // Labels name the digit 9, but none of its glyphs is visible: no shape can be learned for it, so the
+        // reader can never read a row; it may only check the digits whose shapes it knows.
         var (image, rows) = Receipt(36, 4, blankDigit: '9');
         var jitter = new Random(9);
-        Assert.Null(ReceiptGlyphReader.Train(image, Enumerable.Range(0, 24).Select(i => Training(rows[i], i, jitter)).ToArray()));
+        var reader = ReceiptGlyphReader.Train(image, Enumerable.Range(0, 24).Select(i => Training(rows[i], i, jitter)).ToArray());
+        Assert.True(reader is null || !reader.CanRead);
+        if (reader is null) { return; }
+        for (var i = 24; i < rows.Length; i++) { Assert.Null(reader.Read(RowCenter(i))); }
+    }
+
+    [Fact]
+    public void VetoesADigitThatAnotherShapeMatchesClearlyBetter()
+    {
+        var (image, rows) = Receipt(36, 4);
+        var jitter = new Random(9);
+        var reader = ReceiptGlyphReader.Train(image, Enumerable.Range(0, 24).Select(i => Training(rows[i], i, jitter)).ToArray());
+        Assert.NotNull(reader);
+        for (var i = 24; i < rows.Length; i++)
+        {
+            Assert.False(reader.Contradicts(RowCenter(i), rows[i]));
+            // 1 and 4, 3 and 8: a misread that every OCR pass could share.
+            var misread = rows[i][..9] + (rows[i][9] == '1' ? '4' : '1');
+            Assert.True(reader.Contradicts(RowCenter(i), misread));
+        }
     }
 
     [Fact]

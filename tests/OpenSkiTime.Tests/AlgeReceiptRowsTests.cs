@@ -221,6 +221,90 @@ public sealed class AlgeReceiptRowsTests
         Assert.Equal("14:48:02.5025", decisions[4].Proposed?.Time);
     }
 
+    [Theory]
+    // A damaged record is not read as a shorter or shifted time through a looser timestamp pattern.
+    [InlineData("81 C0M 09:42:16.37 99")]
+    [InlineData("210 C1 14:52:46.384)")]
+    [InlineData("138 C0 1 3:27:00.1000")]
+    [InlineData("fee 1 3:27:00.1000")]
+    [InlineData("13:28:16.8341 printed")]
+    public void DamagedRecordsGiveNoReading(string text)
+    {
+        var decisions = AlgeReceiptRows.DecideRows([[text, text]], null);
+        Assert.Null(decisions[0].Proposed);
+    }
+
+    [Fact]
+    public void ASplitFractionIsNotSetAsideAsALostDigit()
+    {
+        string[][] agreed = [["1 C0 13:00:00.1000", "1 C0 13:00:00.1000"], ["2 C0 13:01:00.2000", "2 C0 13:01:00.2000"],
+            ["3 C0 13:02:00.3000", "3 C0 13:02:00.3000"]];
+        // The first reading is damaged (13:28:16.83 41), so only the two .8399 readings count; they agree, and
+        // the damaged one is not evidence for them either. The row stays proposable only through agreement.
+        var decisions = AlgeReceiptRows.DecideRows([.. agreed, ["139 C0 13:28:16.83 41", "139 C0 13:28:16.8341", "139 C0 13:28:16.8399"]], null);
+        Assert.Null(decisions[3].Proposed);
+    }
+
+    [Fact]
+    public void ReadsTheTimeFieldWhenSequenceAndChannelAreIllegible()
+    {
+        var decisions = AlgeReceiptRows.DecideRows([["Pmedr 13°57 02,41", "fee 13:57:02.41"]], null);
+        Assert.Equal("13:57:02.41", decisions[0].Proposed?.Time);
+        Assert.Null(decisions[0].Proposed?.Channel);
+    }
+
+    [Theory]
+    // The channel digit, or the M, read apart from its C before a complete time with a two-digit hour.
+    [InlineData("126 C 3 13:18:04.1177", "13:18:04.1177")]
+    [InlineData("134 CO 3 13:31:06.2664", "13:31:06.2664")]
+    // A split hour is never read through this rule.
+    [InlineData("126 C 1 3:18:04.1177", null)]
+    [InlineData("134 CO 1 3:31:06.2664", null)]
+    public void ReadsATimeAfterADetachedChannelDigit(string text, string? expected)
+    {
+        var decisions = AlgeReceiptRows.DecideRows([[text, text]], null);
+        Assert.Equal(expected, decisions[0].Proposed?.Time);
+    }
+
+    [Fact]
+    public void AcceptsOneMidnightWrapWithAtLeastTwoMorningRows()
+    {
+        var decisions = AlgeReceiptRows.DecideRows(
+        [
+            ["116 C0M 23:31:32.14", "116 C0M 23:31:32.14"],
+            ["117 C1M 23:31:54.03", "117 C1M 23:31:54.03"],
+            ["118 C1M 23:32:01.27", "118 C1M 23:32:01.27"],
+            ["119 C1M  1:27:24.65", "119 C1M 01:27:24.65"],
+            ["120 C1M  1:27:39.16", "120 C1M 01:27:39.16"],
+        ], null);
+        Assert.All(decisions, x => Assert.NotNull(x.Proposed));
+        Assert.Equal("01:27:24.65", decisions[3].Proposed?.Time);
+    }
+
+    [Theory]
+    // A single early row after late rows could be a misread hour: it is not accepted as the next day.
+    [InlineData(new[] { "23:31:32.14", "23:31:54.03", "23:32:01.27", "03:27:24.65" }, 3)]
+    // A misread hour between late rows breaks the order whatever the wrap.
+    [InlineData(new[] { "23:31:32.14", "23:31:40.03", "03:31:54.03", "23:32:01.27", "23:32:05.27", "23:32:09.27" }, 2)]
+    // Two early rows between late rows: a wrap would keep fewer rows in order than no wrap.
+    [InlineData(new[] { "23:31:32.14", "23:31:40.03", "03:31:54.03", "03:31:55.03", "23:32:01.27", "23:32:05.27", "23:32:09.27" }, 3)]
+    public void KeepsMisreadEarlyHoursOutOfOrder(string[] times, int firstRejected)
+    {
+        var decisions = AlgeReceiptRows.DecideRows(times.Select((t, i) => (IReadOnlyList<string>)[$"{i + 1} C0M {t}", $"{i + 1} C0M {t}"]).ToArray(), null);
+        Assert.Null(decisions[firstRejected].Proposed);
+        Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix + "Out of printed time order", decisions[firstRejected].Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADigitShapeVetoStopsAnAgreedProposal()
+    {
+        var decisions = AlgeReceiptRows.DecideRows([["1 C0 13:00:00.10", "1 C0 13:00:00.10"], ["2 C0 13:00:01.20", "2 C0 13:00:01.20"]], null,
+            (row, digits) => row == 1 && digits == "13000120");
+        Assert.NotNull(decisions[0].Proposed);
+        Assert.Null(decisions[1].Proposed);
+        Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix + "Digit reader reads a digit differently", decisions[1].Text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void DigitReaderNeverSettlesAChannelDispute()
     {
