@@ -1,21 +1,27 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <PackageReference Include="Tesseract" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
+    <PackageReference Include="OpenCvSharp4" />
+    <PackageReference Include="OpenCvSharp4.runtime.win.slim" />
     <ProjectReference Include="../OpenSkiTime.Application/OpenSkiTime.Application.csproj" />
-    <Content Include="obj/tessdata/eng.traineddata" Link="tessdata/eng.traineddata" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="OpenSkiTime.Tests" />
+    <Content Include="obj/models/ch_PP-OCRv4_rec_infer.onnx" Link="models/ch_PP-OCRv4_rec_infer.onnx" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Licenses/Apache-2.0.txt" Link="licenses/recognition/Apache-2.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Licenses/Leptonica-1.82.0.txt" Link="licenses/recognition/Leptonica-1.82.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Licenses/Recognition-Sources.txt" Link="licenses/recognition/Recognition-Sources.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Licenses/OpenCV-ThirdPartyNotices.txt" Link="licenses/recognition/OpenCV-ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Licenses/OnnxRuntime-LICENSE.txt" Link="licenses/recognition/OnnxRuntime-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Licenses/OnnxRuntime-ThirdPartyNotices.txt" Link="licenses/recognition/OnnxRuntime-ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <!-- Pinned Apache-2.0 OCR model: downloaded at build time, never at race time. -->
+  <!-- Pinned Apache-2.0 PaddleOCR PP-OCRv4 recognition model (ONNX conversion by RapidOCR):
+       downloaded at build time, never at race time. -->
   <Target Name="PrepareOfflineRecognitionModel" BeforeTargets="PrepareForBuild">
-    <MakeDir Directories="$(MSBuildProjectDirectory)/obj/tessdata" />
-    <DownloadFile SourceUrl="https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata"
-                  DestinationFolder="$(MSBuildProjectDirectory)/obj/tessdata" SkipUnchangedFiles="true"
-                  Condition="!Exists('$(MSBuildProjectDirectory)/obj/tessdata/eng.traineddata')" />
-    <GetFileHash Files="$(MSBuildProjectDirectory)/obj/tessdata/eng.traineddata" Algorithm="SHA256">
+    <MakeDir Directories="$(MSBuildProjectDirectory)/obj/models" />
+    <DownloadFile SourceUrl="https://huggingface.co/SWHL/RapidOCR/resolve/1cfba2e90fc938db55889873735088de210cc173/PP-OCRv4/ch_PP-OCRv4_rec_infer.onnx"
+                  DestinationFolder="$(MSBuildProjectDirectory)/obj/models" SkipUnchangedFiles="true"
+                  Condition="!Exists('$(MSBuildProjectDirectory)/obj/models/ch_PP-OCRv4_rec_infer.onnx')" />
+    <GetFileHash Files="$(MSBuildProjectDirectory)/obj/models/ch_PP-OCRv4_rec_infer.onnx" Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="RecognitionModelHash" />
     </GetFileHash>
-    <Error Condition="'$(RecognitionModelHash)' != '7D4322BD2A7749724879683FC3912CB542F19906C83BCC1A52132556427170B2'" Text="OCR model checksum mismatch. Remove only obj/tessdata/eng.traineddata and rebuild." />
+    <Error Condition="'$(RecognitionModelHash)' != '48FC40F24F6D2A207A2B1091D3437EB3CC3EB6B676DC3EF9C37384005483683B'" Text="OCR model checksum mismatch. Remove only obj/models/ch_PP-OCRv4_rec_infer.onnx and rebuild." />
   </Target>
 </Project>

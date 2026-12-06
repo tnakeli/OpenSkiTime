@@ -19,7 +19,10 @@
   <ItemGroup>
     <PackageVersion Include="QuestPDF" Version="2026.9.2" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
-    <PackageVersion Include="Tesseract" Version="5.2.0" />
+    <!-- Offline receipt OCR: PaddleOCR recognition model on ONNX Runtime, OpenCV layout analysis -->
+    <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+    <PackageVersion Include="OpenCvSharp4" Version="4.14.0.20261127" />
+    <PackageVersion Include="OpenCvSharp4.runtime.win.slim" Version="4.14.0.20261127" />
     <!-- Avalonia (UI) -->
     <PackageVersion Include="Avalonia"                          Version="$(AvaloniaVersion)" />
     <PackageVersion Include="Avalonia.Desktop"                  Version="$(AvaloniaVersion)" />
