@@ -120,10 +120,14 @@ public static partial class AlgeReceiptRows
         var readings = rows.Select(row => row.Select(Read).ToArray()).ToArray();
         // The receipt prints one fixed precision. Learn it from rows whose readings agree, so that a lost
         // or invented fractional digit cannot pass as a different (coarser or finer) precision.
-        var precisions = readings.Select(row => row.Where(x => x.Reading is not null).Select(x => x.Reading!.Fraction.Length).Distinct().ToArray())
+        // Only rows that could be proposed on their own count: at least two complete readings, all with the same
+        // precision, and no conflict. A tie between precisions leaves the precision unknown (nothing is filtered).
+        var precisions = readings.Where(row => !row.Any(x => x.Conflict) && row.Count(x => x.Reading is not null) >= MinimumAgreeingReadings)
+            .Select(row => row.Where(x => x.Reading is not null).Select(x => x.Reading!.Fraction.Length).Distinct().ToArray())
             .Where(x => x.Length == 1).Select(x => x[0]).ToArray();
-        int? precision = precisions.Length >= MinimumRowsForReceiptPrecision
-            ? precisions.GroupBy(x => x).OrderByDescending(x => x.Count()).ThenBy(x => x.Key).First().Key : null;
+        var ranked = precisions.GroupBy(x => x).Select(g => (Digits: g.Key, Rows: g.Count())).OrderByDescending(x => x.Rows).ToArray();
+        int? precision = precisions.Length >= MinimumRowsForReceiptPrecision && (ranked.Length == 1 || ranked[0].Rows > ranked[1].Rows)
+            ? ranked[0].Digits : null;
         var decisions = new (string Text, AlgeReceiptReading? Accepted)[rows.Count];
         for (var i = 0; i < rows.Count; i++)
         {

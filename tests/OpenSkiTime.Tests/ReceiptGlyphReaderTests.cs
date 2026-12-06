@@ -104,6 +104,29 @@ public sealed class ReceiptGlyphReaderTests
     }
 
     [Fact]
+    public void TimeDigitsNeverBorrowTheChannelDigitForAOneDigitHour()
+    {
+        static LabeledGlyph[] Symbols(string text) => text.Select((c, i) => new LabeledGlyph(c, i * 10, 0, 8, 12)).ToArray();
+        // "139 C0 9:01:12.3456" agreed as 09:01:12.3456: only nine digits follow the channel.
+        Assert.Null(ReceiptGlyphReader.TimeDigits(Symbols("139C09:01:12.3456"), "0901123456"));
+        var time = ReceiptGlyphReader.TimeDigits(Symbols("139C009:01:12.3456"), "0901123456");
+        Assert.NotNull(time);
+        Assert.Equal("0901123456", string.Concat(time.Select(x => x.Digit)));
+        Assert.Equal(50, time[0].CenterX); // the digit after "C0", not the channel digit
+        Assert.Null(ReceiptGlyphReader.TimeDigits(Symbols("13909:01:12.3456"), "0901123456"));
+    }
+
+    [Fact]
+    public void RejectsNonDigitTrainingLabels()
+    {
+        var (image, rows) = Receipt(36, 4);
+        var jitter = new Random(9);
+        var training = Enumerable.Range(0, 24).Select(i => Training(rows[i], i, jitter)).ToArray();
+        training[3] = training[3] with { Digits = training[3].Digits.Select((g, k) => k == 2 ? g with { Digit = ':' } : g).ToArray() };
+        Assert.Throws<ArgumentException>(() => ReceiptGlyphReader.Train(image, training));
+    }
+
+    [Fact]
     public void RefusesDigitsWithoutPrintedSamples()
     {
         // Labels name the digit 9, but none of its glyphs is visible: no template can be learned for it.

@@ -152,6 +152,27 @@ public sealed class AlgeReceiptRowsTests
     }
 
     [Fact]
+    public void LearnsPrecisionOnlyFromAgreedRowsAndNeverTruncatesOnATie()
+    {
+        // Two agreed rows print 1/10 000 s; two unresolved single readings lost a digit. The single readings
+        // must not decide the precision, and a truncated reading must never win over the full one.
+        var decisions = AlgeReceiptRows.DecideRows(
+        [
+            ["1 C0 12:20:00.1234", "1 C0 12:20:00.1234"],
+            ["2 C0 12:21:00.5678", "2 C0 12:21:00.5678"],
+            ["3 C0 12:22:00.111", "garbled"],
+            ["4 C0 12:23:00.222", "garbled"],
+            ["5 C0 12:24:00.890", "5 C0 12:24:00.890", "5 C0 12:24:00.8901"],
+            ["6 C0 12:25:00.333", "6 C0 12:25:00.333"],
+            ["7 C0 12:26:00.444", "7 C0 12:26:00.444"],
+        ], null);
+        Assert.Equal("1 C0 12:20:00.1234", decisions[0].Text);
+        Assert.Equal("2 C0 12:21:00.5678", decisions[1].Text);
+        Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, decisions[4].Text, StringComparison.Ordinal);
+        Assert.Null(decisions[4].Proposed);
+    }
+
+    [Fact]
     public void DigitReaderNeverSettlesAChannelDispute()
     {
         string[][] agreed = [["1 C0 13:00:00.1000", "1 C0 13:00:00.1000"], ["2 C1 13:01:00.2000", "2 C1 13:01:00.2000"],

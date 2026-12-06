@@ -49,6 +49,20 @@ public sealed class ReceiptGlyphReader
 
     public int DigitCount => _slotX.Length;
 
+    /// <summary>
+    /// Selects the time digits from the recognized symbols of one row (in reading order), or null unless the
+    /// digits after the channel (C and its digit) are exactly <paramref name="expected"/>. A one-digit hour
+    /// therefore never borrows the channel digit as its first digit.
+    /// </summary>
+    public static IReadOnlyList<LabeledGlyph>? TimeDigits(IReadOnlyList<LabeledGlyph> symbols, string expected)
+    {
+        ArgumentNullException.ThrowIfNull(symbols); ArgumentNullException.ThrowIfNull(expected);
+        var channel = symbols.ToList().FindLastIndex(x => x.Digit is 'C' or 'c' or '€');
+        if (channel < 0) { return null; }
+        var time = symbols.Skip(channel + 2).Where(x => char.IsAsciiDigit(x.Digit)).ToArray();
+        return time.Select(x => x.Digit).SequenceEqual(expected) ? time : null;
+    }
+
     /// <summary>Calibrates on agreed rows, or returns null when they are too few, inconsistent or not reproduced.</summary>
     public static ReceiptGlyphReader? Train(GrayRaster image, IReadOnlyList<GlyphTrainingRow> rows)
     {
@@ -56,6 +70,7 @@ public sealed class ReceiptGlyphReader
         if (rows.Count < MinimumTrainingRows) { return null; }
         var count = rows[0].Digits.Count;
         if (count == 0 || rows.Any(x => x.Digits.Count != count)) { return null; }
+        if (rows.Any(r => r.Digits.Any(x => !char.IsAsciiDigit(x.Digit)))) { throw new ArgumentException("Training digits must be 0-9.", nameof(rows)); }
         var glyphs = rows.SelectMany(x => x.Digits).ToArray();
         var height = Median(glyphs.Select(x => x.Height));
         var gaps = rows.SelectMany(r => r.Digits.Zip(r.Digits.Skip(1), (a, b) => b.CenterX - a.CenterX)).Where(x => x > 0).ToArray();

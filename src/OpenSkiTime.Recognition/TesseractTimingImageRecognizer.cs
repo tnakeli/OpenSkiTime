@@ -258,14 +258,9 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
         for (var i = 0; i < rows.Count; i++)
         {
             if (decisions[i].Proposed is not { } proposed) { continue; }
-            // Use the glyph boxes only when that pass printed exactly the agreed digits, in order.
-            var expected = proposed.Clock + proposed.Fraction;
-            var digits = symbols[i].Where(x => char.IsAsciiDigit(x.Text)).ToArray();
-            if (digits.Length < expected.Length) { continue; }
-            var time = digits[^expected.Length..];
-            if (!time.Select(x => x.Text).SequenceEqual(expected)) { continue; }
-            training.Add(new((rows[i].Y + rows[i].Height / 2.0) * scale, time.Select(x => new LabeledGlyph(x.Text,
-                x.Box.X1 + x.Box.Width / 2.0, x.Box.Y1 + x.Box.Height / 2.0, x.Box.Width, x.Box.Height)).ToArray()));
+            var time = ReceiptGlyphReader.TimeDigits(symbols[i].Select(x => new LabeledGlyph(x.Text,
+                x.Box.X1 + x.Box.Width / 2.0, x.Box.Y1 + x.Box.Height / 2.0, x.Box.Width, x.Box.Height)).ToArray(), proposed.Clock + proposed.Fraction);
+            if (time is not null) { training.Add(new((rows[i].Y + rows[i].Height / 2.0) * scale, time)); }
         }
         if (training.Count < ReceiptGlyphReader.MinimumTrainingRows) { return null; }
         ct.ThrowIfCancellationRequested();
