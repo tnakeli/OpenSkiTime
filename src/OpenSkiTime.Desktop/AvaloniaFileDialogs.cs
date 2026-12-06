@@ -21,8 +21,6 @@ public interface IFileDialogs
     Task<bool> ConfirmReturnToStartAsync(string racer) => Task.FromResult(false);
     /// <summary>Confirms leaving Timing (or closing) while racers are on course.</summary>
     Task<bool> ConfirmLeaveTimingAsync(string warning) => Task.FromResult(true);
-    /// <summary>Asks whether to install the bundled ALGE Timy USB driver now.</summary>
-    Task<bool> ConfirmInstallAlgeDriverAsync() => Task.FromResult(false);
 }
 
 public sealed class AvaloniaFileDialogs(Window owner) : IFileDialogs
@@ -150,23 +148,17 @@ public sealed class AvaloniaFileDialogs(Window owner) : IFileDialogs
             $"Return {racer} for a new attempt? The recorded start, split, finish and result times for this run will be cleared. Raw captured impulses and correction history will remain in the journal and audit.",
             "Return to start", "Cancel");
 
-    public Task<bool> ConfirmInstallAlgeDriverAsync()
-        => ConfirmAsync("Install ALGE driver",
-            "Timing uses a Timy over USB, but the ALGE Timy USB driver is not installed on this computer. Install it now? "
-            + "Windows asks for administrator rights. Timing starts receiving when the driver is installed and the Timy is connected.",
-            "Install driver", "Not now", primary: true);
-
     public Task<bool> ConfirmLeaveTimingAsync(string warning)
         => ConfirmAsync("Racers on course", warning + " Are you sure?", "Leave Timing", "Stay in Timing");
 
-    private async Task<bool> ConfirmAsync(string title, string message, string actionLabel, string cancelLabel, bool primary = false)
+    private async Task<bool> ConfirmAsync(string title, string message, string actionLabel, string cancelLabel)
     {
         var prompt = new Window
         {
             Title = title, Width = 440, Height = 200,
             CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
         };
-        var action = new Button { Content = actionLabel, Classes = { primary ? "primaryAction" : "dangerAction" } };
+        var action = new Button { Content = actionLabel, Classes = { "dangerAction" } };
         var cancel = new Button { Content = cancelLabel, Classes = { "secondaryAction" } };
         action.Click += (_, _) => prompt.Close(true);
         cancel.Click += (_, _) => prompt.Close(false);

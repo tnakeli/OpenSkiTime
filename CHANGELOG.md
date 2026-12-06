@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- **ALGE driver is installed in Settings → Timing.** When a timing role uses Timy USB and the ALGE driver is missing, Settings → Timing shows **Install ALGE driver**, where the devices are configured and tested. Timing no longer asks to install the driver; it only shows a status message that points to Settings → Timing.
+
 ## [0.6.2] - 2026-12-06
 
 This version uses live protocol 2 and keeps the `.ost` series format of 0.6.0. Install it once from the download page: 0.6.0 and 0.6.1 cannot update themselves to it.

@@ -9,8 +9,8 @@ public interface IAlgeDriverSetup
     bool IsDriverInstalled { get; }
     /// <summary>The bundled driver setup, or null when this copy has none (portable and development copies).</summary>
     string? BundledSetupPath { get; }
-    /// <summary>Starts the vendor setup; Windows asks for administrator rights. Throws when it cannot start or is refused.</summary>
-    void Launch(string setupPath);
+    /// <summary>Runs the vendor setup until it ends; Windows asks for administrator rights. Throws when it cannot start or is refused.</summary>
+    Task RunAsync(string setupPath);
 }
 
 public sealed class WindowsAlgeDriverSetup : IAlgeDriverSetup
@@ -36,9 +36,10 @@ public sealed class WindowsAlgeDriverSetup : IAlgeDriverSetup
         }
     }
 
-    public void Launch(string setupPath)
+    public async Task RunAsync(string setupPath)
     {
         using var process = Process.Start(new ProcessStartInfo(setupPath) { UseShellExecute = true, Verb = "runas" })
             ?? throw new InvalidOperationException("The ALGE driver setup did not start.");
+        await process.WaitForExitAsync();
     }
 }

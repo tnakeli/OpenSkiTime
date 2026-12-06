@@ -110,7 +110,7 @@ Settings → About shows the software version (Semantic Versioning) and the impl
 
 The application needs nothing else: the Windows installer includes the .NET runtime, installs for the current user without administrator rights and works offline. Timing devices need the following, once per race computer:
 
-- **ALGE Timy 2 / Timy 3 over USB:** the Windows installer and portable package include ALGE's Timy USB driver setup and USB library, with ALGE's permission. When Timing uses a Timy over USB and the driver is not installed yet, OpenSkiTime asks whether to install it: choose **Install driver** and accept the Windows administrator prompt. Connect the Timy and set it to **PC Timer** mode; timing starts receiving by itself. USB timing works offline. A newer ALGE library copied to `%LOCALAPPDATA%\OpenSkiTime\timy-usb` is used instead of the included one.
+- **ALGE Timy 2 / Timy 3 over USB:** the Windows installer and portable package include ALGE's Timy USB driver setup and USB library, with ALGE's permission. When a timing role uses Timy USB and the driver is not installed yet, **Settings → Timing** shows **Install ALGE driver**: press it and accept the Windows administrator prompt. Connect the Timy and set it to **PC Timer** mode; timing starts receiving by itself. USB timing works offline. A newer ALGE library copied to `%LOCALAPPDATA%\OpenSkiTime\timy-usb` is used instead of the included one.
 - **ALGE MT1 over USB or serial:** the MT1 appears as a COM port. If Windows shows no COM port for it, install the device's USB driver from ALGE.
 - **ALGE Results (cloud):** an ALGE Results account with the Timekeeper role and an internet connection; nothing to install.
 - **Simulator:** nothing to install.
