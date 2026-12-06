@@ -53,8 +53,9 @@ License: Apache License 2.0; the model file is downloaded at build time from a p
 and redistributed unchanged.
 
 The model runs on ONNX Runtime (Microsoft, MIT License) and the receipt layout is analysed with OpenCvSharp and OpenCV
-(Apache License 2.0). The native OpenCV library includes libjpeg-turbo, libpng, zlib, libtiff, libwebp, OpenJPEG,
-OpenEXR and Intel IPP for OpenCV under their own permissive licenses. Sources, revisions and license texts are listed in
+(Apache License 2.0). The native OpenCV library includes libjpeg-turbo, libpng, zlib, libtiff, libwebp, OpenJPEG and
+OpenEXR under their own permissive licenses, and Intel IPP for OpenCV, redistributed in binary form under the Intel
+Simplified Software License. Sources, revisions and license texts are listed in
 `src/OpenSkiTime.Recognition/Licenses/Recognition-Sources.txt` and installed under `licenses/recognition`.
 
 ## Other dependencies

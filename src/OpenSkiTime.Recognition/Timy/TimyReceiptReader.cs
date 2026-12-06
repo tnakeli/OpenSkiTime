@@ -210,7 +210,7 @@ internal sealed class TimyReceiptReader : IDisposable
                 : edge ? "Row touches the image boundary"
                 : corrected ? "Time differs from the raw reading; chosen from the neighbouring rows"
                 : sol.LeftAvailable && !lnOk ? "Printed row number does not match the sequence"
-                : conf < _opt.ReviewThreshold ? "Uncertain digits"
+                : conf < _opt.ReviewThreshold || WeakSupport(sol.Rp[i]) || (rd != null && sol.LeftOf[i] >= 0 && WeakSupport(sol.L[sol.LeftOf[i]])) ? "Uncertain digits"
                 : rd is { ch: > 1 } ? "Channel is not start (C0) or finish (C1)" : null;
             entries.Add(new TimyEntry
             {
@@ -232,9 +232,10 @@ internal sealed class TimyReceiptReader : IDisposable
         }
         // the sequence decoder may still have kept a row that breaks the printed order, or the receipt's decimals may
         // be open: "12:10:23.45" and "1:21:02.345" are the same digits when the separators are not seen
-        var (days, broken) = Sequence.CheckOrder(entries.Select(e => e.Time.Ticks).ToList());
+        var (days, broken) = Sequence.CheckOrder(entries.Select(e => e.Time.Ticks).ToList(), entries.Select(e => !e.NeedsReview).ToList());
         int decimals = right.Grammar.Length - ConstrainedCtc.FirstFractionSlot;
-        var texts = entries.Select(e => e.TimeText).ToList();
+        // rows already sent to review may be garbled: they neither settle the decimals nor anchor a midnight wrap
+        var texts = entries.Where(e => !e.NeedsReview).Select(e => e.TimeText).ToList();
         bool formatOpen = !right.DecimalsMeasured
             && (Sequence.AlternativeFormatFits(texts, decimals - 1) || Sequence.AlternativeFormatFits(texts, decimals + 1));
         for (int i = 0; i < entries.Count; i++)
@@ -300,6 +301,15 @@ internal sealed class TimyReceiptReader : IDisposable
         int iw = (int)Math.Clamp(Math.Ceiling(maxX), ix + 1, reg.ImageWidth) - ix, ih = (int)Math.Clamp(Math.Ceiling(maxY), iy + 1, reg.ImageHeight) - iy;
         return (ix, iy, iw, ih, edge);
     }
+
+    /// <summary>
+    /// The fused distributions are normalised over each slot's allowed digits, which hides a digit the recogniser
+    /// hardly saw (blank or another character dominates) or one it read as a digit the slot does not allow (an '8' in
+    /// a minute tens position). On the real test receipts every correctly proposed row but one stays above these.
+    /// </summary>
+    private const double MinDigitSupport = 0.3, MinAllowedShare = 0.5;
+
+    private static bool WeakSupport(RowReading row) => row.DigitSupport < MinDigitSupport || row.AllowedShare < MinAllowedShare;
 
     /// <summary>Below this line pitch (pixels in the input image) every entry is flagged for review.</summary>
     public const double MinReliablePitchPx = 10;
@@ -676,6 +686,7 @@ internal sealed class TimyReceiptReader : IDisposable
     {
         const double eps = DigitFloor;
         var acc = new Dictionary<int, (double[] dist, double w)>();
+        var support = new Dictionary<int, (double top, double share)>();
         double wsum = 0;
         foreach (var C0 in probs)
         {
@@ -696,6 +707,11 @@ internal sealed class TimyReceiptReader : IDisposable
                 var allowed = G[lb.Slot].Allowed;
                 var d = new double[13]; double ds = 0;
                 foreach (var c in allowed) { d[c] = lb.Dist[c]; ds += d[c]; }
+                double top = allowed.Max(c => lb.Dist[c]), all = 0;
+                for (int c = 1; c <= 10; c++) all += lb.Dist[c];
+                double share = allowed.All(c => c is >= 1 and <= 10) && all > 0 ? Math.Min(1, ds / all) : 1;
+                support.TryGetValue(lb.Slot, out var sp);
+                support[lb.Slot] = (sp.top + w * top, sp.share + w * share);
                 ds = Math.Max(ds, 1e-9);
                 if (!acc.TryGetValue(lb.Slot, out var a)) a = (new double[13], 0);
                 for (int c = 0; c < 13; c++) a.dist[c] += w * d[c] / ds;
@@ -710,6 +726,8 @@ internal sealed class TimyReceiptReader : IDisposable
             if (G[k].Optional) row.OptionalAgreement = Math.Min(row.OptionalAgreement, Math.Max(a.w / wsum, 1 - a.w / wsum));
             if (G[k].Optional && a.w / wsum < 0.5) continue;
             row.Slots.Add((k, a.dist.Select(v => v / a.w).ToArray()));
+            row.DigitSupport = Math.Min(row.DigitSupport, support[k].top / a.w);
+            row.AllowedShare = Math.Min(row.AllowedShare, support[k].share / a.w);
         }
         return row;
     }

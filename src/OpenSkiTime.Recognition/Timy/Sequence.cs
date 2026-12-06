@@ -15,6 +15,13 @@ internal sealed class RowReading
     /// strip agrees, 0.5 when they are split evenly.
     /// </summary>
     public double OptionalAgreement = 1;
+    /// <summary>
+    /// Lowest, over the slots, of the recogniser's own probability for the best allowed digit (before the slot's
+    /// distribution is normalised over its allowed digits), averaged over the strips.
+    /// </summary>
+    public double DigitSupport = 1;
+    /// <summary>Lowest, over the slots, of the share of the digit probability that falls on the slot's allowed digits.</summary>
+    public double AllowedShare = 1;
 }
 
 internal sealed record TimeCand(double? Sec, string? Text, double Lp);
@@ -185,29 +192,45 @@ internal static partial class Sequence
     /// either side of a backward step is flagged (which side was misread is unknown), and so are both rows around a
     /// forward gap of more than six hours (a misread hour tens digit).
     /// </summary>
-    public static (int[] day, bool[] broken) CheckOrder(IReadOnlyList<long> ticks)
+    public static (int[] day, bool[] broken) CheckOrder(IReadOnlyList<long> ticks, IReadOnlyList<bool>? trusted = null)
     {
         const long H = TimeSpan.TicksPerHour, Day = TimeSpan.TicksPerDay;
         int n = ticks.Count;
         var day = new int[n];
         var broken = new bool[n];
-        var wraps = Enumerable.Range(1, Math.Max(0, n - 1)).Where(i => ticks[i] < ticks[i - 1] - 6 * H).ToList();
+        // Only rows that would be proposed take part: a row already sent to review may be garbled, so it neither
+        // sends other rows to review nor anchors a midnight wrap.
+        var idx = Enumerable.Range(0, n).Where(i => trusted is null || trusted[i]).ToList();
+        int m = idx.Count;
+        var wraps = Enumerable.Range(1, Math.Max(0, m - 1)).Where(j => ticks[idx[j]] < ticks[idx[j - 1]] - 6 * H).ToList();
+        int wrapAt = -1;
         if (wraps.Count == 1)
         {
             int w = wraps[0];
-            bool evening = w >= 2 && ticks[w - 1] >= 18 * H && ticks[w - 2] >= 18 * H;
-            bool morning = w + 1 < n && ticks[w] < 6 * H && ticks[w + 1] < 6 * H;
-            if (evening && morning) for (int i = w; i < n; i++) day[i] = 1;
+            // two evening rows before, two rows before 06:00 after, and every later row earlier in the day than the
+            // last evening row (a receipt spans less than a day)
+            bool evening = w >= 2 && ticks[idx[w - 1]] >= 18 * H && ticks[idx[w - 2]] >= 18 * H;
+            bool morning = w + 1 < m && ticks[idx[w]] < 6 * H && ticks[idx[w + 1]] < 6 * H;
+            bool withinDay = Enumerable.Range(w, m - w).All(j => ticks[idx[j]] < ticks[idx[w - 1]]);
+            if (evening && morning && withinDay) wrapAt = w;
         }
-        var t = Enumerable.Range(0, n).Select(i => ticks[i] + day[i] * Day).ToArray();
-        for (int i = 1; i < n; i++)
+        var t = new long[m];
+        for (int j = 0; j < m; j++) t[j] = ticks[idx[j]] + (wrapAt >= 0 && j >= wrapAt ? Day : 0);
+        for (int j = 1; j < m; j++)
         {
-            if (t[i] < t[i - 1])
+            if (t[j] < t[j - 1])
             {
-                for (int k = 0; k < i; k++) if (t[k] > t[i]) broken[k] = true;
-                for (int j = i; j < n; j++) if (t[j] < t[i - 1]) broken[j] = true;
+                for (int k = 0; k < j; k++) if (t[k] > t[j]) broken[idx[k]] = true;
+                for (int l = j; l < m; l++) if (t[l] < t[j - 1]) broken[idx[l]] = true;
             }
-            else if (t[i] - t[i - 1] > 6 * H) { broken[i - 1] = true; broken[i] = true; }
+            else if (t[j] - t[j - 1] > 6 * H) { broken[idx[j - 1]] = true; broken[idx[j]] = true; }
+        }
+        if (wrapAt >= 0)
+        {
+            // rows in review after the wrap belong to the next day as well (those between the last evening row and the
+            // first morning row when they are early in the day)
+            for (int i = idx[wrapAt - 1] + 1; i < n; i++)
+                if (i >= idx[wrapAt] || ticks[i] < ticks[idx[wrapAt - 1]] - 6 * H) day[i] = 1;
         }
         return (day, broken);
     }
@@ -222,8 +245,8 @@ internal static partial class Sequence
         foreach (var text in times)
         {
             var digits = text.Replace(":", "", StringComparison.Ordinal).Replace(".", "", StringComparison.Ordinal);
-            if (digits.StartsWith('0')) digits = digits[1..];
-            if (ParseTime(digits, alternative) is null) return false;
+            // a leading '0' may be the padding of a one-digit hour or a printed hour tens digit: either may hold
+            if (ParseTime(digits, alternative) is null && (!digits.StartsWith('0') || ParseTime(digits[1..], alternative) is null)) return false;
         }
         return true;
     }
