@@ -6,9 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-06
+
+This version uses live protocol 2 and keeps the `.ost` series format of 0.6.0.
+
 ### Changed
 
-- **Receipt photographs are read with a new recognition engine.** A text recognition model (PaddleOCR) now reads ALGE receipts locally in place of Tesseract, guided by the receipt's layout: the evenly spaced printed rows are found anywhere in the photograph, curled or slanted rows are straightened, and only digits are read where the receipt prints them. Running row numbers and increasing times tie the rows together. On real receipts almost every row is now proposed, including small receipts in large or messaging-app photographs that previously gave no proposals. Rows read unclearly, rows whose time had to be chosen from the neighbouring rows and rows at the edge of the photograph are marked for review instead of being proposed. Photographs of screens are no longer recognized.
+- **Receipt photographs are read with a new recognition engine.** A text recognition model (PaddleOCR) now reads ALGE receipts locally in place of Tesseract, guided by the receipt's layout: the evenly spaced printed rows are found anywhere in the photograph, curled or slanted rows are straightened, and only digits are read where the receipt prints them. Running row numbers and increasing times tie the rows together. On real receipts almost every row is now proposed, including small receipts in large or messaging-app photographs that previously gave no proposals. Rows read unclearly, rows out of printed order, rows whose time had to be chosen from the neighbouring rows and rows at the edge of the photograph are marked for review instead of being proposed. Photographs of screens are no longer recognized.
 
 ## [0.6.3] - 2026-12-06
 
@@ -251,7 +255,8 @@ First public preview of the Windows application, for rehearsals and evaluation. 
 - Local category draws, special Cup, youth, snow-seed and three-run formats are not supported. Automatic backup-time substitution and production FIS submission are pending.
 - ALGE native USB needs the vendor driver and SDK, installed separately.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.3...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.4...HEAD
+[0.6.4]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.0...v0.6.1
