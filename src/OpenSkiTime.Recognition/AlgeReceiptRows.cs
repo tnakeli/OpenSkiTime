@@ -31,6 +31,8 @@ public static partial class AlgeReceiptRows
     [GeneratedRegex(@"(?:^|[ \t])(?<sequence>[0-9]{1,6})[ \t.]*(?<channel>[Cc€][01OoIil]{1,2})M?(?<rest>(?:[ \t].*)?)$",
         RegexOptions.CultureInvariant)]
     private static partial Regex RecordPrefix();
+    [GeneratedRegex(@"(?:^|[^\p{L}\p{N}])[Cc€](?<channel>[01OoIil]{1,2})M?$", RegexOptions.CultureInvariant)]
+    private static partial Regex TrailingChannel();
     [GeneratedRegex(@"^[ 	]*[0-9][ 	]+(?<time>[0-9]{2}.*)$", RegexOptions.CultureInvariant)]
     private static partial Regex ChannelDigitThenTime();
 
@@ -46,10 +48,11 @@ public static partial class AlgeReceiptRows
         var match = RecordPrefix().Match(text.Trim());
         if (!match.Success) { return null; }
         if (ParseTimeAfterChannel(match.Groups["rest"].Value) is not { } time) { return null; }
-        var channelText = match.Groups["channel"].Value[1..];
-        int? channel = channelText.All(c => c is '0' or 'O' or 'o') ? 0 : channelText.All(c => c is '1' or 'I' or 'i' or 'l') ? 1 : null;
-        return new(match.Groups["sequence"].Value, channel, time.Clock, time.Fraction);
+        return new(match.Groups["sequence"].Value, ChannelOf(match.Groups["channel"].Value[1..]), time.Clock, time.Fraction);
     }
+
+    private static int? ChannelOf(string digits) =>
+        digits.All(c => c is '0' or 'O' or 'o') ? 0 : digits.All(c => c is '1' or 'I' or 'i' or 'l') ? 1 : null;
 
     // The time field after a channel. A single digit may stand between them ("C 3 13:18:04.1177", "CO 3 13:31:06.2664":
     // the channel digit or the M read apart). It is accepted only before a time with a two-digit hour, so the single
@@ -119,9 +122,15 @@ public static partial class AlgeReceiptRows
             // Without a legible record prefix, the text must show its field structure: after a channel letter the
             // channel digit stands apart from the time (the digit is never taken as an hour digit), and otherwise
             // all four time fields are separated, so that dates ("06.12.2026") and codes are never read as times.
+            // The time must start a word: a letter touching it may be a misread digit of the hour.
             var time = start > 0 && trimmed[start - 1] is 'C' or 'c' or '€' ? ParseTimeAfterDetachedDigit(run)
-                : FieldGroups(run) == 4 ? ParseTime(run) : null;
-            if (time is { } value) { reading = new(null, null, value.Clock, value.Fraction); }
+                : run.Length > 0 && (start == 0 || char.IsWhiteSpace(run[0])) && FieldGroups(run) == 4 ? ParseTime(run) : null;
+            // A legible channel before the time still takes part in the channel check: a channel word, or the
+            // channel letter followed by the digit standing apart.
+            var channelMatch = TrailingChannel().Match(trimmed[..start]);
+            int? channel = channelMatch.Success ? ChannelOf(channelMatch.Groups["channel"].Value)
+                : start > 0 && trimmed[start - 1] is 'C' or 'c' or '€' && run.TrimStart() is { Length: > 0 } digit ? ChannelOf(digit[..1]) : null;
+            if (time is { } value) { reading = new(null, channel, value.Clock, value.Fraction); }
         }
         if (reading is null) { return stamps.Count > 1 ? (null, true, false) : (null, false, stamps.Count == 1); }
         // Another timestamp elsewhere in the same text (for example beside the record) is a conflict.
@@ -244,9 +253,9 @@ public static partial class AlgeReceiptRows
         (reading.Sequence ?? "?") + (reading.Channel is { } channel ? " C" + channel.ToString(CultureInfo.InvariantCulture) : "") + " " + reading.Time;
 
     // Rows in printed order may pass midnight once (a session from 23:31 to 01:27). A wrap is accepted only when it
-    // keeps strictly more rows in order than no wrap, only from an evening row to at least two morning rows after it,
-    // so that a single misread hour, or a misread on a daytime receipt, cannot pass as the next day. Rows kept under
-    // every best wrap position are kept.
+    // keeps strictly more rows in order than no wrap, from at least two evening rows to at least two morning rows,
+    // and with every row before it later in the day than every row after it, so that a misread hour cannot pass as
+    // the next day on a daytime receipt. Rows kept under every best wrap position are kept.
     private const int MinimumRowsAfterMidnight = 2;
     private const string EarliestRowBeforeMidnight = "180000";
     private const string LatestRowAfterMidnight = "120000";
@@ -260,9 +269,13 @@ public static partial class AlgeReceiptRows
         {
             var keys = readings.Select((x, k) => Key(x, k >= wrap && string.CompareOrdinal(x.Clock, LatestRowAfterMidnight) < 0)).ToArray();
             var chain = LongestNonDecreasing(keys, out var length);
-            var before = chain.Where(k => keys[k][0] == '0').DefaultIfEmpty(-1).Max();
-            if (before < 0 || string.CompareOrdinal(readings[before].Clock, EarliestRowBeforeMidnight) < 0
-                || chain.Count(k => keys[k][0] == '1') < MinimumRowsAfterMidnight || length < keptLength || length == plainLength) { continue; }
+            var before = chain.Where(k => keys[k][0] == '0').ToArray();
+            var after = chain.Where(k => keys[k][0] == '1').ToArray();
+            // A session is shorter than a day: every row before midnight is later in the day than every row after it.
+            if (before.Count(k => string.CompareOrdinal(readings[k].Clock, EarliestRowBeforeMidnight) >= 0) < MinimumRowsAfterMidnight
+                || after.Length < MinimumRowsAfterMidnight
+                || string.CompareOrdinal(before.Select(k => readings[k].Clock).Order(StringComparer.Ordinal).First(), after.Select(k => readings[k].Clock).Order(StringComparer.Ordinal).Last()) <= 0
+                || length < keptLength || length == plainLength) { continue; }
             if (length > keptLength || kept is null) { kept = chain; keptLength = length; }
             else { kept.IntersectWith(chain); }
         }

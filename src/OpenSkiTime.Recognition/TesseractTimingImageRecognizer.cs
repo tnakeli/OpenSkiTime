@@ -39,7 +39,7 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
             using var engine = new TesseractEngine(directory, "eng", EngineMode.LstmOnly);
             engine.SetVariable("preserve_interword_spaces", "1");
             var whole = RecognizeImage(engine, pixels, ct);
-            if (whole is not null && Proposed(whole) >= MinimumProposedShare * Records(whole)) { return whole; }
+            if (whole is not null && Records(whole) > 0 && Proposed(whole) >= MinimumProposedShare * Records(whole)) { return whole; }
             // No receipt was found in the photograph as a whole, or most of its rows stayed unresolved: a small,
             // creased receipt on a patterned background. Locate its printed rows without OCR, crop and enlarge them,
             // and read them again. Both readings follow the same rules; the one that resolves more rows is used.
@@ -78,17 +78,22 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
         // Thermal print is faint and the paper is creased: a global threshold breaks thin strokes. Threshold each
         // pixel against its surroundings (a window about two characters tall) before reading.
         var radius = Math.Max(ContrastWindowRadius, (int)Math.Round(block.CharacterHeight * factor));
-        using var binary = source.BinarizeSauvola(radius, LocatedContrastFactor, true);
+        // Large crops are thresholded in tiles to bound accumulator memory.
+        using var binary = (long)source.Width * source.Height <= 4_000_000
+            ? source.BinarizeSauvola(radius, LocatedContrastFactor, true)
+            : source.BinarizeSauvolaTiled(radius, LocatedContrastFactor, (source.Width + 2047) / 2048, (source.Height + 2047) / 2048);
         using var target = binary.ConvertTo8(0);
         ct.ThrowIfCancellationRequested();
         if (RecognizeImage(engine, target, ct) is not { } found) { return null; }
-        // The crop hides where the photograph ends: rows at the photograph's edge may be cut off and go to review.
-        return new(found.Engine + " / located receipt", found.Lines.Select(line => line with
-        {
-            X = block.X + (int)Math.Floor(line.X / factor), Y = block.Y + (int)Math.Floor(line.Y / factor),
-            Width = (int)Math.Ceiling(line.Width / factor), Height = (int)Math.Ceiling(line.Height / factor),
-        }).Select(line => line.Text.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal)
-            ? line : MarkImageBoundary(line, pixels.Width, pixels.Height)).ToArray());
+        // A row that reaches the edge of the crop (and so possibly of the photograph) may be cut off: it goes to review.
+        return new(found.Engine + " / located receipt", found.Lines
+            .Select(line => line.Text.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal)
+                ? line : MarkImageBoundary(line, target.Width, target.Height))
+            .Select(line => line with
+            {
+                X = block.X + (int)Math.Floor(line.X / factor), Y = block.Y + (int)Math.Floor(line.Y / factor),
+                Width = (int)Math.Ceiling(line.Width / factor), Height = (int)Math.Ceiling(line.Height / factor),
+            }).ToArray());
     }
 
     private static TimingImageText WholeImage(TesseractEngine engine, Pix pixels, CancellationToken ct) =>

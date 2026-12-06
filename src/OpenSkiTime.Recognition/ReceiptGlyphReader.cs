@@ -159,7 +159,7 @@ public sealed class ReceiptGlyphReader
             _templates = templates;
             foreach (var row in halves[1 - fold])
             {
-                var value = Read(row.RowCenterY);
+                var value = ReadDigits(row.RowCenterY);
                 if (value is null) { continue; }
                 if (value == string.Concat(row.Digits.Select(x => x.Digit))) { read++; } else { misread.Add(row); }
             }
@@ -207,7 +207,9 @@ public sealed class ReceiptGlyphReader
     }
 
     /// <summary>Reads the digits of the row centred at <paramref name="rowCenterY"/>, or null if any digit is unclear.</summary>
-    public string? Read(double rowCenterY)
+    public string? Read(double rowCenterY) => CanRead ? ReadDigits(rowCenterY) : null;
+
+    private string? ReadDigits(double rowCenterY)
     {
         if (_templates.Any(x => x is null)) { return null; }
         var digits = new char[DigitCount];

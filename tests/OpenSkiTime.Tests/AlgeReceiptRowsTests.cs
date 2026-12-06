@@ -301,6 +301,8 @@ public sealed class AlgeReceiptRowsTests
     [InlineData(new[] { "09:30:00.10", "09:31:00.20", "09:52:00.30", "09:33:00.40", "09:34:00.50" }, 2, 4)]
     // Two misread early hours after afternoon rows are not the next day either.
     [InlineData(new[] { "13:20:00.10", "13:21:00.20", "13:22:00.30", "03:23:00.40", "03:24:00.50" }, 3, 3)]
+    // A misread evening hour on a morning receipt.
+    [InlineData(new[] { "09:30:00.10", "09:31:00.20", "19:32:00.30", "09:33:00.40", "09:34:00.50" }, 2, 4)]
     public void AMidnightWrapNeedsAnEveningRowBeforeIt(string[] times, int rejected, int proposed)
     {
         ArgumentNullException.ThrowIfNull(times);
@@ -319,10 +321,23 @@ public sealed class AlgeReceiptRowsTests
     [InlineData("12/03/2026")]
     [InlineData("2026-12-06")]
     [InlineData("SN 1203456789")]
+    // A misread letter touching the hour, or a misread channel letter joined to the hour.
+    [InlineData("Pmedr I8:01:00.10")]
+    [InlineData("119 G11:27:24.65")]
+    [InlineData("119 O11:27:24.65")]
     public void NeverReadsAChannelDigitDateOrCodeAsATime(string text)
     {
         var decisions = AlgeReceiptRows.DecideRows([[text, text, text]], null);
         Assert.Null(decisions[0].Proposed);
+    }
+
+    [Fact]
+    public void AChannelAfterAnIllegibleSequenceStillTakesPartInTheChannelCheck()
+    {
+        var decisions = AlgeReceiptRows.DecideRows([["I39 C0 13:28:16.8341", "139 C1 13:28:16.8341", "139 C1 13:28:16.8341"]], null);
+        Assert.Null(decisions[0].Proposed);
+        decisions = AlgeReceiptRows.DecideRows([["I39 C1M 13:28:16.8341", "139 C1 13:28:16.8341"]], null);
+        Assert.Equal(1, decisions[0].Proposed?.Channel);
     }
 
     [Fact]
