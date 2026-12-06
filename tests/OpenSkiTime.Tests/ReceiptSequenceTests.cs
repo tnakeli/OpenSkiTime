@@ -102,6 +102,12 @@ public sealed class ReceiptSequenceTests
         // the second row after midnight is out of order, so the first one alone cannot carry the wrap
         (_, broken) = Check("23:31:54.03", "23:32:01.27", "03:33:24.65", "03:34:39.16", "03:34:10.00");
         Assert.All(broken, b => Assert.True(b));
+
+        // every anchor on one side of the wrap is out of order: the rows on the other side need review as well
+        (_, broken) = Check("23:31:54.03", "23:31:20.00", "03:33:24.65", "03:34:39.16");
+        Assert.All(broken, b => Assert.True(b));
+        (_, broken) = Check("23:31:54.03", "23:32:01.27", "03:34:39.16", "03:34:10.00");
+        Assert.All(broken, b => Assert.True(b));
     }
 
     [Fact]

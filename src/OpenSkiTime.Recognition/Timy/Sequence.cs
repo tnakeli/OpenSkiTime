@@ -216,7 +216,7 @@ internal static partial class Sequence
         const long H = TimeSpan.TicksPerHour, Day = TimeSpan.TicksPerDay;
         int n = ticks.Count;
         var day = new int[n];
-        var broken = new bool[n];
+        bool[] broken;
         // Only rows that would be proposed take part: a row already sent to review may be garbled, so it neither
         // sends other rows to review nor anchors a midnight wrap.
         var idx = Enumerable.Range(0, n).Where(i => trusted[i]).ToList();
@@ -233,20 +233,32 @@ internal static partial class Sequence
             bool withinDay = Enumerable.Range(w, m - w).All(j => ticks[idx[j]] < ticks[idx[w - 1]]);
             if (evening && morning && withinDay) wrapAt = w;
         }
-        var t = new long[m];
-        for (int j = 0; j < m; j++) t[j] = ticks[idx[j]] + (wrapAt >= 0 && j >= wrapAt ? Day : 0);
-        for (int j = 1; j < m; j++)
+        bool[] Flag(int wrap)
         {
-            if (t[j] < t[j - 1])
+            var b = new bool[n];
+            var t = new long[m];
+            for (int j = 0; j < m; j++) t[j] = ticks[idx[j]] + (wrap >= 0 && j >= wrap ? Day : 0);
+            for (int j = 1; j < m; j++)
             {
-                for (int k = 0; k < j; k++) if (t[k] > t[j]) broken[idx[k]] = true;
-                for (int l = j; l < m; l++) if (t[l] < t[j - 1]) broken[idx[l]] = true;
+                if (t[j] < t[j - 1])
+                {
+                    for (int k = 0; k < j; k++) if (t[k] > t[j]) b[idx[k]] = true;
+                    for (int l = j; l < m; l++) if (t[l] < t[j - 1]) b[idx[l]] = true;
+                }
+                else if (t[j] - t[j - 1] > 9 * H)
+                {
+                    // a lost or extra hour tens digit makes a step of about ten hours; either side may be the misread one
+                    for (int k = 0; k < m; k++) b[idx[k]] = true;
+                }
             }
-            else if (t[j] - t[j - 1] > 9 * H)
-            {
-                // a lost or extra hour tens digit makes a step of about ten hours; either side may be the misread one
-                for (int k = 0; k < m; k++) broken[idx[k]] = true;
-            }
+            return b;
+        }
+        broken = Flag(wrapAt);
+        // a wrap whose anchor rows are themselves out of order is no wrap: check again with a plain backward step
+        if (wrapAt >= 0 && new[] { wrapAt - 2, wrapAt - 1, wrapAt, wrapAt + 1 }.Any(j => broken[idx[j]]))
+        {
+            wrapAt = -1;
+            broken = Flag(wrapAt);
         }
         if (wrapAt >= 0)
         {

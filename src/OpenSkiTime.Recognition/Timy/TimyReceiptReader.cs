@@ -187,6 +187,16 @@ internal sealed class TimyReceiptReader : IDisposable
         double pitchPx = P / reg.Scale;
         bool lowRes = pitchPx < MinReliablePitchPx;
         var entries = new List<TimyEntry>();
+        // the left part of a row sits at the same height as its time (up to the curl of the paper, so compared with
+        // the nearby pairs): a pair a row apart joins two different rows
+        var paired = Enumerable.Range(0, sol.Rp.Count).Where(i => sol.LeftOf[i] >= 0).ToList();
+        double PairDy(int i) => sol.L[sol.LeftOf[i]].Y - sol.Rp[i].Y;
+        bool Shifted(int i)
+        {
+            int at = paired.IndexOf(i);
+            var near = paired.Skip(Math.Max(0, at - 4)).Take(9).Select(PairDy).ToList();
+            return Math.Abs(PairDy(i) - Stats.Median(near)) > 0.5 * P;
+        }
         for (int i = 0; i < sol.Rp.Count; i++)
         {
             var t = sol.Chosen[i];
@@ -216,6 +226,8 @@ internal sealed class TimyReceiptReader : IDisposable
                 : cut ? "Row reaches the edge of the analysed receipt area"
                 : corrected ? "Time differs from the raw reading; chosen from the neighbouring rows"
                 : sol.LeftAvailable && !lnOk ? "Printed row number does not match the sequence"
+                : rd != null && sol.LeftOf[i] >= 0 && Shifted(i)
+                    ? "Row number and time may come from different rows"
                 : conf < _opt.ReviewThreshold || WeakSupport(sol.Rp[i]) || (rd != null && leftRow != null && WeakSupport(leftRow)) ? "Uncertain digits"
                 : rd is { ch: > 1 } ? "Channel is not start (C0) or finish (C1)" : null;
             entries.Add(new TimyEntry
