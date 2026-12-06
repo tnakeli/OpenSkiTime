@@ -74,6 +74,7 @@ public sealed partial class MainViewModel
             if (IsTimingDevicesOpen)
             {
                 _timingConfigured = true; // the shown devices are the ones in use
+                RefreshAlgeDriver();
                 _timingSettingsChanged |= HasTimingMigrationNotes; // reviewed here, stored on leaving the tab
                 await RefreshSignalMonitorAsync();
             }
@@ -156,7 +157,7 @@ public sealed partial class MainViewModel
             // B Clock follows only after A is capturing. It runs detached and reports through B Clock status only.
             StartBackupClock(date, since);
             // B Clock may use a Timy over USB even when primary timing does not.
-            OfferAlgeDriverWhenMissing(capture.Select(x => x.Connection.Source).Concat(BackupTimingRoles.Select(x => x.EffectiveSourceType).OfType<TimingSourceType>()));
+            HintAlgeDriverWhenMissing(capture.Select(x => x.Connection.Source).Concat(BackupTimingRoles.Select(x => x.EffectiveSourceType).OfType<TimingSourceType>()));
         }
         catch (DomainValidationException ex) { SetTimingProblem(ex.Message); }
         catch (Exception ex) when (ex is SeriesFileException or SeriesConflictException or IOException or UnauthorizedAccessException or InvalidOperationException)

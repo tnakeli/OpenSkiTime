@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- **ALGE driver is installed in Settings → Timing.** When a timing role uses Timy USB and the ALGE driver is missing, Settings → Timing shows **Install ALGE driver**, where the devices are configured and tested. Timing no longer asks to install the driver; it only shows a status message that points to Settings → Timing.
+
 ### Fixed
 
 - **Download update accepts the published installer.** The update check no longer rejects a signed OpenSkiTime installer with "The installer product version did not match the update offer." Updating from 0.6.0 or 0.6.1 still needs this version installed once from the download page.

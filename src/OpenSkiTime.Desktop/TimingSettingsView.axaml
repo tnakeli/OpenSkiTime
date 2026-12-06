@@ -66,6 +66,12 @@
       </StackPanel>
      </Grid>
      <TextBlock Text="{Binding TimingDeviceHelp}" Classes="supportingText" TextWrapping="Wrap" />
+     <Border Name="AlgeDriverNote" IsVisible="{Binding ShowAlgeDriverInstall}" Classes="warningNote">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+       <TextBlock Text="The ALGE Timy USB driver is not installed on this computer. Install it once before timing with a Timy over USB; Windows asks for administrator rights." Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+       <Button Grid.Column="1" Name="InstallAlgeDriverButton" Content="Install ALGE driver" Command="{Binding InstallAlgeDriverCommand}" Classes="primaryAction" VerticalAlignment="Center" />
+      </Grid>
+     </Border>
      <StackPanel Spacing="4">
       <local:FormRow>
        <TextBlock Grid.Column="0" Grid.ColumnSpan="2" Text="ROLE" Classes="fieldLabel" /><TextBlock Grid.Column="2" Grid.ColumnSpan="2" Text="SOURCE" Classes="fieldLabel" />
