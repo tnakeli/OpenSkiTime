@@ -177,7 +177,7 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
         // Every physical row keeps all its readings; AlgeReceiptRows decides afterwards, because the receipt's
         // precision and printed time order are only known once all rows have been read.
         var readings = new List<IReadOnlyList<string>>();
-        var symbols = new List<IReadOnlyList<(char Text, Rect Box)>>();
+        var symbols = new List<IReadOnlyList<(char Text, Rect Box, int Word)>>();
         engine.SetVariable("tessedit_char_whitelist", "0123456789CMO:., ");
         try
         {
@@ -200,7 +200,7 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
                 var top = Math.Max(0, row.Y - margin);
                 var bottom = Math.Min(gray.Height, row.Y + row.Height + margin);
                 var alternatives = new List<string> { row.Text };
-                IReadOnlyList<(char, Rect)> rowSymbols = [];
+                IReadOnlyList<(char, Rect, int)> rowSymbols = [];
                 void ReadRow(Pix source, int scale)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -237,29 +237,32 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
             : result;
     }
 
-    private static List<(char Text, Rect Box)> ReadSymbols(Page page, int offsetX, int offsetY)
+    private static List<(char Text, Rect Box, int Word)> ReadSymbols(Page page, int offsetX, int offsetY)
     {
-        var found = new List<(char, Rect)>();
+        var found = new List<(char, Rect, int)>();
         using var iterator = page.GetIterator();
         iterator.Begin();
+        var word = -1;
         do
         {
+            if (iterator.IsAtBeginningOf(PageIteratorLevel.Word)) { word++; }
             var text = iterator.GetText(PageIteratorLevel.Symbol);
             if (text is { Length: 1 } && iterator.TryGetBoundingBox(PageIteratorLevel.Symbol, out var box))
-            { found.Add((text[0], new Rect(box.X1 + offsetX, box.Y1 + offsetY, box.Width, box.Height))); }
+            { found.Add((text[0], new Rect(box.X1 + offsetX, box.Y1 + offsetY, box.Width, box.Height), word)); }
         } while (iterator.Next(PageIteratorLevel.Symbol));
         return found;
     }
 
     private static ReceiptGlyphReader? TrainGlyphReader(Pix source, int scale, Rect area, List<RecognizedTimingLine> rows,
-        IReadOnlyList<AlgeReceiptDecision> decisions, List<IReadOnlyList<(char Text, Rect Box)>> symbols, CancellationToken ct)
+        IReadOnlyList<AlgeReceiptDecision> decisions, List<IReadOnlyList<(char Text, Rect Box, int Word)>> symbols, CancellationToken ct)
     {
         var training = new List<GlyphTrainingRow>();
         for (var i = 0; i < rows.Count; i++)
         {
             if (decisions[i].Proposed is not { } proposed) { continue; }
             var time = ReceiptGlyphReader.TimeDigits(symbols[i].Select(x => new LabeledGlyph(x.Text,
-                x.Box.X1 + x.Box.Width / 2.0, x.Box.Y1 + x.Box.Height / 2.0, x.Box.Width, x.Box.Height)).ToArray(), proposed.Clock + proposed.Fraction);
+                x.Box.X1 + x.Box.Width / 2.0, x.Box.Y1 + x.Box.Height / 2.0, x.Box.Width, x.Box.Height)).ToArray(),
+                symbols[i].Select(x => x.Word).ToArray(), proposed.Clock + proposed.Fraction);
             if (time is not null) { training.Add(new((rows[i].Y + rows[i].Height / 2.0) * scale, time)); }
         }
         if (training.Count < ReceiptGlyphReader.MinimumTrainingRows) { return null; }

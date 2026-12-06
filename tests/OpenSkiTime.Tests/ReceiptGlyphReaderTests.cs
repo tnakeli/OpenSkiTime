@@ -103,17 +103,31 @@ public sealed class ReceiptGlyphReaderTests
         Assert.Equal(rows[5], reader.Read(RowCenter(5)));
     }
 
-    [Fact]
-    public void TimeDigitsNeverBorrowTheChannelDigitForAOneDigitHour()
+    [Theory]
+    // A one-digit hour has only nine time digits: neither a one- nor a two-digit channel lends it a digit.
+    [InlineData("139 C0 9:01:12.3456", null)]
+    [InlineData("139 C00 9:01:12.3456", null)]
+    [InlineData("139 C0 09:01:12.3456", 7)]
+    [InlineData("139 C00 09:01:12.3456", 8)]
+    [InlineData("139C0M 09:01:12.3456", 7)]
+    // A lost space joins channel and time: C0|09 and C00|9 look the same, so the row is not used.
+    [InlineData("139 C009:01:12.3456", null)]
+    [InlineData("139 09:01:12.3456", null)]
+    public void TimeDigitsNeverBorrowAChannelDigitForTheHour(string text, int? firstTimeDigit)
     {
-        static LabeledGlyph[] Symbols(string text) => text.Select((c, i) => new LabeledGlyph(c, i * 10, 0, 8, 12)).ToArray();
-        // "139 C0 9:01:12.3456" agreed as 09:01:12.3456: only nine digits follow the channel.
-        Assert.Null(ReceiptGlyphReader.TimeDigits(Symbols("139C09:01:12.3456"), "0901123456"));
-        var time = ReceiptGlyphReader.TimeDigits(Symbols("139C009:01:12.3456"), "0901123456");
+        ArgumentNullException.ThrowIfNull(text);
+        // Each character is one symbol at x = 10 * index; spaces separate recognized words.
+        var symbols = new List<LabeledGlyph>(); var words = new List<int>(); var word = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == ' ') { word++; continue; }
+            symbols.Add(new LabeledGlyph(text[i], i * 10, 0, 8, 12)); words.Add(word);
+        }
+        var time = ReceiptGlyphReader.TimeDigits(symbols, words, "0901123456");
+        if (firstTimeDigit is null) { Assert.Null(time); return; }
         Assert.NotNull(time);
         Assert.Equal("0901123456", string.Concat(time.Select(x => x.Digit)));
-        Assert.Equal(50, time[0].CenterX); // the digit after "C0", not the channel digit
-        Assert.Null(ReceiptGlyphReader.TimeDigits(Symbols("13909:01:12.3456"), "0901123456"));
+        Assert.Equal(firstTimeDigit.Value * 10.0, time[0].CenterX);
     }
 
     [Fact]

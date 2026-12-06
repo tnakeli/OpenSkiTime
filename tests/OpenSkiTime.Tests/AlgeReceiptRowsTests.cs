@@ -173,6 +173,55 @@ public sealed class AlgeReceiptRowsTests
     }
 
     [Fact]
+    public void LearnsPrecisionOnlyFromRowsThatAgreeOnTheTime()
+    {
+        // Three unresolved rows lost the fourth digit and disagree; they must not make the precision 3.
+        var decisions = AlgeReceiptRows.DecideRows(
+        [
+            ["1 C0 12:20:00.1234", "1 C0 12:20:00.1234"],
+            ["2 C0 12:21:00.5678", "2 C0 12:21:00.5678"],
+            ["3 C0 12:22:00.111", "3 C0 12:22:00.119"],
+            ["4 C0 12:23:00.222", "4 C0 12:23:00.228"],
+            ["5 C0 12:24:00.333", "5 C0 12:24:00.337"],
+            ["6 C0 12:25:00.890", "6 C0 12:25:00.890", "6 C0 12:25:00.8901"],
+            ["7 C0 12:26:00.4444", "7 C0 12:26:00.4444"],
+        ], null);
+        Assert.Equal("1 C0 12:20:00.1234", decisions[0].Text);
+        Assert.Equal("7 C0 12:26:00.4444", decisions[6].Text);
+        // Only one full reading remains: the row stays in review instead of proposing the truncated .890.
+        Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix + "Only one complete reading", decisions[5].Text, StringComparison.Ordinal);
+        Assert.Null(decisions[5].Proposed);
+    }
+
+    [Theory]
+    // Lost a trailing digit, but its tenths contradict the two agreeing full readings.
+    [InlineData(new[] { "139 C0 13:28:16.834", "139 C0 13:28:16.6341", "139 C0 13:28:16.6341" }, null)]
+    // A different second in a shorter reading also contradicts.
+    [InlineData(new[] { "139 C0 13:28:17.634", "139 C0 13:28:16.6341", "139 C0 13:28:16.6341" }, null)]
+    // Two contradicting shorter readings outweigh the digit reader and one full reading.
+    [InlineData(new[] { "139 C0 13:28:16.834", "139 C0 13:28:16.834", "139 C0 13:28:16.6341" }, "1328166341")]
+    public void ReadingsThatLostADigitStillVetoAContradictedTime(string[] alternatives, string? independent)
+    {
+        string[][] agreed = [["1 C0 13:00:00.1000", "1 C0 13:00:00.1000"], ["2 C0 13:01:00.2000", "2 C0 13:01:00.2000"],
+            ["3 C0 13:02:00.3000", "3 C0 13:02:00.3000"]];
+        var decisions = AlgeReceiptRows.DecideRows([.. agreed, alternatives], [null, null, null, independent]);
+        Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix + "Readings disagree", decisions[3].Text, StringComparison.Ordinal);
+        Assert.Null(decisions[3].Proposed);
+    }
+
+    [Fact]
+    public void ReadingsThatOnlyLostOrGainedDigitsDoNotBlockAgreement()
+    {
+        string[][] agreed = [["1 C0 13:00:00.1000", "1 C0 13:00:00.1000"], ["2 C0 13:01:00.2000", "2 C0 13:01:00.2000"],
+            ["3 C0 13:02:00.3000", "3 C0 13:02:00.3000"]];
+        var decisions = AlgeReceiptRows.DecideRows([.. agreed,
+            ["181 C1 14:24:38 7958", "181 C1 14:24:38 73958", "181 C1 14:24:38.7958"],
+            ["203 C1 14:48:02 5025", "203 C1 14:48:02 025", "203 C1 14:48:02.5025"]], null);
+        Assert.Equal("14:24:38.7958", decisions[3].Proposed?.Time);
+        Assert.Equal("14:48:02.5025", decisions[4].Proposed?.Time);
+    }
+
+    [Fact]
     public void DigitReaderNeverSettlesAChannelDispute()
     {
         string[][] agreed = [["1 C0 13:00:00.1000", "1 C0 13:00:00.1000"], ["2 C1 13:01:00.2000", "2 C1 13:01:00.2000"],

@@ -50,16 +50,23 @@ public sealed class ReceiptGlyphReader
     public int DigitCount => _slotX.Length;
 
     /// <summary>
-    /// Selects the time digits from the recognized symbols of one row (in reading order), or null unless the
-    /// digits after the channel (C and its digit) are exactly <paramref name="expected"/>. A one-digit hour
-    /// therefore never borrows the channel digit as its first digit.
+    /// Selects the time digits from the recognized symbols of one row (in reading order, each with the index of
+    /// its recognized word), or null unless the digits in the words after the channel word are exactly
+    /// <paramref name="expected"/>. The channel word must hold only the channel (C, one or two channel digits and
+    /// an optional M, after an optional sequence number): when a lost space joins channel and time, a one- or
+    /// two-digit channel cannot be told apart from a one- or two-digit hour, so the row is not used.
     /// </summary>
-    public static IReadOnlyList<LabeledGlyph>? TimeDigits(IReadOnlyList<LabeledGlyph> symbols, string expected)
+    public static IReadOnlyList<LabeledGlyph>? TimeDigits(IReadOnlyList<LabeledGlyph> symbols, IReadOnlyList<int> words, string expected)
     {
-        ArgumentNullException.ThrowIfNull(symbols); ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(symbols); ArgumentNullException.ThrowIfNull(words); ArgumentNullException.ThrowIfNull(expected);
+        if (words.Count != symbols.Count) { throw new ArgumentException("Every symbol needs its word index.", nameof(words)); }
         var channel = symbols.ToList().FindLastIndex(x => x.Digit is 'C' or 'c' or '€');
         if (channel < 0) { return null; }
-        var time = symbols.Skip(channel + 2).Where(x => char.IsAsciiDigit(x.Digit)).ToArray();
+        var rest = Enumerable.Range(channel + 1, symbols.Count - channel - 1).TakeWhile(k => words[k] == words[channel]).Select(k => symbols[k].Digit).ToArray();
+        var channelDigits = rest.Length > 0 && rest[^1] == 'M' ? rest[..^1] : rest;
+        if (channelDigits.Length is < 1 or > 2 || channelDigits.Any(c => "01OoIil".IndexOf(c, StringComparison.Ordinal) < 0)) { return null; }
+        var time = Enumerable.Range(0, symbols.Count).Where(k => words[k] != words[channel] && k > channel && char.IsAsciiDigit(symbols[k].Digit))
+            .Select(k => symbols[k]).ToArray();
         return time.Select(x => x.Digit).SequenceEqual(expected) ? time : null;
     }
 

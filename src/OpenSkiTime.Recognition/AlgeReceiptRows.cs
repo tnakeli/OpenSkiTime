@@ -120,11 +120,13 @@ public static partial class AlgeReceiptRows
         var readings = rows.Select(row => row.Select(Read).ToArray()).ToArray();
         // The receipt prints one fixed precision. Learn it from rows whose readings agree, so that a lost
         // or invented fractional digit cannot pass as a different (coarser or finer) precision.
-        // Only rows that could be proposed on their own count: at least two complete readings, all with the same
-        // precision, and no conflict. A tie between precisions leaves the precision unknown (nothing is filtered).
-        var precisions = readings.Where(row => !row.Any(x => x.Conflict) && row.Count(x => x.Reading is not null) >= MinimumAgreeingReadings)
-            .Select(row => row.Where(x => x.Reading is not null).Select(x => x.Reading!.Fraction.Length).Distinct().ToArray())
-            .Where(x => x.Length == 1).Select(x => x[0]).ToArray();
+        // Only rows that could be proposed on their own count: no conflict and at least two complete readings that
+        // agree on time and channel. A tie between precisions leaves the precision unknown (nothing is filtered).
+        var precisions = readings.Where(row => !row.Any(x => x.Conflict))
+            .Select(row => row.Where(x => x.Reading is not null).Select(x => x.Reading!).ToArray())
+            .Where(row => row.Length >= MinimumAgreeingReadings && row.Select(x => x.Time).Distinct(StringComparer.Ordinal).Count() == 1
+                && row.Where(x => x.Channel is not null).Select(x => x.Channel).Distinct().Count() <= 1)
+            .Select(row => row[0].Fraction.Length).ToArray();
         var ranked = precisions.GroupBy(x => x).Select(g => (Digits: g.Key, Rows: g.Count())).OrderByDescending(x => x.Rows).ToArray();
         int? precision = precisions.Length >= MinimumRowsForReceiptPrecision && (ranked.Length == 1 || ranked[0].Rows > ranked[1].Rows)
             ? ranked[0].Digits : null;
@@ -143,7 +145,14 @@ public static partial class AlgeReceiptRows
             if (channels.Length > 1) { decisions[i] = (Review("Readings disagree on channel"), null); continue; }
             // A reading with a different number of fractional digits than the receipt prints has lost or gained
             // a digit. It is structurally incomplete and is not a vote, like text the record format rejects.
-            if (precision is { } printed && values.Any(x => x.Fraction.Length == printed)) { values = values.Where(x => x.Fraction.Length == printed).ToArray(); }
+            // A reading that lost or gained fractional digits is not a vote, but it is still evidence: the accepted
+            // value must agree with what it did read (checked before acceptance below).
+            AlgeReceiptReading[] setAside = [];
+            if (precision is { } printed && values.Any(x => x.Fraction.Length == printed))
+            {
+                setAside = values.Where(x => x.Fraction.Length != printed).ToArray();
+                values = values.Where(x => x.Fraction.Length == printed).ToArray();
+            }
             var independent = independentDigits?[i] is { } read && precision is { } size && read.Length == 6 + size && read.All(char.IsAsciiDigit)
                 ? read[..6] + "." + read[6..] : null;
             var distinct = values.Select(x => x.Time).Distinct(StringComparer.Ordinal).ToArray();
@@ -161,6 +170,8 @@ public static partial class AlgeReceiptRows
             { decisions[i] = (Review("Digit reader reads " + Format(independent)), null); continue; }
             if (distinct.Length > 1) { decisions[i] = (Review("Readings disagree"), null); continue; }
             if (values.Length < MinimumAgreeingReadings && independent is null) { decisions[i] = (Review("Only one complete reading"), null); continue; }
+            if (setAside.Any(x => !Compatible(x, values[0])))
+            { decisions[i] = (Review("Readings disagree"), null); continue; }
             if (precision is { } digits && values[0].Fraction.Length != digits)
             { decisions[i] = (Review("Fraction precision differs from the receipt"), null); continue; }
             var sequences = values.Where(x => x.Sequence is not null).Select(x => x.Sequence).Distinct(StringComparer.Ordinal).ToArray();
@@ -182,6 +193,17 @@ public static partial class AlgeReceiptRows
     }
 
     private static string Format(string digits) => digits[..2] + ":" + digits[2..4] + ":" + digits[4..];
+
+    // The same clock, and fractions that differ only by lost or extra digits (one is a subsequence of the other).
+    private static bool Compatible(AlgeReceiptReading partial, AlgeReceiptReading full) => partial.Clock == full.Clock
+        && (IsSubsequence(partial.Fraction, full.Fraction) || IsSubsequence(full.Fraction, partial.Fraction));
+
+    private static bool IsSubsequence(string part, string whole)
+    {
+        var k = 0;
+        foreach (var c in whole) { if (k < part.Length && part[k] == c) { k++; } }
+        return k == part.Length;
+    }
 
     private static string Canonical(AlgeReceiptReading reading) =>
         (reading.Sequence ?? "?") + (reading.Channel is { } channel ? " C" + channel.ToString(CultureInfo.InvariantCulture) : "") + " " + reading.Time;
