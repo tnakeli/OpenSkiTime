@@ -189,10 +189,29 @@ internal static partial class Sequence
     /// <summary>
     /// Final check of the chosen times in printed order (ticks within the day). Records print in impulse order; one
     /// midnight wrap is accepted only from two evening rows (18:00 or later) to two rows before 06:00. Every row on
-    /// either side of a backward step is flagged (which side was misread is unknown); a forward gap of more than six
-    /// hours (a misread hour tens digit) flags both rows at the gap and every row on the side with fewer rows.
+    /// either side of a backward step is flagged (which side was misread is unknown); a forward gap of more than nine
+    /// hours (a misread hour tens digit) flags every row. Rows this check rejects are left out and the check repeated.
     /// </summary>
     public static (int[] day, bool[] broken) CheckOrder(IReadOnlyList<long> ticks, IReadOnlyList<bool>? trusted = null)
+    {
+        // A row this check rejects must not anchor a wrap or bridge a gap either: repeat until nothing new is rejected.
+        var use = Enumerable.Range(0, ticks.Count).Select(i => trusted is null || trusted[i]).ToArray();
+        var rejected = new bool[ticks.Count];
+        while (true)
+        {
+            var (day, broken) = CheckOrderOnce(ticks, use);
+            bool more = false;
+            for (int i = 0; i < ticks.Count; i++)
+            {
+                if (!broken[i]) continue;
+                rejected[i] = true;
+                if (use[i]) { use[i] = false; more = true; }
+            }
+            if (!more) return (day, rejected);
+        }
+    }
+
+    private static (int[] day, bool[] broken) CheckOrderOnce(IReadOnlyList<long> ticks, bool[] trusted)
     {
         const long H = TimeSpan.TicksPerHour, Day = TimeSpan.TicksPerDay;
         int n = ticks.Count;
@@ -200,7 +219,7 @@ internal static partial class Sequence
         var broken = new bool[n];
         // Only rows that would be proposed take part: a row already sent to review may be garbled, so it neither
         // sends other rows to review nor anchors a midnight wrap.
-        var idx = Enumerable.Range(0, n).Where(i => trusted is null || trusted[i]).ToList();
+        var idx = Enumerable.Range(0, n).Where(i => trusted[i]).ToList();
         int m = idx.Count;
         var wraps = Enumerable.Range(1, Math.Max(0, m - 1)).Where(j => ticks[idx[j]] < ticks[idx[j - 1]] - 6 * H).ToList();
         int wrapAt = -1;
@@ -223,13 +242,10 @@ internal static partial class Sequence
                 for (int k = 0; k < j; k++) if (t[k] > t[j]) broken[idx[k]] = true;
                 for (int l = j; l < m; l++) if (t[l] < t[j - 1]) broken[idx[l]] = true;
             }
-            else if (t[j] - t[j - 1] > 6 * H)
+            else if (t[j] - t[j - 1] > 9 * H)
             {
-                // a lost or extra hour tens digit makes a ten-hour step: both rows at the gap, and the side with fewer
-                // rows (both sides when they are equal), may be misread
-                broken[idx[j - 1]] = true; broken[idx[j]] = true;
-                if (j <= m - j) for (int k = 0; k < j; k++) broken[idx[k]] = true;
-                if (m - j <= j) for (int l = j; l < m; l++) broken[idx[l]] = true;
+                // a lost or extra hour tens digit makes a step of about ten hours; either side may be the misread one
+                for (int k = 0; k < m; k++) broken[idx[k]] = true;
             }
         }
         if (wrapAt >= 0)

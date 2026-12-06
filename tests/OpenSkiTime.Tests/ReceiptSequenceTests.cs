@@ -82,27 +82,33 @@ public sealed class ReceiptSequenceTests
     public void ASecondWrapIsNotAccepted()
     {
         var (_, broken) = Check("22:00:00.00", "23:00:00.00", "01:00:00.00", "02:00:00.00", "01:30:00.00");
-        Assert.Contains(true, broken);
+        Assert.All(broken, b => Assert.True(b));
     }
 
     [Fact]
-    public void AGapOfMoreThanSixHoursFlagsBothRows()
+    public void AGapOfMoreThanNineHoursFlagsEveryRow()
     {
-        // printed 11:27:00.10, the hour tens lost: ten hours before the next row
-        var (_, broken) = Check("01:27:00.10", "11:28:00.20", "11:29:00.30");
-        Assert.Equal([true, true, false], broken);
+        // printed 11:26 .. 11:30, the first three rows lost the hour tens digit: the misread side is the larger one
+        var (_, broken) = Check("01:26:00.00", "01:27:00.10", "01:28:00.20", "11:29:00.30", "11:30:00.40");
+        Assert.All(broken, b => Assert.True(b));
     }
 
     [Fact]
-    public void AGapOfMoreThanSixHoursFlagsTheSideWithFewerRows()
+    public void RowsTheCheckRejectsDoNotBridgeAGapOrAnchorAWrap()
     {
-        // printed 11:26 .. 11:29, the first two rows lost the hour tens digit: equal sides, all rows need review
-        var (_, broken) = Check("01:26:00.00", "01:27:00.10", "11:28:00.20", "11:29:00.30");
+        var (_, broken) = Check("01:00:00.00", "01:01:00.00", "06:02:00.00", "06:01:00.00", "11:03:00.00", "11:04:00.00");
         Assert.All(broken, b => Assert.True(b));
 
-        // one evening row after a long afternoon: only the rows at the gap and the shorter side
-        (_, broken) = Check("16:58:51.69", "16:59:09.88", "17:07:09.40", "23:39:24.28");
-        Assert.Equal([false, false, true, true], broken);
+        // the second row after midnight is out of order, so the first one alone cannot carry the wrap
+        (_, broken) = Check("23:31:54.03", "23:32:01.27", "03:33:24.65", "03:34:39.16", "03:34:10.00");
+        Assert.All(broken, b => Assert.True(b));
+    }
+
+    [Fact]
+    public void AGapOfUpToNineHoursIsAccepted()
+    {
+        var (_, broken) = Check("16:58:51.69", "16:59:09.88", "17:07:09.40", "23:39:24.28");
+        Assert.All(broken, b => Assert.False(b));
     }
 
     [Fact]
