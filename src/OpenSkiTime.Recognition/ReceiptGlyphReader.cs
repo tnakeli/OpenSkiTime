@@ -31,8 +31,11 @@ public sealed class ReceiptGlyphReader
     // strongly with each other, so the margin is small in absolute terms; both limits apply together.
     public const double MinimumScore = 0.80;
     public const double MinimumMargin = 0.05;
-    // Held-out rows the cross-validated reader must read (and never misread).
+    // Held-out rows the cross-validated reader must read (and, after excluding suspect labels, never misread).
     private const double MinimumHeldOutCoverage = 0.5;
+    // Agreed OCR rows can still be wrong together. A held-out row the reader confidently reads differently is
+    // excluded from training (its OCR value is then vetoed); more such rows than this share reject the reader.
+    private const double MaximumSuspectShare = 0.05;
 
     private readonly GrayRaster _image;
     private double[][] _templates;
@@ -73,26 +76,37 @@ public sealed class ReceiptGlyphReader
         if (Median(residual) > pitch / 4) { return null; }
         if (rows.SelectMany(x => x.Digits).GroupBy(x => x.Digit).Count(g => g.Count() >= MinimumSamplesPerDigit) < 10) { return null; }
         var reader = new ReceiptGlyphReader(image, [], slotX, slotDy, width, height, pitch);
-        // Two-fold cross-validation: shapes learned from one half read the other half.
-        var halves = new[] { rows.Where((_, i) => i % 2 == 0).ToArray(), rows.Where((_, i) => i % 2 == 1).ToArray() };
-        int read = 0, misread = 0;
-        for (var fold = 0; fold < 2; fold++)
-        {
-            var templates = reader.LearnTemplates(halves[fold]);
-            if (templates is null) { return null; }
-            reader._templates = templates;
-            foreach (var row in halves[1 - fold])
-            {
-                var value = reader.Read(row.RowCenterY);
-                if (value is null) { continue; }
-                if (value == string.Concat(row.Digits.Select(x => x.Digit))) { read++; } else { misread++; }
-            }
-        }
-        if (misread > 0 || read < MinimumHeldOutCoverage * rows.Count) { return null; }
-        var all = reader.LearnTemplates(rows);
+        // Two-fold cross-validation: shapes learned from one half read the other half. A few disagreeing rows
+        // are treated as suspect labels and removed; the remaining rows must then cross-validate without error.
+        var first = reader.CrossValidate(rows);
+        if (first is null || first.Value.Misread.Count > Math.Max(1, (int)(MaximumSuspectShare * rows.Count))) { return null; }
+        var trusted = rows.Where(x => !first.Value.Misread.Contains(x)).ToArray();
+        if (trusted.Length < MinimumTrainingRows) { return null; }
+        var second = first.Value.Misread.Count == 0 ? first : reader.CrossValidate(trusted);
+        if (second is null || second.Value.Misread.Count > 0 || second.Value.Read < MinimumHeldOutCoverage * trusted.Length) { return null; }
+        var all = reader.LearnTemplates(trusted);
         if (all is null) { return null; }
         reader._templates = all;
         return reader;
+    }
+
+    private (int Read, HashSet<GlyphTrainingRow> Misread)? CrossValidate(IReadOnlyList<GlyphTrainingRow> rows)
+    {
+        var halves = new[] { rows.Where((_, i) => i % 2 == 0).ToArray(), rows.Where((_, i) => i % 2 == 1).ToArray() };
+        var read = 0; var misread = new HashSet<GlyphTrainingRow>(ReferenceEqualityComparer.Instance);
+        for (var fold = 0; fold < 2; fold++)
+        {
+            var templates = LearnTemplates(halves[fold]);
+            if (templates is null) { return null; }
+            _templates = templates;
+            foreach (var row in halves[1 - fold])
+            {
+                var value = Read(row.RowCenterY);
+                if (value is null) { continue; }
+                if (value == string.Concat(row.Digits.Select(x => x.Digit))) { read++; } else { misread.Add(row); }
+            }
+        }
+        return (read, misread);
     }
 
     // Templates come from the fitted grid, not from OCR symbol boxes (which merge and split glyphs).
@@ -105,6 +119,7 @@ public sealed class ReceiptGlyphReader
         for (var pass = 0; pass < 3; pass++)
         {
             var sums = Enumerable.Range(0, 10).Select(_ => new double[PatchSize]).ToArray();
+            var samples = new int[10];
             foreach (var row in rows)
             {
                 for (var k = 0; k < row.Digits.Count; k++)
@@ -113,10 +128,12 @@ public sealed class ReceiptGlyphReader
                     var grid = GridAt(Slot(k, row.RowCenterY));
                     var found = pass == 0 ? Fill(grid, 0, 0, patch) : Best(grid, templates[digit], patch);
                     if (!found) { continue; }
+                    samples[digit]++;
                     for (var i = 0; i < PatchSize; i++) { sums[digit][i] += patch[i]; }
                 }
             }
-            for (var d = 0; d < 10; d++) { Normalize(sums[d]); }
+            // Every digit needs printed (non-blank) samples and a shape; a blank template would never compete.
+            for (var d = 0; d < 10; d++) { if (samples[d] < MinimumSamplesPerDigit || !Normalize(sums[d])) { return null; } }
             templates = sums;
         }
         return templates;

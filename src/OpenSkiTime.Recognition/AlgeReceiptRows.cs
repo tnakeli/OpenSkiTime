@@ -32,7 +32,12 @@ public static partial class AlgeReceiptRows
         RegexOptions.CultureInvariant)]
     private static partial Regex RecordPrefix();
 
-    /// <summary>Reads one OCR alternative as a complete ALGE record (sequence, channel, HHMMSS and 1-7 fractional digits).</summary>
+    /// <summary>
+    /// Reads one OCR alternative as a complete ALGE record: sequence, channel, then hour, minute, second and
+    /// 1-7 fractional digits. Digit groups that the separators still divide must be exactly those fields
+    /// (hour of one or two digits). Only lost separators may join groups, and only at field boundaries of a
+    /// two-digit hour: a joined group never splits a field, and an extra or missing digit group is rejected.
+    /// </summary>
     public static AlgeReceiptReading? ParseRecord(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -40,13 +45,31 @@ public static partial class AlgeReceiptRows
         if (!match.Success) { return null; }
         var rest = match.Groups["rest"].Value;
         if (rest.Any(c => !char.IsAsciiDigit(c) && !Separators.Contains(c, StringComparison.Ordinal))) { return null; }
-        var digits = string.Concat(rest.Where(char.IsAsciiDigit));
-        if (digits.Length is < 7 or > 13) { return null; }
-        var clock = digits[..6];
-        if (!TimingTime.TryTimeOfDay(clock[..2] + ":" + clock[2..4] + ":" + clock[4..6] + "." + digits[6..], out _, out _)) { return null; }
+        var groups = rest.Split(Separators.ToCharArray(), StringSplitOptions.RemoveEmptyEntries);
+        string hour, minute, second, fraction;
+        if (groups.Length == 4)
+        {
+            if (groups[0].Length is < 1 or > 2 || groups[1].Length != 2 || groups[2].Length != 2 || groups[3].Length > 7) { return null; }
+            (hour, minute, second, fraction) = (groups[0].PadLeft(2, '0'), groups[1], groups[2], groups[3]);
+        }
+        else if (groups.Length is >= 1 and <= 3)
+        {
+            // Every group boundary must fall between hour|minute, minute|second or second|fraction.
+            var end = 0;
+            foreach (var group in groups[..^1])
+            {
+                end += group.Length;
+                if (end is not (2 or 4 or 6)) { return null; }
+            }
+            var digits = string.Concat(groups);
+            if (digits.Length is < 7 or > 13) { return null; }
+            (hour, minute, second, fraction) = (digits[..2], digits[2..4], digits[4..6], digits[6..]);
+        }
+        else { return null; }
+        if (!TimingTime.TryTimeOfDay(hour + ":" + minute + ":" + second + "." + fraction, out _, out _)) { return null; }
         var channelText = match.Groups["channel"].Value[1..];
         int? channel = channelText.All(c => c is '0' or 'O' or 'o') ? 0 : channelText.All(c => c is '1' or 'I' or 'i' or 'l') ? 1 : null;
-        return new(match.Groups["sequence"].Value, channel, clock, digits[6..]);
+        return new(match.Groups["sequence"].Value, channel, hour + minute + second, fraction);
     }
 
     /// <summary>
@@ -58,8 +81,13 @@ public static partial class AlgeReceiptRows
         // A row already marked for review (for example clipped at the image edge) is never read again.
         if (text.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal)) { return (null, false); }
         var record = ParseRecord(text);
-        if (record is not null) { return (record, false); }
         var stamps = TimingEvidenceMatching.ParseLine("row", text, new DateOnly(2000, 1, 1));
+        if (record is not null)
+        {
+            // Another timestamp elsewhere in the same text (for example beside the record) is a conflict.
+            var own = TimingTime.TryTimeOfDay(record.Time, out var ticks, out _) ? new DateTime(2000, 1, 1).Ticks + ticks : (long?)null;
+            return stamps.Any(x => x.Ticks != own) ? (null, true) : (record, false);
+        }
         if (stamps.Count == 0) { return (null, false); }
         if (stamps.Count > 1) { return (null, true); }
         var stamp = stamps[0];
@@ -105,6 +133,10 @@ public static partial class AlgeReceiptRows
                 + string.Join(" | ", alternatives.Select(x => x.Trim()).Where(x => x.Length > 0).Distinct(StringComparer.Ordinal));
             if (readings[i].Any(x => x.Conflict)) { decisions[i] = (Review("Several timestamps in one row"), null); continue; }
             if (values.Length == 0) { decisions[i] = (alternatives.Count > 0 ? alternatives[0] : "", null); continue; }
+            // Channels are compared across every complete reading, before any narrowing: the digit reader reads
+            // only the time, and a reading's channel stays evidence even when its time is incomplete.
+            var channels = values.Where(x => x.Channel is not null).Select(x => x.Channel).Distinct().ToArray();
+            if (channels.Length > 1) { decisions[i] = (Review("Readings disagree on channel"), null); continue; }
             // A reading with a different number of fractional digits than the receipt prints has lost or gained
             // a digit. It is structurally incomplete and is not a vote, like text the record format rejects.
             if (precision is { } printed && values.Any(x => x.Fraction.Length == printed)) { values = values.Where(x => x.Fraction.Length == printed).ToArray(); }
@@ -124,8 +156,6 @@ public static partial class AlgeReceiptRows
             else if (independent is not null && independent != values[0].Time.Replace(":", "", StringComparison.Ordinal))
             { decisions[i] = (Review("Digit reader reads " + Format(independent)), null); continue; }
             if (distinct.Length > 1) { decisions[i] = (Review("Readings disagree"), null); continue; }
-            var channels = values.Where(x => x.Channel is not null).Select(x => x.Channel).Distinct().ToArray();
-            if (channels.Length > 1) { decisions[i] = (Review("Readings disagree on channel"), null); continue; }
             if (values.Length < MinimumAgreeingReadings && independent is null) { decisions[i] = (Review("Only one complete reading"), null); continue; }
             if (precision is { } digits && values[0].Fraction.Length != digits)
             { decisions[i] = (Review("Fraction precision differs from the receipt"), null); continue; }

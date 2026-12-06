@@ -24,7 +24,7 @@ public sealed class ReceiptGlyphReaderTests
     // Cell positions of the ten time digits in "HH:MM:SS.ffff" (separators occupy a cell each).
     private static readonly int[] Cells = [0, 1, 3, 4, 6, 7, 9, 10, 11, 12];
 
-    private static (GrayRaster Image, string[] Rows) Receipt(int count, int seed)
+    private static (GrayRaster Image, string[] Rows) Receipt(int count, int seed, char? blankDigit = null)
     {
         var random = new Random(seed);
         var rows = Enumerable.Range(0, count).Select(_ => string.Concat(Enumerable.Range(0, 10).Select(_ => (char)('0' + random.Next(10))))).ToArray();
@@ -37,6 +37,7 @@ public sealed class ReceiptGlyphReaderTests
             for (var k = 0; k < 10; k++)
             {
                 var x0 = Left + Cells[k] * Pitch + r / 6;
+                if (rows[r][k] == blankDigit) { continue; } // printed too faintly to see
                 var glyph = Font[rows[r][k] - '0'];
                 for (var gy = 0; gy < 7; gy++)
                 {
@@ -87,6 +88,28 @@ public sealed class ReceiptGlyphReaderTests
         for (var i = 24; i < rows.Length; i++) { Assert.Equal(rows[i], reader.Read(RowCenter(i))); }
         // Blank paper below the last row has no digits to propose.
         Assert.Null(reader.Read(RowCenter(rows.Length + 1)));
+    }
+
+    [Fact]
+    public void ExcludesAnAgreedButWrongRowFromTrainingSoThatItCanBeVetoed()
+    {
+        var (image, rows) = Receipt(36, 4);
+        var jitter = new Random(9);
+        // Every OCR pass read one digit of row 5 identically wrong; the row was nevertheless agreed.
+        var wrong = rows[5][..9] + (char)('0' + (rows[5][9] - '0' + 5) % 10);
+        var training = Enumerable.Range(0, 24).Select(i => Training(i == 5 ? wrong : rows[i], i, jitter)).ToArray();
+        var reader = ReceiptGlyphReader.Train(image, training);
+        Assert.NotNull(reader);
+        Assert.Equal(rows[5], reader.Read(RowCenter(5)));
+    }
+
+    [Fact]
+    public void RefusesDigitsWithoutPrintedSamples()
+    {
+        // Labels name the digit 9, but none of its glyphs is visible: no template can be learned for it.
+        var (image, rows) = Receipt(36, 4, blankDigit: '9');
+        var jitter = new Random(9);
+        Assert.Null(ReceiptGlyphReader.Train(image, Enumerable.Range(0, 24).Select(i => Training(rows[i], i, jitter)).ToArray()));
     }
 
     [Fact]

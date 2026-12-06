@@ -15,6 +15,7 @@ public sealed class AlgeReceiptRowsTests
     [InlineData("124CO  12:45:10.5570", "124", 0, "12:45:10.5570")]
     [InlineData("133.C1 13 33 20.9188", "133", 1, "13:33:20.9188")]
     [InlineData("1 C0 12:20:00.12", "1", 0, "12:20:00.12")]
+    [InlineData("1 C0 1:12:04.1234", "1", 0, "01:12:04.1234")] // a one-digit hour is read only with its separators
     public void ReadsCompleteRecordsDespiteDamagedSeparators(string text, string sequence, int channel, string time)
     {
         var reading = AlgeReceiptRows.ParseRecord(text);
@@ -32,6 +33,12 @@ public sealed class AlgeReceiptRowsTests
     [InlineData("181 C1 14:61:38 7958")] // impossible minute
     [InlineData("13:28:16.8341")] // no sequence and channel
     [InlineData("Wi-Fi 6 HDMI 2.1")]
+    [InlineData("81 C0M 09:42:16.37 99")] // an extra digit group is not a finer fraction
+    [InlineData("81 C0M 12:09:42:16.37")] // nor is an extra clock component
+    [InlineData("146 C1 13:47:2.3456")] // a lost seconds digit does not borrow from the fraction
+    [InlineData("146 C1 13:47:2.3456 1")]
+    [InlineData("118 C1 1322102. 4895")] // a separator read as 1 joins groups across a field
+    [InlineData("1 C0 1:1204.1234")] // a one-digit hour with a lost separator is ambiguous
     public void RejectsIncompleteOrDamagedRecords(string text) => Assert.Null(AlgeReceiptRows.ParseRecord(text));
 
     [Fact]
@@ -142,6 +149,24 @@ public sealed class AlgeReceiptRowsTests
         Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix + "Readings disagree", decisions[5].Text, StringComparison.Ordinal);
         Assert.Equal("7 C0 13:06:30.9000", decisions[6].Text);
         Assert.Equal("8 C0 13:07:03.2735", decisions[7].Text);
+    }
+
+    [Fact]
+    public void DigitReaderNeverSettlesAChannelDispute()
+    {
+        string[][] agreed = [["1 C0 13:00:00.1000", "1 C0 13:00:00.1000"], ["2 C1 13:01:00.2000", "2 C1 13:01:00.2000"],
+            ["3 C0 13:02:00.3000", "3 C0 13:02:00.3000"]];
+        var decisions = AlgeReceiptRows.DecideRows([.. agreed, ["4 C1 13:03:16.8341", "4 C0 13:03:16.6341"]],
+            [null, null, null, "1303168341"]);
+        Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix + "Readings disagree on channel", decisions[3].Text, StringComparison.Ordinal);
+        Assert.Null(decisions[3].Proposed);
+    }
+
+    [Fact]
+    public void ATimestampBesideARecordMakesTheRowAConflict()
+    {
+        var texts = AlgeReceiptRows.Decide([["13:28:15.1234 139 C0 13:28:16.8341", "13:28:15.1234 139 C0 13:28:16.8341"]]);
+        Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix + "Several timestamps", texts[0], StringComparison.Ordinal);
     }
 
     [Fact]
