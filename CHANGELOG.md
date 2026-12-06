@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Download update accepts the published installer.** The update check no longer rejects a signed OpenSkiTime installer with "The installer product version did not match the update offer." Updating from 0.6.0 or 0.6.1 still needs this version installed once from the download page.
+
 ## [0.6.1] - 2026-12-06
 
 This version uses live protocol 2 and keeps the `.ost` series format of 0.6.0. It has no application changes and is published to verify updating an installed 0.6.0 with **Download update** and **Restart to update** in **Settings → About**.

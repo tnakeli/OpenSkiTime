@@ -184,6 +184,11 @@ public sealed class UpdateInstallerTests : IDisposable
     [InlineData("9.1.0-preview.2+build", "9.1.0-preview.2", false)]
     [InlineData("9.1.0-PREVIEW.2", "9.1.0-preview.2", false)]
     [InlineData(null, "9.1.0", false)]
+    // The product version an Inno Setup installer reports, as read from the published 0.6.1 installer.
+    [InlineData("0.6.1                                             ", "0.6.1", true)]
+    [InlineData("9.1.0-preview.2 ", "9.1.0-preview.2", true)]
+    [InlineData(" 9.1.0", "9.1.0", false)]
+    [InlineData("9.1.0 x", "9.1.0", false)]
     public void RequiresExactProductVersion(string? actual, string expected, bool matches)
     {
         if (matches) { WindowsInstallerVerifier.RequireVersion(actual, expected); }
