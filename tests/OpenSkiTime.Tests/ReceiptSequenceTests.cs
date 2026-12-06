@@ -94,6 +94,18 @@ public sealed class ReceiptSequenceTests
     }
 
     [Fact]
+    public void AGapOfMoreThanSixHoursFlagsTheSideWithFewerRows()
+    {
+        // printed 11:26 .. 11:29, the first two rows lost the hour tens digit: equal sides, all rows need review
+        var (_, broken) = Check("01:26:00.00", "01:27:00.10", "11:28:00.20", "11:29:00.30");
+        Assert.All(broken, b => Assert.True(b));
+
+        // one evening row after a long afternoon: only the rows at the gap and the shorter side
+        (_, broken) = Check("16:58:51.69", "16:59:09.88", "17:07:09.40", "23:39:24.28");
+        Assert.Equal([false, false, true, true], broken);
+    }
+
+    [Fact]
     public void DecimalsAreOpenWhenEveryTimeAlsoReadsWithOneDecimalMore()
     {
         // "12:10:23.45" printed with faint separators is the same digits as "1:21:02.345"

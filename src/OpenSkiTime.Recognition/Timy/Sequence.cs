@@ -189,8 +189,8 @@ internal static partial class Sequence
     /// <summary>
     /// Final check of the chosen times in printed order (ticks within the day). Records print in impulse order; one
     /// midnight wrap is accepted only from two evening rows (18:00 or later) to two rows before 06:00. Every row on
-    /// either side of a backward step is flagged (which side was misread is unknown), and so are both rows around a
-    /// forward gap of more than six hours (a misread hour tens digit).
+    /// either side of a backward step is flagged (which side was misread is unknown); a forward gap of more than six
+    /// hours (a misread hour tens digit) flags both rows at the gap and every row on the side with fewer rows.
     /// </summary>
     public static (int[] day, bool[] broken) CheckOrder(IReadOnlyList<long> ticks, IReadOnlyList<bool>? trusted = null)
     {
@@ -223,7 +223,14 @@ internal static partial class Sequence
                 for (int k = 0; k < j; k++) if (t[k] > t[j]) broken[idx[k]] = true;
                 for (int l = j; l < m; l++) if (t[l] < t[j - 1]) broken[idx[l]] = true;
             }
-            else if (t[j] - t[j - 1] > 6 * H) { broken[idx[j - 1]] = true; broken[idx[j]] = true; }
+            else if (t[j] - t[j - 1] > 6 * H)
+            {
+                // a lost or extra hour tens digit makes a ten-hour step: both rows at the gap, and the side with fewer
+                // rows (both sides when they are equal), may be misread
+                broken[idx[j - 1]] = true; broken[idx[j]] = true;
+                if (j <= m - j) for (int k = 0; k < j; k++) broken[idx[k]] = true;
+                if (m - j <= j) for (int l = j; l < m; l++) broken[idx[l]] = true;
+            }
         }
         if (wrapAt >= 0)
         {

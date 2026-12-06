@@ -204,13 +204,19 @@ internal sealed class TimyReceiptReader : IDisposable
             bool corrected = sol.IsCorrected(i);
             bool lnOk = rd != null && rd.Value.ln == sol.Lns[i];
             var rl = right.Lines[sol.Rp[i].Line];
-            int xn0 = sol.LeftOf[i] >= 0 ? Math.Min(rl.Xs, left.Lines[sol.L[sol.LeftOf[i]].Line].Xs) : rl.Xs;
+            sol.Orphans.TryGetValue(i, out var orphan);
+            int xn0 = sol.LeftOf[i] >= 0 ? Math.Min(rl.Xs, left.Lines[sol.L[sol.LeftOf[i]].Line].Xs)
+                : orphan.Row != null ? Math.Min(rl.Xs, orphan.Xs) : rl.Xs;
             var (bx, by, bw, bhgt, edge) = ToImage(reg, xn0, rl.Xe, rl.Y - 0.35 * P, rl.Y + 0.35 * P);
+            // the analysed area may cut a row inside the photograph as well
+            bool cut = rl.Xe >= reg.Box.X1 - 0.8 * P || xn0 <= reg.Box.X0 + 0.8 * P;
+            var leftRow = sol.LeftOf[i] >= 0 ? sol.L[sol.LeftOf[i]] : orphan.Row;
             string? reason = lowRes ? "Resolution too low; photograph the receipt closer"
                 : edge ? "Row touches the image boundary"
+                : cut ? "Row reaches the edge of the analysed receipt area"
                 : corrected ? "Time differs from the raw reading; chosen from the neighbouring rows"
                 : sol.LeftAvailable && !lnOk ? "Printed row number does not match the sequence"
-                : conf < _opt.ReviewThreshold || WeakSupport(sol.Rp[i]) || (rd != null && sol.LeftOf[i] >= 0 && WeakSupport(sol.L[sol.LeftOf[i]])) ? "Uncertain digits"
+                : conf < _opt.ReviewThreshold || WeakSupport(sol.Rp[i]) || (rd != null && leftRow != null && WeakSupport(leftRow)) ? "Uncertain digits"
                 : rd is { ch: > 1 } ? "Channel is not start (C0) or finish (C1)" : null;
             entries.Add(new TimyEntry
             {
@@ -235,7 +241,7 @@ internal sealed class TimyReceiptReader : IDisposable
         var (days, broken) = Sequence.CheckOrder(entries.Select(e => e.Time.Ticks).ToList(), entries.Select(e => !e.NeedsReview).ToList());
         int decimals = right.Grammar.Length - ConstrainedCtc.FirstFractionSlot;
         // rows already sent to review may be garbled: they neither settle the decimals nor anchor a midnight wrap
-        var texts = entries.Where(e => !e.NeedsReview).Select(e => e.TimeText).ToList();
+        var texts = entries.Where((e, i) => !e.NeedsReview && !broken[i]).Select(e => e.TimeText).ToList();
         bool formatOpen = !right.DecimalsMeasured
             && (Sequence.AlternativeFormatFits(texts, decimals - 1) || Sequence.AlternativeFormatFits(texts, decimals + 1));
         for (int i = 0; i < entries.Count; i++)
@@ -274,7 +280,7 @@ internal sealed class TimyReceiptReader : IDisposable
         {
             var row = Fuse(extra.Probs[k], extra.Grammar, lines[k].Y, k);
             if (row == null || row.W <= 0.2 || Sequence.ReadLeft(row) is not { } rd) continue;
-            sol.Reads[orphans[k]] = rd; found++;
+            sol.Reads[orphans[k]] = rd; sol.Orphans[orphans[k]] = (row, lines[k].Xs); found++;
         }
         if (found > 0) sol.Lns = Sequence.InferLineNumbers(sol.Reads.Select(r => (r?.ln, r?.conf ?? 0)).ToList());
         _opt.Log?.Invoke($"left part read along the time row: {found}/{orphans.Count}");
@@ -321,6 +327,8 @@ internal sealed class TimyReceiptReader : IDisposable
         public List<RowReading> Rp = new();
         public List<int> LeftOf = new();
         public List<(int ln, int ch, double conf, double chConf)?> Reads = new();
+        /// <summary>Left parts read along the time row (no left line of their own): the reading and where it starts.</summary>
+        public Dictionary<int, (RowReading? Row, int Xs)> Orphans = new();
         public bool LeftAvailable;
         public int[] Lns = Array.Empty<int>();
         public List<List<TimeCand>> BaseC = new();
