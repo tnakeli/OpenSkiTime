@@ -28,10 +28,10 @@ public static partial class AlgeReceiptRows
     // Thermal printers render ':' and '.' as faint dots. OCR reports them as these characters,
     // as spaces, or drops them. Digits are never inferred: only separators are tolerated.
     private const string Separators = " \t:.,;'`°·/\\-‘’\"";
-    [GeneratedRegex(@"(?:^|[ \t])(?<sequence>[0-9]{1,6})[ \t.]*(?<channel>[Cc€][01OoIil]{1,2})M?(?<rest>(?:[ \t].*)?)$",
+    [GeneratedRegex(@"(?:^|[ \t])(?<sequence>[0-9]{1,6})[ \t.]*(?<channel>[Cc€][01OoIil]{1,2})[Mm]?(?<rest>(?:[ \t].*)?)$",
         RegexOptions.CultureInvariant)]
     private static partial Regex RecordPrefix();
-    [GeneratedRegex(@"(?:^|[^\p{L}\p{N}])[Cc€](?<channel>[01OoIil]{1,2})M?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:^|[^\p{L}\p{N}])[Cc€](?<channel>[01OoIil]{1,2})[Mm]?$", RegexOptions.CultureInvariant)]
     private static partial Regex TrailingChannel();
     [GeneratedRegex(@"^[ 	]*[0-9][ 	]+(?<time>[0-9]{2}.*)$", RegexOptions.CultureInvariant)]
     private static partial Regex ChannelDigitThenTime();
@@ -107,10 +107,11 @@ public static partial class AlgeReceiptRows
     /// Several timestamps in one alternative are a conflict; timestamp text that is not a complete time field
     /// (for example a damaged record) is a dissent: it gives no reading and stops the row from being proposed.
     /// </summary>
-    private static (AlgeReceiptReading? Reading, bool Conflict, bool Damaged) Read(string text)
+    private static (AlgeReceiptReading? Reading, bool Conflict, bool Damaged, bool Unanchored) Read(string text)
     {
         // A row already marked for review (for example clipped at the image edge) is never read again.
-        if (text.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal)) { return (null, false, false); }
+        if (text.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal)) { return (null, false, false, false); }
+        var unanchored = false;
         var stamps = TimingEvidenceMatching.ParseLine("row", text, new DateOnly(2000, 1, 1));
         var trimmed = text.Trim();
         var reading = ParseRecord(trimmed);
@@ -130,12 +131,18 @@ public static partial class AlgeReceiptRows
             var channelMatch = TrailingChannel().Match(trimmed[..start]);
             int? channel = channelMatch.Success ? ChannelOf(channelMatch.Groups["channel"].Value)
                 : start > 0 && trimmed[start - 1] is 'C' or 'c' or '€' && run.TrimStart() is { Length: > 0 } digit ? ChannelOf(digit[..1]) : null;
-            if (time is { } value) { reading = new(null, channel, value.Clock, value.Fraction); }
+            if (time is { } value)
+            {
+                reading = new(null, channel, value.Clock, value.Fraction);
+                // Without a channel letter the time cannot be told from a time that lost its hour and kept the
+                // sequence number ("14 28:16.8341"): such a reading is never a vote, only a check (see DecideRows).
+                unanchored = channel is null && !(start > 0 && trimmed[start - 1] is 'C' or 'c' or '€');
+            }
         }
-        if (reading is null) { return stamps.Count > 1 ? (null, true, false) : (null, false, stamps.Count == 1); }
+        if (reading is null) { return stamps.Count > 1 ? (null, true, false, false) : (null, false, stamps.Count == 1, false); }
         // Another timestamp elsewhere in the same text (for example beside the record) is a conflict.
         var own = TimingTime.TryTimeOfDay(reading.Time, out var ticks, out _) ? new DateTime(2000, 1, 1).Ticks + ticks : (long?)null;
-        return stamps.Any(x => x.Ticks != own) ? (null, true, false) : (reading, false, false);
+        return stamps.Any(x => x.Ticks != own) ? (null, true, false, false) : (reading, false, false, unanchored);
     }
 
     /// <summary>
@@ -163,7 +170,7 @@ public static partial class AlgeReceiptRows
         // Only rows that could be proposed on their own count: no conflict and at least two complete readings that
         // agree on time and channel. A tie between precisions leaves the precision unknown (nothing is filtered).
         var precisions = readings.Where(row => !row.Any(x => x.Conflict || x.Damaged))
-            .Select(row => row.Where(x => x.Reading is not null).Select(x => x.Reading!).ToArray())
+            .Select(row => row.Where(x => x.Reading is not null && !x.Unanchored).Select(x => x.Reading!).ToArray())
             .Where(row => row.Length >= MinimumAgreeingReadings && row.Select(x => x.Time).Distinct(StringComparer.Ordinal).Count() == 1
                 && row.Where(x => x.Channel is not null).Select(x => x.Channel).Distinct().Count() <= 1)
             .Select(row => row[0].Fraction.Length).ToArray();
@@ -174,11 +181,13 @@ public static partial class AlgeReceiptRows
         for (var i = 0; i < rows.Count; i++)
         {
             var alternatives = rows[i];
-            var values = readings[i].Where(x => x.Reading is not null).Select(x => x.Reading!).ToArray();
+            var values = readings[i].Where(x => x.Reading is not null && !x.Unanchored).Select(x => x.Reading!).ToArray();
+            var unanchoredValues = readings[i].Where(x => x.Reading is not null && x.Unanchored).Select(x => x.Reading!).ToArray();
             string Review(string reason) => TimingEvidenceMatching.OcrReviewRequiredPrefix + reason + ": "
                 + string.Join(" | ", alternatives.Select(x => x.Trim()).Where(x => x.Length > 0).Distinct(StringComparer.Ordinal));
             if (readings[i].Any(x => x.Conflict)) { decisions[i] = (Review("Several timestamps in one row"), null); continue; }
             if (readings[i].Any(x => x.Damaged)) { decisions[i] = (Review("Incomplete or damaged record"), null); continue; }
+            if (values.Length == 0 && unanchoredValues.Length > 0) { decisions[i] = (Review("No record prefix"), null); continue; }
             if (values.Length == 0) { decisions[i] = (alternatives.Count > 0 ? alternatives[0] : "", null); continue; }
             // Channels are compared across every complete reading, before any narrowing: the digit reader reads
             // only the time, and a reading's channel stays evidence even when its time is incomplete.
@@ -211,7 +220,7 @@ public static partial class AlgeReceiptRows
             { decisions[i] = (Review("Digit reader reads " + Format(independent)), null); continue; }
             if (distinct.Length > 1) { decisions[i] = (Review("Readings disagree"), null); continue; }
             if (values.Length < MinimumAgreeingReadings && independent is null) { decisions[i] = (Review("Only one complete reading"), null); continue; }
-            if (setAside.Any(x => !Compatible(x, values[0])))
+            if (setAside.Any(x => !Compatible(x, values[0])) || unanchoredValues.Any(x => x.Time != values[0].Time))
             { decisions[i] = (Review("Readings disagree"), null); continue; }
             if (precision is { } digits && values[0].Fraction.Length != digits)
             { decisions[i] = (Review("Fraction precision differs from the receipt"), null); continue; }

@@ -246,11 +246,29 @@ public sealed class AlgeReceiptRowsTests
     }
 
     [Fact]
-    public void ReadsTheTimeFieldWhenSequenceAndChannelAreIllegible()
+    public void ATimeWithoutRecordPrefixOnlyChecksOtherReadings()
     {
+        // Without sequence and channel, a time cannot be told from one that lost its hour and kept the sequence.
         var decisions = AlgeReceiptRows.DecideRows([["Pmedr 13°57 02,41", "fee 13:57:02.41"]], null);
+        Assert.Null(decisions[0].Proposed);
+        decisions = AlgeReceiptRows.DecideRows([["14 28:16.8341", "14 28:16.8341"]], null);
+        Assert.Null(decisions[0].Proposed);
+        decisions = AlgeReceiptRows.DecideRows([["126 G 1 18:04.1177", "fee 1 18:04.1177"]], null);
+        Assert.Null(decisions[0].Proposed);
+        // Beside complete records it is a check: it must agree, and it does not count as a vote.
+        decisions = AlgeReceiptRows.DecideRows([["fee 13:57:02.41", "2 C1M 13:57:02.41", "2 C1M 13:57:02.41"]], null);
         Assert.Equal("13:57:02.41", decisions[0].Proposed?.Time);
-        Assert.Null(decisions[0].Proposed?.Channel);
+        decisions = AlgeReceiptRows.DecideRows([["fee 13:57:02.47", "2 C1M 13:57:02.41", "2 C1M 13:57:02.41"]], null);
+        Assert.Null(decisions[0].Proposed);
+        decisions = AlgeReceiptRows.DecideRows([["fee 13:57:02.41", "2 C1M 13:57:02.41"]], null);
+        Assert.Null(decisions[0].Proposed);
+    }
+
+    [Fact]
+    public void ALowercaseMStillLeavesTheChannelInTheChannelCheck()
+    {
+        var decisions = AlgeReceiptRows.DecideRows([["139 C0m 13:28:16.8341", "139 C1M 13:28:16.8341", "139 C1M 13:28:16.8341"]], null);
+        Assert.Null(decisions[0].Proposed);
     }
 
     [Theory]

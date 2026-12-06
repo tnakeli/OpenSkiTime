@@ -106,7 +106,7 @@ public sealed class TimingReceiptOcrTests
         Assert.Equal(times.Length, times.Distinct(StringComparer.Ordinal).Count());
         Assert.All(parsed, x => Assert.True(x.Channel is null || x.Channel == Array.IndexOf(printed,
             new DateTime(x.Ticks).ToString("HH:mm:ss.ffff", System.Globalization.CultureInfo.InvariantCulture)) % 2));
-        Assert.InRange(times.Length, 56, printed.Length);
+        Assert.InRange(times.Length, 52, printed.Length);
         // Rows that are not proposed remain visible for manual review.
         Assert.All(recognized.Lines.Where(x => x.Text.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal)),
             x => Assert.Empty(TimingEvidenceMatching.ParseLine("review", x.Text, date)));

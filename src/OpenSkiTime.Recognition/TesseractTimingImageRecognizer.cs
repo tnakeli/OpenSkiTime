@@ -38,7 +38,7 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
             { throw new DomainValidationException("The image must be between 20 pixels per side and 40 megapixels. Crop the receipt and try again."); }
             using var engine = new TesseractEngine(directory, "eng", EngineMode.LstmOnly);
             engine.SetVariable("preserve_interword_spaces", "1");
-            var whole = RecognizeImage(engine, pixels, ct);
+            var whole = RecognizeImage(engine, pixels, ct, out _);
             if (whole is not null && Records(whole) > 0 && Proposed(whole) >= MinimumProposedShare * Records(whole)) { return whole; }
             // No receipt was found in the photograph as a whole, or most of its rows stayed unresolved: a small,
             // creased receipt on a patterned background. Locate its printed rows without OCR, crop and enlarge them,
@@ -84,7 +84,9 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
             : source.BinarizeSauvolaTiled(radius, LocatedContrastFactor, (source.Width + 2047) / 2048, (source.Height + 2047) / 2048);
         using var target = binary.ConvertTo8(0);
         ct.ThrowIfCancellationRequested();
-        if (RecognizeImage(engine, target, ct) is not { } found) { return null; }
+        // Every OCR pass reads the same enlarged, thresholded crop, so the passes can agree on the same wrong digit.
+        // Rows from it are proposed only when the receipt's own digit shapes check each proposed digit.
+        if (RecognizeImage(engine, target, ct, out var digitShapes) is not { } found || !digitShapes) { return null; }
         // A row that reaches the edge of the crop (and so possibly of the photograph) may be cut off: it goes to review.
         return new(found.Engine + " / located receipt", found.Lines
             .Select(line => line.Text.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal)
@@ -101,8 +103,9 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
             ReadLines(engine, pixels, new(0, 0, pixels.Width, pixels.Height), ct).Select(line => MarkImageBoundary(line, pixels.Width, pixels.Height)).ToArray());
 
     // Reads a receipt in the image, or returns null when no receipt column is found.
-    private static TimingImageText? RecognizeImage(TesseractEngine engine, Pix pixels, CancellationToken ct)
+    private static TimingImageText? RecognizeImage(TesseractEngine engine, Pix pixels, CancellationToken ct, out bool digitShapes)
     {
+        digitShapes = false;
         {
             var words = new List<RecognizedTimingLine>();
             var lines = ReadLines(engine, pixels, new(0, 0, pixels.Width, pixels.Height), ct, words);
@@ -111,7 +114,7 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
             receiptColumn ??= FindChannelColumn(words, pixels.Width, pixels.Height);
             if (receiptColumn is { } column)
             {
-                var receiptLines = ReadReceiptRows(engine, pixels, column, useLocalContrast, ct, out var digitShapes);
+                var receiptLines = ReadReceiptRows(engine, pixels, column, useLocalContrast, ct, out digitShapes);
                 if (receiptLines.Count > 0)
                 {
                     // Text beside a detected receipt (another roll, labels, background) has a single reading
