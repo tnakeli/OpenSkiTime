@@ -118,6 +118,19 @@ public sealed class ReceiptSequenceTests
     }
 
     [Fact]
+    public void RowStartsAreNeverPairedWithTheTimeOfAnotherRow()
+    {
+        // twenty rows; the start of row 17 and the time of row 20 were not found, and the paper curls slightly
+        const double pitch = Layout.P;
+        var left = Enumerable.Range(0, 20).Where(r => r != 16).Select(r => new RowReading { Y = r * pitch + 0.2 * r }).ToList();
+        var right = Enumerable.Range(0, 19).Select(r => new RowReading { Y = r * pitch }).ToList();
+        var pairs = Sequence.Pair(left, right);
+        Assert.NotEmpty(pairs);
+        Assert.All(pairs, p => Assert.True(Math.Abs(left[p.l].Y - right[p.r].Y) < 0.5 * pitch, $"left {p.l} paired with right {p.r}"));
+        Assert.Equal(18, pairs.Count);
+    }
+
+    [Fact]
     public void DecimalsAreOpenWhenEveryTimeAlsoReadsWithOneDecimalMore()
     {
         // "12:10:23.45" printed with faint separators is the same digits as "1:21:02.345"
