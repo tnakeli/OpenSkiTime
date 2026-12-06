@@ -1,0 +1,77 @@
+using OpenSkiTime.Recognition.Timy;
+using Xunit;
+
+namespace OpenSkiTime.Tests;
+
+// The receipt reader's final checks on the chosen times; no image or native library is needed.
+public sealed class ReceiptSequenceTests
+{
+    private static long T(string text) => TimeSpan.ParseExact(text, @"hh\:mm\:ss\.FFFFFFF", System.Globalization.CultureInfo.InvariantCulture).Ticks;
+
+    private static (int[] day, bool[] broken) Check(params string[] times) => Sequence.CheckOrder(times.Select(T).ToList());
+
+    [Fact]
+    public void TimesInPrintedOrderPass()
+    {
+        var (day, broken) = Check("13:20:50.10", "13:20:58.00", "13:21:59.00", "16:00:00.00");
+        Assert.All(broken, b => Assert.False(b));
+        Assert.All(day, d => Assert.Equal(0, d));
+    }
+
+    [Fact]
+    public void ARowEarlierThanTheRowBeforeItFlagsBothSides()
+    {
+        // printed 13:20:58.50, misread as 13:20:53.50: the row before it may just as well be the misread one
+        var (_, broken) = Check("13:20:50.10", "13:20:58.00", "13:20:53.50", "13:20:59.00", "13:20:59.50");
+        Assert.Equal([false, true, true, false, false], broken);
+    }
+
+    [Fact]
+    public void AMisreadEarlyHourIsNotTakenAsMidnight()
+    {
+        // an afternoon receipt whose last rows lost the leading '1' of the hour
+        var (day, broken) = Check("13:20:10.00", "13:21:10.00", "13:22:10.00", "03:23:10.00", "03:24:10.00");
+        Assert.All(broken, b => Assert.True(b));
+        Assert.All(day, d => Assert.Equal(0, d));
+    }
+
+    [Fact]
+    public void AMidnightWrapNeedsTwoRowsOnEachSide()
+    {
+        var (day, broken) = Check("23:31:54.03", "23:32:01.27", "01:27:24.65", "01:27:39.16");
+        Assert.Equal([0, 0, 1, 1], day);
+        Assert.All(broken, b => Assert.False(b));
+
+        // only one row after midnight: it may be a misread hour
+        (day, broken) = Check("23:31:54.03", "23:32:01.27", "01:27:24.65");
+        Assert.All(day, d => Assert.Equal(0, d));
+        Assert.True(broken[2]);
+    }
+
+    [Fact]
+    public void ASecondWrapIsNotAccepted()
+    {
+        var (_, broken) = Check("22:00:00.00", "23:00:00.00", "01:00:00.00", "02:00:00.00", "01:30:00.00");
+        Assert.Contains(true, broken);
+    }
+
+    [Fact]
+    public void AGapOfMoreThanSixHoursFlagsBothRows()
+    {
+        // printed 11:27:00.10, the hour tens lost: ten hours before the next row
+        var (_, broken) = Check("01:27:00.10", "11:28:00.20", "11:29:00.30");
+        Assert.Equal([true, true, false], broken);
+    }
+
+    [Fact]
+    public void DecimalsAreOpenWhenEveryTimeAlsoReadsWithOneDecimalMore()
+    {
+        // "12:10:23.45" printed with faint separators is the same digits as "1:21:02.345"
+        Assert.True(Sequence.AlternativeFormatFits(["01:21:02.345", "01:21:04.355"], 2));
+        Assert.True(Sequence.AlternativeFormatFits(["12:10:23.45", "12:11:25.46"], 3));
+        // one row that cannot be read the other way settles it
+        Assert.False(Sequence.AlternativeFormatFits(["12:10:23.45", "12:16:25.46"], 3));
+        Assert.False(Sequence.AlternativeFormatFits(["13:57:01.48"], 1));
+        Assert.False(Sequence.AlternativeFormatFits(["12:44:32.6927"], 5));
+    }
+}

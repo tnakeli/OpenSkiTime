@@ -23,9 +23,9 @@ NuGet packages: OpenCvSharp4 4.14.0.20261127 and OpenCvSharp4.runtime.win.slim 4
 Copyright (c) shimat
 Source: https://github.com/shimat/opencvsharp
 License: Apache License 2.0; see Apache-2.0.txt.
-The native library is built from OpenCV (https://github.com/opencv/opencv, Apache License 2.0) together with
-the image codec libraries OpenCV bundles (libjpeg-turbo, libpng, zlib, libtiff, libwebp, OpenJPEG), each under
-its own permissive license as listed in https://github.com/opencv/opencv/tree/4.x/3rdparty.
+The native library is built from OpenCV 4.14.0 (https://github.com/opencv/opencv, Apache License 2.0) and
+statically includes libjpeg-turbo, libpng, zlib, libtiff, libwebp, OpenJPEG, OpenEXR and Intel IPP for OpenCV;
+their license texts are in OpenCV-ThirdPartyNotices.txt.
 
 The model is downloaded and verified at build time. Recognition does not
 download models or send image content to a network service at runtime.

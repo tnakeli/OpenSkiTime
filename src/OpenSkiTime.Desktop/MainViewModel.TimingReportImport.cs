@@ -307,5 +307,5 @@ public sealed partial class MainViewModel
         _reportImageCancellation?.Cancel(); ResetReportDeviceRead(); ClearReportPreview(); ReportImages.Clear(); SelectedReportImage = null; ReportImageOriginalSize = false;
         ReportInputMode = ReportImageInputMode;
     }
-    private void DisposeReportUi() { _extraImpulseDecision?.TrySetResult(false); DisposeReportAutosave(); _reportImageCancellation?.Cancel(); ResetReportDeviceRead(); _reportSubmissionCancellation?.Cancel(); ReportImagePreview?.Dispose(); }
+    private void DisposeReportUi() { _extraImpulseDecision?.TrySetResult(false); DisposeReportAutosave(); _reportImageCancellation?.Cancel(); ResetReportDeviceRead(); _reportSubmissionCancellation?.Cancel(); ReportImagePreview?.Dispose(); _reportRecognizer.Dispose(); }
 }

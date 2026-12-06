@@ -8,6 +8,7 @@
     <Content Include="obj/models/ch_PP-OCRv4_rec_infer.onnx" Link="models/ch_PP-OCRv4_rec_infer.onnx" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Licenses/Apache-2.0.txt" Link="licenses/recognition/Apache-2.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Licenses/Recognition-Sources.txt" Link="licenses/recognition/Recognition-Sources.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Licenses/OpenCV-ThirdPartyNotices.txt" Link="licenses/recognition/OpenCV-ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Licenses/OnnxRuntime-LICENSE.txt" Link="licenses/recognition/OnnxRuntime-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Licenses/OnnxRuntime-ThirdPartyNotices.txt" Link="licenses/recognition/OnnxRuntime-ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

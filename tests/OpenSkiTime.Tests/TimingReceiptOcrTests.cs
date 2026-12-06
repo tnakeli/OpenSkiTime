@@ -40,7 +40,7 @@ public sealed class TimingReceiptOcrTests : IClassFixture<TimingReceiptOcrTests.
         var recognized = await _recognizer.RecognizeAsync(bytes);
         Assert.StartsWith(ReceiptTimingImageRecognizer.EngineName, recognized.Engine, StringComparison.Ordinal);
         // The header lines are not records.
-        Assert.Equal(["1 C0 12:00:00.1234", "2 C1 12:01:00.1234", "3 C0 12:02:00.5678", "4 C1 12:03:00.5678"], recognized.Lines.Select(x => x.Text));
+        Assert.Equal(["1 C0M 12:00:00.1234", "2 C1M 12:01:00.1234", "3 C0M 12:02:00.5678", "4 C1M 12:03:00.5678"], recognized.Lines.Select(x => x.Text));
         var evidence = Proposals(recognized);
         Assert.Equal(new int?[] { 0, 1, 0, 1 }, evidence.Select(x => x.Channel));
         Assert.All(evidence, x => Assert.Equal(4, x.Precision));
@@ -113,6 +113,22 @@ public sealed class TimingReceiptOcrTests : IClassFixture<TimingReceiptOcrTests.
     [Fact]
     public async Task RejectsDataThatIsNotAnImage()
         => await Assert.ThrowsAsync<DomainValidationException>(() => _recognizer.RecognizeAsync("not an image"u8.ToArray()));
+
+    [Fact]
+    public async Task RejectsAnImageFarLongerThanItIsWide()
+    {
+        using var strip = new OpenCvSharp.Mat(20, 1200, OpenCvSharp.MatType.CV_8UC1, OpenCvSharp.Scalar.All(255));
+        await Assert.ThrowsAsync<DomainValidationException>(() => _recognizer.RecognizeAsync(strip.ToBytes(".png")));
+    }
+
+    [Fact]
+    public async Task ADisposedRecognizerRefusesNewReads()
+    {
+        var recognizer = new ReceiptTimingImageRecognizer();
+        recognizer.Dispose();
+        recognizer.Dispose();
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => recognizer.RecognizeAsync(Fixture("timing-receipt.png")));
+    }
 
     [Fact]
     public async Task ACancelledReadStopsBeforeRecognition()

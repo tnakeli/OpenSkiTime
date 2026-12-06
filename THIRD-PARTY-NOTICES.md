@@ -47,11 +47,14 @@ cropped to the flag. They are embedded in the application and used by `NationFla
 ## Offline receipt recognition
 
 Project: PaddleOCR PP-OCRv4 text recognition model (https://github.com/PaddlePaddle/PaddleOCR), ONNX conversion by
-RapidOCR (https://github.com/RapidAI/RapidOCR)Purpose: reads printed timing receipts locallyLicense: Apache License 2.0; the model file is downloaded at build time from a pinned revision, verified by SHA-256 and
-redistributed unchanged.
+RapidOCR (https://github.com/RapidAI/RapidOCR)\
+Purpose: reads printed timing receipts locally\
+License: Apache License 2.0; the model file is downloaded at build time from a pinned revision, verified by SHA-256
+and redistributed unchanged.
 
 The model runs on ONNX Runtime (Microsoft, MIT License) and the receipt layout is analysed with OpenCvSharp and OpenCV
-(Apache License 2.0). Sources, revisions and license texts are listed in
+(Apache License 2.0). The native OpenCV library includes libjpeg-turbo, libpng, zlib, libtiff, libwebp, OpenJPEG,
+OpenEXR and Intel IPP for OpenCV under their own permissive licenses. Sources, revisions and license texts are listed in
 `src/OpenSkiTime.Recognition/Licenses/Recognition-Sources.txt` and installed under `licenses/recognition`.
 
 ## Other dependencies

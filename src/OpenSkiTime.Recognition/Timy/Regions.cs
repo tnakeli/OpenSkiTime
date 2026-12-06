@@ -203,6 +203,9 @@ internal static class Regions
     /// <summary>Skews below this (degrees) are left to the line fitting, which handles about ±5° by itself.</summary>
     private const double MinRotation = 1.0;
 
+    /// <summary>Largest table area, in pixels at the normalised 24 px row pitch, that is analysed (48 MB per working buffer).</summary>
+    private const long MaxNormalisedPixels = 12_000_000;
+
     /// <summary>Layout analysis; yields one result per plausible table candidate (best first), lazily.</summary>
     public static IEnumerable<RegionResult> Analyze(Mat gray, Action<string>? log = null, CancellationToken ct = default)
     {
@@ -242,32 +245,57 @@ internal static class Regions
         {
             log?.Invoke($"pitch {pitch:F1}px (work scale {pre:F2}), box {box}");
             ct.ThrowIfCancellationRequested();
-            var res = AnalyzeTable(g0, pre, rotate ? rotM : null, canvas, pitch, box, log, sw);
+            var res = AnalyzeTable(g0, pre, rotate ? rotM : null, canvas, pitch, box, log, sw, ct);
             if (res != null) yield return res;
         }
     }
 
     private static RegionResult? AnalyzeTable(Mat g0, double pre, Mat? rotM, Size canvas, double pitch, Box box,
-                                              Action<string>? log, System.Diagnostics.Stopwatch sw)
+                                              Action<string>? log, System.Diagnostics.Stopwatch sw, CancellationToken ct)
     {
         bool rotate = rotM != null;
         double s = P / pitch * pre;
         double sb = P / pitch;
+        // Only the table and a margin around it are normalised: small rows in a large photograph would otherwise
+        // enlarge the whole photograph many times over.
+        double fullW = rotate ? canvas.Width * sb : g0.Cols * s, fullH = rotate ? canvas.Height * sb : g0.Rows * s;
+        int crop = (int)(7 * P);
+        int ox = Math.Max(0, (int)(box.X0 * sb) - crop), oy = Math.Max(0, (int)(box.Y0 * sb) - crop);
+        int ex = (int)Math.Min(Math.Round(fullW), (int)(box.X1 * sb) + crop), ey = (int)Math.Min(Math.Round(fullH), (int)(box.Y1 * sb) + crop);
+        if (ex - ox < 2 * P || ey - oy < 2 * P) { log?.Invoke("table too small"); return null; }
+        if ((long)(ex - ox) * (ey - oy) > MaxNormalisedPixels) { log?.Invoke("table too large at the normalised scale"); return null; }
+        var outSize = new Size(ex - ox, ey - oy);
         using var g = new Mat();
         if (!rotate)
-            Cv2.Resize(g0, g, new Size(0, 0), s, s, s > 1 ? InterpolationFlags.Cubic : InterpolationFlags.Area);
+        {
+            if (s > 1)
+            {
+                // the same pixel-centre convention as resize: x_norm = s * x + (s - 1) / 2
+                using var M = new Mat(2, 3, MatType.CV_64FC1);
+                M.Set(0, 0, s); M.Set(0, 1, 0.0); M.Set(0, 2, 0.5 * (s - 1) - ox);
+                M.Set(1, 0, 0.0); M.Set(1, 1, s); M.Set(1, 2, 0.5 * (s - 1) - oy);
+                Cv2.WarpAffine(g0, g, M, outSize, InterpolationFlags.Cubic, BorderTypes.Replicate);
+            }
+            else
+            {
+                using var small = new Mat();
+                Cv2.Resize(g0, small, new Size(0, 0), s, s, InterpolationFlags.Area);
+                var r = new Rect(ox, oy, Math.Min(outSize.Width, small.Cols - ox), Math.Min(outSize.Height, small.Rows - oy));
+                using var roi = new Mat(small, r);
+                roi.CopyTo(g);
+            }
+        }
         else
         {
             // one interpolation from the original: x_norm = sb * (A * (pre * x) + t)  (pixel-centre convention like resize)
             double a00 = rotM!.At<double>(0, 0), a01 = rotM.At<double>(0, 1), a02 = rotM.At<double>(0, 2);
             double a10 = rotM.At<double>(1, 0), a11 = rotM.At<double>(1, 1), a12 = rotM.At<double>(1, 2);
-            var outSize = new Size((int)Math.Round(canvas.Width * sb), (int)Math.Round(canvas.Height * sb));
             if (s >= 1)
             {
                 double k = sb * pre, c = 0.5 * (k - 1);
                 using var M = new Mat(2, 3, MatType.CV_64FC1);
-                M.Set(0, 0, k * a00); M.Set(0, 1, k * a01); M.Set(0, 2, sb * a02 + c * (a00 + a01) + 0.5 * (sb - 1) - 0.5 * (sb - 1) * 0);
-                M.Set(1, 0, k * a10); M.Set(1, 1, k * a11); M.Set(1, 2, sb * a12 + c * (a10 + a11));
+                M.Set(0, 0, k * a00); M.Set(0, 1, k * a01); M.Set(0, 2, sb * a02 + c * (a00 + a01) - ox);
+                M.Set(1, 0, k * a10); M.Set(1, 1, k * a11); M.Set(1, 2, sb * a12 + c * (a10 + a11) - oy);
                 Cv2.WarpAffine(g0, g, M, outSize, InterpolationFlags.Cubic, BorderTypes.Replicate);
             }
             else
@@ -276,17 +304,20 @@ internal static class Regions
                 using var g1 = new Mat();
                 Cv2.Resize(g0, g1, new Size(0, 0), s, s, InterpolationFlags.Area);
                 using var M = new Mat(2, 3, MatType.CV_64FC1);
-                M.Set(0, 0, a00); M.Set(0, 1, a01); M.Set(0, 2, sb * a02);
-                M.Set(1, 0, a10); M.Set(1, 1, a11); M.Set(1, 2, sb * a12);
+                M.Set(0, 0, a00); M.Set(0, 1, a01); M.Set(0, 2, sb * a02 - ox);
+                M.Set(1, 0, a10); M.Set(1, 1, a11); M.Set(1, 2, sb * a12 - oy);
                 Cv2.WarpAffine(g1, g, M, outSize, InterpolationFlags.Cubic, BorderTypes.Replicate);
             }
         }
         int m = (int)(3 * P);
-        var nbox = new Box(Math.Max(0, (int)(box.X0 * sb) - m), Math.Max(0, (int)(box.Y0 * sb) - m),
-                           Math.Min(g.Cols, (int)(box.X1 * sb) + m), Math.Min(g.Rows, (int)(box.Y1 * sb) + m));
+        var nbox = new Box(Math.Max(0, (int)(box.X0 * sb) - m - ox), Math.Max(0, (int)(box.Y0 * sb) - m - oy),
+                           Math.Min(g.Cols, (int)(box.X1 * sb) + m - ox), Math.Min(g.Rows, (int)(box.Y1 * sb) + m - oy));
+        ct.ThrowIfCancellationRequested();
         var bh = Layout.InkMap(g, 9, Layout.InkSmooth);
         log?.Invoke($"t normalise {sw.ElapsedMilliseconds}ms");
+        ct.ThrowIfCancellationRequested();
         var coarse = Layout.FitLines(bh, nbox);
+        ct.ThrowIfCancellationRequested();
         log?.Invoke($"t coarse {sw.ElapsedMilliseconds}ms");
         var bnd = FindBoundary(bh, coarse, nbox.X0, nbox.X1);
         if (bnd == null) { log?.Invoke("column boundary not found"); return null; }
@@ -299,10 +330,10 @@ internal static class Regions
         RefineWithComponents(L, bl);
         RefineWithComponents(R, br);
         log?.Invoke($"coarse lines {coarse.Count}, left rows {L.Count}, right rows {R.Count}");
-        var forward = rotM == null ? new[] { s, 0, 0, 0, s, 0 } : new[]
+        var forward = rotM == null ? new[] { s, 0, -ox, 0, s, -oy } : new[]
         {
-            sb * pre * rotM.At<double>(0, 0), sb * pre * rotM.At<double>(0, 1), sb * rotM.At<double>(0, 2),
-            sb * pre * rotM.At<double>(1, 0), sb * pre * rotM.At<double>(1, 1), sb * rotM.At<double>(1, 2),
+            sb * pre * rotM.At<double>(0, 0), sb * pre * rotM.At<double>(0, 1), sb * rotM.At<double>(0, 2) - ox,
+            sb * pre * rotM.At<double>(1, 0), sb * pre * rotM.At<double>(1, 1), sb * rotM.At<double>(1, 2) - oy,
         };
         return new RegionResult { Bh = bh, BhLeft = bl, BhRight = br, Left = L, Right = R, Scale = s, Box = nbox,
             Forward = forward, ImageWidth = g0.Cols, ImageHeight = g0.Rows };

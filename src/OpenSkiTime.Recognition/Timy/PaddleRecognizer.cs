@@ -22,13 +22,19 @@ internal sealed class PaddleRecognizer : IDisposable
 
     public PaddleRecognizer(string modelPath, int threads)
     {
-        var so = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };
-        if (threads > 0) so.IntraOpNumThreads = threads;
-        _session = new InferenceSession(modelPath, so);
-        _inputName = _session.InputMetadata.Keys.First();
-        var meta = _session.ModelMetadata.CustomMetadataMap;
-        if (!meta.TryGetValue("character", out var dictText))
-            throw new InvalidOperationException("Recognition model has no embedded 'character' dictionary.");
+        using (var so = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL })
+        {
+            if (threads > 0) so.IntraOpNumThreads = threads;
+            _session = new InferenceSession(modelPath, so);
+        }
+        string? dictText;
+        try
+        {
+            _inputName = _session.InputMetadata.Keys.First();
+            if (!_session.ModelMetadata.CustomMetadataMap.TryGetValue("character", out dictText))
+                throw new InvalidOperationException("Recognition model has no embedded 'character' dictionary.");
+        }
+        catch { _session.Dispose(); throw; }
         var chars = new List<string> { "<blank>" };
         chars.AddRange(dictText.Replace("\r", "").Split('\n'));
         if (chars[^1].Length == 0) chars.RemoveAt(chars.Count - 1);
@@ -64,7 +70,7 @@ internal sealed class PaddleRecognizer : IDisposable
     /// Recognises many strips: sorted by network width, grouped (width spread ≤ tolerance, ≤ batchSize per call),
     /// right-padded with white. Output per strip: [T,13] class probabilities, trimmed to the strip's own width.
     /// </summary>
-    public List<double[,]> RecognizeBatched(IReadOnlyList<StripImage> strips, int batchSize, int widthTolerance)
+    public List<double[,]> RecognizeBatched(IReadOnlyList<StripImage> strips, int batchSize, int widthTolerance, CancellationToken ct)
     {
         var res = new double[strips.Count][,];
         var order = Enumerable.Range(0, strips.Count).OrderBy(i => NetWidth(strips[i])).ToList();
@@ -74,6 +80,7 @@ internal sealed class PaddleRecognizer : IDisposable
             int w0 = NetWidth(strips[order[p]]), q = p;
             while (q < order.Count && q - p < Math.Max(1, batchSize) && NetWidth(strips[order[q]]) - w0 <= widthTolerance) q++;
             var group = order.GetRange(p, q - p);
+            ct.ThrowIfCancellationRequested();
             var outp = Run(group.Select(i => strips[i]).ToList());
             for (int j = 0; j < group.Count; j++) res[group[j]] = outp[j];
             p = q;

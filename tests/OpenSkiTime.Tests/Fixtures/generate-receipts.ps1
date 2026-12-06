@@ -70,7 +70,7 @@ $records = 0..15 | ForEach-Object { '{0,3} C{1}M {2:00}:{3:00}:{4:00}.{5:00}' -f
 # Clean printout: header, then four start/finish records with 1/10 000 s.
 New-Receipt -Name 'timing-receipt.png' -Width 640 -Height 360 -FontSize 18 -Pitch 21 -Left 60 -Top 30 -Rows @(
     'TIMY3 V 24C1', 'PROG: PC-TIMER', '',
-    '  1 C0  12:00:00.1234', '  2 C1  12:01:00.1234', '  3 C0  12:02:00.5678', '  4 C1  12:03:00.5678')
+    '  1 C0M 12:00:00.1234', '  2 C1M 12:01:00.1234', '  3 C0M 12:02:00.5678', '  4 C1M 12:03:00.5678')
 
 # The receipt lies rotated by 4 degrees on a dark background, with printed text beside its rows.
 $paper = Get-Paper 320 300 760

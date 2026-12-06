@@ -10,6 +10,11 @@ internal sealed class RowReading
     public double W;
     /// <summary>Index of the text line in its region.</summary>
     public int Line;
+    /// <summary>
+    /// Lowest share of strip weight that agrees on whether an optional slot (the hour tens) is printed: 1 when every
+    /// strip agrees, 0.5 when they are split evenly.
+    /// </summary>
+    public double OptionalAgreement = 1;
 }
 
 internal sealed record TimeCand(double? Sec, string? Text, double Lp);
@@ -172,6 +177,55 @@ internal static partial class Sequence
             k = states[i][k].prev;
         }
         return outp.ToList();
+    }
+
+    /// <summary>
+    /// Final check of the chosen times in printed order (ticks within the day). Records print in impulse order; one
+    /// midnight wrap is accepted only from two evening rows (18:00 or later) to two rows before 06:00. Every row on
+    /// either side of a backward step is flagged (which side was misread is unknown), and so are both rows around a
+    /// forward gap of more than six hours (a misread hour tens digit).
+    /// </summary>
+    public static (int[] day, bool[] broken) CheckOrder(IReadOnlyList<long> ticks)
+    {
+        const long H = TimeSpan.TicksPerHour, Day = TimeSpan.TicksPerDay;
+        int n = ticks.Count;
+        var day = new int[n];
+        var broken = new bool[n];
+        var wraps = Enumerable.Range(1, Math.Max(0, n - 1)).Where(i => ticks[i] < ticks[i - 1] - 6 * H).ToList();
+        if (wraps.Count == 1)
+        {
+            int w = wraps[0];
+            bool evening = w >= 2 && ticks[w - 1] >= 18 * H && ticks[w - 2] >= 18 * H;
+            bool morning = w + 1 < n && ticks[w] < 6 * H && ticks[w + 1] < 6 * H;
+            if (evening && morning) for (int i = w; i < n; i++) day[i] = 1;
+        }
+        var t = Enumerable.Range(0, n).Select(i => ticks[i] + day[i] * Day).ToArray();
+        for (int i = 1; i < n; i++)
+        {
+            if (t[i] < t[i - 1])
+            {
+                for (int k = 0; k < i; k++) if (t[k] > t[i]) broken[k] = true;
+                for (int j = i; j < n; j++) if (t[j] < t[i - 1]) broken[j] = true;
+            }
+            else if (t[i] - t[i - 1] > 6 * H) { broken[i - 1] = true; broken[i] = true; }
+        }
+        return (day, broken);
+    }
+
+    /// <summary>
+    /// The recogniser hardly sees the separators, so "12:10:23.45" and "1:21:02.345" fit the same digits. True when
+    /// every time also reads as a valid time with <paramref name="alternative"/> decimals instead.
+    /// </summary>
+    public static bool AlternativeFormatFits(IReadOnlyList<string> times, int alternative)
+    {
+        if (times.Count == 0 || alternative is < 1 or > 4) return false;
+        foreach (var text in times)
+        {
+            var digits = text.Replace(":", "", StringComparison.Ordinal).Replace(".", "", StringComparison.Ordinal);
+            if (digits.StartsWith('0')) digits = digits[1..];
+            if (ParseTime(digits, alternative) is null) return false;
+        }
+        return true;
     }
 
     /// <summary>Needleman-Wunsch alignment of left and right rows by y (median offset removed).</summary>

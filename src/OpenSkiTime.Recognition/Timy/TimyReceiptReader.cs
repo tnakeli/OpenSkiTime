@@ -187,19 +187,18 @@ internal sealed class TimyReceiptReader : IDisposable
         double pitchPx = P / reg.Scale;
         bool lowRes = pitchPx < MinReliablePitchPx;
         var entries = new List<TimyEntry>();
-        int day = 0; double? lastSec = null;
         for (int i = 0; i < sol.Rp.Count; i++)
         {
             var t = sol.Chosen[i];
             if (t?.Text == null) continue;
-            if (lastSec != null && t.Sec < lastSec - 6 * 3600) day++;
-            lastSec = t.Sec;
             var digits = t.Text.Replace(":", "").Replace(".", "");
-            var rd = sol.Reads[i];
+            // a left column that does not look like 'NNN Cx' on most rows gives no channel
+            var rd = sol.LeftAvailable ? sol.Reads[i] : null;
             double tConf = DigitConfidence(sol.Rp[i], digits);
             double margin = DigitMargin(sol.Rp[i], digits);
-            // undo the digit floor so a clean read is 1.0: margin of the weakest time digit, probability of the channel digit
-            double conf = margin * (1 + 10 * DigitFloor);
+            // a clean read is 1.0: margin of the weakest time digit, agreement on whether the hour has two digits,
+            // probability of the channel digit (the digit floor undone)
+            double conf = Math.Min(margin, 2 * sol.Rp[i].OptionalAgreement - 1);
             if (rd != null) conf = Math.Min(conf, rd.Value.chConf * (1 + 10 * DigitFloor) - DigitFloor);
             conf = Math.Clamp(conf, 0, 1);
             bool corrected = sol.IsCorrected(i);
@@ -211,7 +210,8 @@ internal sealed class TimyReceiptReader : IDisposable
                 : edge ? "Row touches the image boundary"
                 : corrected ? "Time differs from the raw reading; chosen from the neighbouring rows"
                 : sol.LeftAvailable && !lnOk ? "Printed row number does not match the sequence"
-                : conf < _opt.ReviewThreshold ? "Uncertain digits" : null;
+                : conf < _opt.ReviewThreshold ? "Uncertain digits"
+                : rd is { ch: > 1 } ? "Channel is not start (C0) or finish (C1)" : null;
             entries.Add(new TimyEntry
             {
                 TimeConf = tConf, ChConf = rd?.chConf ?? 0, TimeMargin = margin,
@@ -221,7 +221,6 @@ internal sealed class TimyReceiptReader : IDisposable
                 ChannelText = rd == null ? "" : $"C{rd.Value.ch}" + (suffixM ? "M" : ""),
                 Time = ToTimeSpan(t.Text),
                 TimeText = t.Text,
-                DayOffset = day,
                 Confidence = conf,
                 LineNumberVerified = lnOk,
                 TimeCorrectedBySequence = corrected,
@@ -230,6 +229,19 @@ internal sealed class TimyReceiptReader : IDisposable
                 ReviewReason = reason,
                 X = bx, Y = by, Width = bw, Height = bhgt,
             });
+        }
+        // the sequence decoder may still have kept a row that breaks the printed order, or the receipt's decimals may
+        // be open: "12:10:23.45" and "1:21:02.345" are the same digits when the separators are not seen
+        var (days, broken) = Sequence.CheckOrder(entries.Select(e => e.Time.Ticks).ToList());
+        int decimals = right.Grammar.Length - ConstrainedCtc.FirstFractionSlot;
+        var texts = entries.Select(e => e.TimeText).ToList();
+        bool formatOpen = !right.DecimalsMeasured
+            && (Sequence.AlternativeFormatFits(texts, decimals - 1) || Sequence.AlternativeFormatFits(texts, decimals + 1));
+        for (int i = 0; i < entries.Count; i++)
+        {
+            string? reason = entries[i].ReviewReason
+                ?? (broken[i] ? "Time breaks the printed order" : formatOpen ? "Number of decimals could not be verified" : null);
+            entries[i] = entries[i] with { DayOffset = days[i], ReviewReason = reason, NeedsReview = reason != null };
         }
         return new TimyReceiptResult
         {
@@ -389,8 +401,10 @@ internal sealed class TimyReceiptReader : IDisposable
         foreach (var (d, c) in pairs)
         {
             int ci = ConstrainedCtc.Chars.IndexOf(c);
-            double other = 0; for (int k = 1; k <= 10; k++) if (k != ci) other = Math.Max(other, d[k]);
-            mn = Math.Min(mn, d[ci] - other);
+            double other = 0; int nd = 0;
+            for (int k = 1; k <= 10; k++) { if (d[k] > 0) nd++; if (k != ci) other = Math.Max(other, d[k]); }
+            // undo the digit floor over this slot's allowed digits (3 for the hour tens, 6 for minute/second tens)
+            mn = Math.Min(mn, (d[ci] - other) * (1 + nd * DigitFloor));
         }
         return mn;
     }
@@ -420,6 +434,8 @@ internal sealed class TimyReceiptReader : IDisposable
         public readonly List<double[,]>[] Probs;
         public readonly RowReading?[] Rows;
         public readonly bool[] Full;
+        /// <summary>The number of decimals was confirmed by the printed width of the last digit group.</summary>
+        public bool DecimalsMeasured;
         public CancellationToken Cancel { get; init; }
 
         public RegionState(FImage bhm, List<TextLine> lines, double thr, bool isLeft)
@@ -531,8 +547,10 @@ internal sealed class TimyReceiptReader : IDisposable
                 _opt.Log?.Invoke($"format: {n} decimals read, {measured[0].digits} printed");
                 n = measured[0].digits;
             }
+            st.DecimalsMeasured = measured.Count > 0 && measured[0].digits == n && measured[0].rows >= 0.5 * st.Lines.Count
+                && (measured.Count == 1 || measured[0].rows >= 3 * measured[1].rows);
             st.Grammar = ConstrainedCtc.Right(n);
-            _opt.Log?.Invoke($"format: {n} decimals");
+            _opt.Log?.Invoke($"format: {n} decimals{(st.DecimalsMeasured ? " (printed width)" : "")}");
         }
         Parallel.For(0, st.Lines.Count, k => st.Rows[k] = Fuse(st.Probs[k], st.Grammar, st.Lines[k].Y, k));
         if (!st.IsLeft)
@@ -600,7 +618,7 @@ internal sealed class TimyReceiptReader : IDisposable
             }
         }
         var idx = Enumerable.Range(0, strips.Length).Where(i => strips[i] != null).ToList();
-        var res = _rec.RecognizeBatched(idx.Select(i => strips[i]!).ToList(), _opt.BatchSize, _opt.BatchWidthTolerance);
+        var res = _rec.RecognizeBatched(idx.Select(i => strips[i]!).ToList(), _opt.BatchSize, _opt.BatchWidthTolerance, st.Cancel);
         for (int j = 0; j < idx.Count; j++) st.Probs[rows[idx[j] / nOff]].Add(res[j]);
     }
 
@@ -689,6 +707,7 @@ internal sealed class TimyReceiptReader : IDisposable
         for (int k = 0; k < G.Length; k++)
         {
             if (!acc.TryGetValue(k, out var a)) { if (!G[k].Optional) return null; continue; }
+            if (G[k].Optional) row.OptionalAgreement = Math.Min(row.OptionalAgreement, Math.Max(a.w / wsum, 1 - a.w / wsum));
             if (G[k].Optional && a.w / wsum < 0.5) continue;
             row.Slots.Add((k, a.dist.Select(v => v / a.w).ToArray()));
         }
