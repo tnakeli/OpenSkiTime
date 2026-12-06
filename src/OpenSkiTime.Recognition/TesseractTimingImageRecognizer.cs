@@ -59,8 +59,8 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
     private const float LocatedContrastFactor = 0.08f;
     private const double MinimumProposedShare = 0.6;
 
-    private static int Proposed(TimingImageText text) =>
-        text.Lines.Count(x => TimingEvidenceMatching.ParseLine("count", x.Text, new DateOnly(2000, 1, 1)).Count > 0);
+    private static int Proposed(TimingImageText text) => text.Lines.Count(x => !x.Text.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal)
+        && TimingEvidenceMatching.ParseLine("count", x.Text, new DateOnly(2000, 1, 1)).Count > 0);
 
     private static int Records(TimingImageText text) => Proposed(text)
         + text.Lines.Count(x => x.Text.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal));
@@ -82,11 +82,13 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
         using var target = binary.ConvertTo8(0);
         ct.ThrowIfCancellationRequested();
         if (RecognizeImage(engine, target, ct) is not { } found) { return null; }
+        // The crop hides where the photograph ends: rows at the photograph's edge may be cut off and go to review.
         return new(found.Engine + " / located receipt", found.Lines.Select(line => line with
         {
             X = block.X + (int)Math.Floor(line.X / factor), Y = block.Y + (int)Math.Floor(line.Y / factor),
             Width = (int)Math.Ceiling(line.Width / factor), Height = (int)Math.Ceiling(line.Height / factor),
-        }).ToArray());
+        }).Select(line => line.Text.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal)
+            ? line : MarkImageBoundary(line, pixels.Width, pixels.Height)).ToArray());
     }
 
     private static TimingImageText WholeImage(TesseractEngine engine, Pix pixels, CancellationToken ct) =>

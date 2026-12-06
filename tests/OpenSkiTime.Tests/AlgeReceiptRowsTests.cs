@@ -295,6 +295,43 @@ public sealed class AlgeReceiptRowsTests
         Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix + "Out of printed time order", decisions[firstRejected].Text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    // A misread minute on a morning receipt is not a midnight wrap.
+    [InlineData(new[] { "09:30:00.10", "09:31:00.20", "09:32:00.30", "09:13:00.40", "09:34:00.50" }, 3, 4)]
+    [InlineData(new[] { "09:30:00.10", "09:31:00.20", "09:52:00.30", "09:33:00.40", "09:34:00.50" }, 2, 4)]
+    // Two misread early hours after afternoon rows are not the next day either.
+    [InlineData(new[] { "13:20:00.10", "13:21:00.20", "13:22:00.30", "03:23:00.40", "03:24:00.50" }, 3, 3)]
+    public void AMidnightWrapNeedsAnEveningRowBeforeIt(string[] times, int rejected, int proposed)
+    {
+        ArgumentNullException.ThrowIfNull(times);
+        var decisions = AlgeReceiptRows.DecideRows(times.Select((t, i) => (IReadOnlyList<string>)[$"{i + 1} C0M {t}", $"{i + 1} C0M {t}"]).ToArray(), null);
+        Assert.Null(decisions[rejected].Proposed);
+        Assert.Equal(proposed, decisions.Count(x => x.Proposed is not null));
+    }
+
+    [Theory]
+    // The channel digit joined to a one-digit hour, or standing before a time that lost its hour.
+    [InlineData("139 C19:01:12.3456")]
+    [InlineData("119 C11:27:24.65")]
+    [InlineData("126 C 1 18:04.1177")]
+    // Dates and codes without a record prefix.
+    [InlineData("DATE 06.12.2026")]
+    [InlineData("12/03/2026")]
+    [InlineData("2026-12-06")]
+    [InlineData("SN 1203456789")]
+    public void NeverReadsAChannelDigitDateOrCodeAsATime(string text)
+    {
+        var decisions = AlgeReceiptRows.DecideRows([[text, text, text]], null);
+        Assert.Null(decisions[0].Proposed);
+    }
+
+    [Fact]
+    public void ALowercaseChannelStillTakesPartInTheChannelCheck()
+    {
+        var decisions = AlgeReceiptRows.DecideRows([["139 c0 13:28:16.8341", "139 C1 13:28:16.8341", "139 C1 13:28:16.8341"]], null);
+        Assert.Null(decisions[0].Proposed);
+    }
+
     [Fact]
     public void ADigitShapeVetoStopsAnAgreedProposal()
     {

@@ -28,7 +28,7 @@ public static partial class AlgeReceiptRows
     // Thermal printers render ':' and '.' as faint dots. OCR reports them as these characters,
     // as spaces, or drops them. Digits are never inferred: only separators are tolerated.
     private const string Separators = " \t:.,;'`°·/\\-‘’\"";
-    [GeneratedRegex(@"(?:^|[ \t])(?<sequence>[0-9]{1,6})[ \t.]*(?<channel>[C€][01OoIil]{1,2})M?(?<rest>(?:[ \t].*)?)$",
+    [GeneratedRegex(@"(?:^|[ \t])(?<sequence>[0-9]{1,6})[ \t.]*(?<channel>[Cc€][01OoIil]{1,2})M?(?<rest>(?:[ \t].*)?)$",
         RegexOptions.CultureInvariant)]
     private static partial Regex RecordPrefix();
     [GeneratedRegex(@"^[ 	]*[0-9][ 	]+(?<time>[0-9]{2}.*)$", RegexOptions.CultureInvariant)]
@@ -52,14 +52,21 @@ public static partial class AlgeReceiptRows
     }
 
     // The time field after a channel. A single digit may stand between them ("C 3 13:18:04.1177", "CO 3 13:31:06.2664":
-    // the channel digit or the M read apart). It is accepted only before a complete time with a two-digit hour, so the
-    // single digit can never be part of the hour; it is not used.
-    private static (string Clock, string Fraction)? ParseTimeAfterChannel(string rest)
+    // the channel digit or the M read apart). It is accepted only before a time with a two-digit hour, so the single
+    // digit can never be part of the hour; it is not used.
+    private static (string Clock, string Fraction)? ParseTimeAfterChannel(string rest) => ParseTime(rest) ?? ParseTimeAfterDetachedDigit(rest);
+
+    // The single digit is never used. The time after it must show its hour boundary and its fraction boundary, so
+    // that a time that lost its hour ("1 18:04.1177": minute, second and fraction) is not read as a shifted time.
+    private static (string Clock, string Fraction)? ParseTimeAfterDetachedDigit(string rest)
     {
-        if (ParseTime(rest) is { } time) { return time; }
-        return ChannelDigitThenTime().Match(rest) is { Success: true } split && split.Groups["time"].Value[..2].All(char.IsAsciiDigit)
-            ? ParseTime(split.Groups["time"].Value) : null;
+        if (ChannelDigitThenTime().Match(rest) is not { Success: true } split) { return null; }
+        var time = split.Groups["time"].Value;
+        var groups = time.Split(Separators.ToCharArray(), StringSplitOptions.RemoveEmptyEntries);
+        return groups.Length >= 3 && groups[0].Length == 2 && groups[..^1].Sum(x => x.Length) == 6 ? ParseTime(time) : null;
     }
+
+    private static int FieldGroups(string time) => time.Split(Separators.ToCharArray(), StringSplitOptions.RemoveEmptyEntries).Length;
 
     // Reads the time field of a record: digits and separators only, in exactly the field structure described above.
     private static (string Clock, string Fraction)? ParseTime(string rest)
@@ -109,7 +116,11 @@ public static partial class AlgeReceiptRows
             var start = trimmed.Length;
             while (start > 0 && (char.IsAsciiDigit(trimmed[start - 1]) || Separators.Contains(trimmed[start - 1], StringComparison.Ordinal))) { start--; }
             var run = trimmed[start..];
-            var time = start > 0 && trimmed[start - 1] is 'C' or 'c' or '€' ? ParseTimeAfterChannel(run) : ParseTime(run);
+            // Without a legible record prefix, the text must show its field structure: after a channel letter the
+            // channel digit stands apart from the time (the digit is never taken as an hour digit), and otherwise
+            // all four time fields are separated, so that dates ("06.12.2026") and codes are never read as times.
+            var time = start > 0 && trimmed[start - 1] is 'C' or 'c' or '€' ? ParseTimeAfterDetachedDigit(run)
+                : FieldGroups(run) == 4 ? ParseTime(run) : null;
             if (time is { } value) { reading = new(null, null, value.Clock, value.Fraction); }
         }
         if (reading is null) { return stamps.Count > 1 ? (null, true, false) : (null, false, stamps.Count == 1); }
@@ -233,9 +244,12 @@ public static partial class AlgeReceiptRows
         (reading.Sequence ?? "?") + (reading.Channel is { } channel ? " C" + channel.ToString(CultureInfo.InvariantCulture) : "") + " " + reading.Time;
 
     // Rows in printed order may pass midnight once (a session from 23:31 to 01:27). A wrap is accepted only when it
-    // keeps strictly more rows in order than no wrap, and only with at least two morning rows after it, so that a
-    // single misread hour cannot pass as the next day. Rows kept under every best wrap position are kept.
+    // keeps strictly more rows in order than no wrap, only from an evening row to at least two morning rows after it,
+    // so that a single misread hour, or a misread on a daytime receipt, cannot pass as the next day. Rows kept under
+    // every best wrap position are kept.
     private const int MinimumRowsAfterMidnight = 2;
+    private const string EarliestRowBeforeMidnight = "180000";
+    private const string LatestRowAfterMidnight = "120000";
 
     private static HashSet<int> PrintedOrder(AlgeReceiptReading[] readings)
     {
@@ -244,9 +258,11 @@ public static partial class AlgeReceiptRows
         HashSet<int>? kept = null; var keptLength = plainLength;
         for (var wrap = 1; wrap < readings.Length; wrap++)
         {
-            var keys = readings.Select((x, k) => Key(x, k >= wrap && string.CompareOrdinal(x.Clock, "120000") < 0)).ToArray();
+            var keys = readings.Select((x, k) => Key(x, k >= wrap && string.CompareOrdinal(x.Clock, LatestRowAfterMidnight) < 0)).ToArray();
             var chain = LongestNonDecreasing(keys, out var length);
-            if (chain.Count(k => k >= wrap && keys[k][0] == '1') < MinimumRowsAfterMidnight || length < keptLength || length == plainLength) { continue; }
+            var before = chain.Where(k => keys[k][0] == '0').DefaultIfEmpty(-1).Max();
+            if (before < 0 || string.CompareOrdinal(readings[before].Clock, EarliestRowBeforeMidnight) < 0
+                || chain.Count(k => keys[k][0] == '1') < MinimumRowsAfterMidnight || length < keptLength || length == plainLength) { continue; }
             if (length > keptLength || kept is null) { kept = chain; keptLength = length; }
             else { kept.IntersectWith(chain); }
         }
