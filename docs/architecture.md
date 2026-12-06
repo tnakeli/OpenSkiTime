@@ -13,7 +13,7 @@ flowchart LR
     Clock["Timing devices<br/>A, B and hand clocks"] -->|Local transports| Desktop["Operator computer<br/>Avalonia / .NET 10"]
     Desktop -->|Durable transactions| Database[("Event series<br/>SQLite .ost")]
     Database -->|Raw packets and audit replay| Desktop
-    Receipt["Receipt / screen images"] -->|Local OCR and review| Desktop
+    Receipt["Receipt images"] -->|Local OCR and review| Desktop
     Desktop --> Files["Local PDF and approved XML files"]
     Desktop -->|Committed snapshots / private IPC| Panel["Live control panel"]
     Panel -->|Private IPC| Worker["Publishing workers"]
@@ -40,7 +40,7 @@ All project names below have the `OpenSkiTime.` prefix. Source is under `src/`; 
 | `Persistence` | EF Core/SQLite adapters; transactions, format checks, raw history, revisions and backup. |
 | `Devices` | Transport adapters and protocol decoding behind application contracts. |
 | `TimyUsbHost` | Separate Windows .NET Framework 4.8 process isolating the vendor USB interface. Vendor drivers/SDK are separate prerequisites. |
-| `Recognition` | Local Tesseract receipt/screen OCR behind application contracts. |
+| `Recognition` | Local receipt OCR (OpenCV layout analysis, PaddleOCR model on ONNX Runtime) behind application contracts. |
 | `Reporting` | QuestPDF rendering from application snapshots. |
 | `Desktop` | Avalonia operator UI, composition of adapters, navigation, local preferences and the update check (`UpdateClient`). |
 | `LiveTiming.Contracts` | Shared typed IPC, publishing and viewer models. |

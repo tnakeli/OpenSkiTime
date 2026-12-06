@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
-- **Receipt photographs are read more reliably.** Each printed row of an ALGE receipt is now proposed only when several readings agree, the fraction has the receipt's precision and the time fits the printed order. A second reader that learns the receipt's own digit shapes settles many disputed rows and stops proposals it reads differently. Faint or lost separators no longer prevent reading a row, and rows beside background text at the top of the roll are found. Small receipts in a large photograph are located, enlarged and read again, and a receipt that passes midnight keeps its time order. Rows that cannot be read reliably are marked for review instead of being proposed with a wrong time.
+- **Receipt photographs are read with a new recognition engine.** A text recognition model (PaddleOCR) now reads ALGE receipts locally in place of Tesseract, guided by the receipt's layout: the evenly spaced printed rows are found anywhere in the photograph, curled or slanted rows are straightened, and only digits are read where the receipt prints them. Running row numbers and increasing times tie the rows together. On real receipts almost every row is now proposed, including small receipts in large or messaging-app photographs that previously gave no proposals. Rows read unclearly, rows whose time had to be chosen from the neighbouring rows and rows at the edge of the photograph are marked for review instead of being proposed. Photographs of screens are no longer recognized.
 
 ## [0.6.3] - 2026-12-06
 

@@ -44,6 +44,16 @@ https://github.com/twitter/twemojiPurpose: the flag shown before the nation code
 cropped to the flag. They are embedded in the application and used by `NationFlags`.License: Copyright Twitter, Inc. and other contributors, graphics licensed under CC-BY 4.0
 (https://creativecommons.org/licenses/by/4.0/). The pictures are scaled and cropped; no other change.
 
+## Offline receipt recognition
+
+Project: PaddleOCR PP-OCRv4 text recognition model (https://github.com/PaddlePaddle/PaddleOCR), ONNX conversion by
+RapidOCR (https://github.com/RapidAI/RapidOCR)Purpose: reads printed timing receipts locallyLicense: Apache License 2.0; the model file is downloaded at build time from a pinned revision, verified by SHA-256 and
+redistributed unchanged.
+
+The model runs on ONNX Runtime (Microsoft, MIT License) and the receipt layout is analysed with OpenCvSharp and OpenCV
+(Apache License 2.0). Sources, revisions and license texts are listed in
+`src/OpenSkiTime.Recognition/Licenses/Recognition-Sources.txt` and installed under `licenses/recognition`.
+
 ## Other dependencies
 
 Additional third-party dependencies are managed through NuGet.

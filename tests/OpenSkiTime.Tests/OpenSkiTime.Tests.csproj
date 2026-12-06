@@ -8,7 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/OpenSkiTime.Reporting/OpenSkiTime.Reporting.csproj" />
     <Content Include="Fixtures/timing-receipt.png" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Fixtures/timing-receipt-column.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures/timing-receipt-blot.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures/timing-receipt-noisy.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures/timing-receipt-clipped.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures/timing-receipt-blurred.png" CopyToOutputDirectory="PreserveNewest" />

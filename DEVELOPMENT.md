@@ -3,7 +3,6 @@
 ## Prerequisites
 
 - .NET 10 SDK. `global.json` selects the newest installed 10.0 SDK, so a newer major version on the machine (or on a CI runner) is not used.
-- For local testing on Linux: libtesseract and libleptonica development libraries
 
 ## Building and Testing
 
@@ -15,14 +14,7 @@ dotnet test OpenSkiTime.slnx -c Release
 
 ### Linux
 
-Install system dependencies for Tesseract OCR:
-
-```bash
-sudo apt-get update
-sudo apt-get install -y libtesseract-dev libleptonica-dev
-```
-
-Then run tests:
+Run the tests:
 
 ```bash
 dotnet test OpenSkiTime.slnx -c Release
@@ -34,9 +26,11 @@ See [AGENTS.md](AGENTS.md) for engineering guidelines and development workflow.
 
 ## OCR and Platform-Specific Tests
 
-### OCR (Tesseract) — Windows only
+### Receipt OCR — Windows only
 
-The project uses Tesseract 5.2.0 for offline receipt OCR. The Tesseract.Sharp NuGet package v5.2.0 only supports Windows. The timing feature tests and most domain/persistence tests run on Linux, but OCR receipt recognition tests are skipped.
+Offline receipt OCR (`src/OpenSkiTime.Recognition`) runs a PaddleOCR recognition model on ONNX Runtime and analyses the receipt layout with OpenCvSharp. The project references the Windows x64 OpenCV runtime (`OpenCvSharp4.runtime.win.slim`); a Linux build would add `OpenCvSharp4.official.runtime.linux-x64.slim`. The first build downloads the pinned model to `obj/models` and verifies its SHA-256. The timing feature tests and most domain/persistence tests run on Linux, but OCR receipt recognition tests are skipped.
+
+The synthetic test receipts are generated on Windows by `tests/OpenSkiTime.Tests/Fixtures/generate-receipts.ps1` and `generate-blurred-receipt.ps1`.
 
 When running tests locally on Linux, OCR tests are excluded:
 

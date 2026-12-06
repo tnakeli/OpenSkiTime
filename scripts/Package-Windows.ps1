@@ -73,7 +73,7 @@ if ($Stage -ne 'Assemble') {
     Copy-Item -LiteralPath (Join-Path $repository 'deploy/windows/NOTICE.txt') -Destination (Join-Path $app 'NOTICE.txt')
     Add-AlgeComponents (Join-Path $app 'alge')
 }
-foreach ($relative in @('OpenSkiTime.Desktop.exe','TimyUsbHost.exe','tessdata/eng.traineddata',
+foreach ($relative in @('OpenSkiTime.Desktop.exe','TimyUsbHost.exe','models/ch_PP-OCRv4_rec_infer.onnx','OpenCvSharpExtern.dll','onnxruntime.dll',
     'alge/TimyUSB_Driver_Setup_2.80.0.exe','alge/AlgeTimyUsb.dll',
     'LiveTiming/ControlPanel/OpenSkiTime.LiveTiming.ControlPanel.exe','LiveTiming/Worker/OpenSkiTime.LiveTiming.Worker.exe',
     'LiveTiming/RadioWorker/OpenSkiTime.LiveTiming.RadioWorker.exe','LiveTiming/Server/wwwroot/live-radio.js',

@@ -52,3 +52,9 @@ dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.IDE0005.severity = none
 dotnet_diagnostic.IDE0161.severity = none
+
+# Receipt reader ported from the TimyOcr prototype: keeps its compact numeric style (single-statement bodies without
+# braces, inline grammar arrays) so that it can be compared with the prototype.
+[src/OpenSkiTime.Recognition/Timy/*.cs]
+dotnet_diagnostic.IDE0011.severity = none
+dotnet_diagnostic.CA1861.severity = none

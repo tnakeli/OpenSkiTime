@@ -20,7 +20,7 @@ public sealed partial class MainViewModel
     private long _importSeriesRevision;
     private bool _reportRefreshingImportChoices;
     private bool _reportSelectingImportRow;
-    private readonly TesseractTimingImageRecognizer _reportRecognizer = new();
+    private readonly ReceiptTimingImageRecognizer _reportRecognizer = new();
     public ObservableCollection<TimingReportImportRow> ReportImportPreview { get; } = [];
     public ObservableCollection<TimingReportImage> ReportImages { get; } = [];
     public bool AllReportMatchesSelected => ReportImportPreview.Any(x => x.CanAccept)
@@ -204,7 +204,7 @@ public sealed partial class MainViewModel
         var disputed = images.Sum(image => image.RecognizedText.Split('\n')
             .Count(line => line.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal)));
         if (disputed > 0)
-        { ReportImportStatus += $" {disputed} receipt row(s) have conflicting or clipped OCR readings: inspect Recognized text and enter verified values manually."; }
+        { ReportImportStatus += $" {disputed} receipt row(s) need review (unclear, out of sequence or at the image edge): inspect Recognized text and enter verified values manually."; }
         SetStatus(ReportImportStatus);
     }
 
