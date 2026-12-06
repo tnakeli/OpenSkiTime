@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-06
+
+This version uses live protocol 2 and keeps the `.ost` series format of 0.6.0. Install it once from the download page: 0.6.0 and 0.6.1 cannot update themselves to it.
+
 ### Fixed
 
 - **Download update accepts the published installer.** The update check no longer rejects a signed OpenSkiTime installer with "The installer product version did not match the update offer." Updating from 0.6.0 or 0.6.1 still needs this version installed once from the download page.
@@ -235,7 +239,8 @@ First public preview of the Windows application, for rehearsals and evaluation. 
 - Local category draws, special Cup, youth, snow-seed and three-run formats are not supported. Automatic backup-time substitution and production FIS submission are pending.
 - ALGE native USB needs the vendor driver and SDK, installed separately.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/tnakeli/OpenSkiTime/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/tnakeli/OpenSkiTime/compare/v0.5.0...v0.5.2
