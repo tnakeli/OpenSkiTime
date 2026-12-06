@@ -88,6 +88,31 @@ public sealed class TimingReceiptOcrTests
     }
 
     [Fact]
+    public async Task LowResolutionReceiptProposesOnlyPrintedTimesWithDigitShapeSecondOpinion()
+    {
+        // About 11 pixels per printed row, faint separators and background text beside the top rows.
+        var bytes = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "timing-receipt-blurred.png"));
+        var printed = (await File.ReadAllLinesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "timing-receipt-blurred.txt")))
+            .Where(x => x.Length > 0).ToArray();
+        var recognized = await new TesseractTimingImageRecognizer().RecognizeAsync(bytes);
+        Assert.Contains("receipt digit shapes", recognized.Engine, StringComparison.Ordinal);
+        var date = new DateOnly(2026, 12, 1);
+        var parsed = recognized.Lines.SelectMany((line, i) => TimingEvidenceMatching.ParseLine("synthetic:" + i, line.Text, date)).ToArray();
+        var times = parsed.Select(x => new DateTime(x.Ticks).ToString("HH:mm:ss.ffff", System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        // Every proposal is a printed record with full precision; none is guessed. A channel is either the printed
+        // one or, when no reading shows it legibly, left unknown (which matches either channel, never the wrong one).
+        Assert.All(parsed, x => Assert.Equal(4, x.Precision));
+        Assert.All(times, x => Assert.Contains(x, printed));
+        Assert.Equal(times.Length, times.Distinct(StringComparer.Ordinal).Count());
+        Assert.All(parsed, x => Assert.True(x.Channel is null || x.Channel == Array.IndexOf(printed,
+            new DateTime(x.Ticks).ToString("HH:mm:ss.ffff", System.Globalization.CultureInfo.InvariantCulture)) % 2));
+        Assert.InRange(times.Length, 56, printed.Length);
+        // Rows that are not proposed remain visible for manual review.
+        Assert.All(recognized.Lines.Where(x => x.Text.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal)),
+            x => Assert.Empty(TimingEvidenceMatching.ParseLine("review", x.Text, date)));
+    }
+
+    [Fact]
     public async Task BundledOfflineRecognizerReadsSyntheticPrintedReceiptAndProducesUniqueReviewProposals()
     {
         var image = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "timing-receipt.png"));

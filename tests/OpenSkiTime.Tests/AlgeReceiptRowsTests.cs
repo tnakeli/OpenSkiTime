@@ -1,0 +1,156 @@
+using OpenSkiTime.Recognition;
+using OpenSkiTime.Timing;
+using Xunit;
+
+namespace OpenSkiTime.Tests;
+
+public sealed class AlgeReceiptRowsTests
+{
+    private static readonly DateOnly Date = new(2026, 12, 1);
+
+    [Theory]
+    [InlineData("139 Co 13:2816 8341", "139", 0, "13:28:16.8341")]
+    [InlineData("210 C1 14-52/46 3841", "210", 1, "14:52:46.3841")]
+    [InlineData("228 CO 14:51°38/2804", "228", 0, "14:51:38.2804")]
+    [InlineData("124CO  12:45:10.5570", "124", 0, "12:45:10.5570")]
+    [InlineData("133.C1 13 33 20.9188", "133", 1, "13:33:20.9188")]
+    [InlineData("1 C0 12:20:00.12", "1", 0, "12:20:00.12")]
+    public void ReadsCompleteRecordsDespiteDamagedSeparators(string text, string sequence, int channel, string time)
+    {
+        var reading = AlgeReceiptRows.ParseRecord(text);
+        Assert.NotNull(reading);
+        Assert.Equal(sequence, reading.Sequence);
+        Assert.Equal(channel, reading.Channel);
+        Assert.Equal(time, reading.Time);
+    }
+
+    [Theory]
+    [InlineData("119 C1 13 3a 43 0845")] // a letter inside the time is never read as a digit
+    [InlineData("210 C1 14-52/46 384)")] // a damaged final digit
+    [InlineData("146 C1 13/47 8 6235")] // a lost digit shifts the fields into an impossible time
+    [InlineData("180 CO 14:08 16 2145 x")]
+    [InlineData("181 C1 14:61:38 7958")] // impossible minute
+    [InlineData("13:28:16.8341")] // no sequence and channel
+    [InlineData("Wi-Fi 6 HDMI 2.1")]
+    public void RejectsIncompleteOrDamagedRecords(string text) => Assert.Null(AlgeReceiptRows.ParseRecord(text));
+
+    [Fact]
+    public void ProposesAgreedRowsAsCanonicalRecordsTheEvidenceParserReads()
+    {
+        var texts = AlgeReceiptRows.Decide(
+        [
+            ["139 Co 13 28:16 8341", "139 CO 13:2816 8341", "139 CO 13:28:16.8341"],
+            ["140 C0 13:28:57.9887", "140 CO 13 28 57 9887"],
+            ["141 CO 13:29:37 0540", "141 Co 13.29.37 0540"],
+        ]);
+        Assert.Equal(["139 C0 13:28:16.8341", "140 C0 13:28:57.9887", "141 C0 13:29:37.0540"], texts);
+        var stamp = Assert.Single(TimingEvidenceMatching.ParseLine("row", texts[0], Date));
+        Assert.Equal(4, stamp.Precision);
+        Assert.Equal(0, stamp.Channel);
+        Assert.Equal(new DateTime(2026, 12, 1, 13, 28, 16).Ticks + 8341 * 1000L, stamp.Ticks);
+    }
+
+    [Fact]
+    public void NeverProposesASingleOrDisputedReading()
+    {
+        var texts = AlgeReceiptRows.Decide(
+        [
+            ["139 Co 13 28:16 6341", "139 CO 13:2816 8341"],
+            ["140 C0 13:28:57.9887", "garbled"],
+            ["141 CO 13:29:37 0540", "141 C1 13:29:37 0540"],
+        ]);
+        Assert.All(texts, text =>
+        {
+            Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, text, StringComparison.Ordinal);
+            Assert.Empty(TimingEvidenceMatching.ParseLine("row", text, Date));
+        });
+        Assert.Contains("Readings disagree", texts[0], StringComparison.Ordinal);
+        Assert.Contains("6341", texts[0], StringComparison.Ordinal);
+        Assert.Contains("8341", texts[0], StringComparison.Ordinal);
+        Assert.Contains("Only one complete reading", texts[1], StringComparison.Ordinal);
+        Assert.Contains("channel", texts[2], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RejectsAgreedReadingsThatBreakPrintedTimeOrder()
+    {
+        // Two passes agree on 13:48:43, but the receipt printed 13:18:43 between its neighbours.
+        var texts = AlgeReceiptRows.Decide(
+        [
+            ["114 C1 12:43:42.0875", "114 C1 12:43:42 0875"],
+            ["115 C1 13:48:43.3260", "115 C1 13-48:43 3260"],
+            ["116 C1 13:20:43.6262", "116 C1 13:20:43 6262"],
+            ["117 C1 13:21:23.7124", "117 C1 13:21:23 7124"],
+        ]);
+        Assert.Equal("114 C1 12:43:42.0875", texts[0]);
+        Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix + "Out of printed time order", texts[1], StringComparison.Ordinal);
+        Assert.Empty(TimingEvidenceMatching.ParseLine("row", texts[1], Date));
+        Assert.Equal("116 C1 13:20:43.6262", texts[2]);
+        Assert.Equal("117 C1 13:21:23.7124", texts[3]);
+    }
+
+    [Fact]
+    public void SendsEveryRowOfAnAmbiguousOrderToReview()
+    {
+        // 13:30 and 13:20 cannot both be right; order alone cannot tell which one is wrong.
+        var texts = AlgeReceiptRows.Decide(
+        [
+            ["1 C1 13:10:00.1000", "1 C1 13:10:00.1000"],
+            ["2 C1 13:30:00.2000", "2 C1 13:30:00.2000"],
+            ["3 C1 13:20:00.3000", "3 C1 13:20:00.3000"],
+            ["4 C1 13:40:00.4000", "4 C1 13:40:00.4000"],
+        ]);
+        Assert.False(texts[0].StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal));
+        Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, texts[1], StringComparison.Ordinal);
+        Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, texts[2], StringComparison.Ordinal);
+        Assert.False(texts[3].StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void LearnsReceiptPrecisionAndIgnoresReadingsThatLostOrGainedADigit()
+    {
+        var texts = AlgeReceiptRows.Decide(
+        [
+            ["1 C0 12:20:00.12", "1 C0 12:20:00.12"],
+            ["2 C1 12:20:00.34", "2 C1 12:20:00.34"],
+            ["3 C0 12:21:00.12", "3 C0 12:21:060.12", "3 C0 12:21:00.12"],
+            ["4 C1 12:21:00.341", "4 C1 12:21:00.341"],
+        ]);
+        Assert.Equal("3 C0 12:21:00.12", texts[2]);
+        Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix + "Fraction precision differs", texts[3], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IndependentDigitReaderSettlesOnlyDisputesItCanSupportAndVetoesUnanimousMisreads()
+    {
+        string[][] agreed = [["1 C0 13:00:00.1000", "1 C0 13:00:00.1000"], ["2 C0 13:01:00.2000", "2 C0 13:01:00.2000"],
+            ["3 C0 13:02:00.3000", "3 C0 13:02:00.3000"]];
+        IReadOnlyList<IReadOnlyList<string>> rows =
+        [
+            .. agreed,
+            ["4 C0 13:03:16 6341", "4 C0 13:03:16 8341", "4 C0 13:0316 8341"], // settled: reader agrees with a reading
+            ["5 C0 13:04:20.5555", "5 C0 13:04:20.5555"],                       // veto: unanimous OCR, reader differs
+            ["6 C0 13:05:10.1111", "6 C0 13:05:10.7777", "6 C0 13:05:10.7777"], // outvoted: reader sides with one reading
+            ["7 C0 13:06:30.9000", "7 C0 13:06:30.9000"],                       // reader not confident: unchanged rules
+            ["8 C0 13:07:03.2735", "8 C0 13 7:03.2735", "8 C0 13 7:03.2735"],   // damaged readings are not votes
+        ];
+        var decisions = AlgeReceiptRows.DecideRows(rows, [null, null, null, "1303168341", "1304205556", "1305101111", null, "1307032735"]);
+        Assert.Equal("4 C0 13:03:16.8341", decisions[3].Text);
+        Assert.Equal("13:03:16.8341", decisions[3].Proposed!.Time);
+        Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix + "Digit reader reads 13:04:20.5556", decisions[4].Text, StringComparison.Ordinal);
+        Assert.Null(decisions[4].Proposed);
+        Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix + "Readings disagree", decisions[5].Text, StringComparison.Ordinal);
+        Assert.Equal("7 C0 13:06:30.9000", decisions[6].Text);
+        Assert.Equal("8 C0 13:07:03.2735", decisions[7].Text);
+    }
+
+    [Fact]
+    public void KeepsReviewMarkersAndRejectsRowsWithSeveralTimestamps()
+    {
+        var clipped = TimingEvidenceMatching.OcrReviewRequiredPrefix + "Text touches the image boundary: 12 C1 12:11:23.45";
+        var texts = AlgeReceiptRows.Decide([[clipped], ["12:00:00.10 12:00:01.20", "12:00:00.10 12:00:01.20"], ["no timestamp here"]]);
+        Assert.Equal(clipped, texts[0]);
+        Assert.StartsWith(TimingEvidenceMatching.OcrReviewRequiredPrefix + "Several timestamps", texts[1], StringComparison.Ordinal);
+        Assert.Equal("no timestamp here", texts[2]);
+    }
+}

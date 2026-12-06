@@ -15,6 +15,9 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
     private static partial Regex ReceiptPrefix();
     [GeneratedRegex(@"^C[01OI]M$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ReceiptChannel();
+    // A channel word, possibly fused with its sequence number ("133.C1", "121C1"), as OCR reports it.
+    [GeneratedRegex(@"^(?:[0-9]{1,6}\.?)?[C\u20ac][01OoIil]M?$", RegexOptions.CultureInvariant)]
+    private static partial Regex PrintedChannelWord();
     public Task<TimingImageText> RecognizeAsync(byte[] image, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(image);
@@ -37,19 +40,23 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
             engine.SetVariable("preserve_interword_spaces", "1");
             var words = new List<RecognizedTimingLine>();
             var lines = ReadLines(engine, pixels, new(0, 0, pixels.Width, pixels.Height), ct, words);
-            var receiptColumn = FindReceiptColumn(lines, pixels.Width, pixels.Height);
+            var receiptColumn = FindReceiptColumn(lines, words, pixels.Width, pixels.Height);
             var useLocalContrast = receiptColumn is null;
             receiptColumn ??= FindChannelColumn(words, pixels.Width, pixels.Height);
             if (receiptColumn is { } column)
             {
-                var receiptLines = ReadReceiptRows(engine, pixels, column, useLocalContrast, ct);
+                var receiptLines = ReadReceiptRows(engine, pixels, column, useLocalContrast, ct, out var digitShapes);
                 if (receiptLines.Count > 0)
                 {
-                    receiptLines.AddRange(lines.Where(x => x.X + x.Width <= column.X1 || x.X >= column.X2
+                    // Text beside a detected receipt (another roll, labels, background) has a single reading
+                    // and no printed order to check it against: it can be inspected but is never proposed.
+                    var outside = lines.Where(x => x.X + x.Width <= column.X1 || x.X >= column.X2
                         || x.Y + x.Height <= column.Y1 || x.Y >= column.Y2)
-                        .Select(line => MarkImageBoundary(line, pixels.Width, pixels.Height)));
+                        .Select(line => MarkImageBoundary(line, pixels.Width, pixels.Height)).ToArray();
+                    var outsideTexts = AlgeReceiptRows.Decide(outside.Select(x => (IReadOnlyList<string>)[x.Text]).ToArray());
+                    receiptLines.AddRange(outside.Select((line, i) => line with { Text = outsideTexts[i] }));
                     return new("Tesseract 5.2 / tessdata_fast 8741641 / receipt row alternatives"
-                        + (useLocalContrast ? " / localized contrast" : ""), receiptLines.OrderBy(x => x.Y).ToArray());
+                        + (useLocalContrast ? " / localized contrast" : "") + (digitShapes ? " / receipt digit shapes" : ""), receiptLines.OrderBy(x => x.Y).ToArray());
                 }
             }
             return new("Tesseract 5.2 / tessdata_fast 8741641",
@@ -124,7 +131,7 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
             ? new Rect(left, top, right - left, bottom - top) : null;
     }
 
-    private static Rect? FindReceiptColumn(List<RecognizedTimingLine> lines, int width, int height)
+    private static Rect? FindReceiptColumn(List<RecognizedTimingLine> lines, List<RecognizedTimingLine> words, int width, int height)
     {
         var anchors = lines.Where(x => x.Height is >= 6 and <= 100 && x.Width > 50
             && ReceiptPrefix().IsMatch(x.Text) && x.Text.Count(char.IsAsciiDigit) >= 8).ToArray();
@@ -137,75 +144,150 @@ public sealed partial class TesseractTimingImageRecognizer(string? modelDirector
         if (cluster.Max(x => x.Y) - cluster.Min(x => x.Y) < 8 * lineHeight) { return null; }
         var left = Math.Max(0, cluster.Select(x => x.X).Order().ElementAt(cluster.Length / 10) - lineHeight);
         var right = Math.Min(width, cluster.Select(x => x.X + x.Width).Order().ElementAt(cluster.Length / 2) + lineHeight);
-        var top = Math.Max(0, cluster.Min(x => x.Y) - 2 * lineHeight);
-        var bottom = Math.Min(height, cluster.Max(x => x.Y + x.Height) + 2 * lineHeight);
+        // Whole-line anchors fail where background text joins a receipt row (for example a laptop label
+        // beside the top of the roll). Extend the column over contiguous channel words in its own band.
+        var rowTop = cluster.Min(x => x.Y);
+        var rowBottom = cluster.Max(x => x.Y + x.Height);
+        var channels = words.Where(x => x.X >= left && x.X + x.Width <= right && PrintedChannelWord().IsMatch(x.Text)
+            && x.Height * 2 >= lineHeight && x.Height <= lineHeight * 2).OrderBy(x => x.Y).ToArray();
+        foreach (var word in channels.Where(x => x.Y < rowTop).Reverse())
+        { if (rowTop - (word.Y + word.Height) > 5 * lineHeight) { break; } rowTop = Math.Min(rowTop, word.Y); }
+        foreach (var word in channels.Where(x => x.Y + x.Height > rowBottom))
+        { if (word.Y - rowBottom > 5 * lineHeight) { break; } rowBottom = Math.Max(rowBottom, word.Y + word.Height); }
+        var top = Math.Max(0, rowTop - 2 * lineHeight);
+        var bottom = Math.Min(height, rowBottom + 2 * lineHeight);
         return right > left ? new Rect(left, top, right - left, bottom - top) : null;
     }
 
     private static List<RecognizedTimingLine> ReadReceiptRows(TesseractEngine engine, Pix pixels, Rect column,
-        bool useLocalContrast, CancellationToken ct)
+        bool useLocalContrast, CancellationToken ct, out bool digitShapes)
     {
+        digitShapes = false;
         using var normalized = useLocalContrast ? NormalizeReceipt(pixels, column, ct) : null;
         var workingPixels = normalized ?? pixels;
         var workingArea = normalized is null ? column : new Rect(0, 0, normalized.Width, normalized.Height);
-        var rows = ReadLines(engine, workingPixels, workingArea, ct);
+        var rows = ReadLines(engine, workingPixels, workingArea, ct).OrderBy(x => x.Y).ToList();
         if (rows.Count == 0) { return rows; }
         var typicalHeight = rows.Select(x => x.Height).Order().ElementAt(rows.Count / 2);
         using var gray = workingPixels.ConvertTo8(0);
         // Bound memory use: the optional second pass never exceeds 20 megapixels.
         using var enlarged = (long)gray.Width * gray.Height <= 5_000_000 ? gray.Scale(2, 2) : null;
-        var result = new List<RecognizedTimingLine>();
+        var glyphSource = enlarged ?? gray;
+        var glyphScale = enlarged is null ? 1 : 2;
+        // Every physical row keeps all its readings; AlgeReceiptRows decides afterwards, because the receipt's
+        // precision and printed time order are only known once all rows have been read.
+        var readings = new List<IReadOnlyList<string>>();
+        var symbols = new List<IReadOnlyList<(char Text, Rect Box)>>();
         engine.SetVariable("tessedit_char_whitelist", "0123456789CMO:., ");
-        foreach (var row in rows)
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            var edgeMargin = Math.Max(2, row.Height / 2);
-            if (useLocalContrast && (row.X <= (column.X1 == 0 ? edgeMargin : 2)
-                || row.X + row.Width >= gray.Width - (column.X2 == pixels.Width ? edgeMargin : 2)
-                || row.Y <= (column.Y1 == 0 ? edgeMargin : 2)
-                || row.Y + row.Height >= gray.Height - (column.Y2 == pixels.Height ? edgeMargin : 2)))
-            {
-                result.Add(row with { Text = TimingEvidenceMatching.OcrReviewRequiredPrefix
-                    + "Text touches the working image boundary: " + row.Text });
-                continue;
-            }
-            if (row.Height > typicalHeight * 2 || row.Height < 6) { result.Add(row); continue; }
-            var margin = Math.Clamp(typicalHeight / 7, 2, 5);
-            var top = Math.Max(0, row.Y - margin);
-            var bottom = Math.Min(gray.Height, row.Y + row.Height + margin);
-            var alternatives = new List<RecognizedTimingLine> { row };
-            void ReadRow(Pix source, int scale)
+            foreach (var row in rows)
             {
                 ct.ThrowIfCancellationRequested();
-                var area = new Rect(workingArea.X1 * scale, top * scale,
-                    workingArea.Width * scale, (bottom - top) * scale);
-                using var cropped = useLocalContrast ? CropGray(source, area, ct) : null;
-                using var page = engine.Process(cropped ?? source,
-                    cropped is null ? area : new Rect(0, 0, cropped.Width, cropped.Height), PageSegMode.SingleLine);
-                alternatives.Add(row with { Text = page.GetText().Trim() });
+                var edgeMargin = Math.Max(2, row.Height / 2);
+                if (useLocalContrast && (row.X <= (column.X1 == 0 ? edgeMargin : 2)
+                    || row.X + row.Width >= gray.Width - (column.X2 == pixels.Width ? edgeMargin : 2)
+                    || row.Y <= (column.Y1 == 0 ? edgeMargin : 2)
+                    || row.Y + row.Height >= gray.Height - (column.Y2 == pixels.Height ? edgeMargin : 2)))
+                {
+                    readings.Add([TimingEvidenceMatching.OcrReviewRequiredPrefix + "Text touches the working image boundary: " + row.Text]);
+                    symbols.Add([]);
+                    continue;
+                }
+                // Merged or fragmentary rows keep their single segmentation reading, which cannot be proposed alone.
+                if (row.Height > typicalHeight * 2 || row.Height < 6) { readings.Add([row.Text]); symbols.Add([]); continue; }
+                var margin = Math.Clamp(typicalHeight / 7, 2, 5);
+                var top = Math.Max(0, row.Y - margin);
+                var bottom = Math.Min(gray.Height, row.Y + row.Height + margin);
+                var alternatives = new List<string> { row.Text };
+                IReadOnlyList<(char, Rect)> rowSymbols = [];
+                void ReadRow(Pix source, int scale)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var area = new Rect(workingArea.X1 * scale, top * scale,
+                        workingArea.Width * scale, (bottom - top) * scale);
+                    using var cropped = useLocalContrast ? CropGray(source, area, ct) : null;
+                    using var page = engine.Process(cropped ?? source,
+                        cropped is null ? area : new Rect(0, 0, cropped.Width, cropped.Height), PageSegMode.SingleLine);
+                    alternatives.Add(page.GetText().Trim());
+                    if (source == glyphSource) { rowSymbols = ReadSymbols(page, cropped is null ? 0 : area.X1, cropped is null ? 0 : area.Y1); }
+                }
+                ReadRow(gray, 1);
+                if (enlarged is not null) { ReadRow(enlarged, 2); }
+                readings.Add(alternatives);
+                symbols.Add(rowSymbols);
             }
-            ReadRow(gray, 1);
-            if (enlarged is not null) { ReadRow(enlarged, 2); }
-            // A disagreement belongs to the physical row, even if one alternative lies outside
-            // the later matching tolerance. The portable marker keeps that row out of matching.
-            var candidates = alternatives.SelectMany(line => TimingEvidenceMatching.ParseLine("row", line.Text, new DateOnly(2000, 1, 1))
-                .Select(stamp => (Line: line, Stamp: stamp))).ToArray();
-            if (candidates.Length == 0) { result.Add(row); continue; }
-            var known = candidates.Where(x => x.Stamp.Channel is not null).ToArray();
-            if (candidates.Select(x => (x.Stamp.Ticks, x.Stamp.Precision)).Distinct().Count() > 1
-                || known.Select(x => x.Stamp.Channel).Distinct().Count() > 1)
-            {
-                result.Add(row with { Text = TimingEvidenceMatching.OcrReviewRequiredPrefix
-                    + string.Join(" | ", alternatives.Select(x => x.Text).Distinct(StringComparer.Ordinal)) });
-                continue;
-            }
-            // An unknown channel does not contradict an explicit channel on the same unchanged timestamp.
-            result.Add((known.Length == 0 ? candidates : known)[0].Line);
         }
+        finally { engine.SetVariable("tessedit_char_whitelist", ""); }
+        var decisions = AlgeReceiptRows.DecideRows(readings, null);
+        // Second opinion: calibrate a digit-shape reader on this receipt's agreed rows, then let it settle
+        // or veto rows. It only ever adds evidence to the same decision rules.
+        var reader = TrainGlyphReader(glyphSource, glyphScale, new Rect(workingArea.X1 * glyphScale, workingArea.Y1 * glyphScale,
+            workingArea.Width * glyphScale, workingArea.Height * glyphScale), rows, decisions, symbols, ct);
+        if (reader is not null)
+        {
+            digitShapes = true;
+            var independent = rows.Select((row, i) => readings[i].Count > 1 ? reader.Read((row.Y + row.Height / 2.0) * glyphScale) : null).ToArray();
+            decisions = AlgeReceiptRows.DecideRows(readings, independent);
+        }
+        var result = rows.Select((row, i) => row with { Text = decisions[i].Text }).ToList();
         return useLocalContrast
             ? result.Select(row => row with { X = row.X + column.X1 + ContrastBorder,
                 Y = row.Y + column.Y1 + ContrastBorder }).ToList()
             : result;
+    }
+
+    private static List<(char Text, Rect Box)> ReadSymbols(Page page, int offsetX, int offsetY)
+    {
+        var found = new List<(char, Rect)>();
+        using var iterator = page.GetIterator();
+        iterator.Begin();
+        do
+        {
+            var text = iterator.GetText(PageIteratorLevel.Symbol);
+            if (text is { Length: 1 } && iterator.TryGetBoundingBox(PageIteratorLevel.Symbol, out var box))
+            { found.Add((text[0], new Rect(box.X1 + offsetX, box.Y1 + offsetY, box.Width, box.Height))); }
+        } while (iterator.Next(PageIteratorLevel.Symbol));
+        return found;
+    }
+
+    private static ReceiptGlyphReader? TrainGlyphReader(Pix source, int scale, Rect area, List<RecognizedTimingLine> rows,
+        IReadOnlyList<AlgeReceiptDecision> decisions, List<IReadOnlyList<(char Text, Rect Box)>> symbols, CancellationToken ct)
+    {
+        var training = new List<GlyphTrainingRow>();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (decisions[i].Proposed is not { } proposed) { continue; }
+            // Use the glyph boxes only when that pass printed exactly the agreed digits, in order.
+            var expected = proposed.Clock + proposed.Fraction;
+            var digits = symbols[i].Where(x => char.IsAsciiDigit(x.Text)).ToArray();
+            if (digits.Length < expected.Length) { continue; }
+            var time = digits[^expected.Length..];
+            if (!time.Select(x => x.Text).SequenceEqual(expected)) { continue; }
+            training.Add(new((rows[i].Y + rows[i].Height / 2.0) * scale, time.Select(x => new LabeledGlyph(x.Text,
+                x.Box.X1 + x.Box.Width / 2.0, x.Box.Y1 + x.Box.Height / 2.0, x.Box.Width, x.Box.Height)).ToArray()));
+        }
+        if (training.Count < ReceiptGlyphReader.MinimumTrainingRows) { return null; }
+        ct.ThrowIfCancellationRequested();
+        return ReceiptGlyphReader.Train(ToRaster(source, area, ct), training);
+    }
+
+    // Copies only the receipt column (in the 8-bit source's coordinates) into managed memory.
+    private static GrayRaster ToRaster(Pix source, Rect area, CancellationToken ct)
+    {
+        var x1 = Math.Clamp(area.X1, 0, source.Width); var y1 = Math.Clamp(area.Y1, 0, source.Height);
+        var width = Math.Clamp(area.X2, x1, source.Width) - x1; var height = Math.Clamp(area.Y2, y1, source.Height) - y1;
+        var data = source.GetData();
+        var pixels = new byte[width * height];
+        var words = new int[data.WordsPerLine];
+        for (var y = 0; y < height; y++)
+        {
+            ct.ThrowIfCancellationRequested();
+            Marshal.Copy(data.Data + (y + y1) * data.WordsPerLine * 4, words, 0, words.Length);
+            for (var x = 0; x < width; x++)
+            { var sourceX = x + x1; pixels[y * width + x] = (byte)((words[sourceX / 4] >> (24 - sourceX % 4 * 8)) & 255); }
+        }
+        return new(width, height, pixels, x1, y1);
     }
 
     private static RecognizedTimingLine MarkImageBoundary(RecognizedTimingLine line, int width, int height)

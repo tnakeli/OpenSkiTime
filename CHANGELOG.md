@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- **Receipt photographs are read more reliably.** Each printed row of an ALGE receipt is now proposed only when several readings agree, the fraction has the receipt's precision and the time fits the printed order. A second reader that learns the receipt's own digit shapes settles many disputed rows and stops proposals it reads differently. Faint or lost separators no longer prevent reading a row, and rows beside background text at the top of the roll are found. Rows that cannot be read reliably are marked for review instead of being proposed with a wrong time.
+
 ## [0.6.3] - 2026-12-06
 
 This version uses live protocol 2 and keeps the `.ost` series format of 0.6.0. It is published to verify updating an installed 0.6.2 with **Download update** and **Restart to update** in **Settings → About**.
