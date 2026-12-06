@@ -120,14 +120,18 @@ public sealed class ReceiptSequenceTests
     [Fact]
     public void RowStartsAreNeverPairedWithTheTimeOfAnotherRow()
     {
-        // twenty rows; the start of row 17 and the time of row 20 were not found, and the paper curls slightly
+        // twenty rows; the start of row 17 and the time of row 20 were not found
         const double pitch = Layout.P;
-        var left = Enumerable.Range(0, 20).Where(r => r != 16).Select(r => new RowReading { Y = r * pitch + 0.2 * r }).ToList();
-        var right = Enumerable.Range(0, 19).Select(r => new RowReading { Y = r * pitch }).ToList();
+        var left = Enumerable.Range(0, 20).Where(r => r != 16).Select(r => r * pitch + 0.1 * r).ToList();
+        var right = Enumerable.Range(0, 19).Select(r => r * pitch).ToList();
         var pairs = Sequence.Pair(left, right);
-        Assert.NotEmpty(pairs);
-        Assert.All(pairs, p => Assert.True(Math.Abs(left[p.l].Y - right[p.r].Y) < 0.5 * pitch, $"left {p.l} paired with right {p.r}"));
         Assert.Equal(18, pairs.Count);
+        Assert.All(pairs, p => Assert.True(Math.Abs(left[p.l] - right[p.r]) < 0.5 * pitch, $"left {p.l} paired with right {p.r}"));
+
+        // most times not found: the rows that are left still pair only with their own row
+        left = Enumerable.Range(0, 9).Select(r => r * pitch).ToList();
+        right = Enumerable.Range(0, 4).Select(r => r * pitch).ToList();
+        Assert.Equal([(0, 0), (1, 1), (2, 2), (3, 3)], Sequence.Pair(left, right));
     }
 
     [Fact]

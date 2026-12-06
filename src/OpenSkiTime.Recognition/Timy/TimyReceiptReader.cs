@@ -168,8 +168,9 @@ internal sealed class TimyReceiptReader : IDisposable
         }
         // the time stamps are what every device prints: they decide whether this is the table at all
         if (!ReadInitial(right)) return new TimyReceiptResult { Error = "no timestamp rows found", Elapsed = sw.Elapsed };
-        ReadInitial(left);
-        var sol = Solve(left, right);
+        // a left column rejected on the first pass gives no channels at all
+        bool leftUsed = ReadInitial(left);
+        var sol = Solve(left, right, leftUsed);
         // safety net: whatever the sequence solver had to fix (and its neighbours) is re-read with all strip offsets
         for (int iter = 0; iter < 2; iter++)
         {
@@ -177,7 +178,7 @@ internal sealed class TimyReceiptReader : IDisposable
             if (susL.Count + susR.Count == 0) break;
             _opt.Log?.Invoke($"suspicious rows re-read: left {susL.Count}, right {susR.Count}");
             ReadFull(left, susL); ReadFull(right, susR);
-            sol = Solve(left, right);
+            sol = Solve(left, right, leftUsed);
         }
         if (sol.LeftAvailable) ReadOrphanLeft(sol, left, right, reg.Bh, thr);
         _opt.Log?.Invoke($"t recognition+sequence {sw.ElapsedMilliseconds}ms; fully read rows: left {left.Full.Count(f => f)}/{left.Lines.Count}, right {right.Full.Count(f => f)}/{right.Lines.Count}; line numbers {(sol.LeftAvailable ? "read" : "not available")}");
@@ -353,12 +354,16 @@ internal sealed class TimyReceiptReader : IDisposable
     /// them). Without a partner a time row is kept if it lies inside the table or continues it at the line pitch,
     /// so header lines ("SYNC-TIME ...") do not turn into entries.
     /// </summary>
-    private static Solution Solve(RegionState left, RegionState right)
+    /// <summary>Height of a row's fitted centre line at column <paramref name="x"/> (normalised image).</summary>
+    private static double YAt(TextLine line, int x) => line.Yc.Length == 0 ? line.Y : line.Yc[Math.Clamp(x - line.X0, 0, line.Yc.Length - 1)];
+
+    private static Solution Solve(RegionState left, RegionState right, bool leftUsed)
     {
         var s = new Solution();
-        s.L = left.Rows.Where(x => x != null && x.W > 0.2 && Sequence.ReadLeft(x) != null).Select(x => x!).ToList();
+        s.L = !leftUsed ? new() : left.Rows.Where(x => x != null && x.W > 0.2 && Sequence.ReadLeft(x) != null).Select(x => x!).ToList();
         s.R = right.Rows.Where(x => x != null && x.W > 0.2 && Sequence.CandidatesTime(x).Count > 0).Select(x => x!).ToList();
-        var pairs = Sequence.Pair(s.L, s.R);
+        var pairs = Sequence.Pair(s.L.Select(x => YAt(left.Lines[x.Line], left.Lines[x.Line].Xe)).ToList(),
+                                  s.R.Select(x => YAt(right.Lines[x.Line], right.Lines[x.Line].ClipLeft ?? right.Lines[x.Line].Xs)).ToList());
         var leftOf = Enumerable.Repeat(-1, s.R.Count).ToArray();
         foreach (var (l, r) in pairs) leftOf[r] = l;
         s.LeftAvailable = s.L.Count >= 3 && pairs.Count >= 0.5 * s.R.Count;

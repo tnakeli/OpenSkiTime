@@ -286,15 +286,15 @@ internal static partial class Sequence
         return true;
     }
 
-    /// <summary>Needleman-Wunsch alignment of left and right rows by y (local column offset removed, at most half a row apart).</summary>
-    public static List<(int l, int r)> Pair(List<RowReading> L, List<RowReading> R)
+    /// <summary>
+    /// Needleman-Wunsch alignment of left and right rows by height, measured where the two columns meet: the fitted
+    /// centre line of a left row at its right end and of a right row at its left end (a printed row's two parts are a
+    /// character or two apart, so slant and curl hardly separate them). Rows at least half a row apart are never paired.
+    /// </summary>
+    public static List<(int l, int r)> Pair(IReadOnlyList<double> L, IReadOnlyList<double> R)
     {
         var outp = new List<(int, int)>();
         if (L.Count == 0 || R.Count == 0) return outp;
-        // offset between the columns, followed along the receipt (the paper may curl): median of the nearest-row
-        // offsets of the neighbouring left rows
-        var near = L.Select(a => R.MinBy(b => Math.Abs(b.Y - a.Y))!.Y - a.Y).ToList();
-        var dyAt = Enumerable.Range(0, L.Count).Select(i => Stats.Median(near.Skip(Math.Max(0, Math.Min(i - 4, L.Count - 9))).Take(9).ToList())).ToArray();
         int n = L.Count, m = R.Count;
         var Dm = new double[n + 1, m + 1]; var bt = new int[n + 1, m + 1];
         for (int j = 0; j <= m; j++) Dm[0, j] = j;
@@ -302,7 +302,7 @@ internal static partial class Sequence
         for (int i = 1; i <= n; i++)
         for (int j = 1; j <= m; j++)
         {
-            double c = Math.Abs(R[j - 1].Y - L[i - 1].Y - dyAt[i - 1]) / P;
+            double c = Math.Abs(R[j - 1] - L[i - 1]) / P;
             // rows of one record are at the same height: a pair half a row apart or more joins two different rows
             double mc = c < 0.5 ? 0.3 * c : 5.0;
             double o0 = Dm[i - 1, j - 1] + mc, o1 = Dm[i - 1, j] + 1.0, o2 = Dm[i, j - 1] + 1.0;
