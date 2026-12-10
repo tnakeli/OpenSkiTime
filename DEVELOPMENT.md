@@ -42,6 +42,8 @@ dotnet test OpenSkiTime.slnx -c Release --filter-not-class "*TimingReceiptOcrTes
 
 The native USB library for ALGE Timy timing devices is Windows-only. These tests are also skipped on Linux.
 
+A build from source does not contain ALGE's USB library, so a real Timy reports it as missing. Download it once per clone with `pwsh scripts/Get-AlgeComponents.ps1`: the reviewed files land in the Git-ignored `artifacts/alge`, and later Debug and Release builds copy them to the application's `alge` folder, as in the installed application. See [Timing](docs/timing.md).
+
 ### Credential Storage — Platform-specific
 
 Windows-specific credential storage (Windows Data Protection API) tests only run on Windows.
