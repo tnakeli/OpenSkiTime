@@ -235,6 +235,18 @@ public sealed class LivePublishingTests
         await fis.PublishAnnouncementAsync(state, ct);
         Assert.Equal(["", "Synthetic notice", "", ""], Texts(mark));
 
+        // A replacement FIS did not acknowledge may still be shown: its withdrawal is retried too.
+        mark = transport.Messages.Count;
+        await fis.PublishAnnouncementAsync(posted, ct);
+        transport.Reject = true;
+        await Assert.ThrowsAsync<IOException>(() => fis.PublishAnnouncementAsync(
+            state with { Announcements = [new(2, "Unacknowledged notice", state.UpdatedAt), posted.Announcements![0]] }, ct));
+        await Assert.ThrowsAsync<IOException>(() => fis.PublishAnnouncementAsync(state, ct));
+        transport.Reject = false;
+        await fis.PublishAnnouncementAsync(state, ct);
+        await fis.PublishAnnouncementAsync(state, ct);
+        Assert.Equal(["Synthetic notice", "Unacknowledged notice", "", ""], Texts(mark));
+
         // Another codex starts with an unknown display again: the empty message is tried once, and a refusal is not repeated.
         var moved = state with { Version = state.Version + 1, Competition = state.Competition with { Codex = "5678" } };
         await fis.PublishAsync(moved, false, ct);
