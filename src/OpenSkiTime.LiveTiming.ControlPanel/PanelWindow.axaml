@@ -91,6 +91,9 @@
       <StackPanel Classes="field"><TextBlock Text="TCP host" /><TextBox Text="{Binding FisTcpHost}" /></StackPanel>
       <StackPanel Classes="field"><TextBlock Text="TCP port" /><NumericUpDown Minimum="1" Maximum="65535" Value="{Binding FisTcpPort}" HorizontalAlignment="Stretch" /></StackPanel>
       <StackPanel Classes="field"><TextBlock Text="Password" /><TextBox PasswordChar="●" Text="{Binding FisPassword}" /></StackPanel>
+      <StackPanel Classes="field"><TextBlock Text="Codex" /><TextBox Name="FisCodexBox" Text="{Binding FisCodex}" MaxLength="9" PlaceholderText="Codex of the competition" /></StackPanel>
+      <TextBlock Name="FisCodexNoteText" Text="{Binding FisCodexNote}" Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap"
+                 IsVisible="{Binding FisCodexNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
      </StackPanel></Border>
      <Border Classes="card" Name="RadioSettingsCard"><StackPanel Spacing="8" IsEnabled="{Binding RadioReady}">
       <TextBlock Text="Race radio (optional)" Classes="heading" />

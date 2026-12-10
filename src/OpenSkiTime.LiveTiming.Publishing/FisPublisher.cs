@@ -5,7 +5,8 @@ using System.Xml.Linq;
 
 namespace OpenSkiTime.LiveTiming.Publishing;
 
-public sealed class FisPublisher(IFisLiveTimingTransport transport, string password, TimeProvider? clock = null) : IAsyncDisposable
+// codexOverride: a codex to publish to instead of the competition's own, such as a FIS test event; blank uses the competition's.
+public sealed class FisPublisher(IFisLiveTimingTransport transport, string password, TimeProvider? clock = null, string? codexOverride = null) : IAsyncDisposable
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private LiveSnapshot? _sent;
@@ -23,13 +24,14 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         snapshot.Validate();
-        if (!snapshot.Competition.IsFis || !int.TryParse(snapshot.Competition.Codex, out var codex) || codex < 1
+        var target = Codex(snapshot);
+        if (!snapshot.Competition.IsFis || !int.TryParse(target, out var codex) || codex < 1
             || snapshot.Competition.Discipline is not ("SL" or "GS" or "SG" or "DH" or "SC")
             || snapshot.Competition.Gender is not ("M" or "L" or "A") || string.IsNullOrWhiteSpace(password)
             || snapshot.Competitors.Any(x => string.IsNullOrWhiteSpace(x.FisCode) || string.IsNullOrWhiteSpace(x.Nation)))
         { throw new LiveValidationException("FIS live timing needs an alpine FIS competition, codex, gender, password and complete competitor codes/nations."); }
-        if (_codex != snapshot.Competition.Codex) { _sentAnnouncement = null; }
-        _codex = snapshot.Competition.Codex;
+        if (_codex != target) { _sentAnnouncement = null; }
+        _codex = target;
         var structural = _sent is null || _sent.Competition != snapshot.Competition || !_sent.Competitors.SequenceEqual(snapshot.Competitors)
             || _sent.CurrentRun != snapshot.CurrentRun || _sent.Runs.Length != snapshot.Runs.Length
             // A correction in an earlier run changes subsequent cumulative standings even when
@@ -102,7 +104,7 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
     public async Task PublishAnnouncementAsync(LiveSnapshot snapshot, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        if (_sent is null || _codex != snapshot.Competition.Codex) { return; }
+        if (_sent is null || _codex != Codex(snapshot)) { return; }
         // The live contract orders active announcements by descending post time and then ID.
         var newest = snapshot.Announcements?.FirstOrDefault();
         if (newest is null || newest == _sentAnnouncement) { return; }
@@ -148,6 +150,7 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
         }
         return true;
     }
+    private string Codex(LiveSnapshot snapshot) => string.IsNullOrWhiteSpace(codexOverride) ? snapshot.Competition.Codex : codexOverride.Trim();
     public Task KeepAliveAsync(CancellationToken ct) => SendAsync(new XElement("keepalive"), ct);
     public void Disconnect() { transport.Disconnect(); _activeRun = null; }
     private async Task ActivateAsync(int run, CancellationToken ct, bool force = false)

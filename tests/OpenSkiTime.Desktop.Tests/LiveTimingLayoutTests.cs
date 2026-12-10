@@ -119,6 +119,7 @@ public sealed class LiveTimingLayoutTests
         Assert.StartsWith("CPU 12.3 % of 2 cores · memory 180 MB (heap 60 MB) of 1.0 GB · queued work 0 · ", lines[2], StringComparison.Ordinal);
         vm.Channels[1].Update(new(PublisherKind.Cloud, new(PublisherState.Error, Error: "Connection unavailable. Check the cloud URL and network, then press Start."), 101));
         vm.Competition = "Synthetic slalom / Run 1";
+        vm.FisCodex = "9999"; // A typed test codex shows its note under the field.
         var window = new PanelWindow { DataContext = vm, Width = width, Height = height };
         var panelApp = new PanelApp(); panelApp.Initialize();
         var styles = panelApp.Styles.ToArray(); panelApp.Styles.Clear();
@@ -136,6 +137,10 @@ public sealed class LiveTimingLayoutTests
             foreach (var start in starts) { Assert.Same(vm.ControlCommand, start.Command); Assert.IsType<PanelChannelAction>(start.CommandParameter); Assert.True(start.Bounds.Width > 0); }
             var port = window.GetVisualDescendants().OfType<NumericUpDown>().Single(x => x.Value == 1550);
             Assert.True(port.Bounds.Width > 150);
+            var codex = window.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "FisCodexBox");
+            Assert.Equal("9999", codex.Text);
+            Assert.True(codex.Bounds.Width > 150);
+            Assert.True(window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Name == "FisCodexNoteText").IsEffectivelyVisible);
             // Race radio: off and disabled until a competition is open; its status card sits under the channels.
             Assert.Equal("Off", window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Name == "RadioStatusText").Text);
             var budget = window.GetVisualDescendants().OfType<NumericUpDown>().Single(x => x.Value == 5m);

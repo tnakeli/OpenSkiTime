@@ -177,6 +177,35 @@ public sealed class LivePublishingTests
     }
 
     [Fact]
+    public async Task FisPublishesToATestCodexInsteadOfTheCompetitionsOwn()
+    {
+        // The operator's test codex replaces the competition's in every message, announcements included.
+        var transport = new RecordingTransport();
+        await using var test = new FisPublisher(transport, "synthetic-test-secret", codexOverride: " 9999 ");
+        var state = SyntheticRace.Create(3, codex: "1234");
+        await test.PublishAsync(state, true, CancellationToken.None);
+        state = await Publish(test, state, (1, LiveStatus.OnCourse, null), (1, LiveStatus.Finished, 5000));
+        await test.PublishAnnouncementAsync(state with { Announcements = [new(1, "Synthetic notice", state.UpdatedAt)] }, CancellationToken.None);
+        Assert.Contains(transport.Messages, x => x.Root!.Element("message") is not null);
+        Assert.All(transport.Messages, x => Assert.Equal("9999", x.Root!.Attribute("codex")!.Value));
+
+        // A competition without a codex of its own can still be published to a test codex.
+        var withoutCodex = new RecordingTransport();
+        await using var noCodex = new FisPublisher(withoutCodex, "synthetic-test-secret", codexOverride: "9999");
+        await noCodex.PublishAsync(SyntheticRace.Create(3, codex: ""), true, CancellationToken.None);
+        Assert.All(withoutCodex.Messages, x => Assert.Equal("9999", x.Root!.Attribute("codex")!.Value));
+
+        // Without a test codex the competition's codex is used, as before.
+        var plain = new RecordingTransport();
+        await using var competition = new FisPublisher(plain, "synthetic-test-secret", codexOverride: " ");
+        await competition.PublishAsync(SyntheticRace.Create(3, codex: "1234"), true, CancellationToken.None);
+        Assert.NotEmpty(plain.Messages);
+        Assert.All(plain.Messages, x => Assert.Equal("1234", x.Root!.Attribute("codex")!.Value));
+        await Assert.ThrowsAsync<LiveValidationException>(() => new FisPublisher(new RecordingTransport(), "synthetic-test-secret", codexOverride: "test")
+            .PublishAsync(SyntheticRace.Create(3, codex: "1234"), true, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task FisRebuildsTheRunWhenARacerReturnsToTheCourse()
     {
         var transport = new RecordingTransport();
