@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-10
+
+This version uses live protocol 2 and keeps the `.ost` series format of 0.6.0.
+
 ### Added
 
 - **Test codex for FIS live timing.** The FIS Live Timing card of the live timing control panel shows the codex taken from the competition, and another codex can be typed to publish to a FIS test event. The typed codex is not saved and ends when the panel switches to another competition.
@@ -269,7 +273,8 @@ First public preview of the Windows application, for rehearsals and evaluation. 
 - Local category draws, special Cup, youth, snow-seed and three-run formats are not supported. Automatic backup-time substitution and production FIS submission are pending.
 - ALGE native USB needs the vendor driver and SDK, installed separately.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.4...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.5...HEAD
+[0.6.5]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.4...v0.6.5
 [0.6.4]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.1...v0.6.2
