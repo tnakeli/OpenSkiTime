@@ -14,6 +14,9 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
     private string _codex = "";
     private int? _activeRun;
     private LiveAnnouncement? _sentAnnouncement;
+    // FIS shows no message: an empty one was acknowledged (or sent once while the display was unknown). False with no sent
+    // announcement means the display is unknown, as after a new codex or a restarted channel.
+    private bool _messageCleared;
     public Task PublishAsync(LiveSnapshot snapshot, bool refresh, CancellationToken ct)
         => PublishAsync(snapshot, refresh, clear: false, ct);
 
@@ -30,7 +33,7 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
             || snapshot.Competition.Gender is not ("M" or "L" or "A") || string.IsNullOrWhiteSpace(password)
             || snapshot.Competitors.Any(x => string.IsNullOrWhiteSpace(x.FisCode) || string.IsNullOrWhiteSpace(x.Nation)))
         { throw new LiveValidationException("FIS live timing needs an alpine FIS competition, codex, gender, password and complete competitor codes/nations."); }
-        if (_codex != target) { _sentAnnouncement = null; }
+        if (_codex != target) { _sentAnnouncement = null; _messageCleared = false; }
         _codex = target;
         var structural = _sent is null || _sent.Competition != snapshot.Competition || !_sent.Competitors.SequenceEqual(snapshot.Competitors)
             || _sent.CurrentRun != snapshot.CurrentRun || _sent.Runs.Length != snapshot.Runs.Length
@@ -56,7 +59,7 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
             if (clear)
             {
                 // A missing acknowledgement can still mean the server applied the clear.
-                _sentAnnouncement = null;
+                _sentAnnouncement = null; _messageCleared = false;
                 await SendAsync(new XElement("command", new XAttribute("timestamp", Stamp(_clock.GetUtcNow())), new XElement("clear")), ct);
             }
             // A startlist clears that run's results (v53 p41). Restore every known run in ascending order.
@@ -107,11 +110,24 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
         if (_sent is null || _codex != Codex(snapshot)) { return; }
         // The live contract orders active announcements by descending post time and then ID.
         var newest = snapshot.Announcements?.FirstOrDefault();
-        if (newest is null || newest == _sentAnnouncement) { return; }
+        if (newest is null)
+        {
+            if (_sentAnnouncement is null && _messageCleared) { return; }
+            ct.ThrowIfCancellationRequested();
+            // FIS defines no command that withdraws a message (XML definition 1.3.0 section 6, v53 p. 36): a message with
+            // empty text replaces the one shown. Withdrawing a sent message is retried until acknowledged. While the
+            // display is unknown, the empty message is sent once and not retried, so a channel without announcements
+            // never keeps repeating it.
+            if (_sentAnnouncement is null) { _messageCleared = true; }
+            await SendAsync(new XElement("message", new XAttribute("timestamp", Stamp(_clock.GetUtcNow())), new XElement("text", "")), ct);
+            _sentAnnouncement = null; _messageCleared = true;
+            return;
+        }
+        if (newest == _sentAnnouncement) { return; }
 
         ct.ThrowIfCancellationRequested();
         // A failed ACK leaves the display uncertain, including when falling back to an older message.
-        _sentAnnouncement = null;
+        _sentAnnouncement = null; _messageCleared = false;
         await SendAsync(new XElement("message", new XAttribute("timestamp", Stamp(newest.PostedAt)),
             new XElement("text", FormatAnnouncement(newest.Text))), ct);
         _sentAnnouncement = newest;

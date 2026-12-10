@@ -14,6 +14,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - **About is the last Settings tab**, after Backups, in the view and in the Settings menu.
+- **FIS TCP host defaults to `livedata.fis-ski.com`** in the live timing control panel.
+
+### Fixed
+
+- **Clearing the last announcement clears it on FIS live timing.** FIS has no command that withdraws a message, so OpenSkiTime now sends an empty message in its place; before, the cleared text stayed on the FIS page. A FIS channel that starts without active announcements also empties a message left by an earlier session.
 
 ## [0.6.4] - 2026-12-06
 
