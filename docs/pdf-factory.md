@@ -8,6 +8,8 @@ Competition Entries by Points (`PdfReportType.CompetitionEntriesByPoints`, file 
 
 Entry lists and start lists size their columns from the content, so a code, year, nation or points value stays on one line. With many competitions long names and clubs wrap between words first; only when even the words do not fit the page width is the whole table scaled down. A grouped list is one table: its header row is printed once on each page, a group heading stays with its first row, and a row of several lines is not split between pages.
 
+The report list is split into two folding groups: **Event series: _name_** holds the reports common to every competition of the series, and **Competition: _name_** the reports of the selected competition. Fold or open a group with the arrow at the left of its header, or double-click the header. PDF Factory remembers which groups you folded for this Windows user (`ui-preferences.json` in the local data folder, outside the series file) and shows them the same way after generation, for another competition and on the next start. A column sort or filter orders and filters the reports within each group; the event series group stays first.
+
 Each row displays its filename and status:
 
 - **Not generated:** the physical PDF is missing.

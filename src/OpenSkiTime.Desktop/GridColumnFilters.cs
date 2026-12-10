@@ -84,14 +84,17 @@ public static class GridColumnFilters
 
     // A filtered row whose value changes (a status, a Live check box) is filtered again: the collection view only filters
     // rows when they are added. Rows are watched while the grid has an items source; refreshes are batched per UI turn.
+    // A grid bound to a collection view (grouped rows) watches the view's source: the view itself lists only the rows
+    // that pass the filter.
     private static void Watch(DataGrid grid, State state)
     {
+        var source = grid.ItemsSource is DataGridCollectionView view ? view.SourceCollection : grid.ItemsSource;
         foreach (var item in state.Watched) { item.PropertyChanged -= OnItemChanged; }
         state.Watched.Clear();
         if (state.Collection is { } old) { old.CollectionChanged -= OnCollectionChanged; }
-        state.Collection = grid.ItemsSource as INotifyCollectionChanged;
+        state.Collection = source as INotifyCollectionChanged;
         if (state.Collection is { } current) { current.CollectionChanged += OnCollectionChanged; }
-        AddItems(grid.ItemsSource);
+        AddItems(source);
 
         void AddItems(System.Collections.IEnumerable? items)
         {
@@ -106,7 +109,7 @@ public static class GridColumnFilters
             {
                 foreach (var item in state.Watched) { item.PropertyChanged -= OnItemChanged; }
                 state.Watched.Clear();
-                AddItems(grid.ItemsSource);
+                AddItems(source);
                 return;
             }
             foreach (var item in e.OldItems?.OfType<INotifyPropertyChanged>() ?? [])

@@ -78,13 +78,16 @@ public partial class DesktopWorkflowTests
             Assert.Empty(grid.CollectionView.Cast<object>());
             GridColumnFilters.SetFilter(grid, "Live", "");
             var sortName = grid.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "GridSort_Name");
+            // A sort orders the rows within each group; the event series group stays first.
             sortName.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-            var sortedNames = grid.CollectionView.Cast<PdfFactoryRow>().Select(x => x.Name).ToArray();
-            Assert.Equal(sortedNames.Order(StringComparer.CurrentCulture), sortedNames);
+            var sorted = grid.CollectionView.Cast<PdfFactoryRow>().ToArray();
+            Assert.Equal([PdfReportScope.Series, PdfReportScope.Competition], sorted.Select(x => x.Group.Scope).Distinct());
+            Assert.All(sorted.GroupBy(x => x.Group), group => Assert.Equal(group.Select(x => x.Name).Order(StringComparer.CurrentCulture), group.Select(x => x.Name)));
             Assert.Equal("↑", Assert.IsType<TextBlock>(sortName.Content).Text);
             sortName.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-            sortedNames = grid.CollectionView.Cast<PdfFactoryRow>().Select(x => x.Name).ToArray();
-            Assert.Equal(sortedNames.OrderDescending(StringComparer.CurrentCulture), sortedNames);
+            sorted = grid.CollectionView.Cast<PdfFactoryRow>().ToArray();
+            Assert.Equal([PdfReportScope.Series, PdfReportScope.Competition], sorted.Select(x => x.Group.Scope).Distinct());
+            Assert.All(sorted.GroupBy(x => x.Group), group => Assert.Equal(group.Select(x => x.Name).OrderDescending(StringComparer.CurrentCulture), group.Select(x => x.Name)));
             Assert.Equal("↓", Assert.IsType<TextBlock>(sortName.Content).Text);
             // Every visit starts in the logical report order again.
             await vm.ShowCompetitionsCommand.ExecuteAsync(null);
@@ -181,6 +184,148 @@ public partial class DesktopWorkflowTests
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+    [AvaloniaFact]
+    public async Task PdfFactoryGroupsSeriesAndCompetitionReportsAndRemembersFoldedGroups()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "OpenSkiTime-PdfGroups-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "race.ost");
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var date = new DateOnly(2026, 12, 12);
+            await workspace.CreateAsync(path, new("Synthetic series", "Test location", "Test club", date, date, "FIN", "2026/27"),
+                [new("First race", "First", date, Discipline.Slalom, RaceType.Club, 1, 0),
+                 new("Second race", "Second", date, Discipline.GiantSlalom, RaceType.Club, 1, 0)]);
+            var preferences = new UiPreferencesStore(root);
+            var dialogs = new FileDialogsStub { OpenPath = path, NewPath = path, BackupPath = path + ".bak" };
+
+            async Task<(MainViewModel Vm, Window Window, DataGrid Grid)> OpenAsync()
+            {
+                var vm = new MainViewModel(workspace, dialogs, recentSeriesStore: new RecentSeriesStore(root), uiPreferencesStore: preferences);
+                vm.LoadUiPreferences();
+                await vm.OpenSeriesCommand.ExecuteAsync(null);
+                Assert.True(workspace.IsOpen, vm.StatusMessage);
+                var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1280, Height = 820 };
+                window.Show();
+                await vm.ShowPdfFactoryCommand.ExecuteAsync(null);
+                Settle(window);
+                return (vm, window, window.GetVisualDescendants().OfType<DataGrid>().Single(x => x.Name == "PdfReportGrid"));
+            }
+            static void Settle(Window window)
+            {
+                for (var i = 0; i < 3; i++) { window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
+            }
+            static DataGridRowGroupHeader Header(DataGrid grid, PdfReportScope scope) => grid.GetVisualDescendants().OfType<DataGridRowGroupHeader>()
+                .Single(x => x.IsVisible && x.DataContext is Avalonia.Collections.DataGridCollectionViewGroup { Key: PdfReportGroup group } && group.Scope == scope);
+            static Avalonia.Controls.Primitives.ToggleButton Expander(DataGridRowGroupHeader header)
+                => header.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Single(x => x.Name == "PART_ExpanderButton");
+            static PdfReportScope[] Shown(DataGrid grid) => grid.GetVisualDescendants().OfType<DataGridRow>()
+                .Where(x => x.IsVisible && x.DataContext is PdfFactoryRow).Select(x => ((PdfFactoryRow)x.DataContext!).Group.Scope).Distinct().Order().ToArray();
+
+            var (vm, window, grid) = await OpenAsync();
+            try
+            {
+                // The series reports come first under "Event series: name", then the competition's under "Competition: name".
+                var groups = Assert.IsType<Avalonia.Collections.DataGridCollectionView>(grid.CollectionView).Groups
+                    .OfType<Avalonia.Collections.DataGridCollectionViewGroup>().Select(x => (PdfReportGroup)x.Key).ToArray();
+                Assert.Equal([new(PdfReportScope.Series, "Synthetic series"), new PdfReportGroup(PdfReportScope.Competition, "First race")], groups);
+                Assert.Equal(3, vm.PdfReports.Count(x => x.Group.Scope == PdfReportScope.Series));
+                Assert.All(vm.PdfReports, x => Assert.Equal(x.Descriptor.CompetitionId is null ? PdfReportScope.Series : PdfReportScope.Competition, x.Group.Scope));
+                string[] Texts(PdfReportScope scope) => Header(grid, scope).GetVisualDescendants().OfType<TextBlock>()
+                    .Where(x => x.IsEffectivelyVisible && !string.IsNullOrEmpty(x.Text)).Select(x => x.Text!).ToArray();
+                Assert.Equal(["Event series: Synthetic series"], Texts(PdfReportScope.Series));
+                Assert.Equal(["Competition: First race"], Texts(PdfReportScope.Competition));
+                Assert.Equal([PdfReportScope.Series, PdfReportScope.Competition], Shown(grid));
+
+                // Folding the series group with its expander is remembered outside the series file.
+                PressSettingsControl(window, Expander(Header(grid, PdfReportScope.Series)));
+                Settle(window);
+                Assert.Equal([PdfReportScope.Competition], Shown(grid));
+                Assert.False(vm.IsPdfGroupExpanded(groups[0]));
+                if (Environment.GetEnvironmentVariable("OST_PDF_QA_DIRECTORY") is { Length: > 0 } qa)
+                {
+                    using var screenshot = window.CaptureRenderedFrame();
+                    screenshot?.Save(Path.Combine(qa, "pdf-factory-groups.png"), PngBitmapEncoderOptions.Default);
+                }
+                Assert.Equal([PdfReportScope.Series], preferences.Load().CollapsedPdfGroups);
+
+                // It stays folded when the list is built again: a sort, generation and another competition.
+                var sortName = grid.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "GridSort_Name");
+                sortName.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+                Assert.Equal([PdfReportScope.Competition], Shown(grid));
+                await vm.GenerateAllPdfsCommand.ExecuteAsync(null);
+                Settle(window);
+                Assert.Equal([PdfReportScope.Competition], Shown(grid));
+                var second = vm.Competitions.Single(x => x.Values.ShortLabel == "Second");
+                await vm.SelectActiveCompetitionCommand.ExecuteAsync(second);
+                Settle(window);
+                Assert.Contains(vm.PdfReports, x => x.Group == new PdfReportGroup(PdfReportScope.Competition, "Second race"));
+                Assert.Equal([PdfReportScope.Competition], Shown(grid));
+                Assert.False(Expander(Header(grid, PdfReportScope.Series)).IsChecked);
+
+                // Folding the competition group too, then opening the series group again.
+                PressSettingsControl(window, Expander(Header(grid, PdfReportScope.Competition)));
+                Settle(window);
+                Assert.Empty(Shown(grid));
+                PressSettingsControl(window, Expander(Header(grid, PdfReportScope.Series)));
+                Settle(window);
+                Assert.Equal([PdfReportScope.Series], Shown(grid));
+                Assert.Equal([PdfReportScope.Competition], preferences.Load().CollapsedPdfGroups);
+            }
+            finally { window.Close(); vm.Dispose(); }
+
+            // The next start shows the groups as they were left; the advanced mode saved with them is untouched.
+            preferences.SaveAdvancedMode(true);
+            Assert.Equal([PdfReportScope.Competition], preferences.Load().CollapsedPdfGroups);
+            (vm, window, grid) = await OpenAsync();
+            try
+            {
+                Assert.True(vm.AdvancedMode);
+                Assert.Equal([PdfReportScope.Series], Shown(grid));
+                Assert.False(Expander(Header(grid, PdfReportScope.Competition)).IsChecked);
+                Assert.True(Expander(Header(grid, PdfReportScope.Series)).IsChecked);
+            }
+            finally { window.Close(); vm.Dispose(); }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void UiPreferencesReadOlderFilesAndSkipUnknownGroups()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "OpenSkiTime-UiPreferences-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var store = new UiPreferencesStore(root);
+            var file = Path.Combine(root, "ui-preferences.json");
+            Assert.Equal(UiPreferences.Default.AdvancedMode, store.Load().AdvancedMode);
+            Assert.Empty(store.Load().CollapsedPdfGroups);
+            // A file from before folded groups were remembered.
+            File.WriteAllText(file, """{"Version":1,"AdvancedMode":true}""");
+            Assert.True(store.Load().AdvancedMode);
+            Assert.Empty(store.Load().CollapsedPdfGroups);
+            // Unknown names (from a newer version) are skipped; known ones and the other preferences still apply.
+            File.WriteAllText(file, """{"Version":1,"AdvancedMode":true,"CollapsedPdfGroups":["Series","Custom","1","series"]}""");
+            Assert.True(store.Load().AdvancedMode);
+            Assert.Equal([PdfReportScope.Series], store.Load().CollapsedPdfGroups);
+            store.SaveCollapsedPdfGroups([PdfReportScope.Competition, PdfReportScope.Series, PdfReportScope.Competition]);
+            Assert.True(store.Load().AdvancedMode);
+            Assert.Equal([PdfReportScope.Series, PdfReportScope.Competition], store.Load().CollapsedPdfGroups);
+            store.SaveAdvancedMode(false);
+            Assert.False(store.Load().AdvancedMode);
+            Assert.Equal([PdfReportScope.Series, PdfReportScope.Competition], store.Load().CollapsedPdfGroups);
+            // An unreadable file is replaced by the value being saved.
+            File.WriteAllText(file, "{ not json");
+            store.SaveAdvancedMode(true);
+            Assert.True(store.Load().AdvancedMode);
+            Assert.Empty(store.Load().CollapsedPdfGroups);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [AvaloniaFact]
     public async Task LivePdfSelectionIncludesSeriesReportsAndOnlyTheRequestedCompetition()
     {

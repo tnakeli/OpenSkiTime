@@ -16,7 +16,8 @@ namespace OpenSkiTime.Tests;
 
 public partial class DesktopWorkflowTests
 {
-    private static readonly string[] s_reportSettingsTabs = ["API keys", "Timing devices", "Timing report", "Live timing", "About", "Backups"];
+    // About is always the last tab.
+    private static readonly string[] s_reportSettingsTabs = ["API keys", "Timing devices", "Timing report", "Live timing", "Backups", "About"];
     private static readonly string[] s_reportSettingsCalls = ["equipment", "upload", "upload"];
     [Fact]
     public void CloudDeviceCannotBeReusedAsAnIndependentTimingSystem()
@@ -151,6 +152,9 @@ public partial class DesktopWorkflowTests
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             var tabs = window.GetVisualDescendants().OfType<TabControl>().Single();
             Assert.Equal(s_reportSettingsTabs, tabs.Items.OfType<TabItem>().Select(x => x.Header!.ToString()).ToArray());
+            // The Settings menu lists the same tabs in the same order, and About opens the last one.
+            Assert.Equal(s_reportSettingsTabs, MainWindow.SettingsTabs);
+            Assert.Equal(MainViewModel.AboutSettingsTab, s_reportSettingsTabs.Length - 1);
             var keyBox = window.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "FisApiKeyInputBox");
             keyBox.Focus(); window.KeyTextInput("synthetic-shared-key"); Dispatcher.UIThread.RunJobs();
             Assert.Equal("synthetic-shared-key", vm.FisApiKeyInput);
@@ -274,7 +278,7 @@ public partial class DesktopWorkflowTests
             var window = new Window { Content = new ScrollViewer { Content = new SettingsView { DataContext = vm } }, Width = 1100, Height = 900 };
             window.Show();
             var tabs = window.GetVisualDescendants().OfType<TabControl>().Single();
-            tabs.SelectedIndex = 4; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            tabs.SelectedIndex = MainViewModel.AboutSettingsTab; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.Equal("OpenSkiTime", window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Name == "AboutProductText").Text);
             Assert.Contains("Version " + ProductInfo.Version, window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Name == "AboutVersionText").Text, StringComparison.Ordinal);
             var links = window.GetVisualDescendants().OfType<HyperlinkButton>().Where(x => x.NavigateUri is not null).Select(x => x.NavigateUri!.ToString()).ToArray();
