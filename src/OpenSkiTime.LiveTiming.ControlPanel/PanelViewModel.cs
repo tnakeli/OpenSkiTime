@@ -123,8 +123,15 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
         LocalEndpoint = settings.LocalEndpoint; CloudEndpoint = settings.CloudEndpoint; FisHttpsEndpoint = settings.FisHttpsEndpoint;
         FisTcpHost = settings.FisTcpHost; FisTcpPort = settings.FisTcpPort; FisPassword = settings.FisPassword; FisUseTcp = settings.FisUseTcp; TimeZone = settings.TimeZone;
     }
-    private LiveConnectionSettings Settings() => new(LocalEndpoint, CloudEndpoint, FisHttpsEndpoint, FisTcpHost, FisTcpPort, FisPassword, FisUseTcp, TimeZone, EntriesPublished,
-        FisCodex.Trim());
+    // Only a codex the operator typed travels, as a test codex tied to its competition. The codex shown from the competition
+    // is not sent: Start reads it from the fresh snapshot, so a correction or another race that arrives meanwhile is followed.
+    private LiveConnectionSettings Settings()
+    {
+        var codex = FisCodex.Trim();
+        var test = codex == _competitionCodex ? "" : codex;
+        return new(LocalEndpoint, CloudEndpoint, FisHttpsEndpoint, FisTcpHost, FisTcpPort, FisPassword, FisUseTcp, TimeZone, EntriesPublished,
+            test, test.Length == 0 ? null : _codexCompetition);
+    }
     // The codex comes from the competition. A typed codex (a FIS test event) stays until another competition opens, which
     // starts from its own codex again, so a test codex never carries over to the next race.
     private void UpdateFisCodex()

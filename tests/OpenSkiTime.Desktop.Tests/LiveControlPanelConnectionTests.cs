@@ -113,22 +113,138 @@ public sealed class LiveControlPanelConnectionTests
     [Fact]
     public async Task PanelCodexFollowsTheCompetitionAndATypedTestCodexReachesOnlyTheFisWire()
     {
-        // A FIS TCP endpoint that records the codex of every message and acknowledges it.
-        using var stop = new CancellationTokenSource();
-        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); listener.Start();
-        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-        var codexes = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        var server = Task.Run(async () =>
+        await using var fis = new FakeFisServer();
+        await using var session = new LiveControlSession();
+        var competitionId = Guid.NewGuid();
+        await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, competitionId, FisRace(1, "1234")));
+        var vm = new PanelViewModel(session);
+        vm.Initialize(FisSettings(fis.Port));
+        vm.Update();
+        Assert.Equal("1234", vm.FisCodex);
+        Assert.Equal("", vm.FisCodexNote);
+        // A corrected competition codex is followed while the operator has not typed another one.
+        await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, competitionId, FisRace(2, "1235")));
+        vm.Update();
+        Assert.Equal("1235", vm.FisCodex);
+
+        vm.FisCodex = "12x";
+        await vm.ControlCommand.ExecuteAsync(vm.Channels[2].Start);
+        Assert.Equal("Enter the FIS codex as a positive whole number.", vm.Error);
+        Assert.Equal(PublisherState.Stopped, session.ReadState().Channels[2].Health.State);
+
+        vm.FisCodex = "9999";
+        Assert.Equal("Test codex: publishes to 9999, not to the competition's codex 1235.", vm.FisCodexNote);
+        // The typed codex stays while the same competition changes.
+        await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, competitionId, FisRace(3, "1236")));
+        vm.Update();
+        Assert.Equal("9999", vm.FisCodex);
+        Assert.Contains("1236", vm.FisCodexNote, StringComparison.Ordinal);
+        await vm.ControlCommand.ExecuteAsync(vm.Channels[2].Start);
+        Assert.Equal("", vm.Error);
+        await ProcessFixture.Until(() => !fis.Codexes.IsEmpty && session.ReadState().Channels[2].Health.LastSuccessfulPublish is not null);
+        Assert.All(fis.Codexes, codex => Assert.Equal("9999", codex));
+
+        // Another competition starts from its own codex: a test codex never carries over to the next race.
+        await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, Guid.NewGuid(), FisRace(4, "4321")));
+        vm.Update();
+        Assert.Equal("4321", vm.FisCodex);
+        Assert.Equal("", vm.FisCodexNote);
+    }
+
+    [Fact]
+    public async Task PanelStartPublishesToTheFreshCodexAndRefusesATestCodexForAnotherRace()
+    {
+        // Start asks OpenSkiTime for a fresh snapshot, which may carry a corrected codex or another race than the panel shows.
+        await using var fis = new FakeFisServer();
+        var name = "OpenSkiTime-panel-test-" + Guid.NewGuid().ToString("N");
+        await using var parent = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await using var session = new LiveControlSession();
+        await using var connection = new PanelConnection(name, session);
+        var connectionTask = connection.RunAsync();
+        await parent.WaitForConnectionAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        using var reader = new StreamReader(parent, leaveOpen: true);
+        var writer = new StreamWriter(parent, leaveOpen: true) { AutoFlush = true };
+        async Task<LiveConnectionSettings> ReplyAsync(Guid competition, LiveSnapshot fresh)
+        {
+            while (true)
+            {
+                var line = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                var output = JsonSerializer.Deserialize<ControlPanelOutput>(line!, LiveJson.Options)!;
+                if (output.SnapshotRequestId is not { } id) { continue; }
+                await writer.WriteLineAsync(JsonSerializer.Serialize(new ControlPanelInput(id, ControlPanelAction.State, competition, fresh), LiveJson.Options));
+                return output.RequestedSettings!;
+            }
+        }
+        var first = Guid.NewGuid();
+        await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, first, FisRace(1, "1234")));
+        var vm = new PanelViewModel(session, connection);
+        vm.Initialize(FisSettings(fis.Port));
+        vm.Update();
+        Assert.Equal("1234", vm.FisCodex);
+
+        // The competition's codex was corrected after the panel last showed it: Start publishes to the corrected codex.
+        var reply = ReplyAsync(first, FisRace(2, "1235"));
+        await vm.ControlCommand.ExecuteAsync(vm.Channels[2].Start);
+        var requested = await reply;
+        Assert.Equal("", requested.FisCodex);
+        Assert.Null(requested.FisCodexCompetitionId);
+        Assert.Equal("", vm.Error);
+        await ProcessFixture.Until(() => !fis.Codexes.IsEmpty && session.ReadState().Channels[2].Health.LastSuccessfulPublish is not null);
+        Assert.All(fis.Codexes, codex => Assert.Equal("1235", codex));
+        Assert.Equal("1235", vm.FisCodex);
+
+        // A test codex typed for this race is refused when OpenSkiTime has switched to another race meanwhile.
+        vm.FisCodex = "9999";
+        reply = ReplyAsync(Guid.NewGuid(), FisRace(3, "5678"));
+        await vm.ControlCommand.ExecuteAsync(vm.Channels[2].Start);
+        requested = await reply;
+        Assert.Equal("9999", requested.FisCodex);
+        Assert.Equal(first, requested.FisCodexCompetitionId);
+        Assert.Equal("The live competition changed. Check the FIS codex and press Start again.", vm.Error);
+        var channel = session.ReadState().Channels[2];
+        Assert.Equal(PublisherState.Stopped, channel.Health.State);
+        Assert.Null(channel.ProcessId);
+        Assert.DoesNotContain("9999", fis.Codexes);
+        Assert.Equal("5678", vm.FisCodex);
+        Assert.Equal("", vm.FisCodexNote);
+
+        await writer.DisposeAsync(); parent.Dispose();
+        await connectionTask.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private static LiveSnapshot FisRace(long version, string codex) => new(version,
+        new("Synthetic SL", "Test slope", "SL", new(2026, 10, 3), true, codex, "L", "FIS", 0),
+        [new(1, "TEST", "Synthetic", "FIN", "Test club", "990001")], 1,
+        [new(1, DateTimeOffset.UnixEpoch, [1], [new(1, LiveStatus.Ready, null, null, null, DateTimeOffset.UnixEpoch)])], DateTimeOffset.UnixEpoch);
+
+    private static LiveConnectionSettings FisSettings(int port) => new("http://localhost:5078", "http://localhost:5079",
+        "https://livedata.fis-ski.com/al/", "127.0.0.1", port, "synthetic-test-secret", true, "Europe/Helsinki");
+
+    // A FIS TCP endpoint that records the codex of every message and acknowledges it.
+    private sealed class FakeFisServer : IAsyncDisposable
+    {
+        private readonly CancellationTokenSource _stop = new();
+        private readonly System.Net.Sockets.TcpListener _listener = new(System.Net.IPAddress.Loopback, 0);
+        private readonly Task _server;
+        public System.Collections.Concurrent.ConcurrentQueue<string> Codexes { get; } = new();
+        public int Port { get; }
+        public FakeFisServer()
+        {
+            _listener.Start();
+            Port = ((System.Net.IPEndPoint)_listener.LocalEndpoint).Port;
+            _server = Task.Run(ServeAsync);
+        }
+        private async Task ServeAsync()
         {
             try
             {
-                while (!stop.IsCancellationRequested)
+                while (!_stop.IsCancellationRequested)
                 {
-                    using var tcp = await listener.AcceptTcpClientAsync(stop.Token);
+                    using var tcp = await _listener.AcceptTcpClientAsync(_stop.Token);
                     var stream = tcp.GetStream();
                     using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
                     var buffer = new char[4096]; var pending = "";
-                    while (await reader.ReadAsync(buffer, stop.Token) is var count and > 0)
+                    while (await reader.ReadAsync(buffer, _stop.Token) is var count and > 0)
                     {
                         pending += new string(buffer, 0, count);
                         for (var end = pending.IndexOf("</livetiming>", StringComparison.Ordinal); end >= 0; end = pending.IndexOf("</livetiming>", StringComparison.Ordinal))
@@ -136,61 +252,20 @@ public sealed class LiveControlPanelConnectionTests
                             end += "</livetiming>".Length;
                             var root = System.Xml.Linq.XDocument.Parse(pending[..end]).Root!;
                             pending = pending[end..];
-                            codexes.Enqueue((string)root.Attribute("codex")!);
+                            Codexes.Enqueue((string)root.Attribute("codex")!);
                             var reply = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><livetiming sequence=\"{(string)root.Attribute("sequence")!}\"></livetiming>";
-                            await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(reply), stop.Token);
+                            await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(reply), _stop.Token);
                         }
                     }
                 }
             }
-            catch (Exception ex) when (stop.IsCancellationRequested && ex is OperationCanceledException or IOException or ObjectDisposedException) { }
-        });
-        try
-        {
-            await using var session = new LiveControlSession();
-            var competitionId = Guid.NewGuid();
-            var time = DateTimeOffset.UnixEpoch;
-            LiveSnapshot Race(long version, string codex) => new(version, new("Synthetic SL", "Test slope", "SL", new(2026, 10, 3), true, codex, "L", "FIS", 0),
-                [new(1, "TEST", "Synthetic", "FIN", "Test club", "990001")], 1, [new(1, time, [1], [new(1, LiveStatus.Ready, null, null, null, time)])], time);
-            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, competitionId, Race(1, "1234")));
-            var vm = new PanelViewModel(session);
-            vm.Initialize(new("http://localhost:5078", "http://localhost:5079", "https://livedata.fis-ski.com/al/", "127.0.0.1", port,
-                "synthetic-test-secret", true, "Europe/Helsinki"));
-            vm.Update();
-            Assert.Equal("1234", vm.FisCodex);
-            Assert.Equal("", vm.FisCodexNote);
-            // A corrected competition codex is followed while the operator has not typed another one.
-            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, competitionId, Race(2, "1235")));
-            vm.Update();
-            Assert.Equal("1235", vm.FisCodex);
-
-            vm.FisCodex = "12x";
-            await vm.ControlCommand.ExecuteAsync(vm.Channels[2].Start);
-            Assert.Equal("Enter the FIS codex as a positive whole number.", vm.Error);
-            Assert.Equal(PublisherState.Stopped, session.ReadState().Channels[2].Health.State);
-
-            vm.FisCodex = "9999";
-            Assert.Equal("Test codex: publishes to 9999, not to the competition's codex 1235.", vm.FisCodexNote);
-            // The typed codex stays while the same competition changes.
-            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, competitionId, Race(3, "1236")));
-            vm.Update();
-            Assert.Equal("9999", vm.FisCodex);
-            Assert.Contains("1236", vm.FisCodexNote, StringComparison.Ordinal);
-            await vm.ControlCommand.ExecuteAsync(vm.Channels[2].Start);
-            Assert.Equal("", vm.Error);
-            await ProcessFixture.Until(() => !codexes.IsEmpty && session.ReadState().Channels[2].Health.LastSuccessfulPublish is not null);
-            Assert.All(codexes, codex => Assert.Equal("9999", codex));
-
-            // Another competition starts from its own codex: a test codex never carries over to the next race.
-            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, Guid.NewGuid(), Race(4, "4321")));
-            vm.Update();
-            Assert.Equal("4321", vm.FisCodex);
-            Assert.Equal("", vm.FisCodexNote);
+            catch (Exception ex) when (_stop.IsCancellationRequested && ex is OperationCanceledException or IOException or ObjectDisposedException) { }
         }
-        finally
+        public async ValueTask DisposeAsync()
         {
-            stop.Cancel(); listener.Stop();
-            await server;
+            _stop.Cancel(); _listener.Stop();
+            await _server;
+            _stop.Dispose();
         }
     }
 
