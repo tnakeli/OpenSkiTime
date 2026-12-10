@@ -326,6 +326,37 @@ public partial class DesktopWorkflowTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public async Task UiPreferencesSavesOfTwoWindowsDoNotOverwriteEachOther()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "OpenSkiTime-UiPreferences-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var store = new UiPreferencesStore(root);
+            var file = Path.Combine(root, "ui-preferences.json");
+            store.SaveAdvancedMode(false);
+            // Another window is saving its folded groups: it holds the lock while it reads and writes the file.
+            Task save;
+            using (new FileStream(file + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            {
+                save = Task.Run(() => store.SaveAdvancedMode(true), TestContext.Current.CancellationToken);
+                await Task.Delay(300, TestContext.Current.CancellationToken);
+                Assert.False(save.IsCompleted);
+                File.WriteAllText(file, """{"Version":1,"AdvancedMode":false,"CollapsedPdfGroups":["Series"]}""");
+            }
+            await save;
+            Assert.True(store.Load().AdvancedMode);
+            Assert.Equal([PdfReportScope.Series], store.Load().CollapsedPdfGroups);
+
+            // A lock that is never released fails the save like any write error and leaves the file as it was.
+            using (new FileStream(file + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            { Assert.Throws<IOException>(() => store.SaveCollapsedPdfGroups([])); }
+            Assert.Equal([PdfReportScope.Series], store.Load().CollapsedPdfGroups);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [AvaloniaFact]
     public async Task LivePdfSelectionIncludesSeriesReportsAndOnlyTheRequestedCompetition()
     {

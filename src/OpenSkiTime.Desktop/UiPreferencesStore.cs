@@ -26,12 +26,32 @@ public sealed class UiPreferencesStore(string? directory = null)
 
     // Each preference is written over the current file, so one window saving its folded groups keeps the advanced mode
     // another window saved meanwhile.
-    public void SaveAdvancedMode(bool advancedMode) => Save(LoadForUpdate() with { AdvancedMode = advancedMode });
+    public void SaveAdvancedMode(bool advancedMode) => Update(x => x with { AdvancedMode = advancedMode });
 
     public void SaveCollapsedPdfGroups(IEnumerable<PdfReportScope> collapsed)
     {
         ArgumentNullException.ThrowIfNull(collapsed);
-        Save(LoadForUpdate() with { CollapsedPdfGroups = collapsed.Distinct().Order().ToArray() });
+        var groups = collapsed.Distinct().Order().ToArray();
+        Update(x => x with { CollapsedPdfGroups = groups });
+    }
+
+    // The read, change and write run under a lock file shared by every OpenSkiTime process of this user, so two windows
+    // saving at the same moment cannot write over each other's change.
+    private void Update(Func<UiPreferences, UiPreferences> change)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        using var gate = Lock();
+        Save(change(LoadForUpdate()));
+    }
+
+    // Another window holds the lock only for one small write; after two seconds the save fails like any other write error.
+    private FileStream Lock()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (attempt < 40) { Thread.Sleep(50); }
+        }
     }
 
     // An unreadable file is replaced: the value being saved matters more than settings that can no longer be read.
@@ -43,7 +63,6 @@ public sealed class UiPreferencesStore(string? directory = null)
 
     private void Save(UiPreferences preferences)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         var temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {

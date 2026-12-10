@@ -1,6 +1,6 @@
 # Audit trail and support bundles
 
-Enable **Settings > About > Advanced > Enable advanced mode** to show **Audit trail** immediately after **PDF Factory**. The setting is stored in `ui-preferences.json` under `LocalDataDirectory.Path`, outside series files, together with the folded PDF Factory groups (each saved without overwriting the other); `OPENSKITIME_LOCAL_DATA` redirects it. It defaults to off. A failed preference write keeps the previous setting and reports an error. Turning it off returns an active Audit trail workspace to Settings > About.
+Enable **Settings > About > Advanced > Enable advanced mode** to show **Audit trail** immediately after **PDF Factory**. The setting is stored in `ui-preferences.json` under `LocalDataDirectory.Path`, outside series files, together with the folded PDF Factory groups. Each is saved under a lock file (`ui-preferences.json.lock`) without overwriting the other, also from another OpenSkiTime window; `OPENSKITIME_LOCAL_DATA` redirects it. It defaults to off. A failed preference write keeps the previous setting and reports an error. Turning it off returns an active Audit trail workspace to Settings > About.
 
 This feature uses existing saved history and logs. It adds no logging sinks, instrumentation, verbose mode, retention changes, database tables or file-format upgrades. Ordinary timing capture and audit persistence operate independently of the advanced-mode setting.
 
