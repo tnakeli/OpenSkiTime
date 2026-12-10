@@ -181,9 +181,11 @@ public sealed class LiveControlSession : IAsyncDisposable
     private static string? FisCodexOverride(LiveConnectionSettings settings, string competitionCodex, Guid? competitionId)
     {
         var codex = settings.FisCodex?.Trim() ?? "";
-        if (codex.Length == 0 || codex == competitionCodex.Trim()) { return null; }
+        if (codex.Length == 0) { return null; }
+        // Checked first, also when the other race's own codex is the one typed: the operator meant another race.
         if (settings.FisCodexCompetitionId is null || settings.FisCodexCompetitionId != competitionId)
         { throw new LiveValidationException("The live competition changed. Check the FIS codex and press Start again."); }
+        if (codex == competitionCodex.Trim()) { return null; }
         if (!int.TryParse(codex, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number < 1)
         { throw new LiveValidationException("Enter the FIS codex as a positive whole number."); }
         return codex;

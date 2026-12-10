@@ -208,6 +208,15 @@ public sealed class LiveControlPanelConnectionTests
         Assert.Equal("5678", vm.FisCodex);
         Assert.Equal("", vm.FisCodexNote);
 
+        // Also when the next race's own codex is the one typed: it was typed as a test codex for the previous race.
+        vm.FisCodex = "4321";
+        reply = ReplyAsync(Guid.NewGuid(), FisRace(4, "4321"));
+        await vm.ControlCommand.ExecuteAsync(vm.Channels[2].Start);
+        await reply;
+        Assert.Equal("The live competition changed. Check the FIS codex and press Start again.", vm.Error);
+        Assert.Equal(PublisherState.Stopped, session.ReadState().Channels[2].Health.State);
+        Assert.DoesNotContain("4321", fis.Codexes);
+
         await writer.DisposeAsync(); parent.Dispose();
         await connectionTask.WaitAsync(TimeSpan.FromSeconds(5));
     }
