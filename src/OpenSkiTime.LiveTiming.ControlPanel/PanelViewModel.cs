@@ -17,7 +17,7 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
     [ObservableProperty] private string _localEndpoint = "http://localhost:5078";
     [ObservableProperty] private string _cloudEndpoint = "https://live.openskiti.me";
     [ObservableProperty] private string _fisHttpsEndpoint = "https://livedata.fis-ski.com/al/";
-    [ObservableProperty] private string _fisTcpHost = "live.fis-ski.com";
+    [ObservableProperty] private string _fisTcpHost = "livedata.fis-ski.com";
     [ObservableProperty] private int _fisTcpPort = 1550;
     [ObservableProperty] private string _fisPassword = "";
     [ObservableProperty] private bool _fisUseTcp;

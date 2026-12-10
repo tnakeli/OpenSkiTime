@@ -23,7 +23,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] private string _liveCloudEndpoint = "https://live.openskiti.me";
     [ObservableProperty] private string _liveLocalEndpoint = "http://localhost:5078";
     [ObservableProperty] private string _liveFisHttpsEndpoint = "https://livedata.fis-ski.com/al/";
-    [ObservableProperty] private string _liveFisTcpHost = "live.fis-ski.com";
+    [ObservableProperty] private string _liveFisTcpHost = "livedata.fis-ski.com";
     [ObservableProperty] private int _liveFisTcpPort = 1550;
     [ObservableProperty] private string _liveFisPassword = "";
     [ObservableProperty] private bool _liveFisUseTcp;
