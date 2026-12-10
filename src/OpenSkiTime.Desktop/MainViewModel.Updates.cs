@@ -13,7 +13,8 @@ public enum UpdateCheckState { NotChecked, Checking, UpToDate, Available, Failed
 public sealed partial class MainViewModel
 {
     public static readonly TimeSpan UpdateStartupDelay = TimeSpan.FromSeconds(30);
-    public const int AboutSettingsTab = 4;
+    // About is always the last settings tab (MainWindow.SettingsTabs).
+    public const int AboutSettingsTab = 5;
 
     private readonly CancellationTokenSource _updateLifetime = new();
     private CancellationTokenSource? _updateCheck;

@@ -2,6 +2,15 @@
              xmlns:local="using:OpenSkiTime.Desktop" x:Class="OpenSkiTime.Desktop.PdfFactoryView" x:CompileBindings="False">
   <!-- A view led by its list: full width. The state card with Generate All stays on top, the folded PDF settings sit
        under it and the report list fills the rest. -->
+  <UserControl.Styles>
+    <!-- Report groups: "Event series: name" and "Competition: name", folded with the expander at the left. -->
+    <Style Selector="DataGrid#PdfReportGrid DataGridRowGroupHeader">
+      <Setter Property="Background" Value="{DynamicResource HeaderSurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="IsPropertyNameVisible" Value="False" />
+    </Style>
+  </UserControl.Styles>
   <DockPanel>
     <Border DockPanel.Dock="Top" Classes="card" Margin="0,0,0,8">
       <Grid ColumnDefinitions="*,16,Auto,12,Auto">
@@ -117,19 +126,21 @@
       </StackPanel>
     </Border>
 
-    <!-- Columns size to their content so no value is cut; a narrow window scrolls the grid instead. -->
-    <DataGrid Name="PdfReportGrid" Classes="raceGrid" ItemsSource="{Binding PdfReports}" AutoGenerateColumns="False" IsReadOnly="True"
+    <!-- Columns size to their content so no value is cut; a narrow window scrolls the grid instead. The event series and the
+         competition reports are folding groups; a column sort orders the rows within each group. The grouped view has no
+         item type until its first row arrives, so the sortable columns say so explicitly for the sort and filter headers. -->
+    <DataGrid Name="PdfReportGrid" Classes="raceGrid" ItemsSource="{Binding PdfReportsView}" AutoGenerateColumns="False" IsReadOnly="True"
               local:GridColumnFilters.IsEnabled="True"
               RowHeight="36" ColumnHeaderHeight="32" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
               HorizontalGridLinesBrush="{DynamicResource LineBrush}" IsEnabled="{Binding !IsPdfBusy}">
       <DataGrid.Columns>
-        <DataGridTextColumn Header="REPORT" Binding="{Binding Name}" Width="Auto" FontWeight="SemiBold" />
-        <DataGridTemplateColumn Header="OUTPUT FILE" Width="*" MinWidth="260" SortMemberPath="RelativePath">
+        <DataGridTextColumn Header="REPORT" Binding="{Binding Name}" Width="Auto" FontWeight="SemiBold" CanUserSort="True" />
+        <DataGridTemplateColumn Header="OUTPUT FILE" Width="*" MinWidth="260" SortMemberPath="RelativePath" CanUserSort="True">
           <DataGridTemplateColumn.CellTemplate><DataTemplate>
             <TextBlock Text="{Binding RelativePath}" ToolTip.Tip="{Binding OutputPath}" VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis" />
           </DataTemplate></DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTemplateColumn Header="STATUS" Width="Auto" SortMemberPath="Status">
+        <DataGridTemplateColumn Header="STATUS" Width="Auto" SortMemberPath="Status" CanUserSort="True">
           <DataGridTemplateColumn.CellTemplate><DataTemplate>
             <Panel Margin="12,0" VerticalAlignment="Center" ToolTip.Tip="{Binding Reason}">
               <Border Classes="chip green" IsVisible="{Binding IsGenerated}"><TextBlock Text="{Binding Status}" /></Border>
@@ -138,13 +149,13 @@
             </Panel>
           </DataTemplate></DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTemplateColumn Header="LIVE" Width="Auto" SortMemberPath="Live">
+        <DataGridTemplateColumn Header="LIVE" Width="Auto" SortMemberPath="Live" CanUserSort="True">
           <DataGridTemplateColumn.CellTemplate><DataTemplate>
             <CheckBox IsChecked="{Binding Live, Mode=OneWay}" Command="{Binding ToggleLiveCommand}"
                       AutomationProperties.Name="{Binding Name, StringFormat='Share {0} live'}" HorizontalAlignment="Center" />
           </DataTemplate></DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTextColumn Header="LIVE STATUS" Binding="{Binding LiveStatus}" Width="Auto" />
+        <DataGridTextColumn Header="LIVE STATUS" Binding="{Binding LiveStatus}" Width="Auto" CanUserSort="True" />
         <DataGridTemplateColumn Header="ACTIONS" Width="Auto" CanUserSort="False">
           <DataGridTemplateColumn.CellTemplate><DataTemplate>
             <StackPanel Orientation="Horizontal" Spacing="6" Margin="12,0" VerticalAlignment="Center">

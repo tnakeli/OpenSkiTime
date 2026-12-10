@@ -19,6 +19,7 @@
   <SolidColorBrush x:Key="ErrorBrush">#B91C1C</SolidColorBrush>
   <SolidColorBrush x:Key="ErrorTintBrush">#FEE2E2</SolidColorBrush>
   <SolidColorBrush x:Key="ErrorBorderBrush">#FCA5A5</SolidColorBrush>
+  <SolidColorBrush x:Key="WarningBrush">#92400E</SolidColorBrush>
   <SolidColorBrush x:Key="FocusBrush">#1D4ED8</SolidColorBrush>
   <Color x:Key="SystemAccentColor">#1D4ED8</Color>
   <Color x:Key="SystemAccentColorDark1">#1E40AF</Color>

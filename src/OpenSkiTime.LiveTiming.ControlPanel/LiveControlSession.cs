@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -115,7 +116,7 @@ public sealed class LiveControlSession : IAsyncDisposable
                 _ = TimeZoneInfo.FindSystemTimeZoneById(settings.TimeZone);
                 if (selected.Kind == PublisherKind.FisHttps && state?.Competition.IsFis != true)
                 { throw new LiveValidationException("FIS Live Timing requires a FIS competition."); }
-                var options = Options(selected.Kind, settings) with { LedgerPipe = _ledgerPipe, CompetitionId = _competitionId };
+                var options = Options(selected.Kind, settings, state?.Competition.Codex ?? "", _competitionId) with { LedgerPipe = _ledgerPipe, CompetitionId = _competitionId };
                 if (selected.Options is not null && selected.Options != options)
                 {
                     await selected.Process.DisposeAsync().ConfigureAwait(false);
@@ -152,7 +153,7 @@ public sealed class LiveControlSession : IAsyncDisposable
         finally { _gate.Release(); }
         return ReadState(input.RequestId);
     }
-    private static PublisherOptions Options(PublisherKind kind, LiveConnectionSettings settings)
+    private static PublisherOptions Options(PublisherKind kind, LiveConnectionSettings settings, string competitionCodex, Guid? competitionId)
     {
         if (kind is PublisherKind.Local or PublisherKind.Cloud || !settings.FisUseTcp)
         {
@@ -169,8 +170,25 @@ public sealed class LiveControlSession : IAsyncDisposable
         {
             PublisherKind.Local => new(kind, settings.LocalEndpoint, LocalServerAssembly: Artifact("Server")),
             PublisherKind.Cloud => new(kind, settings.CloudEndpoint),
-            _ => new(settings.FisUseTcp ? PublisherKind.FisTcp : PublisherKind.FisHttps, settings.FisUseTcp ? settings.FisTcpHost : settings.FisHttpsEndpoint, settings.FisPassword, settings.FisTcpPort)
+            _ => new(settings.FisUseTcp ? PublisherKind.FisTcp : PublisherKind.FisHttps, settings.FisUseTcp ? settings.FisTcpHost : settings.FisHttpsEndpoint, settings.FisPassword, settings.FisTcpPort,
+                FisCodex: FisCodexOverride(settings, competitionCodex, competitionId))
         };
+    }
+    // A codex typed in the panel (a FIS test event) replaces the competition's own for the FIS channel only. It is refused for
+    // another competition than the one it was typed for: OpenSkiTime may switch the race while the panel starts, and its
+    // results must not reach the previous race's codex. The competition's own codex is not passed on, so the publisher keeps
+    // following the competition when its codex is corrected.
+    private static string? FisCodexOverride(LiveConnectionSettings settings, string competitionCodex, Guid? competitionId)
+    {
+        var codex = settings.FisCodex?.Trim() ?? "";
+        if (codex.Length == 0) { return null; }
+        // Checked first, also when the other race's own codex is the one typed: the operator meant another race.
+        if (settings.FisCodexCompetitionId is null || settings.FisCodexCompetitionId != competitionId)
+        { throw new LiveValidationException("The live competition changed. Check the FIS codex and press Start again."); }
+        if (codex == competitionCodex.Trim()) { return null; }
+        if (!int.TryParse(codex, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number < 1)
+        { throw new LiveValidationException("Enter the FIS codex as a positive whole number."); }
+        return codex;
     }
     public void RetainCredentials()
     {

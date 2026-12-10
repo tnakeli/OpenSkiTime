@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Test codex for FIS live timing.** The FIS Live Timing card of the live timing control panel shows the codex taken from the competition, and another codex can be typed to publish to a FIS test event. The typed codex is not saved and ends when the panel switches to another competition.
+- **PDF Factory groups.** The reports are grouped into **Event series** and **Competition**, each of which can be folded. Folded groups are remembered for this user, also after a restart.
+
+### Changed
+
+- **About is the last Settings tab**, after Backups, in the view and in the Settings menu.
+- **FIS TCP host defaults to `livedata.fis-ski.com`** in the live timing control panel.
+
+### Fixed
+
+- **Clearing the last announcement clears it on FIS live timing.** FIS has no command that withdraws a message, so OpenSkiTime now sends an empty message in its place; before, the cleared text stayed on the FIS page. A FIS channel that starts without active announcements also empties a message left by an earlier session.
+
 ## [0.6.4] - 2026-12-06
 
 This version uses live protocol 2 and keeps the `.ost` series format of 0.6.0.

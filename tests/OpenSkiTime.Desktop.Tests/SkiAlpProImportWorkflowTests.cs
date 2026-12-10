@@ -76,7 +76,7 @@ public sealed class SkiAlpProImportWorkflowTests : IDisposable
         try
         {
             vm.ShowSettingsCommand.Execute(null);
-            vm.SelectedSettingsTab = 4;
+            vm.SelectedSettingsTab = MainViewModel.AboutSettingsTab;
             void Layout() { window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
             Layout();
             var settings = window.GetVisualDescendants().OfType<SettingsView>().Single();

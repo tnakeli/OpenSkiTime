@@ -83,7 +83,13 @@ public sealed partial class MainViewModel
     public void LoadUiPreferences()
     {
         _loadingUiPreferences = true;
-        try { AdvancedMode = _uiPreferences.Load(); }
+        _collapsedPdfGroups.Clear();
+        try
+        {
+            var saved = _uiPreferences.Load();
+            AdvancedMode = saved.AdvancedMode;
+            _collapsedPdfGroups.UnionWith(saved.CollapsedPdfGroups);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         { AdvancedMode = false; SetStatus("UI preferences could not be read. Advanced mode is off; check local application data permissions.", error: true); }
         finally { _loadingUiPreferences = false; }
@@ -93,11 +99,11 @@ public sealed partial class MainViewModel
     {
         if (!_loadingUiPreferences)
         {
-            try { _uiPreferences.Save(value); }
+            try { _uiPreferences.SaveAdvancedMode(value); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { _advancedMode = !value; OnPropertyChanged(nameof(AdvancedMode)); SetStatus("Advanced mode could not be saved. Check local application data permissions and retry.", error: true); return; }
         }
-        if (!value && IsAuditTrailSection) { SelectedSettingsTab = 4; SwitchSection(WorkspaceSection.Settings); }
+        if (!value && IsAuditTrailSection) { SelectedSettingsTab = AboutSettingsTab; SwitchSection(WorkspaceSection.Settings); }
     }
 
     partial void OnSelectedAuditTabChanged(int value)

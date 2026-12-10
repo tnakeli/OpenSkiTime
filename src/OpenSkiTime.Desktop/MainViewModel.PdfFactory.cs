@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using Avalonia.Collections;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
@@ -10,9 +11,21 @@ using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Desktop;
 
+/// <summary>The groups of the PDF Factory list: the reports common to the whole event series, and those of one competition.</summary>
+public enum PdfReportScope { Series, Competition }
+
+/// <summary>A folding group of the PDF Factory list, headed "Event series: name" or "Competition: name".</summary>
+public sealed record PdfReportGroup(PdfReportScope Scope, string Name)
+{
+    public string Label => Scope == PdfReportScope.Series ? "Event series" : "Competition";
+    // The group header shows the key's text.
+    public override string ToString() => Label + ": " + Name;
+}
+
 public sealed class PdfFactoryRow : ObservableObject
 {
     public PdfReportDescriptor Descriptor { get; }
+    public PdfReportGroup Group { get; }
     public string Name => Descriptor.DisplayName;
     public string FileName => Descriptor.FileName;
     /// <summary>The file with its competition subfolder, as listed in the view.</summary>
@@ -35,10 +48,12 @@ public sealed class PdfFactoryRow : ObservableObject
     internal void RefreshLiveCheckBox() => OnPropertyChanged(nameof(Live));
     private string _liveStatus = "";
     public string LiveStatus { get => _liveStatus; internal set => SetProperty(ref _liveStatus, value); }
-    public PdfFactoryRow(PdfReportDescriptor descriptor, string outputPath, PdfReportStatus status, Func<Task> generate, Action open, bool live = false, Func<PdfFactoryRow, Task>? toggleLive = null)
+    public PdfFactoryRow(PdfReportDescriptor descriptor, PdfReportGroup group, string outputPath, PdfReportStatus status, Func<Task> generate, Action open, bool live = false, Func<PdfFactoryRow, Task>? toggleLive = null)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
+        ArgumentNullException.ThrowIfNull(group);
         Descriptor = descriptor;
+        Group = group;
         OutputPath = outputPath;
         Status = status switch { PdfReportStatus.Generated => "Generated", PdfReportStatus.Outdated => "Outdated", _ => "Not generated" };
         CanOpen = status != PdfReportStatus.NotGenerated;
@@ -57,6 +72,44 @@ public sealed partial class MainViewModel
     private int _pdfLoad;
     private readonly List<string> _pdfProfilePreviews = [];
     public ObservableCollection<PdfFactoryRow> PdfReports { get; } = [];
+    private DataGridCollectionView? _pdfReportsView;
+    /// <summary>
+    /// The report list in its folding groups: the event series reports first, then the competition's, whatever column the
+    /// operator sorts by.
+    /// </summary>
+    public DataGridCollectionView PdfReportsView => _pdfReportsView ??= CreatePdfReportsView();
+    private DataGridCollectionView CreatePdfReportsView()
+    {
+        var view = new DataGridCollectionView(PdfReports);
+        view.GroupDescriptions.Add(new DataGridPathGroupDescription(nameof(PdfFactoryRow.Group)));
+        return view;
+    }
+    // The groups the operator folded, remembered with the local UI preferences rather than the series file.
+    private readonly HashSet<PdfReportScope> _collapsedPdfGroups = [];
+    public bool IsPdfGroupExpanded(PdfReportGroup group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        return !_collapsedPdfGroups.Contains(group.Scope);
+    }
+    /// <summary>Remembers a group the operator folded or opened; the next competition, refresh or start shows it the same way.</summary>
+    public void RememberPdfGroupExpanded(PdfReportGroup group, bool expanded)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        if (!(expanded ? _collapsedPdfGroups.Remove(group.Scope) : _collapsedPdfGroups.Add(group.Scope))) { return; }
+        try { _uiPreferences.SaveCollapsedPdfGroups(_collapsedPdfGroups); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { SetStatus("PDF Factory could not remember the folded groups. Check local application data permissions.", error: true); }
+    }
+    // Explicit group keys keep the series group first: a group made from the rows alone would follow the column sort. The
+    // keys are set once the rows are in, and the view is built again in one pass: the grid shows a group that was created
+    // empty as folded, even after rows arrive in it.
+    private void SetPdfReportGroups(params PdfReportGroup[] groups)
+    {
+        var keys = PdfReportsView.GroupDescriptions[0].GroupKeys;
+        keys.Clear();
+        keys.AddRange(groups);
+        if (groups.Length > 0) { PdfReportsView.Refresh(); }
+    }
     [ObservableProperty] private CompetitionDetails? _pdfCompetition;
     [ObservableProperty] private bool _isPdfBusy;
     [ObservableProperty] private string _pdfLiveNotice = "";
@@ -88,6 +141,7 @@ public sealed partial class MainViewModel
         var load = ++_pdfLoad;
         if (!workspace.IsOpen)
         {
+            SetPdfReportGroups();
             PdfReports.Clear();
             ClearCustomPdfs();
             PdfSummary = "Save an event series as an .ost file first.";
@@ -104,14 +158,19 @@ public sealed partial class MainViewModel
             PdfLeftMargin = _pdfProfile.LeftMm; PdfRightMargin = _pdfProfile.RightMm;
             PdfTemplateLabel = _pdfProfile.TemplatePdf is { Length: > 0 } ? "Embedded background: " + _pdfProfile.TemplateName
                 : _pdfProfile.TemplateName is null ? "Default OpenSkiTime styling" : "Background unavailable; using default styling";
+            var seriesGroup = new PdfReportGroup(PdfReportScope.Series, source.Series.Values.Name);
+            var competitionGroup = source.Competition is { } race ? new PdfReportGroup(PdfReportScope.Competition, race.Values.Name) : null;
+            SetPdfReportGroups();
             PdfReports.Clear();
             foreach (var row in rows)
             {
                 var descriptor = row.Descriptor;
                 var outputPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source.FilePath)!, descriptor.RelativePath));
-                PdfReports.Add(new(descriptor, outputPath, row.Status, () => GeneratePdfAsync(descriptor.Id), () => OpenPdf(outputPath),
+                var group = descriptor.CompetitionId is null ? seriesGroup : competitionGroup ?? seriesGroup;
+                PdfReports.Add(new(descriptor, group, outputPath, row.Status, () => GeneratePdfAsync(descriptor.Id), () => OpenPdf(outputPath),
                     source.Settings.LiveReports.Contains(descriptor.Id), row => TogglePdfLiveAsync(source.FilePath, row)));
             }
+            SetPdfReportGroups(competitionGroup is null ? [seriesGroup] : [seriesGroup, competitionGroup]);
             RebuildCustomPdfs(source.Settings, source.FilePath);
             UpdatePdfLiveStatuses(_livePanel?.State);
             PdfSummary = $"{rows.Length} reports | PDFs are stored beside {Path.GetFileName(source.FilePath)}.";

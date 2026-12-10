@@ -1,6 +1,6 @@
 # Settings
 
-Settings has six tabs (**API keys**, **Timing devices**, **Timing report**, **Live timing**, **About** and **Backups**). Each tab groups its fields in cards on one page column, like the event series form; a tab that saves several cards together ends with one action bar whose save button is on the right.
+Settings has six tabs (**API keys**, **Timing devices**, **Timing report**, **Live timing**, **Backups** and **About**). **About** is always the last tab, in the view and in the **Settings** menu. Each tab groups its fields in cards on one page column, like the event series form; a tab that saves several cards together ends with one action bar whose save button is on the right.
 
 ## API keys
 

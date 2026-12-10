@@ -2,26 +2,76 @@ using System.Text.Json;
 
 namespace OpenSkiTime.Desktop;
 
+/// <summary>Local display preferences of this user, kept outside event files.</summary>
+public sealed record UiPreferences(bool AdvancedMode, IReadOnlyList<PdfReportScope> CollapsedPdfGroups)
+{
+    public static UiPreferences Default { get; } = new(false, []);
+}
+
 public sealed class UiPreferencesStore(string? directory = null)
 {
     private readonly string _path = Path.Combine(directory ?? LocalDataDirectory.Path, "ui-preferences.json");
-    private sealed record Document(int Version, bool AdvancedMode);
+    // CollapsedPdfGroups was added later: files without it read as no folded groups, and older versions ignore it.
+    private sealed record Document(int Version, bool AdvancedMode, string[]? CollapsedPdfGroups = null);
 
-    public bool Load()
+    public UiPreferences Load()
     {
-        if (!File.Exists(_path)) { return false; }
+        if (!File.Exists(_path)) { return UiPreferences.Default; }
         var saved = JsonSerializer.Deserialize<Document>(File.ReadAllText(_path));
-        return saved is { Version: 1, AdvancedMode: true };
+        if (saved is not { Version: 1 }) { return UiPreferences.Default; }
+        // Unknown group names (from a newer version) are skipped rather than failing the other preferences.
+        var names = saved.CollapsedPdfGroups ?? [];
+        return new(saved.AdvancedMode, Enum.GetValues<PdfReportScope>().Where(x => names.Contains(x.ToString(), StringComparer.Ordinal)).ToArray());
     }
 
-    public void Save(bool advancedMode)
+    // Each preference is written over the current file, so one window saving its folded groups keeps the advanced mode
+    // another window saved meanwhile.
+    public void SaveAdvancedMode(bool advancedMode) => Update(x => x with { AdvancedMode = advancedMode });
+
+    public void SaveCollapsedPdfGroups(IEnumerable<PdfReportScope> collapsed)
+    {
+        ArgumentNullException.ThrowIfNull(collapsed);
+        var groups = collapsed.Distinct().Order().ToArray();
+        Update(x => x with { CollapsedPdfGroups = groups });
+    }
+
+    // The read, change and write run under a lock file shared by every OpenSkiTime process of this user, so two windows
+    // saving at the same moment cannot write over each other's change.
+    private void Update(Func<UiPreferences, UiPreferences> change)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        using var gate = Lock();
+        Save(change(LoadForUpdate()));
+    }
+
+    // Another window holds the lock only for one small write; after two seconds the save fails like any other write error.
+    private FileStream Lock()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (attempt < 40) { Thread.Sleep(50); }
+        }
+    }
+
+    // An unreadable file is replaced: the value being saved matters more than settings that can no longer be read.
+    private UiPreferences LoadForUpdate()
+    {
+        try { return Load(); }
+        catch (JsonException) { return UiPreferences.Default; }
+    }
+
+    private void Save(UiPreferences preferences)
+    {
         var temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            { JsonSerializer.Serialize(stream, new Document(1, advancedMode)); stream.Flush(flushToDisk: true); }
+            {
+                JsonSerializer.Serialize(stream, new Document(1, preferences.AdvancedMode,
+                    preferences.CollapsedPdfGroups.Select(x => x.ToString()).ToArray()));
+                stream.Flush(flushToDisk: true);
+            }
             File.Move(temporary, _path, overwrite: true);
         }
         finally { if (File.Exists(temporary)) { File.Delete(temporary); } }

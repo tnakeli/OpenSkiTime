@@ -199,6 +199,29 @@
      </Border>
     </StackPanel>
    </TabItem>
+   <TabItem Header="Backups">
+    <Grid ColumnDefinitions="*,*,*,*,*,*,*,*,*,*,*,*" ColumnSpacing="12">
+     <Border Grid.ColumnSpan="12" Classes="card">
+      <StackPanel Spacing="{DynamicResource FormGap}">
+       <Grid Classes="cardHeader"><TextBlock Text="Automatic backups" Classes="cardTitle"/></Grid>
+       <CheckBox Name="AutomaticBackupsEnabledCheckBox" Content="Enable automatic backups" IsChecked="{Binding AutomaticBackupsEnabled}"/>
+       <local:FormRow>
+        <StackPanel Grid.ColumnSpan="10" Classes="field">
+         <TextBlock Text="BACKUP FOLDER" Classes="fieldLabel"/>
+         <TextBox Name="AutomaticBackupFolderBox" Text="{Binding AutomaticBackupFolder}"/>
+        </StackPanel>
+        <Button Grid.Column="10" Grid.ColumnSpan="2" Content="Browse…" Classes="secondaryAction"
+                VerticalAlignment="Bottom" Command="{Binding ChooseAutomaticBackupFolderCommand}"/>
+       </local:FormRow>
+       <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Name="BackupPreferencesStatusText" Text="{Binding BackupPreferencesStatus}" Classes="supportingText" TextWrapping="Wrap"/>
+        <Button Grid.Column="1" Content="Save backup settings" Classes="primaryAction" Command="{Binding SaveAutomaticBackupSettingsCommand}"/>
+       </Grid>
+      </StackPanel>
+     </Border>
+    </Grid>
+   </TabItem>
+   <!-- About stays the last tab; add new tabs above it (MainViewModel.AboutSettingsTab, MainWindow.SettingsTabs). -->
    <TabItem Header="About">
     <StackPanel Name="AboutPanel" Classes="tabPage">
      <Border Classes="card">
@@ -273,28 +296,6 @@
       </StackPanel>
      </Border>
     </StackPanel>
-   </TabItem>
-   <TabItem Header="Backups">
-    <Grid ColumnDefinitions="*,*,*,*,*,*,*,*,*,*,*,*" ColumnSpacing="12">
-     <Border Grid.ColumnSpan="12" Classes="card">
-      <StackPanel Spacing="{DynamicResource FormGap}">
-       <Grid Classes="cardHeader"><TextBlock Text="Automatic backups" Classes="cardTitle"/></Grid>
-       <CheckBox Name="AutomaticBackupsEnabledCheckBox" Content="Enable automatic backups" IsChecked="{Binding AutomaticBackupsEnabled}"/>
-       <local:FormRow>
-        <StackPanel Grid.ColumnSpan="10" Classes="field">
-         <TextBlock Text="BACKUP FOLDER" Classes="fieldLabel"/>
-         <TextBox Name="AutomaticBackupFolderBox" Text="{Binding AutomaticBackupFolder}"/>
-        </StackPanel>
-        <Button Grid.Column="10" Grid.ColumnSpan="2" Content="Browse…" Classes="secondaryAction"
-                VerticalAlignment="Bottom" Command="{Binding ChooseAutomaticBackupFolderCommand}"/>
-       </local:FormRow>
-       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Name="BackupPreferencesStatusText" Text="{Binding BackupPreferencesStatus}" Classes="supportingText" TextWrapping="Wrap"/>
-        <Button Grid.Column="1" Content="Save backup settings" Classes="primaryAction" Command="{Binding SaveAutomaticBackupSettingsCommand}"/>
-       </Grid>
-      </StackPanel>
-     </Border>
-    </Grid>
    </TabItem>
   </TabControl>
  </StackPanel>

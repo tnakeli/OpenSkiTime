@@ -5,7 +5,8 @@ using System.Xml.Linq;
 
 namespace OpenSkiTime.LiveTiming.Publishing;
 
-public sealed class FisPublisher(IFisLiveTimingTransport transport, string password, TimeProvider? clock = null) : IAsyncDisposable
+// codexOverride: a codex to publish to instead of the competition's own, such as a FIS test event; blank uses the competition's.
+public sealed class FisPublisher(IFisLiveTimingTransport transport, string password, TimeProvider? clock = null, string? codexOverride = null) : IAsyncDisposable
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private LiveSnapshot? _sent;
@@ -13,6 +14,10 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
     private string _codex = "";
     private int? _activeRun;
     private LiveAnnouncement? _sentAnnouncement;
+    // What the FIS page shows as its message. Unknown after a new codex or a restarted channel; Empty once an empty message
+    // was sent; Sent while a message OpenSkiTime sent may be shown: acknowledged (_sentAnnouncement) or not.
+    private enum FisMessage { Unknown, Empty, Sent }
+    private FisMessage _message;
     public Task PublishAsync(LiveSnapshot snapshot, bool refresh, CancellationToken ct)
         => PublishAsync(snapshot, refresh, clear: false, ct);
 
@@ -23,13 +28,14 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         snapshot.Validate();
-        if (!snapshot.Competition.IsFis || !int.TryParse(snapshot.Competition.Codex, out var codex) || codex < 1
+        var target = Codex(snapshot);
+        if (!snapshot.Competition.IsFis || !int.TryParse(target, out var codex) || codex < 1
             || snapshot.Competition.Discipline is not ("SL" or "GS" or "SG" or "DH" or "SC")
             || snapshot.Competition.Gender is not ("M" or "L" or "A") || string.IsNullOrWhiteSpace(password)
             || snapshot.Competitors.Any(x => string.IsNullOrWhiteSpace(x.FisCode) || string.IsNullOrWhiteSpace(x.Nation)))
         { throw new LiveValidationException("FIS live timing needs an alpine FIS competition, codex, gender, password and complete competitor codes/nations."); }
-        if (_codex != snapshot.Competition.Codex) { _sentAnnouncement = null; }
-        _codex = snapshot.Competition.Codex;
+        if (_codex != target) { _sentAnnouncement = null; _message = FisMessage.Unknown; }
+        _codex = target;
         var structural = _sent is null || _sent.Competition != snapshot.Competition || !_sent.Competitors.SequenceEqual(snapshot.Competitors)
             || _sent.CurrentRun != snapshot.CurrentRun || _sent.Runs.Length != snapshot.Runs.Length
             // A correction in an earlier run changes subsequent cumulative standings even when
@@ -54,7 +60,9 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
             if (clear)
             {
                 // A missing acknowledgement can still mean the server applied the clear.
+                // A message that may still be shown stays to be withdrawn, in case the server did not apply the clear.
                 _sentAnnouncement = null;
+                if (_message == FisMessage.Empty) { _message = FisMessage.Unknown; }
                 await SendAsync(new XElement("command", new XAttribute("timestamp", Stamp(_clock.GetUtcNow())), new XElement("clear")), ct);
             }
             // A startlist clears that run's results (v53 p41). Restore every known run in ascending order.
@@ -102,14 +110,27 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
     public async Task PublishAnnouncementAsync(LiveSnapshot snapshot, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        if (_sent is null || _codex != snapshot.Competition.Codex) { return; }
+        if (_sent is null || _codex != Codex(snapshot)) { return; }
         // The live contract orders active announcements by descending post time and then ID.
         var newest = snapshot.Announcements?.FirstOrDefault();
-        if (newest is null || newest == _sentAnnouncement) { return; }
+        if (newest is null)
+        {
+            if (_message == FisMessage.Empty) { return; }
+            ct.ThrowIfCancellationRequested();
+            // FIS defines no command that withdraws a message (XML definition 1.3.0 section 6, v53 p. 36): a message with
+            // empty text replaces the one shown. Withdrawing a message OpenSkiTime sent is retried until acknowledged. While
+            // the display is unknown, the empty message is sent once and not retried, so a channel without announcements
+            // never keeps repeating it.
+            if (_message == FisMessage.Unknown) { _message = FisMessage.Empty; }
+            await SendAsync(new XElement("message", new XAttribute("timestamp", Stamp(_clock.GetUtcNow())), new XElement("text", "")), ct);
+            _sentAnnouncement = null; _message = FisMessage.Empty;
+            return;
+        }
+        if (newest == _sentAnnouncement) { return; }
 
         ct.ThrowIfCancellationRequested();
-        // A failed ACK leaves the display uncertain, including when falling back to an older message.
-        _sentAnnouncement = null;
+        // A failed ACK leaves the display uncertain, including when falling back to an older message: it may show this one.
+        _sentAnnouncement = null; _message = FisMessage.Sent;
         await SendAsync(new XElement("message", new XAttribute("timestamp", Stamp(newest.PostedAt)),
             new XElement("text", FormatAnnouncement(newest.Text))), ct);
         _sentAnnouncement = newest;
@@ -148,6 +169,7 @@ public sealed class FisPublisher(IFisLiveTimingTransport transport, string passw
         }
         return true;
     }
+    private string Codex(LiveSnapshot snapshot) => string.IsNullOrWhiteSpace(codexOverride) ? snapshot.Competition.Codex : codexOverride.Trim();
     public Task KeepAliveAsync(CancellationToken ct) => SendAsync(new XElement("keepalive"), ct);
     public void Disconnect() { transport.Disconnect(); _activeRun = null; }
     private async Task ActivateAsync(int run, CancellationToken ct, bool force = false)

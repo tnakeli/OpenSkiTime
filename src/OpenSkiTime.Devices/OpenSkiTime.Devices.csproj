@@ -6,4 +6,9 @@
     <None Include="../OpenSkiTime.TimyUsbHost/bin/$(Configuration)/net48/TimyUsbHost.exe" Link="TimyUsbHost.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../OpenSkiTime.TimyUsbHost/bin/$(Configuration)/net48/TimyUsbHost.exe.config" Link="TimyUsbHost.exe.config" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- Development builds: ALGE's Timy USB library and driver setup from scripts/Get-AlgeComponents.ps1, in the alge folder
+       where the Windows package has them. Never published: the package downloads and checks its own copy. -->
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)../../artifacts/alge')">
+    <None Include="$(MSBuildThisFileDirectory)../../artifacts/alge/*" Link="alge/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Visible="false" />
+  </ItemGroup>
 </Project>

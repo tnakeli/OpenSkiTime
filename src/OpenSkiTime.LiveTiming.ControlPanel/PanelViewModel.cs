@@ -17,10 +17,14 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
     [ObservableProperty] private string _localEndpoint = "http://localhost:5078";
     [ObservableProperty] private string _cloudEndpoint = "https://live.openskiti.me";
     [ObservableProperty] private string _fisHttpsEndpoint = "https://livedata.fis-ski.com/al/";
-    [ObservableProperty] private string _fisTcpHost = "live.fis-ski.com";
+    [ObservableProperty] private string _fisTcpHost = "livedata.fis-ski.com";
     [ObservableProperty] private int _fisTcpPort = 1550;
     [ObservableProperty] private string _fisPassword = "";
     [ObservableProperty] private bool _fisUseTcp;
+    [ObservableProperty] private string _fisCodex = "";
+    [ObservableProperty] private string _fisCodexNote = "";
+    private Guid? _codexCompetition;
+    private string _competitionCodex = "";
     [ObservableProperty] private string _timeZone = TimeZoneInfo.Local.Id;
     [ObservableProperty] private bool _busy;
     [ObservableProperty] private bool _entriesPublished;
@@ -119,7 +123,33 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
         LocalEndpoint = settings.LocalEndpoint; CloudEndpoint = settings.CloudEndpoint; FisHttpsEndpoint = settings.FisHttpsEndpoint;
         FisTcpHost = settings.FisTcpHost; FisTcpPort = settings.FisTcpPort; FisPassword = settings.FisPassword; FisUseTcp = settings.FisUseTcp; TimeZone = settings.TimeZone;
     }
-    private LiveConnectionSettings Settings() => new(LocalEndpoint, CloudEndpoint, FisHttpsEndpoint, FisTcpHost, FisTcpPort, FisPassword, FisUseTcp, TimeZone, EntriesPublished);
+    // Only a codex the operator typed travels, as a test codex tied to its competition. The codex shown from the competition
+    // is not sent: Start reads it from the fresh snapshot, so a correction or another race that arrives meanwhile is followed.
+    private LiveConnectionSettings Settings()
+    {
+        var codex = FisCodex.Trim();
+        var test = codex == _competitionCodex ? "" : codex;
+        return new(LocalEndpoint, CloudEndpoint, FisHttpsEndpoint, FisTcpHost, FisTcpPort, FisPassword, FisUseTcp, TimeZone, EntriesPublished,
+            test, test.Length == 0 ? null : _codexCompetition);
+    }
+    // The codex comes from the competition. A typed codex (a FIS test event) stays until another competition opens, which
+    // starts from its own codex again, so a test codex never carries over to the next race.
+    private void UpdateFisCodex()
+    {
+        var codex = session.Snapshot?.Competition.Codex ?? session.PreDraw?.Competition.Codex ?? "";
+        if (_codexCompetition != session.CompetitionId) { _codexCompetition = session.CompetitionId; FisCodex = codex; }
+        else if (codex != _competitionCodex && FisCodex.Trim() == _competitionCodex) { FisCodex = codex; }
+        _competitionCodex = codex;
+        UpdateFisCodexNote();
+    }
+    partial void OnFisCodexChanged(string value) => UpdateFisCodexNote();
+    private void UpdateFisCodexNote()
+    {
+        var codex = FisCodex.Trim();
+        FisCodexNote = codex.Length == 0 || codex == _competitionCodex ? ""
+            : _competitionCodex.Length == 0 ? "Test codex: the competition has no codex."
+            : $"Test codex: publishes to {codex}, not to the competition's codex {_competitionCodex}.";
+    }
     public void Update()
     {
         var state = session.ReadState(); Error = connection is null && session.Snapshot is null
@@ -134,6 +164,7 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
         else if (!Busy) { RestoreEntryVisibility(); }
         PreDrawActive = session.PreDraw is not null;
         CanRequestAnnouncements = connection is not null && session.CompetitionId is not null;
+        UpdateFisCodex();
         Competition = session.Snapshot is { } snapshot ? $"{snapshot.Competition.Name}  /  Run {snapshot.CurrentRun}" : session.PreDraw is { } preDraw ? $"{preDraw.Competition.Name}  /  Start list not drawn yet" : "Waiting for a timing run";
         foreach (var channel in Channels)
         {
