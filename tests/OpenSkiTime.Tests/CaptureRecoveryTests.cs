@@ -176,6 +176,10 @@ public sealed class CaptureRecoveryTests : IDisposable
         await ProcessedAsync(timing, 2);
         Assert.Equal(["Unassigned", "Assigned"], timing.Snapshot!.Observations.OrderBy(x => x.Observation.DeviceTicks).Select(x => x.State));
         Assert.Equal(TimingStatus.OnCourse, Assert.Single(timing.Snapshot.Results).Status);
+        // A heartbeat that was still on its way at the change, ending in USB padding, does not make the next line old.
+        await source.SendAsync("10:59:00.0\r   ", beforeChange);
+        await source.SendAsync(" 0005 C1 11:01:00.0000 00\r", DateTimeOffset.UtcNow);
+        await TimingStorageTests.UntilAsync(() => timing.Snapshot!.Results.Single().Status == TimingStatus.Finished);
         await timing.StopAsync();
     }
 

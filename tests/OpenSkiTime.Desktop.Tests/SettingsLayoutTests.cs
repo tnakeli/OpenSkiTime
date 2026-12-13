@@ -37,7 +37,7 @@ public partial class DesktopWorkflowTests
             vm.AddTimingIntermediateCommand.Execute(null); vm.AddTimingIntermediateCommand.Execute(null);
             vm.TimingIntermediateRoles[1].UsesLeaderConnection = false;
             vm.AddBackupClockCommand.Execute(null);
-            vm.BackupTimingRoles[0].UsbId = "SYNTHETIC-B";
+            vm.BackupTimingRoles[0].UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&SYNTHETIC-B";
             vm.BackupTimingRoles[1].UsesLeaderConnection = false;
             vm.BackupTimingRoles[1].Source = TimingSourceTypes.Mt1SerialLabel;
             vm.TimingOperator = "Synthetic timer";

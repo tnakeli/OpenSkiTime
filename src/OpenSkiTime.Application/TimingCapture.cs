@@ -528,7 +528,8 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                         foreach (var observation in _observations.Skip(before).OrderBy(x => x.DeviceTicks ?? long.MaxValue)
                             .ThenBy(x => x.Key, StringComparer.Ordinal).ToArray())
                         {
-                            var began = _packetReceived.GetValueOrDefault((observation.SessionId, observation.PacketSequence), raw.ReceivedAt);
+                            // Unknown (a line longer than the window) counts as before any run change: left for review.
+                            var began = _packetReceived.GetValueOrDefault((observation.SessionId, observation.ContentSequence ?? observation.PacketSequence), DateTimeOffset.MinValue);
                             if (began >= _runChangedAt) { await AutoAssignDurableAsync(observation); }
                         }
                     }

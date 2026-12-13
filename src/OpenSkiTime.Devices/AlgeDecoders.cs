@@ -69,6 +69,7 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
     private readonly List<byte> _line = [];
     private long _firstSequence;
     private int _firstOffset;
+    private long? _contentSequence;
     private long? _latestClock;
     private long _currentClock;
     private int _clockEpoch;
@@ -90,11 +91,12 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
                 if (_line.Count > 0 || _oversized)
                 {
                     result.Add(Parse(Encoding.ASCII.GetString(_line.ToArray()), _oversized));
-                    _line.Clear(); _oversized = false;
+                    _line.Clear(); _oversized = false; _contentSequence = null;
                 }
                 continue;
             }
             if (_line.Count == 0 && !_oversized) { _firstSequence = packet.Sequence; _firstOffset = offset; }
+            if (_contentSequence is null && b is not (32 or 9)) { _contentSequence = packet.Sequence; }
             if (_line.Count < 4096) { _line.Add(b); } else { _oversized = true; }
         }
         return result;
@@ -102,9 +104,9 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
 
     public IReadOnlyList<TimingObservation> Complete()
     {
-        if (!_oversized && _line.All(b => b is 32 or 9)) { _line.Clear(); return []; }
+        if (!_oversized && _line.All(b => b is 32 or 9)) { _line.Clear(); _contentSequence = null; return []; }
         var observation = Make(ObservationKind.Invalid, "Incomplete device line at end of stream; original bytes retained.");
-        _line.Clear(); _oversized = false;
+        _line.Clear(); _oversized = false; _contentSequence = null;
         return [observation];
     }
 
@@ -182,7 +184,7 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
     private TimingObservation Make(ObservationKind kind, string message) => new(
         $"{session.Id:N}:{_firstSequence}:{_firstOffset}", session.Id, _firstSequence, source,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source + ":" + message))),
-        kind, null, null, 0, null, false, "", message);
+        kind, null, null, 0, null, false, "", message) { ContentSequence = _contentSequence };
 }
 
 public sealed class AlgeResultsDecoder(CaptureSession session) : ITimingDecoder

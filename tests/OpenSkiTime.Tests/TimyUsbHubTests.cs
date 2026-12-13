@@ -360,7 +360,7 @@ public sealed class TimyUsbHubTests : IDisposable
     }
 
     [Fact]
-    public async Task ASourceJoiningLaterDoesNotReceiveInputFromBeforeItsStart()
+    public async Task ASourceJoiningLaterStartsAtItsPlaceInTheHelperOutputNotByClock()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
         var hubs = Hubs();
@@ -369,15 +369,24 @@ public sealed class TimyUsbHubTests : IDisposable
         var host = Assert.Single(_hosts);
         host.Emit("C", TimyA, "Connected"); host.Emit("C", TimyB, "Connected");
         await a.UntilAsync(() => a.Statuses.Contains("Connected · Timy SYNTHETIC&0&11"));
-        var beforeJoin = DateTimeOffset.UtcNow.AddSeconds(-1).UtcTicks;
+        var future = DateTimeOffset.UtcNow.AddHours(1).UtcTicks; // a clock that later moves back: no effect
+        host.Emit("T", TimyB, future + "\t" + Chunk(" 0001 C0 09:00:00.0000 00\r")); // already in the helper's output
+        host.Emit("T", TimyB, future + "\t" + Chunk(" c 0001 C0 09:00:")); // a line (a correction) still going on
+        host.Emit("D", TimyA, "Disconnected"); host.Emit("C", TimyA, "Connected"); // A's reconnect before the join
         using var report = new Receiver(new TimyUsbSource(hubs, TimyB, _library));
-        await report.StartedAsync();
-        // Timy B input the helper received before the report read started, still on its way, then new input.
-        host.Emit("T", TimyB, beforeJoin + "\t" + Chunk(" 0001 C0 09:00:00.0000 00\r"));
-        host.Emit("T", TimyB, DateTimeOffset.UtcNow.AddSeconds(1).UtcTicks + "\t" + Chunk(" 0002 C0 10:00:00.0000 00\r"));
+        using var other = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
+        await report.StartedAsync(); await other.StartedAsync();
+        host.Emit("T", TimyB, DateTimeOffset.UtcNow.AddHours(-1).UtcTicks + "\t" + Chunk("02.1234 00\r")); // the rest of it
+        host.Emit("T", TimyB, Chunk(" 0002 C0 10:00:00.0000 00\r"));
         await report.UntilAsync(() => report.Texts.Count == 1);
-        await report.StopAsync(); await a.StopAsync();
+        await report.StopAsync(); await other.StopAsync(); await a.StopAsync();
         Assert.Equal([" 0002 C0 10:00:00.0000 00\r"], report.Texts);
+        // The rest of the line begun before the join is kept for review, never timed.
+        var fragment = Assert.Single(report.Packets, x => x.Protocol == "transport-status");
+        Assert.Equal("join-fragment", fragment.Stream);
+        // A disconnect from before the join is no interruption of the later capture.
+        Assert.DoesNotContain(other.Packets, x => x.Protocol == "transport-status");
+        Assert.Contains("Connected · Timy SYNTHETIC&0&11", other.Statuses);
     }
 
     [Fact]

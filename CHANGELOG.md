@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
-- **Timys and COM ports are chosen from lists.** Settings → Timing and the timing report device read list the Timys connected to this computer, named by their USB port, and the COM ports with the name of the device behind them. A Timy is recognized by its USB port: keep each Timy in the same port. A chosen device that is not connected stays selected and is marked.
+- **Timys and COM ports are chosen from lists.** Settings → Timing and the timing report device read list the Timys connected to this computer, named by their USB port, and the COM ports with the name of the device behind them. A Timy is recognized by its USB port: keep each Timy in the same port. A chosen device that is not connected stays selected and is marked. A Timy saved by an earlier version (a connection number) is chosen again from the list; Settings and Timing say so.
 
 ### Fixed
 

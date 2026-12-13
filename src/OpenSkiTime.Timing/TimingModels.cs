@@ -25,6 +25,10 @@ public sealed record TimingObservation(string Key, Guid SessionId, long PacketSe
     // from a device; Manual is also set (except for a System A device-record time) so the hand-clock precision rule
     // (hundredths) applies.
     public bool ManualEntry { get; init; }
+    // The packet holding the line's first device text, when the decoder tells it apart from padding before it
+    // (PacketSequence, part of the key, is where the line's bytes began). Live capture uses it to tell which run the
+    // input belongs to; nothing is replayed or keyed from it.
+    public long? ContentSequence { get; init; }
     // How the operator-entered time was obtained; null for device input.
     public ManualTimeSource? EntrySource { get; init; }
 }

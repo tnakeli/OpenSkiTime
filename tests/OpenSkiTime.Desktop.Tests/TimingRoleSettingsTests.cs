@@ -69,7 +69,7 @@ public partial class DesktopWorkflowTests
                 PressSettingsControl(window, VisibleButton(window, "Add B Clock"));
                 Assert.Equal(2, vm.BackupTimingRoles.Count);
                 Assert.Contains(TimingSourceTypes.SimulatorLabel, vm.BackupTimingRoles[0].Sources); // training B; rejected beside real A on save
-                vm.BackupTimingRoles[0].UsbId = "SYNTHETIC-B";
+                vm.BackupTimingRoles[0].UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&SYNTHETIC-B";
                 vm.BackupStartWarningMilliseconds = 2; vm.BackupFinishWarningMilliseconds = 20; vm.BackupMissingGraceSeconds = 7;
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 var rows = window.GetVisualDescendants().OfType<ItemsControl>().Single(x => x.Name == "PrimaryTimingRolesList");
@@ -85,7 +85,7 @@ public partial class DesktopWorkflowTests
                 Assert.Equal((0, 1), (saved.Start.Channel, saved.Finish!.Channel));
                 Assert.Equal([2, 4], saved.Intermediates.Select(x => x.Channel));
                 Assert.All(saved.Assignments.Where(x => x.Role.IsPrimary), x => Assert.Equal(saved.Start.Connection, x.Connection));
-                Assert.Equal("SYNTHETIC-B", saved.BackupStart!.Connection.UsbId);
+                Assert.Equal(@"USB\VID_0C4A&PID_088B\SYNTHETIC&0&SYNTHETIC-B", saved.BackupStart!.Connection.UsbId);
                 Assert.Equal(saved.BackupStart.Connection, saved.BackupFinish!.Connection);
                 Assert.Equal(new BackupClockWarnings(2, 20, 7), saved.BackupWarnings);
                 var compiled = Assert.Single(saved.PrimaryCapture(new DateOnly(2026, 10, 4))).Options;
@@ -103,11 +103,11 @@ public partial class DesktopWorkflowTests
                 vm.TimingIntermediateRoles[0].Source = TimingSourceTypes.TimyUsbLabel;
                 Assert.False(vm.SaveTimingSettings());
                 Assert.StartsWith("Not saved · ", vm.TimingSettingsStatus, StringComparison.Ordinal); // A Timy without an explicit ID is ambiguous next to the B Clock Timy.
-                vm.TimingIntermediateRoles[0].UsbId = "SPLIT-1";
+                vm.TimingIntermediateRoles[0].UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&SPLIT-1";
                 Assert.True(vm.SaveTimingSettings(), vm.TimingSettingsStatus);
                 Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), x => x.Content is "Save timing settings" or "Connect" or "Set up USB library");
                 var split = preferences.Load()!;
-                Assert.Equal("SPLIT-1", split.Intermediates[0].Connection.UsbId);
+                Assert.Equal(@"USB\VID_0C4A&PID_088B\SYNTHETIC&0&SPLIT-1", split.Intermediates[0].Connection.UsbId);
                 Assert.Equal(2, split.PrimaryCapture(new DateOnly(2026, 10, 4)).Count);
                 vm.TimingIntermediateRoles[0].UsesLeaderConnection = true;
                 Assert.True(vm.SaveTimingSettings(), vm.TimingSettingsStatus);
@@ -123,7 +123,7 @@ public partial class DesktopWorkflowTests
             Assert.True(reloaded.TimingFinishRole.UsesLeaderConnection);
             Assert.All(reloaded.TimingIntermediateRoles, x => Assert.True(x.UsesLeaderConnection));
             Assert.Equal([2, 4], reloaded.TimingIntermediateRoles.Select(x => x.Channel));
-            Assert.Equal("SYNTHETIC-B", reloaded.BackupTimingRoles[0].UsbId);
+            Assert.Equal(@"USB\VID_0C4A&PID_088B\SYNTHETIC&0&SYNTHETIC-B", reloaded.BackupTimingRoles[0].UsbId);
             Assert.True(reloaded.BackupTimingRoles[1].UsesLeaderConnection);
             Assert.Equal((2, 20, 7), (reloaded.BackupStartWarningMilliseconds, reloaded.BackupFinishWarningMilliseconds,
                 reloaded.BackupMissingGraceSeconds));

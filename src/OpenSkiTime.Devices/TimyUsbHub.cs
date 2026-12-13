@@ -88,6 +88,8 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
     private readonly List<TimyUsbSubscription> _subscribers = [];
     // Timys connected now, in connection order, and the latest general status: replayed to a later subscriber.
     private readonly List<(string Id, DateTimeOffset At)> _connected = [];
+    // Timys whose last input ended inside a line: a subscriber joining now would receive the rest of a line it never began.
+    private readonly HashSet<string> _midLine = new(StringComparer.OrdinalIgnoreCase);
     private TimyHostLine? _status;
     private Task? _stopping;
     private long _flush;
@@ -101,14 +103,14 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
     {
         lock (_gate)
         {
-            // A later subscriber starts at its join: input the helper received before belongs to the subscribers then.
-            // The first one takes everything from the helper's start.
-            var from = _subscribers.Count == 0 && _connected.Count == 0 && _status is null ? DateTimeOffset.MinValue : hubs.Time.GetUtcNow();
-            subscription = new TimyUsbSubscription(this, requestedId, hubs.Backlog, hubs.Time, from);
             stopping = _stopping ?? Task.CompletedTask;
-            if (_stopping is not null) { return false; }
+            if (_stopping is not null) { subscription = null!; return false; }
+            // The first subscriber takes everything from the helper's start. A later one starts at its join, marked in the
+            // helper's own output order (a flush answer behind every event already received): input before it belongs to
+            // the subscribers then, whatever the clocks say.
+            var fresh = _subscribers.Count == 0 && _connected.Count == 0 && _status is null;
+            subscription = new TimyUsbSubscription(this, requestedId, hubs.Backlog, hubs.Time, fresh ? null : RequestFlush());
             if (_status is { } status) { subscription.Write(status); }
-            foreach (var (id, at) in _connected) { subscription.Write(new("C", id, "Connected", at)); }
             _subscribers.Add(subscription);
             return true;
         }
@@ -169,7 +171,15 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
                         case "D": _connected.RemoveAll(x => Same(x.Id, line.Id)); break;
                         case "S" when line.Id.Length == 0: _status = line; break;
                     }
-                    foreach (var subscriber in _subscribers) { subscriber.Write(line); }
+                    if (line.Kind == "D") { _midLine.Remove(line.Id); }
+                    if (line.Kind == "T" && TimyUsbIds.EndsInsideLine(line.Text) is { } inside)
+                    { if (inside) { _midLine.Add(line.Id); } else { _midLine.Remove(line.Id); } }
+                    foreach (var subscriber in _subscribers)
+                    {
+                        // At its join mark, a later subscriber takes the connections as they are now.
+                        if (line.Kind == "F" && subscriber.JoinsAt(line.Text)) { subscriber.Joined(_connected, _midLine); }
+                        else { subscriber.Write(line); }
+                    }
                 }
             }
         }
@@ -190,7 +200,7 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
 /// source still is with earlier lines. Every line before the answer is delivered. Only the wait for the answer is
 /// limited: without it in time (or when the host ends first), the lines already here are still delivered and the source
 /// reports an unconfirmed stop. A backlog beyond the limit fails this subscription only, with an error, never silently.</remarks>
-internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, int backlog, TimeProvider time, DateTimeOffset from) : IAsyncDisposable
+internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, int backlog, TimeProvider time, string? joinToken) : IAsyncDisposable
 {
     // The same selection the source makes, applied before buffering: input of any other Timy cannot fill this backlog.
     // Connection lines always pass, so the source's own selection follows the same order.
@@ -202,6 +212,17 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
     private bool _acknowledged;
     private bool _completed;
     private bool _overflowed;
+    // Until the join mark: nothing but general status. Then the Timys whose line began before the join, until it ends.
+    private string? _joining = joinToken;
+    private readonly HashSet<string> _skipLine = new(StringComparer.OrdinalIgnoreCase);
+
+    internal bool JoinsAt(string token) { lock (_gate) { return _joining is not null && _joining == token; } }
+
+    internal void Joined(IEnumerable<(string Id, DateTimeOffset At)> connected, IEnumerable<string> midLine)
+    {
+        lock (_gate) { _joining = null; _skipLine.UnionWith(midLine); }
+        foreach (var (id, at) in connected) { Write(new("C", id, "Connected", at)); }
+    }
 
     public ChannelReader<TimyHostLine> Lines => _lines.Reader;
     public bool IsStopping { get { lock (_gate) { return _flush is not null; } } }
@@ -237,11 +258,17 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
         lock (_gate)
         {
             if (_completed) { return; }
+            if (_joining is not null && line.Kind != "S") { return; }
             switch (line.Kind)
             {
                 case "C": _selection.Connect(line.Id); break;
-                case "D": _selection.Disconnect(line.Id); break;
-                case "T" when !_selection.Accepts(line.Id) || line.ReceivedAt < from: return;
+                case "D": _selection.Disconnect(line.Id); _skipLine.Remove(line.Id); break;
+                case "T" when !_selection.Accepts(line.Id): return;
+                case "T" when _skipLine.Contains(line.Id):
+                    // The rest of a line that began before this subscriber joined: kept for review, never timed.
+                    if (TimyUsbIds.EndsInsideLine(line.Text) == false) { _skipLine.Remove(line.Id); }
+                    line = line with { Kind = "P" };
+                    break;
             }
             // The stop answer counts when it arrives, however full this backlog is: the lines before it are all here.
             // Another subscriber's answer is none of this one's.

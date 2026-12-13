@@ -88,6 +88,10 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
                         await receive(new("alge-timy-sdk/v1", "Timy:" + line.Id, _stream.ToString(System.Globalization.CultureInfo.InvariantCulture),
                             Convert.FromBase64String(line.Text), line.ReceivedAt));
                         break;
+                    case "P" when selection.Accepts(line.Id):
+                        await receive(new("transport-status", "Timy:" + line.Id, "join-fragment",
+                            Encoding.UTF8.GetBytes("Timy input began before this connection started; this part of the line is not timed. Original SDK input (base64): " + line.Text), line.ReceivedAt));
+                        break;
                     case "S" when line.Id.Length == 0: status(line.Text); break;
                     case "C":
                         if (selection.Accepts(line.Id)) { break; } // replayed to a later subscriber, already counted

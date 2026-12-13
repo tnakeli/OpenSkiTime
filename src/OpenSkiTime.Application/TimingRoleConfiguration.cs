@@ -223,6 +223,9 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
         var timys = connections.Where(x => x.First().Connection.Source == TimingSourceType.TimyUsb).ToArray();
         if (timys.Length > 1 && timys.Any(x => x.First().Connection.UsbId.Trim().Length == 0))
         { throw new DomainValidationException($"{group}: with several Timy USB devices, choose the Timy of each connection from the list."); }
+        // A connection number saved by an earlier version names no device and would never connect.
+        if (timys.Any(x => x.First().Connection.UsbId.Trim() is { Length: > 0 } id && !id.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase)))
+        { throw new DomainValidationException($"{group}: a Timy saved by an earlier OpenSkiTime version is a connection number, not a USB port. Choose the Timy again from the list."); }
         var ports = connections.Where(x => x.First().Connection.Source == TimingSourceType.Mt1Serial)
             .Select(x => x.First().Connection.Port.Trim().ToUpperInvariant()).ToArray();
         if (ports.Distinct().Count() != ports.Length)

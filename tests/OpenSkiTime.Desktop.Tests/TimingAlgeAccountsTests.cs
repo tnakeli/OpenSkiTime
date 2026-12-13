@@ -24,7 +24,7 @@ public partial class DesktopWorkflowTests
             using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
                 fisStore: new FisLocalStore(root, new ReportSettingsCredential()), recentSeriesStore: new(root), timingPreferencesStore: preferences);
             vm.TimingStartRole.Source = TimingSourceTypes.TimyUsbLabel;
-            vm.TimingStartRole.UsbId = "1";
+            vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
             vm.AddTimingIntermediateCommand.Execute(null); vm.AddTimingIntermediateCommand.Execute(null);
             foreach (var (row, user, channel) in new[] { (vm.TimingIntermediateRoles[0], "club-a@example.test", 0), (vm.TimingIntermediateRoles[1], "club-b@example.test", 1) })
             {

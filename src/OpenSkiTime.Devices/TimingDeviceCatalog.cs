@@ -74,6 +74,21 @@ public static partial class TimyUsbIds
     }
 
     /// <summary>The name of a Timy that is not in the Windows device list, for example "Timy 5&amp;D8F94E&amp;0&amp;13".</summary>
+    /// <summary>Whether a host data line's text (the SDK capture, base64) leaves its device inside a line: true when text
+    /// follows the last line end, false when it ends at one, null when it is padding only or cannot be read.</summary>
+    public static bool? EndsInsideLine(string base64Capture)
+    {
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(Convert.FromBase64String(base64Capture ?? ""));
+            var text = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(json.RootElement.GetProperty("sdkTextUtf8").GetString() ?? ""));
+            var end = text.LastIndexOfAny(['\r', '\n']);
+            if (text.AsSpan(end + 1).IndexOfAnyExcept(' ', '\t') >= 0) { return true; }
+            return end >= 0 ? false : null;
+        }
+        catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException) { return null; }
+    }
+
     public static string FallbackLabel(string id) => "Timy " + ShortLabel(id);
 
     /// <summary>"Port_#0011.Hub_#0001" as "port 11, hub 1"; another form is returned unchanged.</summary>
