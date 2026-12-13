@@ -251,7 +251,10 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
     // The same selection the source makes, applied before buffering: input of any other Timy cannot fill this backlog.
     // Connection lines always pass, so the source's own selection follows the same order.
     private readonly TimyUsbSelection _selection = new(requestedId);
-    private readonly Channel<TimyHostLine> _lines = Channel.CreateBounded<TimyHostLine>(new BoundedChannelOptions(backlog)
+    // Device lines may fill the backlog; flush answers (stop, barriers) have room of their own beyond it, in the same
+    // order as the lines, so a full backlog never turns a control answer into an overflow.
+    private const int ControlRoom = 64;
+    private readonly Channel<TimyHostLine> _lines = Channel.CreateBounded<TimyHostLine>(new BoundedChannelOptions(backlog + ControlRoom)
         { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
     private readonly object _gate = new();
     private string? _flush;
@@ -282,9 +285,11 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
     {
         lock (_gate)
         {
-            if (_completed || _released) { return Task.CompletedTask; }
+            if (_released) { return Task.CompletedTask; } // the source has passed on every line it will
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _barriers[hub.RequestFlush()] = done;
+            // Ended (the helper stopped, or this backlog overflowed): no answer will come, but the lines already here are
+            // still being passed on; the barrier holds until the source has passed on all of them.
+            _barriers[_completed ? "ended:" + Guid.NewGuid().ToString("N") : hub.RequestFlush()] = done;
             return done.Task;
         }
     }
@@ -357,7 +362,7 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
             var answer = line.Kind == "F" && line.Text == _flush;
             if (line.Kind == "F" && !answer && !_barriers.ContainsKey(line.Text)) { return; }
             if (answer) { _acknowledged = true; }
-            if (!_lines.Writer.TryWrite(line))
+            if ((line.Kind != "F" && _lines.Reader.Count >= backlog) || !_lines.Writer.TryWrite(line))
             {
                 if (answer) { CompleteLocked(null); return; }
                 _overflowed = true;

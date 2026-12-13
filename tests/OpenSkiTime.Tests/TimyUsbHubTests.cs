@@ -470,6 +470,55 @@ public sealed class TimyUsbHubTests : IDisposable
     }
 
     [Fact]
+    public async Task DeliveringReceivedInputAfterTheHelperEndedWaitsForTheLinesAlreadyHere()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        var source = new TimyUsbSource(hubs, TimyA, _library);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var a = new Receiver(source, async packet => { if (packet.Protocol.StartsWith("alge-timy", StringComparison.Ordinal)) { await release.Task; } });
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected");
+        host.Emit("T", TimyA, Chunk(" 0001 C0 10:00:00.0000 00\r"));
+        host.Emit("T", TimyA, Chunk(" 0002 C1 10:00:31.0000 00\r"));
+        host.End(); // the helper exits while both lines wait for storage
+        await EventuallyAsync(() => host.Stopped);
+        var delivered = source.DeliverReceivedAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.False(delivered.IsCompleted); // not before the lines already received are passed on
+        release.SetResult();
+        await delivered.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(2, a.Texts.Count);
+        await Assert.ThrowsAsync<IOException>(() => a.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public async Task DeliveringReceivedInputWithAFullBufferIsNoOverflow()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs(backlog: 4);
+        var source = new TimyUsbSource(hubs, TimyA, _library);
+        var storing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var a = new Receiver(source, async packet => { if (packet.Protocol.StartsWith("alge-timy", StringComparison.Ordinal)) { storing.TrySetResult(); await release.Task; } });
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected");
+        host.Emit("T", TimyA, Chunk(" 0000 C0 10:00:00.0000 00\r"));
+        await storing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        for (var i = 1; i <= 4; i++) { host.Emit("T", TimyA, Chunk($" {i:0000} C0 10:00:00.0000 00\r")); } // the backlog is full
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        var delivered = source.DeliverReceivedAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        release.SetResult();
+        await delivered.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(5, a.Texts.Count);
+        Assert.False(a.Task.IsCompleted); // the barrier answer did not overflow the buffer
+        await a.StopAsync();
+    }
+
+    [Fact]
     public void ARejectedSdkChunkEndsAJoinedLineForFramingAsTheDecoderDoes()
     {
         var invalid = Convert.ToBase64String(Encoding.UTF8.GetBytes("{\"sdkBytes\":\"\",\"sdkTextUtf8\":\"" + Convert.ToBase64String(Encoding.UTF8.GetBytes("\u00e4 12:00\n")) + "\"}"));
