@@ -72,7 +72,10 @@ public sealed partial class MainViewModel
         if (configuration.HasBackupClock && IsValid(configuration.WithoutHandClocks()))
         { own = own with { Assignments = own.Assignments.Concat(configuration.Assignments.Where(x => x.Role.IsBackup)).ToArray() }; }
         var other = HandTimingRole(role == AuxiliaryTimingRole.HandStart ? AuxiliaryTimingRole.HandFinish : AuxiliaryTimingRole.HandStart);
-        if (configuration.Find(other) is { } otherHand && IsValid(configuration.ForHandClock(other)))
+        // The other hand clock counts only when it can open itself (with the same B Clock), so its own conflict never
+        // keeps this one from recording.
+        if (configuration.Find(other) is { } otherHand
+            && IsValid(configuration.ForHandClock(other) with { Assignments = configuration.ForHandClock(other).Assignments.Concat(own.Assignments.Where(x => x.Role.IsBackup)).ToArray() }))
         { own = own.With(otherHand); }
         own.Validate();
         return own.HandCapture(role, date, since);
@@ -88,7 +91,8 @@ public sealed partial class MainViewModel
     // closed port, ALGE Results rate limit): nothing can arrive until it ends.
     private static bool IsTransportOutage(string connection) =>
         connection.StartsWith("Disconnected", StringComparison.Ordinal) || connection.StartsWith("Not receiving", StringComparison.Ordinal)
-        || connection.Contains("disconnected", StringComparison.OrdinalIgnoreCase) || connection.Contains("retrying", StringComparison.OrdinalIgnoreCase);
+        || connection.Contains("disconnected", StringComparison.OrdinalIgnoreCase) || connection.Contains("retrying", StringComparison.OrdinalIgnoreCase)
+        || connection.Contains("waiting for Timy", StringComparison.OrdinalIgnoreCase) || connection.Contains("refused", StringComparison.OrdinalIgnoreCase);
 
     // Called after A has started capturing. Never throws and never awaits the hand clocks.
     private void StartHandClocks(DateOnly date, DateTimeOffset? since)
@@ -213,6 +217,8 @@ public sealed partial class MainViewModel
         {
             // A hand clock with a storage fault keeps its raw input queued; retry storage instead of reconnecting.
             foreach (var role in faulted) { workspace.Auxiliary!.RetryStorage(role); }
+            // A run change refused during the fault is made now; the queued input stays with its own run.
+            if (IsTimingConnected && _handClockExpected) { QueueLiveHandRunSwitches(); }
             RefreshHandClockStatus();
             return;
         }

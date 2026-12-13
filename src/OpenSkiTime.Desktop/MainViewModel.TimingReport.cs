@@ -239,13 +239,13 @@ public sealed partial class MainViewModel
                 }
                 editor.First = ReportEvidence.FirstOrDefault(x => x.Run == run.Run && x.Bib == run.First.Bib);
                 editor.Last = ReportEvidence.FirstOrDefault(x => x.Run == run.Run && x.Bib == run.Last.Bib);
-                // Forerunner passages compete for readings too; they never get report cells.
-                var ticks = snapshot.Observations.Where(x => x.Observation.DeviceTicks is not null)
-                    .GroupBy(x => x.Observation.Key).ToDictionary(g => g.Key, g => g.First().Observation.DeviceTicks!.Value);
-                var forerunners = snapshot.Forerunners.SelectMany(f => new[] { (Channel: 0, Key: f.StartKey), (Channel: 1, Key: f.FinishKey) }
-                    .Where(p => p.Key is not null && ticks.ContainsKey(p.Key))
-                    .Select(p => new EvidenceTarget("forerunner:" + p.Key, f.Bib, p.Channel, ticks[p.Key!]))).ToArray();
-                if (autoFill) { ApplyAutomaticAuxiliary(run.Run, auxiliary, forerunners); }
+                // Other assigned A passages (forerunners, a second impulse under review) compete for readings too; they never
+                // get report cells.
+                var selected = snapshot.Results.SelectMany(x => new[] { x.StartKey, x.FinishKey }).OfType<string>().ToHashSet(StringComparer.Ordinal);
+                var others = snapshot.Observations.Where(x => x.Bib is not null && !x.Ignored && x.DuplicateOf is null
+                        && x.Observation.Channel is 0 or 1 && x.Observation.DeviceTicks is not null && !selected.Contains(x.Observation.Key))
+                    .Select(x => new EvidenceTarget("other:" + x.Observation.Key, x.Bib!.Value, x.Observation.Channel!.Value, x.Observation.DeviceTicks!.Value)).ToArray();
+                if (autoFill) { ApplyAutomaticAuxiliary(run.Run, auxiliary, others); }
             }
             foreach (var row in ReportEvidence) { row.PropertyChanged += ReportRowChanged; }
             UpdateReportReplacementRuns();
@@ -255,7 +255,7 @@ public sealed partial class MainViewModel
         finally { _reportLoading = false; }
     }
 
-    private void ApplyAutomaticAuxiliary(int run, IReadOnlyList<AuxiliaryTimingObservation> observations, IReadOnlyList<EvidenceTarget> forerunners)
+    private void ApplyAutomaticAuxiliary(int run, IReadOnlyList<AuxiliaryTimingObservation> observations, IReadOnlyList<EvidenceTarget> others)
     {
         var rows = ReportEvidence.Where(x => x.Run == run).ToDictionary(x => x.Bib);
         foreach (var role in Enum.GetValues<TimingReportImageRole>())
@@ -263,7 +263,7 @@ public sealed partial class MainViewModel
             // Every A passage of the run is a candidate, so a reading near another competitor is never taken for a sample;
             // only sample cells are filled.
             var targets = ReportTargets(run, role, samplesOnly: false)
-                .Concat(forerunners.Where(x => role == TimingReportImageRole.B || x.Channel == (role == TimingReportImageRole.HandStart ? 0 : 1))).ToArray();
+                .Concat(others.Where(x => role == TimingReportImageRole.B || x.Channel == (role == TimingReportImageRole.HandStart ? 0 : 1))).ToArray();
             var auxiliaryRole = role switch { TimingReportImageRole.B => AuxiliaryTimingRole.B,
                 TimingReportImageRole.HandStart => AuxiliaryTimingRole.HandStart, _ => AuxiliaryTimingRole.HandFinish };
             var evidence = observations.Where(x => x.Role == auxiliaryRole).Select(x => x.Observation)
@@ -274,7 +274,7 @@ public sealed partial class MainViewModel
             foreach (var proposal in proposals.Where(x => x.Evidence is not null).GroupBy(x => x.Evidence!.Key).Where(g => g.Count() == 1))
             {
                 var match = proposal.Single(); var found = match.Evidence!;
-                if (match.Target.Key.StartsWith("forerunner:", StringComparison.Ordinal) || !rows.TryGetValue(match.Target.Bib, out var row) || row.Sample.Length == 0) { continue; }
+                if (match.Target.Key.StartsWith("other:", StringComparison.Ordinal) || !rows.TryGetValue(match.Target.Bib, out var row) || row.Sample.Length == 0) { continue; }
                 SetReportStamp(rows[match.Target.Bib], role, match.Target.Channel, new(found.Ticks, found.Precision, found.Key), false);
             }
         }

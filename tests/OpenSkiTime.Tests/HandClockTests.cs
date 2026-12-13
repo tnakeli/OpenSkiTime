@@ -33,9 +33,8 @@ public sealed class HandClockTests
         var handStart = configuration.HandCapture(AuxiliaryTimingRole.HandStart, Date).Options;
         Assert.Equal((TimingSourceTypes.Mt1SerialLabel, "COM5"), (handStart.Device, handStart.Endpoint));
         Assert.Equal(new CaptureChannelRoute(3, 0), Assert.Single(handStart.Routes!));
-        // Every hand capture has a clock identity of its own.
-        Assert.NotNull(handStart.ClockGroup);
-        Assert.NotEqual(handStart.ClockGroup, configuration.HandCapture(AuxiliaryTimingRole.HandStart, Date).Options.ClockGroup);
+        // A local device keeps a clock identity per received stream (no shared clock group).
+        Assert.Null(handStart.ClockGroup);
         // Hand clocks never change what primary timing opens.
         Assert.Equal("Timy USB 1", Assert.Single(configuration.PrimaryCapture(Date)).Options.Endpoint);
 
@@ -44,6 +43,10 @@ public sealed class HandClockTests
         var handFinish = configuration.HandCapture(AuxiliaryTimingRole.HandFinish, Date, new DateTimeOffset(2026, 9, 27, 8, 0, 0, TimeSpan.Zero)).Options;
         Assert.Equal(new CaptureChannelRoute(1, 1, "4711"), Assert.Single(handFinish.Routes!));
         Assert.Equal("4711/1", handFinish.Endpoint);
+        // ALGE Results has no stream identity: every capture gets a clock group of its own.
+        Assert.NotNull(handFinish.ClockGroup);
+        Assert.NotEqual(handFinish.ClockGroup, configuration.HandCapture(AuxiliaryTimingRole.HandFinish, Date).Options.ClockGroup);
+        Assert.Throws<DomainValidationException>(configuration.With(new(TimingRole.HandFinish, finish with { AlgeDeviceId = "" }, 1)).Validate);
         Assert.NotNull(handFinish.FromUtc);
         Assert.Throws<DomainValidationException>(() => configuration.HandCapture(AuxiliaryTimingRole.B, Date));
     }

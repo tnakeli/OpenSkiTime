@@ -183,6 +183,8 @@ public sealed partial class MainViewModel
         _timingRetryAt = long.MaxValue;
         var onCourse = timing.Snapshot is { } snapshot ? RaceFlow.OnCourse(snapshot).Count : 0;
         IsTimingBusy = true;
+        // The supporting clocks stop receiving as the view is left, before A drains.
+        RequestAuxiliaryStops();
         await GuardAsync(async () =>
         {
             await timing.StopAsync();

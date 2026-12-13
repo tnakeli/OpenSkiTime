@@ -33,10 +33,16 @@ public static class HandTimingComparison
         var rows = new List<HandTimingRow>();
         foreach (var position in positions.Where(x => x is 0 or 1).Distinct().Order())
         {
-            var participants = a.Participants.Select(result => (Result: result, Key: position == 0 ? result.StartKey : result.FinishKey))
-                .Where(x => x.Key is not null && observations.TryGetValue(x.Key, out var o) && o.DeviceTicks is not null).ToArray();
-            var letters = participants.Where(x => x.Result.IsForerunner).ToDictionary(x => x.Key!, x => x.Result.ForerunnerLetter, StringComparer.Ordinal);
-            var targets = participants.Select(x => new EvidenceTarget(x.Key!, x.Result.Bib, position, observations[x.Key!].DeviceTicks!.Value)).ToArray();
+            // Every assigned A passage at this position competes for a hand time, also a second impulse under review that
+            // is not its competitor's selected time, so a hand time is never taken as unique when another A is near it.
+            var letters = a.Participants.Where(x => x.IsForerunner).GroupBy(x => x.Bib).ToDictionary(g => g.Key, g => g.First().ForerunnerLetter);
+            var targets = a.Observations.Where(x => x.Bib is not null && !x.Ignored && x.DuplicateOf is null
+                    && x.Observation.Channel == position && x.Observation.DeviceTicks is not null)
+                .Select(x => new EvidenceTarget(x.Observation.Key, x.Bib!.Value, position, x.Observation.DeviceTicks!.Value))
+                .Concat(a.Participants.Select(r => (Result: r, Key: position == 0 ? r.StartKey : r.FinishKey))
+                    .Where(x => x.Key is not null && observations.TryGetValue(x.Key, out var o) && o.DeviceTicks is not null)
+                    .Select(x => new EvidenceTarget(x.Key!, x.Result.Bib, position, observations[x.Key!].DeviceTicks!.Value)))
+                .GroupBy(x => x.Key, StringComparer.Ordinal).Select(g => g.First()).ToArray();
             var impulses = hand.Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null && x.Channel == position).ToArray();
             var evidence = impulses.Select(x => new EvidenceTimestamp(x.Key, x.DeviceTicks!.Value, x.Precision, position, "")).ToArray();
             var matches = TimingEvidenceMatching.Match(targets, evidence, PairingToleranceTicks);
@@ -48,7 +54,7 @@ public static class HandTimingComparison
                     used.Add(found.Key);
                     var state = Math.Abs(match.DifferenceTicks!.Value) > CheckTicks ? HandTimingState.Check : HandTimingState.Matched;
                     rows.Add(new(match.Target.Bib, position, match.Target.Ticks, found.Ticks, found.Precision, match.DifferenceTicks, state)
-                    { ForerunnerLetter = letters.GetValueOrDefault(match.Target.Key) });
+                    { ForerunnerLetter = letters.GetValueOrDefault(match.Target.Bib) });
                 }
                 else
                 {
@@ -56,7 +62,7 @@ public static class HandTimingComparison
                     var near = evidence.Where(x => Math.Abs(x.Ticks - match.Target.Ticks) <= PairingToleranceTicks).Select(x => x.Ticks).Distinct().Count();
                     var state = near switch { 0 => HandTimingState.Missing, 1 => HandTimingState.NearSeveralA, _ => HandTimingState.Ambiguous };
                     rows.Add(new(match.Target.Bib, position, match.Target.Ticks, null, 0, null, state)
-                    { ForerunnerLetter = letters.GetValueOrDefault(match.Target.Key) });
+                    { ForerunnerLetter = letters.GetValueOrDefault(match.Target.Bib) });
                 }
             }
             // The same printed time sent twice is one hand time.

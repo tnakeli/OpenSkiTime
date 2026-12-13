@@ -66,8 +66,7 @@ public partial class DesktopWorkflowTests
                 vm.SimulationTime = "10:30:00.0000000";
                 await vm.SimulateHandPulseCommand.ExecuteAsync("finish");
                 // Decoded right after each packet is saved.
-                await WaitTimingAsync(vm, () => workspace.Auxiliary.State(AuxiliaryTimingRole.HandStart).Observations.Count == 1
-                    && workspace.Auxiliary.State(AuxiliaryTimingRole.HandFinish).Observations.Count == 2);
+                await WaitTimingAsync(vm, () => vm.HandClockStatusText == "Hand · Start 1 time · Finish 2 times");
                 Assert.Equal(2, workspace.Timing.Snapshot!.Observations.Count); // hand times never enter A timing
                 Assert.Equal("Hand · Start 1 time · Finish 2 times", vm.HandClockStatusText);
 
