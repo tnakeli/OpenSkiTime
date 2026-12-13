@@ -55,8 +55,27 @@ public sealed record AuxiliaryTimingData(Guid ListId, IReadOnlyList<AuxiliaryCap
         // A hand source may map one physical channel to both options. Its role fixes the timing position.
         if (session.Role != AuxiliaryTimingRole.B && observation.Channel is 0 or 1)
         { observation = observation with { Channel = session.Role == AuxiliaryTimingRole.HandStart ? 0 : 1 }; }
+        if (FromPreviousRun(session.Capture.Options, observation))
+        {
+            observation = observation with { Kind = ObservationKind.Information,
+                Message = observation.Message + " · delivered again from the previous run; kept as raw input only" };
+        }
         return new(session.Role, session.Live, observation);
     }
+
+    // A reading of a clock at or before the newest one it delivered for the previous run belongs to that run.
+    internal static bool FromPreviousRun(CaptureOptions options, TimingObservation observation) =>
+        options.PreviousRunInput is { Length: > 0 } boundaries && observation.Kind == ObservationKind.Impulse
+        && observation.DeviceTicks is { } ticks && observation.ClockId.Length > 0
+        && boundaries.Any(x => x.ClockId == observation.ClockId && ticks <= x.Ticks);
+
+    // The run boundary for the session that follows a live run change: the newest impulse of every clock so far.
+    internal static CaptureClockBoundary[] PreviousRunInputAfter(CaptureOptions options, IEnumerable<TimingObservation> observations) =>
+        (options.PreviousRunInput ?? []).Select(x => (x.ClockId, x.Ticks))
+            .Concat(observations.Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null && x.ClockId.Length > 0)
+                .Select(x => (x.ClockId, Ticks: x.DeviceTicks!.Value)))
+            .GroupBy(x => x.ClockId, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => new CaptureClockBoundary(g.Key, g.Max(x => x.Ticks))).ToArray();
 }
 
 public static class AuxiliaryTimingValidation
@@ -89,8 +108,10 @@ public interface IAuxiliaryTimingStore
         CaptureOptions options, string operatorName, DateTimeOffset at, bool live, CancellationToken ct = default);
     Task AppendAuxiliaryRawAsync(RawTimingPacket packet, CancellationToken ct = default);
     Task EndAuxiliaryCaptureAsync(Guid sessionId, DateTimeOffset at, CancellationToken ct = default);
+    // previousRunInput is kept in the next session's options (CaptureOptions.PreviousRunInput).
     Task<AuxiliaryCaptureSession> SwitchAuxiliaryCaptureAsync(Guid sessionId, Guid listId, DateTimeOffset at,
-        CancellationToken ct = default) => throw new NotSupportedException("This auxiliary store cannot switch runs during capture.");
+        IReadOnlyList<CaptureClockBoundary>? previousRunInput = null, CancellationToken ct = default)
+        => throw new NotSupportedException("This auxiliary store cannot switch runs during capture.");
 }
 
 public sealed record AuxiliaryCaptureState(AuxiliaryTimingRole Role, Guid? ListId, bool IsActive, bool Live,
@@ -309,8 +330,8 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                     _observations.AddRange(superseded.Select(x => AuxiliaryTimingData.Wrap(session, x)));
                     var decoded = TimingReplay.Decode(decoder, raw, includeInformation: true);
                     TimingSignals.Record(_signals, session.Capture.Options, decoded, raw.ReceivedAt);
-                    _observations.AddRange(decoded.Where(x => x.Kind != ObservationKind.Information)
-                        .Select(x => AuxiliaryTimingData.Wrap(session, x) with { ReceivedAt = raw.ReceivedAt }));
+                    _observations.AddRange(decoded.Select(x => AuxiliaryTimingData.Wrap(session, x) with { ReceivedAt = raw.ReceivedAt })
+                        .Where(x => x.Observation.Kind != ObservationKind.Information));
                     Volatile.Write(ref _shown, _observations.ToArray());
                 }
                 if (change is not null && !_decoders.HasPendingInput)
@@ -322,7 +343,9 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                         {
                             AuxiliaryCaptureSession? next = null;
                             var previousId = sessions[i].Capture.Id; var nextListId = change.ListId; var changedAt = clock.GetUtcNow();
-                            await DurableAsync(async () => { next = await store.SwitchAuxiliaryCaptureAsync(previousId, nextListId, changedAt); });
+                            var boundary = AuxiliaryTimingData.PreviousRunInputAfter(sessions[i].Capture.Options,
+                                _observations.Where(x => x.Observation.SessionId == previousId).Select(x => x.Observation));
+                            await DurableAsync(async () => { next = await store.SwitchAuxiliaryCaptureAsync(previousId, nextListId, changedAt, boundary); });
                             nextSessions[i] = next!;
                         }
                         _decoders.Clear(); _observations.Clear(); Array.Clear(sequences);

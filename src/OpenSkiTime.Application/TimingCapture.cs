@@ -28,6 +28,11 @@ public sealed record CaptureOptions(string Device, string Endpoint, DateOnly Dev
     // earlier files replay exactly as they were recorded.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool LateReadingsWait { get; init; }
+    // An auxiliary session started by a live run change: the newest reading each clock of the capture delivered for the
+    // previous runs. A source that delivers its history again (ALGE Results) repeats those readings in this run; they stay
+    // raw input and are never evidence of this run. Null in every other session, so earlier files replay unchanged.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CaptureClockBoundary[]? PreviousRunInput { get; init; }
 
     // Physical channel that this session maps to a timing position (0 start, 1 finish, 2.. intermediates), if any.
     public int? Channel(int position) => Routes is not null ? Routes.FirstOrDefault(x => x.Position == position)?.Channel
@@ -72,6 +77,9 @@ public sealed record CaptureOptions(string Device, string Endpoint, DateOnly Dev
 }
 
 public sealed record CaptureChannelRoute(int Channel, int Position, string? DeviceId = null);
+
+// The newest reading (device ticks) of one clock.
+public sealed record CaptureClockBoundary(string ClockId, long Ticks);
 
 public sealed record CaptureSession(Guid Id, Guid ListId, CaptureOptions Options, DateTimeOffset StartedAt,
     DateTimeOffset? StoppedAt, bool CleanStop);

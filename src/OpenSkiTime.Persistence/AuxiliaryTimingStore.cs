@@ -105,7 +105,7 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
     }
 
     public async Task<AuxiliaryCaptureSession> SwitchAuxiliaryCaptureAsync(Guid sessionId, Guid listId,
-        DateTimeOffset at, CancellationToken ct = default)
+        DateTimeOffset at, IReadOnlyList<CaptureClockBoundary>? previousRunInput = null, CancellationToken ct = default)
     {
         await _captureOwnership.WaitAsync(ct);
         var newAttempt = false;
@@ -140,8 +140,14 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
                 if (await db.StartLists.AnyAsync(x => x.RunId == list.RunId && x.Revision > list.Revision, ct))
                 { throw new DomainValidationException("Choose the latest start-list revision for auxiliary capture."); }
                 previous.StoppedAt = attempt.At; previous.CleanStop = true;
+                var options = previous.OptionsJson;
+                if (previousRunInput is { Count: > 0 })
+                {
+                    options = JsonSerializer.Serialize(StoredJson.Read<CaptureOptions>(previous.OptionsJson, "auxiliary capture settings")
+                        with { PreviousRunInput = previousRunInput.ToArray() });
+                }
                 var row = new AuxiliaryCaptureRow { Id = attempt.NextSessionId, ListId = listId,
-                    Role = previous.Role, Live = true, OptionsJson = previous.OptionsJson, StartedAt = attempt.At };
+                    Role = previous.Role, Live = true, OptionsJson = options, StartedAt = attempt.At };
                 db.AuxiliaryCaptures.Add(row);
                 return ToAuxiliaryCapture(row);
             }, ct);

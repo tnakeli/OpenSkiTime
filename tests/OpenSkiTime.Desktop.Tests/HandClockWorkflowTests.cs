@@ -107,6 +107,22 @@ public partial class DesktopWorkflowTests
                 Assert.Equal("10:20:00.1800000", row.HandStart);
                 Assert.Equal("10:21:00.7000000", row.HandFinish);
                 Assert.Empty(row.BStart);
+
+                // Saved, then the simulator run is set aside as training: real timing continues on a new start list, where
+                // the saved training hand times are not restored (the saved report revision keeps them).
+                vm.ReportReviewed = true;
+                Assert.True(await vm.FlushTimingReportAsync(), vm.StatusMessage);
+                Assert.Equal(2, (await workspace.ReadTimingReportAsync(competition.Id))!.Values.Associations.Count(x => x.Role != TimingReportImageRole.B));
+                var training = workspace.Timing.ListId!.Value;
+                await workspace.SetTrainingAsideAsync(training, (await workspace.ReadAsync()).Revision, "Operator", clock.GetUtcNow());
+                await vm.LoadTimingReportCommand.ExecuteAsync(null);
+                Assert.False(vm.IsError, vm.StatusMessage);
+                row = vm.ReportEvidence.Single(x => x.Bib == bib);
+                Assert.Empty(row.HandStart);
+                Assert.Empty(row.HandFinish);
+                Assert.False(vm.ReportReviewed);
+                Assert.Equal(2, (await workspace.ReadTimingReportAsync(competition.Id))!.Values.Associations.Count(x => x.Role != TimingReportImageRole.B));
+                Assert.Equal(3, (await workspace.ReadAuxiliaryTimingAsync(training)).Packets.Count); // raw hand input stays
             }
             finally { window.Close(); }
         }
