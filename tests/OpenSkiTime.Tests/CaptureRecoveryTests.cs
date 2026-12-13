@@ -474,6 +474,61 @@ public sealed class CaptureRecoveryTests : IDisposable
         public ValueTask DisposeAsync() { _input.Writer.TryComplete(); return ValueTask.CompletedTask; }
     }
 
+    [Fact]
+    public async Task InputTheHelperAlreadyReceivedIsJournalledInTheRunBeingLeft()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("buffered-finish.ost"), 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        await timing.FollowStartOrderAsync(true);
+        var source = new BufferingSource();
+        await timing.StartAsync(source, AlgeOptions(), "Operator");
+        await source.SendAsync(Page(Trigger(0, 10, 0, 0)));
+        await ProcessedAsync(timing, 1);
+        await source.SendAsync(Page(Trigger(1, 10, 1, 0)));
+        await ProcessedAsync(timing, 2);
+        var started = (await workspace.ReadStartListsAsync(first.Plan.CompetitionId)).Revisions.Single(x => x.Id == first.Id);
+        var plan = FisStartOrder.SecondRun(started, timing.Snapshot!.ToRunFinishes());
+        var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision, "Operator", "Run 2",
+            TimingRulesTests.At, TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        // An impulse was received while Run 1 was active, but still waits in the helper's buffer when the operator changes runs.
+        source.Receive(Page(Trigger(1, 10, 2, 0)));
+        // The run change first takes what the helper already received: it is journalled in Run 1, not in Run 2.
+        await timing.SelectRunAsync(second.Id);
+        Assert.Equal(second.Id, timing.Snapshot!.ListId);
+        await timing.StopAsync();
+        var run1 = await workspace.ReadTimingAsync(first.Id);
+        Assert.Equal(3, run1.Packets.Count(x => x.Protocol == "alge-results/v1"));
+        Assert.DoesNotContain((await workspace.ReadTimingAsync(second.Id)).Packets, x => x.Protocol == "alge-results/v1");
+    }
+
+    // Holds received input until asked to deliver it, as the Timy USB helper's buffer can.
+    private sealed class BufferingSource : ITimingSource, IOrderedTimingSource
+    {
+        private readonly Channel<object> _input = Channel.CreateUnbounded<object>();
+        private readonly List<string> _held = [];
+        public void Receive(string json) { lock (_held) { _held.Add(json); } }
+        public ValueTask SendAsync(string json) => _input.Writer.WriteAsync(json);
+        public async Task DeliverReceivedAsync(CancellationToken ct)
+        {
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (_held) { foreach (var json in _held) { _input.Writer.TryWrite(json); } _held.Clear(); }
+            _input.Writer.TryWrite(done);
+            await done.Task.WaitAsync(ct);
+        }
+        public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
+        {
+            status("Synthetic ALGE Results");
+            await foreach (var item in _input.Reader.ReadAllAsync(ct))
+            {
+                if (item is TaskCompletionSource done) { done.TrySetResult(); continue; }
+                await receive(new("alge-results/v1", "101", "push", Encoding.UTF8.GetBytes((string)item), DateTimeOffset.UtcNow));
+            }
+        }
+        public ValueTask DisposeAsync() { _input.Writer.TryComplete(); return ValueTask.CompletedTask; }
+    }
+
     private sealed class ControlledSource : ITimingSource
     {
         private readonly Channel<TransportPacket> _input = Channel.CreateUnbounded<TransportPacket>();

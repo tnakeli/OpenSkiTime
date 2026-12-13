@@ -309,6 +309,13 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             if (ListId == listId) { return; }
             if (_producer!.IsCompleted || Fault is not null)
             { throw new SeriesFileException("The timing source needs attention in Settings before changing runs."); }
+            // Input a source already received (a device helper's buffer) belongs to the run being left: it is queued first.
+            foreach (var ordered in _sources.OfType<IOrderedTimingSource>())
+            {
+                try { await ordered.DeliverReceivedAsync(ct).WaitAsync(TimeSpan.FromSeconds(10), ct); }
+                catch (TimeoutException ex)
+                { throw new SeriesFileException("The timing source did not deliver the input it already received; the run was not changed. Check the source in Settings and try again.", ex); }
+            }
             var change = new RunChange(listId, NewSignal());
             try { await _queue!.Writer.WriteAsync(new(Change: change), ct); }
             catch (ChannelClosedException ex) { throw new SeriesFileException("The timing source stopped before the run could be changed.", ex); }

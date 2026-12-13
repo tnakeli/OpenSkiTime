@@ -424,6 +424,8 @@ public sealed class TimyUsbHubTests : IDisposable
         var other = Path.Combine(_library, "preferred");
         Directory.CreateDirectory(other);
         File.WriteAllText(Path.Combine(other, "AlgeTimyUsb.dll"), "synthetic");
+        // Downloaded and not yet unblocked: checked only when a helper starts, so it does not stop a source joining.
+        File.WriteAllText(Path.Combine(other, "AlgeTimyUsb.dll") + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n");
         var hubs = Hubs();
         using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
         await a.StartedAsync();
@@ -433,7 +435,35 @@ public sealed class TimyUsbHubTests : IDisposable
         host.Emit("C", TimyB, "Connected");
         host.Emit("T", TimyB, Chunk(" 0001 C0 10:00:00.0000 00\r"));
         await b.UntilAsync(() => b.Texts.Count == 1);
+        Assert.DoesNotContain(b.Statuses, x => x.Contains("Windows blocks", StringComparison.Ordinal));
         await b.StopAsync(); await a.StopAsync();
+    }
+
+    [Fact]
+    public async Task AnotherTimyReconnectingDoesNotOverflowAFullBuffer()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs(backlog: 4);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library),
+            async packet => { if (packet.Protocol.StartsWith("alge-timy-sdk/v1", StringComparison.Ordinal)) { await release.Task; } }); // A's storage has stalled
+        using var b = new Receiver(new TimyUsbSource(hubs, TimyB, _library));
+        await a.StartedAsync(); await b.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected"); host.Emit("C", TimyB, "Connected");
+        for (var i = 0; i < 4; i++) { host.Emit("T", TimyA, Chunk($" {i:0000} C0 10:00:00.0000 00\r")); }
+        // The B Clock Timy is unplugged and plugged in again, many times, while A's buffer is full.
+        for (var i = 0; i < 10; i++)
+        {
+            host.Emit("D", TimyB, "Disconnected"); host.Emit("C", TimyB, "Connected");
+            await b.UntilAsync(() => b.Statuses.Count(x => x.StartsWith("Connected", StringComparison.Ordinal)) == i + 2);
+        }
+        host.Emit("T", TimyB, Chunk(" 0001 C1 10:00:01.0000 00\r"));
+        await b.UntilAsync(() => b.Texts.Count == 1);
+        release.SetResult();
+        await a.UntilAsync(() => a.Texts.Count == 4);
+        Assert.False(a.Task.IsCompleted); // primary capture is still receiving
+        await a.StopAsync(); await b.StopAsync();
     }
 
     [Fact]

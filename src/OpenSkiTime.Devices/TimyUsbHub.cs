@@ -72,8 +72,14 @@ internal sealed class TimyUsbHubs(Func<string, ITimyUsbHost> start, TimeProvider
     // requestedId: the chosen Timy, whose input alone is buffered for this subscriber; empty for automatic selection.
     // folder: the library to load when no host runs; a running host is joined whatever library it loaded, and a changed
     // library choice applies once the last subscriber has left.
-    public async Task<TimyUsbSubscription> JoinAsync(string folder, string requestedId, CancellationToken ct)
+    public Task<TimyUsbSubscription> JoinAsync(string folder, string requestedId, CancellationToken ct)
+        => JoinAsync(() => folder, requestedId, ct);
+
+    /// <summary>Joins the running helper, or starts one with the library folder <paramref name="resolveFolder"/> gives: it is
+    /// resolved and checked only when a helper starts, so a later library change never stops a source joining a running one.</summary>
+    public async Task<TimyUsbSubscription> JoinAsync(Func<string> resolveFolder, string requestedId, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(resolveFolder);
         while (true)
         {
             Task stopping;
@@ -82,6 +88,7 @@ internal sealed class TimyUsbHubs(Func<string, ITimyUsbHost> start, TimeProvider
                 if (_hub is not { } hub)
                 {
                     // The first subscriber joins before the host's output is read, so no line can pass before it.
+                    var folder = resolveFolder();
                     hub = new TimyUsbHub(this, folder, start(folder));
                     _hub = hub;
                     hub.TryJoin(requestedId, out var first, out _);
@@ -351,12 +358,16 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
         {
             if (_completed) { return; }
             if (_joining is not null && line.Kind != "S") { return; }
+            // Another Timy connecting or disconnecting is only a status notice to this subscriber: it never counts against
+            // the timing-data backlog, and it is left out when the backlog is full.
+            var unrelated = false;
             switch (line.Kind)
             {
-                case "C": _selection.Connect(line.Id); break;
-                case "D": _selection.Disconnect(line.Id); break;
+                case "C": unrelated = !_selection.Connect(line.Id); break;
+                case "D": unrelated = !_selection.Disconnect(line.Id); break;
                 case "T" when !_selection.Accepts(line.Id): return;
             }
+            if (unrelated && (_lines.Reader.Count >= backlog || line.Kind == "D")) { return; }
             // The stop answer counts when it arrives, however full this backlog is: the lines before it are all here.
             // Another subscriber's answer is none of this one's.
             var answer = line.Kind == "F" && line.Text == _flush;

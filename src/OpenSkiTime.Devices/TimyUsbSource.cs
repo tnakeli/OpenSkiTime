@@ -65,17 +65,21 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
         if (!OperatingSystem.IsWindows() || !Environment.Is64BitProcess) { throw new IOException("Timy USB requires 64-bit Windows. Use the MT1 serial adapter on other platforms."); }
         // The operator's own library comes first, then the one the installer ships; in each folder the host loads the first
         // library present, in this order.
-        var folders = sdkDirectory is null ? new[] { SdkDirectory, BundledDirectory } : [sdkDirectory];
-        var library = folders.SelectMany(folder => s_libraries.Select(x => Path.Combine(folder, x))).FirstOrDefault(File.Exists)
-            ?? throw new IOException($"ALGE's USB library is missing. Reinstall OpenSkiTime, or copy AlgeTimyUsb.dll to {folders[0]} (see the installation guide).");
-        var folder = Path.GetDirectoryName(library)!;
-        if (IsBlockedDownload(library))
+        // The library is resolved and checked only when a helper starts: a source joining a running helper uses its library.
+        string ResolveLibraryFolder()
         {
-            throw new IOException($"Windows blocks {Path.GetFileName(library)} because it came from the internet. "
-                + "Open the file's Properties in the USB library folder and select Unblock (see the installation guide).");
+            var folders = sdkDirectory is null ? new[] { SdkDirectory, BundledDirectory } : [sdkDirectory];
+            var library = folders.SelectMany(folder => s_libraries.Select(x => Path.Combine(folder, x))).FirstOrDefault(File.Exists)
+                ?? throw new IOException($"ALGE's USB library is missing. Reinstall OpenSkiTime, or copy AlgeTimyUsb.dll to {folders[0]} (see the installation guide).");
+            if (IsBlockedDownload(library))
+            {
+                throw new IOException($"Windows blocks {Path.GetFileName(library)} because it came from the internet. "
+                    + "Open the file's Properties in the USB library folder and select Unblock (see the installation guide).");
+            }
+            return Path.GetDirectoryName(library)!;
         }
         TimyUsbSubscription subscription;
-        try { subscription = await (_hubs ?? TimyUsbHubs.Default).JoinAsync(folder, deviceId ?? "", ct); }
+        try { subscription = await (_hubs ?? TimyUsbHubs.Default).JoinAsync(ResolveLibraryFolder, deviceId ?? "", ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; } // stopped while a previous host was exiting
         await using var joined = subscription;
         _current = subscription;
