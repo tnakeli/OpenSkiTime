@@ -4,8 +4,8 @@ using OpenSkiTime.Domain;
 namespace OpenSkiTime.Application;
 
 // Persistent race timing is configured per timing role: Role -> Source -> Connection -> Channel.
-// B Clock roles are supporting evidence only; they never feed authoritative A timing.
-public enum TimingRoleKind { Start, Finish, Intermediate, BackupStart, BackupFinish }
+// B Clock and hand clock roles are supporting evidence only; they never feed authoritative A timing.
+public enum TimingRoleKind { Start, Finish, Intermediate, BackupStart, BackupFinish, HandStart, HandFinish }
 
 public readonly record struct TimingRole(TimingRoleKind Kind, int Index = 0)
 {
@@ -13,17 +13,22 @@ public readonly record struct TimingRole(TimingRoleKind Kind, int Index = 0)
     public static TimingRole Finish => new(TimingRoleKind.Finish);
     public static TimingRole BackupStart => new(TimingRoleKind.BackupStart);
     public static TimingRole BackupFinish => new(TimingRoleKind.BackupFinish);
+    public static TimingRole HandStart => new(TimingRoleKind.HandStart);
+    public static TimingRole HandFinish => new(TimingRoleKind.HandFinish);
     public static TimingRole Intermediate(int index) => index >= 1
         ? new(TimingRoleKind.Intermediate, index) : throw new DomainValidationException("Intermediate numbers start at 1.");
     [JsonIgnore] public bool IsBackup => Kind is TimingRoleKind.BackupStart or TimingRoleKind.BackupFinish;
-    [JsonIgnore] public bool IsPrimary => !IsBackup;
+    [JsonIgnore] public bool IsHand => Kind is TimingRoleKind.HandStart or TimingRoleKind.HandFinish;
+    [JsonIgnore] public bool IsPrimary => Kind is TimingRoleKind.Start or TimingRoleKind.Finish or TimingRoleKind.Intermediate;
     [JsonIgnore] public string Label => Kind switch
     {
         TimingRoleKind.Start => "Start",
         TimingRoleKind.Finish => "Finish",
         TimingRoleKind.Intermediate => $"Intermediate {Index}",
         TimingRoleKind.BackupStart => "B Clock Start",
-        _ => "B Clock Finish"
+        TimingRoleKind.BackupFinish => "B Clock Finish",
+        TimingRoleKind.HandStart => "Hand Start",
+        _ => "Hand Finish"
     };
     public override string ToString() => Label;
 }
@@ -64,6 +69,8 @@ public static class TimingSourceTypes
     public static IReadOnlyList<TimingSourceType> Primary { get; } =
         [TimingSourceType.TimyUsb, TimingSourceType.Mt1Serial, TimingSourceType.AlgeResults, TimingSourceType.Simulator, TimingSourceType.ReplayFile];
     public static IReadOnlyList<TimingSourceType> Backup => Primary;
+    // A hand clock is one channel of its own device, live while Timing is open. The simulator serves training files.
+    public static IReadOnlyList<TimingSourceType> Hand => Primary;
     public static IReadOnlyList<TimingSourceType> DeviceRead { get; } =
         [TimingSourceType.TimyUsb, TimingSourceType.Mt1Serial, TimingSourceType.AlgeResults, TimingSourceType.ReplayFile];
 
@@ -157,6 +164,10 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
         .Where(x => x.Role.Kind == TimingRoleKind.Intermediate).OrderBy(x => x.Role.Index).ToArray();
     [JsonIgnore] public bool HasPrimary => Start is not null && Finish is not null;
     [JsonIgnore] public bool HasBackupClock => BackupStart is not null || BackupFinish is not null;
+    [JsonIgnore] public TimingSourceAssignment? HandStart => Find(TimingRole.HandStart);
+    [JsonIgnore] public TimingSourceAssignment? HandFinish => Find(TimingRole.HandFinish);
+    [JsonIgnore] public IReadOnlyList<TimingSourceAssignment> HandClocks => Assignments.Where(x => x.Role.IsHand).OrderBy(x => x.Role.Kind).ToArray();
+    [JsonIgnore] public bool HasHandClock => HandStart is not null || HandFinish is not null;
 
     public TimingRoleConfiguration With(TimingSourceAssignment assignment)
     {
@@ -180,6 +191,8 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
             assignment.Connection.Validate(assignment.Role.Label);
             if (assignment.Role.IsBackup && !TimingSourceTypes.Backup.Contains(assignment.Connection.Source))
             { throw new DomainValidationException($"{assignment.Role}: choose a supported B Clock source."); }
+            if (assignment.Role.IsHand && !TimingSourceTypes.Hand.Contains(assignment.Connection.Source))
+            { throw new DomainValidationException($"{assignment.Role}: choose a supported hand clock source."); }
         }
         var indexes = Intermediates.Select(x => x.Role.Index).ToArray();
         if (!indexes.SequenceEqual(Enumerable.Range(1, indexes.Length)))
@@ -191,7 +204,41 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
         if (HasPrimary) { _ = PrimaryCapture(DateOnly.FromDayNumber(0), clockGroup: "validation"); }
         if (HasBackupClock) { _ = BackupCapture(DateOnly.FromDayNumber(0), clockGroup: "validation"); }
         if (HasPrimary && HasBackupClock) { ValidateIndependentBackup(); }
+        foreach (var hand in HandClocks) { _ = HandCapture(hand.Role.Kind == TimingRoleKind.HandStart ? AuxiliaryTimingRole.HandStart : AuxiliaryTimingRole.HandFinish, DateOnly.FromDayNumber(0)); }
+        if (HasHandClock) { ValidateIndependentHandClocks(); }
     }
+
+    // A hand clock is its own device with one channel. Its impulses are stored as auxiliary evidence of the hand role,
+    // routed to the start (Hand Start) or finish (Hand Finish) position so the timing report can match them with A.
+    public TimingCaptureSource HandCapture(AuxiliaryTimingRole role, DateOnly deviceDate, DateTimeOffset? fromUtc = null)
+    {
+        var timingRole = role switch
+        {
+            AuxiliaryTimingRole.HandStart => TimingRole.HandStart,
+            AuxiliaryTimingRole.HandFinish => TimingRole.HandFinish,
+            _ => throw new DomainValidationException("Choose hand start or hand finish.")
+        };
+        var assignment = Find(timingRole) ?? throw new DomainValidationException($"{timingRole} is not configured.");
+        if (assignment.Connection.Source == TimingSourceType.AlgeResults
+            && (assignment.Connection.AlgeUsername.Trim().Length == 0 || assignment.Connection.AlgeDeviceId.Trim().Length == 0))
+        { throw new DomainValidationException($"{timingRole}: enter the ALGE Results username and device."); }
+        if (assignment.Connection.Source == TimingSourceType.ReplayFile && assignment.Connection.ReplayPath.Trim().Length == 0)
+        { throw new DomainValidationException($"{timingRole}: enter the replay file path."); }
+        var source = Capture([assignment], timingRole.Label, deviceDate, fromUtc, clockGroup: null, legacy: _ => false).Single();
+        // A local device keeps a clock identity per received stream, so a replaced or reconnected device is a new clock.
+        // ALGE Results has no stream identity: each capture gets a clock group of its own instead of one shared constant.
+        var options = assignment.Connection.Source == TimingSourceType.AlgeResults ? source.Options : source.Options with { ClockGroup = null };
+        AuxiliaryTimingValidation.Validate(role, options);
+        return source with { Options = options };
+    }
+
+    // The roles a live B Clock depends on. Hand clock settings, valid or not, never keep B from starting.
+    public TimingRoleConfiguration WithoutHandClocks() => this with { Assignments = Assignments.Where(x => !x.Role.IsHand).ToArray() };
+
+    // The roles one live hand clock depends on: primary timing (training rule, shared devices) and the hand clock itself.
+    // The other hand clock and the B Clock are checked against the devices they actually hold when the hand clock opens.
+    public TimingRoleConfiguration ForHandClock(TimingRole role) => this with
+    { Assignments = Assignments.Where(x => x.Role.IsPrimary || x.Role == role).ToArray() };
 
     // One capture source per physical connection. Roles may use any combination of devices and source types.
     // When more than one connection is used, the sessions share an explicit synchronized clock group so elapsed times
@@ -270,8 +317,8 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
 
     public static int Position(TimingRole role) => role.Kind switch
     {
-        TimingRoleKind.Start or TimingRoleKind.BackupStart => 0,
-        TimingRoleKind.Finish or TimingRoleKind.BackupFinish => 1,
+        TimingRoleKind.Start or TimingRoleKind.BackupStart or TimingRoleKind.HandStart => 0,
+        TimingRoleKind.Finish or TimingRoleKind.BackupFinish or TimingRoleKind.HandFinish => 1,
         _ => role.Index + 1
     };
 
@@ -315,6 +362,40 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
                 { throw new DomainValidationException("Primary timing and B Clock cannot share an ALGE Results device ID."); }
             }
         }
+    }
+
+    // Each hand clock is a device of its own: not shared with primary timing, the B Clock or the other hand clock.
+    private void ValidateIndependentHandClocks()
+    {
+        var training = Assignments.Where(x => x.Role.IsPrimary).Select(x => x.Connection.Source)
+            .DefaultIfEmpty(TimingSourceType.Simulator).All(x => x is TimingSourceType.Simulator or TimingSourceType.ReplayFile);
+        var hands = HandClocks;
+        foreach (var hand in hands)
+        {
+            // Simulated or replayed hand times belong to training runs only, never beside real A timing in a race file.
+            if (hand.Connection.Source is TimingSourceType.Simulator or TimingSourceType.ReplayFile && !training)
+            { throw new DomainValidationException($"{hand.Role}: the simulator and replay files are for training only. Use them with a Simulator or Replay file primary timing in a test event file."); }
+            foreach (var other in Assignments.Where(x => x.Role != hand.Role))
+            {
+                if (SharesDevice(hand.Connection, other.Connection))
+                { throw new DomainValidationException($"{hand.Role} needs its own device, separate from {other.Role} (own USB ID, COM port or ALGE Results device ID)."); }
+            }
+        }
+    }
+
+    private static bool SharesDevice(TimingConnection a, TimingConnection b)
+    {
+        if (a.Source != b.Source) { return false; }
+        return a.Source switch
+        {
+            TimingSourceType.TimyUsb => a.UsbId.Trim().Length == 0 || b.UsbId.Trim().Length == 0
+                || string.Equals(a.UsbId.Trim(), b.UsbId.Trim(), StringComparison.OrdinalIgnoreCase),
+            TimingSourceType.Mt1Serial => string.Equals(a.Port.Trim(), b.Port.Trim(), StringComparison.OrdinalIgnoreCase),
+            TimingSourceType.AlgeResults => a.AlgeDeviceId.Trim().Length != 0 && a.AlgeDeviceId.Trim() == b.AlgeDeviceId.Trim(),
+            // Every simulator role gets a simulator of its own.
+            TimingSourceType.Simulator => false,
+            _ => string.Equals(a.ReplayPath.Trim(), b.ReplayPath.Trim(), StringComparison.OrdinalIgnoreCase)
+        };
     }
 
     // Reconstructs role assignments from the saved options of one capture start (one or several device sessions),

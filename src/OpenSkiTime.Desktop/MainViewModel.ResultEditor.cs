@@ -221,7 +221,8 @@ public sealed partial class MainViewModel
             {
                 var role = source == EetBackupSource.SystemB ? AuxiliaryTimingRole.B
                     : channel == 0 ? AuxiliaryTimingRole.HandStart : AuxiliaryTimingRole.HandFinish;
-                var data = await auxiliary.ReadAsync(snapshot.ListId);
+                // Simulated or replayed auxiliary sessions are evidence of training runs only.
+                var data = (await auxiliary.ReadAsync(snapshot.ListId)).ForRun(workspace.Timing.IsSimulation);
                 var decoded = await Task.Run(() => data.Decode(new AlgeDecoderFactory()));
                 backup = decoded.Where(x => x.Role == role).Select(x => x.Observation).ToArray();
             }

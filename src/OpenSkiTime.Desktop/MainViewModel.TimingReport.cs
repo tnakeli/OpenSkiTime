@@ -218,7 +218,9 @@ public sealed partial class MainViewModel
                     var row = new TimingReportMissedEditor { Runs = draft.Runs.Select(x => x.Run).ToArray(), Run = run.Run, Bib = missed.Bib, Reason = missed.Reason, TimeFrom = missed.TimeFrom };
                     row.PropertyChanged += ReportRowChanged; ReportMissed.Add(row);
                 }
-                var auxiliary = autoFill && workspace.Auxiliary is { } aux ? (await aux.ReadAsync(source.List.Id)).Decode(new AlgeDecoderFactory()) : [];
+                // Simulated or replayed auxiliary sessions are evidence of training runs only.
+                var training = TimingReplay.HasTrainingInput(source);
+                var auxiliary = autoFill && workspace.Auxiliary is { } aux ? (await aux.ReadAsync(source.List.Id)).ForRun(training).Decode(new AlgeDecoderFactory()) : [];
                 foreach (var result in snapshot.Results.OrderBy(x => x.Entry.Position))
                 {
                     TimingReportStamp? A(string? key) => snapshot.Observations.FirstOrDefault(x => x.Observation.Key == key)?.Observation is { DeviceTicks: { } ticks } o
@@ -237,7 +239,13 @@ public sealed partial class MainViewModel
                 }
                 editor.First = ReportEvidence.FirstOrDefault(x => x.Run == run.Run && x.Bib == run.First.Bib);
                 editor.Last = ReportEvidence.FirstOrDefault(x => x.Run == run.Run && x.Bib == run.Last.Bib);
-                if (autoFill) { ApplyAutomaticAuxiliary(run.Run, auxiliary); }
+                // Other assigned A passages (forerunners, a second impulse under review) compete for readings too; they never
+                // get report cells.
+                var selected = snapshot.Results.SelectMany(x => new[] { x.StartKey, x.FinishKey }).OfType<string>().ToHashSet(StringComparer.Ordinal);
+                var others = snapshot.Observations.Where(x => x.Bib is not null && !x.Ignored && x.DuplicateOf is null
+                        && x.Observation.Channel is 0 or 1 && x.Observation.DeviceTicks is not null && !selected.Contains(x.Observation.Key))
+                    .Select(x => new EvidenceTarget("other:" + x.Observation.Key, x.Bib!.Value, x.Observation.Channel!.Value, x.Observation.DeviceTicks!.Value)).ToArray();
+                if (autoFill) { ApplyAutomaticAuxiliary(run.Run, auxiliary, others); }
             }
             foreach (var row in ReportEvidence) { row.PropertyChanged += ReportRowChanged; }
             UpdateReportReplacementRuns();
@@ -247,12 +255,15 @@ public sealed partial class MainViewModel
         finally { _reportLoading = false; }
     }
 
-    private void ApplyAutomaticAuxiliary(int run, IReadOnlyList<AuxiliaryTimingObservation> observations)
+    private void ApplyAutomaticAuxiliary(int run, IReadOnlyList<AuxiliaryTimingObservation> observations, IReadOnlyList<EvidenceTarget> others)
     {
         var rows = ReportEvidence.Where(x => x.Run == run).ToDictionary(x => x.Bib);
         foreach (var role in Enum.GetValues<TimingReportImageRole>())
         {
-            var targets = ReportTargets(run, role);
+            // Every A passage of the run is a candidate, so a reading near another competitor is never taken for a sample;
+            // only sample cells are filled.
+            var targets = ReportTargets(run, role, samplesOnly: false)
+                .Concat(others.Where(x => role == TimingReportImageRole.B || x.Channel == (role == TimingReportImageRole.HandStart ? 0 : 1))).ToArray();
             var auxiliaryRole = role switch { TimingReportImageRole.B => AuxiliaryTimingRole.B,
                 TimingReportImageRole.HandStart => AuxiliaryTimingRole.HandStart, _ => AuxiliaryTimingRole.HandFinish };
             var evidence = observations.Where(x => x.Role == auxiliaryRole).Select(x => x.Observation)
@@ -263,12 +274,13 @@ public sealed partial class MainViewModel
             foreach (var proposal in proposals.Where(x => x.Evidence is not null).GroupBy(x => x.Evidence!.Key).Where(g => g.Count() == 1))
             {
                 var match = proposal.Single(); var found = match.Evidence!;
+                if (match.Target.Key.StartsWith("other:", StringComparison.Ordinal) || !rows.TryGetValue(match.Target.Bib, out var row) || row.Sample.Length == 0) { continue; }
                 SetReportStamp(rows[match.Target.Bib], role, match.Target.Channel, new(found.Ticks, found.Precision, found.Key), false);
             }
         }
     }
 
-    private EvidenceTarget[] ReportTargets(int run, TimingReportImageRole role) => ReportEvidence.Where(x => x.Run == run && x.Sample.Length > 0)
+    private EvidenceTarget[] ReportTargets(int run, TimingReportImageRole role, bool samplesOnly = true) => ReportEvidence.Where(x => x.Run == run && (!samplesOnly || x.Sample.Length > 0))
         .SelectMany(row => new[] { (Channel: 0, Stamp: row.AStartStamp), (Channel: 1, Stamp: row.AFinishStamp) }
             .Where(p => p.Stamp is not null && (role == TimingReportImageRole.B || p.Channel == (role == TimingReportImageRole.HandStart ? 0 : 1)))
             .Select(p => new EvidenceTarget($"{run}:{row.Bib}:{p.Channel}", row.Bib, p.Channel, p.Stamp!.Ticks))).ToArray();

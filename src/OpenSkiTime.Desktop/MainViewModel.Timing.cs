@@ -254,7 +254,7 @@ public sealed partial class MainViewModel
 
     private void NotifyTiming()
     {
-        foreach (var name in new[] { nameof(IsTimingSimulator), nameof(CanRetryBackupClock), nameof(HasTimingRun), nameof(CanAddTimingCompetitor), nameof(TimingContext),
+        foreach (var name in new[] { nameof(IsTimingSimulator), nameof(CanRetryBackupClock), nameof(CanRetryHandClock), nameof(HasTimingRun), nameof(CanAddTimingCompetitor), nameof(TimingContext),
             nameof(TimingCaptureLabel), nameof(TimingDeviceHelp), nameof(WindowTitle), nameof(CanPrepareNextTimedRun), nameof(ShowTimingTotal), nameof(PrepareNextRunLabel) }) { OnPropertyChanged(name); }
     }
 
@@ -323,6 +323,7 @@ public sealed partial class MainViewModel
         if (changingRun && timing.IsActive && workspace.Auxiliary is { } auxiliary
             && auxiliary.State(AuxiliaryTimingRole.B) is { IsActive: true, Live: true })
         { QueueLiveBackupRunSwitch(auxiliary, list.Id); }
+        if (changingRun && timing.IsActive) { QueueLiveHandRunSwitches(); }
         if (changingRun)
         {
             TimestampSort = null;
@@ -408,6 +409,7 @@ public sealed partial class MainViewModel
         if (!await FlushTimingReportAsync()) { return false; }
         await EndTimingListeningAsync();
         await EndBackupClockForCloseAsync();
+        await EndHandClocksForCloseAsync();
         if (workspace.Auxiliary is { IsActive: true } auxiliary)
         {
             var stopped = false;
@@ -585,7 +587,7 @@ public sealed partial class MainViewModel
         var refreshing = IsRefreshingTimingUi;
         IsRefreshingTimingUi = true;
         try { RefreshTimingCore(); }
-        finally { RefreshRunningTimes(); RefreshTimestamps(); RefreshBackupMonitor(); RefreshTimingRoleSignals(); IsRefreshingTimingUi = refreshing; if (!refreshing) { OnPropertyChanged(nameof(IsRefreshingTimingUi)); } }
+        finally { RefreshRunningTimes(); RefreshTimestamps(); RefreshBackupMonitor(); RefreshHandTimes(); RefreshTimingRoleSignals(); IsRefreshingTimingUi = refreshing; if (!refreshing) { OnPropertyChanged(nameof(IsRefreshingTimingUi)); } }
     }
 
     private void RefreshTimingCore()
@@ -687,7 +689,7 @@ public sealed partial class MainViewModel
 
     private void ResetTimingUi()
     {
-        ResetBackupMonitor(); ResetBackupClock();
+        ResetBackupMonitor(); ResetBackupClock(); ResetHandClocks();
         ResetReportUi();
         _timingDragWorkspace = Guid.NewGuid(); _timestampSnapshot = null; TimestampSort = null; TimestampRows.Clear();
         _timingTimer?.Stop(); _timingList = null; _shownTiming = null; _previousTiming = null;

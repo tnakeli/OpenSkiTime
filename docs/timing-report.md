@@ -30,7 +30,11 @@ Live B follows the active A run independently. All sources report device clock t
 
 The initial operational warning thresholds are **1 ms at start** and **10 ms at finish**, adjustable in Settings. These are monitoring defaults, not a claim that FIS imposes those two race-impulse limits. A finish-cell pair can be triggered at slightly different instants. Missing B events receive a grace period (default 5 seconds; ALGE Results has a minimum of 10 seconds for polling/history delay). Comparison starts with new A observations after B connects, so connecting late does not report the whole earlier race as missing.
 
-B evidence that was not captured live (for example a B clock connected only after the race, or separate hand clocks) is read from the run card with **Read B…**, **Hand start…** or **Hand finish…**, described below. No temporary device connection has to be configured in the report or in Settings.
+## Live hand clocks
+
+Hand clocks configured as **Hand Start** and **Hand Finish** in **Settings > Timing devices** are recorded while Timing is open (see [live hand clocks](timing.md#live-hand-clocks)). When the report is opened, the hand start and hand finish cells of the first and last samples are filled from those recordings, like live B: a hand time is used only when it is the single hand time within two seconds of the sample's A time and no other competitor's A time of that run is within two seconds of it, and a cell that already has a value is never overwritten. Live B evidence is filled by the same rule. Simulated or replayed B and hand sessions fill only a training run: their raw records stay in the file, but they are never evidence for a run timed with real devices (this also applies to EET). The filled times keep the hand clock's own precision and are checked against A like typed hand times. Reopen the report to fill times recorded after it was opened. A new fill clears the review and certification checkboxes, so the operator reviews the filled times before XML creation.
+
+B or hand evidence that was not captured live (for example a B clock connected only after the race, or hand clocks that were not connected) is read from the run card with **Read B…**, **Hand start…** or **Hand finish…**, described below. No temporary device connection has to be configured in the report or in Settings.
 
 ## Read timing observations
 

@@ -41,7 +41,8 @@ public sealed partial class MainViewModel
         {
             if (BackupTimingRoles.Count != 0)
             {
-                var candidate = CurrentTimingConfiguration();
+                // Hand clock settings, valid or not, never keep the B Clock from starting.
+                var candidate = CurrentTimingConfiguration().WithoutHandClocks();
                 candidate.Validate();
                 since ??= DateTimeOffset.UtcNow;
                 configuration = candidate;
