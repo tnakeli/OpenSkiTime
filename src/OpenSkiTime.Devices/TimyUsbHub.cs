@@ -4,15 +4,21 @@ using System.Threading.Channels;
 
 namespace OpenSkiTime.Devices;
 
-/// <summary>One output line of the Timy USB host: kind (S, C, T, D, E, F), Timy instance ID or empty, text, and when the
-/// application read it from the host. That instant is the packet's receive time, however long a subscriber takes to
-/// process the lines before it.</summary>
+/// <summary>One output line of the Timy USB host: kind (S, C, T, D, E, F), Timy instance ID or empty, text, and the
+/// packet's receive time. T, C and D lines carry the instant the host received the SDK event (UTC ticks before the text),
+/// so time spent in the output pipe or behind other lines does not count; otherwise it is when the line was read.</summary>
 internal sealed record TimyHostLine(string Kind, string Id, string Text, DateTimeOffset ReceivedAt)
 {
-    public static TimyHostLine? Parse(string line, DateTimeOffset receivedAt)
+    public static TimyHostLine? Parse(string line, DateTimeOffset readAt)
     {
         var parts = line.Split('\t', 3);
-        return parts.Length == 3 ? new(parts[0], parts[1], parts[2], receivedAt) : null;
+        if (parts.Length != 3) { return null; }
+        var text = parts[2];
+        if (parts[0] is "T" or "C" or "D" && text.IndexOf('\t', StringComparison.Ordinal) is var tab and > 0
+            && long.TryParse(text.AsSpan(0, tab), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ticks)
+            && ticks >= DateTimeOffset.MinValue.UtcTicks && ticks <= DateTimeOffset.MaxValue.UtcTicks)
+        { return new(parts[0], parts[1], text[(tab + 1)..], new DateTimeOffset(ticks, TimeSpan.Zero)); }
+        return new(parts[0], parts[1], text, readAt);
     }
 }
 
@@ -192,9 +198,12 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
     private string? _flush;
     private bool _acknowledged;
     private bool _completed;
+    private bool _overflowed;
 
     public ChannelReader<TimyHostLine> Lines => _lines.Reader;
     public bool IsStopping { get { lock (_gate) { return _flush is not null; } } }
+    /// <summary>The host answered this subscription's stop: everything before the answer is in the lines.</summary>
+    public bool IsStopConfirmed { get { lock (_gate) { return _acknowledged; } } }
 
     /// <summary>The host's answer to this subscription's stop.</summary>
     public bool IsStopAnswer(TimyHostLine line) { lock (_gate) { return line.Kind == "F" && _flush is not null && line.Text == _flush; } }
@@ -211,7 +220,8 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
             await Task.Delay(answerTimeout, time);
             lock (_gate)
             {
-                if (_acknowledged) { return; }
+                // A subscription that failed on its own backlog says nothing about the host.
+                if (_acknowledged || _overflowed) { return; }
                 CompleteLocked(null);
             }
             // A host that does not answer serves nobody: the other subscribers fail too, and the next connection starts a new host.
@@ -230,12 +240,15 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
                 case "D": _selection.Disconnect(line.Id); break;
                 case "T" when !_selection.Accepts(line.Id): return;
             }
+            // The stop answer counts when it arrives, however full this backlog is: the lines before it are all here.
+            var answer = line.Kind == "F" && line.Text == _flush;
+            if (answer) { _acknowledged = true; }
             if (!_lines.Writer.TryWrite(line))
             {
+                if (answer) { CompleteLocked(null); return; }
+                _overflowed = true;
                 CompleteLocked(new IOException("Timy USB input is waiting longer than its buffer allows (storage too slow). Receiving starts again; check device memory/backup for impulses of this interruption."));
-                return;
             }
-            if (line.Kind == "F" && line.Text == _flush) { _acknowledged = true; }
         }
     }
 

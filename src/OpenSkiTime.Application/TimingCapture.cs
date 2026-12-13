@@ -216,6 +216,8 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     // When the last live run change took effect. A packet the source received before it (its ReceivedAt is earlier) was
     // still on its way, for example in a device helper's buffer, and belongs to the previous run: never assigned automatically.
     private DateTimeOffset _runChangedAt = DateTimeOffset.MinValue;
+    // Receive time of the packet where each stream's unfinished line began: a line is as old as its first part.
+    private readonly Dictionary<(Guid, string, string, string), DateTimeOffset> _lineStarted = [];
     // Forerunners of the selected run (from its race information). Timed before the competitors, never ranked.
     private IReadOnlyList<TimingForerunner> _forerunners = [];
     private readonly object _stopGate = new();
@@ -514,8 +516,13 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                 {
                     var before = _observations.Count;
                     var first = session.Options.Simulation && !_delivered.Contains(session.Id);
-                    var beforeRunChange = packet.ReceivedAt is { } arrived && arrived < _runChangedAt;
+                    var line = (session.Id, raw.Protocol, raw.Source, raw.Stream);
+                    var started = _decoders.Continues(session, raw) && _lineStarted.TryGetValue(line, out var began) ? began : raw.ReceivedAt;
+                    // Conservative: a packet that finishes an earlier line counts as that old for all it holds; such
+                    // input is saved and only left for review.
+                    var beforeRunChange = started < _runChangedAt;
                     Decode(session, raw, live: true);
+                    if (_decoders.Continues(session, raw)) { _lineStarted[line] = started; } else { _lineStarted.Remove(line); }
                     if (_observations.Count != before || first)
                     {
                         Rebuild();

@@ -30,13 +30,14 @@ public sealed partial class MainViewModel
     // Without prune (a value changed, possibly inside a list control's selection), entries are only added or renamed.
     private void UpdateTimingDeviceChoices(bool prune = false)
     {
-        var roles = PrimaryTimingRoles.Concat(BackupTimingRoles).Where(x => x.ShowOwnConnection).ToArray();
+        // Also rows that now share another row's connection: their own choice returns when they stop sharing.
+        var roles = PrimaryTimingRoles.Concat(BackupTimingRoles).ToArray();
         var timys = new List<(string, string)> { ("", AutomaticTimyLabel) };
         timys.AddRange(_connectedTimys.Select(x => (x.InstanceId, x.Label)));
         foreach (var id in roles.Select(x => x.UsbId).Append(ReportDeviceUsbId))
         {
             if (id.Trim().Length != 0 && !timys.Any(x => TimingDeviceChoice.Same(x.Item1, id)))
-            { timys.Add((id.Trim(), TimyUsbIds.FallbackLabel(id) + " · not connected")); }
+            { timys.Add((id.Trim(), "Not connected · " + TimyUsbIds.FallbackLabel(id))); }
         }
         TimingDeviceChoice.Sync(TimyUsbChoices, timys, prune);
 
@@ -44,7 +45,7 @@ public sealed partial class MainViewModel
         foreach (var port in roles.Select(x => x.Port).Append(ReportDevicePort))
         {
             if (port.Trim().Length != 0 && !ports.Any(x => TimingDeviceChoice.Same(x.Item1, port)))
-            { ports.Add((SerialPortNames.Normalize(port), SerialPortNames.Normalize(port) + " · not present")); }
+            { ports.Add((SerialPortNames.Normalize(port), "Not present · " + SerialPortNames.Normalize(port))); }
         }
         TimingDeviceChoice.Sync(TimingPortChoices, ports, prune);
     }

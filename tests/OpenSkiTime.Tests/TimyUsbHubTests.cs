@@ -272,6 +272,66 @@ public sealed class TimyUsbHubTests : IDisposable
     }
 
     [Fact]
+    public void ImpulsesCarryTheInstantTheHelperReceivedThemNotWhenTheLineWasRead()
+    {
+        var helper = new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero);
+        var read = helper.AddSeconds(5); // the line waited in the output pipe
+        var line = TimyHostLine.Parse("T\t" + TimyA + "\t" + helper.UtcTicks + "\tQUJD", read)!;
+        Assert.Equal((TimyA, "QUJD", helper), (line.Id, line.Text, line.ReceivedAt));
+        Assert.Equal(helper, TimyHostLine.Parse("C\t" + TimyA + "\t" + helper.UtcTicks + "\tConnected", read)!.ReceivedAt);
+        Assert.Equal("Connected", TimyHostLine.Parse("C\t" + TimyA + "\t" + helper.UtcTicks + "\tConnected", read)!.Text);
+        // Without a helper instant (status, flush answer, an older helper) the read instant counts.
+        Assert.Equal(read, TimyHostLine.Parse("T\t" + TimyA + "\tQUJD", read)!.ReceivedAt);
+        Assert.Equal(("1 2", read), TimyHostLine.Parse("F\t\t1 2", read) is { } f ? (f.Text, f.ReceivedAt) : default);
+    }
+
+    [Fact]
+    public async Task AStoppingSourceWithAFullBufferDoesNotTakeDownTheOtherTimys()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs(backlog: 4);
+        var storing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
+        using var b = new Receiver(new TimyUsbSource(hubs, TimyB, _library, flushTimeout: TimeSpan.FromMilliseconds(200)),
+            async packet => { if (packet.Protocol == "alge-timy-sdk/v1") { storing.TrySetResult(); await release.Task; } });
+        await a.StartedAsync(); await b.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected"); host.Emit("C", TimyB, "Connected");
+        host.Emit("T", TimyB, Chunk(" 0000 C0 10:00:00.0000 00\r"));
+        await storing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        for (var i = 1; i <= 4; i++) { host.Emit("T", TimyB, Chunk($" {i:0000} C0 10:00:00.0000 00\r")); } // B's buffer is now full
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        b.Cancel(); // the stop answer arrives while B's buffer is full
+        await Task.Delay(400, TestContext.Current.CancellationToken); // past B's answer timeout
+        release.SetResult();
+        await b.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(5, b.Texts.Count);
+        Assert.DoesNotContain(b.Packets, x => x.Protocol == "transport-status"); // the helper did confirm
+        host.Emit("T", TimyA, Chunk(" 0001 C1 10:00:31.0000 00\r"));
+        await a.UntilAsync(() => a.Texts.Count == 1); // primary timing keeps its helper
+        Assert.False(a.Task.IsCompleted);
+        Assert.Single(_hosts);
+        await a.StopAsync();
+    }
+
+    [Fact]
+    public async Task AnOldLibraryOrAnOldSavedChoiceIsExplainedNotBlamedOnTheUsbPort()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
+        using var b = new Receiver(new TimyUsbSource(hubs, "2", _library));
+        await a.StartedAsync(); await b.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", "1", "Connected"); // a library without instance IDs numbers its connections
+        await a.UntilAsync(() => a.Statuses.Any(x => x.Contains("does not report USB ports", StringComparison.Ordinal)));
+        host.Emit("C", TimyB, "Connected");
+        await b.UntilAsync(() => b.Statuses.Any(x => x.Contains("old connection number", StringComparison.Ordinal)));
+        await a.StopAsync(); await b.StopAsync();
+    }
+
+    [Fact]
     public async Task AutomaticSelectionBuffersOnlyTheChosenTimy()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");

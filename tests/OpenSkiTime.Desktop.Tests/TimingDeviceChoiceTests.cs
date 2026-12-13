@@ -84,7 +84,7 @@ public partial class DesktopWorkflowTests
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 Assert.Equal(SyntheticTimyB, vm.BackupTimingRoles[0].UsbId);
                 var unplugged = PickerOf(window, "BackupTimingRolesList", "TimyUsbDevicePicker");
-                Assert.Equal("Timy SYNTHETIC&0&13 · not connected", ((TimingDeviceChoice)unplugged.SelectedItem!).Label);
+                Assert.Equal("Not connected · Timy SYNTHETIC&0&13", ((TimingDeviceChoice)unplugged.SelectedItem!).Label);
                 Assert.Equal("Timy · port 11, hub 2", ((TimingDeviceChoice)PickerOf(window, "PrimaryTimingRolesList", "TimyUsbDevicePicker").SelectedItem!).Label);
                 catalog.Timys.Add(new(SyntheticTimyB, "Timy3 USB Device", "Port_#0013.Hub_#0002"));
                 vm.RefreshTimingDevicesCommand.Execute(null);
@@ -97,7 +97,7 @@ public partial class DesktopWorkflowTests
                 vm.BackupTimingRoles[1].Source = TimingSourceTypes.Mt1SerialLabel;
                 vm.BackupTimingRoles[1].Port = "COM7";
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-                Assert.Equal(["COM3 · USB Serial Port", "COM7 · not present"], vm.TimingPortChoices.Select(x => x.Label));
+                Assert.Equal(["COM3 · USB Serial Port", "Not present · COM7"], vm.TimingPortChoices.Select(x => x.Label));
                 var port = PickerOf(window, "BackupTimingRolesList", "TimingPortPicker");
                 Assert.Equal("COM7", ((TimingDeviceChoice)port.SelectedItem!).Value);
                 port.SelectedIndex = 0;
@@ -105,7 +105,7 @@ public partial class DesktopWorkflowTests
 
                 // The timing report device read offers the same named lists; its own choice stays visible when absent.
                 vm.ReportDevicePort = "COM9";
-                Assert.Contains(vm.TimingPortChoices, x => x.Value == "COM9" && x.Label == "COM9 · not present");
+                Assert.Contains(vm.TimingPortChoices, x => x.Value == "COM9" && x.Label == "Not present · COM9");
                 vm.ReportDevicePort = "";
                 vm.RefreshReportDevicePortsCommand.Execute(null);
                 Assert.Equal("COM3", vm.ReportDevicePort); // an empty choice starts on the first port of this computer
@@ -124,7 +124,7 @@ public partial class DesktopWorkflowTests
                 vm.RefreshTimingDevicesCommand.Execute(null);
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 var start = PickerOf(window, "PrimaryTimingRolesList", "TimyUsbDevicePicker");
-                Assert.Equal("Timy SYNTHETIC&0&11 · not connected", ((TimingDeviceChoice)start.SelectedItem!).Label);
+                Assert.Equal("Not connected · Timy SYNTHETIC&0&11", ((TimingDeviceChoice)start.SelectedItem!).Label);
                 start.SelectedItem = vm.TimyUsbChoices.Single(x => x.Value == timyC);
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 Assert.Equal(timyC, vm.TimingStartRole.UsbId);
@@ -133,6 +133,18 @@ public partial class DesktopWorkflowTests
                 Assert.Equal("", vm.TimingStartRole.UsbId);
                 vm.RefreshTimingDevicesCommand.Execute(null); // the unused unplugged Timy leaves the list on refresh
                 Assert.DoesNotContain(vm.TimyUsbChoices, x => x.Value == SyntheticTimyA);
+
+                // A Finish row's own Timy, kept while it shares the Start connection, is still listed when it stops sharing.
+                vm.TimingFinishRole.UsesLeaderConnection = false;
+                vm.TimingFinishRole.Source = vm.TimingStartRole.Source;
+                vm.TimingFinishRole.UsbId = timyC;
+                vm.TimingFinishRole.UsesLeaderConnection = true;
+                catalog.Timys.RemoveAll(x => x.InstanceId == timyC);
+                vm.RefreshTimingDevicesCommand.Execute(null);
+                vm.TimingFinishRole.UsesLeaderConnection = false;
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                Assert.Equal(timyC, vm.TimingFinishRole.UsbId);
+                Assert.Contains(vm.TimyUsbChoices, x => x.Value == timyC);
             }
             finally { window.Close(); }
         }

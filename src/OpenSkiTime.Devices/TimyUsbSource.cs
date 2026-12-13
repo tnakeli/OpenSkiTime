@@ -92,11 +92,7 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
                     case "C":
                         if (selection.Accepts(line.Id)) { break; } // replayed to a later subscriber, already counted
                         if (selection.Connect(line.Id)) { _stream++; _source = "Timy:" + line.Id; status("Connected · " + Describe(line.Id)); }
-                        else if (selection.SelectedId.Length == 0)
-                        {
-                            status(Describe(line.Id) + " detected; waiting for " + (selection.IsAutomatic ? "the next connected Timy" : Describe(selection.RequestedId))
-                                + ". Choose the Timy in Settings → Timing if it moved to another USB port.");
-                        }
+                        else if (selection.SelectedId.Length == 0) { status(Waiting(selection, line.Id)); }
                         break;
                     case "D" when selection.Disconnect(line.Id):
                         status("Timy disconnected · reconnect USB to resume");
@@ -108,6 +104,7 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
             }
         }
         // The lines ended before the host answered the stop: it ended, or did not answer in time.
+        if (subscription.IsStopConfirmed) { return; }
         if (subscription.IsStopping)
         {
             await receive(new("transport-status", _source, "shutdown",
@@ -115,6 +112,19 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
             return;
         }
         throw new IOException("Timy USB host stopped. Check the ALGE driver, USB library and Windows application-control notification.");
+    }
+
+    private string Waiting(TimyUsbSelection selection, string detected)
+    {
+        if (selection.IsAutomatic) { return Describe(detected) + " detected; waiting for the next connected Timy."; }
+        // A library without Windows instance IDs numbers its connections; no chosen Timy can match that.
+        if (!detected.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase))
+        { return "This ALGE USB library does not report USB ports, so a chosen Timy cannot be found. Use Automatic in Settings → Timing, or install the current library."; }
+        // A choice saved by an earlier OpenSkiTime (a connection number) is no USB port.
+        if (!selection.RequestedId.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase))
+        { return "The Timy saved for this role is an old connection number. Choose the Timy again in Settings → Timing."; }
+        return Describe(detected) + " detected; waiting for " + Describe(selection.RequestedId)
+            + ". Choose the Timy in Settings → Timing if it moved to another USB port.";
     }
 
     // File Explorer passes a downloaded ZIP's zone mark to the files extracted from it. The .NET Framework host refuses to

@@ -53,15 +53,15 @@ internal static class Program
                 var usb = Activator.CreateInstance(type, control)!;
                 Subscribe(type, usb, "BytesReceived", (_, e) =>
                 {
-                    Emit("T", TimySdkEvent.DeviceId(e), Convert.ToBase64String(TimySdkEvent.Capture(e)));
+                    Emit("T", TimySdkEvent.DeviceId(e), Stamp() + "\t" + Convert.ToBase64String(TimySdkEvent.Capture(e)));
                 });
                 Subscribe(type, usb, "DeviceConnected", (_, e) =>
                 {
-                    Emit("C", TimySdkEvent.DeviceId(e), "Connected");
+                    Emit("C", TimySdkEvent.DeviceId(e), Stamp() + "\tConnected");
                 });
                 Subscribe(type, usb, "DeviceDisconnected", (_, e) =>
                 {
-                    Emit("D", TimySdkEvent.DeviceId(e), "Disconnected");
+                    Emit("D", TimySdkEvent.DeviceId(e), Stamp() + "\tDisconnected");
                 });
                 Emit("S", "", "Waiting for Timy USB - check cable and installed ALGE driver");
                 type.GetMethod("Start", Type.EmptyTypes)!.Invoke(usb, null);
@@ -81,6 +81,9 @@ internal static class Program
             return 1;
         }
     }
+
+    // When the SDK raised the event (UTC ticks), before the line waits in the output pipe: the input's receive time.
+    private static string Stamp() => DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static void Subscribe(Type type, object instance, string name, Action<object, object> callback)
     {
