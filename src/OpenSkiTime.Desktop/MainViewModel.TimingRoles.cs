@@ -80,7 +80,7 @@ public sealed partial class MainViewModel
     {
         RefreshAlgeAccounts();
         foreach (var name in new[] { nameof(TimingIntermediateRoles), nameof(HasTimingIntermediateRoles), nameof(HasBackupClockRoles),
-            nameof(HasNoBackupClockRoles), nameof(HasHandClockRoles), nameof(CanAddHandStart), nameof(CanAddHandFinish), nameof(IsHandTimingSimulator), nameof(UsesAlgeResultsAccount), nameof(IsTimingSimulator), nameof(TimingDeviceHelp),
+            nameof(HasNoBackupClockRoles), nameof(HasHandClockRoles), nameof(ShowHandClockStrip), nameof(CanAddHandStart), nameof(CanAddHandFinish), nameof(IsHandTimingSimulator), nameof(UsesAlgeResultsAccount), nameof(IsTimingSimulator), nameof(TimingDeviceHelp),
             nameof(IsBackupTimingSimulator), nameof(ShowTimingSimulatorControls), nameof(ShowAlgeDriverInstall) }) { OnPropertyChanged(name); }
         UpdateSimulationClockTimer();
         RefreshHandClockStatus();
@@ -292,8 +292,9 @@ public sealed partial class MainViewModel
     {
         var role = position == "finish" ? TimingRole.HandFinish : TimingRole.HandStart;
         if (HandTimingRoles.Any(x => x.Role == role)) { return Task.CompletedTask; }
-        var editors = HandTimingRoles.Append(new TimingRoleEditor(role) { Channel = 0 }).OrderBy(x => x.Role.Kind).ToArray();
-        ReplaceRoles(HandTimingRoles, editors);
+        // Inserted in role order without removing the other hand clock, so its ALGE Results account stays as it is.
+        var index = HandTimingRoles.Count(x => x.Role.Kind < role.Kind);
+        HandTimingRoles.Insert(index, new TimingRoleEditor(role) { Channel = 0 });
         return Task.CompletedTask;
     });
 

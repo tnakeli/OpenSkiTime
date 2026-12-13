@@ -323,7 +323,7 @@ public sealed partial class MainViewModel
         if (changingRun && timing.IsActive && workspace.Auxiliary is { } auxiliary
             && auxiliary.State(AuxiliaryTimingRole.B) is { IsActive: true, Live: true })
         { QueueLiveBackupRunSwitch(auxiliary, list.Id); }
-        if (changingRun && timing.IsActive) { QueueLiveHandRunSwitches(list.Id); }
+        if (changingRun && timing.IsActive) { QueueLiveHandRunSwitches(); }
         if (changingRun)
         {
             TimestampSort = null;

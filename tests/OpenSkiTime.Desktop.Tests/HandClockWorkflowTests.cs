@@ -76,7 +76,8 @@ public partial class DesktopWorkflowTests
                 var toggle = view.FindControl<ToggleButton>("ShowHandTimesButton")!;
                 Assert.True(toggle.IsEffectivelyEnabled);
                 toggle.IsChecked = true;
-                vm.RefreshTiming();
+                // Earlier sessions of the run are read from the file first.
+                await WaitTimingAsync(vm, () => vm.HandTimingRows.Count >= 3);
                 window.UpdateLayout();
                 Assert.True(view.FindControl<Border>("HandTimesPanel")!.IsEffectivelyVisible);
                 var b = bib.ToString(System.Globalization.CultureInfo.InvariantCulture);

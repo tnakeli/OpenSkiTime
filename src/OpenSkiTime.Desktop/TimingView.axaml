@@ -51,8 +51,8 @@
      </Button>
      <Button Name="ShowBackupButton" Content="{Binding BackupButtonText}" Command="{Binding ShowBackupCommand}" IsEnabled="{Binding CanShowBackup}" Classes="compactAction" Classes.backupWarning="{Binding HasBackupWarning}" Focusable="False" ToolTip.Tip="Show independent B timestamps for 30 seconds. A timing remains unchanged." />
     </StackPanel>
-    <Border Classes="stripDivider" Height="20" VerticalAlignment="Center" IsVisible="{Binding HasHandClockRoles}" />
-    <StackPanel Name="HandClockStrip" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding HasHandClockRoles}">
+    <Border Classes="stripDivider" Height="20" VerticalAlignment="Center" IsVisible="{Binding ShowHandClockStrip}" />
+    <StackPanel Name="HandClockStrip" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding ShowHandClockStrip}">
      <Border Name="HandClockStatusBadge" Classes.backupClockProblem="{Binding HasHandClockProblem}" CornerRadius="{DynamicResource ChipRadius}" Padding="8,1" VerticalAlignment="Center" ToolTip.Tip="{Binding HandClockStatusDetail, StringFormat='{}{0}&#10;Hand times are recorded for the timing report and never change A timing.'}">
       <TextBlock Name="HandClockStatusText" Classes="raceConnectionText" Text="{Binding HandClockStatusText}" MaxWidth="300" TextTrimming="CharacterEllipsis" />
      </Border>
@@ -283,8 +283,8 @@
     <Button Content="Test B finish" Command="{Binding SimulateBackupPulseCommand}" CommandParameter="finish" IsEnabled="{Binding IsBackupClockActive}" Classes="secondaryAction compactAction" ToolTip.Tip="B Clock training impulse. B never changes A timing." />
    </StackPanel>
    <StackPanel Name="SimulatorHandButtons" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsHandTimingSimulator}">
-    <Button Content="Test hand start" Command="{Binding SimulateHandPulseCommand}" CommandParameter="start" IsEnabled="{Binding IsHandStartActive}" Classes="secondaryAction compactAction" ToolTip.Tip="Hand clock training impulse. Hand times never change A timing." />
-    <Button Content="Test hand finish" Command="{Binding SimulateHandPulseCommand}" CommandParameter="finish" IsEnabled="{Binding IsHandFinishActive}" Classes="secondaryAction compactAction" ToolTip.Tip="Hand clock training impulse. Hand times never change A timing." />
+    <Button Content="Test hand start" Command="{Binding SimulateHandPulseCommand}" CommandParameter="start" IsEnabled="{Binding IsHandStartSimulatorActive}" Classes="secondaryAction compactAction" ToolTip.Tip="Hand clock training impulse. Hand times never change A timing." />
+    <Button Content="Test hand finish" Command="{Binding SimulateHandPulseCommand}" CommandParameter="finish" IsEnabled="{Binding IsHandFinishSimulatorActive}" Classes="secondaryAction compactAction" ToolTip.Tip="Hand clock training impulse. Hand times never change A timing." />
    </StackPanel>
   </StackPanel>
   </Border>

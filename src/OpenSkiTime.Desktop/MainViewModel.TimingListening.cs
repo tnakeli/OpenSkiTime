@@ -190,7 +190,7 @@ public sealed partial class MainViewModel
             { SetStatus($"Timing is off: {onCourse} competitor(s) on course. Impulses are not received until Timing is open again.", error: true); }
         });
         RefreshTiming();
-        if (!timing.IsActive) { StopBackupClock(); StopHandClocks(); }
+        if (!timing.IsActive) { RequestAuxiliaryStops(); StopBackupClock(); StopHandClocks(); }
         else { RetryTimingLater(); } // the stop waits for storage; an open Timing view starts again afterwards
         IsTimingBusy = false;
     }
@@ -307,26 +307,33 @@ public sealed partial class MainViewModel
         var sources = new List<TimingCaptureSource>();
         var backup = new List<TimingCaptureSource>();
         var hand = new List<TimingCaptureSource>();
+        var date = DateOnly.FromDateTime(DateTime.Today);
         try
         {
             var configuration = CurrentTimingConfiguration();
-            var date = DateOnly.FromDateTime(DateTime.Today);
             new TimingRoleConfiguration(configuration.Assignments.Where(x => x.Role.IsPrimary).ToArray()).Validate();
             sources.AddRange(configuration.PrimaryCapture(date, DateTimeOffset.UtcNow, "monitor"));
-            // A B Clock that is not independent of primary timing is reported and not opened.
+            // A B Clock that is not independent of primary timing is reported and not opened. Hand clock settings never
+            // keep it from being shown.
             if (configuration.HasBackupClock)
             {
-                configuration.Validate();
+                configuration.WithoutHandClocks().Validate();
                 backup.AddRange(configuration.BackupCapture(date, DateTimeOffset.UtcNow, "monitor"));
             }
-            // Hand clocks are opened only when the whole configuration is valid: a shared device is reported, not opened.
+        }
+        catch (DomainValidationException ex) { problem = ex.Message; }
+        try
+        {
+            var configuration = CurrentTimingConfiguration();
             if (configuration.HasHandClock)
             {
+                // The monitor opens every device at once: a hand clock that shares a device with another role is
+                // reported and not opened.
                 configuration.Validate();
                 hand.AddRange(configuration.HandClocks.Select(x => configuration.HandCapture(HandRole(x.Role), date, DateTimeOffset.UtcNow)));
             }
         }
-        catch (DomainValidationException ex) { problem = ex.Message; }
+        catch (DomainValidationException ex) { if (problem.Length == 0) { problem = ex.Message; } }
         // Simulator and replay sources have no device to check.
         sources.RemoveAll(x => x.Options.Simulation);
         backup.RemoveAll(x => x.Options.Simulation);

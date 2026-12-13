@@ -219,12 +219,20 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
             _ => throw new DomainValidationException("Choose hand start or hand finish.")
         };
         var assignment = Find(timingRole) ?? throw new DomainValidationException($"{timingRole} is not configured.");
+        // Each capture gets a clock group of its own, so every hand session keeps its own clock identity (also on
+        // ALGE Results) and evidence of a replaced or reconnected device is never combined with another clock.
         var source = Capture([assignment], timingRole.Label, deviceDate, fromUtc, clockGroup: null, legacy: _ => false).Single();
-        // A single device needs no shared clock group: the hand clock runs on its own time.
-        var options = source.Options with { ClockGroup = null };
-        AuxiliaryTimingValidation.Validate(role, options);
-        return source with { Options = options };
+        AuxiliaryTimingValidation.Validate(role, source.Options);
+        return source;
     }
+
+    // The roles a live B Clock depends on. Hand clock settings, valid or not, never keep B from starting.
+    public TimingRoleConfiguration WithoutHandClocks() => this with { Assignments = Assignments.Where(x => !x.Role.IsHand).ToArray() };
+
+    // The roles one live hand clock depends on: primary timing (training rule, shared devices) and the hand clock itself.
+    // The other hand clock and the B Clock are checked against the devices they actually hold when the hand clock opens.
+    public TimingRoleConfiguration ForHandClock(TimingRole role) => this with
+    { Assignments = Assignments.Where(x => x.Role.IsPrimary || x.Role == role).ToArray() };
 
     // One capture source per physical connection. Roles may use any combination of devices and source types.
     // When more than one connection is used, the sessions share an explicit synchronized clock group so elapsed times

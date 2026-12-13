@@ -33,7 +33,9 @@ public sealed class HandClockTests
         var handStart = configuration.HandCapture(AuxiliaryTimingRole.HandStart, Date).Options;
         Assert.Equal((TimingSourceTypes.Mt1SerialLabel, "COM5"), (handStart.Device, handStart.Endpoint));
         Assert.Equal(new CaptureChannelRoute(3, 0), Assert.Single(handStart.Routes!));
-        Assert.Null(handStart.ClockGroup);
+        // Every hand capture has a clock identity of its own.
+        Assert.NotNull(handStart.ClockGroup);
+        Assert.NotEqual(handStart.ClockGroup, configuration.HandCapture(AuxiliaryTimingRole.HandStart, Date).Options.ClockGroup);
         // Hand clocks never change what primary timing opens.
         Assert.Equal("Timy USB 1", Assert.Single(configuration.PrimaryCapture(Date)).Options.Endpoint);
 
@@ -69,6 +71,34 @@ public sealed class HandClockTests
         // A first-connected Timy cannot be told apart from another Timy either.
         Assert.Throws<DomainValidationException>(configuration.With(new(TimingRole.HandFinish, new TimingConnection(TimingSourceType.TimyUsb), 0)).Validate);
         configuration.With(new(TimingRole.HandFinish, new TimingConnection(TimingSourceType.TimyUsb) { UsbId = "2" }, 0)).Validate();
+    }
+
+    [Fact]
+    public void AnIncompleteHandClockNeverBlocksTheBClockOrTheOtherHandClock()
+    {
+        var mt1 = new TimingConnection(TimingSourceType.Mt1Serial) { Port = "COM7" };
+        var configuration = Primary(TimyA).With(new(TimingRole.BackupStart, mt1, 0)).With(new(TimingRole.BackupFinish, mt1, 1))
+            .With(new(TimingRole.HandStart, new TimingConnection(TimingSourceType.Mt1Serial), 0)) // no COM port yet
+            .With(new(TimingRole.HandFinish, new TimingConnection(TimingSourceType.TimyUsb) { UsbId = "2" }, 0));
+        Assert.Throws<DomainValidationException>(configuration.Validate);
+        configuration.WithoutHandClocks().Validate();
+        Assert.Single(configuration.WithoutHandClocks().BackupCapture(Date));
+        configuration.ForHandClock(TimingRole.HandFinish).Validate();
+        Assert.Throws<DomainValidationException>(configuration.ForHandClock(TimingRole.HandStart).Validate);
+    }
+
+    [Fact]
+    public void TrainingAuxiliarySessionsAreNotEvidenceForARealRun()
+    {
+        CaptureSession Session(bool simulation) => new(Guid.NewGuid(), Guid.NewGuid(),
+            new CaptureOptions(simulation ? TimingSourceTypes.SimulatorLabel : TimingSourceTypes.Mt1SerialLabel, "x", Date, 0, 1, simulation), TimingRulesTests.At, null, true);
+        var training = new AuxiliaryCaptureSession(Session(true), AuxiliaryTimingRole.HandStart, true);
+        var real = new AuxiliaryCaptureSession(Session(false), AuxiliaryTimingRole.HandStart, true);
+        RawTimingPacket Packet(AuxiliaryCaptureSession s) => new(s.Capture.Id, 1, TimingRulesTests.At, "alge-ascii/v1", "x", "1", [0x0D]);
+        var data = new AuxiliaryTimingData(Guid.NewGuid(), [training, real], [Packet(training), Packet(real)]);
+        Assert.Equal([real], data.ForRun(trainingRun: false).Sessions);
+        Assert.Equal([real.Capture.Id], data.ForRun(trainingRun: false).Packets.Select(x => x.SessionId));
+        Assert.Same(data, data.ForRun(trainingRun: true)); // the raw records themselves are never removed
     }
 
     [Fact]
@@ -163,8 +193,17 @@ public sealed class HandClockTests
         TimingResult Result(int bib, string key) => new(TimingRulesTests.List(2).Plan.Entries[bib - 1], TimingStatus.OnCourse, null, null, key, null, "");
         var snapshot = new TimingSnapshot(listId, 0, [Result(1, "a1"), Result(2, "a2")],
             a.Select((x, i) => new ObservationReview(x, i + 1, false, null, "Assigned")).ToArray(), []);
+        // One hand time between two A starts: every row says it is near several A times.
         var rows = HandTimingComparison.Compare(snapshot, [Impulse("h", 0, At(10, 0, 0, 5000))], [0, 1]);
-        Assert.Equal([HandTimingState.Ambiguous, HandTimingState.Ambiguous, HandTimingState.Unmatched], rows.Select(x => x.State).Order());
+        Assert.All(rows, x => Assert.Equal(HandTimingState.NearSeveralA, x.State));
+        Assert.Equal(3, rows.Count);
+        // Two hand times near the first start only: that start, and both hand times, have several hand times near.
+        rows = HandTimingComparison.Compare(snapshot, [Impulse("h1", 0, At(9, 59, 58, 5000)), Impulse("h2", 0, At(9, 59, 58, 8000))], [0]);
+        Assert.Equal(HandTimingState.Ambiguous, rows.Single(x => x.Bib == 1).State);
+        Assert.Equal(HandTimingState.Missing, rows.Single(x => x.Bib == 2).State); // more than 2 s from both
+        Assert.Equal([HandTimingState.Ambiguous, HandTimingState.Ambiguous], rows.Where(x => x.Bib is null).Select(x => x.State));
+        // The same time delivered twice is one hand time.
+        Assert.Equal(1, HandTimingComparison.CountHandTimes([Impulse("d1", 1, At(10, 1, 0)), Impulse("d2", 1, At(10, 1, 0)), Impulse("s", 0, At(10, 0, 0))], 1));
         // A position without a hand clock is not compared.
         Assert.DoesNotContain(HandTimingComparison.Compare(snapshot, [Impulse("h", 0, At(10, 0, 0, 5000))], [1]), x => x.Position == 0);
     }

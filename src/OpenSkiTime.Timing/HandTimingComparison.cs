@@ -1,11 +1,15 @@
 namespace OpenSkiTime.Timing;
 
-public enum HandTimingState { Matched, Check, Ambiguous, Missing, Unmatched }
+// Not paired because a choice would be a guess. Ambiguous: several hand times are near the A time of this row (or of
+// the hand time's only A time). NearSeveralA: the hand time is near several A times.
+public enum HandTimingState { Matched, Check, Ambiguous, Missing, Unmatched, NearSeveralA }
 
 // One line of the read-only hand clock check: an A start/finish with its hand time, or a hand time that matches no A.
 public sealed record HandTimingRow(int? Bib, int Position, long? ATicks, long? HandTicks, int HandPrecision,
     long? DifferenceTicks, HandTimingState State)
 {
+    // The forerunner letter when the A time belongs to a forerunner (its Bib is then an internal key, not a bib).
+    public string? ForerunnerLetter { get; init; }
     // Newest first in the view: the A time, or the hand time when no A matched.
     public long SortTicks => ATicks ?? HandTicks ?? 0;
 }
@@ -29,9 +33,10 @@ public static class HandTimingComparison
         var rows = new List<HandTimingRow>();
         foreach (var position in positions.Where(x => x is 0 or 1).Distinct().Order())
         {
-            var targets = a.Participants.Select(result => (Result: result, Key: position == 0 ? result.StartKey : result.FinishKey))
-                .Where(x => x.Key is not null && observations.TryGetValue(x.Key, out var o) && o.DeviceTicks is not null)
-                .Select(x => new EvidenceTarget(x.Key!, x.Result.Bib, position, observations[x.Key!].DeviceTicks!.Value)).ToArray();
+            var participants = a.Participants.Select(result => (Result: result, Key: position == 0 ? result.StartKey : result.FinishKey))
+                .Where(x => x.Key is not null && observations.TryGetValue(x.Key, out var o) && o.DeviceTicks is not null).ToArray();
+            var letters = participants.Where(x => x.Result.IsForerunner).ToDictionary(x => x.Key!, x => x.Result.ForerunnerLetter, StringComparer.Ordinal);
+            var targets = participants.Select(x => new EvidenceTarget(x.Key!, x.Result.Bib, position, observations[x.Key!].DeviceTicks!.Value)).ToArray();
             var impulses = hand.Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null && x.Channel == position).ToArray();
             var evidence = impulses.Select(x => new EvidenceTimestamp(x.Key, x.DeviceTicks!.Value, x.Precision, position, "")).ToArray();
             var matches = TimingEvidenceMatching.Match(targets, evidence, PairingToleranceTicks);
@@ -42,21 +47,37 @@ public static class HandTimingComparison
                 {
                     used.Add(found.Key);
                     var state = Math.Abs(match.DifferenceTicks!.Value) > CheckTicks ? HandTimingState.Check : HandTimingState.Matched;
-                    rows.Add(new(match.Target.Bib, position, match.Target.Ticks, found.Ticks, found.Precision, match.DifferenceTicks, state));
+                    rows.Add(new(match.Target.Bib, position, match.Target.Ticks, found.Ticks, found.Precision, match.DifferenceTicks, state)
+                    { ForerunnerLetter = letters.GetValueOrDefault(match.Target.Key) });
                 }
                 else
                 {
-                    var state = match.State.StartsWith("Ambiguous", StringComparison.Ordinal) ? HandTimingState.Ambiguous : HandTimingState.Missing;
-                    rows.Add(new(match.Target.Bib, position, match.Target.Ticks, null, 0, null, state));
+                    // No hand time near; several hand times near this A time; or its only hand time is also near another A time.
+                    var near = evidence.Where(x => Math.Abs(x.Ticks - match.Target.Ticks) <= PairingToleranceTicks).Select(x => x.Ticks).Distinct().Count();
+                    var state = near switch { 0 => HandTimingState.Missing, 1 => HandTimingState.NearSeveralA, _ => HandTimingState.Ambiguous };
+                    rows.Add(new(match.Target.Bib, position, match.Target.Ticks, null, 0, null, state)
+                    { ForerunnerLetter = letters.GetValueOrDefault(match.Target.Key) });
                 }
             }
             // The same printed time sent twice is one hand time.
             foreach (var impulse in impulses.Where(x => !used.Contains(x.Key)).GroupBy(x => x.DeviceTicks).Select(g => g.First()))
             {
                 if (evidence.Any(x => x.Ticks == impulse.DeviceTicks && used.Contains(x.Key))) { continue; }
-                rows.Add(new(null, position, null, impulse.DeviceTicks, impulse.Precision, null, HandTimingState.Unmatched));
+                // Unpaired: no A time near; near several A times; or its only A time has other hand times near it too.
+                var nearA = targets.Count(x => Math.Abs(x.Ticks - impulse.DeviceTicks!.Value) <= PairingToleranceTicks);
+                rows.Add(new(null, position, null, impulse.DeviceTicks, impulse.Precision, null,
+                    nearA switch { 0 => HandTimingState.Unmatched, 1 => HandTimingState.Ambiguous, _ => HandTimingState.NearSeveralA }));
             }
         }
         return rows.OrderByDescending(x => x.SortTicks).ThenBy(x => x.Position).ToArray();
+    }
+
+    // Distinct hand times per timing position: the same time delivered twice (for example an ALGE Results push and its
+    // history read) is one hand time. Every original packet stays in the journal.
+    public static int CountHandTimes(IEnumerable<TimingObservation> hand, int position)
+    {
+        ArgumentNullException.ThrowIfNull(hand);
+        return hand.Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null && x.Channel == position)
+            .Select(x => x.DeviceTicks).Distinct().Count();
     }
 }

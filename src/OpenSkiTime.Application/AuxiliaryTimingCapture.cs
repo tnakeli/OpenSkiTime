@@ -16,6 +16,14 @@ public sealed record AuxiliaryTimingObservation(AuxiliaryTimingRole Role, bool L
 public sealed record AuxiliaryTimingData(Guid ListId, IReadOnlyList<AuxiliaryCaptureSession> Sessions,
     IReadOnlyList<RawTimingPacket> Packets)
 {
+    // Evidence for a run: simulated or replayed auxiliary sessions belong to training runs only. Their raw records stay in
+    // the file, but they never supply evidence (report samples, EET) for a run timed with real devices.
+    public AuxiliaryTimingData ForRun(bool trainingRun) => trainingRun ? this : this with
+    {
+        Sessions = Sessions.Where(x => !x.Capture.Options.Simulation).ToArray(),
+        Packets = Packets.Where(p => Sessions.Any(s => s.Capture.Id == p.SessionId && !s.Capture.Options.Simulation)).ToArray()
+    };
+
     public IReadOnlyList<AuxiliaryTimingObservation> Decode(ITimingDecoderFactory factory)
     {
         ArgumentNullException.ThrowIfNull(factory);
@@ -94,6 +102,9 @@ public sealed record AuxiliaryCaptureState(AuxiliaryTimingRole Role, Guid? ListI
     public IReadOnlyList<CaptureOptions> AllOptions { get; init; } = [];
     // Latest impulse per physical device channel (Settings signal monitor).
     public IReadOnlyList<TimingSignal> Signals { get; init; } = [];
+    // False once every device source of an active capture has ended (transport failure or a completed source): the
+    // capture still holds its saved input but receives nothing until it is reconnected.
+    public bool IsReceiving { get; init; }
 }
 
 // Auxiliary input has no path to TimingEngine, race assignments or result publication.
@@ -186,6 +197,11 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
         finally { _lifecycle.Release(); }
     }
 
+    // Signals a source to stop receiving without waiting for its drain, so several sources stop together. StopAsync still
+    // has to be awaited to drain and close it.
+    public void RequestStop(AuxiliaryTimingRole role)
+    { if (_captures.TryGetValue(role, out var capture)) { capture.RequestStop(); } }
+
     public void RetryStorage(AuxiliaryTimingRole role)
     { if (_captures.TryGetValue(role, out var capture)) { capture.RetryStorage(); } }
     public async ValueTask DisposeAsync() { await StopAllAsync(); _lifecycle.Dispose(); }
@@ -225,7 +241,8 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                         Connection, Volatile.Read(ref _fault), Volatile.Read(ref _pending),
                         Interlocked.Read(ref _saved), Volatile.Read(ref _shown))
                         { SessionId = sessions[0].Capture.Id, Options = sessions[0].Capture.Options,
-                          AllOptions = sessions.Select(x => x.Capture.Options).ToArray(), Signals = IsActive ? _signals.Values.ToArray() : [] };
+                          AllOptions = sessions.Select(x => x.Capture.Options).ToArray(), Signals = IsActive ? _signals.Values.ToArray() : [],
+                          IsReceiving = _producer is { IsCompleted: false } && !_cancel.IsCancellationRequested };
                 }
             }
         }
@@ -362,7 +379,12 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
             if (_writer?.IsFaulted == true) { return; }
             _failed = NewSignal(); _fault = null; _retry.TrySetResult();
         }
-        public void RequestStop() { if (IsActive) { _cancel.Cancel(); } }
+        public void RequestStop()
+        {
+            if (!IsActive) { return; }
+            try { _cancel.Cancel(); }
+            catch (ObjectDisposedException) { /* already stopped and drained */ }
+        }
         public async Task StopAsync()
         {
             if (_producer is null) { return; }
