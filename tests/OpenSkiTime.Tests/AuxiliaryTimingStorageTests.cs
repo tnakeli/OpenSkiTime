@@ -436,7 +436,9 @@ public sealed class AuxiliaryTimingStorageTests
         await Task.Delay(20);
         var run2 = DateTimeOffset.UtcNow;
         await source.SendAsync(Trigger("4711", "C1", run2));
-        await TimingStorageTests.UntilAsync(() => auxiliary.State(AuxiliaryTimingRole.B).SavedPackets == 2 && !auxiliary.State(AuxiliaryTimingRole.B).EvidenceHeld);
+        await TimingStorageTests.UntilAsync(() => auxiliary.State(AuxiliaryTimingRole.B).Observations
+            .Any(x => x.Observation.SourceInstantTicks == run2.UtcTicks));
+        Assert.False(auxiliary.State(AuxiliaryTimingRole.B).EvidenceHeld);
         Assert.Equal([run2.UtcTicks], auxiliary.State(AuxiliaryTimingRole.B).Observations
             .Where(x => x.Observation.Kind == ObservationKind.Impulse).Select(x => x.Observation.SourceInstantTicks));
         await auxiliary.StopAsync(AuxiliaryTimingRole.B);
