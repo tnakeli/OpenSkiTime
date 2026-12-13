@@ -405,6 +405,44 @@ public sealed class AuxiliaryTimingStorageTests
     }
 
     [Fact]
+    public async Task AlgeResultsReadingsWaitWhileTheRunWindowsCannotBeRead()
+    {
+        using var folder = new Folder();
+        var path = folder.PathFor("held.ost");
+        Guid firstId; Guid secondId;
+        await using (var setup = new SeriesWorkspace(new SqliteSeriesFileStore()))
+        {
+            var (first, second) = await TwoRunsAsync(setup, path);
+            firstId = first.Id; secondId = second.Id;
+        }
+        await using var session = await new SqliteSeriesFileStore().OpenAsync(path);
+        var store = new WindowsStore((IAuxiliaryTimingStore)session);
+        await using var auxiliary = new AuxiliaryTimingWorkspace(store, new AlgeDecoderFactory());
+        var source = new PacketSource("alge-results/v1");
+        await auxiliary.StartAsync(firstId, AuxiliaryTimingRole.B, source, AlgeOptions("4711"), "Operator");
+        await Task.Delay(20);
+        var run1 = DateTimeOffset.UtcNow;
+        await source.SendAsync(Trigger("4711", "C0", run1));
+        await TimingStorageTests.UntilAsync(() => auxiliary.State(AuxiliaryTimingRole.B).Observations.Count == 1);
+        await Task.Delay(20);
+        store.FailWindows = true;
+        await auxiliary.SwitchRunAsync(AuxiliaryTimingRole.B, secondId);
+        await source.SendAsync(Trigger("4711", "C0", run1)); // run 1's history, read again
+        await TimingStorageTests.UntilAsync(() => auxiliary.State(AuxiliaryTimingRole.B).SavedPackets == 1);
+        var state = auxiliary.State(AuxiliaryTimingRole.B);
+        Assert.True(state.EvidenceHeld);
+        Assert.Empty(state.Observations); // saved, but not shown as this run's
+        store.FailWindows = false;
+        await Task.Delay(20);
+        var run2 = DateTimeOffset.UtcNow;
+        await source.SendAsync(Trigger("4711", "C1", run2));
+        await TimingStorageTests.UntilAsync(() => auxiliary.State(AuxiliaryTimingRole.B).SavedPackets == 2 && !auxiliary.State(AuxiliaryTimingRole.B).EvidenceHeld);
+        Assert.Equal([run2.UtcTicks], auxiliary.State(AuxiliaryTimingRole.B).Observations
+            .Where(x => x.Observation.Kind == ObservationKind.Impulse).Select(x => x.Observation.SourceInstantTicks));
+        await auxiliary.StopAsync(AuxiliaryTimingRole.B);
+    }
+
+    [Fact]
     public async Task UncertainRunSwitchCommitRecoversExactlyOneBoundaryBeforeDrainingPendingInput()
     {
         using var folder = new Folder();
@@ -457,6 +495,20 @@ public sealed class AuxiliaryTimingStorageTests
             { await receive(new(protocol, "Synthetic", "1", bytes)); }
         }
         public ValueTask DisposeAsync() { _input.Writer.TryComplete(); return ValueTask.CompletedTask; }
+    }
+    private sealed class WindowsStore(IAuxiliaryTimingStore inner) : IAuxiliaryTimingStore
+    {
+        public volatile bool FailWindows;
+        public Task<AuxiliaryTimingData> ReadAuxiliaryTimingAsync(Guid listId, CancellationToken ct = default) => inner.ReadAuxiliaryTimingAsync(listId, ct);
+        public Task<AuxiliaryCaptureSession> BeginAuxiliaryCaptureAsync(Guid listId, AuxiliaryTimingRole role, CaptureOptions options,
+            string operatorName, DateTimeOffset at, bool live, CancellationToken ct = default)
+            => inner.BeginAuxiliaryCaptureAsync(listId, role, options, operatorName, at, live, ct);
+        public Task AppendAuxiliaryRawAsync(RawTimingPacket packet, CancellationToken ct = default) => inner.AppendAuxiliaryRawAsync(packet, ct);
+        public Task EndAuxiliaryCaptureAsync(Guid sessionId, DateTimeOffset at, CancellationToken ct = default) => inner.EndAuxiliaryCaptureAsync(sessionId, at, ct);
+        public Task<AuxiliaryCaptureSession> SwitchAuxiliaryCaptureAsync(Guid sessionId, Guid listId, DateTimeOffset at, CancellationToken ct = default)
+            => inner.SwitchAuxiliaryCaptureAsync(sessionId, listId, at, ct);
+        public Task<IReadOnlyList<RunWindow>> ReadRunWindowsAsync(CancellationToken ct = default)
+            => FailWindows ? throw new SeriesFileException("Injected storage fault") : inner.ReadRunWindowsAsync(ct);
     }
     private sealed class UncertainStore(IAuxiliaryTimingStore inner, bool failSwitch = false) : IAuxiliaryTimingStore
     {
