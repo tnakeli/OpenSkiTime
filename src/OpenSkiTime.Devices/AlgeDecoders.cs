@@ -49,7 +49,7 @@ public sealed class AlgeTimySdkDecoder(CaptureSession session, string source, st
             if (text.Any(c => c > 127)) { throw new FormatException("Non-ASCII SDK text."); }
             // The first packet marked as joined mid-line: input up to the next line end is the rest of a line this
             // stream never began. The same decoder (clock and line state) goes on with the stream's later packets.
-            if (packet.Protocol == AlgeDecoderFactory.TimySdkJoinedMidLine && !_joined) { _joined = true; _ascii.BeginInsideLine(); }
+            if (TimingProtocols.IsJoinedMidLine(packet.Protocol) && !_joined) { _joined = true; _ascii.BeginInsideLine(); }
             return _ascii.Feed(packet with { Bytes = Encoding.ASCII.GetBytes(text) });
         }
         catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException or KeyNotFoundException or ArgumentException)

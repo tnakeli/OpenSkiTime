@@ -17,12 +17,22 @@ public static class TimingProtocols
     /// helper). Framing metadata only: the packet belongs to the same decoder as the stream's other packets.</summary>
     public const string JoinedMidLineSuffix = "+joined";
 
+    /// <summary>Suffix of a packet journalled in a run although it was received while the previous run was still active
+    /// (the run change was waiting for storage). Its bytes are unchanged; a line that begins in it is no evidence of the run.</summary>
+    public const string PriorRunSuffix = "+prior";
+
     /// <summary>The protocol that selects a stream's decoder: one decoder per stream, whatever framing marks a packet carries.</summary>
     public static string DecoderProtocol(string protocol)
     {
         ArgumentNullException.ThrowIfNull(protocol);
+        if (protocol.EndsWith(PriorRunSuffix, StringComparison.Ordinal)) { protocol = protocol[..^PriorRunSuffix.Length]; }
         return protocol.EndsWith(JoinedMidLineSuffix, StringComparison.Ordinal) ? protocol[..^JoinedMidLineSuffix.Length] : protocol;
     }
+
+    public static bool IsJoinedMidLine(string protocol) => DecoderProtocol(protocol) != protocol
+        && (protocol.EndsWith(PriorRunSuffix, StringComparison.Ordinal) ? protocol[..^PriorRunSuffix.Length] : protocol).EndsWith(JoinedMidLineSuffix, StringComparison.Ordinal);
+
+    public static bool IsPriorRun(string protocol) => protocol is not null && protocol.EndsWith(PriorRunSuffix, StringComparison.Ordinal);
 }
 
 public sealed record TimingObservation(string Key, Guid SessionId, long PacketSequence, string Source,
