@@ -135,13 +135,14 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
         while (true)
         {
             await Task.Delay(hubs.LivenessInterval, hubs.Time);
+            // The check and the shutdown are one decision: an answer read meanwhile keeps the helper.
             lock (_gate)
             {
                 if (_stopping is not null) { return; }
                 if (_ping is null) { _ping = RequestFlush(); continue; }
+                Abandon(new IOException("The Timy USB helper stopped responding. Receiving starts again; check device memory/backup for impulses of this interruption."));
+                return;
             }
-            Abandon(new IOException("The Timy USB helper stopped responding. Receiving starts again; check device memory/backup for impulses of this interruption."));
-            return;
         }
     }
 
@@ -269,6 +270,7 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
     private readonly Channel<TimyHostLine> _lines = Channel.CreateBounded<TimyHostLine>(new BoundedChannelOptions(backlog + ControlRoom + NoticeRoom)
         { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
     private int _notices;
+    private int _data; // device lines waiting: what the backlog limits (notices and flush answers are not counted)
     private ChannelReader<TimyHostLine>? _reader;
     private readonly object _gate = new();
     private string? _flush;
@@ -338,6 +340,7 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
         {
             if (!inner.TryRead(out item)) { return false; }
             if (item.Notice) { Interlocked.Decrement(ref owner._notices); }
+            else if (item.Kind != "F") { Interlocked.Decrement(ref owner._data); }
             return true;
         }
         public override ValueTask<bool> WaitToReadAsync(CancellationToken cancellationToken = default) => inner.WaitToReadAsync(cancellationToken);
@@ -400,12 +403,17 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
             var answer = line.Kind == "F" && line.Text == _flush;
             if (line.Kind == "F" && !answer && !_barriers.ContainsKey(line.Text)) { return; }
             if (answer) { _acknowledged = true; }
-            if ((line.Kind != "F" && _lines.Reader.Count - Volatile.Read(ref _notices) >= backlog) || !_lines.Writer.TryWrite(line))
+            // Only device lines count against the backlog: a flush answer waiting in the queue never makes the next
+            // impulse look like an overflow.
+            var data = line.Kind != "F";
+            if (!data || Interlocked.Increment(ref _data) <= backlog)
             {
-                if (answer) { CompleteLocked(null); return; }
-                _overflowed = true;
-                CompleteLocked(new IOException("Timy USB input is waiting longer than its buffer allows (storage too slow). Receiving starts again; check device memory/backup for impulses of this interruption."));
+                if (_lines.Writer.TryWrite(line)) { return; }
             }
+            if (data) { Interlocked.Decrement(ref _data); }
+            if (answer) { CompleteLocked(null); return; }
+            _overflowed = true;
+            CompleteLocked(new IOException("Timy USB input is waiting longer than its buffer allows (storage too slow). Receiving starts again; check device memory/backup for impulses of this interruption."));
         }
     }
 

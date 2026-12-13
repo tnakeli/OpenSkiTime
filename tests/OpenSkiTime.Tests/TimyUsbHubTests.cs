@@ -574,6 +574,32 @@ public sealed class TimyUsbHubTests : IDisposable
     }
 
     [Fact]
+    public async Task AnImpulseBehindAWaitingBarrierAnswerTakesTheLastSlot()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs(backlog: 4);
+        var source = new TimyUsbSource(hubs, TimyA, _library);
+        var storing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var a = new Receiver(source, async packet => { if (packet.Protocol.StartsWith("alge-timy", StringComparison.Ordinal)) { storing.TrySetResult(); await release.Task; } });
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected");
+        host.Emit("T", TimyA, Chunk(" 0000 C0 10:00:00.0000 00\r"));
+        await storing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        for (var i = 1; i <= 3; i++) { host.Emit("T", TimyA, Chunk($" {i:0000} C0 10:00:00.0000 00\r")); } // one slot is left
+        var delivered = source.DeliverReceivedAsync(TestContext.Current.CancellationToken); // a run change: its answer waits in the queue
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        host.Emit("T", TimyA, Chunk(" 0004 C0 10:00:00.0000 00\r")); // the last slot is this impulse's
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        release.SetResult();
+        await delivered.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await a.UntilAsync(() => a.Texts.Count == 5);
+        Assert.False(a.Task.IsCompleted);
+        await a.StopAsync();
+    }
+
+    [Fact]
     public async Task AutomaticSelectionBuffersOnlyTheChosenTimy()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
