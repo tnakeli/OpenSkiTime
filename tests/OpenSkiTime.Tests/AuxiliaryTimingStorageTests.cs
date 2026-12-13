@@ -188,7 +188,7 @@ public sealed class AuxiliaryTimingStorageTests
     }
 
     [Fact]
-    public async Task AlgeResultsHistoryReadAgainAfterALiveRunSwitchIsNotEvidenceOfTheNewRun()
+    public async Task AlgeResultsHistoryReadAgainAfterTheRunChangedIsNotEvidenceOfTheNewRun()
     {
         using var folder = new Folder();
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
@@ -201,49 +201,64 @@ public sealed class AuxiliaryTimingStorageTests
         var second = desk.Revisions.Single(x => x.Plan.RunNumber == 2);
         var options = new CaptureOptions(TimingSourceTypes.AlgeResultsLabel, "4711/0", TimingRulesTests.Date)
             { Routes = [new(0, 0, "4711"), new(1, 1, "4711")], ClockGroup = "cloud" };
-        long Ticks(int hour, int minute) => TimingRulesTests.Date.ToDateTime(new TimeOnly(hour, minute)).Ticks;
+        var now = DateTimeOffset.UtcNow;
+        DateTimeOffset previousStart = now.AddMinutes(-10), previousFinish = now.AddMinutes(-9), nextStart = now.AddMinutes(10), nextFinish = now.AddMinutes(11);
+        long[] Impulses(IEnumerable<AuxiliaryTimingObservation> observations) => observations
+            .Where(x => x.Observation.Kind == ObservationKind.Impulse).Select(x => x.Observation.SourceInstantTicks!.Value).Order().ToArray();
+
+        // Run 1, with a reconnect before the run changes.
         var source = new PacketSource("alge-results/v1");
         await workspace.Auxiliary!.StartAsync(first.Id, AuxiliaryTimingRole.B, source, options, "Operator");
-        await source.SendAsync(Trigger("4711", "C0", 12, 0));
-        await source.SendAsync(Trigger("4711", "C1", 12, 1));
-        await TimingStorageTests.UntilAsync(() => workspace.Auxiliary.State(AuxiliaryTimingRole.B).Observations.Count == 2);
+        await source.SendAsync(Trigger("4711", "C0", previousStart));
+        await TimingStorageTests.UntilAsync(() => workspace.Auxiliary.State(AuxiliaryTimingRole.B).Observations.Count == 1);
+        await workspace.Auxiliary.StopAsync(AuxiliaryTimingRole.B);
+        source = new PacketSource("alge-results/v1");
+        await workspace.Auxiliary.StartAsync(first.Id, AuxiliaryTimingRole.B, source, options, "Operator");
+        await source.SendAsync(Trigger("4711", "C1", previousFinish));
+        await TimingStorageTests.UntilAsync(() => workspace.Auxiliary.State(AuxiliaryTimingRole.B).Observations.Count == 1);
         await workspace.Auxiliary.SwitchRunAsync(AuxiliaryTimingRole.B, second.Id);
         // ALGE Results reads its history again: the previous run's triggers arrive in this run, then a trigger of this run.
-        await source.SendAsync(Trigger("4711", "C0", 12, 0));
-        await source.SendAsync(Trigger("4711", "C1", 12, 1));
-        await source.SendAsync(Trigger("4711", "C0", 13, 0));
+        await source.SendAsync(Trigger("4711", "C0", previousStart));
+        await source.SendAsync(Trigger("4711", "C1", previousFinish));
+        await source.SendAsync(Trigger("4711", "C0", nextStart));
         await TimingStorageTests.UntilAsync(() => workspace.Auxiliary.State(AuxiliaryTimingRole.B) is { SavedPackets: 3 } state
-            && state.Observations.Any(x => x.Observation.DeviceTicks == Ticks(13, 0)));
-        var live = workspace.Auxiliary.State(AuxiliaryTimingRole.B).Observations;
-        Assert.Equal([Ticks(13, 0)], live.Where(x => x.Observation.Kind == ObservationKind.Impulse).Select(x => x.Observation.DeviceTicks));
+            && state.Observations.Any(x => x.Observation.SourceInstantTicks == nextStart.UtcTicks));
+        Assert.Equal([nextStart.UtcTicks], Impulses(workspace.Auxiliary.State(AuxiliaryTimingRole.B).Observations));
         await workspace.Auxiliary.StopAsync(AuxiliaryTimingRole.B);
 
-        // A reconnect in this run reads the history again from the original receive-from time: the boundary still holds.
-        var again = new PacketSource("alge-results/v1");
-        await workspace.Auxiliary.StartAsync(second.Id, AuxiliaryTimingRole.B, again, options, "Operator");
-        await again.SendAsync(Trigger("4711", "C1", 12, 1));
-        await again.SendAsync(Trigger("4711", "C1", 13, 2));
+        // Reconnecting (or reopening Timing) in run 2 reads the history again from the original receive-from time.
+        source = new PacketSource("alge-results/v1");
+        await workspace.Auxiliary.StartAsync(second.Id, AuxiliaryTimingRole.B, source, options, "Operator");
+        await source.SendAsync(Trigger("4711", "C0", previousStart));
+        await source.SendAsync(Trigger("4711", "C1", nextFinish));
         await TimingStorageTests.UntilAsync(() => workspace.Auxiliary.State(AuxiliaryTimingRole.B).Observations
-            .Any(x => x.Observation.DeviceTicks == Ticks(13, 2)));
+            .Any(x => x.Observation.SourceInstantTicks == nextFinish.UtcTicks));
         await workspace.Auxiliary.StopAsync(AuxiliaryTimingRole.B);
 
         var next = await workspace.ReadAuxiliaryTimingAsync(second.Id);
         Assert.Equal(5, next.Packets.Count); // raw input is kept unchanged
-        Assert.All(next.Sessions, x => Assert.Equal([new CaptureDeviceBoundary("alge:4711", Ticks(12, 1))], x.Capture.Options.PreviousRunInput!));
+        Assert.Equal(2, next.Sessions.Count);
+        var switchedAt = next.Sessions[0].Capture.StartedAt;
+        Assert.All(next.Sessions, x => Assert.Equal(switchedAt, x.Capture.Options.EvidenceFromUtc));
         var decoded = next.Decode(new AlgeDecoderFactory());
-        Assert.Equal([Ticks(13, 0), Ticks(13, 2)], decoded.Where(x => x.Observation.Kind == ObservationKind.Impulse)
-            .Select(x => x.Observation.DeviceTicks!.Value).Order());
+        Assert.Equal([nextStart.UtcTicks, nextFinish.UtcTicks], Impulses(decoded));
         Assert.Equal(3, decoded.Count(x => x.Observation.Kind == ObservationKind.Information
             && x.Observation.Message.Contains("previous run", StringComparison.Ordinal)));
         var previous = await workspace.ReadAuxiliaryTimingAsync(first.Id);
-        Assert.Equal(2, previous.Decode(new AlgeDecoderFactory()).Count(x => x.Observation.Kind == ObservationKind.Impulse));
-        // A session that did not follow a run change keeps every reading, as in earlier files.
-        Assert.Null(previous.Sessions.Single().Capture.Options.PreviousRunInput);
+        Assert.Equal([previousStart.UtcTicks, previousFinish.UtcTicks], Impulses(previous.Decode(new AlgeDecoderFactory())));
+        Assert.All(previous.Sessions, x => Assert.Null(x.Capture.Options.EvidenceFromUtc));
 
-        // A damaged boundary is a recoverable file error, never a crash while decoding.
-        var damaged = next with { Sessions = next.Sessions.Select(x => x with { Capture = x.Capture with
-            { Options = x.Capture.Options with { PreviousRunInput = [null!] } } }).ToArray() };
-        Assert.Throws<DomainValidationException>(() => damaged.Decode(new AlgeDecoderFactory()));
+        // Run 1 reopened after run 2 to recover its history: its own history stays evidence.
+        source = new PacketSource("alge-results/v1");
+        await workspace.Auxiliary.StartAsync(first.Id, AuxiliaryTimingRole.HandStart, source,
+            new CaptureOptions(TimingSourceTypes.AlgeResultsLabel, "4712/0", TimingRulesTests.Date, StartChannel: 0, FinishChannel: 0)
+            { Routes = [new(0, 0, "4712")], ClockGroup = "hand" }, "Operator");
+        await source.SendAsync(Trigger("4712", "C0", previousStart));
+        await TimingStorageTests.UntilAsync(() => workspace.Auxiliary.State(AuxiliaryTimingRole.HandStart).Observations.Count == 1);
+        await workspace.Auxiliary.StopAsync(AuxiliaryTimingRole.HandStart);
+        var recovered = (await workspace.ReadAuxiliaryTimingAsync(first.Id)).Sessions.Single(x => x.Role == AuxiliaryTimingRole.HandStart);
+        Assert.Null(recovered.Capture.Options.EvidenceFromUtc);
+        Assert.Equal(3, Impulses((await workspace.ReadAuxiliaryTimingAsync(first.Id)).Decode(new AlgeDecoderFactory())).Length);
     }
 
     [Fact]
@@ -267,14 +282,14 @@ public sealed class AuxiliaryTimingStorageTests
         await TimingStorageTests.UntilAsync(() => workspace.Auxiliary.State(AuxiliaryTimingRole.B).Observations.Count == 1);
         await workspace.Auxiliary.StopAsync(AuxiliaryTimingRole.B);
         var next = await workspace.ReadAuxiliaryTimingAsync(second.Id);
-        Assert.Null(Assert.Single(next.Sessions).Capture.Options.PreviousRunInput);
+        Assert.Null(Assert.Single(next.Sessions).Capture.Options.EvidenceFromUtc);
         Assert.Single(next.Decode(new AlgeDecoderFactory()), x => x.Observation.Kind == ObservationKind.Impulse);
     }
 
-    private static string Trigger(string device, string channel, int hour, int minute)
+    private static string Trigger(string device, string channel, DateTimeOffset instant)
     {
         // The decoder reads the ALGE Results timestamp on the tick scale since the Unix epoch.
-        var stamp = (TimingRulesTests.Date.ToDateTime(new TimeOnly(hour, minute), DateTimeKind.Utc) - DateTime.UnixEpoch).Ticks;
+        var stamp = instant.UtcTicks - DateTime.UnixEpoch.Ticks;
         return $$"""{"type":"ENTITY_ADD","dto":{"deviceId":"{{device}}","timestamp":{{stamp}},"timingChannel":"{{channel}}","fallingEdge":true,"valid":true,"blocked":false,"type":"StartNumberTrigger","timeOffset":0},"entityType":"TriggerDto"}""";
     }
 
@@ -395,10 +410,10 @@ public sealed class AuxiliaryTimingStorageTests
             await inner.AppendAuxiliaryRawAsync(packet, ct);
             if (!failSwitch && !_failed) { _failed = true; throw new IOException("Injected uncertain commit"); }
         }
-        public async Task<AuxiliaryCaptureSession> SwitchAuxiliaryCaptureAsync(Guid sessionId, Guid listId, DateTimeOffset at,
-            IReadOnlyList<CaptureDeviceBoundary>? previousRunInput = null, CancellationToken ct = default)
+        public Task<DateTimeOffset?> ReadAuxiliaryEvidenceFromAsync(Guid listId, CancellationToken ct = default) => inner.ReadAuxiliaryEvidenceFromAsync(listId, ct);
+        public async Task<AuxiliaryCaptureSession> SwitchAuxiliaryCaptureAsync(Guid sessionId, Guid listId, DateTimeOffset at, CancellationToken ct = default)
         {
-            var result = await inner.SwitchAuxiliaryCaptureAsync(sessionId, listId, at, previousRunInput, ct);
+            var result = await inner.SwitchAuxiliaryCaptureAsync(sessionId, listId, at, ct);
             if (failSwitch && !_failed) { _failed = true; throw new IOException("Injected uncertain switch commit"); }
             return result;
         }

@@ -267,8 +267,8 @@ public sealed partial class MainViewModel
     }
 
     // A captured device reading (B or hand clock); manual entries and image readings keep their own sources.
-    private static bool IsDeviceSource(TimingReportStamp stamp) =>
-        stamp.SourceReference != "manual" && !stamp.SourceReference.StartsWith("image:", StringComparison.Ordinal);
+    private static bool IsDeviceSource(TimingReportStamp? stamp) => stamp?.SourceReference is { } source
+        && source != "manual" && !source.StartsWith("image:", StringComparison.Ordinal);
 
     private void ApplyAutomaticAuxiliary(int run, IReadOnlyList<AuxiliaryTimingObservation> observations, IReadOnlyList<EvidenceTarget> others)
     {

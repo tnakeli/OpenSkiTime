@@ -64,27 +64,16 @@ public sealed record AuxiliaryTimingData(Guid ListId, IReadOnlyList<AuxiliaryCap
     }
 
     // Only ALGE Results reads device history again, so only its readings can repeat an earlier run.
-    internal static bool ReadsHistoryAgain(CaptureOptions options) => options.Device == TimingSourceTypes.AlgeResultsLabel;
-
-    // A reading of a device at or before the newest one it delivered for the previous run belongs to that run.
-    internal static bool FromPreviousRun(CaptureOptions options, TimingObservation observation) =>
-        options.PreviousRunInput is { Length: > 0 } boundaries && ReadsHistoryAgain(options) && observation.Kind == ObservationKind.Impulse
-        && observation.DeviceTicks is { } ticks
-        && boundaries.Any(x => x.Device == TimingSignals.DeviceKey(options, observation.Source) && ticks <= x.Ticks);
-
-    // The run boundary for a session that follows a live run change: the newest impulse of every device so far.
-    internal static CaptureDeviceBoundary[]? PreviousRunInputAfter(CaptureOptions options, IEnumerable<TimingObservation> observations)
+    public static bool ReadsHistoryAgain(CaptureOptions options)
     {
-        if (!ReadsHistoryAgain(options)) { return null; }
-        var result = Merge((options.PreviousRunInput ?? []).Concat(observations
-            .Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null)
-            .Select(x => new CaptureDeviceBoundary(TimingSignals.DeviceKey(options, x.Source), x.DeviceTicks!.Value))));
-        return result.Length == 0 ? null : result;
+        ArgumentNullException.ThrowIfNull(options);
+        return options.Device == TimingSourceTypes.AlgeResultsLabel;
     }
 
-    internal static CaptureDeviceBoundary[] Merge(IEnumerable<CaptureDeviceBoundary> boundaries) => boundaries
-        .GroupBy(x => x.Device, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
-        .Select(g => new CaptureDeviceBoundary(g.Key, g.Max(x => x.Ticks))).ToArray();
+    // A trigger of the source from before the end of the previous run belongs to that run, never to this one.
+    internal static bool FromPreviousRun(CaptureOptions options, TimingObservation observation) =>
+        options.EvidenceFromUtc is { } from && ReadsHistoryAgain(options) && observation.Kind == ObservationKind.Impulse
+        && observation.SourceInstantTicks is { } instant && instant < from.UtcTicks;
 }
 
 public static class AuxiliaryTimingValidation
@@ -99,22 +88,14 @@ public static class AuxiliaryTimingValidation
             options.Validate();
             if (options.Routes.Any(x => x.Position is not (0 or 1)))
             { throw new DomainValidationException("Auxiliary report capture uses start and finish channels only."); }
-            ValidatePreviousRunInput(options);
             return;
         }
         // Separate hand clocks need only a single mapped channel; the decoder still uses the original options.
         var validation = role != AuxiliaryTimingRole.B && options.StartChannel == options.FinishChannel
             ? options with { FinishChannel = (options.StartChannel + 1) % 9, IntermediateChannels = [] } : options;
         validation.Validate();
-        ValidatePreviousRunInput(options);
         if (options.IntermediateChannels is null || options.IntermediateChannels.Length != 0)
         { throw new DomainValidationException("Auxiliary report capture uses start and finish channels only."); }
-    }
-
-    private static void ValidatePreviousRunInput(CaptureOptions options)
-    {
-        if (options.PreviousRunInput is { } boundaries && boundaries.Any(x => x is null || string.IsNullOrWhiteSpace(x.Device)))
-        { throw new DomainValidationException("The auxiliary run boundary of this file is damaged. Preserve the series for review."); }
     }
 }
 
@@ -125,10 +106,12 @@ public interface IAuxiliaryTimingStore
         CaptureOptions options, string operatorName, DateTimeOffset at, bool live, CancellationToken ct = default);
     Task AppendAuxiliaryRawAsync(RawTimingPacket packet, CancellationToken ct = default);
     Task EndAuxiliaryCaptureAsync(Guid sessionId, DateTimeOffset at, CancellationToken ct = default);
-    // previousRunInput is kept in the next session's options (CaptureOptions.PreviousRunInput).
+    // An ALGE Results session of the next run gets CaptureOptions.EvidenceFromUtc = at.
     Task<AuxiliaryCaptureSession> SwitchAuxiliaryCaptureAsync(Guid sessionId, Guid listId, DateTimeOffset at,
-        IReadOnlyList<CaptureDeviceBoundary>? previousRunInput = null, CancellationToken ct = default)
-        => throw new NotSupportedException("This auxiliary store cannot switch runs during capture.");
+        CancellationToken ct = default) => throw new NotSupportedException("This auxiliary store cannot switch runs during capture.");
+    // The end of the competition's previous run for this start list: the latest end of a capture (A or auxiliary) of
+    // another start list of the competition that started before this list's first capture. Session metadata only.
+    Task<DateTimeOffset?> ReadAuxiliaryEvidenceFromAsync(Guid listId, CancellationToken ct = default) => Task.FromResult<DateTimeOffset?>(null);
 }
 
 public sealed record AuxiliaryCaptureState(AuxiliaryTimingRole Role, Guid? ListId, bool IsActive, bool Live,
@@ -180,17 +163,16 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
             if (_captures.TryGetValue(role, out var old) && old.IsActive)
             { throw new DomainValidationException("Disconnect and drain this auxiliary source before reconnecting it."); }
             var sessions = new List<AuxiliaryCaptureSession>();
-            // A reconnect in a run that the capture reached by a live run change keeps that run's boundary: ALGE Results
-            // reads its history again from the receive-from time, which may include the previous run.
-            var boundary = live && inputs.Any(x => AuxiliaryTimingData.ReadsHistoryAgain(x.Options))
-                ? AuxiliaryTimingData.Merge((await store.ReadAuxiliaryTimingAsync(listId, ct)).Sessions
-                    .Where(x => x.Role == role && x.Live).SelectMany(x => x.Capture.Options.PreviousRunInput ?? [])) : [];
+            // ALGE Results reads its history again from the receive-from time, which may reach into the previous run: every
+            // live session (first start, reconnect, reopening Timing) gets the end of the previous run.
+            var evidenceFrom = live && inputs.Any(x => AuxiliaryTimingData.ReadsHistoryAgain(x.Options))
+                ? await store.ReadAuxiliaryEvidenceFromAsync(listId, ct) : null;
             try
             {
                 foreach (var input in inputs)
                 {
-                    var options = boundary.Length > 0 && AuxiliaryTimingData.ReadsHistoryAgain(input.Options)
-                        ? input.Options with { PreviousRunInput = AuxiliaryTimingData.Merge(boundary.Concat(input.Options.PreviousRunInput ?? [])) } : input.Options;
+                    var options = evidenceFrom is not null && AuxiliaryTimingData.ReadsHistoryAgain(input.Options)
+                        ? input.Options with { EvidenceFromUtc = evidenceFrom } : input.Options;
                     sessions.Add(await store.BeginAuxiliaryCaptureAsync(listId, role, options, operatorName, _clock.GetUtcNow(), live, ct));
                 }
             }
@@ -369,9 +351,7 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                         {
                             AuxiliaryCaptureSession? next = null;
                             var previousId = sessions[i].Capture.Id; var nextListId = change.ListId; var changedAt = clock.GetUtcNow();
-                            var boundary = AuxiliaryTimingData.PreviousRunInputAfter(sessions[i].Capture.Options,
-                                _observations.Where(x => x.Observation.SessionId == previousId).Select(x => x.Observation));
-                            await DurableAsync(async () => { next = await store.SwitchAuxiliaryCaptureAsync(previousId, nextListId, changedAt, boundary); });
+                            await DurableAsync(async () => { next = await store.SwitchAuxiliaryCaptureAsync(previousId, nextListId, changedAt); });
                             nextSessions[i] = next!;
                         }
                         _decoders.Clear(); _observations.Clear(); Array.Clear(sequences);

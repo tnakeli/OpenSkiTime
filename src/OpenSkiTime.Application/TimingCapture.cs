@@ -28,12 +28,13 @@ public sealed record CaptureOptions(string Device, string Endpoint, DateOnly Dev
     // earlier files replay exactly as they were recorded.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool LateReadingsWait { get; init; }
-    // An ALGE Results auxiliary session of a run that the capture followed by a live run change: the newest reading each
-    // MT1 device delivered for the previous runs. ALGE Results reads its history again (regular checks, reconnects), which
-    // repeats those readings in this run; they stay raw input and are never evidence of this run. Sources that do not read
-    // history again (Timy, serial) and every other session keep null, so earlier files replay unchanged.
+    // ALGE Results auxiliary session: the end of the competition's previous run (a live run change, or the last capture of
+    // an earlier run). ALGE Results reads its history again from the receive-from time (regular checks, reconnects,
+    // reopening Timing), which can repeat the previous run's triggers here; a trigger before this instant stays raw input
+    // and is never B or hand evidence of this run. Compared with the trigger's own ALGE timestamp, like the receive-from
+    // time. Null in every other session, so earlier files replay unchanged.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public CaptureDeviceBoundary[]? PreviousRunInput { get; init; }
+    public DateTimeOffset? EvidenceFromUtc { get; init; }
 
     // Physical channel that this session maps to a timing position (0 start, 1 finish, 2.. intermediates), if any.
     public int? Channel(int position) => Routes is not null ? Routes.FirstOrDefault(x => x.Position == position)?.Channel
@@ -78,9 +79,6 @@ public sealed record CaptureOptions(string Device, string Endpoint, DateOnly Dev
 }
 
 public sealed record CaptureChannelRoute(int Channel, int Position, string? DeviceId = null);
-
-// The newest reading (device ticks) of one device (TimingSignals.DeviceKey).
-public sealed record CaptureDeviceBoundary(string Device, long Ticks);
 
 public sealed record CaptureSession(Guid Id, Guid ListId, CaptureOptions Options, DateTimeOffset StartedAt,
     DateTimeOffset? StoppedAt, bool CleanStop);
