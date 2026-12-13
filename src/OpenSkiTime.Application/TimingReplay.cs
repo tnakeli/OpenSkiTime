@@ -17,6 +17,7 @@ public static class TimingReplay
     {
         ArgumentNullException.ThrowIfNull(data); ArgumentNullException.ThrowIfNull(factory);
         var observations = new List<TimingObservation>();
+        var receivedAt = data.Packets.ToDictionary(x => (x.SessionId, x.Sequence), x => x.ReceivedAt);
         foreach (var unit in Units(data.Sessions, data.Packets))
         {
             var decoders = new StreamDecoders();
@@ -25,7 +26,8 @@ public static class TimingReplay
             {
                 var decoder = decoders.For(factory, session, packet, observations);
                 // Device heartbeats (information) are read for clock continuity only.
-                observations.AddRange(continuity.Apply(session, packet, Decode(decoder, packet, includeInformation: session.Options.ContinuesClock))
+                observations.AddRange(continuity.Apply(session, packet, Decode(decoder, packet, includeInformation: session.Options.ContinuesClock),
+                        sequence => receivedAt.TryGetValue((session.Id, sequence), out var at) ? at : null)
                     .Where(x => x.Kind != ObservationKind.Information));
             }
             observations.AddRange(decoders.Complete());
@@ -159,13 +161,16 @@ public static class TimingReplay
     public static bool HasPhysicalImpulses(CaptureSession session, IEnumerable<RawTimingPacket> packets, ITimingDecoderFactory? factory)
     {
         ArgumentNullException.ThrowIfNull(session); ArgumentNullException.ThrowIfNull(packets);
-        var device = packets.Where(x => x.Protocol != TransportStatus).OrderBy(x => x.Sequence);
-        if (factory is null) { return device.Any(); }
+        var device = packets.Where(x => x.Protocol != TransportStatus).OrderBy(x => x.Sequence).ToArray();
+        // Input received while the previous run was still active (marked prior) is no timing of this run: a line that
+        // begins in it never counts, unless an operator assigned it (which is audited).
+        var prior = device.Where(x => TimingProtocols.IsPriorRun(x.Protocol)).Select(x => x.Sequence).ToHashSet();
+        if (factory is null) { return device.Any(x => !prior.Contains(x.Sequence)); }
         var decoders = new StreamDecoders();
         var superseded = new List<TimingObservation>();
         // Ski-Alp-Pro impulses carry no physical channel yet, so the observation kind counts as well.
         return device.Any(x => Decode(decoders.For(factory, session, x, superseded), x)
-            .Any(o => o.PhysicalChannel is not null || o.Kind == ObservationKind.Impulse));
+            .Any(o => (o.PhysicalChannel is not null || o.Kind == ObservationKind.Impulse) && !prior.Contains(o.ContentSequence ?? o.PacketSequence)));
     }
 
     internal const string TransportStatus = "transport-status";

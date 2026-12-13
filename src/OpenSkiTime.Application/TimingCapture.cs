@@ -233,6 +233,8 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     // Receive time of recent live packets. An observation is as old as the packet where its line began (its PacketSequence),
     // also when a later packet completes it.
     private readonly Dictionary<(Guid Session, long Sequence), long> _packetReceived = [];
+    // When each recent packet was received (UTC): the clock check of an impulse split across packets uses its first part.
+    private readonly Dictionary<(Guid Session, long Sequence), DateTimeOffset> _packetReceivedAt = [];
     private const int ReceiveTimeWindow = 4096;
     // Forerunners of the selected run (from its race information). Timed before the competitors, never ranked.
     private IReadOnlyList<TimingForerunner> _forerunners = [];
@@ -350,7 +352,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                         string.Empty, "Capture ended unexpectedly. Recover missing impulses from device memory/backup and review before continuing."));
                 }
             }
-            Array.Clear(_expected); Array.Clear(_held); _followOrder = false; _previousRunInput.Clear(); _runChangedAt = long.MinValue; _packetReceived.Clear();
+            Array.Clear(_expected); Array.Clear(_held); _followOrder = false; _previousRunInput.Clear(); _runChangedAt = long.MinValue; _packetReceived.Clear(); _packetReceivedAt.Clear();
             Interlocked.Exchange(ref _saved, data.Packets.Count);
             Rebuild();
         }
@@ -524,7 +526,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
 
     private async Task WriteLoopAsync(CaptureSession[] sessions, Channel<CaptureInput> queue)
     {
-        _packetReceived.Clear(); // receive stamps of an earlier capture's sessions are never looked up again
+        _packetReceived.Clear(); _packetReceivedAt.Clear(); // receive stamps of an earlier capture's sessions are never looked up again
         var sequences = new long[sessions.Length];
         RunChange? change = null;
         await foreach (var input in queue.Reader.ReadAllAsync())
@@ -537,7 +539,11 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             if (input.Packet is { } packet)
             {
                 var session = sessions[input.Source];
-                var raw = new RawTimingPacket(session.Id, ++sequences[input.Source], packet.ReceivedAt ?? DateTimeOffset.UtcNow, packet.Protocol, packet.Source, packet.Stream, packet.Bytes);
+                // Received while the previous run was still active (the change waited for storage): journalled unchanged in
+                // this run, marked, so no line that begins in it is ever taken as this run's timing.
+                var prior = packet.Monotonic is { } at && at < _runChangedAt && packet.Protocol != TimingReplay.TransportStatus;
+                var raw = new RawTimingPacket(session.Id, ++sequences[input.Source], packet.ReceivedAt ?? DateTimeOffset.UtcNow,
+                    prior ? packet.Protocol + TimingProtocols.PriorRunSuffix : packet.Protocol, packet.Source, packet.Stream, packet.Bytes);
                 await RetryDurableAsync(() => store.AppendRawAsync(raw));
                 Interlocked.Increment(ref _saved);
                 Interlocked.Decrement(ref _pending);
@@ -590,7 +596,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     foreach (var o in _observations.Where(x => x.DeviceTicks is not null && x.ClockId.Length > 0))
                     { _previousRunInput[o.ClockId] = Math.Max(_previousRunInput.GetValueOrDefault(o.ClockId, long.MinValue), o.DeviceTicks!.Value); }
                     _runChangedAt = changedMonotonic;
-                    _packetReceived.Clear(); // the ended sessions' decoders are complete; their packets are never looked up again
+                    _packetReceived.Clear(); _packetReceivedAt.Clear(); // the ended sessions' decoders are complete; their packets are never looked up again
                     _runSelectionVersion++;
                     _list = data.List; _forerunners = data.Forerunners ?? []; _observations.Clear(); _audit.Clear(); _sessions.Clear(); _decoders.Clear();
                     _continuity = continuity;
@@ -657,7 +663,10 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         var superseded = new List<TimingObservation>();
         var decoder = _decoders.For(decoders, session, packet, superseded);
         _observations.AddRange(superseded);
-        var decoded = _continuity.Apply(session, packet, TimingReplay.Decode(decoder, packet, includeInformation: live || session.Options.ContinuesClock));
+        _packetReceivedAt[(session.Id, packet.Sequence)] = packet.ReceivedAt;
+        _packetReceivedAt.Remove((session.Id, packet.Sequence - ReceiveTimeWindow));
+        var decoded = _continuity.Apply(session, packet, TimingReplay.Decode(decoder, packet, includeInformation: live || session.Options.ContinuesClock),
+            sequence => _packetReceivedAt.TryGetValue((session.Id, sequence), out var at) ? at : null);
         if (live)
         {
             // The running display clock follows timing impulses and device heartbeats only; informational device input

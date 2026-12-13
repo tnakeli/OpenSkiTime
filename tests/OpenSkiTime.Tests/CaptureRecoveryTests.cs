@@ -330,8 +330,46 @@ public sealed class CaptureRecoveryTests : IDisposable
         Assert.True(Assert.Single(run1.Sessions).CleanStop);
         Assert.True(Assert.Single(run2.Sessions).CleanStop);
         Assert.Equal(2, run2.Packets.Count);
+        // The impulse that came while Run 1 was still active is journalled in Run 2 unchanged but marked.
+        Assert.EndsWith(TimingProtocols.PriorRunSuffix, run2.Packets.OrderBy(x => x.Sequence).First().Protocol, StringComparison.Ordinal);
+        Assert.DoesNotContain(TimingProtocols.PriorRunSuffix, run2.Packets.OrderBy(x => x.Sequence).Last().Protocol, StringComparison.Ordinal);
         await timing.DisposeAsync();
         Assert.Equal(["Unassigned", "Assigned"], states);
+    }
+
+    [Fact]
+    public async Task InputBeforeADelayedRunChangeIsNoTimingOfTheNextRun()
+    {
+        var file = PathFor("prior-input.ost");
+        StartListRevision first;
+        await using (var setup = new SeriesWorkspace(new SqliteSeriesFileStore()))
+        {
+            first = await TimingStorageTests.SeedAsync(setup, file, 1);
+            await setup.MarkRunStartedAsync(first.Id, (await setup.ReadAsync()).Revision, "Operator", TimingRulesTests.At);
+        }
+        await using var session = await new SqliteSeriesFileStore().OpenAsync(file);
+        var timing = new TimingWorkspace(new UncertainStore((ITimingStore)session, runChange: true), new AlgeDecoderFactory());
+        await timing.SelectRunAsync(first.Id);
+        var source = new SimulatorTimingSource();
+        await timing.StartAsync(source, SimulatorOptions(), "Operator");
+        var plan = FisStartOrder.SecondRun(first,
+            first.Plan.Entries.Select(x => new RunFinish(x.Entrant.CompetitorId, FinishStatus.Finished, 6000)).ToArray());
+        var second = (await session.SaveStartListAsync(new(plan, (await session.ReadAsync()).Revision, "Operator", "Run 2", TimingRulesTests.At,
+            TimingReplay.InputVersion(await ((ITimingStore)session).ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        var change = timing.SelectRunAsync(second.Id);
+        await TimingStorageTests.UntilAsync(() => timing.Fault is not null);
+        await source.PulseAsync(0, TimeSpan.FromHours(11).Ticks, 1); // Run 1 is still active
+        await TimingStorageTests.UntilAsync(() => timing.Pending == 1);
+        timing.RetryStorage();
+        await change.WaitAsync(TimeSpan.FromSeconds(10));
+        await TimingStorageTests.UntilAsync(() => timing.Pending == 0);
+        await timing.StopAsync();
+        await timing.DisposeAsync();
+        // Run 2 holds that impulse for review only: it is no proof that Run 2 was timed here (imported results stay).
+        var run2 = await ((ITimingStore)session).ReadTimingAsync(second.Id);
+        Assert.Single(run2.Packets, x => x.Protocol != "transport-status");
+        Assert.False(TimingReplay.HasSourceTiming(run2, new AlgeDecoderFactory()));
+        Assert.Equal("Unassigned", Assert.Single(TimingReplay.Restore(run2, new AlgeDecoderFactory()).Observations).State);
     }
 
     [Fact]
