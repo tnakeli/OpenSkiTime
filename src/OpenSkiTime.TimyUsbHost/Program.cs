@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
@@ -10,6 +11,10 @@ namespace OpenSkiTime.TimyUsbHost;
 
 // No race rules, database access or credentials. Unchanged SDK byte/text fields go over stdout.
 // The optional vendor library is loaded at runtime; no vendor binaries are distributed in the repository.
+// ALGE's library opens every connected Timy, so a second host process would find none: the application runs one host for
+// all its Timy USB connections. Every event carries its Timy's Windows instance ID; each capture source picks its own Timy.
+// Input lines: "FLUSH <token>" is answered with an F line once the events received before it are written; any other line
+// or the end of input stops the host.
 internal static class Program
 {
     private static volatile bool s_stopped;
@@ -25,12 +30,17 @@ internal static class Program
             if (args.Length < 1) { throw new ArgumentException("SDK directory required."); }
             var folder = Path.GetFullPath(args[0]);
             Environment.SetEnvironmentVariable("PATH", folder + ";" + Environment.GetEnvironmentVariable("PATH"));
-            var selection = new TimyUsbSelection(args.Length > 1 ? args[1] : "");
             var library = s_libraries.Select(x => Path.Combine(folder, x)).FirstOrDefault(File.Exists)
                 ?? throw new FileNotFoundException("ALGE USB library not found.");
             var assembly = Assembly.LoadFrom(library);
             var type = assembly.GetType("Alge.TimyUsb", throwOnError: true)!;
-            var reader = new Thread(() => { Console.ReadLine(); s_stopped = true; }) { IsBackground = true };
+            var flushes = new ConcurrentQueue<string>();
+            var reader = new Thread(() =>
+            {
+                string line;
+                while ((line = Console.ReadLine()) != null && line.StartsWith("FLUSH ", StringComparison.Ordinal)) { flushes.Enqueue(line.Substring(6).Trim()); }
+                s_stopped = true;
+            }) { IsBackground = true };
             reader.Start();
             using (var control = new Control())
             {
@@ -38,28 +48,25 @@ internal static class Program
                 var usb = Activator.CreateInstance(type, control)!;
                 Subscribe(type, usb, "BytesReceived", (_, e) =>
                 {
-                    var id = TimySdkEvent.DeviceId(e);
-                    if (selection.Accepts(id))
-                    {
-                        Emit("T", id, Convert.ToBase64String(TimySdkEvent.Capture(e)));
-                    }
+                    Emit("T", TimySdkEvent.DeviceId(e), Convert.ToBase64String(TimySdkEvent.Capture(e)));
                 });
                 Subscribe(type, usb, "DeviceConnected", (_, e) =>
                 {
-                    var id = TimySdkEvent.DeviceId(e);
-                    if (selection.Connect(id)) { Emit("C", id, "Connected"); }
-                    else if (selection.SelectedId.Length != 0)
-                    { Emit("S", id, "Additional Timy detected; receiving only Timy " + selection.SelectedId); }
-                    else { Emit("S", id, "Timy " + id + " detected; waiting for " + selection.WaitingFor + ". Reconnect capture with the current USB ID if needed."); }
+                    Emit("C", TimySdkEvent.DeviceId(e), "Connected");
                 });
                 Subscribe(type, usb, "DeviceDisconnected", (_, e) =>
                 {
-                    var id = TimySdkEvent.DeviceId(e);
-                    if (selection.Disconnect(id)) { Emit("D", id, "Disconnected"); }
+                    Emit("D", TimySdkEvent.DeviceId(e), "Disconnected");
                 });
                 Emit("S", "", "Waiting for Timy USB - check cable and installed ALGE driver");
                 type.GetMethod("Start", Type.EmptyTypes)!.Invoke(usb, null);
-                try { while (!s_stopped) { Application.DoEvents(); Thread.Sleep(5); } }
+                try
+                {
+                    // SDK events are raised on this thread inside DoEvents, so a flush answered after it follows them.
+                    while (!s_stopped) { Application.DoEvents(); AnswerFlushes(flushes); Thread.Sleep(5); }
+                    Application.DoEvents();
+                    AnswerFlushes(flushes);
+                }
                 finally { type.GetMethod("Stop", Type.EmptyTypes)!.Invoke(usb, null); }
             }
             return 0;
@@ -70,6 +77,11 @@ internal static class Program
             Emit("E", "", "Timy USB host failed (" + reason.GetType().Name + "). Check the ALGE library, native runtimes and USB driver.");
             return 1;
         }
+    }
+
+    private static void AnswerFlushes(ConcurrentQueue<string> flushes)
+    {
+        while (flushes.TryDequeue(out var token)) { Emit("F", "", token); }
     }
 
     private static void Subscribe(Type type, object instance, string name, Action<object, object> callback)

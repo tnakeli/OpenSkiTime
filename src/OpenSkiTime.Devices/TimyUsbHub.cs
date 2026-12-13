@@ -1,0 +1,213 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Threading.Channels;
+
+namespace OpenSkiTime.Devices;
+
+/// <summary>One output line of the Timy USB host: kind (S, C, T, D, E, F), Timy instance ID or empty, and text.</summary>
+internal sealed record TimyHostLine(string Kind, string Id, string Text)
+{
+    public static TimyHostLine? Parse(string line)
+    {
+        var parts = line.Split('\t', 3);
+        return parts.Length == 3 ? new(parts[0], parts[1], parts[2]) : null;
+    }
+}
+
+/// <summary>A running Timy USB host process: its output lines and its input.</summary>
+internal interface ITimyUsbHost : IDisposable
+{
+    /// <summary>The next output line, or null once the host has ended.</summary>
+    Task<string?> ReadLineAsync();
+    /// <summary>Writes one input line; ignored when the host has already ended.</summary>
+    void Send(string line);
+    /// <summary>Asks the host to stop and waits for it; ends it when it does not stop in time.</summary>
+    Task StopAsync();
+}
+
+// ALGE's library opens every connected Timy, so a second host process finds none of them. One host per library folder
+// therefore serves every Timy USB connection of the application (primary timing, B Clock, a device read), and each
+// subscriber picks its own Timy by instance ID. The host starts with the first subscriber and stops after the last one;
+// a new host starts only after the previous one has released the devices.
+internal sealed class TimyUsbHubs(Func<string, ITimyUsbHost> start)
+{
+    public static TimyUsbHubs Default { get; } = new(folder => new ProcessTimyUsbHost(folder));
+
+    private readonly object _gate = new();
+    // A hub stays here until its host has exited, so a new host never starts while the old one holds the Timys.
+    private readonly Dictionary<string, TimyUsbHub> _hubs = new(StringComparer.OrdinalIgnoreCase);
+
+    public async Task<TimyUsbSubscription> JoinAsync(string folder, CancellationToken ct)
+    {
+        while (true)
+        {
+            Task stopping;
+            lock (_gate)
+            {
+                if (!_hubs.TryGetValue(folder, out var hub))
+                {
+                    hub = new TimyUsbHub(this, folder, start(folder));
+                    _hubs[folder] = hub;
+                    hub.Run();
+                }
+                if (hub.TryJoin(out var joined, out var stopped)) { return joined; }
+                stopping = stopped;
+            }
+            await stopping.WaitAsync(ct);
+        }
+    }
+
+    internal void Stopped(TimyUsbHub hub)
+    {
+        lock (_gate)
+        {
+            if (_hubs.TryGetValue(hub.Folder, out var current) && ReferenceEquals(current, hub)) { _hubs.Remove(hub.Folder); }
+        }
+    }
+}
+
+internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost host)
+{
+    private readonly object _gate = new();
+    private readonly List<TimyUsbSubscription> _subscribers = [];
+    // Timys connected now, in connection order, and the latest general status: replayed to a later subscriber.
+    private readonly List<string> _connected = [];
+    private TimyHostLine? _status;
+    private Task? _stopping;
+    private long _flush;
+
+    public string Folder { get; } = folder;
+
+    public void Run() => _ = Task.Run(ReadAsync);
+
+    // Fails once the host is stopping; stopping then completes when it has exited.
+    public bool TryJoin(out TimyUsbSubscription subscription, out Task stopping)
+    {
+        lock (_gate)
+        {
+            subscription = new TimyUsbSubscription(this);
+            stopping = _stopping ?? Task.CompletedTask;
+            if (_stopping is not null) { return false; }
+            if (_status is { } status) { subscription.Write(status); }
+            foreach (var id in _connected) { subscription.Write(new("C", id, "Connected")); }
+            _subscribers.Add(subscription);
+            return true;
+        }
+    }
+
+    // The answer arrives in the subscription after every event the host received before it.
+    public string RequestFlush()
+    {
+        var token = Interlocked.Increment(ref _flush).ToString(CultureInfo.InvariantCulture);
+        host.Send("FLUSH " + token);
+        return token;
+    }
+
+    // Returns the host's stop when no subscriber is left, so the last one returns only after the Timys are released.
+    public Task LeaveAsync(TimyUsbSubscription subscription)
+    {
+        lock (_gate)
+        {
+            if (_subscribers.Remove(subscription))
+            {
+                subscription.Complete();
+                if (_subscribers.Count == 0) { StopLocked(); }
+            }
+            return _subscribers.Count == 0 ? _stopping ?? Task.CompletedTask : Task.CompletedTask;
+        }
+    }
+
+    private void StopLocked() => _stopping ??= Task.Run(async () =>
+    {
+        try { await host.StopAsync(); }
+        finally { host.Dispose(); hubs.Stopped(this); }
+    });
+
+    private async Task ReadAsync()
+    {
+        try
+        {
+            while (await host.ReadLineAsync() is { } text)
+            {
+                if (TimyHostLine.Parse(text) is not { } line) { continue; }
+                lock (_gate)
+                {
+                    switch (line.Kind)
+                    {
+                        case "C": if (!_connected.Contains(line.Id, StringComparer.OrdinalIgnoreCase)) { _connected.Add(line.Id); } break;
+                        case "D": _connected.RemoveAll(x => string.Equals(x, line.Id, StringComparison.OrdinalIgnoreCase)); break;
+                        case "S" when line.Id.Length == 0: _status = line; break;
+                    }
+                    foreach (var subscriber in _subscribers) { subscriber.Write(line); }
+                }
+            }
+        }
+        // Whatever ends reading, every subscriber must see the end instead of waiting for lines that never come.
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        // The host ended by itself (failure) or after the last subscriber left: every subscriber sees the end.
+        lock (_gate)
+        {
+            foreach (var subscriber in _subscribers) { subscriber.Complete(); }
+            _subscribers.Clear();
+            StopLocked();
+        }
+    }
+}
+
+/// <summary>One capture source's view of the shared host: every line from joining on, until it leaves or the host ends.</summary>
+internal sealed class TimyUsbSubscription(TimyUsbHub hub) : IAsyncDisposable
+{
+    private readonly Channel<TimyHostLine> _lines = Channel.CreateUnbounded<TimyHostLine>(new() { SingleReader = true });
+
+    public ChannelReader<TimyHostLine> Lines => _lines.Reader;
+    public string RequestFlush() => hub.RequestFlush();
+    internal void Write(TimyHostLine line) => _lines.Writer.TryWrite(line);
+    internal void Complete() => _lines.Writer.TryComplete();
+    public ValueTask DisposeAsync() => new(hub.LeaveAsync(this));
+}
+
+internal sealed class ProcessTimyUsbHost : ITimyUsbHost
+{
+    private readonly Process _process;
+    private readonly Task<string> _stderr;
+    private readonly object _input = new();
+
+    public ProcessTimyUsbHost(string folder)
+    {
+        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "TimyUsbHost.exe"))
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+            RedirectStandardError = true, RedirectStandardInput = true, WorkingDirectory = folder
+        };
+        start.ArgumentList.Add(folder);
+        _process = Process.Start(start) ?? throw new IOException("The Timy USB host could not start.");
+        // Never put a full native exception or arbitrary device content into diagnostics: stderr is read and dropped.
+        _stderr = _process.StandardError.ReadToEndAsync(CancellationToken.None);
+    }
+
+    public Task<string?> ReadLineAsync() => _process.StandardOutput.ReadLineAsync(CancellationToken.None).AsTask();
+
+    public void Send(string line)
+    {
+        lock (_input)
+        {
+            try { if (!_process.HasExited) { _process.StandardInput.WriteLine(line); _process.StandardInput.Flush(); } }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException) { }
+        }
+    }
+
+    public async Task StopAsync()
+    {
+        Send("STOP");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try { await _process.WaitForExitAsync(deadline.Token); }
+        catch (OperationCanceledException)
+        {
+            try { _process.Kill(entireProcessTree: true); await _process.WaitForExitAsync(CancellationToken.None); }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        }
+        try { _ = await _stderr; } catch (Exception ex) when (ex is IOException or InvalidOperationException) { }
+    }
+
+    public void Dispose() => _process.Dispose();
+}

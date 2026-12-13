@@ -75,6 +75,7 @@ public sealed partial class MainViewModel
             {
                 _timingConfigured = true; // the shown devices are the ones in use
                 RefreshAlgeDriver();
+                RefreshTimingDevices();
                 _timingSettingsChanged |= HasTimingMigrationNotes; // reviewed here, stored on leaving the tab
                 await RefreshSignalMonitorAsync();
             }

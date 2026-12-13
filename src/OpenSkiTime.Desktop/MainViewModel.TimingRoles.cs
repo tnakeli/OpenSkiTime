@@ -76,6 +76,7 @@ public sealed partial class MainViewModel
             nameof(HasNoBackupClockRoles), nameof(UsesAlgeResultsAccount), nameof(IsTimingSimulator), nameof(TimingDeviceHelp),
             nameof(IsBackupTimingSimulator), nameof(ShowTimingSimulatorControls), nameof(ShowAlgeDriverInstall) }) { OnPropertyChanged(name); }
         UpdateSimulationClockTimer();
+        UpdateTimingDeviceChoices();
     }
 
     // One account row per distinct ALGE Results username used by any role. Typed passwords survive role edits.

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using OpenSkiTime.Application;
 
@@ -12,6 +11,19 @@ namespace OpenSkiTime.Devices;
 // timing starts by itself once the problem is fixed. A device read does not retry.
 public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory = null, bool retry = false, TimeSpan? retryDelay = null) : ITimingSource
 {
+    private readonly TimyUsbHubs? _hubs;
+    private readonly TimeSpan? _flushTimeout;
+    private readonly Func<string, string>? _describe;
+
+    // Tests replace the host process; a shared host otherwise serves every Timy USB source of the application.
+    internal TimyUsbSource(TimyUsbHubs hubs, string? deviceId, string sdkDirectory, bool retry = false, TimeSpan? retryDelay = null,
+        TimeSpan? flushTimeout = null, Func<string, string>? describe = null)
+        : this(deviceId, sdkDirectory, retry, retryDelay)
+    { _hubs = hubs; _flushTimeout = flushTimeout; _describe = describe ?? TimyUsbIds.FallbackLabel; }
+
+    // Status names a Timy as the Settings list does ("Timy3 · port 13, hub 2"); the journal keeps its instance ID.
+    private string Describe(string id) => (_describe ?? SystemTimingDeviceCatalog.TimyLabel)(id);
+
     // ALGE's current library (2026.10.1) and the mixed-mode x64 library it replaced.
     private static readonly string[] s_libraries = ["AlgeTimyUsb.dll", "AlgeTimyUsb.x64.dll"];
     private int _stream;
@@ -57,76 +69,58 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
             throw new IOException($"Windows blocks {Path.GetFileName(library)} because it came from the internet. "
                 + "Open the file's Properties in the USB library folder and select Unblock (see the installation guide).");
         }
-        var host = Path.Combine(AppContext.BaseDirectory, "TimyUsbHost.exe");
-        var start = new ProcessStartInfo(host)
+        TimyUsbSubscription subscription;
+        try { subscription = await (_hubs ?? TimyUsbHubs.Default).JoinAsync(folder, ct); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; } // stopped while a previous host was exiting
+        await using var joined = subscription;
+        var selection = new TimyUsbSelection(deviceId ?? "");
+        var lines = subscription.Lines;
+        string? flush = null;
+        using var flushDeadline = new CancellationTokenSource();
+        while (true)
         {
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
-            RedirectStandardError = true, RedirectStandardInput = true, WorkingDirectory = folder
-        };
-        foreach (var argument in new[] { folder, deviceId ?? "" })
-        { start.ArgumentList.Add(argument); }
-        using var process = Process.Start(start) ?? throw new IOException("The Timy USB host could not start.");
-        var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
-        using var watchdogDone = new CancellationTokenSource();
-        var forcedStop = false;
-        var watchdog = Task.Run(async () =>
-        {
+            TimyHostLine? line;
             try
             {
-                var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                using var registration = ct.Register(() => stopped.TrySetResult());
-                await stopped.Task.WaitAsync(watchdogDone.Token);
-                await Task.Delay(TimeSpan.FromSeconds(10), watchdogDone.Token);
-                if (!process.HasExited) { forcedStop = true; process.Kill(entireProcessTree: true); }
+                if (!await lines.WaitToReadAsync(flush is null ? ct : flushDeadline.Token)) { break; }
+                if (!lines.TryRead(out line)) { continue; }
             }
-            catch (OperationCanceledException) { }
-        }, CancellationToken.None);
-        using var stop = ct.Register(() =>
-        {
-            try { if (!process.HasExited) { process.StandardInput.WriteLine("STOP"); process.StandardInput.Flush(); } }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException) { }
-        });
-        try
-        {
-            // STOP asks the helper to finish; keep reading already delivered byte events until EOF.
-            while (await process.StandardOutput.ReadLineAsync(CancellationToken.None) is { } line)
+            catch (OperationCanceledException) when (flush is null && ct.IsCancellationRequested)
             {
-                var parts = line.Split('\t', 3);
-                if (parts.Length != 3) { continue; }
-                if (parts[0] == "T")
-                { await receive(new("alge-timy-sdk/v1", "Timy:" + parts[1], _stream.ToString(System.Globalization.CultureInfo.InvariantCulture), Convert.FromBase64String(parts[2]))); }
-                else if (parts[0] == "S") { status(parts[2]); }
-                else if (parts[0] == "C") { _stream++; _source = "Timy:" + parts[1]; status("Connected · Timy " + parts[1]); }
-                else if (parts[0] == "D")
-                {
+                // Stopping: what the host received before now is still delivered, up to the flush answer.
+                flush = subscription.RequestFlush();
+                flushDeadline.CancelAfter(_flushTimeout ?? TimeSpan.FromSeconds(10));
+                continue;
+            }
+            catch (OperationCanceledException) when (flush is not null)
+            {
+                await receive(new("transport-status", _source, "shutdown", Encoding.UTF8.GetBytes("USB helper did not confirm the last input. Check device memory/backup for missing impulses.")));
+                return;
+            }
+            switch (line.Kind)
+            {
+                case "F" when line.Text == flush: return;
+                case "T" when selection.Accepts(line.Id):
+                    await receive(new("alge-timy-sdk/v1", "Timy:" + line.Id, _stream.ToString(System.Globalization.CultureInfo.InvariantCulture), Convert.FromBase64String(line.Text)));
+                    break;
+                case "S" when line.Id.Length == 0: status(line.Text); break;
+                case "C":
+                    if (selection.Accepts(line.Id)) { break; } // replayed to a later subscriber, already counted
+                    if (selection.Connect(line.Id)) { _stream++; _source = "Timy:" + line.Id; status("Connected · " + Describe(line.Id)); }
+                    else if (selection.SelectedId.Length == 0)
+                    {
+                        status(Describe(line.Id) + " detected; waiting for " + (selection.IsAutomatic ? "the next connected Timy" : Describe(selection.RequestedId))
+                            + ". Choose the Timy in Settings → Timing if it moved to another USB port.");
+                    }
+                    break;
+                case "D" when selection.Disconnect(line.Id):
                     status("Timy disconnected · reconnect USB to resume");
-                    await receive(new("transport-status", "Timy:" + parts[1], "disconnect", Encoding.UTF8.GetBytes("Timy USB disconnected. Recover impulses from device memory/backup; review clock continuity.")));
-                }
-                else if (parts[0] == "E") { throw new IOException(parts[2]); }
-            }
-            if (forcedStop)
-            { await receive(new("transport-status", "Timy", "shutdown", Encoding.UTF8.GetBytes("USB helper did not stop cleanly. Check device memory/backup for missing impulses."))); }
-            if (!ct.IsCancellationRequested)
-            {
-                await process.WaitForExitAsync(ct);
-                _ = await stderr; // Never put a full native exception / arbitrary device content into diagnostics.
-                throw new IOException("Timy USB host stopped. Check the ALGE driver, USB library and Windows application-control notification.");
+                    await receive(new("transport-status", "Timy:" + line.Id, "disconnect", Encoding.UTF8.GetBytes("Timy USB disconnected. Recover impulses from device memory/backup; review clock continuity.")));
+                    break;
+                case "E": throw new IOException(line.Text);
             }
         }
-        finally
-        {
-            watchdogDone.Cancel();
-            await watchdog;
-            if (!process.HasExited)
-            {
-                try { process.StandardInput.WriteLine("STOP"); process.StandardInput.Flush(); }
-                catch (Exception ex) when (ex is IOException or InvalidOperationException) { }
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                try { await process.WaitForExitAsync(deadline.Token); }
-                catch (OperationCanceledException) { process.Kill(entireProcessTree: true); }
-            }
-            _ = await stderr;
-        }
+        if (flush is null) { throw new IOException("Timy USB host stopped. Check the ALGE driver, USB library and Windows application-control notification."); }
     }
 
     // File Explorer passes a downloaded ZIP's zone mark to the files extracted from it. The .NET Framework host refuses to

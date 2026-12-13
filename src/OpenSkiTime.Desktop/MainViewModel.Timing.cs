@@ -99,7 +99,6 @@ public sealed partial class MainViewModel
     public ObservableCollection<TimingGridRow> TimingRows { get; } = [];
     public ObservableCollection<TimingObservationRow> TimingObservations { get; } = [];
     public ObservableCollection<TimingHistoryRow> TimingHistory { get; } = [];
-    public ObservableCollection<string> TimingPorts { get; } = [];
 
     [ObservableProperty] private CompetitionDetails? _timingCompetition;
     [ObservableProperty] private int _timingRun = 1;
@@ -376,18 +375,11 @@ public sealed partial class MainViewModel
         if (entering || changingRun)
         { await HoldTimingChannelsAsync(timing); }
         RefreshTiming();
-        RefreshTimingPorts();
+        RefreshTimingDevices();
         _timingTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => { RefreshTiming(); RetryTimingStart(); });
         _timingTimer.Start();
         NotifyTiming();
         SetStatus("Timing changes save automatically. Original device data and correction history are retained.");
-    }
-
-    [RelayCommand]
-    private void RefreshTimingPorts()
-    {
-        TimingPorts.Clear();
-        foreach (var port in SerialTimingSource.PortNames()) { TimingPorts.Add(port); }
     }
 
     // ALGE Results history is read from when this run's capture first started (so triggers during an interruption are

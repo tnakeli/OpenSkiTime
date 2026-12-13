@@ -44,7 +44,13 @@ public sealed partial class MainViewModel
     [NotifyPropertyChangedFor(nameof(IsReportDeviceAlge))]
     [NotifyPropertyChangedFor(nameof(IsReportDeviceReplay))]
     private string _reportDeviceSource = TimingSourceTypes.TimyUsbLabel;
-    [ObservableProperty] private string _reportDeviceUsbId = "";
+    private string _reportDeviceUsbId = "";
+    // Chosen from TimyUsbChoices: a list control must not clear it. Windows instance IDs are case-insensitive.
+    public string ReportDeviceUsbId
+    {
+        get => _reportDeviceUsbId;
+        set { if (value is not null) { SetProperty(ref _reportDeviceUsbId, TimyUsbIds.Normalize(value)); } }
+    }
     [ObservableProperty] private string _reportDevicePort = "";
     [ObservableProperty] private int _reportDeviceBaud = 38400;
     [ObservableProperty] private string _reportDeviceAlgeStartDevice = "";
@@ -135,7 +141,7 @@ public sealed partial class MainViewModel
         {
             ReportDeviceDate = draft.Header.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
-        if (ReportDevicePorts.Count == 0) { RefreshReportDevicePorts(); }
+        RefreshReportDevicePorts();
     }
 
     [RelayCommand]
@@ -143,9 +149,10 @@ public sealed partial class MainViewModel
     {
         try
         {
+            RefreshTimingDevices();
             var selected = ReportDevicePort ?? "";
             ReportDevicePorts.Clear();
-            foreach (var port in SerialTimingSource.PortNames()) { ReportDevicePorts.Add(port); }
+            foreach (var port in _connectedPorts) { ReportDevicePorts.Add(port.Name); }
             ReportDevicePort = selected.Length != 0 ? selected : ReportDevicePorts.FirstOrDefault() ?? "";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or PlatformNotSupportedException)

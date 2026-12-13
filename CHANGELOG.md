@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- **Timys and COM ports are chosen from lists.** Settings → Timing and the timing report device read list the Timys connected to this computer, named by their USB port, and the COM ports with the name of the device behind them. A Timy is recognized by its USB port: keep each Timy in the same port. A chosen device that is not connected stays selected and is marked.
+
+### Fixed
+
+- **Two Timys over USB at the same time.** Primary timing and the B Clock (or a device read) can each receive from their own Timy. Before, only the first connection received anything, because ALGE's library opens every connected Timy.
+- **The COM port list in Settings → Timing** is filled when Settings opens, not only after Timing has been opened.
+
 ## [0.6.5] - 2026-12-10
 
 This version uses live protocol 2 and keeps the `.ost` series format of 0.6.0.

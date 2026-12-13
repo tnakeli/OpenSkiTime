@@ -18,7 +18,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     TimeProvider? timeProvider = null, UiPreferencesStore? uiPreferencesStore = null,
     IAuditTrailReader? auditReader = null, DebugBundleExporter? debugBundleExporter = null,
     UpdateClient? updateClient = null, bool installedCopy = false, AutomaticBackupPreferencesStore? backupPreferencesStore = null,
-    IAlgeDriverSetup? algeDriverSetup = null) : ObservableObject, IDisposable
+    IAlgeDriverSetup? algeDriverSetup = null, Devices.ITimingDeviceCatalog? deviceCatalog = null) : ObservableObject, IDisposable
 {
     private static readonly string[] s_dateFormats = ["dd.MM.yyyy", "d.M.yyyy"];
     private readonly RecentSeriesStore _recentSeriesStore = recentSeriesStore ?? new();

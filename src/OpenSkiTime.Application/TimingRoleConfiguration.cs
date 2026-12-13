@@ -105,7 +105,7 @@ public sealed record TimingConnection(TimingSourceType Source)
 
     [JsonIgnore] public string Summary => Source switch
     {
-        TimingSourceType.TimyUsb => UsbId.Trim().Length == 0 ? "first connected Timy" : "USB ID " + UsbId.Trim(),
+        TimingSourceType.TimyUsb => UsbId.Trim().Length == 0 ? "first connected Timy" : "Timy " + UsbId.Trim()[(UsbId.Trim().LastIndexOf('\\') + 1)..],
         TimingSourceType.Mt1Serial => Port.Trim().Length == 0 ? "no COM port" : $"{Port.Trim()} · {BaudRate}",
         TimingSourceType.AlgeResults => AlgeDeviceId.Trim().Length == 0 ? "no device ID" : "device " + AlgeDeviceId.Trim(),
         TimingSourceType.Simulator => "training",
@@ -222,7 +222,7 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
         { throw new DomainValidationException($"{group}: training sources (Simulator, Replay file) and real devices cannot be mixed."); }
         var timys = connections.Where(x => x.First().Connection.Source == TimingSourceType.TimyUsb).ToArray();
         if (timys.Length > 1 && timys.Any(x => x.First().Connection.UsbId.Trim().Length == 0))
-        { throw new DomainValidationException($"{group}: with several Timy USB devices, enter an explicit USB device ID for each."); }
+        { throw new DomainValidationException($"{group}: with several Timy USB devices, choose the Timy of each connection from the list."); }
         var ports = connections.Where(x => x.First().Connection.Source == TimingSourceType.Mt1Serial)
             .Select(x => x.First().Connection.Port.Trim().ToUpperInvariant()).ToArray();
         if (ports.Distinct().Count() != ports.Length)
@@ -306,7 +306,7 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
             {
                 if (a.Source == TimingSourceType.TimyUsb && b.Source == TimingSourceType.TimyUsb
                     && (a.UsbId.Trim().Length == 0 || b.UsbId.Trim().Length == 0 || string.Equals(a.UsbId.Trim(), b.UsbId.Trim(), StringComparison.OrdinalIgnoreCase)))
-                { throw new DomainValidationException("For Timy USB clocks in both primary timing and B Clock, enter separate explicit USB device IDs."); }
+                { throw new DomainValidationException("For Timy USB clocks in both primary timing and B Clock, choose a different Timy for each from the list."); }
                 if (a.Source == TimingSourceType.Mt1Serial && b.Source == TimingSourceType.Mt1Serial
                     && string.Equals(a.Port.Trim(), b.Port.Trim(), StringComparison.OrdinalIgnoreCase))
                 { throw new DomainValidationException("Primary timing and B Clock cannot use the same serial port."); }
