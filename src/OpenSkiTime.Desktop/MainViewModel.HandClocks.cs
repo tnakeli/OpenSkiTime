@@ -269,6 +269,12 @@ public sealed partial class MainViewModel
                 // The source has ended or keeps retrying (unplugged, library missing, refused sign-in): nothing arrives.
                 text = "not receiving"; problem = true; details.Add($"Hand {HandLabel(role).ToLowerInvariant()}: {state.Connection}");
             }
+            else if (state.EvidenceHeld)
+            {
+                // Saved, but not shown until the file says which run each ALGE Results reading belongs to.
+                text = "held"; problem = true;
+                details.Add($"Hand {HandLabel(role).ToLowerInvariant()}: readings are saved but held until the run windows can be read from the file; check storage");
+            }
             else if (!onRun)
             {
                 // A device message still in progress holds the hand clock on the run A has left; it follows when complete.

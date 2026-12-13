@@ -10,6 +10,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **Hand clocks.** **Settings → Timing devices** has an optional **Hand clocks** card for a hand clock at the start, at the finish or both, each on a device of its own. Hand clocks are recorded while Timing is open, like the B Clock, and never change race times. **Hand times** in Timing shows each hand time beside its A time with the difference, and the timing report fills the hand start and hand finish times of its samples from them.
 
+### Fixed
+
+- **B and hand times from another run.** ALGE Results reads its history again on its regular checks, on reconnects and when Timing is opened again, so a B or hand clock could receive another run's triggers. A trigger taken while another run was being timed (and this one was not) is kept as raw input but is no longer counted as a time of this run, in Timing, in the timing report, in EET or at report approval. This also applies to files from earlier versions.
+- **Timing report after setting training times aside.** B and hand times filled from a training run's recordings are no longer restored into the report of the real run; the cells are filled again from the real run's own recordings. The earlier saved report revision keeps them.
+
 ## [0.6.5] - 2026-12-10
 
 This version uses live protocol 2 and keeps the `.ost` series format of 0.6.0.
