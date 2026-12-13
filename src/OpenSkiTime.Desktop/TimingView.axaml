@@ -230,7 +230,7 @@
     <Grid ColumnDefinitions="*,Auto"><TextBlock Name="HandTimesLabelText" Text="{Binding HandTimesLabel}" Classes="fieldLabel" VerticalAlignment="Center" /><Button Name="HideHandTimesButton" Grid.Column="1" Content="Hide hand times" Command="{Binding ToggleHandTimesCommand}" Classes="secondaryAction compactAction" Focusable="False" /></Grid>
     <DataGrid Grid.Row="1" Name="HandTimesGrid" ItemsSource="{Binding HandTimingRows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False" RowHeight="24" MaxHeight="185" Focusable="False">
      <DataGrid.Columns>
-      <DataGridTextColumn Header="BIB" Binding="{Binding Bib}" Width="48" /><DataGridTextColumn Header="POINT" Binding="{Binding Point}" Width="70" />
+      <DataGridTextColumn Header="BIB" Binding="{Binding Bib}" Width="Auto" MinWidth="48" /><DataGridTextColumn Header="POINT" Binding="{Binding Point}" Width="70" />
       <DataGridTextColumn Header="A" Binding="{Binding A}" Width="160" /><DataGridTextColumn Header="HAND" Binding="{Binding Hand}" Width="160" />
       <DataGridTextColumn Header="HAND − A (s)" Binding="{Binding Difference}" Width="116" /><DataGridTextColumn Header="CHECK" Binding="{Binding Check}" Width="*" MinWidth="90" />
      </DataGrid.Columns>

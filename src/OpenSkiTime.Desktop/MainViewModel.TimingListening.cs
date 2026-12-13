@@ -190,8 +190,10 @@ public sealed partial class MainViewModel
             { SetStatus($"Timing is off: {onCourse} competitor(s) on course. Impulses are not received until Timing is open again.", error: true); }
         });
         RefreshTiming();
-        if (!timing.IsActive) { RequestAuxiliaryStops(); StopBackupClock(); StopHandClocks(); }
-        else { RetryTimingLater(); } // the stop waits for storage; an open Timing view starts again afterwards
+        // The supporting clocks stop with the view also when A still has to drain: none of them keeps recording against
+        // the run that was left. Their own unsaved input stays queued for recovery.
+        RequestAuxiliaryStops(); StopBackupClock(); StopHandClocks();
+        if (timing.IsActive) { RetryTimingLater(); } // the stop waits for storage; an open Timing view starts again afterwards
         IsTimingBusy = false;
     }
 

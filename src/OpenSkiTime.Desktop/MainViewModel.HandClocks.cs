@@ -63,13 +63,32 @@ public sealed partial class MainViewModel
     private static string HandLabel(AuxiliaryTimingRole role) => role == AuxiliaryTimingRole.HandStart ? "Start" : "Finish";
 
     // The capture of one hand clock, validated on its own: a wrong setting of the other hand clock or the B Clock never
-    // keeps this one from recording. Devices held by other live captures are refused when it opens.
+    // keeps this one from recording. A valid B Clock and a valid other hand clock are included, so a device they will
+    // open is refused here already, before any capture starts; devices of live captures are refused again when it opens.
     private static TimingCaptureSource HandCapture(TimingRoleConfiguration configuration, AuxiliaryTimingRole role, DateOnly date, DateTimeOffset? since)
     {
         var own = configuration.ForHandClock(HandTimingRole(role));
         own.Validate();
+        if (configuration.HasBackupClock && IsValid(configuration.WithoutHandClocks()))
+        { own = own with { Assignments = own.Assignments.Concat(configuration.Assignments.Where(x => x.Role.IsBackup)).ToArray() }; }
+        var other = HandTimingRole(role == AuxiliaryTimingRole.HandStart ? AuxiliaryTimingRole.HandFinish : AuxiliaryTimingRole.HandStart);
+        if (configuration.Find(other) is { } otherHand && IsValid(configuration.ForHandClock(other)))
+        { own = own.With(otherHand); }
+        own.Validate();
         return own.HandCapture(role, date, since);
+
+        static bool IsValid(TimingRoleConfiguration candidate)
+        {
+            try { candidate.Validate(); return true; }
+            catch (DomainValidationException) { return false; }
+        }
     }
+
+    // Device sources report an outage through their status while they keep retrying (unplugged cable, missing library,
+    // closed port, ALGE Results rate limit): nothing can arrive until it ends.
+    private static bool IsTransportOutage(string connection) =>
+        connection.StartsWith("Disconnected", StringComparison.Ordinal) || connection.StartsWith("Not receiving", StringComparison.Ordinal)
+        || connection.Contains("disconnected", StringComparison.OrdinalIgnoreCase) || connection.Contains("retrying", StringComparison.OrdinalIgnoreCase);
 
     // Called after A has started capturing. Never throws and never awaits the hand clocks.
     private void StartHandClocks(DateOnly date, DateTimeOffset? since)
@@ -231,17 +250,23 @@ public sealed partial class MainViewModel
             // Without timing only what still needs the operator is shown: unsaved input or a failed close.
             if (!timing && !open && fault is not { Length: > 0 }) { continue; }
             if (timing && !configured.Contains(role) && !open) { continue; }
-            var live = open && state!.Live && timing;
+            var onRun = open && state!.ListId == workspace.Timing?.ListId;
+            var live = open && state!.Live && timing && onRun;
             active |= live;
             string text;
             if (fault is { Length: > 0 }) { text = open && !timing ? "not closed" : "unavailable"; problem = true; details.Add($"Hand {HandLabel(role).ToLowerInvariant()}: {fault}"); }
             else if (!timing) { text = "closing…"; details.Add($"Hand {HandLabel(role).ToLowerInvariant()}: saving its last input"); }
             else if (!open && _handClockConnecting.Contains(role)) { text = "connecting…"; }
             else if (!open) { text = "unavailable"; problem = true; details.Add($"Hand {HandLabel(role).ToLowerInvariant()}: not connected"); }
-            else if (!state!.IsReceiving)
+            else if (!state!.IsReceiving || IsTransportOutage(state.Connection))
             {
-                // The source has ended (unplugged, library missing, refused sign-in): it receives nothing until reconnected.
+                // The source has ended or keeps retrying (unplugged, library missing, refused sign-in): nothing arrives.
                 text = "not receiving"; problem = true; details.Add($"Hand {HandLabel(role).ToLowerInvariant()}: {state.Connection}");
+            }
+            else if (!onRun)
+            {
+                // A device message still in progress holds the hand clock on the run A has left; it follows when complete.
+                text = "changing runs…"; details.Add($"Hand {HandLabel(role).ToLowerInvariant()}: still on the previous run until its current device message is complete");
             }
             else
             {
