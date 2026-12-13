@@ -274,6 +274,12 @@ public sealed class AuxiliaryTimingStorageTests
         Assert.True(Assert.Single(previous.Sessions).Capture.CleanStop);
         Assert.True(Assert.Single(next.Sessions).Capture.CleanStop);
         Assert.Single(previous.Packets); Assert.Single(next.Packets);
+        // The impulse came while Run 1 was still active (the change waited for storage): kept in Run 2 for review, with
+        // its original bytes, but never Run 2 B Clock evidence.
+        var notice = Assert.Single(next.Decode(new AlgeDecoderFactory())).Observation;
+        Assert.Equal(ObservationKind.Invalid, notice.Kind);
+        Assert.Contains("previous run was still active", notice.Message, StringComparison.Ordinal);
+        Assert.Contains(Convert.ToBase64String(Encoding.ASCII.GetBytes("0001 C0 13:00:00.0000\r")), notice.Message, StringComparison.Ordinal);
         Assert.Equal(0, auxiliary.State(AuxiliaryTimingRole.B).Pending);
         Assert.Null(auxiliary.State(AuxiliaryTimingRole.B).Fault);
     }

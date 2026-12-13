@@ -253,7 +253,8 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                         if (packet.Bytes.Length > 4_000_000) { throw new IOException("Device frame exceeds the capture size limit."); }
                         Interlocked.Increment(ref _pending);
                         await _queue.Writer.WriteAsync(new(Packet: packet with
-                        { Bytes = packet.Bytes.ToArray(), ReceivedAt = packet.ReceivedAt ?? clock.GetUtcNow() }, Source: index));
+                        { Bytes = packet.Bytes.ToArray(), ReceivedAt = packet.ReceivedAt ?? clock.GetUtcNow(),
+                          Monotonic = packet.Monotonic ?? System.Diagnostics.Stopwatch.GetTimestamp() }, Source: index));
                     }, status => Volatile.Write(ref _connections[index], status), _cancel.Token);
                     if (!_cancel.IsCancellationRequested) { Volatile.Write(ref _connections[index], "Source completed · disconnect to finish capture"); }
                 }
@@ -273,6 +274,10 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
         {
             var sequences = new long[sessions.Length];
             RunChange? change = null;
+            // When the last run change became durable (monotonic). Input received before it but written after it (it
+            // waited while the change waited for storage) arrived while the previous run was active: it is journalled in
+            // the new run as a review notice holding the original bytes, never as evidence of the new run.
+            var switchedAt = long.MinValue;
             await foreach (var input in _queue.Reader.ReadAllAsync())
             {
                 if (input.Change is { } requested)
@@ -280,8 +285,15 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                     if (change is null) { change = requested; }
                     else { requested.Completion.TrySetException(new SeriesFileException("An auxiliary run change is already waiting for the current device message.")); }
                 }
-                if (input.Packet is { } packet)
+                if (input.Packet is { } received)
                 {
+                    var packet = received;
+                    if (received.Monotonic is { } at && at < switchedAt && received.Protocol != "transport-status")
+                    {
+                        packet = new("transport-status", received.Source, "before-run-change", Encoding.UTF8.GetBytes(
+                            $"Received while the previous run was still active (the run change was waiting for storage); kept for review, not evidence of this run. Original {received.Protocol} input, stream {received.Stream} (base64): {Convert.ToBase64String(received.Bytes)}"),
+                            received.ReceivedAt);
+                    }
                     var session = sessions[input.Source];
                     var raw = new RawTimingPacket(session.Capture.Id, ++sequences[input.Source], packet.ReceivedAt ?? clock.GetUtcNow(),
                         packet.Protocol, packet.Source, packet.Stream, packet.Bytes);
@@ -308,6 +320,7 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                             await DurableAsync(async () => { next = await store.SwitchAuxiliaryCaptureAsync(previousId, nextListId, changedAt); });
                             nextSessions[i] = next!;
                         }
+                        switchedAt = System.Diagnostics.Stopwatch.GetTimestamp();
                         _decoders.Clear(); _observations.Clear(); Array.Clear(sequences);
                         lock (_viewGate)
                         {
