@@ -11,6 +11,8 @@ internal sealed record TimyHostLine(string Kind, string Id, string Text, DateTim
 {
     /// <summary>The helper's monotonic receive stamp (<see cref="System.Diagnostics.Stopwatch.GetTimestamp"/>), when it sent one.</summary>
     public long? Monotonic { get; init; }
+    /// <summary>Another Timy's connection notice: status only, queued outside the timing-data backlog.</summary>
+    internal bool Notice { get; init; }
 
     public static TimyHostLine? Parse(string line, DateTimeOffset readAt)
     {
@@ -261,8 +263,13 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
     // Device lines may fill the backlog; flush answers (stop, barriers) have room of their own beyond it, in the same
     // order as the lines, so a full backlog never turns a control answer into an overflow.
     private const int ControlRoom = 64;
-    private readonly Channel<TimyHostLine> _lines = Channel.CreateBounded<TimyHostLine>(new BoundedChannelOptions(backlog + ControlRoom)
+    // Another Timy connecting is a status notice: it has room of its own too (at most this many waiting, the rest left
+    // out), so it never takes a slot of the timing-data backlog.
+    private const int NoticeRoom = 16;
+    private readonly Channel<TimyHostLine> _lines = Channel.CreateBounded<TimyHostLine>(new BoundedChannelOptions(backlog + ControlRoom + NoticeRoom)
         { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
+    private int _notices;
+    private ChannelReader<TimyHostLine>? _reader;
     private readonly object _gate = new();
     private string? _flush;
     private bool _acknowledged;
@@ -323,7 +330,21 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
         hub.AbandonIfStillJoining(this, new IOException("The Timy USB helper stopped responding. Receiving starts again; check device memory/backup for impulses of this interruption."));
     });
 
-    public ChannelReader<TimyHostLine> Lines => _lines.Reader;
+    public ChannelReader<TimyHostLine> Lines => _reader ??= new NoticeCountingReader(this, _lines.Reader);
+
+    private sealed class NoticeCountingReader(TimyUsbSubscription owner, ChannelReader<TimyHostLine> inner) : ChannelReader<TimyHostLine>
+    {
+        public override bool TryRead([System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out TimyHostLine item)
+        {
+            if (!inner.TryRead(out item)) { return false; }
+            if (item.Notice) { Interlocked.Decrement(ref owner._notices); }
+            return true;
+        }
+        public override ValueTask<bool> WaitToReadAsync(CancellationToken cancellationToken = default) => inner.WaitToReadAsync(cancellationToken);
+        public override Task Completion => inner.Completion;
+        public override bool CanCount => true;
+        public override int Count => inner.Count;
+    }
     public bool IsStopping { get { lock (_gate) { return _flush is not null; } } }
     /// <summary>The host answered this subscription's stop: everything before the answer is in the lines.</summary>
     public bool IsStopConfirmed { get { lock (_gate) { return _acknowledged; } } }
@@ -367,13 +388,19 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
                 case "D": unrelated = !_selection.Disconnect(line.Id); break;
                 case "T" when !_selection.Accepts(line.Id): return;
             }
-            if (unrelated && (_lines.Reader.Count >= backlog || line.Kind == "D")) { return; }
+            if (unrelated)
+            {
+                if (line.Kind == "D" || Volatile.Read(ref _notices) >= NoticeRoom) { return; }
+                Interlocked.Increment(ref _notices);
+                if (!_lines.Writer.TryWrite(line with { Notice = true })) { Interlocked.Decrement(ref _notices); }
+                return;
+            }
             // The stop answer counts when it arrives, however full this backlog is: the lines before it are all here.
             // Another subscriber's answer is none of this one's.
             var answer = line.Kind == "F" && line.Text == _flush;
             if (line.Kind == "F" && !answer && !_barriers.ContainsKey(line.Text)) { return; }
             if (answer) { _acknowledged = true; }
-            if ((line.Kind != "F" && _lines.Reader.Count >= backlog) || !_lines.Writer.TryWrite(line))
+            if ((line.Kind != "F" && _lines.Reader.Count - Volatile.Read(ref _notices) >= backlog) || !_lines.Writer.TryWrite(line))
             {
                 if (answer) { CompleteLocked(null); return; }
                 _overflowed = true;

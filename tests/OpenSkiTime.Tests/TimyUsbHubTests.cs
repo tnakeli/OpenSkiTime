@@ -445,13 +445,18 @@ public sealed class TimyUsbHubTests : IDisposable
         Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
         var hubs = Hubs(backlog: 4);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library),
-            async packet => { if (packet.Protocol.StartsWith("alge-timy-sdk/v1", StringComparison.Ordinal)) { await release.Task; } }); // A's storage has stalled
+        var stalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library), async packet =>
+        {
+            if (packet.Protocol.StartsWith("alge-timy-sdk/v1", StringComparison.Ordinal)) { stalled.TrySetResult(); await release.Task; } // A's storage has stalled
+        });
         using var b = new Receiver(new TimyUsbSource(hubs, TimyB, _library));
         await a.StartedAsync(); await b.StartedAsync();
         var host = Assert.Single(_hosts);
         host.Emit("C", TimyA, "Connected"); host.Emit("C", TimyB, "Connected");
+        // One impulse is with storage, three wait: one slot of A's backlog is left.
         for (var i = 0; i < 4; i++) { host.Emit("T", TimyA, Chunk($" {i:0000} C0 10:00:00.0000 00\r")); }
+        await stalled.Task.WaitAsync(TimeSpan.FromSeconds(10));
         // The B Clock Timy is unplugged and plugged in again, many times, while A's buffer is full.
         for (var i = 0; i < 10; i++)
         {
@@ -460,8 +465,9 @@ public sealed class TimyUsbHubTests : IDisposable
         }
         host.Emit("T", TimyB, Chunk(" 0001 C1 10:00:01.0000 00\r"));
         await b.UntilAsync(() => b.Texts.Count == 1);
+        host.Emit("T", TimyA, Chunk(" 0004 C0 10:00:00.0000 00\r")); // the last slot is still A's
         release.SetResult();
-        await a.UntilAsync(() => a.Texts.Count == 4);
+        await a.UntilAsync(() => a.Texts.Count == 5);
         Assert.False(a.Task.IsCompleted); // primary capture is still receiving
         await a.StopAsync(); await b.StopAsync();
     }
