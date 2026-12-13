@@ -75,12 +75,40 @@ public sealed class SeriesMigrationTests : IDisposable
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         Assert.Equal("Levi Weekend", (await workspace.OpenAsync(path)).Values.Name);
         await workspace.CloseAsync();
-        Assert.Equal(3L, await ScalarAsync(path, "PRAGMA user_version"));
+        Assert.Equal((long)SeriesMigrations.Current, await ScalarAsync(path, "PRAGMA user_version"));
         var backup = Assert.Single(Backups());
         Assert.Equal((long)baselineVersion, await ScalarAsync(backup, "PRAGMA user_version"));
         Assert.Equal("Slalom", await ScalarAsync(backup, "SELECT Name FROM Competitions"));
         Assert.Equal(0L, await ScalarAsync(backup, "SELECT count(*) FROM sqlite_schema WHERE name = 'CompetitionAnnouncements'"));
         Assert.Equal("Slalom", Assert.Single((await workspace.OpenAsync(path)).Competitions).Values.Name);
+    }
+
+    [Fact]
+    public async Task V3FilesUpgradeToTheJournalMarkVersionUnchangedWithBackup()
+    {
+        var path = await CreateAsync("v3.ost");
+        await using (var setup = new SeriesWorkspace(new SqliteSeriesFileStore()))
+        {
+            await setup.OpenAsync(path);
+        }
+        var schema = await SchemaOfAsync(path);
+        await ScalarAsync(path, "PRAGMA user_version = 3;");
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        Assert.Equal("Slalom", Assert.Single((await workspace.OpenAsync(path)).Competitions).Values.Name);
+        await workspace.CloseAsync();
+        // Only the version changes: 0.6.5 and earlier, which do not know the timing journal's framing marks, refuse it.
+        Assert.Equal(4L, await ScalarAsync(path, "PRAGMA user_version"));
+        Assert.Equal(schema, await SchemaOfAsync(path));
+        var backup = Assert.Single(Backups());
+        Assert.Equal(3L, await ScalarAsync(backup, "PRAGMA user_version"));
+        Assert.Equal("Slalom", await ScalarAsync(backup, "SELECT Name FROM Competitions"));
+    }
+
+    private static async Task<string[]> SchemaOfAsync(string path)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        await connection.OpenAsync();
+        return await SqliteSeriesFileStore.SchemaAsync(connection, CancellationToken.None);
     }
 
     [Fact]
@@ -100,7 +128,7 @@ public sealed class SeriesMigrationTests : IDisposable
         var first = reserve with { Action = LiveLedgerAction.PrepareLive, QualifyingSnapshot = "{\"version\":1}" };
         Assert.Equal(new LiveLedgerState(2, true, first.QualifyingSnapshot), await workspace.UpdateLiveLedgerAsync(path, first, CancellationToken.None));
         await workspace.CloseAsync();
-        Assert.Equal(3L, await ScalarAsync(path, "PRAGMA user_version"));
+        Assert.Equal((long)SeriesMigrations.Current, await ScalarAsync(path, "PRAGMA user_version"));
         var backup = Assert.Single(Backups());
         Assert.Equal(2L, await ScalarAsync(backup, "PRAGMA user_version"));
         Assert.Equal(0L, await ScalarAsync(backup, "SELECT count(*) FROM sqlite_schema WHERE name = 'LivePublicationLedger'"));

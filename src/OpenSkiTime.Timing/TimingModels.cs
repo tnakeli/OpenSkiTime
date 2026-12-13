@@ -9,7 +9,6 @@ public enum TimingStatus { Ready, OnCourse, Finished, DNS, DNF, DSQ, NPS, Review
 // ManualTime is appended so the numeric values stored in existing audit rows keep their meaning.
 public enum DecisionKind { Assignment, Status, Time, StartOrder, ManualTime }
 
-// Ticks are integer 100 ns units. Device precision is retained separately; receive time never determines race time.
 /// <summary>Protocol names as decoders see them.</summary>
 public static class TimingProtocols
 {
@@ -35,6 +34,7 @@ public static class TimingProtocols
     public static bool IsPriorRun(string protocol) => protocol is not null && protocol.EndsWith(PriorRunSuffix, StringComparison.Ordinal);
 }
 
+// Ticks are integer 100 ns units. Device precision is retained separately; receive time never determines race time.
 public sealed record TimingObservation(string Key, Guid SessionId, long PacketSequence, string Source,
     string Fingerprint, ObservationKind Kind, int? Channel, long? DeviceTicks, int Precision,
     int? SuggestedBib, bool Manual, string ClockId, string Message)
@@ -51,8 +51,8 @@ public sealed record TimingObservation(string Key, Guid SessionId, long PacketSe
     // (hundredths) applies.
     public bool ManualEntry { get; init; }
     // The packet holding the line's first device text, when the decoder tells it apart from padding before it
-    // (PacketSequence, part of the key, is where the line's bytes began). Live capture uses it to tell which run the
-    // input belongs to; nothing is replayed or keyed from it.
+    // (PacketSequence, part of the key, is where the line's bytes began). It tells which run the input belongs to: live
+    // assignment after a run change, and input marked as received before a run change; no key or time is derived from it.
     public long? ContentSequence { get; init; }
     // How the operator-entered time was obtained; null for device input.
     public ManualTimeSource? EntrySource { get; init; }

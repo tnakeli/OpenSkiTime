@@ -131,13 +131,13 @@ public interface ITimingSource : IAsyncDisposable
     Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct);
 }
 
-/// <summary>A source that may hold input it already received (for example a device helper's buffer) and can deliver it
-/// on request, so a run change waits for input that belongs to the run being left.</summary>
 /// <summary>The inner cause of a run change refused because a source did not deliver the input it had already received
 /// (it was interrupted, or did not answer): the run stays as it is, and stopping capture to change it anyway would lose the
 /// order of that input.</summary>
 public sealed class TimingInputUndeliveredException(string message, Exception? inner = null) : IOException(message, inner);
 
+/// <summary>A source that may hold input it already received (for example a device helper's buffer) and can deliver it
+/// on request, so a run change waits for input that belongs to the run being left.</summary>
 public interface IOrderedTimingSource
 {
     /// <summary>Completes when every input this source received before the call has been passed to its receive callback.</summary>
