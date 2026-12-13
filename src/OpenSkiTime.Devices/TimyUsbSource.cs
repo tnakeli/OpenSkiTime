@@ -118,10 +118,10 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
     {
         if (selection.IsAutomatic) { return Describe(detected) + " detected; waiting for the next connected Timy."; }
         // A library without Windows instance IDs numbers its connections; no chosen Timy can match that.
-        if (!detected.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase))
+        if (!TimyUsbSelection.IsInstanceId(detected))
         { return "This ALGE USB library does not report USB ports, so a chosen Timy cannot be found. Use Automatic in Settings → Timing, or install the current library."; }
         // A choice saved by an earlier OpenSkiTime (a connection number) is no USB port.
-        if (!selection.RequestedId.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase))
+        if (selection.IsLegacyChoice)
         { return "The Timy saved for this role is an old connection number. Choose the Timy again in Settings → Timing."; }
         return Describe(detected) + " detected; waiting for " + Describe(selection.RequestedId)
             + ". Choose the Timy in Settings → Timing if it moved to another USB port.";

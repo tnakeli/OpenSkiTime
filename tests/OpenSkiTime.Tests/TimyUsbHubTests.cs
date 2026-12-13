@@ -321,14 +321,63 @@ public sealed class TimyUsbHubTests : IDisposable
         Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
         var hubs = Hubs();
         using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
-        using var b = new Receiver(new TimyUsbSource(hubs, "2", _library));
+        using var b = new Receiver(new TimyUsbSource(hubs, "1", _library));
         await a.StartedAsync(); await b.StartedAsync();
         var host = Assert.Single(_hosts);
         host.Emit("C", "1", "Connected"); // a library without instance IDs numbers its connections
+        host.Emit("T", "1", Chunk(" 0001 C0 10:00:00.1234 00\r"));
         await a.UntilAsync(() => a.Statuses.Any(x => x.Contains("does not report USB ports", StringComparison.Ordinal)));
         host.Emit("C", TimyB, "Connected");
         await b.UntilAsync(() => b.Statuses.Any(x => x.Contains("old connection number", StringComparison.Ordinal)));
         await a.StopAsync(); await b.StopAsync();
+        // A connection number names no device: even when it matches, it never receives (it may be another Timy).
+        Assert.Empty(b.Texts);
+        Assert.DoesNotContain(b.Statuses, x => x.StartsWith("Connected", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AnotherSourcesStopAnswerTakesNoRoomInAFullBuffer()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs(backlog: 4);
+        var storing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library),
+            async packet => { if (packet.Protocol == "alge-timy-sdk/v1") { storing.TrySetResult(); await release.Task; } });
+        using var b = new Receiver(new TimyUsbSource(hubs, TimyB, _library));
+        await a.StartedAsync(); await b.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected"); host.Emit("C", TimyB, "Connected");
+        host.Emit("T", TimyA, Chunk(" 0000 C0 10:00:00.0000 00\r"));
+        await storing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        for (var i = 1; i <= 4; i++) { host.Emit("T", TimyA, Chunk($" {i:0000} C0 10:00:00.0000 00\r")); } // A's buffer is full
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        await b.StopAsync(); // B's stop answer passes A by
+        release.SetResult();
+        await a.UntilAsync(() => a.Texts.Count == 5);
+        Assert.False(a.Task.IsCompleted);
+        await a.StopAsync();
+    }
+
+    [Fact]
+    public async Task ASourceJoiningLaterDoesNotReceiveInputFromBeforeItsStart()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected"); host.Emit("C", TimyB, "Connected");
+        await a.UntilAsync(() => a.Statuses.Contains("Connected · Timy SYNTHETIC&0&11"));
+        var beforeJoin = DateTimeOffset.UtcNow.AddSeconds(-1).UtcTicks;
+        using var report = new Receiver(new TimyUsbSource(hubs, TimyB, _library));
+        await report.StartedAsync();
+        // Timy B input the helper received before the report read started, still on its way, then new input.
+        host.Emit("T", TimyB, beforeJoin + "\t" + Chunk(" 0001 C0 09:00:00.0000 00\r"));
+        host.Emit("T", TimyB, DateTimeOffset.UtcNow.AddSeconds(1).UtcTicks + "\t" + Chunk(" 0002 C0 10:00:00.0000 00\r"));
+        await report.UntilAsync(() => report.Texts.Count == 1);
+        await report.StopAsync(); await a.StopAsync();
+        Assert.Equal([" 0002 C0 10:00:00.0000 00\r"], report.Texts);
     }
 
     [Fact]

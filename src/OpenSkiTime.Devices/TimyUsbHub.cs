@@ -101,7 +101,10 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
     {
         lock (_gate)
         {
-            subscription = new TimyUsbSubscription(this, requestedId, hubs.Backlog, hubs.Time);
+            // A later subscriber starts at its join: input the helper received before belongs to the subscribers then.
+            // The first one takes everything from the helper's start.
+            var from = _subscribers.Count == 0 && _connected.Count == 0 && _status is null ? DateTimeOffset.MinValue : hubs.Time.GetUtcNow();
+            subscription = new TimyUsbSubscription(this, requestedId, hubs.Backlog, hubs.Time, from);
             stopping = _stopping ?? Task.CompletedTask;
             if (_stopping is not null) { return false; }
             if (_status is { } status) { subscription.Write(status); }
@@ -187,7 +190,7 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
 /// source still is with earlier lines. Every line before the answer is delivered. Only the wait for the answer is
 /// limited: without it in time (or when the host ends first), the lines already here are still delivered and the source
 /// reports an unconfirmed stop. A backlog beyond the limit fails this subscription only, with an error, never silently.</remarks>
-internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, int backlog, TimeProvider time) : IAsyncDisposable
+internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, int backlog, TimeProvider time, DateTimeOffset from) : IAsyncDisposable
 {
     // The same selection the source makes, applied before buffering: input of any other Timy cannot fill this backlog.
     // Connection lines always pass, so the source's own selection follows the same order.
@@ -238,10 +241,12 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
             {
                 case "C": _selection.Connect(line.Id); break;
                 case "D": _selection.Disconnect(line.Id); break;
-                case "T" when !_selection.Accepts(line.Id): return;
+                case "T" when !_selection.Accepts(line.Id) || line.ReceivedAt < from: return;
             }
             // The stop answer counts when it arrives, however full this backlog is: the lines before it are all here.
+            // Another subscriber's answer is none of this one's.
             var answer = line.Kind == "F" && line.Text == _flush;
+            if (line.Kind == "F" && !answer) { return; }
             if (answer) { _acknowledged = true; }
             if (!_lines.Writer.TryWrite(line))
             {

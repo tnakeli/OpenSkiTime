@@ -216,8 +216,10 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     // When the last live run change took effect. A packet the source received before it (its ReceivedAt is earlier) was
     // still on its way, for example in a device helper's buffer, and belongs to the previous run: never assigned automatically.
     private DateTimeOffset _runChangedAt = DateTimeOffset.MinValue;
-    // Receive time of the packet where each stream's unfinished line began: a line is as old as its first part.
-    private readonly Dictionary<(Guid, string, string, string), DateTimeOffset> _lineStarted = [];
+    // Receive time of recent live packets. An observation is as old as the packet where its line began (its PacketSequence),
+    // also when a later packet completes it.
+    private readonly Dictionary<(Guid Session, long Sequence), DateTimeOffset> _packetReceived = [];
+    private const int ReceiveTimeWindow = 4096;
     // Forerunners of the selected run (from its race information). Timed before the competitors, never ranked.
     private IReadOnlyList<TimingForerunner> _forerunners = [];
     private readonly object _stopGate = new();
@@ -321,7 +323,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                         string.Empty, "Capture ended unexpectedly. Recover missing impulses from device memory/backup and review before continuing."));
                 }
             }
-            Array.Clear(_expected); Array.Clear(_held); _followOrder = false; _previousRunInput.Clear(); _runChangedAt = DateTimeOffset.MinValue;
+            Array.Clear(_expected); Array.Clear(_held); _followOrder = false; _previousRunInput.Clear(); _runChangedAt = DateTimeOffset.MinValue; _packetReceived.Clear();
             Interlocked.Exchange(ref _saved, data.Packets.Count);
             Rebuild();
         }
@@ -516,20 +518,19 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                 {
                     var before = _observations.Count;
                     var first = session.Options.Simulation && !_delivered.Contains(session.Id);
-                    var line = (session.Id, raw.Protocol, raw.Source, raw.Stream);
-                    var started = _decoders.Continues(session, raw) && _lineStarted.TryGetValue(line, out var began) ? began : raw.ReceivedAt;
-                    // Conservative: a packet that finishes an earlier line counts as that old for all it holds; such
-                    // input is saved and only left for review.
-                    var beforeRunChange = started < _runChangedAt;
+                    _packetReceived[(session.Id, raw.Sequence)] = raw.ReceivedAt;
+                    _packetReceived.Remove((session.Id, raw.Sequence - ReceiveTimeWindow));
                     Decode(session, raw, live: true);
-                    if (_decoders.Continues(session, raw)) { _lineStarted[line] = started; } else { _lineStarted.Remove(line); }
                     if (_observations.Count != before || first)
                     {
                         Rebuild();
                         // A recovered history page lists triggers newest first; a queue must receive them in device-time order.
                         foreach (var observation in _observations.Skip(before).OrderBy(x => x.DeviceTicks ?? long.MaxValue)
                             .ThenBy(x => x.Key, StringComparer.Ordinal).ToArray())
-                        { if (!beforeRunChange) { await AutoAssignDurableAsync(observation); } }
+                        {
+                            var began = _packetReceived.GetValueOrDefault((observation.SessionId, observation.PacketSequence), raw.ReceivedAt);
+                            if (began >= _runChangedAt) { await AutoAssignDurableAsync(observation); }
+                        }
                     }
                 }
                 finally { _state.Release(); }

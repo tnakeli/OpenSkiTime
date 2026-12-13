@@ -12,10 +12,6 @@ internal sealed class StreamDecoders
 
     public bool HasPendingInput => _decoders.Values.Any(x => x.HasPendingInput);
 
-    /// <summary>Whether this packet's stream holds an unfinished line that the packet continues.</summary>
-    public bool Continues(CaptureSession session, RawTimingPacket packet)
-        => _decoders.TryGetValue((session.Id, packet.Protocol, packet.Source, packet.Stream), out var decoder) && decoder.HasPendingInput;
-
     public ITimingDecoder For(ITimingDecoderFactory factory, CaptureSession session, RawTimingPacket packet, List<TimingObservation> superseded)
     {
         foreach (var (key, decoder) in _decoders)

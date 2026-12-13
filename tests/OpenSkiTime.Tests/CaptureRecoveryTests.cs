@@ -166,14 +166,16 @@ public sealed class CaptureRecoveryTests : IDisposable
         await timing.ExpectAsync(0, null);
         await timing.ExpectAsync(1, null);
         // A start line the helper received before the change, split by USB, its end received after it.
+        // The packet that completes it also begins the first genuine Run 2 start, which is assigned.
         await source.SendAsync(" 0003 C0 10:30:", beforeChange);
-        await source.SendAsync("00.0000 00\r", DateTimeOffset.UtcNow);
+        await source.SendAsync("00.0000 00\r 0004 C0 11:00:", DateTimeOffset.UtcNow);
         await ProcessedAsync(timing, 1); // the new run's observations
-        Assert.All(timing.Snapshot!.Observations, x => Assert.Equal("Unassigned", x.State));
+        Assert.Equal("Unassigned", Assert.Single(timing.Snapshot!.Observations).State);
         Assert.Equal(TimingStatus.Ready, Assert.Single(timing.Snapshot.Results).Status);
-        await source.SendAsync(" 0004 C0 11:00:00.0000 00\r", DateTimeOffset.UtcNow);
+        await source.SendAsync("00.0000 00\r", DateTimeOffset.UtcNow);
         await ProcessedAsync(timing, 2);
-        Assert.Equal(TimingStatus.OnCourse, Assert.Single(timing.Snapshot!.Results).Status);
+        Assert.Equal(["Unassigned", "Assigned"], timing.Snapshot!.Observations.OrderBy(x => x.Observation.DeviceTicks).Select(x => x.State));
+        Assert.Equal(TimingStatus.OnCourse, Assert.Single(timing.Snapshot.Results).Status);
         await timing.StopAsync();
     }
 
