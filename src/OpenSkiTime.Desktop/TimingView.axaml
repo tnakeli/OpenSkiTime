@@ -51,6 +51,16 @@
      </Button>
      <Button Name="ShowBackupButton" Content="{Binding BackupButtonText}" Command="{Binding ShowBackupCommand}" IsEnabled="{Binding CanShowBackup}" Classes="compactAction" Classes.backupWarning="{Binding HasBackupWarning}" Focusable="False" ToolTip.Tip="Show independent B timestamps for 30 seconds. A timing remains unchanged." />
     </StackPanel>
+    <Border Classes="stripDivider" Height="20" VerticalAlignment="Center" IsVisible="{Binding HasHandClockRoles}" />
+    <StackPanel Name="HandClockStrip" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding HasHandClockRoles}">
+     <Border Name="HandClockStatusBadge" Classes.backupClockProblem="{Binding HasHandClockProblem}" CornerRadius="{DynamicResource ChipRadius}" Padding="8,1" VerticalAlignment="Center" ToolTip.Tip="{Binding HandClockStatusDetail, StringFormat='{}{0}&#10;Hand times are recorded for the timing report and never change A timing.'}">
+      <TextBlock Name="HandClockStatusText" Classes="raceConnectionText" Text="{Binding HandClockStatusText}" MaxWidth="300" TextTrimming="CharacterEllipsis" />
+     </Border>
+     <Button Name="RetryHandClockButton" Content="Retry hand" Command="{Binding RetryHandClockCommand}" Classes="compactAction" Focusable="False" ToolTip.Tip="Reconnect the hand clocks (or retry their storage). A timing is not interrupted.">
+      <Button.IsVisible><MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="CanRetryHandClock" /><Binding Path="HasHandClockProblem" /></MultiBinding></Button.IsVisible>
+     </Button>
+     <ToggleButton Name="ShowHandTimesButton" Content="Hand times" IsChecked="{Binding ShowHandTimes}" IsEnabled="{Binding CanShowHandTimes}" Classes="compactAction" Focusable="False" ToolTip.Tip="Check the recorded hand times against A. Read-only: hand times never change A timing." />
+    </StackPanel>
    </WrapPanel>
    </DockPanel>
   </Border>
@@ -214,7 +224,20 @@
     </DataGrid>
    </Grid></Border>
   </Grid>
-  <Border Grid.Row="2" Name="BackupTimesPanel" IsVisible="{Binding ShowBackupTimes}" Classes="racePane" Padding="6" VerticalAlignment="Bottom" MaxHeight="180">
+  <StackPanel Grid.Row="2" VerticalAlignment="Bottom" Spacing="6">
+  <Border Name="HandTimesPanel" IsVisible="{Binding ShowHandTimes}" Classes="racePane" Padding="6" MaxHeight="220">
+   <Grid RowDefinitions="Auto,Auto">
+    <Grid ColumnDefinitions="*,Auto"><TextBlock Name="HandTimesLabelText" Text="{Binding HandTimesLabel}" Classes="fieldLabel" VerticalAlignment="Center" /><Button Name="HideHandTimesButton" Grid.Column="1" Content="Hide hand times" Command="{Binding ToggleHandTimesCommand}" Classes="secondaryAction compactAction" Focusable="False" /></Grid>
+    <DataGrid Grid.Row="1" Name="HandTimesGrid" ItemsSource="{Binding HandTimingRows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False" RowHeight="24" MaxHeight="185" Focusable="False">
+     <DataGrid.Columns>
+      <DataGridTextColumn Header="BIB" Binding="{Binding Bib}" Width="48" /><DataGridTextColumn Header="POINT" Binding="{Binding Point}" Width="70" />
+      <DataGridTextColumn Header="A" Binding="{Binding A}" Width="160" /><DataGridTextColumn Header="HAND" Binding="{Binding Hand}" Width="160" />
+      <DataGridTextColumn Header="HAND − A (s)" Binding="{Binding Difference}" Width="116" /><DataGridTextColumn Header="CHECK" Binding="{Binding Check}" Width="*" MinWidth="90" />
+     </DataGrid.Columns>
+    </DataGrid>
+   </Grid>
+  </Border>
+  <Border Name="BackupTimesPanel" IsVisible="{Binding ShowBackupTimes}" Classes="racePane" Padding="6" MaxHeight="180">
    <Grid RowDefinitions="Auto,Auto">
     <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding BackupDisplayLabel}" Classes="fieldLabel" VerticalAlignment="Center" /><Button Name="HideBackupButton" Grid.Column="1" Content="Hide B" Command="{Binding HideBackupCommand}" Classes="secondaryAction compactAction" Focusable="False" /></Grid>
     <DataGrid Grid.Row="1" Name="BackupTimesGrid" ItemsSource="{Binding BackupMonitorRows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False" RowHeight="24" MaxHeight="145" Focusable="False">
@@ -226,6 +249,7 @@
     </DataGrid>
    </Grid>
   </Border>
+  </StackPanel>
   <StackPanel Grid.Row="3" Spacing="6" Margin="0,6,0,0">
    <Border Name="ManualTimestampEditor" IsVisible="{Binding ShowManualTimestampEditor}" Classes="card">
     <Border.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SaveManualTimestampCommand}" /><KeyBinding Gesture="Escape" Command="{Binding CancelManualTimestampCommand}" /></Border.KeyBindings>
@@ -257,6 +281,10 @@
    <StackPanel Name="SimulatorBackupButtons" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsBackupTimingSimulator}">
     <Button Content="Test B start" Command="{Binding SimulateBackupPulseCommand}" CommandParameter="start" IsEnabled="{Binding IsBackupClockActive}" Classes="secondaryAction compactAction" ToolTip.Tip="B Clock training impulse. B never changes A timing." />
     <Button Content="Test B finish" Command="{Binding SimulateBackupPulseCommand}" CommandParameter="finish" IsEnabled="{Binding IsBackupClockActive}" Classes="secondaryAction compactAction" ToolTip.Tip="B Clock training impulse. B never changes A timing." />
+   </StackPanel>
+   <StackPanel Name="SimulatorHandButtons" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsHandTimingSimulator}">
+    <Button Content="Test hand start" Command="{Binding SimulateHandPulseCommand}" CommandParameter="start" IsEnabled="{Binding IsHandStartActive}" Classes="secondaryAction compactAction" ToolTip.Tip="Hand clock training impulse. Hand times never change A timing." />
+    <Button Content="Test hand finish" Command="{Binding SimulateHandPulseCommand}" CommandParameter="finish" IsEnabled="{Binding IsHandFinishActive}" Classes="secondaryAction compactAction" ToolTip.Tip="Hand clock training impulse. Hand times never change A timing." />
    </StackPanel>
   </StackPanel>
   </Border>

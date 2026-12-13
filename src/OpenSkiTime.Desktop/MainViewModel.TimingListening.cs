@@ -125,6 +125,12 @@ public sealed partial class MainViewModel
                 RetryTimingLater(s_releaseDelay);
                 return;
             }
+            if (!_handClockTask.IsCompleted && capture.Any(a => _handDevices.Any(h => SameLocalTimingEndpoint(a.Options, h))))
+            {
+                SetTimingProblem("The device was used by a hand clock and is being released. Timing starts in a moment.");
+                RetryTimingLater(s_releaseDelay);
+                return;
+            }
             try { foreach (var device in capture) { ValidateAuthoritativeTimingEndpoint(device.Options); } }
             catch (DomainValidationException ex)
             {
@@ -156,8 +162,11 @@ public sealed partial class MainViewModel
             SetStatus("Timing is on HOLD. Check the race, then resume each timing position before assigning impulses.");
             // B Clock follows only after A is capturing. It runs detached and reports through B Clock status only.
             StartBackupClock(date, since);
-            // B Clock may use a Timy over USB even when primary timing does not.
-            HintAlgeDriverWhenMissing(capture.Select(x => x.Connection.Source).Concat(BackupTimingRoles.Select(x => x.EffectiveSourceType).OfType<TimingSourceType>()));
+            // Hand clocks follow the same way: detached, reported through hand clock status only.
+            StartHandClocks(date, since);
+            // B Clock and hand clocks may use a Timy over USB even when primary timing does not.
+            HintAlgeDriverWhenMissing(capture.Select(x => x.Connection.Source)
+                .Concat(BackupTimingRoles.Concat(HandTimingRoles).Select(x => x.EffectiveSourceType).OfType<TimingSourceType>()));
         }
         catch (DomainValidationException ex) { SetTimingProblem(ex.Message); }
         catch (Exception ex) when (ex is SeriesFileException or SeriesConflictException or IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -181,7 +190,7 @@ public sealed partial class MainViewModel
             { SetStatus($"Timing is off: {onCourse} competitor(s) on course. Impulses are not received until Timing is open again.", error: true); }
         });
         RefreshTiming();
-        if (!timing.IsActive) { StopBackupClock(); }
+        if (!timing.IsActive) { StopBackupClock(); StopHandClocks(); }
         else { RetryTimingLater(); } // the stop waits for storage; an open Timing view starts again afterwards
         IsTimingBusy = false;
     }
@@ -275,7 +284,7 @@ public sealed partial class MainViewModel
             timingPreferencesStore?.Save(configuration);
             TimingMigrationNotes = "";
             TimingSettingsStatus = "Timing settings saved on this computer.";
-            RefreshBackupClockStatus();
+            RefreshBackupClockStatus(); RefreshHandClockStatus();
             return true;
         }
         catch (Exception ex) when (ex is DomainValidationException or IOException or UnauthorizedAccessException)
@@ -293,10 +302,11 @@ public sealed partial class MainViewModel
     {
         // The B Clock releases its devices on its own, and a capture that is still saving its last input keeps them. Waiting
         // here would also hold up the return to Timing, so look again shortly.
-        if (!_backupClockTask.IsCompleted || workspace.Timing?.IsActive == true || workspace.Auxiliary?.IsActive == true) { await StopSignalMonitorAsync(); StartTimingSettingsTimer(); return; }
+        if (!_backupClockTask.IsCompleted || !_handClockTask.IsCompleted || workspace.Timing?.IsActive == true || workspace.Auxiliary?.IsActive == true) { await StopSignalMonitorAsync(); StartTimingSettingsTimer(); return; }
         var problem = "";
         var sources = new List<TimingCaptureSource>();
         var backup = new List<TimingCaptureSource>();
+        var hand = new List<TimingCaptureSource>();
         try
         {
             var configuration = CurrentTimingConfiguration();
@@ -309,16 +319,23 @@ public sealed partial class MainViewModel
                 configuration.Validate();
                 backup.AddRange(configuration.BackupCapture(date, DateTimeOffset.UtcNow, "monitor"));
             }
+            // Hand clocks are opened only when the whole configuration is valid: a shared device is reported, not opened.
+            if (configuration.HasHandClock)
+            {
+                configuration.Validate();
+                hand.AddRange(configuration.HandClocks.Select(x => configuration.HandCapture(HandRole(x.Role), date, DateTimeOffset.UtcNow)));
+            }
         }
         catch (DomainValidationException ex) { problem = ex.Message; }
         // Simulator and replay sources have no device to check.
         sources.RemoveAll(x => x.Options.Simulation);
         backup.RemoveAll(x => x.Options.Simulation);
-        var key = string.Join("\n", sources.Concat(backup).Select(x => $"{x.Connection.ConnectionKey}|{x.Options.Endpoint}"));
-        if ((_signalMonitor is null && _backupSignalMonitor is null) || key != _signalMonitorKey)
+        hand.RemoveAll(x => x.Options.Simulation);
+        var key = string.Join("\n", sources.Concat(backup).Concat(hand).Select(x => $"{x.Connection.ConnectionKey}|{x.Options.Endpoint}"));
+        if ((_signalMonitor is null && _backupSignalMonitor is null && _handSignalMonitor is null) || key != _signalMonitorKey)
         {
             await StopSignalMonitorAsync();
-            if (!_backupClockTask.IsCompleted) { StartTimingSettingsTimer(); return; }
+            if (!_backupClockTask.IsCompleted || !_handClockTask.IsCompleted) { StartTimingSettingsTimer(); return; }
             TimingSignalMonitor? Monitor(List<TimingCaptureSource> devices)
             {
                 var inputs = new List<TimingSourceInput>();
@@ -331,6 +348,7 @@ public sealed partial class MainViewModel
             }
             _signalMonitor = Monitor(sources);
             _backupSignalMonitor = Monitor(backup);
+            _handSignalMonitor = Monitor(hand);
             _signalMonitorKey = problem.Length == 0 ? key : "";
         }
         _signalMonitorProblem = problem;
@@ -343,8 +361,9 @@ public sealed partial class MainViewModel
     {
         if (!IsTimingDevicesOpen || workspace.Timing?.IsActive == true) { return; }
         TimingConnection = _signalMonitorProblem.Length > 0 ? "Not receiving · " + _signalMonitorProblem
-            : _signalMonitor is null && _backupSignalMonitor is null ? "No device to check. Simulator and replay input is received in Timing."
-            : string.Join(" · ", new[] { _signalMonitor?.Status, _backupSignalMonitor is { } b ? "B: " + b.Status : null }.Where(x => x is not null)) + " · signals are shown here, not recorded";
+            : _signalMonitor is null && _backupSignalMonitor is null && _handSignalMonitor is null ? "No device to check. Simulator and replay input is received in Timing."
+            : string.Join(" · ", new[] { _signalMonitor?.Status, _backupSignalMonitor is { } b ? "B: " + b.Status : null,
+                _handSignalMonitor is { } h ? "Hand: " + h.Status : null }.Where(x => x is not null)) + " · signals are shown here, not recorded";
         RefreshTimingRoleSignals();
     }
 
@@ -358,6 +377,13 @@ public sealed partial class MainViewModel
             AddBackupDevices(backup.Options);
             // The B Clock opens its devices only after this task.
             _backupClockTask = ReleaseAsync(_backupClockTask, backup);
+        }
+        if (_handSignalMonitor is { } handMonitor)
+        {
+            _handSignalMonitor = null;
+            AddHandDevices(handMonitor.Options);
+            // The hand clocks open their devices only after this task.
+            _handClockTask = ReleaseAsync(_handClockTask, handMonitor);
         }
         if (_signalMonitor is { } monitor)
         {
@@ -386,7 +412,7 @@ public sealed partial class MainViewModel
         _timingListeningEnded = true;
         CommitTimingSettings();
         _signalMonitorTimer?.Stop();
-        foreach (var monitor in new[] { _signalMonitor, _backupSignalMonitor }) { _ = monitor?.DisposeAsync().AsTask(); }
-        _signalMonitor = _backupSignalMonitor = null;
+        foreach (var monitor in new[] { _signalMonitor, _backupSignalMonitor, _handSignalMonitor }) { _ = monitor?.DisposeAsync().AsTask(); }
+        _signalMonitor = _backupSignalMonitor = _handSignalMonitor = null;
     }
 }

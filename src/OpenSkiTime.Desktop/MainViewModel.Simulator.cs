@@ -45,7 +45,7 @@ public sealed partial class MainViewModel
 
     public string SimulationClockToggleText => IsSimulationClockRunning ? "⏸ Pause" : "▶ Live";
     public bool IsBackupTimingSimulator => BackupTimingRoles.Any(x => x.EffectiveSourceType == TimingSourceType.Simulator);
-    public bool ShowTimingSimulatorControls => IsTimingSimulator || IsBackupTimingSimulator;
+    public bool ShowTimingSimulatorControls => IsTimingSimulator || IsBackupTimingSimulator || IsHandTimingSimulator;
 
     [RelayCommand]
     private void ToggleSimulationClock()
