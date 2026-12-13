@@ -40,41 +40,27 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
         var ids = sessions.Select(x => x.Capture.Id).ToArray();
         var packets = await db.AuxiliaryRawPackets.AsNoTracking().Where(x => ids.Contains(x.SessionId)).ToArrayAsync(ct);
         return new(listId, sessions, packets.Select(x => new RawTimingPacket(x.SessionId, x.Sequence,
-            x.ReceivedAt, x.Protocol, x.Source, x.Stream, x.Bytes)).ToArray());
+            x.ReceivedAt, x.Protocol, x.Source, x.Stream, x.Bytes)).ToArray()) { Windows = await ReadRunWindowsAsync(db, ct) };
     }
 
-    public async Task<DateTimeOffset?> ReadAuxiliaryEvidenceFromAsync(Guid listId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<RunWindow>> ReadRunWindowsAsync(CancellationToken ct = default)
     {
         CheckOpen();
         try
         {
             await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
-            if (!await db.StartLists.AsNoTracking().AnyAsync(x => x.Id == listId, ct))
-            { throw new DomainValidationException("Select a saved start list for auxiliary capture."); }
-            return (await EvidenceFromAsync(db, listId, ct)).Value;
+            return await ReadRunWindowsAsync(db, ct);
         }
-        catch (Exception ex) when (ex is SqliteException or JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
         { throw new SeriesFileException("Auxiliary evidence could not be read. Preserve this file and check storage.", ex); }
     }
 
-    // Found: false when the start list has no capture yet (a run never timed), so a live run change supplies the boundary.
-    private static async Task<(bool Found, DateTimeOffset? Value)> EvidenceFromAsync(SeriesDbContext db, Guid listId, CancellationToken ct)
+    // Session metadata only: every A session and every live supporting-clock session of the series.
+    private static async Task<IReadOnlyList<RunWindow>> ReadRunWindowsAsync(SeriesDbContext db, CancellationToken ct)
     {
-        // A run keeps the boundary its first ALGE Results session recorded: reconnects, reopening Timing and returning to
-        // the run later (to recover its history) never move it.
-        var own = (await db.AuxiliaryCaptures.AsNoTracking().Where(x => x.ListId == listId && x.Live).Select(x => x.OptionsJson).ToArrayAsync(ct))
-            .Select(x => StoredJson.Read<CaptureOptions>(x, "auxiliary capture settings")).Where(AuxiliaryTimingData.ReadsHistoryAgain).ToArray();
-        if (own.Length > 0) { return (true, own.Any(x => x.EvidenceFromUtc is null) ? null : own.Min(x => x.EvidenceFromUtc)); }
-        // Otherwise the end of the run timed before this one (any competition of the series): the timing system A marks
-        // it, so a supporting clock still finishing a device message never moves it. Session metadata only.
         var primary = await db.Captures.AsNoTracking().Select(x => new { x.ListId, x.StartedAt, x.StoppedAt }).ToArrayAsync(ct);
         var auxiliary = await db.AuxiliaryCaptures.AsNoTracking().Where(x => x.Live).Select(x => new { x.ListId, x.StartedAt, x.StoppedAt }).ToArrayAsync(ct);
-        var mine = primary.Concat(auxiliary).Where(x => x.ListId == listId).Select(x => x.StartedAt).ToArray();
-        var first = mine.Length == 0 ? DateTimeOffset.MaxValue : mine.Min();
-        // A run timed only after this one (an earlier run opened again to recover its history) does not count.
-        var earlier = primary.Where(x => x.ListId != listId && x.StartedAt < first).ToArray();
-        if (earlier.Length == 0) { earlier = auxiliary.Where(x => x.ListId != listId && x.StartedAt < first).ToArray(); }
-        return (mine.Length > 0, earlier.Length == 0 ? null : earlier.Max(x => x.StoppedAt ?? x.StartedAt));
+        return RunWindows.From(primary.Concat(auxiliary).Select(x => (x.ListId, x.StartedAt, x.StoppedAt)));
     }
 
     public async Task<AuxiliaryCaptureSession> BeginAuxiliaryCaptureAsync(Guid listId, AuxiliaryTimingRole role,
@@ -139,7 +125,7 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
     }
 
     public async Task<AuxiliaryCaptureSession> SwitchAuxiliaryCaptureAsync(Guid sessionId, Guid listId,
-        DateTimeOffset at, DateTimeOffset? requestedAt = null, CancellationToken ct = default)
+        DateTimeOffset at, CancellationToken ct = default)
     {
         await _captureOwnership.WaitAsync(ct);
         var newAttempt = false;
@@ -174,17 +160,8 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
                 if (await db.StartLists.AnyAsync(x => x.RunId == list.RunId && x.Revision > list.Revision, ct))
                 { throw new DomainValidationException("Choose the latest start-list revision for auxiliary capture."); }
                 previous.StoppedAt = attempt.At; previous.CleanStop = true;
-                // ALGE Results reads its history again: triggers before the run change belong to the previous run. A run
-                // timed before keeps its own boundary; a run never timed starts at the requested run change.
-                var options = previous.OptionsJson;
-                var previousOptions = StoredJson.Read<CaptureOptions>(previous.OptionsJson, "auxiliary capture settings");
-                if (AuxiliaryTimingData.ReadsHistoryAgain(previousOptions))
-                {
-                    var known = await EvidenceFromAsync(db, listId, ct);
-                    options = JsonSerializer.Serialize(previousOptions with { EvidenceFromUtc = known.Found ? known.Value : requestedAt ?? attempt.At });
-                }
                 var row = new AuxiliaryCaptureRow { Id = attempt.NextSessionId, ListId = listId,
-                    Role = previous.Role, Live = true, OptionsJson = options, StartedAt = attempt.At };
+                    Role = previous.Role, Live = true, OptionsJson = previous.OptionsJson, StartedAt = attempt.At };
                 db.AuxiliaryCaptures.Add(row);
                 return ToAuxiliaryCapture(row);
             }, ct);
