@@ -17,7 +17,6 @@ public static class TimingReplay
     {
         ArgumentNullException.ThrowIfNull(data); ArgumentNullException.ThrowIfNull(factory);
         var observations = new List<TimingObservation>();
-        var receivedAt = data.Packets.ToDictionary(x => (x.SessionId, x.Sequence), x => x.ReceivedAt);
         foreach (var unit in Units(data.Sessions, data.Packets))
         {
             var decoders = new StreamDecoders();
@@ -26,8 +25,7 @@ public static class TimingReplay
             {
                 var decoder = decoders.For(factory, session, packet, observations);
                 // Device heartbeats (information) are read for clock continuity only.
-                observations.AddRange(continuity.Apply(session, packet, Decode(decoder, packet, includeInformation: session.Options.ContinuesClock),
-                        sequence => receivedAt.TryGetValue((session.Id, sequence), out var at) ? at : null)
+                observations.AddRange(continuity.Apply(session, packet, Decode(decoder, packet, includeInformation: session.Options.ContinuesClock))
                     .Where(x => x.Kind != ObservationKind.Information));
             }
             observations.AddRange(decoders.Complete());
@@ -142,7 +140,11 @@ public static class TimingReplay
     public static bool HasInput(TimingReplayData data, TimingSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(data); ArgumentNullException.ThrowIfNull(snapshot);
-        return data.Audit.Count > 0 || HasTrainingInput(data) || snapshot.Observations.Any(x => x.Observation.PhysicalChannel is not null);
+        // An impulse received while the previous run was still active (marked prior) is no input of this run unless an
+        // operator assigned it, which is audited.
+        var prior = data.Packets.Where(x => TimingProtocols.IsPriorRun(x.Protocol)).Select(x => (x.SessionId, x.Sequence)).ToHashSet();
+        return data.Audit.Count > 0 || HasTrainingInput(data) || snapshot.Observations.Any(x => x.Observation.PhysicalChannel is not null
+            && !prior.Contains((x.Observation.SessionId, x.Observation.ContentSequence ?? x.Observation.PacketSequence)));
     }
 
     // Training separation and the redraw lock count every delivered device message of a simulator or replay session, also a

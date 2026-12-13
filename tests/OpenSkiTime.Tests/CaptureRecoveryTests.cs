@@ -369,7 +369,11 @@ public sealed class CaptureRecoveryTests : IDisposable
         var run2 = await ((ITimingStore)session).ReadTimingAsync(second.Id);
         Assert.Single(run2.Packets, x => x.Protocol != "transport-status");
         Assert.False(TimingReplay.HasSourceTiming(run2, new AlgeDecoderFactory()));
-        Assert.Equal("Unassigned", Assert.Single(TimingReplay.Restore(run2, new AlgeDecoderFactory()).Observations).State);
+        var restored = TimingReplay.Restore(run2, new AlgeDecoderFactory());
+        Assert.Equal("Unassigned", Assert.Single(restored.Observations).State);
+        // The live page still publishes the run's imported results (checked as a real device; simulator input is training).
+        var device = run2 with { Sessions = run2.Sessions.Select(x => x with { Options = x.Options with { Simulation = false } }).ToArray() };
+        Assert.False(TimingReplay.HasInput(device, restored));
     }
 
     [Fact]

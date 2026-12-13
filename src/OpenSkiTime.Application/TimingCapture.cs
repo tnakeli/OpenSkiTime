@@ -233,8 +233,6 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     // Receive time of recent live packets. An observation is as old as the packet where its line began (its PacketSequence),
     // also when a later packet completes it.
     private readonly Dictionary<(Guid Session, long Sequence), long> _packetReceived = [];
-    // When each recent packet was received (UTC): the clock check of an impulse split across packets uses its first part.
-    private readonly Dictionary<(Guid Session, long Sequence), DateTimeOffset> _packetReceivedAt = [];
     private const int ReceiveTimeWindow = 4096;
     // Forerunners of the selected run (from its race information). Timed before the competitors, never ranked.
     private IReadOnlyList<TimingForerunner> _forerunners = [];
@@ -352,7 +350,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                         string.Empty, "Capture ended unexpectedly. Recover missing impulses from device memory/backup and review before continuing."));
                 }
             }
-            Array.Clear(_expected); Array.Clear(_held); _followOrder = false; _previousRunInput.Clear(); _runChangedAt = long.MinValue; _packetReceived.Clear(); _packetReceivedAt.Clear();
+            Array.Clear(_expected); Array.Clear(_held); _followOrder = false; _previousRunInput.Clear(); _runChangedAt = long.MinValue; _packetReceived.Clear();
             Interlocked.Exchange(ref _saved, data.Packets.Count);
             Rebuild();
         }
@@ -526,7 +524,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
 
     private async Task WriteLoopAsync(CaptureSession[] sessions, Channel<CaptureInput> queue)
     {
-        _packetReceived.Clear(); _packetReceivedAt.Clear(); // receive stamps of an earlier capture's sessions are never looked up again
+        _packetReceived.Clear(); // receive stamps of an earlier capture's sessions are never looked up again
         var sequences = new long[sessions.Length];
         RunChange? change = null;
         await foreach (var input in queue.Reader.ReadAllAsync())
@@ -596,7 +594,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     foreach (var o in _observations.Where(x => x.DeviceTicks is not null && x.ClockId.Length > 0))
                     { _previousRunInput[o.ClockId] = Math.Max(_previousRunInput.GetValueOrDefault(o.ClockId, long.MinValue), o.DeviceTicks!.Value); }
                     _runChangedAt = changedMonotonic;
-                    _packetReceived.Clear(); _packetReceivedAt.Clear(); // the ended sessions' decoders are complete; their packets are never looked up again
+                    _packetReceived.Clear(); // the ended sessions' decoders are complete; their packets are never looked up again
                     _runSelectionVersion++;
                     _list = data.List; _forerunners = data.Forerunners ?? []; _observations.Clear(); _audit.Clear(); _sessions.Clear(); _decoders.Clear();
                     _continuity = continuity;
@@ -663,10 +661,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         var superseded = new List<TimingObservation>();
         var decoder = _decoders.For(decoders, session, packet, superseded);
         _observations.AddRange(superseded);
-        _packetReceivedAt[(session.Id, packet.Sequence)] = packet.ReceivedAt;
-        _packetReceivedAt.Remove((session.Id, packet.Sequence - ReceiveTimeWindow));
-        var decoded = _continuity.Apply(session, packet, TimingReplay.Decode(decoder, packet, includeInformation: live || session.Options.ContinuesClock),
-            sequence => _packetReceivedAt.TryGetValue((session.Id, sequence), out var at) ? at : null);
+        var decoded = _continuity.Apply(session, packet, TimingReplay.Decode(decoder, packet, includeInformation: live || session.Options.ContinuesClock));
         if (live)
         {
             // The running display clock follows timing impulses and device heartbeats only; informational device input

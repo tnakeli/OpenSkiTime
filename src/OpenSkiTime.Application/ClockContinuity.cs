@@ -25,18 +25,13 @@ internal sealed class ClockContinuity
     // Rule 2: the late reading of a session that waits for the next one.
     private readonly Dictionary<(Guid Session, string Device), Reading> _late = [];
 
-    // receivedAt: when the packet an observation began in was received (an impulse split across packets was received when
-    // its first part came); the packet's own receive time when not given or unknown.
-    public IReadOnlyList<TimingObservation> Apply(CaptureSession session, RawTimingPacket packet, IReadOnlyList<TimingObservation> observations,
-        Func<long, DateTimeOffset?>? receivedAt = null)
+    public IReadOnlyList<TimingObservation> Apply(CaptureSession session, RawTimingPacket packet, IReadOnlyList<TimingObservation> observations)
         => session.Options is { ContinuesClock: true, ClockGroup: null } && packet.Protocol != "alge-results/v1"
-            ? observations.Select(x => Apply(session,
-                x.ContentSequence is { } first && first != packet.Sequence && receivedAt?.Invoke(first) is { } at ? at : packet.ReceivedAt, x)).ToArray()
-            : observations;
+            ? observations.Select(x => Apply(session, packet, x)).ToArray() : observations;
 
     public void Clear() { _last.Clear(); _decided.Clear(); _late.Clear(); }
 
-    private TimingObservation Apply(CaptureSession session, DateTimeOffset received, TimingObservation observation)
+    private TimingObservation Apply(CaptureSession session, RawTimingPacket packet, TimingObservation observation)
     {
         var device = $"{session.Options.Device}|{session.Options.Endpoint}|{observation.Source}";
         var key = (session.Id, device, observation.ClockId);
@@ -46,7 +41,7 @@ internal sealed class ClockContinuity
         { return _decided.TryGetValue(key, out var known) ? observation with { ClockId = known } : observation; }
         if (!_decided.TryGetValue(key, out var clock))
         {
-            (clock, var final) = Decide(session, received, observation, ticks, device);
+            (clock, var final) = Decide(session, packet, observation, ticks, device);
             if (final) { _decided.Add(key, clock); }
             // A heartbeat that fits only suggests the same clock (for the running display) until an impulse confirms it.
             else { return clock == observation.ClockId ? observation : observation with { ClockId = clock }; }
@@ -55,15 +50,15 @@ internal sealed class ClockContinuity
         var same = last is not null && last.ClockId == clock;
         // An impulse delivered late is timed, but it is no reading of the clock: the next visit is never compared with it.
         if (same && observation.Kind == ObservationKind.Impulse && !session.Options.Simulation
-            && (ticks - last!.DeviceTicks) - (received - last.ReceivedAt).Ticks < -Tolerance.Ticks)
+            && (ticks - last!.DeviceTicks) - (packet.ReceivedAt - last.ReceivedAt).Ticks < -Tolerance.Ticks)
         { return clock == observation.ClockId ? observation : observation with { ClockId = clock }; }
         // Heartbeats and explicit bibs carry no record number; the last known one stays.
         var number = observation.RecordNumber ?? (same ? last!.RecordNumber : null);
-        _last[device] = new(session.Id, clock, ticks, received, number);
+        _last[device] = new(session.Id, clock, ticks, packet.ReceivedAt, number);
         return clock == observation.ClockId ? observation : observation with { ClockId = clock };
     }
 
-    private (string Clock, bool Final) Decide(CaptureSession session, DateTimeOffset received, TimingObservation observation, long ticks, string device)
+    private (string Clock, bool Final) Decide(CaptureSession session, RawTimingPacket packet, TimingObservation observation, long ticks, string device)
     {
         var own = observation.ClockId;
         if (!_last.TryGetValue(device, out var last)) { return (own, true); }
@@ -72,7 +67,7 @@ internal sealed class ClockContinuity
         // The simulator has no clock that could be verified: the operator types its time.
         if (!session.Options.Simulation)
         {
-            var difference = (ticks - last.DeviceTicks) - (received - last.ReceivedAt).Ticks;
+            var difference = (ticks - last.DeviceTicks) - (packet.ReceivedAt - last.ReceivedAt).Ticks;
             if (session.Options.LateReadingsWait && difference < -Tolerance.Ticks)
             {
                 // Late against the previous clock. A second reading that runs on from the first late one shows a clock set
@@ -82,11 +77,11 @@ internal sealed class ClockContinuity
                 if (_late.TryGetValue(pending, out var first))
                 {
                     var ran = ticks - first.DeviceTicks;
-                    if (ran > Tolerance.Ticks && Math.Abs(ran - (received - first.ReceivedAt).Ticks) <= Tolerance.Ticks)
+                    if (ran > Tolerance.Ticks && Math.Abs(ran - (packet.ReceivedAt - first.ReceivedAt).Ticks) <= Tolerance.Ticks)
                     { _late.Remove(pending); return (own, true); }
                     if (Math.Abs(ran) <= Tolerance.Ticks) { return (own, false); }
                 }
-                _late[pending] = new(session.Id, own, ticks, received, observation.RecordNumber);
+                _late[pending] = new(session.Id, own, ticks, packet.ReceivedAt, observation.RecordNumber);
                 return (own, false);
             }
             // Rule 1: an impulse delivered late says nothing about the clock. Wait for the next reading.

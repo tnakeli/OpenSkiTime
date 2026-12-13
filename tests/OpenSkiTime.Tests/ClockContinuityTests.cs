@@ -56,18 +56,6 @@ public sealed class ClockContinuityTests : IDisposable
         Assert.Single(live.Observations.Select(x => x.Observation.ClockId).Distinct());
     }
 
-    [Fact]
-    public async Task AnImpulseSplitAcrossUsbPacketsIsCheckedAtItsFirstPart()
-    {
-        // The impulse that decides the clock comes in two USB packets, the second 0.4 s later: against that, it would look
-        // late, the clock would stay undecided and the finish would need review.
-        var (live, _) = await RunAsync(s_start, new([new(30.05, "12:00:30.0  \r"), new(35.02, " 0044 C2 12:00:35.00"), new(35.42, "00\r"),
-            new(46.5, " 0001* C1 12:00:46.4567\r")]));
-        var result = live.Results.Single(x => x.Bib == 1);
-        Assert.Equal((TimingStatus.Finished, 4545L), (result.Status, result.Hundredths));
-        Assert.Single(live.Observations.Select(x => x.Observation.ClockId).Distinct());
-    }
-
     [Theory]
     [InlineData("12:00:31.0  \r", " 0001* C1 12:00:47.4567\r")] // set one second ahead while away
     [InlineData("12:00:29.0  \r", " 0001* C1 12:00:45.4567\r")] // set one second back
