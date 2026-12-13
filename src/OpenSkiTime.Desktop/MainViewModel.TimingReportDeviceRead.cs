@@ -243,6 +243,8 @@ public sealed partial class MainViewModel
             await GuardAsync(() =>
             {
                 var (connection, options, role) = BuildReportDeviceRead();
+                if (connection.Source == TimingSourceType.TimyUsb && connection.UsbId.Trim() is { Length: > 0 } usbId && !TimyUsbSelection.IsInstanceId(usbId))
+                { throw new DomainValidationException("This Timy was saved by an earlier OpenSkiTime version as a connection number. Choose the Timy again from the list."); }
                 ValidateReportDeviceEndpoint(options);
                 var remember = ReportDeviceRememberPassword;
                 var source = TimingSourceFactory.Create(connection, options, _timingHttp,

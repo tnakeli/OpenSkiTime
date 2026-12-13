@@ -83,7 +83,8 @@ public static partial class TimyUsbIds
             using var json = System.Text.Json.JsonDocument.Parse(Convert.FromBase64String(base64Capture ?? ""));
             var text = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(json.RootElement.GetProperty("sdkTextUtf8").GetString() ?? ""));
             var end = text.LastIndexOfAny(['\r', '\n']);
-            if (text.AsSpan(end + 1).IndexOfAnyExcept(' ', '\t') >= 0) { return true; }
+            // As the decoder reads it: spaces, tabs and framing controls (NUL, STX/ETX, …) are no device text.
+            foreach (var c in text.AsSpan(end + 1)) { if (c > ' ' && c != '\x7f') { return true; } }
             return end >= 0 ? false : null;
         }
         catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException) { return null; }

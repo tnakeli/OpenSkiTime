@@ -82,8 +82,10 @@ internal static class Program
         }
     }
 
-    // When the SDK raised the event (UTC ticks), before the line waits in the output pipe: the input's receive time.
-    private static string Stamp() => DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    // When the SDK raised the event, before the line waits in the output pipe: UTC ticks for the journal, and the
+    // system-wide monotonic counter (QueryPerformanceCounter, shared by every process) for ordering against a run change.
+    private static string Stamp() => DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        + "\t" + System.Diagnostics.Stopwatch.GetTimestamp().ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static void Subscribe(Type type, object instance, string name, Action<object, object> callback)
     {

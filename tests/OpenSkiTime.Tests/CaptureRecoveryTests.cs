@@ -176,9 +176,10 @@ public sealed class CaptureRecoveryTests : IDisposable
         await ProcessedAsync(timing, 2);
         Assert.Equal(["Unassigned", "Assigned"], timing.Snapshot!.Observations.OrderBy(x => x.Observation.DeviceTicks).Select(x => x.State));
         Assert.Equal(TimingStatus.OnCourse, Assert.Single(timing.Snapshot.Results).Status);
-        // A heartbeat that was still on its way at the change, ending in USB padding, does not make the next line old.
-        await source.SendAsync("10:59:00.0\r   ", beforeChange);
-        await source.SendAsync(" 0005 C1 11:01:00.0000 00\r", DateTimeOffset.UtcNow);
+        // A heartbeat that was still on its way at the change, ending in USB padding and a framing NUL, does not make the
+        // next line old; nor does a wall clock corrected backwards since the change (the order comes from the monotonic counter).
+        await source.SendAsync("10:59:00.0\r  \0", beforeChange);
+        await source.SendAsync(" 0005 C1 11:01:00.0000 00\r", DateTimeOffset.UtcNow.AddHours(-2), System.Diagnostics.Stopwatch.GetTimestamp());
         await TimingStorageTests.UntilAsync(() => timing.Snapshot!.Results.Single().Status == TimingStatus.Finished);
         await timing.StopAsync();
     }
@@ -417,7 +418,7 @@ public sealed class CaptureRecoveryTests : IDisposable
     {
         private readonly Channel<TransportPacket> _input = Channel.CreateUnbounded<TransportPacket>();
         public ValueTask SendAsync(string stream, string json, DateTimeOffset? receivedAt = null)
-            => _input.Writer.WriteAsync(new("alge-results/v1", "101", stream, Encoding.UTF8.GetBytes(json), receivedAt));
+            => _input.Writer.WriteAsync(new("alge-results/v1", "101", stream, Encoding.UTF8.GetBytes(json), receivedAt) { Monotonic = MonotonicAt(receivedAt) });
         public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
         {
             status("Synthetic ALGE Results");
@@ -426,11 +427,18 @@ public sealed class CaptureRecoveryTests : IDisposable
         public ValueTask DisposeAsync() { _input.Writer.TryComplete(); return ValueTask.CompletedTask; }
     }
 
+    // The monotonic counter reading of a moment given in UTC (now when null), as a source stamps it.
+    private static long? MonotonicAt(DateTimeOffset? at) => at is { } moment
+        ? System.Diagnostics.Stopwatch.GetTimestamp() + (long)((moment - DateTimeOffset.UtcNow).TotalSeconds * System.Diagnostics.Stopwatch.Frequency)
+        : null;
+
     private sealed class ControlledTimySource : ITimingSource
     {
         private readonly Channel<TransportPacket> _input = Channel.CreateUnbounded<TransportPacket>();
-        public ValueTask SendAsync(string text, DateTimeOffset receivedAt)
-            => _input.Writer.WriteAsync(new("alge-timy-sdk/v1", "Timy:Synthetic", "1", OpenSkiTime.TimyUsbHost.TimySdkEvent.Capture(new TimyUsbContractTests.Received { Text = text }), receivedAt));
+        // monotonic: when it was received on the monotonic counter, by default the same moment as receivedAt.
+        public ValueTask SendAsync(string text, DateTimeOffset receivedAt, long? monotonic = null)
+            => _input.Writer.WriteAsync(new("alge-timy-sdk/v1", "Timy:Synthetic", "1", OpenSkiTime.TimyUsbHost.TimySdkEvent.Capture(new TimyUsbContractTests.Received { Text = text }), receivedAt)
+            { Monotonic = monotonic ?? MonotonicAt(receivedAt) });
         public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
         {
             status("Synthetic Timy");

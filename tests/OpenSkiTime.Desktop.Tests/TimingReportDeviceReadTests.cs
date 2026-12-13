@@ -90,6 +90,17 @@ public partial class DesktopWorkflowTests
             vm.ResetReportImport();
             await AssertReportUnchangedAsync();
 
+            // A Timy saved by an earlier version as a connection number is never read: it names no USB port.
+            vm.ReportImportRun = 1; vm.ReportImageRole = TimingReportImageRole.B;
+            vm.ReportInputMode = MainViewModel.ReportDeviceInputMode;
+            vm.ReportDeviceSource = TimingSourceTypes.TimyUsbLabel; vm.ReportDeviceUsbId = "1";
+            await vm.ReadReportDeviceCommand.ExecuteAsync(null);
+            Assert.True(vm.IsError);
+            Assert.Contains("Choose the Timy again", vm.StatusMessage, StringComparison.Ordinal);
+            Assert.False(vm.IsReportDeviceReading);
+            vm.ReportDeviceUsbId = "";
+            vm.ResetReportImport();
+
             // Only OK applies the reviewed selection, with device provenance in the audit reason.
             vm.ReportImportRun = 1; vm.ReportImageRole = TimingReportImageRole.B;
             vm.ReportInputMode = MainViewModel.ReportDeviceInputMode;

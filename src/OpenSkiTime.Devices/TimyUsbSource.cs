@@ -76,6 +76,7 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
         // The stop is requested the moment capture stops, not when this loop next looks: input after it belongs to no capture.
         using var stopping = ct.Register(() => subscription.RequestStop(_flushTimeout ?? TimeSpan.FromSeconds(8)));
         var selection = new TimyUsbSelection(deviceId ?? "");
+        var joinedMidLine = false; // this stream began inside a line of the Timy (a later connection to a shared helper)
         // Every line before the end is delivered, also while storage is slow; nothing here is cancelled.
         while (await subscription.Lines.WaitToReadAsync(CancellationToken.None))
         {
@@ -85,17 +86,15 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
                 switch (line.Kind)
                 {
                     case "T" when selection.Accepts(line.Id):
-                        await receive(new("alge-timy-sdk/v1", "Timy:" + line.Id, _stream.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                            Convert.FromBase64String(line.Text), line.ReceivedAt));
+                        await receive(new(joinedMidLine ? AlgeDecoderFactory.TimySdkJoinedMidLine : "alge-timy-sdk/v1", "Timy:" + line.Id,
+                            _stream.ToString(System.Globalization.CultureInfo.InvariantCulture), Convert.FromBase64String(line.Text), line.ReceivedAt)
+                            { Monotonic = line.Monotonic });
                         break;
-                    case "P" when selection.Accepts(line.Id):
-                        await receive(new("transport-status", "Timy:" + line.Id, "join-fragment",
-                            Encoding.UTF8.GetBytes("Timy input began before this connection started; this part of the line is not timed. Original SDK input (base64): " + line.Text), line.ReceivedAt));
-                        break;
+                    case "J" when selection.Accepts(line.Id): joinedMidLine = true; break;
                     case "S" when line.Id.Length == 0: status(line.Text); break;
                     case "C":
                         if (selection.Accepts(line.Id)) { break; } // replayed to a later subscriber, already counted
-                        if (selection.Connect(line.Id)) { _stream++; _source = "Timy:" + line.Id; status("Connected · " + Describe(line.Id)); }
+                        if (selection.Connect(line.Id)) { _stream++; joinedMidLine = false; _source = "Timy:" + line.Id; status("Connected · " + Describe(line.Id)); }
                         else if (selection.SelectedId.Length == 0) { status(Waiting(selection, line.Id)); }
                         break;
                     case "D" when selection.Disconnect(line.Id):

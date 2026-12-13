@@ -9,16 +9,29 @@ namespace OpenSkiTime.Devices;
 /// so time spent in the output pipe or behind other lines does not count; otherwise it is when the line was read.</summary>
 internal sealed record TimyHostLine(string Kind, string Id, string Text, DateTimeOffset ReceivedAt)
 {
+    /// <summary>The helper's monotonic receive stamp (<see cref="System.Diagnostics.Stopwatch.GetTimestamp"/>), when it sent one.</summary>
+    public long? Monotonic { get; init; }
+
     public static TimyHostLine? Parse(string line, DateTimeOffset readAt)
     {
         var parts = line.Split('\t', 3);
         if (parts.Length != 3) { return null; }
         var text = parts[2];
-        if (parts[0] is "T" or "C" or "D" && text.IndexOf('\t', StringComparison.Ordinal) is var tab and > 0
-            && long.TryParse(text.AsSpan(0, tab), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ticks)
-            && ticks >= DateTimeOffset.MinValue.UtcTicks && ticks <= DateTimeOffset.MaxValue.UtcTicks)
-        { return new(parts[0], parts[1], text[(tab + 1)..], new DateTimeOffset(ticks, TimeSpan.Zero)); }
+        if (parts[0] is "T" or "C" or "D" && Number(ref text) is { } ticks && ticks >= DateTimeOffset.MinValue.UtcTicks && ticks <= DateTimeOffset.MaxValue.UtcTicks)
+        {
+            var monotonic = Number(ref text);
+            return new(parts[0], parts[1], text, new DateTimeOffset(ticks, TimeSpan.Zero)) { Monotonic = monotonic };
+        }
         return new(parts[0], parts[1], text, readAt);
+    }
+
+    // A leading "digits<TAB>" field, taken off the text.
+    private static long? Number(ref string text)
+    {
+        var tab = text.IndexOf('\t', StringComparison.Ordinal);
+        if (tab <= 0 || !long.TryParse(text.AsSpan(0, tab), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value)) { return null; }
+        text = text[(tab + 1)..];
+        return value;
     }
 }
 
@@ -37,8 +50,11 @@ internal interface ITimyUsbHost : IDisposable
 // therefore serves every Timy USB connection of the application (primary timing, B Clock, a device read), and each
 // subscriber picks its own Timy by instance ID. The host starts with the first subscriber and stops after the last one;
 // a new host starts only after the previous one has released the devices.
-internal sealed class TimyUsbHubs(Func<string, ITimyUsbHost> start, TimeProvider? time = null, int backlog = TimyUsbHubs.DefaultBacklog)
+internal sealed class TimyUsbHubs(Func<string, ITimyUsbHost> start, TimeProvider? time = null, int backlog = TimyUsbHubs.DefaultBacklog,
+    TimeSpan? joinTimeout = null)
 {
+    // How long a later subscriber waits for the helper to mark its join before the helper counts as not responding.
+    internal TimeSpan JoinTimeout { get; } = joinTimeout ?? TimeSpan.FromSeconds(10);
     // Lines one subscriber may have waiting. Two Timys send about two lines a second, so this covers hours of stalled storage.
     public const int DefaultBacklog = 65536;
     public static TimyUsbHubs Default { get; } = new(folder => new ProcessTimyUsbHost(folder));
@@ -112,6 +128,7 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
             subscription = new TimyUsbSubscription(this, requestedId, hubs.Backlog, hubs.Time, fresh ? null : RequestFlush());
             if (_status is { } status) { subscription.Write(status); }
             _subscribers.Add(subscription);
+            if (!fresh) { subscription.ExpectJoin(hubs.JoinTimeout); }
             return true;
         }
     }
@@ -212,17 +229,26 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
     private bool _acknowledged;
     private bool _completed;
     private bool _overflowed;
-    // Until the join mark: nothing but general status. Then the Timys whose line began before the join, until it ends.
+    // Until the join mark: nothing but general status.
     private string? _joining = joinToken;
-    private readonly HashSet<string> _skipLine = new(StringComparer.OrdinalIgnoreCase);
 
     internal bool JoinsAt(string token) { lock (_gate) { return _joining is not null && _joining == token; } }
 
+    // The connections as they are at the join, then a J line for each Timy whose current line began before it: the
+    // source decodes that Timy's input as joined mid-line, so the rest of that line is kept for review, never timed.
     internal void Joined(IEnumerable<(string Id, DateTimeOffset At)> connected, IEnumerable<string> midLine)
     {
-        lock (_gate) { _joining = null; _skipLine.UnionWith(midLine); }
+        lock (_gate) { _joining = null; }
         foreach (var (id, at) in connected) { Write(new("C", id, "Connected", at)); }
+        foreach (var id in midLine) { Write(new("J", id, "", time.GetUtcNow())); }
     }
+
+    internal void ExpectJoin(TimeSpan timeout) => _ = Task.Run(async () =>
+    {
+        await Task.Delay(timeout, time);
+        lock (_gate) { if (_joining is null || _completed) { return; } }
+        hub.Abandon(new IOException("The Timy USB helper stopped responding. Receiving starts again; check device memory/backup for impulses of this interruption."));
+    });
 
     public ChannelReader<TimyHostLine> Lines => _lines.Reader;
     public bool IsStopping { get { lock (_gate) { return _flush is not null; } } }
@@ -262,13 +288,8 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
             switch (line.Kind)
             {
                 case "C": _selection.Connect(line.Id); break;
-                case "D": _selection.Disconnect(line.Id); _skipLine.Remove(line.Id); break;
+                case "D": _selection.Disconnect(line.Id); break;
                 case "T" when !_selection.Accepts(line.Id): return;
-                case "T" when _skipLine.Contains(line.Id):
-                    // The rest of a line that began before this subscriber joined: kept for review, never timed.
-                    if (TimyUsbIds.EndsInsideLine(line.Text) == false) { _skipLine.Remove(line.Id); }
-                    line = line with { Kind = "P" };
-                    break;
             }
             // The stop answer counts when it arrives, however full this backlog is: the lines before it are all here.
             // Another subscriber's answer is none of this one's.

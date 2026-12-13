@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using OpenSkiTime.Application;
 using OpenSkiTime.Devices;
+using OpenSkiTime.Timing;
 using OpenSkiTime.TimyUsbHost;
 using Xunit;
 
@@ -26,14 +27,15 @@ public sealed class TimyUsbHubTests : IDisposable
 
     public void Dispose() => Directory.Delete(_library, recursive: true);
 
-    private TimyUsbHubs Hubs(Func<FakeHost, Task>? stop = null, Action<FakeHost>? started = null, TimeProvider? time = null, int backlog = TimyUsbHubs.DefaultBacklog)
+    private TimyUsbHubs Hubs(Func<FakeHost, Task>? stop = null, Action<FakeHost>? started = null, TimeProvider? time = null, int backlog = TimyUsbHubs.DefaultBacklog,
+        TimeSpan? joinTimeout = null)
         => new(_ =>
         {
             var host = new FakeHost(stop);
             started?.Invoke(host);
             lock (_hosts) { _hosts.Add(host); }
             return host;
-        }, time, backlog);
+        }, time, backlog, joinTimeout);
 
     [Fact]
     public async Task PrimaryAndBClockOnTwoTimysShareOneHostAndReceiveOnlyTheirOwnTimy()
@@ -177,7 +179,7 @@ public sealed class TimyUsbHubTests : IDisposable
         var first = true;
         // The first impulse takes far longer to store than the host takes to answer the stop.
         using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library, flushTimeout: TimeSpan.FromMilliseconds(50)),
-            async packet => { if (packet.Protocol == "alge-timy-sdk/v1" && first) { first = false; await Task.Delay(400); } });
+            async packet => { if (packet.Protocol.StartsWith("alge-timy-sdk/v1", StringComparison.Ordinal) && first) { first = false; await Task.Delay(400); } });
         await a.StartedAsync();
         var host = Assert.Single(_hosts);
         host.Emit("C", TimyA, "Connected");
@@ -196,7 +198,7 @@ public sealed class TimyUsbHubTests : IDisposable
         var storing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library),
-            async packet => { if (packet.Protocol == "alge-timy-sdk/v1") { storing.TrySetResult(); await release.Task; } });
+            async packet => { if (packet.Protocol.StartsWith("alge-timy-sdk/v1", StringComparison.Ordinal)) { storing.TrySetResult(); await release.Task; } });
         await a.StartedAsync();
         var host = Assert.Single(_hosts);
         var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -255,7 +257,7 @@ public sealed class TimyUsbHubTests : IDisposable
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
         using var b = new Receiver(new TimyUsbSource(hubs, TimyB, _library),
-            async packet => { if (packet.Protocol == "alge-timy-sdk/v1") { await release.Task; } }); // B's storage has stalled
+            async packet => { if (packet.Protocol.StartsWith("alge-timy-sdk/v1", StringComparison.Ordinal)) { await release.Task; } }); // B's storage has stalled
         await a.StartedAsync(); await b.StartedAsync();
         var host = Assert.Single(_hosts);
         host.Emit("C", TimyA, "Connected"); host.Emit("C", TimyB, "Connected");
@@ -294,7 +296,7 @@ public sealed class TimyUsbHubTests : IDisposable
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
         using var b = new Receiver(new TimyUsbSource(hubs, TimyB, _library, flushTimeout: TimeSpan.FromMilliseconds(200)),
-            async packet => { if (packet.Protocol == "alge-timy-sdk/v1") { storing.TrySetResult(); await release.Task; } });
+            async packet => { if (packet.Protocol.StartsWith("alge-timy-sdk/v1", StringComparison.Ordinal)) { storing.TrySetResult(); await release.Task; } });
         await a.StartedAsync(); await b.StartedAsync();
         var host = Assert.Single(_hosts);
         host.Emit("C", TimyA, "Connected"); host.Emit("C", TimyB, "Connected");
@@ -343,7 +345,7 @@ public sealed class TimyUsbHubTests : IDisposable
         var storing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library),
-            async packet => { if (packet.Protocol == "alge-timy-sdk/v1") { storing.TrySetResult(); await release.Task; } });
+            async packet => { if (packet.Protocol.StartsWith("alge-timy-sdk/v1", StringComparison.Ordinal)) { storing.TrySetResult(); await release.Task; } });
         using var b = new Receiver(new TimyUsbSource(hubs, TimyB, _library));
         await a.StartedAsync(); await b.StartedAsync();
         var host = Assert.Single(_hosts);
@@ -376,17 +378,40 @@ public sealed class TimyUsbHubTests : IDisposable
         using var report = new Receiver(new TimyUsbSource(hubs, TimyB, _library));
         using var other = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
         await report.StartedAsync(); await other.StartedAsync();
-        host.Emit("T", TimyB, DateTimeOffset.UtcNow.AddHours(-1).UtcTicks + "\t" + Chunk("02.1234 00\r")); // the rest of it
-        host.Emit("T", TimyB, Chunk(" 0002 C0 10:00:00.0000 00\r"));
-        await report.UntilAsync(() => report.Texts.Count == 1);
+        // The rest of that line and, in the same USB packet, a new impulse; then another.
+        host.Emit("T", TimyB, DateTimeOffset.UtcNow.AddHours(-1).UtcTicks + "\t" + Chunk("02.1234 00\r 0002 C0 10:00:00.0000 00\r"));
+        host.Emit("T", TimyB, Chunk(" 0003 C0 10:00:01.0000 00\r"));
+        await report.UntilAsync(() => report.Texts.Count == 2);
         await report.StopAsync(); await other.StopAsync(); await a.StopAsync();
-        Assert.Equal([" 0002 C0 10:00:00.0000 00\r"], report.Texts);
-        // The rest of the line begun before the join is kept for review, never timed.
-        var fragment = Assert.Single(report.Packets, x => x.Protocol == "transport-status");
-        Assert.Equal("join-fragment", fragment.Stream);
+        // Nothing from before the join; the SDK envelopes are kept unchanged and marked as joined mid-line.
+        var packets = report.Packets.Where(x => x.Protocol != "transport-status").ToArray();
+        Assert.All(packets, x => Assert.Equal(AlgeDecoderFactory.TimySdkJoinedMidLine, x.Protocol));
+        var session = TimingRulesTests.Session(TimingRulesTests.List());
+        var decoder = new AlgeDecoderFactory().Create(session, packets[0].Protocol, packets[0].Source, packets[0].Stream);
+        var observations = packets.Select((x, i) => new RawTimingPacket(session.Id, i + 1, x.ReceivedAt!.Value, x.Protocol, x.Source, x.Stream, x.Bytes))
+            .SelectMany(decoder.Feed).ToArray();
+        // The remainder of the correction line is kept for review, never an impulse; the new impulses are timed.
+        Assert.Equal([ObservationKind.Invalid, ObservationKind.Impulse, ObservationKind.Impulse], observations.Select(x => x.Kind));
+        Assert.Equal(["10:00:00.0000000", "10:00:01.0000000"], observations.Skip(1).Select(x => TimingTime.FormatTimeOfDay(x.DeviceTicks)));
         // A disconnect from before the join is no interruption of the later capture.
         Assert.DoesNotContain(other.Packets, x => x.Protocol == "transport-status");
         Assert.Contains("Connected · Timy SYNTHETIC&0&11", other.Statuses);
+    }
+
+    [Fact]
+    public async Task AHelperThatDoesNotMarkALaterJoinIsReplacedForEverySource()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs(joinTimeout: TimeSpan.FromMilliseconds(100));
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.AnswerFlush = false; // hung
+        using var b = new Receiver(new TimyUsbSource(hubs, TimyB, _library));
+        // Neither waits silently: both fail with an interruption, and their live retry starts a new helper.
+        Assert.Contains("stopped responding", (await Assert.ThrowsAsync<IOException>(() => b.Task.WaitAsync(TimeSpan.FromSeconds(10)))).Message, StringComparison.Ordinal);
+        Assert.Contains("stopped responding", (await Assert.ThrowsAsync<IOException>(() => a.Task.WaitAsync(TimeSpan.FromSeconds(10)))).Message, StringComparison.Ordinal);
+        await EventuallyAsync(() => host.Stopped);
     }
 
     [Fact]
@@ -395,7 +420,7 @@ public sealed class TimyUsbHubTests : IDisposable
         Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
         var hubs = Hubs(backlog: 8);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var a = new Receiver(new TimyUsbSource(hubs, "", _library), async packet => { if (packet.Protocol == "alge-timy-sdk/v1") { await release.Task; } });
+        using var a = new Receiver(new TimyUsbSource(hubs, "", _library), async packet => { if (packet.Protocol.StartsWith("alge-timy-sdk/v1", StringComparison.Ordinal)) { await release.Task; } });
         await a.StartedAsync();
         var host = Assert.Single(_hosts);
         host.Emit("C", TimyA, "Connected"); host.Emit("C", TimyB, "Connected"); // automatic: Timy A, the first
@@ -529,7 +554,7 @@ public sealed class TimyUsbHubTests : IDisposable
             lock (_gate)
             {
                 Packets.Add(packet);
-                if (packet.Protocol == "alge-timy-sdk/v1")
+                if (packet.Protocol.StartsWith("alge-timy-sdk/v1", StringComparison.Ordinal))
                 {
                     using var json = JsonDocument.Parse(packet.Bytes);
                     Texts.Add(Encoding.UTF8.GetString(Convert.FromBase64String(json.RootElement.GetProperty("sdkTextUtf8").GetString()!)));
