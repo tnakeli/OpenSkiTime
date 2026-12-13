@@ -111,6 +111,28 @@ public partial class DesktopWorkflowTests
                 Assert.Equal("COM3", vm.ReportDevicePort); // an empty choice starts on the first port of this computer
                 vm.ReportDeviceUsbId = SyntheticTimyA.ToLowerInvariant();
                 Assert.Equal(SyntheticTimyA, vm.ReportDeviceUsbId);
+                vm.ReportDeviceUsbId = "";
+                // Windows COM names are case-insensitive: a port saved as "com3" is the listed COM3.
+                vm.BackupTimingRoles[1].Port = "com3";
+                Assert.Equal("COM3", vm.BackupTimingRoles[1].Port);
+                Assert.DoesNotContain(vm.TimingPortChoices, x => x.Label.Contains("not present", StringComparison.Ordinal) && x.Value == "COM3");
+
+                // Replacing an unplugged Timy with one further down the list keeps picker and model in step.
+                const string timyC = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&14";
+                catalog.Timys.Add(new(timyC, "Timy3 USB Device", "Port_#0014.Hub_#0002"));
+                catalog.Timys.RemoveAt(0); // Timy A, chosen for Start, is unplugged
+                vm.RefreshTimingDevicesCommand.Execute(null);
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                var start = PickerOf(window, "PrimaryTimingRolesList", "TimyUsbDevicePicker");
+                Assert.Equal("Timy SYNTHETIC&0&11 · not connected", ((TimingDeviceChoice)start.SelectedItem!).Label);
+                start.SelectedItem = vm.TimyUsbChoices.Single(x => x.Value == timyC);
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                Assert.Equal(timyC, vm.TimingStartRole.UsbId);
+                Assert.Equal(timyC, ((TimingDeviceChoice)start.SelectedItem!).Value);
+                start.SelectedIndex = 0; // and back to automatic: no stale index
+                Assert.Equal("", vm.TimingStartRole.UsbId);
+                vm.RefreshTimingDevicesCommand.Execute(null); // the unused unplugged Timy leaves the list on refresh
+                Assert.DoesNotContain(vm.TimyUsbChoices, x => x.Value == SyntheticTimyA);
             }
             finally { window.Close(); }
         }

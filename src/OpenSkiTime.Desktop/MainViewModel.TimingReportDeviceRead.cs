@@ -55,7 +55,7 @@ public sealed partial class MainViewModel
     public string ReportDevicePort
     {
         get => _reportDevicePort;
-        set { if (value is not null && SetProperty(ref _reportDevicePort, value)) { UpdateTimingDeviceChoices(); } }
+        set { if (value is not null && SetProperty(ref _reportDevicePort, SerialPortNames.Normalize(value))) { UpdateTimingDeviceChoices(); } }
     }
     [ObservableProperty] private int _reportDeviceBaud = 38400;
     [ObservableProperty] private string _reportDeviceAlgeStartDevice = "";

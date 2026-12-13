@@ -56,7 +56,7 @@ public sealed partial class TimingRoleEditor : ObservableObject
     public string Port
     {
         get => _port;
-        set { if (value is not null) { SetProperty(ref _port, value); } }
+        set { if (value is not null) { SetProperty(ref _port, SerialPortNames.Normalize(value)); } }
     }
     public TimingSourceType? SourceType => TimingSourceTypes.Parse(Source);
     public TimingSourceType? EffectiveSourceType => UsesLeaderConnection && Leader is not null ? Leader.EffectiveSourceType : SourceType;

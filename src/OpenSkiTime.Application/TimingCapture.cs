@@ -213,6 +213,9 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     // Newest device time per clock received before a live run change. Input at or before it belongs to the previous
     // run (for example ALGE Results history read again after the change) and is never assigned automatically.
     private readonly Dictionary<string, long> _previousRunInput = new(StringComparer.Ordinal);
+    // When the last live run change took effect. A packet the source received before it (its ReceivedAt is earlier) was
+    // still on its way, for example in a device helper's buffer, and belongs to the previous run: never assigned automatically.
+    private DateTimeOffset _runChangedAt = DateTimeOffset.MinValue;
     // Forerunners of the selected run (from its race information). Timed before the competitors, never ranked.
     private IReadOnlyList<TimingForerunner> _forerunners = [];
     private readonly object _stopGate = new();
@@ -316,7 +319,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                         string.Empty, "Capture ended unexpectedly. Recover missing impulses from device memory/backup and review before continuing."));
                 }
             }
-            Array.Clear(_expected); Array.Clear(_held); _followOrder = false; _previousRunInput.Clear();
+            Array.Clear(_expected); Array.Clear(_held); _followOrder = false; _previousRunInput.Clear(); _runChangedAt = DateTimeOffset.MinValue;
             Interlocked.Exchange(ref _saved, data.Packets.Count);
             Rebuild();
         }
@@ -511,6 +514,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                 {
                     var before = _observations.Count;
                     var first = session.Options.Simulation && !_delivered.Contains(session.Id);
+                    var beforeRunChange = packet.ReceivedAt is { } arrived && arrived < _runChangedAt;
                     Decode(session, raw, live: true);
                     if (_observations.Count != before || first)
                     {
@@ -518,7 +522,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                         // A recovered history page lists triggers newest first; a queue must receive them in device-time order.
                         foreach (var observation in _observations.Skip(before).OrderBy(x => x.DeviceTicks ?? long.MaxValue)
                             .ThenBy(x => x.Key, StringComparer.Ordinal).ToArray())
-                        { await AutoAssignDurableAsync(observation); }
+                        { if (!beforeRunChange) { await AutoAssignDurableAsync(observation); } }
                     }
                 }
                 finally { _state.Release(); }
@@ -538,12 +542,14 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     var previousIds = sessions.Select(x => x.Id).ToArray();
                     var previousOptions = sessions.Select(x => x.Options).ToArray();
                     IReadOnlyList<CaptureSession> switched = [];
+                    var changedAt = DateTimeOffset.UtcNow;
                     await RetryDurableAsync(async () => switched = await store.SwitchCaptureGroupAsync(previousIds, change.ListId,
-                        previousOptions, previousOptions[0].Operator, DateTimeOffset.UtcNow));
+                        previousOptions, previousOptions[0].Operator, changedAt));
                     var next = switched.ToArray();
                     if (next.Length != sessions.Length) { throw new SeriesFileException("The timing store did not switch every device session."); }
                     foreach (var o in _observations.Where(x => x.DeviceTicks is not null && x.ClockId.Length > 0))
                     { _previousRunInput[o.ClockId] = Math.Max(_previousRunInput.GetValueOrDefault(o.ClockId, long.MinValue), o.DeviceTicks!.Value); }
+                    _runChangedAt = changedAt;
                     _runSelectionVersion++;
                     _list = data.List; _forerunners = data.Forerunners ?? []; _observations.Clear(); _audit.Clear(); _sessions.Clear(); _decoders.Clear();
                     _continuity = continuity;

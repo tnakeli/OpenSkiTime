@@ -129,6 +129,16 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
         }
     }
 
+    public void Abandon(Exception error)
+    {
+        lock (_gate)
+        {
+            foreach (var subscriber in _subscribers) { subscriber.Complete(error); }
+            _subscribers.Clear();
+            StopLocked();
+        }
+    }
+
     private void StopLocked() => _stopping ??= Task.Run(async () =>
     {
         try { await host.StopAsync(); }
@@ -173,7 +183,9 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
 /// reports an unconfirmed stop. A backlog beyond the limit fails this subscription only, with an error, never silently.</remarks>
 internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, int backlog, TimeProvider time) : IAsyncDisposable
 {
-    private readonly string _requested = TimyUsbIds.Normalize(requestedId);
+    // The same selection the source makes, applied before buffering: input of any other Timy cannot fill this backlog.
+    // Connection lines always pass, so the source's own selection follows the same order.
+    private readonly TimyUsbSelection _selection = new(requestedId);
     private readonly Channel<TimyHostLine> _lines = Channel.CreateBounded<TimyHostLine>(new BoundedChannelOptions(backlog)
         { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
     private readonly object _gate = new();
@@ -197,7 +209,13 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
         _ = Task.Run(async () =>
         {
             await Task.Delay(answerTimeout, time);
-            lock (_gate) { if (!_acknowledged) { CompleteLocked(null); } }
+            lock (_gate)
+            {
+                if (_acknowledged) { return; }
+                CompleteLocked(null);
+            }
+            // A host that does not answer serves nobody: the other subscribers fail too, and the next connection starts a new host.
+            hub.Abandon(new IOException("The Timy USB helper stopped responding. Receiving starts again; check device memory/backup for impulses of this interruption."));
         });
     }
 
@@ -206,8 +224,12 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
         lock (_gate)
         {
             if (_completed) { return; }
-            // Input of another Timy is no concern of a subscriber that chose its Timy, so it cannot fill this backlog.
-            if (line.Kind == "T" && _requested.Length != 0 && !string.Equals(line.Id, _requested, StringComparison.OrdinalIgnoreCase)) { return; }
+            switch (line.Kind)
+            {
+                case "C": _selection.Connect(line.Id); break;
+                case "D": _selection.Disconnect(line.Id); break;
+                case "T" when !_selection.Accepts(line.Id): return;
+            }
             if (!_lines.Writer.TryWrite(line))
             {
                 CompleteLocked(new IOException("Timy USB input is waiting longer than its buffer allows (storage too slow). Receiving starts again; check device memory/backup for impulses of this interruption."));
@@ -217,7 +239,7 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
         }
     }
 
-    internal void Complete() { lock (_gate) { CompleteLocked(null); } }
+    internal void Complete(Exception? error = null) { lock (_gate) { CompleteLocked(error); } }
 
     private void CompleteLocked(Exception? error)
     {
@@ -262,7 +284,8 @@ internal sealed class ProcessTimyUsbHost : ITimyUsbHost
     public async Task StopAsync()
     {
         Send("STOP");
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        // With the source's wait for its flush answer (8 s), within the capture's 15 s drain of a stopping source.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4));
         try { await _process.WaitForExitAsync(deadline.Token); }
         catch (OperationCanceledException)
         {

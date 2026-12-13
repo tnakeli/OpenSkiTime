@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
@@ -34,17 +33,23 @@ internal static class Program
                 ?? throw new FileNotFoundException("ALGE USB library not found.");
             var assembly = Assembly.LoadFrom(library);
             var type = assembly.GetType("Alge.TimyUsb", throwOnError: true)!;
-            var flushes = new ConcurrentQueue<string>();
-            var reader = new Thread(() =>
-            {
-                string line;
-                while ((line = Console.ReadLine()) != null && line.StartsWith("FLUSH ", StringComparison.Ordinal)) { flushes.Enqueue(line.Substring(6).Trim()); }
-                s_stopped = true;
-            }) { IsBackground = true };
-            reader.Start();
             using (var control = new Control())
             {
                 _ = control.Handle;
+                // The SDK raises its events through this control's message queue. A flush answer is posted to the same
+                // queue, so it follows every event the SDK queued before the request, also one not yet dispatched.
+                var reader = new Thread(() =>
+                {
+                    string line;
+                    while ((line = Console.ReadLine()) != null && line.StartsWith("FLUSH ", StringComparison.Ordinal))
+                    {
+                        var token = line.Substring(6).Trim();
+                        try { control.BeginInvoke(new Action(() => Emit("F", "", token))); }
+                        catch (InvalidOperationException) { break; }
+                    }
+                    s_stopped = true;
+                }) { IsBackground = true };
+                reader.Start();
                 var usb = Activator.CreateInstance(type, control)!;
                 Subscribe(type, usb, "BytesReceived", (_, e) =>
                 {
@@ -62,10 +67,8 @@ internal static class Program
                 type.GetMethod("Start", Type.EmptyTypes)!.Invoke(usb, null);
                 try
                 {
-                    // SDK events are raised on this thread inside DoEvents, so a flush answered after it follows them.
-                    while (!s_stopped) { Application.DoEvents(); AnswerFlushes(flushes); Thread.Sleep(5); }
-                    Application.DoEvents();
-                    AnswerFlushes(flushes);
+                    while (!s_stopped) { Application.DoEvents(); Thread.Sleep(5); }
+                    Application.DoEvents(); // events and flush answers already queued
                 }
                 finally { type.GetMethod("Stop", Type.EmptyTypes)!.Invoke(usb, null); }
             }
@@ -77,11 +80,6 @@ internal static class Program
             Emit("E", "", "Timy USB host failed (" + reason.GetType().Name + "). Check the ALGE library, native runtimes and USB driver.");
             return 1;
         }
-    }
-
-    private static void AnswerFlushes(ConcurrentQueue<string> flushes)
-    {
-        while (flushes.TryDequeue(out var token)) { Emit("F", "", token); }
     }
 
     private static void Subscribe(Type type, object instance, string name, Action<object, object> callback)

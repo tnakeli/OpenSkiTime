@@ -11,10 +11,11 @@ public sealed partial class TimingDeviceChoice(string value, string label) : Obs
     public override string ToString() => Label;
 
     // Updates the list in place. The entry of a value that stays is never replaced, so a list control that shows it keeps
-    // its selection; only values nobody uses and no device offers any more are removed.
-    internal static void Sync(ObservableCollection<TimingDeviceChoice> list, IReadOnlyList<(string Value, string Label)> wanted)
+    // its selection. Values nobody uses and no device offers any more are removed only with prune: never while a list
+    // control is still committing a selection, which a removal under it would corrupt.
+    internal static void Sync(ObservableCollection<TimingDeviceChoice> list, IReadOnlyList<(string Value, string Label)> wanted, bool prune)
     {
-        for (var i = list.Count - 1; i >= 0; i--)
+        for (var i = list.Count - 1; prune && i >= 0; i--)
         {
             if (!wanted.Any(x => Same(x.Value, list[i].Value))) { list.RemoveAt(i); }
         }

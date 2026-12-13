@@ -74,7 +74,7 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; } // stopped while a previous host was exiting
         await using var joined = subscription;
         // The stop is requested the moment capture stops, not when this loop next looks: input after it belongs to no capture.
-        using var stopping = ct.Register(() => subscription.RequestStop(_flushTimeout ?? TimeSpan.FromSeconds(10)));
+        using var stopping = ct.Register(() => subscription.RequestStop(_flushTimeout ?? TimeSpan.FromSeconds(8)));
         var selection = new TimyUsbSelection(deviceId ?? "");
         // Every line before the end is delivered, also while storage is slow; nothing here is cancelled.
         while (await subscription.Lines.WaitToReadAsync(CancellationToken.None))

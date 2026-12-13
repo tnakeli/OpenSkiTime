@@ -24,10 +24,11 @@ public sealed partial class MainViewModel
     {
         _connectedTimys = _deviceCatalog.TimyUsbDevices();
         _connectedPorts = _deviceCatalog.SerialPorts();
-        UpdateTimingDeviceChoices();
+        UpdateTimingDeviceChoices(prune: true);
     }
 
-    private void UpdateTimingDeviceChoices()
+    // Without prune (a value changed, possibly inside a list control's selection), entries are only added or renamed.
+    private void UpdateTimingDeviceChoices(bool prune = false)
     {
         var roles = PrimaryTimingRoles.Concat(BackupTimingRoles).Where(x => x.ShowOwnConnection).ToArray();
         var timys = new List<(string, string)> { ("", AutomaticTimyLabel) };
@@ -37,15 +38,15 @@ public sealed partial class MainViewModel
             if (id.Trim().Length != 0 && !timys.Any(x => TimingDeviceChoice.Same(x.Item1, id)))
             { timys.Add((id.Trim(), TimyUsbIds.FallbackLabel(id) + " · not connected")); }
         }
-        TimingDeviceChoice.Sync(TimyUsbChoices, timys);
+        TimingDeviceChoice.Sync(TimyUsbChoices, timys, prune);
 
-        var ports = _connectedPorts.Select(x => (x.Name, x.Label)).ToList();
+        var ports = _connectedPorts.Select(x => (SerialPortNames.Normalize(x.Name), x.Label)).ToList();
         foreach (var port in roles.Select(x => x.Port).Append(ReportDevicePort))
         {
             if (port.Trim().Length != 0 && !ports.Any(x => TimingDeviceChoice.Same(x.Item1, port)))
-            { ports.Add((port.Trim(), port.Trim() + " · not present")); }
+            { ports.Add((SerialPortNames.Normalize(port), SerialPortNames.Normalize(port) + " · not present")); }
         }
-        TimingDeviceChoice.Sync(TimingPortChoices, ports);
+        TimingDeviceChoice.Sync(TimingPortChoices, ports, prune);
     }
 
     private sealed class EmptyTimingDeviceCatalog : ITimingDeviceCatalog

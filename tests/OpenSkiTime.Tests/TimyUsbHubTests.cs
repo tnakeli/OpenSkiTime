@@ -271,6 +271,47 @@ public sealed class TimyUsbHubTests : IDisposable
         await a.StopAsync();
     }
 
+    [Fact]
+    public async Task AutomaticSelectionBuffersOnlyTheChosenTimy()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs(backlog: 8);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var a = new Receiver(new TimyUsbSource(hubs, "", _library), async packet => { if (packet.Protocol == "alge-timy-sdk/v1") { await release.Task; } });
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected"); host.Emit("C", TimyB, "Connected"); // automatic: Timy A, the first
+        host.Emit("T", TimyA, Chunk(" 0001 C0 10:00:00.1234 00\r"));
+        for (var i = 0; i < 40; i++) { host.Emit("T", TimyB, Chunk($" {i:0000} C0 10:00:01.0000 00\r")); } // a burst from the other Timy
+        host.Emit("T", TimyA, Chunk(" 0002 C1 10:00:31.0000 00\r"));
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        release.SetResult();
+        await a.UntilAsync(() => a.Texts.Count == 2);
+        await a.StopAsync();
+        Assert.Equal([" 0001 C0 10:00:00.1234 00\r", " 0002 C1 10:00:31.0000 00\r"], a.Texts);
+    }
+
+    [Fact]
+    public async Task AHelperThatStopsRespondingIsReplacedForEverySource()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
+        using var b = new Receiver(new TimyUsbSource(hubs, TimyB, _library, flushTimeout: TimeSpan.FromMilliseconds(50)));
+        await a.StartedAsync(); await b.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.AnswerFlush = false; // hung
+        await b.StopAsync();
+        Assert.Contains(b.Packets, x => x.Stream == "shutdown");
+        // Primary timing does not stay attached to the hung helper: it fails, and its live retry starts a new one.
+        Assert.Contains("stopped responding", (await Assert.ThrowsAsync<IOException>(() => a.Task.WaitAsync(TimeSpan.FromSeconds(10)))).Message, StringComparison.Ordinal);
+        await EventuallyAsync(() => host.Stopped);
+        using var again = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
+        await again.StartedAsync();
+        Assert.Equal(2, _hosts.Count);
+        await again.StopAsync();
+    }
+
     private sealed class SteppedTime : TimeProvider
     {
         private long _ticks = new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero).UtcTicks;

@@ -129,9 +129,15 @@ public sealed class CaptureRecoveryTests : IDisposable
         Assert.Equal(second.Id, run2.ListId);
         Assert.Equal(TimingStatus.Ready, Assert.Single(run2.Results).Status);
         Assert.All(run2.Observations, x => Assert.Equal("Unassigned", x.State));
-        // Genuine Run 2 input after the change is still assigned automatically.
-        await source.SendAsync("push", Page(Trigger(0, 11, 0, 0)));
+        // A new impulse the source received before the change, still on its way (for example in the Timy USB helper's buffer),
+        // belongs to Run 1 even though its device time is new: it is saved and left for review.
+        await source.SendAsync("push", Page(Trigger(0, 10, 30, 0)), DateTimeOffset.UtcNow.AddSeconds(-30));
         await ProcessedAsync(timing, 3);
+        Assert.All(timing.Snapshot!.Observations, x => Assert.Equal("Unassigned", x.State));
+        Assert.Equal(TimingStatus.Ready, Assert.Single(timing.Snapshot.Results).Status);
+        // Genuine Run 2 input after the change is still assigned automatically.
+        await source.SendAsync("push", Page(Trigger(0, 11, 0, 0)), DateTimeOffset.UtcNow);
+        await ProcessedAsync(timing, 4);
         Assert.Equal(TimingStatus.OnCourse, Assert.Single(timing.Snapshot!.Results).Status);
         await timing.StopAsync();
     }
@@ -369,8 +375,8 @@ public sealed class CaptureRecoveryTests : IDisposable
     private sealed class ControlledSource : ITimingSource
     {
         private readonly Channel<TransportPacket> _input = Channel.CreateUnbounded<TransportPacket>();
-        public ValueTask SendAsync(string stream, string json)
-            => _input.Writer.WriteAsync(new("alge-results/v1", "101", stream, Encoding.UTF8.GetBytes(json)));
+        public ValueTask SendAsync(string stream, string json, DateTimeOffset? receivedAt = null)
+            => _input.Writer.WriteAsync(new("alge-results/v1", "101", stream, Encoding.UTF8.GetBytes(json), receivedAt));
         public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
         {
             status("Synthetic ALGE Results");

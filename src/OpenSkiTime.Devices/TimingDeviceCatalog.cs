@@ -40,6 +40,21 @@ public interface ITimingDeviceCatalog
     IReadOnlyList<TimyUsbDeviceInfo> TimyUsbDevices();
 }
 
+/// <summary>Serial port names as stored and compared.</summary>
+public static partial class SerialPortNames
+{
+    /// <summary>Windows COM names are case-insensitive and stored as "COM3"; other names (for example /dev/ttyUSB0) are kept.</summary>
+    public static string Normalize(string port)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        var trimmed = port.Trim();
+        return ComPattern().IsMatch(trimmed) ? trimmed.ToUpperInvariant() : trimmed;
+    }
+
+    [GeneratedRegex(@"^com\d{1,3}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex ComPattern();
+}
+
 /// <summary>Timy USB IDs as the operator sees and chooses them.</summary>
 public static partial class TimyUsbIds
 {
