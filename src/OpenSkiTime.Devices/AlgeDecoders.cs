@@ -125,9 +125,9 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
 
     public IReadOnlyList<TimingObservation> Complete()
     {
-        if (!_oversized && _line.All(b => b is 32 or 9)) { _line.Clear(); _contentSequence = null; return []; }
+        if (!_oversized && _line.All(b => b is 32 or 9)) { _line.Clear(); _contentSequence = null; _orphan = false; return []; }
         var observation = Make(ObservationKind.Invalid, "Incomplete device line at end of stream; original bytes retained.");
-        _line.Clear(); _oversized = false; _contentSequence = null;
+        _line.Clear(); _oversized = false; _contentSequence = null; _orphan = false;
         return [observation];
     }
 

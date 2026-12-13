@@ -334,6 +334,13 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
             var producer = _producer; var writer = _writer;
             if (producer is null || writer is null || producer.IsCompleted || _fault is not null)
             { throw new SeriesFileException("Check the auxiliary source before changing its timing run."); }
+            // Input a source already received (a device helper's buffer) belongs to the run being left: it is queued first.
+            foreach (var ordered in sources.OfType<IOrderedTimingSource>())
+            {
+                try { await ordered.DeliverReceivedAsync(ct).WaitAsync(TimeSpan.FromSeconds(10), ct); }
+                catch (TimeoutException ex)
+                { throw new SeriesFileException("The auxiliary source did not deliver the input it already received; its run was not changed. Check the source and try again.", ex); }
+            }
             var change = new RunChange(listId, NewSignal());
             try { await _queue.Writer.WriteAsync(new(Change: change), ct); }
             catch (ChannelClosedException ex) { throw new SeriesFileException("The auxiliary source stopped before its run could change.", ex); }

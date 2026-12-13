@@ -131,6 +131,14 @@ public interface ITimingSource : IAsyncDisposable
     Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct);
 }
 
+/// <summary>A source that may hold input it already received (for example a device helper's buffer) and can deliver it
+/// on request, so a run change waits for input that belongs to the run being left.</summary>
+public interface IOrderedTimingSource
+{
+    /// <summary>Completes when every input this source received before the call has been passed to its receive callback.</summary>
+    Task DeliverReceivedAsync(CancellationToken ct);
+}
+
 public interface ITimingDecoder
 {
     bool HasPendingInput => false;
@@ -559,9 +567,11 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     var previousOptions = sessions.Select(x => x.Options).ToArray();
                     IReadOnlyList<CaptureSession> switched = [];
                     var changedAt = DateTimeOffset.UtcNow;
-                    var changedMonotonic = System.Diagnostics.Stopwatch.GetTimestamp();
                     await RetryDurableAsync(async () => switched = await store.SwitchCaptureGroupAsync(previousIds, change.ListId,
                         previousOptions, previousOptions[0].Operator, changedAt));
+                    // The cutoff is when the change took effect: input received while it waited for storage (for example an
+                    // operator's retry) arrived while the previous run was still active.
+                    var changedMonotonic = System.Diagnostics.Stopwatch.GetTimestamp();
                     var next = switched.ToArray();
                     if (next.Length != sessions.Length) { throw new SeriesFileException("The timing store did not switch every device session."); }
                     foreach (var o in _observations.Where(x => x.DeviceTicks is not null && x.ClockId.Length > 0))

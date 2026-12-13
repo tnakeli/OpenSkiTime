@@ -81,6 +81,7 @@ public static partial class TimyUsbIds
         try
         {
             var text = CaptureText(base64Capture);
+            if (text is null) { return false; } // the decoder rejects the chunk and ends the line there
             var end = text.LastIndexOfAny(['\r', '\n']);
             // As the decoder reads it: spaces, tabs and framing controls (NUL, STX/ETX, …) are no device text.
             foreach (var c in text.AsSpan(end + 1)) { if (c > ' ' && c != '\x7f') { return true; } }
@@ -92,14 +93,22 @@ public static partial class TimyUsbIds
     /// <summary>Whether a host data line's text holds a line end.</summary>
     public static bool EndsLine(string base64Capture)
     {
-        try { return CaptureText(base64Capture).AsSpan().IndexOfAny('\r', '\n') >= 0; }
-        catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException) { return false; }
+        try { return CaptureText(base64Capture) is not { } text || text.AsSpan().IndexOfAny('\r', '\n') >= 0; }
+        catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException) { return true; }
     }
 
-    private static string CaptureText(string base64Capture)
+    // The chunk's text as AlgeTimySdkDecoder accepts it; null when the decoder rejects the chunk (it then ends the line,
+    // so framing counts it as a line end). Unreadable envelopes throw.
+    private static string? CaptureText(string base64Capture)
     {
         using var json = System.Text.Json.JsonDocument.Parse(Convert.FromBase64String(base64Capture ?? ""));
-        return System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(json.RootElement.GetProperty("sdkTextUtf8").GetString() ?? ""));
+        try
+        {
+            _ = Convert.FromBase64String(json.RootElement.GetProperty("sdkBytes").GetString()!);
+            var text = new System.Text.UTF8Encoding(false, true).GetString(Convert.FromBase64String(json.RootElement.GetProperty("sdkTextUtf8").GetString()!));
+            return text.Any(c => c > 127) ? null : text;
+        }
+        catch (Exception ex) when (ex is FormatException or InvalidOperationException or KeyNotFoundException or ArgumentException) { return null; }
     }
 
     public static string FallbackLabel(string id) => "Timy " + ShortLabel(id);

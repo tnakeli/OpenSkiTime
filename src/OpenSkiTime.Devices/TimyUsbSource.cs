@@ -9,8 +9,13 @@ namespace OpenSkiTime.Devices;
 // operator may place another library version in SdkDirectory, which is used first.
 // With retry (live capture), a missing library or a stopped host is reported and tried again until capture stops, so
 // timing starts by itself once the problem is fixed. A device read does not retry.
-public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory = null, bool retry = false, TimeSpan? retryDelay = null) : ITimingSource
+public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory = null, bool retry = false, TimeSpan? retryDelay = null) : ITimingSource, IOrderedTimingSource
 {
+    private volatile TimyUsbSubscription? _current;
+
+    /// <summary>Waits until every line the helper received before this call has been passed on (a flush through the helper's
+    /// own output order). Without a connection there is nothing waiting.</summary>
+    public Task DeliverReceivedAsync(CancellationToken ct) => _current is { } current ? current.RequestBarrier().WaitAsync(ct) : Task.CompletedTask;
     private readonly TimyUsbHubs? _hubs;
     private readonly TimeSpan? _flushTimeout;
     private readonly Func<string, string>? _describe;
@@ -73,6 +78,13 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
         try { subscription = await (_hubs ?? TimyUsbHubs.Default).JoinAsync(folder, deviceId ?? "", ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; } // stopped while a previous host was exiting
         await using var joined = subscription;
+        _current = subscription;
+        try { await ReceiveLinesAsync(subscription, receive, status, ct); }
+        finally { _current = null; subscription.ReleaseBarriers(); }
+    }
+
+    private async Task ReceiveLinesAsync(TimyUsbSubscription subscription, Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
+    {
         // The stop is requested the moment capture stops, not when this loop next looks: input after it belongs to no capture.
         using var stopping = ct.Register(() => subscription.RequestStop(_flushTimeout ?? TimeSpan.FromSeconds(8)));
         var selection = new TimyUsbSelection(deviceId ?? "");
@@ -84,6 +96,7 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
             while (subscription.Lines.TryRead(out var line))
             {
                 if (subscription.IsStopAnswer(line)) { return; }
+                if (subscription.PassBarrier(line)) { continue; } // every line before it has been passed on
                 switch (line.Kind)
                 {
                     case "T" when selection.Accepts(line.Id):

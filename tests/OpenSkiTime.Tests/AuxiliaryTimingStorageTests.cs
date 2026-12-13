@@ -279,6 +279,57 @@ public sealed class AuxiliaryTimingStorageTests
     }
 
     private static CaptureOptions Options(string endpoint) => new("Synthetic", endpoint, TimingRulesTests.Date, Simulation: true);
+    [Fact]
+    public async Task InputAHelperAlreadyReceivedStaysInTheRunBeingLeft()
+    {
+        using var folder = new Folder();
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, folder.PathFor("ordered.ost"), 1);
+        await workspace.MarkRunStartedAsync(first.Id, (await workspace.ReadAsync()).Revision, "Operator", TimingRulesTests.At);
+        var plan = FisStartOrder.SecondRun(first,
+            first.Plan.Entries.Select(x => new RunFinish(x.Entrant.CompetitorId, FinishStatus.Finished, 6000)).ToArray());
+        var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision,
+            "Operator", "Synthetic second run", TimingRulesTests.At))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        var source = new BufferingSource();
+        await workspace.Auxiliary!.StartAsync(first.Id, AuxiliaryTimingRole.B, source, Options("B"), "Operator");
+        source.Receive("0001 C0 12:00:00.0001\r"); // received, still in the helper's buffer
+        await workspace.Auxiliary.SwitchRunAsync(AuxiliaryTimingRole.B, second.Id);
+        await source.SendAsync("0002 C0 13:00:00.0002\r");
+        await TimingStorageTests.UntilAsync(() => workspace.Auxiliary.State(AuxiliaryTimingRole.B).SavedPackets == 1);
+        await workspace.Auxiliary.StopAsync(AuxiliaryTimingRole.B);
+        Assert.Equal(TimingRulesTests.Date.ToDateTime(new TimeOnly(12, 0)).Ticks + 1000,
+            Assert.Single((await workspace.ReadAuxiliaryTimingAsync(first.Id)).Decode(new AlgeDecoderFactory())).Observation.DeviceTicks);
+        Assert.Equal(TimingRulesTests.Date.ToDateTime(new TimeOnly(13, 0)).Ticks + 2000,
+            Assert.Single((await workspace.ReadAuxiliaryTimingAsync(second.Id)).Decode(new AlgeDecoderFactory())).Observation.DeviceTicks);
+    }
+
+    // Holds received input until asked to deliver it, as a device helper's buffer can.
+    private sealed class BufferingSource : ITimingSource, IOrderedTimingSource
+    {
+        private readonly Channel<object> _input = Channel.CreateUnbounded<object>();
+        private readonly List<byte[]> _held = [];
+        public void Receive(string text) { lock (_held) { _held.Add(Encoding.ASCII.GetBytes(text)); } }
+        public ValueTask SendAsync(string text) => _input.Writer.WriteAsync(Encoding.ASCII.GetBytes(text));
+        public async Task DeliverReceivedAsync(CancellationToken ct)
+        {
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (_held) { foreach (var bytes in _held) { _input.Writer.TryWrite(bytes); } _held.Clear(); }
+            _input.Writer.TryWrite(done);
+            await done.Task.WaitAsync(ct);
+        }
+        public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
+        {
+            status("Synthetic connected");
+            using var stop = ct.Register(() => _input.Writer.TryComplete());
+            await foreach (var item in _input.Reader.ReadAllAsync(CancellationToken.None))
+            {
+                if (item is TaskCompletionSource done) { done.TrySetResult(); continue; }
+                await receive(new("alge-ascii/v1", "Synthetic", "1", (byte[])item));
+            }
+        }
+        public ValueTask DisposeAsync() { _input.Writer.TryComplete(); return ValueTask.CompletedTask; }
+    }
+
     private sealed class PacketSource : ITimingSource
     {
         private readonly Channel<byte[]> _input = Channel.CreateUnbounded<byte[]>();

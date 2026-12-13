@@ -274,6 +274,37 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
 
     internal bool IsJoining { get { lock (_gate) { return _joining is not null && !_completed; } } }
 
+    // Barriers the source has asked for: a flush answer that passes once the source has handled every line before it.
+    private readonly Dictionary<string, TaskCompletionSource> _barriers = [];
+    private bool _released;
+
+    internal Task RequestBarrier()
+    {
+        lock (_gate)
+        {
+            if (_completed || _released) { return Task.CompletedTask; }
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _barriers[hub.RequestFlush()] = done;
+            return done.Task;
+        }
+    }
+
+    // The source has passed on every line it will: no barrier still waits.
+    internal void ReleaseBarriers()
+    {
+        TaskCompletionSource[] waiting;
+        lock (_gate) { _released = true; waiting = [.. _barriers.Values]; _barriers.Clear(); }
+        foreach (var done in waiting) { done.TrySetResult(); }
+    }
+
+    internal bool PassBarrier(TimyHostLine line)
+    {
+        TaskCompletionSource? done;
+        lock (_gate) { if (line.Kind != "F" || !_barriers.Remove(line.Text, out done)) { return false; } }
+        done.TrySetResult();
+        return true;
+    }
+
     internal void ExpectJoin(TimeSpan timeout) => _ = Task.Run(async () =>
     {
         await Task.Delay(timeout, time);
@@ -324,7 +355,7 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
             // The stop answer counts when it arrives, however full this backlog is: the lines before it are all here.
             // Another subscriber's answer is none of this one's.
             var answer = line.Kind == "F" && line.Text == _flush;
-            if (line.Kind == "F" && !answer) { return; }
+            if (line.Kind == "F" && !answer && !_barriers.ContainsKey(line.Text)) { return; }
             if (answer) { _acknowledged = true; }
             if (!_lines.Writer.TryWrite(line))
             {

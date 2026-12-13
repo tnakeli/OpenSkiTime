@@ -453,6 +453,42 @@ public sealed class TimyUsbHubTests : IDisposable
     }
 
     [Fact]
+    public async Task DeliveringReceivedInputWaitsForEverythingTheHelperHadReceived()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        var source = new TimyUsbSource(hubs, TimyA, _library);
+        using var a = new Receiver(source, async packet => { if (packet.Protocol.StartsWith("alge-timy", StringComparison.Ordinal)) { await Task.Delay(150); } });
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected");
+        host.Emit("T", TimyA, Chunk(" 0001 C0 10:00:00.0000 00\r"));
+        host.Emit("T", TimyA, Chunk(" 0002 C1 10:00:31.0000 00\r"));
+        await source.DeliverReceivedAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(2, a.Texts.Count);
+        await a.StopAsync();
+    }
+
+    [Fact]
+    public void ARejectedSdkChunkEndsAJoinedLineForFramingAsTheDecoderDoes()
+    {
+        var invalid = Convert.ToBase64String(Encoding.UTF8.GetBytes("{\"sdkBytes\":\"\",\"sdkTextUtf8\":\"" + Convert.ToBase64String(Encoding.UTF8.GetBytes("\u00e4 12:00\n")) + "\"}"));
+        Assert.True(TimyUsbIds.EndsLine(invalid));
+        Assert.False(TimyUsbIds.EndsInsideLine(invalid));
+        var session = TimingRulesTests.Session(TimingRulesTests.List());
+        var decoder = new AlgeDecoderFactory().Create(session, "alge-timy-sdk/v1", "Timy:1", "1");
+        RawTimingPacket Packet(long sequence, string protocol, string capture) =>
+            new(session.Id, sequence, TimingRulesTests.At, protocol, "Timy:1", "1", Convert.FromBase64String(capture));
+        var observations = new[]
+        {
+            Packet(1, AlgeDecoderFactory.TimySdkJoinedMidLine, Chunk("02.12")), // the rest of a line begun before the join
+            Packet(2, AlgeDecoderFactory.TimySdkJoinedMidLine, invalid), // rejected: the decoder ends the line here
+            Packet(3, "alge-timy-sdk/v1", Chunk(" 0002 C0 10:00:00.0000 00\r")),
+        }.SelectMany(decoder.Feed).ToArray();
+        Assert.Equal(ObservationKind.Impulse, observations[^1].Kind); // the next valid impulse is timed
+    }
+
+    [Fact]
     public async Task AutomaticSelectionBuffersOnlyTheChosenTimy()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");

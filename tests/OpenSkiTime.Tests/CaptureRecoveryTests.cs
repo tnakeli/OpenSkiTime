@@ -313,20 +313,25 @@ public sealed class CaptureRecoveryTests : IDisposable
         var change = timing.SelectRunAsync(second.Id);
         await TimingStorageTests.UntilAsync(() => timing.Fault is not null);
         Assert.False(change.IsCompleted);
+        // An impulse while the change waits for the operator's retry: Run 1 is still active, so it is not Run 2 input.
+        await source.PulseAsync(0, TimeSpan.FromHours(11).Ticks, 1);
+        await TimingStorageTests.UntilAsync(() => timing.Pending == 1);
         timing.RetryStorage();
         await change.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(second.Id, timing.ListId);
         await timing.ExpectAsync(0, null);
         await source.PulseAsync(0, TimeSpan.FromHours(12).Ticks, 1);
-        await TimingStorageTests.UntilAsync(() => timing.SavedPackets == 1 && timing.Pending == 0);
+        await TimingStorageTests.UntilAsync(() => timing.Pending == 0 && timing.Snapshot!.Observations.Count == 2 && timing.Snapshot.Observations.Any(x => x.State == "Assigned"));
+        var states = timing.Snapshot!.Observations.OrderBy(x => x.Observation.DeviceTicks).Select(x => x.State).ToArray();
         await timing.StopAsync();
         Assert.Null(timing.Fault);
         var run1 = await ((ITimingStore)session).ReadTimingAsync(first.Id);
         var run2 = await ((ITimingStore)session).ReadTimingAsync(second.Id);
         Assert.True(Assert.Single(run1.Sessions).CleanStop);
         Assert.True(Assert.Single(run2.Sessions).CleanStop);
-        Assert.Single(run2.Packets);
+        Assert.Equal(2, run2.Packets.Count);
         await timing.DisposeAsync();
+        Assert.Equal(["Unassigned", "Assigned"], states);
     }
 
     [Fact]
