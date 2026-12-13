@@ -59,8 +59,8 @@ A proposed row is shown as a record, for example `139 C0 13:28:16.8341`; when th
 
 Choose the device source and only its connection fields are shown:
 
-- **Timy 2/3 · USB**: the Timy, chosen from the connected Timys (**Automatic** selects the first connected Timy), with **Refresh**. A device read may use a Timy that live timing is receiving from at the same time.
-- **MT1 · USB / serial**: COM port (with **Refresh**) and baud rate.
+- **Timy 2/3 · USB**: the Timy, chosen from the connected Timys (**Automatic** selects the first connected Timy), with **Refresh**. Choose a Timy that live timing and the B Clock are not using; reading such a Timy is refused (see below), while another Timy can be read during live timing.
+- **MT1 · USB / serial**: COM port, chosen from the ports of this computer with the Windows name of their device (a selected port that is not present stays selected and is marked), with **Refresh**, and baud rate.
 - **MT1 · ALGE Results**: username, password with **Remember password**, **Fetch devices**, then the device (for B optionally a separate finish device) chosen from the account's device list or typed as an ID. The whole device date is read, and only triggers whose device time falls on that date are used. This source requires the ALGE Results network service; the other sources work offline.
 - **Replay file**: path to a raw ALGE ASCII file. The file is read once.
 

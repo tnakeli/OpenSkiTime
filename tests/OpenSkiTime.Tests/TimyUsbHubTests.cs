@@ -26,7 +26,14 @@ public sealed class TimyUsbHubTests : IDisposable
 
     public void Dispose() => Directory.Delete(_library, recursive: true);
 
-    private TimyUsbHubs Hubs(Func<FakeHost, Task>? stop = null) => new(_ => { var host = new FakeHost(stop); lock (_hosts) { _hosts.Add(host); } return host; });
+    private TimyUsbHubs Hubs(Func<FakeHost, Task>? stop = null, Action<FakeHost>? started = null, TimeProvider? time = null, int backlog = TimyUsbHubs.DefaultBacklog)
+        => new(_ =>
+        {
+            var host = new FakeHost(stop);
+            started?.Invoke(host);
+            lock (_hosts) { _hosts.Add(host); }
+            return host;
+        }, time, backlog);
 
     [Fact]
     public async Task PrimaryAndBClockOnTwoTimysShareOneHostAndReceiveOnlyTheirOwnTimy()
@@ -149,6 +156,129 @@ public sealed class TimyUsbHubTests : IDisposable
     }
 
     [Fact]
+    public async Task InputTheHostSendsRightAwayReachesTheFirstSource()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        // The host's first lines are already waiting when the shared host starts; none may pass before the first source joins.
+        for (var i = 0; i < 200; i++)
+        {
+            var hubs = Hubs(started: host => { host.Emit("C", TimyA, "Connected"); host.Emit("T", TimyA, Chunk(" 0001 C0 10:00:00.1234 00\r")); });
+            using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
+            await a.UntilAsync(() => a.Texts.Count == 1);
+            await a.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task SlowStorageNeverLosesInputQueuedBeforeTheStop()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        var first = true;
+        // The first impulse takes far longer to store than the host takes to answer the stop.
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library, flushTimeout: TimeSpan.FromMilliseconds(50)),
+            async packet => { if (packet.Protocol == "alge-timy-sdk/v1" && first) { first = false; await Task.Delay(400); } });
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected");
+        host.Emit("T", TimyA, Chunk(" 0001 C0 10:00:00.1234 00\r")); host.Emit("T", TimyA, Chunk(" 0002 C1 10:00:31.0000 00\r"));
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        await a.StopAsync();
+        Assert.Equal([" 0001 C0 10:00:00.1234 00\r", " 0002 C1 10:00:31.0000 00\r"], a.Texts);
+        Assert.DoesNotContain(a.Packets, x => x.Protocol == "transport-status");
+    }
+
+    [Fact]
+    public async Task InputAfterTheStopIsNotPartOfTheStoppedCaptureEvenWhileStorageIsBusy()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        var storing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library),
+            async packet => { if (packet.Protocol == "alge-timy-sdk/v1") { storing.TrySetResult(); await release.Task; } });
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.OnFlush = _ => answered.TrySetResult();
+        host.Emit("C", TimyA, "Connected");
+        host.Emit("T", TimyA, Chunk(" 0001 C0 10:00:00.1234 00\r"));
+        await storing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        a.Cancel(); // capture stops while the first impulse is still being stored
+        await answered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        host.Emit("T", TimyA, Chunk(" 0002 C1 10:00:31.0000 00\r")); // after the stop
+        release.SetResult();
+        await a.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal([" 0001 C0 10:00:00.1234 00\r"], a.Texts);
+    }
+
+    [Fact]
+    public async Task AHostThatEndsBeforeConfirmingTheStopLeavesANoticeForReview()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.AnswerFlush = false;
+        host.OnFlush = _ => host.End(); // the helper's output closes after FLUSH, without the answer
+        host.Emit("C", TimyA, "Connected");
+        await a.UntilAsync(() => a.Statuses.Contains("Connected · Timy SYNTHETIC&0&11"));
+        await a.StopAsync();
+        var notice = Assert.Single(a.Packets, x => x.Protocol == "transport-status");
+        Assert.Equal("shutdown", notice.Stream);
+    }
+
+    [Fact]
+    public async Task ImpulsesKeepTheInstantTheHostDeliveredThem()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var time = new SteppedTime();
+        var hubs = Hubs(time: time);
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library), async _ => { time.Advance(TimeSpan.FromSeconds(1)); await Task.Yield(); });
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        var read = time.GetUtcNow();
+        host.Emit("C", TimyA, "Connected");
+        host.Emit("T", TimyA, Chunk(" 0001 C0 10:00:00.1234 00\r"));
+        await a.UntilAsync(() => a.Texts.Count == 1);
+        await a.StopAsync();
+        // Storage took a second; the packet keeps the instant the host line was read.
+        Assert.Equal(read, Assert.Single(a.Packets, x => x.Protocol == "alge-timy-sdk/v1").ReceivedAt);
+    }
+
+    [Fact]
+    public async Task ABacklogBeyondTheBufferFailsOnlyThatSourceAndNeverSilently()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs(backlog: 8);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
+        using var b = new Receiver(new TimyUsbSource(hubs, TimyB, _library),
+            async packet => { if (packet.Protocol == "alge-timy-sdk/v1") { await release.Task; } }); // B's storage has stalled
+        await a.StartedAsync(); await b.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected"); host.Emit("C", TimyB, "Connected");
+        for (var i = 0; i < 20; i++)
+        {
+            host.Emit("T", TimyB, Chunk($" {i:0000} C0 10:00:00.0000 00\r")); host.Emit("T", TimyA, Chunk($" {i:0000} C1 10:00:00.0000 00\r"));
+            await a.UntilAsync(() => a.Texts.Count == i + 1); // primary timing is not held up by the B Clock
+        }
+        release.SetResult();
+        var failure = await Assert.ThrowsAsync<IOException>(() => b.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Contains("buffer", failure.Message, StringComparison.Ordinal);
+        Assert.NotEmpty(b.Texts); // what was buffered is still delivered before the failure
+        await a.StopAsync();
+    }
+
+    private sealed class SteppedTime : TimeProvider
+    {
+        private long _ticks = new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero).UtcTicks;
+        public override DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
+        public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
+    }
+
+    [Fact]
     public void SelectionFollowsWindowsInstanceIdsAndNeverSwitchesAnExplicitTimy()
     {
         var explicitly = new TimyUsbSelection(TimyB.ToLowerInvariant());
@@ -223,13 +353,20 @@ public sealed class TimyUsbHubTests : IDisposable
         public List<string> Texts { get; } = [];
         public Task Task { get; }
 
-        public Receiver(ITimingSource source)
+        // slow: what storage does before a packet counts as saved, for example waiting while its queue is full.
+        private readonly Func<TransportPacket, Task>? _slow;
+
+        public Receiver(ITimingSource source, Func<TransportPacket, Task>? slow = null)
         {
+            _slow = slow;
             Task = source.ReceiveAsync(Receive, status => { lock (_gate) { Statuses.Add(status); } _started.TrySetResult(); }, _stop.Token);
         }
 
-        private ValueTask Receive(TransportPacket packet)
+        public void Cancel() => _stop.Cancel();
+
+        private async ValueTask Receive(TransportPacket packet)
         {
+            if (_slow is not null) { await _slow(packet); }
             lock (_gate)
             {
                 Packets.Add(packet);
@@ -239,7 +376,6 @@ public sealed class TimyUsbHubTests : IDisposable
                     Texts.Add(Encoding.UTF8.GetString(Convert.FromBase64String(json.RootElement.GetProperty("sdkTextUtf8").GetString()!)));
                 }
             }
-            return ValueTask.CompletedTask;
         }
 
         public void Dispose() => _stop.Dispose();
@@ -273,6 +409,7 @@ public sealed class TimyUsbHubTests : IDisposable
         public bool StopRequested { get; private set; }
         public bool AnswerFlush { get; set; } = true;
         public Action? BeforeFlush { get; set; }
+        public Action<string>? OnFlush { get; set; }
 
         public FakeHost(Func<FakeHost, Task>? stop)
         {
@@ -287,7 +424,9 @@ public sealed class TimyUsbHubTests : IDisposable
 
         public void Send(string line)
         {
-            if (!line.StartsWith("FLUSH ", StringComparison.Ordinal) || !AnswerFlush) { return; }
+            if (!line.StartsWith("FLUSH ", StringComparison.Ordinal)) { return; }
+            OnFlush?.Invoke(line[6..]);
+            if (!AnswerFlush) { return; }
             BeforeFlush?.Invoke();
             Emit("F", "", line[6..]);
         }

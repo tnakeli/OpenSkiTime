@@ -4,13 +4,15 @@ using System.Threading.Channels;
 
 namespace OpenSkiTime.Devices;
 
-/// <summary>One output line of the Timy USB host: kind (S, C, T, D, E, F), Timy instance ID or empty, and text.</summary>
-internal sealed record TimyHostLine(string Kind, string Id, string Text)
+/// <summary>One output line of the Timy USB host: kind (S, C, T, D, E, F), Timy instance ID or empty, text, and when the
+/// application read it from the host. That instant is the packet's receive time, however long a subscriber takes to
+/// process the lines before it.</summary>
+internal sealed record TimyHostLine(string Kind, string Id, string Text, DateTimeOffset ReceivedAt)
 {
-    public static TimyHostLine? Parse(string line)
+    public static TimyHostLine? Parse(string line, DateTimeOffset receivedAt)
     {
         var parts = line.Split('\t', 3);
-        return parts.Length == 3 ? new(parts[0], parts[1], parts[2]) : null;
+        return parts.Length == 3 ? new(parts[0], parts[1], parts[2], receivedAt) : null;
     }
 }
 
@@ -29,15 +31,20 @@ internal interface ITimyUsbHost : IDisposable
 // therefore serves every Timy USB connection of the application (primary timing, B Clock, a device read), and each
 // subscriber picks its own Timy by instance ID. The host starts with the first subscriber and stops after the last one;
 // a new host starts only after the previous one has released the devices.
-internal sealed class TimyUsbHubs(Func<string, ITimyUsbHost> start)
+internal sealed class TimyUsbHubs(Func<string, ITimyUsbHost> start, TimeProvider? time = null, int backlog = TimyUsbHubs.DefaultBacklog)
 {
+    // Lines one subscriber may have waiting. Two Timys send about two lines a second, so this covers hours of stalled storage.
+    public const int DefaultBacklog = 65536;
     public static TimyUsbHubs Default { get; } = new(folder => new ProcessTimyUsbHost(folder));
+    internal TimeProvider Time { get; } = time ?? TimeProvider.System;
+    internal int Backlog { get; } = backlog;
 
     private readonly object _gate = new();
     // A hub stays here until its host has exited, so a new host never starts while the old one holds the Timys.
     private readonly Dictionary<string, TimyUsbHub> _hubs = new(StringComparer.OrdinalIgnoreCase);
 
-    public async Task<TimyUsbSubscription> JoinAsync(string folder, CancellationToken ct)
+    // requestedId: the chosen Timy, whose input alone is buffered for this subscriber; empty for automatic selection.
+    public async Task<TimyUsbSubscription> JoinAsync(string folder, string requestedId, CancellationToken ct)
     {
         while (true)
         {
@@ -46,11 +53,14 @@ internal sealed class TimyUsbHubs(Func<string, ITimyUsbHost> start)
             {
                 if (!_hubs.TryGetValue(folder, out var hub))
                 {
+                    // The first subscriber joins before the host's output is read, so no line can pass before it.
                     hub = new TimyUsbHub(this, folder, start(folder));
                     _hubs[folder] = hub;
+                    hub.TryJoin(requestedId, out var first, out _);
                     hub.Run();
+                    return first;
                 }
-                if (hub.TryJoin(out var joined, out var stopped)) { return joined; }
+                if (hub.TryJoin(requestedId, out var joined, out var stopped)) { return joined; }
                 stopping = stopped;
             }
             await stopping.WaitAsync(ct);
@@ -71,7 +81,7 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
     private readonly object _gate = new();
     private readonly List<TimyUsbSubscription> _subscribers = [];
     // Timys connected now, in connection order, and the latest general status: replayed to a later subscriber.
-    private readonly List<string> _connected = [];
+    private readonly List<(string Id, DateTimeOffset At)> _connected = [];
     private TimyHostLine? _status;
     private Task? _stopping;
     private long _flush;
@@ -81,19 +91,21 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
     public void Run() => _ = Task.Run(ReadAsync);
 
     // Fails once the host is stopping; stopping then completes when it has exited.
-    public bool TryJoin(out TimyUsbSubscription subscription, out Task stopping)
+    public bool TryJoin(string requestedId, out TimyUsbSubscription subscription, out Task stopping)
     {
         lock (_gate)
         {
-            subscription = new TimyUsbSubscription(this);
+            subscription = new TimyUsbSubscription(this, requestedId, hubs.Backlog, hubs.Time);
             stopping = _stopping ?? Task.CompletedTask;
             if (_stopping is not null) { return false; }
             if (_status is { } status) { subscription.Write(status); }
-            foreach (var id in _connected) { subscription.Write(new("C", id, "Connected")); }
+            foreach (var (id, at) in _connected) { subscription.Write(new("C", id, "Connected", at)); }
             _subscribers.Add(subscription);
             return true;
         }
     }
+
+    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     // The answer arrives in the subscription after every event the host received before it.
     public string RequestFlush()
@@ -129,13 +141,13 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
         {
             while (await host.ReadLineAsync() is { } text)
             {
-                if (TimyHostLine.Parse(text) is not { } line) { continue; }
+                if (TimyHostLine.Parse(text, hubs.Time.GetUtcNow()) is not { } line) { continue; }
                 lock (_gate)
                 {
                     switch (line.Kind)
                     {
-                        case "C": if (!_connected.Contains(line.Id, StringComparer.OrdinalIgnoreCase)) { _connected.Add(line.Id); } break;
-                        case "D": _connected.RemoveAll(x => string.Equals(x, line.Id, StringComparison.OrdinalIgnoreCase)); break;
+                        case "C": if (!_connected.Any(x => Same(x.Id, line.Id))) { _connected.Add((line.Id, line.ReceivedAt)); } break;
+                        case "D": _connected.RemoveAll(x => Same(x.Id, line.Id)); break;
                         case "S" when line.Id.Length == 0: _status = line; break;
                     }
                     foreach (var subscriber in _subscribers) { subscriber.Write(line); }
@@ -155,14 +167,65 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
 }
 
 /// <summary>One capture source's view of the shared host: every line from joining on, until it leaves or the host ends.</summary>
-internal sealed class TimyUsbSubscription(TimyUsbHub hub) : IAsyncDisposable
+/// <remarks>Stopping sends FLUSH at once, so the host's answer marks the end of this source's input however busy the
+/// source still is with earlier lines. Every line before the answer is delivered. Only the wait for the answer is
+/// limited: without it in time (or when the host ends first), the lines already here are still delivered and the source
+/// reports an unconfirmed stop. A backlog beyond the limit fails this subscription only, with an error, never silently.</remarks>
+internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, int backlog, TimeProvider time) : IAsyncDisposable
 {
-    private readonly Channel<TimyHostLine> _lines = Channel.CreateUnbounded<TimyHostLine>(new() { SingleReader = true });
+    private readonly string _requested = TimyUsbIds.Normalize(requestedId);
+    private readonly Channel<TimyHostLine> _lines = Channel.CreateBounded<TimyHostLine>(new BoundedChannelOptions(backlog)
+        { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
+    private readonly object _gate = new();
+    private string? _flush;
+    private bool _acknowledged;
+    private bool _completed;
 
     public ChannelReader<TimyHostLine> Lines => _lines.Reader;
-    public string RequestFlush() => hub.RequestFlush();
-    internal void Write(TimyHostLine line) => _lines.Writer.TryWrite(line);
-    internal void Complete() => _lines.Writer.TryComplete();
+    public bool IsStopping { get { lock (_gate) { return _flush is not null; } } }
+
+    /// <summary>The host's answer to this subscription's stop.</summary>
+    public bool IsStopAnswer(TimyHostLine line) { lock (_gate) { return line.Kind == "F" && _flush is not null && line.Text == _flush; } }
+
+    public void RequestStop(TimeSpan answerTimeout)
+    {
+        lock (_gate)
+        {
+            if (_flush is not null || _completed) { return; }
+            _flush = hub.RequestFlush();
+        }
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(answerTimeout, time);
+            lock (_gate) { if (!_acknowledged) { CompleteLocked(null); } }
+        });
+    }
+
+    internal void Write(TimyHostLine line)
+    {
+        lock (_gate)
+        {
+            if (_completed) { return; }
+            // Input of another Timy is no concern of a subscriber that chose its Timy, so it cannot fill this backlog.
+            if (line.Kind == "T" && _requested.Length != 0 && !string.Equals(line.Id, _requested, StringComparison.OrdinalIgnoreCase)) { return; }
+            if (!_lines.Writer.TryWrite(line))
+            {
+                CompleteLocked(new IOException("Timy USB input is waiting longer than its buffer allows (storage too slow). Receiving starts again; check device memory/backup for impulses of this interruption."));
+                return;
+            }
+            if (line.Kind == "F" && line.Text == _flush) { _acknowledged = true; }
+        }
+    }
+
+    internal void Complete() { lock (_gate) { CompleteLocked(null); } }
+
+    private void CompleteLocked(Exception? error)
+    {
+        if (_completed) { return; }
+        _completed = true;
+        _lines.Writer.TryComplete(error);
+    }
+
     public ValueTask DisposeAsync() => new(hub.LeaveAsync(this));
 }
 

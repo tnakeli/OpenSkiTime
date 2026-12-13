@@ -102,6 +102,15 @@ public partial class DesktopWorkflowTests
                 Assert.Equal("COM7", ((TimingDeviceChoice)port.SelectedItem!).Value);
                 port.SelectedIndex = 0;
                 Assert.Equal("COM3", vm.BackupTimingRoles[1].Port);
+
+                // The timing report device read offers the same named lists; its own choice stays visible when absent.
+                vm.ReportDevicePort = "COM9";
+                Assert.Contains(vm.TimingPortChoices, x => x.Value == "COM9" && x.Label == "COM9 · not present");
+                vm.ReportDevicePort = "";
+                vm.RefreshReportDevicePortsCommand.Execute(null);
+                Assert.Equal("COM3", vm.ReportDevicePort); // an empty choice starts on the first port of this computer
+                vm.ReportDeviceUsbId = SyntheticTimyA.ToLowerInvariant();
+                Assert.Equal(SyntheticTimyA, vm.ReportDeviceUsbId);
             }
             finally { window.Close(); }
         }

@@ -40,7 +40,7 @@ public sealed partial class MainViewModel
         TimingDeviceChoice.Sync(TimyUsbChoices, timys);
 
         var ports = _connectedPorts.Select(x => (x.Name, x.Label)).ToList();
-        foreach (var port in roles.Select(x => x.Port))
+        foreach (var port in roles.Select(x => x.Port).Append(ReportDevicePort))
         {
             if (port.Trim().Length != 0 && !ports.Any(x => TimingDeviceChoice.Same(x.Item1, port)))
             { ports.Add((port.Trim(), port.Trim() + " · not present")); }

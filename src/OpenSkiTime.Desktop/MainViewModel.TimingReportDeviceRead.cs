@@ -31,7 +31,6 @@ public sealed partial class MainViewModel
     public IReadOnlyList<string> ReportDeviceSources { get; } = TimingSourceTypes.DeviceRead.Select(TimingSourceTypes.Label).ToArray();
     public IReadOnlyList<int> ReportDeviceChannels { get; } = Enumerable.Range(0, 9).ToArray();
     public IReadOnlyList<int> ReportDeviceBauds { get; } = [9600, 19200, 38400, 57600, 115200];
-    public ObservableCollection<string> ReportDevicePorts { get; } = [];
     public ObservableCollection<TimingReportDeviceRow> ReportDeviceObservations { get; } = [];
 
     [ObservableProperty]
@@ -49,9 +48,15 @@ public sealed partial class MainViewModel
     public string ReportDeviceUsbId
     {
         get => _reportDeviceUsbId;
-        set { if (value is not null) { SetProperty(ref _reportDeviceUsbId, TimyUsbIds.Normalize(value)); } }
+        set { if (value is not null && SetProperty(ref _reportDeviceUsbId, TimyUsbIds.Normalize(value))) { UpdateTimingDeviceChoices(); } }
     }
-    [ObservableProperty] private string _reportDevicePort = "";
+    private string _reportDevicePort = "";
+    // Chosen from TimingPortChoices: a list control must not clear it.
+    public string ReportDevicePort
+    {
+        get => _reportDevicePort;
+        set { if (value is not null && SetProperty(ref _reportDevicePort, value)) { UpdateTimingDeviceChoices(); } }
+    }
     [ObservableProperty] private int _reportDeviceBaud = 38400;
     [ObservableProperty] private string _reportDeviceAlgeStartDevice = "";
     [ObservableProperty] private string _reportDeviceAlgeFinishDevice = "";
@@ -150,10 +155,7 @@ public sealed partial class MainViewModel
         try
         {
             RefreshTimingDevices();
-            var selected = ReportDevicePort ?? "";
-            ReportDevicePorts.Clear();
-            foreach (var port in _connectedPorts) { ReportDevicePorts.Add(port.Name); }
-            ReportDevicePort = selected.Length != 0 ? selected : ReportDevicePorts.FirstOrDefault() ?? "";
+            if (ReportDevicePort.Length == 0 && _connectedPorts.Count != 0) { ReportDevicePort = _connectedPorts[0].Name; }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or PlatformNotSupportedException)
         { ReportDeviceStatus = "Serial ports could not be listed: " + ex.Message; }
