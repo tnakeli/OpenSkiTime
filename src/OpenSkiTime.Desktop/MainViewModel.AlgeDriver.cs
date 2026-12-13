@@ -10,7 +10,7 @@ public sealed partial class MainViewModel
     private bool? _algeDriverInstalled; // read again when Settings → Timing opens and after the setup ends
     private bool _algeDriverHintShown;
 
-    private bool UsesTimyUsb => PrimaryTimingRoles.Concat(BackupTimingRoles).Any(x => x.EffectiveSourceType == TimingSourceType.TimyUsb);
+    private bool UsesTimyUsb => AllTimingRoles.Any(x => x.EffectiveSourceType == TimingSourceType.TimyUsb);
 
     // Only a copy that ships the driver setup (the installed and portable packages) offers to install it.
     private bool AlgeDriverMissing => _algeDriverSetup is { BundledSetupPath: not null } setup && !(_algeDriverInstalled ??= setup.IsDriverInstalled);

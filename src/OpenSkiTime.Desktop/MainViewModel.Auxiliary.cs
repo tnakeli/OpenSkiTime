@@ -41,7 +41,8 @@ public sealed partial class MainViewModel
         {
             if (BackupTimingRoles.Count != 0)
             {
-                var candidate = CurrentTimingConfiguration();
+                // Hand clock settings, valid or not, never keep the B Clock from starting.
+                var candidate = CurrentTimingConfiguration().WithoutHandClocks();
                 candidate.Validate();
                 since ??= DateTimeOffset.UtcNow;
                 configuration = candidate;
@@ -178,6 +179,10 @@ public sealed partial class MainViewModel
                 : _backupClockError.Length != 0 ? _backupClockError
                 : _backupRunSwitchFailed ? _backupRunSwitchMessage : null;
             status = BackupClockStatus.Evaluate(true, IsBackupClockActive, fault, _backupComparison);
+            // ALGE Results readings are saved but not compared while the file cannot tell which run they belong to; a
+            // missing-signal warning would blame the device.
+            if (fault is null && IsBackupClockActive && state!.EvidenceHeld)
+            { status = new(BackupClockHealth.DeviceUnavailable, "B Clock · readings held · the run windows cannot be read from the file; check storage"); }
         }
         BackupClockHealth = status.Health;
         BackupClockStatusText = status.Text;

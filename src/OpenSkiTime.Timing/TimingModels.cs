@@ -46,6 +46,9 @@ public sealed record TimingObservation(string Key, Guid SessionId, long PacketSe
     // The device's calendar date when the source reports one (ALGE Results). Timing never uses it; reading a race day's
     // device memory for the timing report does.
     public DateOnly? CalendarDate { get; init; }
+    // The source's own instant of the reading on a stable UTC tick scale (ALGE Results trigger timestamp), independent of
+    // the device date used for timing. Only tells which run a history reading belongs to; timing never uses it.
+    public long? SourceInstantTicks { get; init; }
     // A time of day typed by the operator for a missing impulse. It comes from an audited ManualTime decision, never
     // from a device; Manual is also set (except for a System A device-record time) so the hand-clock precision rule
     // (hundredths) applies.

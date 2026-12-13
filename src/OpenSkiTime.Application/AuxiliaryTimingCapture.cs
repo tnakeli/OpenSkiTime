@@ -16,6 +16,17 @@ public sealed record AuxiliaryTimingObservation(AuxiliaryTimingRole Role, bool L
 public sealed record AuxiliaryTimingData(Guid ListId, IReadOnlyList<AuxiliaryCaptureSession> Sessions,
     IReadOnlyList<RawTimingPacket> Packets)
 {
+    // When each start list of the series was being timed (RunWindows). Empty: no reading is set aside as another run's.
+    public IReadOnlyList<RunWindow> Windows { get; init; } = [];
+
+    // Evidence for a run: simulated or replayed auxiliary sessions belong to training runs only. Their raw records stay in
+    // the file, but they never supply evidence (report samples, EET) for a run timed with real devices.
+    public AuxiliaryTimingData ForRun(bool trainingRun) => trainingRun ? this : this with
+    {
+        Sessions = Sessions.Where(x => !x.Capture.Options.Simulation).ToArray(),
+        Packets = Packets.Where(p => Sessions.Any(s => s.Capture.Id == p.SessionId && !s.Capture.Options.Simulation)).ToArray()
+    };
+
     public IReadOnlyList<AuxiliaryTimingObservation> Decode(ITimingDecoderFactory factory)
     {
         ArgumentNullException.ThrowIfNull(factory);
@@ -29,10 +40,10 @@ public sealed record AuxiliaryTimingData(Guid ListId, IReadOnlyList<AuxiliaryCap
             {
                 var superseded = new List<TimingObservation>();
                 var decoder = decoders.For(factory, session.Capture, packet, superseded);
-                result.AddRange(superseded.Select(x => Wrap(session, x, prior)));
-                result.AddRange(TimingReplay.Decode(decoder, packet).Select(x => Wrap(session, x, prior) with { ReceivedAt = packet.ReceivedAt }));
+                result.AddRange(superseded.Select(x => Wrap(session, x, Windows, prior)));
+                result.AddRange(TimingReplay.Decode(decoder, packet).Select(x => Wrap(session, x, Windows, prior) with { ReceivedAt = packet.ReceivedAt }));
             }
-            result.AddRange(decoders.Complete().Select(x => Wrap(session, x, prior)));
+            result.AddRange(decoders.Complete().Select(x => Wrap(session, x, Windows, prior)));
             if (!session.Capture.CleanStop)
             {
                 result.Add(Wrap(session, new($"{session.Capture.Id:N}:interrupted", session.Capture.Id, 0,
@@ -43,18 +54,61 @@ public sealed record AuxiliaryTimingData(Guid ListId, IReadOnlyList<AuxiliaryCap
         return result;
     }
 
-    internal static AuxiliaryTimingObservation Wrap(AuxiliaryCaptureSession session, TimingObservation observation, IReadOnlySet<long>? prior = null)
+    internal static AuxiliaryTimingObservation Wrap(AuxiliaryCaptureSession session, TimingObservation observation,
+        IReadOnlyList<RunWindow>? windows = null, IReadOnlySet<long>? prior = null)
     {
-        // A line that began in input received while the previous run was still active is kept for review, never evidence.
-        if (prior is { Count: > 0 } && prior.Contains(observation.ContentSequence ?? observation.PacketSequence) && observation.Kind != ObservationKind.Invalid)
-        {
-            observation = observation with { Kind = ObservationKind.Invalid,
-                Message = "Received while the previous run was still active (the run change was waiting for storage); kept for review, not evidence of this run: " + observation.Message };
-        }
+        observation = MarkPrior(observation, prior);
         // A hand source may map one physical channel to both options. Its role fixes the timing position.
         if (session.Role != AuxiliaryTimingRole.B && observation.Channel is 0 or 1)
         { observation = observation with { Channel = session.Role == AuxiliaryTimingRole.HandStart ? 0 : 1 }; }
+        // ALGE Results reads its history again from the receive-from time (regular checks, reconnects, reopening Timing,
+        // returning to a run), so a session can receive triggers of another run. Kept as raw input, never evidence here.
+        if (windows is { Count: > 0 } && ReadsHistoryAgain(session.Capture.Options) && observation.Kind == ObservationKind.Impulse
+            && observation.SourceInstantTicks is { } instant && RunWindows.BelongsToAnotherRun(windows, session.Capture.ListId, instant))
+        {
+            observation = observation with { Kind = ObservationKind.Information,
+                Message = observation.Message + " · read again from the history of another run; kept as raw input only" };
+        }
         return new(session.Role, session.Live, observation);
+    }
+
+    // A line that began in input received while the previous run was still active is kept for review, never evidence.
+    internal static TimingObservation MarkPrior(TimingObservation observation, IReadOnlySet<long>? prior)
+        => prior is { Count: > 0 } && prior.Contains(observation.ContentSequence ?? observation.PacketSequence) && observation.Kind != ObservationKind.Invalid
+            ? observation with { Kind = ObservationKind.Invalid,
+                Message = "Received while the previous run was still active (the run change was waiting for storage); kept for review, not evidence of this run: " + observation.Message }
+            : observation;
+
+    // Only ALGE Results reads device history again, so only its readings can belong to another run.
+    public static bool ReadsHistoryAgain(CaptureOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return options.Device == TimingSourceTypes.AlgeResultsLabel;
+    }
+}
+
+// A time window in which a start list was being timed: one capture session of timing system A or of a supporting clock.
+public sealed record RunWindow(Guid ListId, DateTimeOffset From, DateTimeOffset? To);
+
+public static class RunWindows
+{
+    // A session without a recorded end (still running, or interrupted) lasts until a session of another start list starts.
+    public static IReadOnlyList<RunWindow> From(IEnumerable<(Guid ListId, DateTimeOffset StartedAt, DateTimeOffset? StoppedAt)> sessions)
+    {
+        ArgumentNullException.ThrowIfNull(sessions);
+        var all = sessions.ToArray();
+        return all.Select(x => new RunWindow(x.ListId, x.StartedAt, x.StoppedAt
+                ?? all.Where(o => o.ListId != x.ListId && o.StartedAt > x.StartedAt).Select(o => (DateTimeOffset?)o.StartedAt).Min()))
+            .OrderBy(x => x.From).ThenBy(x => x.ListId).ToArray();
+    }
+
+    // A reading taken while another start list was being timed, and while this one was not, belongs to that other run.
+    // Readings outside every window (before timing started, between runs) stay with the run that received them.
+    public static bool BelongsToAnotherRun(IReadOnlyList<RunWindow> windows, Guid listId, long utcTicks)
+    {
+        ArgumentNullException.ThrowIfNull(windows);
+        bool Inside(RunWindow w) => w.From.UtcTicks <= utcTicks && (w.To is not { } to || utcTicks < to.UtcTicks);
+        return windows.Any(w => w.ListId != listId && Inside(w)) && !windows.Any(w => w.ListId == listId && Inside(w));
     }
 }
 
@@ -90,6 +144,8 @@ public interface IAuxiliaryTimingStore
     Task EndAuxiliaryCaptureAsync(Guid sessionId, DateTimeOffset at, CancellationToken ct = default);
     Task<AuxiliaryCaptureSession> SwitchAuxiliaryCaptureAsync(Guid sessionId, Guid listId, DateTimeOffset at,
         CancellationToken ct = default) => throw new NotSupportedException("This auxiliary store cannot switch runs during capture.");
+    // Every capture session of the series (A and supporting clocks) as RunWindows. Session metadata only.
+    Task<IReadOnlyList<RunWindow>> ReadRunWindowsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RunWindow>>([]);
 }
 
 public sealed record AuxiliaryCaptureState(AuxiliaryTimingRole Role, Guid? ListId, bool IsActive, bool Live,
@@ -101,6 +157,11 @@ public sealed record AuxiliaryCaptureState(AuxiliaryTimingRole Role, Guid? ListI
     public IReadOnlyList<CaptureOptions> AllOptions { get; init; } = [];
     // Latest impulse per physical device channel (Settings signal monitor).
     public IReadOnlyList<TimingSignal> Signals { get; init; } = [];
+    // False once every device source of an active capture has ended (transport failure or a completed source): the
+    // capture still holds its saved input but receives nothing until it is reconnected.
+    public bool IsReceiving { get; init; }
+    // ALGE Results readings are held back (saved, not shown) until the run windows can be read again (RunWindows).
+    public bool EvidenceHeld { get; init; }
 }
 
 // Auxiliary input has no path to TimingEngine, race assignments or result publication.
@@ -154,6 +215,8 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                 throw;
             }
             var capture = new Capture(store, decoders, _clock, sessions.ToArray(), inputs.Select(x => x.Source).ToArray());
+            if (sessions.Any(x => x.Live && AuxiliaryTimingData.ReadsHistoryAgain(x.Capture.Options)))
+            { await capture.RefreshWindowsAsync(); }
             _captures[role] = capture;
             capture.Start();
         }
@@ -192,6 +255,11 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
         }
         finally { _lifecycle.Release(); }
     }
+
+    // Signals a source to stop receiving without waiting for its drain, so several sources stop together. StopAsync still
+    // has to be awaited to drain and close it.
+    public void RequestStop(AuxiliaryTimingRole role)
+    { if (_captures.TryGetValue(role, out var capture)) { capture.RequestStop(); } }
 
     public void RetryStorage(AuxiliaryTimingRole role)
     { if (_captures.TryGetValue(role, out var capture)) { capture.RetryStorage(); } }
@@ -232,7 +300,9 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                         Connection, Volatile.Read(ref _fault), Volatile.Read(ref _pending),
                         Interlocked.Read(ref _saved), Volatile.Read(ref _shown))
                         { SessionId = sessions[0].Capture.Id, Options = sessions[0].Capture.Options,
-                          AllOptions = sessions.Select(x => x.Capture.Options).ToArray(), Signals = IsActive ? _signals.Values.ToArray() : [] };
+                          AllOptions = sessions.Select(x => x.Capture.Options).ToArray(), Signals = IsActive ? _signals.Values.ToArray() : [],
+                          IsReceiving = _producer is { IsCompleted: false } && !_cancel.IsCancellationRequested,
+                          EvidenceHeld = !Volatile.Read(ref _windowsKnown) };
                 }
             }
         }
@@ -306,12 +376,21 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                     Interlocked.Increment(ref _saved); Interlocked.Decrement(ref _pending);
                     var superseded = new List<TimingObservation>();
                     var decoder = _decoders.For(factory, session.Capture, raw, superseded);
-                    _observations.AddRange(superseded.Select(x => AuxiliaryTimingData.Wrap(session, x, prior[input.Source])));
                     var decoded = TimingReplay.Decode(decoder, raw, includeInformation: true);
                     TimingSignals.Record(_signals, session.Capture.Options, decoded, raw.ReceivedAt);
-                    _observations.AddRange(decoded.Where(x => x.Kind != ObservationKind.Information)
-                        .Select(x => AuxiliaryTimingData.Wrap(session, x, prior[input.Source]) with { ReceivedAt = raw.ReceivedAt }));
-                    Volatile.Write(ref _shown, _observations.ToArray());
+                    if (!_windowsKnown) { await RefreshWindowsAsync(sessions); }
+                    var historyReader = AuxiliaryTimingData.ReadsHistoryAgain(session.Capture.Options);
+                    foreach (var observation in superseded.Select(x => (Observation: x, ReceivedAt: (DateTimeOffset?)null))
+                        .Concat(decoded.Select(x => (Observation: x, ReceivedAt: (DateTimeOffset?)raw.ReceivedAt))))
+                    {
+                        // Input received before a delayed run change is kept for review first (it is then no impulse to hold).
+                        var own = AuxiliaryTimingData.MarkPrior(observation.Observation, prior[input.Source]);
+                        // Without the run windows an ALGE Results impulse may be another run's: it waits, saved, until they load.
+                        if (!_windowsKnown && historyReader && own.Kind == ObservationKind.Impulse) { _held.Add((session, own, observation.ReceivedAt)); continue; }
+                        var wrapped = AuxiliaryTimingData.Wrap(session, own, _windows) with { ReceivedAt = observation.ReceivedAt };
+                        if (wrapped.Observation.Kind != ObservationKind.Information || observation.ReceivedAt is null) { _observations.Add(wrapped); }
+                    }
+                    ReleaseHeld();
                 }
                 if (change is not null && !_decoders.HasPendingInput)
                 {
@@ -327,7 +406,8 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                         }
                         switchedAt = System.Diagnostics.Stopwatch.GetTimestamp();
                         foreach (var set in prior) { set.Clear(); }
-                        _decoders.Clear(); _observations.Clear(); Array.Clear(sequences);
+                        _decoders.Clear(); _observations.Clear(); _held.Clear(); Array.Clear(sequences);
+                        if (nextSessions.Any(x => AuxiliaryTimingData.ReadsHistoryAgain(x.Capture.Options))) { await RefreshWindowsAsync(nextSessions); }
                         lock (_viewGate)
                         {
                             sessions = nextSessions;
@@ -343,10 +423,45 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
             foreach (var observation in _decoders.Complete())
             {
                 var index = Array.FindIndex(sessions, x => x.Capture.Id == observation.SessionId);
-                _observations.Add(AuxiliaryTimingData.Wrap(sessions[index], observation, prior[index]));
+                _observations.Add(AuxiliaryTimingData.Wrap(sessions[index], observation, _windows, prior[index]));
             }
             Volatile.Write(ref _shown, _observations.ToArray());
             foreach (var session in sessions) { await DurableAsync(() => store.EndAuxiliaryCaptureAsync(session.Capture.Id, clock.GetUtcNow())); }
+        }
+
+        private IReadOnlyList<RunWindow> _windows = [];
+        private bool _windowsKnown = true;
+        private readonly List<(AuxiliaryCaptureSession Session, TimingObservation Observation, DateTimeOffset? ReceivedAt)> _held = [];
+
+        // The windows of every run, this capture's open session included. Until they can be read (storage fault, or a view
+        // without this capture's open session), ALGE Results impulses are held back rather than shown as this run's.
+        public async Task RefreshWindowsAsync(IReadOnlyList<AuxiliaryCaptureSession>? current = null)
+        {
+            current ??= sessions;
+            try
+            {
+                var windows = await store.ReadRunWindowsAsync();
+                var known = current.All(s => windows.Any(w => w.ListId == s.Capture.ListId && w.To is null));
+                _windows = known ? windows : [];
+                Volatile.Write(ref _windowsKnown, known);
+            }
+            catch (Exception ex) when (ex is SeriesFileException or IOException or UnauthorizedAccessException)
+            { _windows = []; Volatile.Write(ref _windowsKnown, false); }
+        }
+
+        // Held impulses are classified once the windows are known, in their received order.
+        private void ReleaseHeld()
+        {
+            if (_windowsKnown && _held.Count > 0)
+            {
+                foreach (var (session, observation, receivedAt) in _held)
+                {
+                    var wrapped = AuxiliaryTimingData.Wrap(session, observation, _windows) with { ReceivedAt = receivedAt };
+                    if (wrapped.Observation.Kind != ObservationKind.Information) { _observations.Add(wrapped); }
+                }
+                _held.Clear();
+            }
+            Volatile.Write(ref _shown, _observations.ToArray());
         }
 
         public async Task SwitchRunAsync(Guid listId, CancellationToken ct)
@@ -393,7 +508,12 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
             if (_writer?.IsFaulted == true) { return; }
             _failed = NewSignal(); _fault = null; _retry.TrySetResult();
         }
-        public void RequestStop() { if (IsActive) { _cancel.Cancel(); } }
+        public void RequestStop()
+        {
+            if (!IsActive) { return; }
+            try { _cancel.Cancel(); }
+            catch (ObjectDisposedException) { /* already stopped and drained */ }
+        }
         public async Task StopAsync()
         {
             if (_producer is null) { return; }

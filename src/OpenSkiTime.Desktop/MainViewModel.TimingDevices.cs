@@ -31,7 +31,7 @@ public sealed partial class MainViewModel
     private void UpdateTimingDeviceChoices(bool prune = false)
     {
         // Also rows that now share another row's connection: their own choice returns when they stop sharing.
-        var roles = PrimaryTimingRoles.Concat(BackupTimingRoles).ToArray();
+        var roles = AllTimingRoles.ToArray();
         var timys = new List<(string, string)> { ("", AutomaticTimyLabel) };
         timys.AddRange(_connectedTimys.Select(x => (x.InstanceId, x.Label)));
         foreach (var id in roles.Select(x => x.UsbId).Append(ReportDeviceUsbId))

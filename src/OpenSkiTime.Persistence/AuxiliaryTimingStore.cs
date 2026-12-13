@@ -40,7 +40,27 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
         var ids = sessions.Select(x => x.Capture.Id).ToArray();
         var packets = await db.AuxiliaryRawPackets.AsNoTracking().Where(x => ids.Contains(x.SessionId)).ToArrayAsync(ct);
         return new(listId, sessions, packets.Select(x => new RawTimingPacket(x.SessionId, x.Sequence,
-            x.ReceivedAt, x.Protocol, x.Source, x.Stream, x.Bytes)).ToArray());
+            x.ReceivedAt, x.Protocol, x.Source, x.Stream, x.Bytes)).ToArray()) { Windows = await ReadRunWindowsAsync(db, ct) };
+    }
+
+    public async Task<IReadOnlyList<RunWindow>> ReadRunWindowsAsync(CancellationToken ct = default)
+    {
+        CheckOpen();
+        try
+        {
+            await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
+            return await ReadRunWindowsAsync(db, ct);
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
+        { throw new SeriesFileException("Auxiliary evidence could not be read. Preserve this file and check storage.", ex); }
+    }
+
+    // Session metadata only: every A session and every live supporting-clock session of the series.
+    private static async Task<IReadOnlyList<RunWindow>> ReadRunWindowsAsync(SeriesDbContext db, CancellationToken ct)
+    {
+        var primary = await db.Captures.AsNoTracking().Select(x => new { x.ListId, x.StartedAt, x.StoppedAt }).ToArrayAsync(ct);
+        var auxiliary = await db.AuxiliaryCaptures.AsNoTracking().Where(x => x.Live).Select(x => new { x.ListId, x.StartedAt, x.StoppedAt }).ToArrayAsync(ct);
+        return RunWindows.From(primary.Concat(auxiliary).Select(x => (x.ListId, x.StartedAt, x.StoppedAt)));
     }
 
     public async Task<AuxiliaryCaptureSession> BeginAuxiliaryCaptureAsync(Guid listId, AuxiliaryTimingRole role,

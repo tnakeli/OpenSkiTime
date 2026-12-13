@@ -8,12 +8,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 This version changes the `.ost` series format to version 4. A file opened in it is upgraded once, after a backup copy is saved next to it, and can no longer be opened in 0.6.5 or earlier.
 
+### Added
+
+- **Hand clocks.** **Settings → Timing devices** has an optional **Hand clocks** card for a hand clock at the start, at the finish or both, each on a device of its own. Hand clocks are recorded while Timing is open, like the B Clock, and never change race times. **Hand times** in Timing shows each hand time beside its A time with the difference, and the timing report fills the hand start and hand finish times of its samples from them.
+
 ### Changed
 
 - **Timys and COM ports are chosen from lists.** Settings → Timing and the timing report device read list the Timys connected to this computer, named by their USB port, and the COM ports with the name of the device behind them. A Timy is recognized by its USB port: keep each Timy in the same port. A chosen device that is not connected stays selected and is marked. A Timy saved by an earlier version (a connection number) is chosen again from the list; Settings and Timing say so.
 
 ### Fixed
 
+- **B and hand times from another run.** ALGE Results reads its history again on its regular checks, on reconnects and when Timing is opened again, so a B or hand clock could receive another run's triggers. A trigger taken while another run was being timed (and this one was not) is kept as raw input but is no longer counted as a time of this run, in Timing, in the timing report, in EET or at report approval. This also applies to files from earlier versions.
+- **Timing report after setting training times aside.** B and hand times filled from a training run's recordings are no longer restored into the report of the real run; the cells are filled again from the real run's own recordings. The earlier saved report revision keeps them.
 - **Two Timys over USB at the same time.** Primary timing and the B Clock (or a device read) can each receive from their own Timy. Before, only the first connection received anything, because ALGE's library opens every connected Timy.
 - **The COM port list in Settings → Timing** is filled when Settings opens, not only after Timing has been opened.
 

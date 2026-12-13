@@ -10,7 +10,7 @@ namespace OpenSkiTime.Desktop;
 // One editable timing role row in Settings: Role -> Source -> Connection -> Channel.
 // Only the connection fields of the chosen source are shown and used. Rows other than Start / B Clock Start default
 // to the connection of their group's leading row, so a shared device is entered once and each row adds only its channel
-// (and its ALGE Results device ID).
+// (and its ALGE Results device ID). Hand clock rows have no leading row: each hand clock is a device of its own.
 public sealed partial class TimingRoleEditor : ObservableObject
 {
     private string _port = "";
@@ -20,7 +20,8 @@ public sealed partial class TimingRoleEditor : ObservableObject
     {
         Role = role;
         Leader = leader;
-        Sources = (role.IsBackup ? TimingSourceTypes.Backup : TimingSourceTypes.Primary).Select(TimingSourceTypes.Label).ToArray();
+        Sources = (role.IsBackup ? TimingSourceTypes.Backup : role.IsHand ? TimingSourceTypes.Hand : TimingSourceTypes.Primary)
+            .Select(TimingSourceTypes.Label).ToArray();
         _source = Sources[0];
         _usesLeaderConnection = leader is not null;
         if (leader is not null) { leader.PropertyChanged += OnLeaderChanged; }

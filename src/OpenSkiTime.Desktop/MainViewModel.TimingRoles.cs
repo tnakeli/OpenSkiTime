@@ -9,23 +9,30 @@ using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Desktop;
 
-// Settings → Timing devices: role-based timing configuration (Start, Finish, Intermediate N, B Clock Start/Finish).
+// Settings → Timing devices: role-based timing configuration (Start, Finish, Intermediate N, B Clock Start/Finish,
+// Hand Start/Finish).
 public sealed partial class MainViewModel
 {
     private ObservableCollection<TimingRoleEditor>? _primaryTimingRoles;
     private ObservableCollection<TimingRoleEditor>? _backupTimingRoles;
+    private ObservableCollection<TimingRoleEditor>? _handTimingRoles;
     private readonly Dictionary<string, string> _algeSessionPasswords = new(StringComparer.Ordinal);
     public ObservableCollection<AlgeAccountEditor> AlgeAccounts { get; } = [];
     [ObservableProperty] private string _timingMigrationNotes = "";
 
     public ObservableCollection<TimingRoleEditor> PrimaryTimingRoles => _primaryTimingRoles ??= CreateRoleCollection(DefaultPrimaryRoles());
     public ObservableCollection<TimingRoleEditor> BackupTimingRoles => _backupTimingRoles ??= CreateRoleCollection([]);
+    public ObservableCollection<TimingRoleEditor> HandTimingRoles => _handTimingRoles ??= CreateRoleCollection([]);
+    private IEnumerable<TimingRoleEditor> AllTimingRoles => PrimaryTimingRoles.Concat(BackupTimingRoles).Concat(HandTimingRoles);
     public TimingRoleEditor TimingStartRole => PrimaryTimingRoles[0];
     public TimingRoleEditor TimingFinishRole => PrimaryTimingRoles[1];
     public IReadOnlyList<TimingRoleEditor> TimingIntermediateRoles => PrimaryTimingRoles.Where(x => x.Role.Kind == TimingRoleKind.Intermediate).ToArray();
     public bool HasTimingIntermediateRoles => PrimaryTimingRoles.Count > 2;
     public bool HasBackupClockRoles => BackupTimingRoles.Count > 0;
     public bool HasNoBackupClockRoles => !HasBackupClockRoles;
+    public bool HasHandClockRoles => HandTimingRoles.Count > 0;
+    public bool CanAddHandStart => !HandTimingRoles.Any(x => x.Role == TimingRole.HandStart);
+    public bool CanAddHandFinish => !HandTimingRoles.Any(x => x.Role == TimingRole.HandFinish);
     public bool HasTimingMigrationNotes => TimingMigrationNotes.Length != 0;
     public bool UsesAlgeResultsAccount => AlgeAccounts.Count != 0;
     public bool IsTimingSimulator => PrimaryTimingRoles.FirstOrDefault()?.SourceType == TimingSourceType.Simulator;
@@ -73,16 +80,17 @@ public sealed partial class MainViewModel
     {
         RefreshAlgeAccounts();
         foreach (var name in new[] { nameof(TimingIntermediateRoles), nameof(HasTimingIntermediateRoles), nameof(HasBackupClockRoles),
-            nameof(HasNoBackupClockRoles), nameof(UsesAlgeResultsAccount), nameof(IsTimingSimulator), nameof(TimingDeviceHelp),
+            nameof(HasNoBackupClockRoles), nameof(HasHandClockRoles), nameof(ShowHandClockStrip), nameof(CanAddHandStart), nameof(CanAddHandFinish), nameof(IsHandTimingSimulator), nameof(UsesAlgeResultsAccount), nameof(IsTimingSimulator), nameof(TimingDeviceHelp),
             nameof(IsBackupTimingSimulator), nameof(ShowTimingSimulatorControls), nameof(ShowAlgeDriverInstall) }) { OnPropertyChanged(name); }
         UpdateSimulationClockTimer();
         UpdateTimingDeviceChoices();
+        RefreshHandClockStatus();
     }
 
     // One account row per distinct ALGE Results username used by any role. Typed passwords survive role edits.
     private void RefreshAlgeAccounts()
     {
-        var usernames = PrimaryTimingRoles.Concat(BackupTimingRoles).Where(x => x.IsAlgeResults)
+        var usernames = AllTimingRoles.Where(x => x.IsAlgeResults)
             .Select(x => x.ToConnection().AlgeUsername).Where(x => x.Length != 0).Distinct(StringComparer.Ordinal).ToArray();
         if (!AlgeAccounts.Select(x => x.Username).SequenceEqual(usernames))
         {
@@ -103,7 +111,7 @@ public sealed partial class MainViewModel
     // Each ALGE Results role row offers the fetched devices of its own account.
     private void ShareAlgeDevices()
     {
-        foreach (var editor in PrimaryTimingRoles.Concat(BackupTimingRoles))
+        foreach (var editor in AllTimingRoles)
         {
             var username = editor.IsAlgeResults ? editor.ToConnection().AlgeUsername : "";
             editor.SetAlgeDevices(AlgeAccounts.FirstOrDefault(x => x.Username == username)?.Devices.ToArray() ?? []);
@@ -156,10 +164,12 @@ public sealed partial class MainViewModel
         var now = Environment.TickCount64;
         if (now - _lastSignalRefresh < 200) { return; }
         _lastSignalRefresh = now;
-        var monitoring = IsTimingDevicesOpen && !IsTimingConnected && (_signalMonitor is not null || _backupSignalMonitor is not null);
+        var monitoring = IsTimingDevicesOpen && !IsTimingConnected && (_signalMonitor is not null || _backupSignalMonitor is not null || _handSignalMonitor is not null);
         var connected = IsTimingConnected || monitoring;
-        var signals = monitoring ? (_signalMonitor?.Signals ?? []).Concat(_backupSignalMonitor?.Signals ?? []).ToArray() : connected ? (workspace.Timing?.RecentSignals ?? []).Concat(workspace.Auxiliary?.State(AuxiliaryTimingRole.B).Signals ?? []).ToArray() : [];
-        foreach (var editor in PrimaryTimingRoles.Concat(BackupTimingRoles))
+        var signals = monitoring ? (_signalMonitor?.Signals ?? []).Concat(_backupSignalMonitor?.Signals ?? []).Concat(_handSignalMonitor?.Signals ?? []).ToArray()
+            : connected ? (workspace.Timing?.RecentSignals ?? []).Concat(workspace.Auxiliary?.State(AuxiliaryTimingRole.B).Signals ?? [])
+                .Concat(workspace.Auxiliary?.State(AuxiliaryTimingRole.HandStart).Signals ?? []).Concat(workspace.Auxiliary?.State(AuxiliaryTimingRole.HandFinish).Signals ?? []).ToArray() : [];
+        foreach (var editor in AllTimingRoles)
         {
             if (!connected) { editor.SignalText = ""; continue; }
             string key;
@@ -203,7 +213,18 @@ public sealed partial class MainViewModel
             }
             ReplaceRoles(PrimaryTimingRoles, all);
         }
-        if (backup) { ApplyBackupConfiguration(configuration); }
+        if (backup) { ApplyBackupConfiguration(configuration); ApplyHandConfiguration(configuration); }
+    }
+
+    private void ApplyHandConfiguration(TimingRoleConfiguration configuration)
+    {
+        var editors = new List<TimingRoleEditor>();
+        foreach (var hand in configuration.HandClocks)
+        {
+            var editor = new TimingRoleEditor(hand.Role);
+            editor.Load(hand); editors.Add(editor);
+        }
+        ReplaceRoles(HandTimingRoles, editors);
     }
 
     private void ApplyBackupConfiguration(TimingRoleConfiguration configuration)
@@ -232,7 +253,7 @@ public sealed partial class MainViewModel
     // The configuration currently shown in Settings. It is validated before saving and before timing starts.
     public TimingRoleConfiguration CurrentTimingConfiguration()
     {
-        return new(PrimaryTimingRoles.Concat(BackupTimingRoles).Select(x => x.ToAssignment()).ToArray())
+        return new(AllTimingRoles.Select(x => x.ToAssignment()).ToArray())
         {
             BackupWarnings = new(BackupStartWarningMilliseconds, BackupFinishWarningMilliseconds, BackupMissingGraceSeconds)
         };
@@ -264,6 +285,24 @@ public sealed partial class MainViewModel
     [RelayCommand] private async Task ClearBackupClockAsync() => await GuardAsync(() =>
     {
         ReplaceRoles(BackupTimingRoles, []);
+        return Task.CompletedTask;
+    });
+
+    // Hand clocks: Hand Start and Hand Finish are optional and independent of each other, each on a device of its own.
+    [RelayCommand] private async Task AddHandClockAsync(string? position) => await GuardAsync(() =>
+    {
+        var role = position == "finish" ? TimingRole.HandFinish : TimingRole.HandStart;
+        if (HandTimingRoles.Any(x => x.Role == role)) { return Task.CompletedTask; }
+        // Inserted in role order without removing the other hand clock, so its ALGE Results account stays as it is.
+        var index = HandTimingRoles.Count(x => x.Role.Kind < role.Kind);
+        HandTimingRoles.Insert(index, new TimingRoleEditor(role) { Channel = 0 });
+        return Task.CompletedTask;
+    });
+
+    [RelayCommand] private async Task RemoveHandClockAsync(string? position) => await GuardAsync(() =>
+    {
+        var role = position == "finish" ? TimingRole.HandFinish : TimingRole.HandStart;
+        if (HandTimingRoles.FirstOrDefault(x => x.Role == role) is { } editor) { HandTimingRoles.Remove(editor); }
         return Task.CompletedTask;
     });
 }

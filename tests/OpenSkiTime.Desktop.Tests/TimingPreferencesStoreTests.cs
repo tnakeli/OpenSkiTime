@@ -32,6 +32,20 @@ public sealed class TimingPreferencesStoreTests : IDisposable
     }
 
     [Fact]
+    public void HandClocksSurviveSaveAndLoadByRoleName()
+    {
+        var timy = new TimingConnection(TimingSourceType.TimyUsb) { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&11" };
+        var alge = new TimingConnection(TimingSourceType.AlgeResults) { AlgeUsername = "club", AlgeDeviceId = "4711" };
+        var saved = new TimingRoleConfiguration([new(TimingRole.Start, timy, 0), new(TimingRole.Finish, timy, 1),
+            new(TimingRole.HandFinish, alge, 2)]);
+        new TimingPreferencesStore(_root).Save(saved);
+        Assert.Contains("\"HandFinish\"", File.ReadAllText(Path.Combine(_root, "timing-roles.json")), StringComparison.Ordinal);
+        var loaded = new TimingPreferencesStore(_root).Load()!;
+        Assert.Null(loaded.HandStart);
+        Assert.Equal(new TimingSourceAssignment(TimingRole.HandFinish, alge, 2), loaded.HandFinish);
+    }
+
+    [Fact]
     public void InvalidConfigurationIsNotSaved()
     {
         var timy = new TimingConnection(TimingSourceType.TimyUsb);
