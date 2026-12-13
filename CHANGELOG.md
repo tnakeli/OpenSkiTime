@@ -12,7 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
-- **B and hand times after a run change.** When live B or hand clocks follow a run change, readings of the previous run that ALGE Results delivers again when it reads its history (also after a reconnect or when Timing is opened again) are kept as raw input but are no longer counted as times of the new run, in Timing, in the timing report or in EET.
+- **B and hand times from another run.** ALGE Results reads its history again on its regular checks, on reconnects and when Timing is opened again, so a B or hand clock could receive another run's triggers. A trigger taken while another run was being timed (and this one was not) is kept as raw input but is no longer counted as a time of this run, in Timing, in the timing report, in EET or at report approval. This also applies to files from earlier versions.
 - **Timing report after setting training times aside.** B and hand times filled from a training run's recordings are no longer restored into the report of the real run; the cells are filled again from the real run's own recordings. The earlier saved report revision keeps them.
 
 ## [0.6.5] - 2026-12-10
