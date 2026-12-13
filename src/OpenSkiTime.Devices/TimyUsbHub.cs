@@ -301,7 +301,8 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
     {
         lock (_gate)
         {
-            if (_released) { return Task.CompletedTask; } // the source has passed on every line it will
+            // The source has passed on every line it will; if it ended by an interruption, the barrier fails with it.
+            if (_released) { return _releasedBy is { } error ? Task.FromException(error) : Task.CompletedTask; }
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             // Ended (the helper stopped, or this backlog overflowed): no answer will come, but the lines already here are
             // still being passed on; the barrier holds until the source has passed on all of them.
@@ -311,10 +312,15 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
     }
 
     // The source has passed on every line it will: no barrier still waits.
+    private Exception? _releasedBy;
     internal void ReleaseBarriers(Exception? interrupted = null)
     {
         TaskCompletionSource[] waiting;
-        lock (_gate) { _released = true; waiting = [.. _barriers.Values]; _barriers.Clear(); }
+        lock (_gate)
+        {
+            if (_released) { return; } // released once: an interruption is not undone by the source's final cleanup
+            _released = true; _releasedBy = interrupted; waiting = [.. _barriers.Values]; _barriers.Clear();
+        }
         foreach (var done in waiting) { if (interrupted is null) { done.TrySetResult(); } else { done.TrySetException(interrupted); } }
     }
 

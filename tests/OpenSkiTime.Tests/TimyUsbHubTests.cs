@@ -454,6 +454,7 @@ public sealed class TimyUsbHubTests : IDisposable
         await a.StartedAsync(); await b.StartedAsync();
         var host = Assert.Single(_hosts);
         host.Emit("C", TimyA, "Connected"); host.Emit("C", TimyB, "Connected");
+        await a.UntilAsync(() => a.Statuses.Any(x => x.StartsWith("Connected", StringComparison.Ordinal))); // A's own connection is no longer waiting
         // One impulse is with storage, three wait: one slot of A's backlog is left.
         for (var i = 0; i < 4; i++) { host.Emit("T", TimyA, Chunk($" {i:0000} C0 10:00:00.0000 00\r")); }
         await stalled.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -630,6 +631,18 @@ public sealed class TimyUsbHubTests : IDisposable
         // Once the interruption is recorded, a run change no longer waits for this source.
         await source.DeliverReceivedAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         a.Cancel();
+    }
+
+    [Fact]
+    public async Task ABarrierRequestedAfterAnInterruptionFailsWithIt()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        var subscription = await hubs.JoinAsync(_library, TimyA, TestContext.Current.CancellationToken);
+        subscription.ReleaseBarriers(new IOException("interrupted (synthetic)"));
+        subscription.ReleaseBarriers(); // the source's final cleanup does not turn it into success
+        await Assert.ThrowsAsync<IOException>(() => subscription.RequestBarrier());
+        await subscription.DisposeAsync();
     }
 
     [Fact]

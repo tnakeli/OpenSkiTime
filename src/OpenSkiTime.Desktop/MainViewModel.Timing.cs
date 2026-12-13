@@ -290,7 +290,8 @@ public sealed partial class MainViewModel
     private async Task SelectTimingRunAsync(TimingWorkspace timing, Guid listId)
     {
         try { await timing.SelectRunAsync(listId); }
-        catch (Exception ex) when (ex is DomainValidationException or SeriesFileException
+        // Input the source had received but not delivered keeps the run: stopping to change it anyway would lose its place.
+        catch (Exception ex) when (ex is DomainValidationException or SeriesFileException && ex.InnerException is not TimingInputUndeliveredException
             && timing is { IsActive: true, Fault: null, Snapshot: { } snapshot } && RaceFlow.OnCourse(snapshot).Count == 0)
         {
             await StopTimingAsync();

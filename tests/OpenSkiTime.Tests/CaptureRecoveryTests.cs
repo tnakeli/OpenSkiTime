@@ -574,6 +574,33 @@ public sealed class CaptureRecoveryTests : IDisposable
         await timing.StopAsync();
     }
 
+    [Fact]
+    public async Task ARunChangeRefusedForUndeliveredInputSaysSoAndKeepsTheRun()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("undelivered.ost"), 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        await timing.FollowStartOrderAsync(true);
+        var source = new BufferingSource();
+        await timing.StartAsync(source, AlgeOptions(), "Operator");
+        await source.SendAsync(Page(Trigger(0, 10, 0, 0)));
+        await ProcessedAsync(timing, 1);
+        await source.SendAsync(Page(Trigger(1, 10, 1, 0)));
+        await ProcessedAsync(timing, 2);
+        var started = (await workspace.ReadStartListsAsync(first.Plan.CompetitionId)).Revisions.Single(x => x.Id == first.Id);
+        var plan = FisStartOrder.SecondRun(started, timing.Snapshot!.ToRunFinishes());
+        var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision, "Operator", "Run 2",
+            TimingRulesTests.At, TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        source.Interrupted = true;
+        var refused = await Assert.ThrowsAsync<SeriesFileException>(() => timing.SelectRunAsync(second.Id));
+        // Marked, so the desktop does not stop capture to change the run anyway.
+        Assert.IsType<TimingInputUndeliveredException>(refused.InnerException);
+        Assert.Equal(first.Id, timing.ListId);
+        Assert.True(timing.IsActive);
+        await timing.StopAsync();
+    }
+
     // Holds received input until asked to deliver it, as the Timy USB helper's buffer can.
     private sealed class BufferingSource : ITimingSource, IOrderedTimingSource
     {
@@ -583,9 +610,11 @@ public sealed class CaptureRecoveryTests : IDisposable
         public ValueTask SendAsync(string json) => _input.Writer.WriteAsync(json);
         public TaskCompletionSource? Gate { get; set; } // holds a delivery request until released
         public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool Interrupted { get; set; } // as a Timy whose helper failed before delivering
         public async Task DeliverReceivedAsync(CancellationToken ct)
         {
             Asked.TrySetResult();
+            if (Interrupted) { throw new IOException("Timy USB input was interrupted (synthetic)."); }
             if (Gate is { } gate) { await gate.Task.WaitAsync(ct); }
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             lock (_held) { foreach (var json in _held) { _input.Writer.TryWrite(json); } _held.Clear(); }

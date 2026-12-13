@@ -133,6 +133,11 @@ public interface ITimingSource : IAsyncDisposable
 
 /// <summary>A source that may hold input it already received (for example a device helper's buffer) and can deliver it
 /// on request, so a run change waits for input that belongs to the run being left.</summary>
+/// <summary>The inner cause of a run change refused because a source did not deliver the input it had already received
+/// (it was interrupted, or did not answer): the run stays as it is, and stopping capture to change it anyway would lose the
+/// order of that input.</summary>
+public sealed class TimingInputUndeliveredException(string message, Exception? inner = null) : IOException(message, inner);
+
 public interface IOrderedTimingSource
 {
     /// <summary>Completes when every input this source received before the call has been passed to its receive callback.</summary>
@@ -316,9 +321,15 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             {
                 try { await ordered.DeliverReceivedAsync(ct).WaitAsync(TimeSpan.FromSeconds(10), ct); }
                 catch (TimeoutException ex)
-                { throw new SeriesFileException("The timing source did not deliver the input it already received; the run was not changed. Check the source in Settings and try again.", ex); }
+                {
+                    throw new SeriesFileException("The timing source did not deliver the input it already received; the run was not changed. Check the source in Settings and try again.",
+                        new TimingInputUndeliveredException("The timing source did not answer.", ex));
+                }
                 catch (IOException ex)
-                { throw new SeriesFileException("The timing source was interrupted; the run was not changed. " + ex.Message, ex); }
+                {
+                    throw new SeriesFileException("The timing source was interrupted; the run was not changed. " + ex.Message,
+                        new TimingInputUndeliveredException(ex.Message, ex));
+                }
             }
             if (!ReferenceEquals(queue, _queue))
             { throw new SeriesFileException("Timing capture was restarted while the run was changing; the run was not changed. Try again."); }

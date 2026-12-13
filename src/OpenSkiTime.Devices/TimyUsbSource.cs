@@ -17,10 +17,18 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
     /// own output order). Without a connection there is nothing waiting.</summary>
     public Task DeliverReceivedAsync(CancellationToken ct)
     {
-        // An interruption not yet journalled must come first: no run change can overtake it.
-        if (Volatile.Read(ref _interrupted)) { return Task.FromException(new IOException(InterruptedMessage)); }
-        return _current is { } current ? current.RequestBarrier().WaitAsync(ct) : Task.CompletedTask;
+        Task barrier;
+        // One decision with the interruption: a request either sees it, or holds a barrier that the interruption fails.
+        lock (_barrierGate)
+        {
+            // An interruption not yet journalled must come first: no run change can overtake it.
+            if (_interrupted) { return Task.FromException(new IOException(InterruptedMessage)); }
+            barrier = _current is { } current ? current.RequestBarrier() : Task.CompletedTask;
+        }
+        return barrier.WaitAsync(ct);
     }
+
+    private readonly object _barrierGate = new();
 
     private const string InterruptedMessage = "Timy USB input was interrupted; the interruption is recorded in the run being timed first. Check the source and try again.";
     // From an interruption until its record has been passed on.
@@ -64,7 +72,7 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
                     reported = ex.Message;
                     await receive(new("transport-status", _source, "failure", Encoding.UTF8.GetBytes("Timy USB is not receiving. " + ex.Message)));
                 }
-                Volatile.Write(ref _interrupted, false);
+                lock (_barrierGate) { _interrupted = false; }
                 await Task.Delay(retryDelay ?? TimeSpan.FromSeconds(3), ct);
             }
         }
@@ -92,18 +100,17 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
         try { subscription = await (_hubs ?? TimyUsbHubs.Default).JoinAsync(ResolveLibraryFolder, deviceId ?? "", ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; } // stopped while a previous host was exiting
         await using var joined = subscription;
-        _current = subscription;
+        lock (_barrierGate) { _current = subscription; }
         try { await ReceiveLinesAsync(subscription, receive, status, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Every line already here has been passed on. A run change waiting for them must not complete as if the input
             // were whole: it fails, and the interruption is recorded first.
-            Volatile.Write(ref _interrupted, true);
-            _current = null;
+            lock (_barrierGate) { _interrupted = true; _current = null; }
             subscription.ReleaseBarriers(new IOException(InterruptedMessage, ex));
             throw;
         }
-        finally { _current = null; subscription.ReleaseBarriers(); }
+        finally { lock (_barrierGate) { _current = null; } subscription.ReleaseBarriers(); }
     }
 
     private async Task ReceiveLinesAsync(TimyUsbSubscription subscription, Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
