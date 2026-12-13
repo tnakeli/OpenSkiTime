@@ -185,6 +185,41 @@ public sealed class CaptureRecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task InputJoinedMidLineTimesTheSameLiveAndInReplayAcrossARunChange()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("joined.ost"), 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        await timing.FollowStartOrderAsync(true);
+        var source = new ControlledTimySource();
+        await timing.StartAsync(source, new("Timy 2/3 · USB", "Synthetic", TimingRulesTests.Date), "Operator");
+        // As the shared helper's later connection delivers it: the rest of a line begun before the join, then the
+        // stream goes on as plain input from a line end.
+        await source.SendAsync("02.1234 00\r 0001 C0 10:00:00.0000 00\r", DateTimeOffset.UtcNow, protocol: AlgeDecoderFactory.TimySdkJoinedMidLine);
+        await ProcessedAsync(timing, 2);
+        await source.SendAsync(" 0002 C1 10:01:00.0000 00\r", DateTimeOffset.UtcNow);
+        await ProcessedAsync(timing, 3);
+        Assert.Equal(6000, Assert.Single(timing.Snapshot!.Results).Hundredths);
+        var started = (await workspace.ReadStartListsAsync(first.Plan.CompetitionId)).Revisions.Single(x => x.Id == first.Id);
+        var plan = FisStartOrder.SecondRun(started, timing.Snapshot.ToRunFinishes());
+        var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision, "Operator", "Run 2",
+            TimingRulesTests.At, TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        await timing.SelectRunAsync(second.Id);
+        await timing.ExpectAsync(0, null);
+        await timing.ExpectAsync(1, null);
+        // After the run change, the first complete line is a start, not the rest of an earlier line.
+        await source.SendAsync(" 0003 C0 11:00:00.0000 00\r", DateTimeOffset.UtcNow);
+        await ProcessedAsync(timing, 1);
+        Assert.Equal(TimingStatus.OnCourse, Assert.Single(timing.Snapshot!.Results).Status);
+        await timing.StopAsync();
+        // Replay of the journal decodes the same.
+        var replay = TimingReplay.Restore(await workspace.ReadTimingAsync(first.Id), new AlgeDecoderFactory());
+        Assert.Equal(6000, Assert.Single(replay.Results).Hundredths);
+        Assert.Equal(["Invalid", "Impulse", "Impulse"], replay.Observations.Select(x => x.Observation.Kind.ToString()));
+    }
+
+    [Fact]
     public async Task LiveRunChangePutsEveryPositionOnHoldBeforeFurtherInput()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
@@ -436,8 +471,8 @@ public sealed class CaptureRecoveryTests : IDisposable
     {
         private readonly Channel<TransportPacket> _input = Channel.CreateUnbounded<TransportPacket>();
         // monotonic: when it was received on the monotonic counter, by default the same moment as receivedAt.
-        public ValueTask SendAsync(string text, DateTimeOffset receivedAt, long? monotonic = null)
-            => _input.Writer.WriteAsync(new("alge-timy-sdk/v1", "Timy:Synthetic", "1", OpenSkiTime.TimyUsbHost.TimySdkEvent.Capture(new TimyUsbContractTests.Received { Text = text }), receivedAt)
+        public ValueTask SendAsync(string text, DateTimeOffset receivedAt, long? monotonic = null, string protocol = "alge-timy-sdk/v1")
+            => _input.Writer.WriteAsync(new(protocol, "Timy:Synthetic", "1", OpenSkiTime.TimyUsbHost.TimySdkEvent.Capture(new TimyUsbContractTests.Received { Text = text }), receivedAt)
             { Monotonic = monotonic ?? MonotonicAt(receivedAt) });
         public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
         {

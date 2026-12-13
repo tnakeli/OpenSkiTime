@@ -80,14 +80,26 @@ public static partial class TimyUsbIds
     {
         try
         {
-            using var json = System.Text.Json.JsonDocument.Parse(Convert.FromBase64String(base64Capture ?? ""));
-            var text = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(json.RootElement.GetProperty("sdkTextUtf8").GetString() ?? ""));
+            var text = CaptureText(base64Capture);
             var end = text.LastIndexOfAny(['\r', '\n']);
             // As the decoder reads it: spaces, tabs and framing controls (NUL, STX/ETX, …) are no device text.
             foreach (var c in text.AsSpan(end + 1)) { if (c > ' ' && c != '\x7f') { return true; } }
             return end >= 0 ? false : null;
         }
         catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>Whether a host data line's text holds a line end.</summary>
+    public static bool EndsLine(string base64Capture)
+    {
+        try { return CaptureText(base64Capture).AsSpan().IndexOfAny('\r', '\n') >= 0; }
+        catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException) { return false; }
+    }
+
+    private static string CaptureText(string base64Capture)
+    {
+        using var json = System.Text.Json.JsonDocument.Parse(Convert.FromBase64String(base64Capture ?? ""));
+        return System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(json.RootElement.GetProperty("sdkTextUtf8").GetString() ?? ""));
     }
 
     public static string FallbackLabel(string id) => "Timy " + ShortLabel(id);

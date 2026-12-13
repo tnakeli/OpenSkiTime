@@ -62,10 +62,13 @@ internal sealed class TimyUsbHubs(Func<string, ITimyUsbHost> start, TimeProvider
     internal int Backlog { get; } = backlog;
 
     private readonly object _gate = new();
-    // A hub stays here until its host has exited, so a new host never starts while the old one holds the Timys.
-    private readonly Dictionary<string, TimyUsbHub> _hubs = new(StringComparer.OrdinalIgnoreCase);
+    // The one hub, until its host has exited: ALGE's library opens every connected Timy, so a second host (also one
+    // loading a library from another folder) would receive nothing, and a new host never starts while the old one holds them.
+    private TimyUsbHub? _hub;
 
     // requestedId: the chosen Timy, whose input alone is buffered for this subscriber; empty for automatic selection.
+    // folder: the library to load when no host runs; a running host is joined whatever library it loaded, and a changed
+    // library choice applies once the last subscriber has left.
     public async Task<TimyUsbSubscription> JoinAsync(string folder, string requestedId, CancellationToken ct)
     {
         while (true)
@@ -73,11 +76,11 @@ internal sealed class TimyUsbHubs(Func<string, ITimyUsbHost> start, TimeProvider
             Task stopping;
             lock (_gate)
             {
-                if (!_hubs.TryGetValue(folder, out var hub))
+                if (_hub is not { } hub)
                 {
                     // The first subscriber joins before the host's output is read, so no line can pass before it.
                     hub = new TimyUsbHub(this, folder, start(folder));
-                    _hubs[folder] = hub;
+                    _hub = hub;
                     hub.TryJoin(requestedId, out var first, out _);
                     hub.Run();
                     return first;
@@ -93,7 +96,7 @@ internal sealed class TimyUsbHubs(Func<string, ITimyUsbHost> start, TimeProvider
     {
         lock (_gate)
         {
-            if (_hubs.TryGetValue(hub.Folder, out var current) && ReferenceEquals(current, hub)) { _hubs.Remove(hub.Folder); }
+            if (ReferenceEquals(_hub, hub)) { _hub = null; }
         }
     }
 }

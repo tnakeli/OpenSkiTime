@@ -385,11 +385,14 @@ public sealed class TimyUsbHubTests : IDisposable
         await report.StopAsync(); await other.StopAsync(); await a.StopAsync();
         // Nothing from before the join; the SDK envelopes are kept unchanged and marked as joined mid-line.
         var packets = report.Packets.Where(x => x.Protocol != "transport-status").ToArray();
-        Assert.All(packets, x => Assert.Equal(AlgeDecoderFactory.TimySdkJoinedMidLine, x.Protocol));
+        // Only until the joined line has ended at a line end: then plain input, so a new decoder (after a run change)
+        // never takes a later complete line for the rest of one.
+        Assert.Equal([AlgeDecoderFactory.TimySdkJoinedMidLine, "alge-timy-sdk/v1"], packets.Select(x => x.Protocol));
         var session = TimingRulesTests.Session(TimingRulesTests.List());
-        var decoder = new AlgeDecoderFactory().Create(session, packets[0].Protocol, packets[0].Source, packets[0].Stream);
+        var decoders = new Dictionary<string, ITimingDecoder>();
         var observations = packets.Select((x, i) => new RawTimingPacket(session.Id, i + 1, x.ReceivedAt!.Value, x.Protocol, x.Source, x.Stream, x.Bytes))
-            .SelectMany(decoder.Feed).ToArray();
+            .SelectMany(x => (decoders.TryGetValue(x.Protocol, out var d) ? d : decoders[x.Protocol] = new AlgeDecoderFactory().Create(session, x.Protocol, x.Source, x.Stream)).Feed(x))
+            .ToArray();
         // The remainder of the correction line is kept for review, never an impulse; the new impulses are timed.
         Assert.Equal([ObservationKind.Invalid, ObservationKind.Impulse, ObservationKind.Impulse], observations.Select(x => x.Kind));
         Assert.Equal(["10:00:00.0000000", "10:00:01.0000000"], observations.Skip(1).Select(x => TimingTime.FormatTimeOfDay(x.DeviceTicks)));
@@ -412,6 +415,25 @@ public sealed class TimyUsbHubTests : IDisposable
         Assert.Contains("stopped responding", (await Assert.ThrowsAsync<IOException>(() => b.Task.WaitAsync(TimeSpan.FromSeconds(10)))).Message, StringComparison.Ordinal);
         Assert.Contains("stopped responding", (await Assert.ThrowsAsync<IOException>(() => a.Task.WaitAsync(TimeSpan.FromSeconds(10)))).Message, StringComparison.Ordinal);
         await EventuallyAsync(() => host.Stopped);
+    }
+
+    [Fact]
+    public async Task ALaterSourceJoinsTheRunningHelperWhateverLibraryFolderItResolves()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var other = Path.Combine(_library, "preferred");
+        Directory.CreateDirectory(other);
+        File.WriteAllText(Path.Combine(other, "AlgeTimyUsb.dll"), "synthetic");
+        var hubs = Hubs();
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
+        await a.StartedAsync();
+        using var b = new Receiver(new TimyUsbSource(hubs, TimyB, other)); // a library added meanwhile
+        await b.StartedAsync();
+        var host = Assert.Single(_hosts); // the helper that holds the Timys serves both
+        host.Emit("C", TimyB, "Connected");
+        host.Emit("T", TimyB, Chunk(" 0001 C0 10:00:00.0000 00\r"));
+        await b.UntilAsync(() => b.Texts.Count == 1);
+        await b.StopAsync(); await a.StopAsync();
     }
 
     [Fact]
