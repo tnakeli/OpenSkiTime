@@ -28,14 +28,14 @@ public sealed class TimyUsbHubTests : IDisposable
     public void Dispose() => Directory.Delete(_library, recursive: true);
 
     private TimyUsbHubs Hubs(Func<FakeHost, Task>? stop = null, Action<FakeHost>? started = null, TimeProvider? time = null, int backlog = TimyUsbHubs.DefaultBacklog,
-        TimeSpan? joinTimeout = null)
+        TimeSpan? joinTimeout = null, TimeSpan? livenessInterval = null)
         => new(_ =>
         {
             var host = new FakeHost(stop);
             started?.Invoke(host);
             lock (_hosts) { _hosts.Add(host); }
             return host;
-        }, time, backlog, joinTimeout);
+        }, time, backlog, joinTimeout, livenessInterval ?? TimeSpan.FromHours(1));
 
     [Fact]
     public async Task PrimaryAndBClockOnTwoTimysShareOneHostAndReceiveOnlyTheirOwnTimy()
@@ -434,6 +434,22 @@ public sealed class TimyUsbHubTests : IDisposable
         host.Emit("T", TimyB, Chunk(" 0001 C0 10:00:00.0000 00\r"));
         await b.UntilAsync(() => b.Texts.Count == 1);
         await b.StopAsync(); await a.StopAsync();
+    }
+
+    [Fact]
+    public async Task AHelperThatHangsWhileTimysAreQuietIsDetected()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs(livenessInterval: TimeSpan.FromMilliseconds(100));
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected");
+        await Task.Delay(400, TestContext.Current.CancellationToken);
+        Assert.False(a.Task.IsCompleted); // a quiet Timy: the helper answers, nothing happens
+        host.AnswerFlush = false; // the helper hangs without exiting
+        Assert.Contains("stopped responding", (await Assert.ThrowsAsync<IOException>(() => a.Task.WaitAsync(TimeSpan.FromSeconds(10)))).Message, StringComparison.Ordinal);
+        await EventuallyAsync(() => host.Stopped);
     }
 
     [Fact]

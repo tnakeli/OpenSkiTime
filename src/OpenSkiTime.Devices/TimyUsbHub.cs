@@ -51,8 +51,11 @@ internal interface ITimyUsbHost : IDisposable
 // subscriber picks its own Timy by instance ID. The host starts with the first subscriber and stops after the last one;
 // a new host starts only after the previous one has released the devices.
 internal sealed class TimyUsbHubs(Func<string, ITimyUsbHost> start, TimeProvider? time = null, int backlog = TimyUsbHubs.DefaultBacklog,
-    TimeSpan? joinTimeout = null)
+    TimeSpan? joinTimeout = null, TimeSpan? livenessInterval = null)
 {
+    // How often a running helper must answer a flush. A quiet Timy sends nothing, but the helper always answers: two
+    // intervals without an answer mean the helper hangs, and every source fails over to a new one.
+    internal TimeSpan LivenessInterval { get; } = livenessInterval ?? TimeSpan.FromSeconds(5);
     // How long a later subscriber waits for the helper to mark its join before the helper counts as not responding.
     internal TimeSpan JoinTimeout { get; } = joinTimeout ?? TimeSpan.FromSeconds(10);
     // Lines one subscriber may have waiting. Two Timys send about two lines a second, so this covers hours of stalled storage.
@@ -112,10 +115,26 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
     private TimyHostLine? _status;
     private Task? _stopping;
     private long _flush;
+    private string? _ping; // the liveness flush not answered yet
 
     public string Folder { get; } = folder;
 
-    public void Run() => _ = Task.Run(ReadAsync);
+    public void Run() { _ = Task.Run(ReadAsync); _ = Task.Run(WatchAsync); }
+
+    private async Task WatchAsync()
+    {
+        while (true)
+        {
+            await Task.Delay(hubs.LivenessInterval, hubs.Time);
+            lock (_gate)
+            {
+                if (_stopping is not null) { return; }
+                if (_ping is null) { _ping = RequestFlush(); continue; }
+            }
+            Abandon(new IOException("The Timy USB helper stopped responding. Receiving starts again; check device memory/backup for impulses of this interruption."));
+            return;
+        }
+    }
 
     // Fails once the host is stopping; stopping then completes when it has exited.
     public bool TryJoin(string requestedId, out TimyUsbSubscription subscription, out Task stopping)
@@ -197,6 +216,7 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
                         case "D": _connected.RemoveAll(x => Same(x.Id, line.Id)); break;
                         case "S" when line.Id.Length == 0: _status = line; break;
                     }
+                    if (line.Kind == "F" && line.Text == _ping) { _ping = null; }
                     if (line.Kind == "D") { _midLine.Remove(line.Id); }
                     if (line.Kind == "T" && TimyUsbIds.EndsInsideLine(line.Text) is { } inside)
                     { if (inside) { _midLine.Add(line.Id); } else { _midLine.Remove(line.Id); } }
