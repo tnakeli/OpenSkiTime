@@ -106,11 +106,14 @@ public interface IAuxiliaryTimingStore
         CaptureOptions options, string operatorName, DateTimeOffset at, bool live, CancellationToken ct = default);
     Task AppendAuxiliaryRawAsync(RawTimingPacket packet, CancellationToken ct = default);
     Task EndAuxiliaryCaptureAsync(Guid sessionId, DateTimeOffset at, CancellationToken ct = default);
-    // An ALGE Results session of the next run gets CaptureOptions.EvidenceFromUtc = at.
+    // requestedAt: when the run change was asked for. An ALGE Results session of a run never captured before takes it as
+    // CaptureOptions.EvidenceFromUtc; a run captured before keeps its own (ReadAuxiliaryEvidenceFromAsync).
     Task<AuxiliaryCaptureSession> SwitchAuxiliaryCaptureAsync(Guid sessionId, Guid listId, DateTimeOffset at,
-        CancellationToken ct = default) => throw new NotSupportedException("This auxiliary store cannot switch runs during capture.");
-    // The end of the competition's previous run for this start list: the latest end of a capture (A or auxiliary) of
-    // another start list of the competition that started before this list's first capture. Session metadata only.
+        DateTimeOffset? requestedAt = null, CancellationToken ct = default)
+        => throw new NotSupportedException("This auxiliary store cannot switch runs during capture.");
+    // CaptureOptions.EvidenceFromUtc for a new ALGE Results session of this start list. The value its earlier ALGE Results
+    // sessions recorded; otherwise the end of the previous run: the latest end of an A capture (else an auxiliary one) of
+    // another start list that started before this list's first capture. Session metadata only.
     Task<DateTimeOffset?> ReadAuxiliaryEvidenceFromAsync(Guid listId, CancellationToken ct = default) => Task.FromResult<DateTimeOffset?>(null);
 }
 
@@ -238,7 +241,8 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
     private sealed class Capture(IAuxiliaryTimingStore store, ITimingDecoderFactory factory,
         TimeProvider clock, AuxiliaryCaptureSession[] sessions, ITimingSource[] sources) : IAsyncDisposable
     {
-        private sealed record RunChange(Guid ListId, TaskCompletionSource Completion);
+        // RequestedAt: the run transition, also when a device message in progress holds up the switch.
+        private sealed record RunChange(Guid ListId, DateTimeOffset RequestedAt, TaskCompletionSource Completion);
         private sealed record CaptureInput(TransportPacket? Packet = null, int Source = 0, RunChange? Change = null);
         private readonly Channel<CaptureInput> _queue = Channel.CreateBounded<CaptureInput>(
             new BoundedChannelOptions(2048) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
@@ -351,7 +355,8 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                         {
                             AuxiliaryCaptureSession? next = null;
                             var previousId = sessions[i].Capture.Id; var nextListId = change.ListId; var changedAt = clock.GetUtcNow();
-                            await DurableAsync(async () => { next = await store.SwitchAuxiliaryCaptureAsync(previousId, nextListId, changedAt); });
+                            var requestedAt = change.RequestedAt;
+                            await DurableAsync(async () => { next = await store.SwitchAuxiliaryCaptureAsync(previousId, nextListId, changedAt, requestedAt); });
                             nextSessions[i] = next!;
                         }
                         _decoders.Clear(); _observations.Clear(); Array.Clear(sequences);
@@ -380,7 +385,7 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
             var producer = _producer; var writer = _writer;
             if (producer is null || writer is null || producer.IsCompleted || _fault is not null)
             { throw new SeriesFileException("Check the auxiliary source before changing its timing run."); }
-            var change = new RunChange(listId, NewSignal());
+            var change = new RunChange(listId, clock.GetUtcNow(), NewSignal());
             try { await _queue.Writer.WriteAsync(new(Change: change), ct); }
             catch (ChannelClosedException ex) { throw new SeriesFileException("The auxiliary source stopped before its run could change.", ex); }
             if (await Task.WhenAny(change.Completion.Task, writer) != change.Completion.Task)

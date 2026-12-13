@@ -320,14 +320,6 @@ public sealed partial class MainViewModel
         if (changingRun || !timing.IsActive) { await SelectTimingRunAsync(timing, list.Id); }
         else if (_timingList?.Plan.Competition.IntermediateCount != currentCompetition.Values.IntermediateCount)
         { await timing.RefreshIntermediateCountAsync(); }
-        // A B or hand clock reconnected later in this run reads ALGE Results history from the run change on, never the
-        // previous run's history again.
-        if (changingRun && timing.IsActive)
-        {
-            var changedAt = DateTimeOffset.UtcNow;
-            if (_backupClockSince is null || _backupClockSince < changedAt) { _backupClockSince = changedAt; }
-            if (_handClockSince is null || _handClockSince < changedAt) { _handClockSince = changedAt; }
-        }
         if (changingRun && timing.IsActive && workspace.Auxiliary is { } auxiliary
             && auxiliary.State(AuxiliaryTimingRole.B) is { IsActive: true, Live: true })
         { QueueLiveBackupRunSwitch(auxiliary, list.Id); }
