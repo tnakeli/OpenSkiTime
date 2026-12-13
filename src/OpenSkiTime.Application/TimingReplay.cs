@@ -140,7 +140,11 @@ public static class TimingReplay
     public static bool HasInput(TimingReplayData data, TimingSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(data); ArgumentNullException.ThrowIfNull(snapshot);
-        return data.Audit.Count > 0 || HasTrainingInput(data) || snapshot.Observations.Any(x => x.Observation.PhysicalChannel is not null);
+        // An impulse received while the previous run was still active (marked prior) is no input of this run unless an
+        // operator assigned it, which is audited.
+        var prior = data.Packets.Where(x => TimingProtocols.IsPriorRun(x.Protocol)).Select(x => (x.SessionId, x.Sequence)).ToHashSet();
+        return data.Audit.Count > 0 || HasTrainingInput(data) || snapshot.Observations.Any(x => x.Observation.PhysicalChannel is not null
+            && !prior.Contains((x.Observation.SessionId, x.Observation.ContentSequence ?? x.Observation.PacketSequence)));
     }
 
     // Training separation and the redraw lock count every delivered device message of a simulator or replay session, also a
@@ -159,13 +163,16 @@ public static class TimingReplay
     public static bool HasPhysicalImpulses(CaptureSession session, IEnumerable<RawTimingPacket> packets, ITimingDecoderFactory? factory)
     {
         ArgumentNullException.ThrowIfNull(session); ArgumentNullException.ThrowIfNull(packets);
-        var device = packets.Where(x => x.Protocol != TransportStatus).OrderBy(x => x.Sequence);
-        if (factory is null) { return device.Any(); }
+        var device = packets.Where(x => x.Protocol != TransportStatus).OrderBy(x => x.Sequence).ToArray();
+        // Input received while the previous run was still active (marked prior) is no timing of this run: a line that
+        // begins in it never counts, unless an operator assigned it (which is audited).
+        var prior = device.Where(x => TimingProtocols.IsPriorRun(x.Protocol)).Select(x => x.Sequence).ToHashSet();
+        if (factory is null) { return device.Any(x => !prior.Contains(x.Sequence)); }
         var decoders = new StreamDecoders();
         var superseded = new List<TimingObservation>();
         // Ski-Alp-Pro impulses carry no physical channel yet, so the observation kind counts as well.
         return device.Any(x => Decode(decoders.For(factory, session, x, superseded), x)
-            .Any(o => o.PhysicalChannel is not null || o.Kind == ObservationKind.Impulse));
+            .Any(o => (o.PhysicalChannel is not null || o.Kind == ObservationKind.Impulse) && !prior.Contains(o.ContentSequence ?? o.PacketSequence)));
     }
 
     internal const string TransportStatus = "transport-status";

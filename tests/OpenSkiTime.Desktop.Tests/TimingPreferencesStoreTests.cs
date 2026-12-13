@@ -12,7 +12,7 @@ public sealed class TimingPreferencesStoreTests : IDisposable
     [Fact]
     public void RoleMappingsIntermediatesBClockAndWarningsSurviveSaveAndLoad()
     {
-        var timy = new TimingConnection(TimingSourceType.TimyUsb) { UsbId = "A1", Firmware = "1.9" };
+        var timy = new TimingConnection(TimingSourceType.TimyUsb) { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&A1", Firmware = "1.9" };
         var mt1 = new TimingConnection(TimingSourceType.Mt1Serial) { Port = "COM4", BaudRate = 9600 };
         var saved = new TimingRoleConfiguration([
             new(TimingRole.Start, timy, 0), new(TimingRole.Finish, timy, 1),
@@ -34,7 +34,7 @@ public sealed class TimingPreferencesStoreTests : IDisposable
     [Fact]
     public void HandClocksSurviveSaveAndLoadByRoleName()
     {
-        var timy = new TimingConnection(TimingSourceType.TimyUsb) { UsbId = "A1" };
+        var timy = new TimingConnection(TimingSourceType.TimyUsb) { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&11" };
         var alge = new TimingConnection(TimingSourceType.AlgeResults) { AlgeUsername = "club", AlgeDeviceId = "4711" };
         var saved = new TimingRoleConfiguration([new(TimingRole.Start, timy, 0), new(TimingRole.Finish, timy, 1),
             new(TimingRole.HandFinish, alge, 2)]);
@@ -65,7 +65,9 @@ public sealed class TimingPreferencesStoreTests : IDisposable
         var before = File.ReadAllText(Path.Combine(_root, "timing-settings.json"));
         var result = new TimingPreferencesStore(_root).LoadWithNotes()!;
         var c = result.Configuration;
-        c.Validate();
+        // The old connection number names no USB port: kept, and the operator is asked to choose the Timy again.
+        Assert.Contains("Choose the Timy again", Assert.Throws<OpenSkiTime.Domain.DomainValidationException>(c.Validate).Message, StringComparison.Ordinal);
+        Assert.Contains(result.MigrationNotes, x => x.Contains("Choose the Timy again", StringComparison.Ordinal));
         Assert.Equal(("7", 0, 1), (c.Start!.Connection.UsbId, c.Start.Channel, c.Finish!.Channel));
         Assert.Equal([2, 3], c.Intermediates.Select(x => x.Channel));
         Assert.Equal(("COM9", 0, 1), (c.BackupStart!.Connection.Port, c.BackupStart.Channel, c.BackupFinish!.Channel));
@@ -74,6 +76,9 @@ public sealed class TimingPreferencesStoreTests : IDisposable
         // Legacy files stay unchanged; nothing is written until the operator saves.
         Assert.Equal(before, File.ReadAllText(Path.Combine(_root, "timing-settings.json")));
         Assert.False(File.Exists(Path.Combine(_root, "timing-roles.json")));
+        // Once the operator chooses the Timy from the list, the settings save.
+        var chosen = c.Start.Connection with { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&7" };
+        c = c with { Assignments = c.Assignments.Select(x => x.Connection == c.Start.Connection ? x with { Connection = chosen } : x).ToArray() };
         new TimingPreferencesStore(_root).Save(c);
         Assert.Empty(new TimingPreferencesStore(_root).LoadWithNotes()!.MigrationNotes);
     }

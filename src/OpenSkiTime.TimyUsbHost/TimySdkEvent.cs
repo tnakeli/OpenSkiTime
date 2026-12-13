@@ -1,6 +1,7 @@
 #if NETFRAMEWORK
 using System;
 #endif
+using System.Reflection;
 using System.Text;
 
 namespace OpenSkiTime.TimyUsbHost;
@@ -8,9 +9,16 @@ namespace OpenSkiTime.TimyUsbHost;
 // Kept independent of WinForms/native loading so the exact SDK event boundary can be tested.
 internal static class TimySdkEvent
 {
+    // The Windows device instance ID (USB\VID_0C4A&PID_...\...) that Settings lists and the operator chooses. It depends on the
+    // USB port, not on the connection order. ALGE's library (2026.10.1) keeps TimyUsbDevice.InstanceId internal; it is the
+    // SetupDiGetDeviceInstanceId value the library opened the device with. A library without it falls back to the
+    // sequential connection number, which only automatic selection can use.
     public static string DeviceId(object e)
     {
         var device = Property(e, "Device");
+        var instance = device.GetType().GetProperty("InstanceId", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?.GetValue(device, null) as string;
+        if (!string.IsNullOrWhiteSpace(instance)) { return instance!.Trim().ToUpperInvariant(); }
         // ALGE exposes TimyUsbDevice.Id as a public field, not a property.
         var id = device.GetType().GetField("Id") ?? throw new MissingFieldException(device.GetType().FullName, "Id");
         return id.GetValue(device)!.ToString()!;

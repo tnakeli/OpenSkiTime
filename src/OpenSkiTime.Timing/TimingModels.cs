@@ -9,6 +9,31 @@ public enum TimingStatus { Ready, OnCourse, Finished, DNS, DNF, DSQ, NPS, Review
 // ManualTime is appended so the numeric values stored in existing audit rows keep their meaning.
 public enum DecisionKind { Assignment, Status, Time, StartOrder, ManualTime }
 
+/// <summary>Protocol names as decoders see them.</summary>
+public static class TimingProtocols
+{
+    /// <summary>Suffix of a packet that begins its stream inside a device line (a later connection to a shared Timy USB
+    /// helper). Framing metadata only: the packet belongs to the same decoder as the stream's other packets.</summary>
+    public const string JoinedMidLineSuffix = "+joined";
+
+    /// <summary>Suffix of a packet journalled in a run although it was received while the previous run was still active
+    /// (the run change was waiting for storage). Its bytes are unchanged; a line that begins in it is no evidence of the run.</summary>
+    public const string PriorRunSuffix = "+prior";
+
+    /// <summary>The protocol that selects a stream's decoder: one decoder per stream, whatever framing marks a packet carries.</summary>
+    public static string DecoderProtocol(string protocol)
+    {
+        ArgumentNullException.ThrowIfNull(protocol);
+        if (protocol.EndsWith(PriorRunSuffix, StringComparison.Ordinal)) { protocol = protocol[..^PriorRunSuffix.Length]; }
+        return protocol.EndsWith(JoinedMidLineSuffix, StringComparison.Ordinal) ? protocol[..^JoinedMidLineSuffix.Length] : protocol;
+    }
+
+    public static bool IsJoinedMidLine(string protocol) => DecoderProtocol(protocol) != protocol
+        && (protocol.EndsWith(PriorRunSuffix, StringComparison.Ordinal) ? protocol[..^PriorRunSuffix.Length] : protocol).EndsWith(JoinedMidLineSuffix, StringComparison.Ordinal);
+
+    public static bool IsPriorRun(string protocol) => protocol is not null && protocol.EndsWith(PriorRunSuffix, StringComparison.Ordinal);
+}
+
 // Ticks are integer 100 ns units. Device precision is retained separately; receive time never determines race time.
 public sealed record TimingObservation(string Key, Guid SessionId, long PacketSequence, string Source,
     string Fingerprint, ObservationKind Kind, int? Channel, long? DeviceTicks, int Precision,
@@ -28,6 +53,10 @@ public sealed record TimingObservation(string Key, Guid SessionId, long PacketSe
     // from a device; Manual is also set (except for a System A device-record time) so the hand-clock precision rule
     // (hundredths) applies.
     public bool ManualEntry { get; init; }
+    // The packet holding the line's first device text, when the decoder tells it apart from padding before it
+    // (PacketSequence, part of the key, is where the line's bytes began). It tells which run the input belongs to: live
+    // assignment after a run change, and input marked as received before a run change; no key or time is derived from it.
+    public long? ContentSequence { get; init; }
     // How the operator-entered time was obtained; null for device input.
     public ManualTimeSource? EntrySource { get; init; }
 }

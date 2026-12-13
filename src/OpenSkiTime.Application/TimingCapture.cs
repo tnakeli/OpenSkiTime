@@ -75,7 +75,13 @@ public sealed record CaptureChannelRoute(int Channel, int Position, string? Devi
 
 public sealed record CaptureSession(Guid Id, Guid ListId, CaptureOptions Options, DateTimeOffset StartedAt,
     DateTimeOffset? StoppedAt, bool CleanStop);
-public sealed record TransportPacket(string Protocol, string Source, string Stream, byte[] Bytes, DateTimeOffset? ReceivedAt = null);
+public sealed record TransportPacket(string Protocol, string Source, string Stream, byte[] Bytes, DateTimeOffset? ReceivedAt = null)
+{
+    /// <summary>When the input was received on the system-wide monotonic counter (<see cref="System.Diagnostics.Stopwatch.GetTimestamp"/>).
+    /// Orders input against a run change whatever the wall clock does; never journalled. Capture stamps it on arrival
+    /// when the source does not.</summary>
+    public long? Monotonic { get; init; }
+}
 public sealed record RawTimingPacket(Guid SessionId, long Sequence, DateTimeOffset ReceivedAt,
     string Protocol, string Source, string Stream, byte[] Bytes);
 // Forerunners: the run's forerunners saved in the race information, so every replay (timing, results, reports, the
@@ -123,6 +129,19 @@ public interface ITimingStore
 public interface ITimingSource : IAsyncDisposable
 {
     Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct);
+}
+
+/// <summary>The inner cause of a run change refused because a source did not deliver the input it had already received
+/// (it was interrupted, or did not answer): the run stays as it is, and stopping capture to change it anyway would lose the
+/// order of that input.</summary>
+public sealed class TimingInputUndeliveredException(string message, Exception? inner = null) : IOException(message, inner);
+
+/// <summary>A source that may hold input it already received (for example a device helper's buffer) and can deliver it
+/// on request, so a run change waits for input that belongs to the run being left.</summary>
+public interface IOrderedTimingSource
+{
+    /// <summary>Completes when every input this source received before the call has been passed to its receive callback.</summary>
+    Task DeliverReceivedAsync(CancellationToken ct);
 }
 
 public interface ITimingDecoder
@@ -213,6 +232,13 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     // Newest device time per clock received before a live run change. Input at or before it belongs to the previous
     // run (for example ALGE Results history read again after the change) and is never assigned automatically.
     private readonly Dictionary<string, long> _previousRunInput = new(StringComparer.Ordinal);
+    // When the last live run change took effect. A packet the source received before it (its ReceivedAt is earlier) was
+    // still on its way, for example in a device helper's buffer, and belongs to the previous run: never assigned automatically.
+    private long _runChangedAt = long.MinValue; // monotonic (Stopwatch) instant of the last live run change
+    // Receive time of recent live packets. An observation is as old as the packet where its line began (its PacketSequence),
+    // also when a later packet completes it.
+    private readonly Dictionary<(Guid Session, long Sequence), long> _packetReceived = [];
+    private const int ReceiveTimeWindow = 4096;
     // Forerunners of the selected run (from its race information). Timed before the competitors, never ranked.
     private IReadOnlyList<TimingForerunner> _forerunners = [];
     private readonly object _stopGate = new();
@@ -288,10 +314,29 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             if (ListId == listId) { return; }
             if (_producer!.IsCompleted || Fault is not null)
             { throw new SeriesFileException("The timing source needs attention in Settings before changing runs."); }
+            // The change belongs to this capture: the one whose sources are flushed below.
+            var queue = _queue!; var writer = _writer!; var sources = _sources;
+            // Input a source already received (a device helper's buffer) belongs to the run being left: it is queued first.
+            foreach (var ordered in sources.OfType<IOrderedTimingSource>())
+            {
+                try { await ordered.DeliverReceivedAsync(ct).WaitAsync(TimeSpan.FromSeconds(10), ct); }
+                catch (TimeoutException ex)
+                {
+                    throw new SeriesFileException("The timing source did not deliver the input it already received; the run was not changed. Check the source in Settings and try again.",
+                        new TimingInputUndeliveredException("The timing source did not answer.", ex));
+                }
+                catch (IOException ex)
+                {
+                    throw new SeriesFileException("The timing source was interrupted; the run was not changed. " + ex.Message,
+                        new TimingInputUndeliveredException(ex.Message, ex));
+                }
+            }
+            if (!ReferenceEquals(queue, _queue))
+            { throw new SeriesFileException("Timing capture was restarted while the run was changing; the run was not changed. Try again."); }
             var change = new RunChange(listId, NewSignal());
-            try { await _queue!.Writer.WriteAsync(new(Change: change), ct); }
+            try { await queue.Writer.WriteAsync(new(Change: change), ct); }
             catch (ChannelClosedException ex) { throw new SeriesFileException("The timing source stopped before the run could be changed.", ex); }
-            if (await Task.WhenAny(change.Completion.Task, _writer!) != change.Completion.Task)
+            if (await Task.WhenAny(change.Completion.Task, writer) != change.Completion.Task)
             { throw new SeriesFileException("The timing source stopped before the run could be changed. Check Settings."); }
             await change.Completion.Task;
             return;
@@ -316,7 +361,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                         string.Empty, "Capture ended unexpectedly. Recover missing impulses from device memory/backup and review before continuing."));
                 }
             }
-            Array.Clear(_expected); Array.Clear(_held); _followOrder = false; _previousRunInput.Clear();
+            Array.Clear(_expected); Array.Clear(_held); _followOrder = false; _previousRunInput.Clear(); _runChangedAt = long.MinValue; _packetReceived.Clear();
             Interlocked.Exchange(ref _saved, data.Packets.Count);
             Rebuild();
         }
@@ -471,7 +516,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     if (packet.Bytes.Length > 4_000_000) { throw new IOException("Device frame exceeds the capture size limit."); }
                     Interlocked.Increment(ref _pending);
                     // Once delivered, this packet must drain even if the operator stops capture.
-                    await queue.Writer.WriteAsync(new(Packet: packet with { Bytes = packet.Bytes.ToArray(), ReceivedAt = packet.ReceivedAt ?? DateTimeOffset.UtcNow }, Source: index));
+                    await queue.Writer.WriteAsync(new(Packet: packet with { Bytes = packet.Bytes.ToArray(), ReceivedAt = packet.ReceivedAt ?? DateTimeOffset.UtcNow, Monotonic = packet.Monotonic ?? System.Diagnostics.Stopwatch.GetTimestamp() }, Source: index));
                 }, text => Volatile.Write(ref connections[index], text), token);
                 if (!token.IsCancellationRequested) { Volatile.Write(ref connections[index], "Source completed"); }
             }
@@ -490,6 +535,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
 
     private async Task WriteLoopAsync(CaptureSession[] sessions, Channel<CaptureInput> queue)
     {
+        _packetReceived.Clear(); // receive stamps of an earlier capture's sessions are never looked up again
         var sequences = new long[sessions.Length];
         RunChange? change = null;
         await foreach (var input in queue.Reader.ReadAllAsync())
@@ -502,7 +548,11 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             if (input.Packet is { } packet)
             {
                 var session = sessions[input.Source];
-                var raw = new RawTimingPacket(session.Id, ++sequences[input.Source], packet.ReceivedAt ?? DateTimeOffset.UtcNow, packet.Protocol, packet.Source, packet.Stream, packet.Bytes);
+                // Received while the previous run was still active (the change waited for storage): journalled unchanged in
+                // this run, marked, so no line that begins in it is ever taken as this run's timing.
+                var prior = packet.Monotonic is { } at && at < _runChangedAt && packet.Protocol != TimingReplay.TransportStatus;
+                var raw = new RawTimingPacket(session.Id, ++sequences[input.Source], packet.ReceivedAt ?? DateTimeOffset.UtcNow,
+                    prior ? packet.Protocol + TimingProtocols.PriorRunSuffix : packet.Protocol, packet.Source, packet.Stream, packet.Bytes);
                 await RetryDurableAsync(() => store.AppendRawAsync(raw));
                 Interlocked.Increment(ref _saved);
                 Interlocked.Decrement(ref _pending);
@@ -511,6 +561,8 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                 {
                     var before = _observations.Count;
                     var first = session.Options.Simulation && !_delivered.Contains(session.Id);
+                    _packetReceived[(session.Id, raw.Sequence)] = packet.Monotonic ?? System.Diagnostics.Stopwatch.GetTimestamp();
+                    _packetReceived.Remove((session.Id, raw.Sequence - ReceiveTimeWindow));
                     Decode(session, raw, live: true);
                     if (_observations.Count != before || first)
                     {
@@ -518,7 +570,11 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                         // A recovered history page lists triggers newest first; a queue must receive them in device-time order.
                         foreach (var observation in _observations.Skip(before).OrderBy(x => x.DeviceTicks ?? long.MaxValue)
                             .ThenBy(x => x.Key, StringComparer.Ordinal).ToArray())
-                        { await AutoAssignDurableAsync(observation); }
+                        {
+                            // Unknown (a line longer than the window) counts as before any run change: left for review.
+                            var began = _packetReceived.GetValueOrDefault((observation.SessionId, observation.ContentSequence ?? observation.PacketSequence), long.MinValue);
+                            if (began >= _runChangedAt) { await AutoAssignDurableAsync(observation); }
+                        }
                     }
                 }
                 finally { _state.Release(); }
@@ -538,12 +594,18 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     var previousIds = sessions.Select(x => x.Id).ToArray();
                     var previousOptions = sessions.Select(x => x.Options).ToArray();
                     IReadOnlyList<CaptureSession> switched = [];
+                    var changedAt = DateTimeOffset.UtcNow;
                     await RetryDurableAsync(async () => switched = await store.SwitchCaptureGroupAsync(previousIds, change.ListId,
-                        previousOptions, previousOptions[0].Operator, DateTimeOffset.UtcNow));
+                        previousOptions, previousOptions[0].Operator, changedAt));
+                    // The cutoff is when the change took effect: input received while it waited for storage (for example an
+                    // operator's retry) arrived while the previous run was still active.
+                    var changedMonotonic = System.Diagnostics.Stopwatch.GetTimestamp();
                     var next = switched.ToArray();
                     if (next.Length != sessions.Length) { throw new SeriesFileException("The timing store did not switch every device session."); }
                     foreach (var o in _observations.Where(x => x.DeviceTicks is not null && x.ClockId.Length > 0))
                     { _previousRunInput[o.ClockId] = Math.Max(_previousRunInput.GetValueOrDefault(o.ClockId, long.MinValue), o.DeviceTicks!.Value); }
+                    _runChangedAt = changedMonotonic;
+                    _packetReceived.Clear(); // the ended sessions' decoders are complete; their packets are never looked up again
                     _runSelectionVersion++;
                     _list = data.List; _forerunners = data.Forerunners ?? []; _observations.Clear(); _audit.Clear(); _sessions.Clear(); _decoders.Clear();
                     _continuity = continuity;

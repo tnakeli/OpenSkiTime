@@ -479,12 +479,113 @@ public sealed class AuxiliaryTimingStorageTests
         var next = await store.ReadAuxiliaryTimingAsync(secondId);
         Assert.True(Assert.Single(previous.Sessions).Capture.CleanStop);
         Assert.True(Assert.Single(next.Sessions).Capture.CleanStop);
-        Assert.Single(previous.Packets); Assert.Single(next.Packets);
+        Assert.Single(previous.Packets);
+        // The impulse came while Run 1 was still active (the change waited for storage): journalled in Run 2 unchanged
+        // and marked, kept for review, never Run 2 B Clock evidence.
+        var kept = Assert.Single(next.Packets);
+        Assert.Equal(("alge-ascii/v1+prior", "0001 C0 13:00:00.0000\r"), (kept.Protocol, Encoding.ASCII.GetString(kept.Bytes)));
+        var notice = Assert.Single(next.Decode(new AlgeDecoderFactory())).Observation;
+        Assert.Equal(ObservationKind.Invalid, notice.Kind);
+        Assert.Contains("previous run was still active", notice.Message, StringComparison.Ordinal);
         Assert.Equal(0, auxiliary.State(AuxiliaryTimingRole.B).Pending);
         Assert.Null(auxiliary.State(AuxiliaryTimingRole.B).Fault);
     }
 
+    [Fact]
+    public async Task ACorrectionBegunBeforeADelayedRunChangeIsNoEvidenceOfTheNextRun()
+    {
+        using var folder = new Folder();
+        var path = folder.PathFor("split-correction.ost");
+        Guid firstId, secondId;
+        await using (var setup = new SeriesWorkspace(new SqliteSeriesFileStore()))
+        {
+            var first = await TimingStorageTests.SeedAsync(setup, path, 1); firstId = first.Id;
+            await setup.MarkRunStartedAsync(first.Id, (await setup.ReadAsync()).Revision, "Operator", TimingRulesTests.At);
+            var plan = FisStartOrder.SecondRun(first,
+                first.Plan.Entries.Select(x => new RunFinish(x.Entrant.CompetitorId, FinishStatus.Finished, 6000)).ToArray());
+            secondId = (await setup.SaveStartListAsync(new(plan, (await setup.ReadAsync()).Revision,
+                "Operator", "Synthetic second run", TimingRulesTests.At))).Revisions.Single(x => x.Plan.RunNumber == 2).Id;
+        }
+        await using (var session = await new SqliteSeriesFileStore().OpenAsync(path))
+        {
+            var store = new UncertainStore((IAuxiliaryTimingStore)session, failSwitch: true);
+            await using var auxiliary = new AuxiliaryTimingWorkspace(store, new AlgeDecoderFactory());
+            var source = new PacketSource();
+            await auxiliary.StartAsync(firstId, AuxiliaryTimingRole.B, source, Options("B"), "Operator");
+            var switching = auxiliary.SwitchRunAsync(AuxiliaryTimingRole.B, secondId);
+            await TimingStorageTests.UntilAsync(() => auxiliary.State(AuxiliaryTimingRole.B).Fault is not null);
+            await source.SendAsync("c"); // a correction line begins while Run 1 is still active
+            await TimingStorageTests.UntilAsync(() => auxiliary.State(AuxiliaryTimingRole.B).Pending == 1);
+            auxiliary.RetryStorage(AuxiliaryTimingRole.B);
+            await switching.WaitAsync(TimeSpan.FromSeconds(5));
+            await source.SendAsync(" 0002 C0 14:00:00.0000\r"); // its rest, after the change took effect
+            await source.SendAsync("0003 C0 15:00:00.0000\r"); // genuine Run 2 input
+            await TimingStorageTests.UntilAsync(() => auxiliary.State(AuxiliaryTimingRole.B).SavedPackets == 3);
+            await auxiliary.StopAsync(AuxiliaryTimingRole.B);
+        }
+        // After reopening the series: the correction is kept for review, the later impulse is Run 2 evidence.
+        await using var reopened = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        await reopened.OpenAsync(path);
+        var next = await reopened.ReadAuxiliaryTimingAsync(secondId);
+        Assert.Equal(["alge-ascii/v1+prior", "alge-ascii/v1", "alge-ascii/v1"], next.Packets.Select(x => x.Protocol));
+        var decoded = next.Decode(new AlgeDecoderFactory()).Select(x => x.Observation).ToArray();
+        Assert.Equal([ObservationKind.Invalid, ObservationKind.Impulse], decoded.Select(x => x.Kind));
+        Assert.Contains("previous run was still active", decoded[0].Message, StringComparison.Ordinal);
+        Assert.Equal(TimingRulesTests.Date.ToDateTime(new TimeOnly(15, 0)).Ticks, decoded[1].DeviceTicks);
+    }
+
     private static CaptureOptions Options(string endpoint) => new("Synthetic", endpoint, TimingRulesTests.Date, Simulation: true);
+    [Fact]
+    public async Task InputAHelperAlreadyReceivedStaysInTheRunBeingLeft()
+    {
+        using var folder = new Folder();
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, folder.PathFor("ordered.ost"), 1);
+        await workspace.MarkRunStartedAsync(first.Id, (await workspace.ReadAsync()).Revision, "Operator", TimingRulesTests.At);
+        var plan = FisStartOrder.SecondRun(first,
+            first.Plan.Entries.Select(x => new RunFinish(x.Entrant.CompetitorId, FinishStatus.Finished, 6000)).ToArray());
+        var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision,
+            "Operator", "Synthetic second run", TimingRulesTests.At))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        var source = new BufferingSource();
+        await workspace.Auxiliary!.StartAsync(first.Id, AuxiliaryTimingRole.B, source, Options("B"), "Operator");
+        source.Receive("0001 C0 12:00:00.0001\r"); // received, still in the helper's buffer
+        await workspace.Auxiliary.SwitchRunAsync(AuxiliaryTimingRole.B, second.Id);
+        await source.SendAsync("0002 C0 13:00:00.0002\r");
+        await TimingStorageTests.UntilAsync(() => workspace.Auxiliary.State(AuxiliaryTimingRole.B).SavedPackets == 1);
+        await workspace.Auxiliary.StopAsync(AuxiliaryTimingRole.B);
+        Assert.Equal(TimingRulesTests.Date.ToDateTime(new TimeOnly(12, 0)).Ticks + 1000,
+            Assert.Single((await workspace.ReadAuxiliaryTimingAsync(first.Id)).Decode(new AlgeDecoderFactory())).Observation.DeviceTicks);
+        Assert.Equal(TimingRulesTests.Date.ToDateTime(new TimeOnly(13, 0)).Ticks + 2000,
+            Assert.Single((await workspace.ReadAuxiliaryTimingAsync(second.Id)).Decode(new AlgeDecoderFactory())).Observation.DeviceTicks);
+    }
+
+    // Holds received input until asked to deliver it, as a device helper's buffer can.
+    private sealed class BufferingSource : ITimingSource, IOrderedTimingSource
+    {
+        private readonly Channel<object> _input = Channel.CreateUnbounded<object>();
+        private readonly List<byte[]> _held = [];
+        public void Receive(string text) { lock (_held) { _held.Add(Encoding.ASCII.GetBytes(text)); } }
+        public ValueTask SendAsync(string text) => _input.Writer.WriteAsync(Encoding.ASCII.GetBytes(text));
+        public async Task DeliverReceivedAsync(CancellationToken ct)
+        {
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (_held) { foreach (var bytes in _held) { _input.Writer.TryWrite(bytes); } _held.Clear(); }
+            _input.Writer.TryWrite(done);
+            await done.Task.WaitAsync(ct);
+        }
+        public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
+        {
+            status("Synthetic connected");
+            using var stop = ct.Register(() => _input.Writer.TryComplete());
+            await foreach (var item in _input.Reader.ReadAllAsync(CancellationToken.None))
+            {
+                if (item is TaskCompletionSource done) { done.TrySetResult(); continue; }
+                await receive(new("alge-ascii/v1", "Synthetic", "1", (byte[])item));
+            }
+        }
+        public ValueTask DisposeAsync() { _input.Writer.TryComplete(); return ValueTask.CompletedTask; }
+    }
+
     private sealed class PacketSource(string protocol = "alge-ascii/v1") : ITimingSource
     {
         private readonly Channel<byte[]> _input = Channel.CreateUnbounded<byte[]>();

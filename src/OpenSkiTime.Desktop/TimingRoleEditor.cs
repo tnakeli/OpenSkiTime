@@ -14,6 +14,7 @@ namespace OpenSkiTime.Desktop;
 public sealed partial class TimingRoleEditor : ObservableObject
 {
     private string _port = "";
+    private string _usbId = "";
 
     public TimingRoleEditor(TimingRole role, TimingRoleEditor? leader = null)
     {
@@ -37,7 +38,6 @@ public sealed partial class TimingRoleEditor : ObservableObject
     [ObservableProperty] private string _source;
     [ObservableProperty] private bool _usesLeaderConnection;
     [ObservableProperty] private int _channel;
-    [ObservableProperty] private string _usbId = "";
     [ObservableProperty] private string _firmware = "Not queried";
     [ObservableProperty] private int _baudRate = 38400;
     [ObservableProperty] private string _algeDeviceId = "";
@@ -46,11 +46,18 @@ public sealed partial class TimingRoleEditor : ObservableObject
     [ObservableProperty] private string _signalText = "";
     [ObservableProperty] private string _replayPath = "";
 
+    // A device list control must not clear the configured Timy. Windows instance IDs are case-insensitive.
+    public string UsbId
+    {
+        get => _usbId;
+        set { if (value is not null) { SetProperty(ref _usbId, TimyUsbIds.Normalize(value)); } }
+    }
+
     // A port list control must not clear the configured port.
     public string Port
     {
         get => _port;
-        set { if (value is not null) { SetProperty(ref _port, value); } }
+        set { if (value is not null) { SetProperty(ref _port, SerialPortNames.Normalize(value)); } }
     }
     public TimingSourceType? SourceType => TimingSourceTypes.Parse(Source);
     public TimingSourceType? EffectiveSourceType => UsesLeaderConnection && Leader is not null ? Leader.EffectiveSourceType : SourceType;

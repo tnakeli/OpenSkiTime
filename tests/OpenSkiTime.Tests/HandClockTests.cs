@@ -10,7 +10,7 @@ namespace OpenSkiTime.Tests;
 public sealed class HandClockTests
 {
     private static readonly DateOnly Date = TimingRulesTests.Date;
-    private static readonly TimingConnection TimyA = new(TimingSourceType.TimyUsb) { UsbId = "1" };
+    private static readonly TimingConnection TimyA = new(TimingSourceType.TimyUsb) { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1" };
     private static readonly TimingConnection Simulator = new(TimingSourceType.Simulator);
     private static long At(int hour, int minute, int second, int tenThousandths = 0)
         => Date.ToDateTime(TimeOnly.MinValue).Ticks + new TimeSpan(hour, minute, second).Ticks + tenThousandths * 1000L;
@@ -36,7 +36,7 @@ public sealed class HandClockTests
         // A local device keeps a clock identity per received stream (no shared clock group).
         Assert.Null(handStart.ClockGroup);
         // Hand clocks never change what primary timing opens.
-        Assert.Equal("Timy USB 1", Assert.Single(configuration.PrimaryCapture(Date)).Options.Endpoint);
+        Assert.Equal(@"Timy USB USB\VID_0C4A&PID_088B\SYNTHETIC&0&1", Assert.Single(configuration.PrimaryCapture(Date)).Options.Endpoint);
 
         configuration = configuration.With(new(TimingRole.HandFinish, finish, 1));
         configuration.Validate();
@@ -73,7 +73,7 @@ public sealed class HandClockTests
         Assert.Contains("own device", error.Message, StringComparison.Ordinal);
         // A first-connected Timy cannot be told apart from another Timy either.
         Assert.Throws<DomainValidationException>(configuration.With(new(TimingRole.HandFinish, new TimingConnection(TimingSourceType.TimyUsb), 0)).Validate);
-        configuration.With(new(TimingRole.HandFinish, new TimingConnection(TimingSourceType.TimyUsb) { UsbId = "2" }, 0)).Validate();
+        configuration.With(new(TimingRole.HandFinish, new TimingConnection(TimingSourceType.TimyUsb) { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&2" }, 0)).Validate();
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class HandClockTests
         var mt1 = new TimingConnection(TimingSourceType.Mt1Serial) { Port = "COM7" };
         var configuration = Primary(TimyA).With(new(TimingRole.BackupStart, mt1, 0)).With(new(TimingRole.BackupFinish, mt1, 1))
             .With(new(TimingRole.HandStart, new TimingConnection(TimingSourceType.Mt1Serial), 0)) // no COM port yet
-            .With(new(TimingRole.HandFinish, new TimingConnection(TimingSourceType.TimyUsb) { UsbId = "2" }, 0));
+            .With(new(TimingRole.HandFinish, new TimingConnection(TimingSourceType.TimyUsb) { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&2" }, 0));
         Assert.Throws<DomainValidationException>(configuration.Validate);
         configuration.WithoutHandClocks().Validate();
         Assert.Single(configuration.WithoutHandClocks().BackupCapture(Date));

@@ -24,7 +24,11 @@ internal static class SeriesMigrations
     /// </summary>
     public static readonly SeriesMigration[] All =
         [new(Baseline, "Competition announcements and clearing history", SqliteSeriesFileSession.AnnouncementSchema),
-         new(2, "Live publication ledger", SqliteSeriesFileSession.LiveLedgerSchema)];
+         new(2, "Live publication ledger", SqliteSeriesFileSession.LiveLedgerSchema),
+         // No schema change: the raw timing journal may now hold framing marks (protocol suffixes +joined and +prior) that
+         // an earlier version would read as unknown input and replay differently. The new version keeps those versions
+         // from opening a file that may hold them; the upgrade itself changes nothing.
+         new(3, "Timing journal framing marks", "SELECT 1")];
 
     public static int Current => Baseline + All.Length;
 }

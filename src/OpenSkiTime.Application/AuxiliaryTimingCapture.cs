@@ -35,14 +35,15 @@ public sealed record AuxiliaryTimingData(Guid ListId, IReadOnlyList<AuxiliaryCap
         {
             AuxiliaryTimingValidation.Validate(session.Role, session.Capture.Options);
             var decoders = new StreamDecoders();
+            var prior = Packets.Where(x => x.SessionId == session.Capture.Id && TimingProtocols.IsPriorRun(x.Protocol)).Select(x => x.Sequence).ToHashSet();
             foreach (var packet in Packets.Where(x => x.SessionId == session.Capture.Id).OrderBy(x => x.Sequence))
             {
                 var superseded = new List<TimingObservation>();
                 var decoder = decoders.For(factory, session.Capture, packet, superseded);
-                result.AddRange(superseded.Select(x => Wrap(session, x, Windows)));
-                result.AddRange(TimingReplay.Decode(decoder, packet).Select(x => Wrap(session, x, Windows) with { ReceivedAt = packet.ReceivedAt }));
+                result.AddRange(superseded.Select(x => Wrap(session, x, Windows, prior)));
+                result.AddRange(TimingReplay.Decode(decoder, packet).Select(x => Wrap(session, x, Windows, prior) with { ReceivedAt = packet.ReceivedAt }));
             }
-            result.AddRange(decoders.Complete().Select(x => Wrap(session, x, Windows)));
+            result.AddRange(decoders.Complete().Select(x => Wrap(session, x, Windows, prior)));
             if (!session.Capture.CleanStop)
             {
                 result.Add(Wrap(session, new($"{session.Capture.Id:N}:interrupted", session.Capture.Id, 0,
@@ -54,8 +55,9 @@ public sealed record AuxiliaryTimingData(Guid ListId, IReadOnlyList<AuxiliaryCap
     }
 
     internal static AuxiliaryTimingObservation Wrap(AuxiliaryCaptureSession session, TimingObservation observation,
-        IReadOnlyList<RunWindow>? windows = null)
+        IReadOnlyList<RunWindow>? windows = null, IReadOnlySet<long>? prior = null)
     {
+        observation = MarkPrior(observation, prior);
         // A hand source may map one physical channel to both options. Its role fixes the timing position.
         if (session.Role != AuxiliaryTimingRole.B && observation.Channel is 0 or 1)
         { observation = observation with { Channel = session.Role == AuxiliaryTimingRole.HandStart ? 0 : 1 }; }
@@ -69,6 +71,13 @@ public sealed record AuxiliaryTimingData(Guid ListId, IReadOnlyList<AuxiliaryCap
         }
         return new(session.Role, session.Live, observation);
     }
+
+    // A line that began in input received while the previous run was still active is kept for review, never evidence.
+    internal static TimingObservation MarkPrior(TimingObservation observation, IReadOnlySet<long>? prior)
+        => prior is { Count: > 0 } && prior.Contains(observation.ContentSequence ?? observation.PacketSequence) && observation.Kind != ObservationKind.Invalid
+            ? observation with { Kind = ObservationKind.Invalid,
+                Message = "Received while the previous run was still active (the run change was waiting for storage); kept for review, not evidence of this run: " + observation.Message }
+            : observation;
 
     // Only ALGE Results reads device history again, so only its readings can belong to another run.
     public static bool ReadsHistoryAgain(CaptureOptions options)
@@ -321,7 +330,8 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                         if (packet.Bytes.Length > 4_000_000) { throw new IOException("Device frame exceeds the capture size limit."); }
                         Interlocked.Increment(ref _pending);
                         await _queue.Writer.WriteAsync(new(Packet: packet with
-                        { Bytes = packet.Bytes.ToArray(), ReceivedAt = packet.ReceivedAt ?? clock.GetUtcNow() }, Source: index));
+                        { Bytes = packet.Bytes.ToArray(), ReceivedAt = packet.ReceivedAt ?? clock.GetUtcNow(),
+                          Monotonic = packet.Monotonic ?? System.Diagnostics.Stopwatch.GetTimestamp() }, Source: index));
                     }, status => Volatile.Write(ref _connections[index], status), _cancel.Token);
                     if (!_cancel.IsCancellationRequested) { Volatile.Write(ref _connections[index], "Source completed · disconnect to finish capture"); }
                 }
@@ -341,6 +351,12 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
         {
             var sequences = new long[sessions.Length];
             RunChange? change = null;
+            // When the last run change became durable (monotonic). Input received before it but written after it (it
+            // waited while the change waited for storage) arrived while the previous run was active: it is journalled in
+            // the new run unchanged, marked as such, and a line that begins in it is never evidence of the new run.
+            var switchedAt = long.MinValue;
+            var prior = new HashSet<long>[sessions.Length];
+            for (var i = 0; i < prior.Length; i++) { prior[i] = []; }
             await foreach (var input in _queue.Reader.ReadAllAsync())
             {
                 if (input.Change is { } requested)
@@ -348,12 +364,15 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                     if (change is null) { change = requested; }
                     else { requested.Completion.TrySetException(new SeriesFileException("An auxiliary run change is already waiting for the current device message.")); }
                 }
-                if (input.Packet is { } packet)
+                if (input.Packet is { } received)
                 {
+                    var packet = received.Monotonic is { } at && at < switchedAt && received.Protocol != "transport-status"
+                        ? received with { Protocol = received.Protocol + TimingProtocols.PriorRunSuffix } : received;
                     var session = sessions[input.Source];
                     var raw = new RawTimingPacket(session.Capture.Id, ++sequences[input.Source], packet.ReceivedAt ?? clock.GetUtcNow(),
                         packet.Protocol, packet.Source, packet.Stream, packet.Bytes);
                     await DurableAsync(() => store.AppendAuxiliaryRawAsync(raw));
+                    if (TimingProtocols.IsPriorRun(raw.Protocol)) { prior[input.Source].Add(raw.Sequence); }
                     Interlocked.Increment(ref _saved); Interlocked.Decrement(ref _pending);
                     var superseded = new List<TimingObservation>();
                     var decoder = _decoders.For(factory, session.Capture, raw, superseded);
@@ -364,9 +383,11 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                     foreach (var observation in superseded.Select(x => (Observation: x, ReceivedAt: (DateTimeOffset?)null))
                         .Concat(decoded.Select(x => (Observation: x, ReceivedAt: (DateTimeOffset?)raw.ReceivedAt))))
                     {
+                        // Input received before a delayed run change is kept for review first (it is then no impulse to hold).
+                        var own = AuxiliaryTimingData.MarkPrior(observation.Observation, prior[input.Source]);
                         // Without the run windows an ALGE Results impulse may be another run's: it waits, saved, until they load.
-                        if (!_windowsKnown && historyReader && observation.Observation.Kind == ObservationKind.Impulse) { _held.Add((session, observation.Observation, observation.ReceivedAt)); continue; }
-                        var wrapped = AuxiliaryTimingData.Wrap(session, observation.Observation, _windows) with { ReceivedAt = observation.ReceivedAt };
+                        if (!_windowsKnown && historyReader && own.Kind == ObservationKind.Impulse) { _held.Add((session, own, observation.ReceivedAt)); continue; }
+                        var wrapped = AuxiliaryTimingData.Wrap(session, own, _windows) with { ReceivedAt = observation.ReceivedAt };
                         if (wrapped.Observation.Kind != ObservationKind.Information || observation.ReceivedAt is null) { _observations.Add(wrapped); }
                     }
                     ReleaseHeld();
@@ -383,6 +404,8 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                             await DurableAsync(async () => { next = await store.SwitchAuxiliaryCaptureAsync(previousId, nextListId, changedAt); });
                             nextSessions[i] = next!;
                         }
+                        switchedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+                        foreach (var set in prior) { set.Clear(); }
                         _decoders.Clear(); _observations.Clear(); _held.Clear(); Array.Clear(sequences);
                         if (nextSessions.Any(x => AuxiliaryTimingData.ReadsHistoryAgain(x.Capture.Options))) { await RefreshWindowsAsync(nextSessions); }
                         lock (_viewGate)
@@ -398,7 +421,10 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
             }
             change?.Completion.TrySetException(new SeriesFileException("The auxiliary source stopped partway through a message; its run was not changed."));
             foreach (var observation in _decoders.Complete())
-            { _observations.Add(AuxiliaryTimingData.Wrap(sessions.First(x => x.Capture.Id == observation.SessionId), observation, _windows)); }
+            {
+                var index = Array.FindIndex(sessions, x => x.Capture.Id == observation.SessionId);
+                _observations.Add(AuxiliaryTimingData.Wrap(sessions[index], observation, _windows, prior[index]));
+            }
             Volatile.Write(ref _shown, _observations.ToArray());
             foreach (var session in sessions) { await DurableAsync(() => store.EndAuxiliaryCaptureAsync(session.Capture.Id, clock.GetUtcNow())); }
         }
@@ -445,6 +471,15 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
             var producer = _producer; var writer = _writer;
             if (producer is null || writer is null || producer.IsCompleted || _fault is not null)
             { throw new SeriesFileException("Check the auxiliary source before changing its timing run."); }
+            // Input a source already received (a device helper's buffer) belongs to the run being left: it is queued first.
+            foreach (var ordered in sources.OfType<IOrderedTimingSource>())
+            {
+                try { await ordered.DeliverReceivedAsync(ct).WaitAsync(TimeSpan.FromSeconds(10), ct); }
+                catch (TimeoutException ex)
+                { throw new SeriesFileException("The auxiliary source did not deliver the input it already received; its run was not changed. Check the source and try again.", ex); }
+                catch (IOException ex)
+                { throw new SeriesFileException("The auxiliary source was interrupted; its run was not changed. " + ex.Message, ex); }
+            }
             var change = new RunChange(listId, NewSignal());
             try { await _queue.Writer.WriteAsync(new(Change: change), ct); }
             catch (ChannelClosedException ex) { throw new SeriesFileException("The auxiliary source stopped before its run could change.", ex); }

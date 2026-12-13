@@ -21,6 +21,8 @@ Version 2 adds the competition announcement and clearing tables and their indexe
 
 Version 3 adds the live publication ledger. Each row binds a publisher session to a competition and records the last reserved pre-draw sequence, the first-run-published marker and any retained transition snapshot. Desktop commits the ledger through a private current-user pipe before the worker uploads. Cloud session credentials remain in Windows Credential Manager. A resumed credential without a ledger row is classified as published on its first ledger transaction, including credentials from version 2 files. An unused session created after the upgrade can publish pre-draw after reserving a sequence.
 
+Version 4 changes no schema. The raw timing journal may hold framing marks on a packet's protocol: `+joined` (a Timy USB connection that joined the shared helper inside a device line; the start of the packet completes a line begun before the capture) and `+prior` (input received while the previous run was still active, journalled in the next run because the run change was waiting for storage). The bytes stay unchanged; the marks tell how they are replayed. A version that does not know the marks would replay such packets differently, so the version number keeps earlier releases (0.6.5 and before) from opening the file. The v3 upgrade only records the new version, after the usual backup copy.
+
 ## Opening and upgrading
 
 Opening a file first checks it read-only: one `Series` row with the format marker, the version, and `PRAGMA integrity_check`. Then:

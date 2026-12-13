@@ -31,7 +31,6 @@ public sealed partial class MainViewModel
     public IReadOnlyList<string> ReportDeviceSources { get; } = TimingSourceTypes.DeviceRead.Select(TimingSourceTypes.Label).ToArray();
     public IReadOnlyList<int> ReportDeviceChannels { get; } = Enumerable.Range(0, 9).ToArray();
     public IReadOnlyList<int> ReportDeviceBauds { get; } = [9600, 19200, 38400, 57600, 115200];
-    public ObservableCollection<string> ReportDevicePorts { get; } = [];
     public ObservableCollection<TimingReportDeviceRow> ReportDeviceObservations { get; } = [];
 
     [ObservableProperty]
@@ -44,8 +43,20 @@ public sealed partial class MainViewModel
     [NotifyPropertyChangedFor(nameof(IsReportDeviceAlge))]
     [NotifyPropertyChangedFor(nameof(IsReportDeviceReplay))]
     private string _reportDeviceSource = TimingSourceTypes.TimyUsbLabel;
-    [ObservableProperty] private string _reportDeviceUsbId = "";
-    [ObservableProperty] private string _reportDevicePort = "";
+    private string _reportDeviceUsbId = "";
+    // Chosen from TimyUsbChoices: a list control must not clear it. Windows instance IDs are case-insensitive.
+    public string ReportDeviceUsbId
+    {
+        get => _reportDeviceUsbId;
+        set { if (value is not null && SetProperty(ref _reportDeviceUsbId, TimyUsbIds.Normalize(value))) { UpdateTimingDeviceChoices(); } }
+    }
+    private string _reportDevicePort = "";
+    // Chosen from TimingPortChoices: a list control must not clear it.
+    public string ReportDevicePort
+    {
+        get => _reportDevicePort;
+        set { if (value is not null && SetProperty(ref _reportDevicePort, SerialPortNames.Normalize(value))) { UpdateTimingDeviceChoices(); } }
+    }
     [ObservableProperty] private int _reportDeviceBaud = 38400;
     [ObservableProperty] private string _reportDeviceAlgeStartDevice = "";
     [ObservableProperty] private string _reportDeviceAlgeFinishDevice = "";
@@ -135,7 +146,7 @@ public sealed partial class MainViewModel
         {
             ReportDeviceDate = draft.Header.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
-        if (ReportDevicePorts.Count == 0) { RefreshReportDevicePorts(); }
+        RefreshReportDevicePorts();
     }
 
     [RelayCommand]
@@ -143,10 +154,8 @@ public sealed partial class MainViewModel
     {
         try
         {
-            var selected = ReportDevicePort ?? "";
-            ReportDevicePorts.Clear();
-            foreach (var port in SerialTimingSource.PortNames()) { ReportDevicePorts.Add(port); }
-            ReportDevicePort = selected.Length != 0 ? selected : ReportDevicePorts.FirstOrDefault() ?? "";
+            RefreshTimingDevices();
+            if (ReportDevicePort.Length == 0 && _connectedPorts.Count != 0) { ReportDevicePort = _connectedPorts[0].Name; }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or PlatformNotSupportedException)
         { ReportDeviceStatus = "Serial ports could not be listed: " + ex.Message; }
@@ -234,6 +243,8 @@ public sealed partial class MainViewModel
             await GuardAsync(() =>
             {
                 var (connection, options, role) = BuildReportDeviceRead();
+                if (connection.Source == TimingSourceType.TimyUsb && connection.UsbId.Trim() is { Length: > 0 } usbId && !TimyUsbSelection.IsInstanceId(usbId))
+                { throw new DomainValidationException("This Timy was saved by an earlier OpenSkiTime version as a connection number. Choose the Timy again from the list."); }
                 ValidateReportDeviceEndpoint(options);
                 var remember = ReportDeviceRememberPassword;
                 var source = TimingSourceFactory.Create(connection, options, _timingHttp,

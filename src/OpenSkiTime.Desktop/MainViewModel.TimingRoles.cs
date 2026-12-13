@@ -83,6 +83,7 @@ public sealed partial class MainViewModel
             nameof(HasNoBackupClockRoles), nameof(HasHandClockRoles), nameof(ShowHandClockStrip), nameof(CanAddHandStart), nameof(CanAddHandFinish), nameof(IsHandTimingSimulator), nameof(UsesAlgeResultsAccount), nameof(IsTimingSimulator), nameof(TimingDeviceHelp),
             nameof(IsBackupTimingSimulator), nameof(ShowTimingSimulatorControls), nameof(ShowAlgeDriverInstall) }) { OnPropertyChanged(name); }
         UpdateSimulationClockTimer();
+        UpdateTimingDeviceChoices();
         RefreshHandClockStatus();
     }
 

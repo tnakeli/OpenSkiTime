@@ -10,6 +10,10 @@ namespace OpenSkiTime.Devices;
 
 public sealed class AlgeDecoderFactory : ITimingDecoderFactory
 {
+    /// <summary>Timy USB input of a connection that began inside a device line: the same SDK envelope, but the input up to
+    /// the first line end is the rest of a line this capture never saw, kept for review and never timed.</summary>
+    public const string TimySdkJoinedMidLine = "alge-timy-sdk/v1" + TimingProtocols.JoinedMidLineSuffix;
+
     public ITimingDecoder Create(CaptureSession session, string protocol, string source, string stream)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -17,6 +21,7 @@ public sealed class AlgeDecoderFactory : ITimingDecoderFactory
         {
             "alge-ascii/v1" => new AlgeAsciiDecoder(session, source, stream),
             "alge-timy-sdk/v1" => new AlgeTimySdkDecoder(session, source, stream),
+            TimySdkJoinedMidLine => new AlgeTimySdkDecoder(session, source, stream),
             "alge-results/v1" => new AlgeResultsDecoder(session),
             SkiAlpProPacket.Protocol => new SkiAlpProDecoder(session),
             _ => new DiagnosticDecoder(session)
@@ -29,6 +34,7 @@ public sealed class AlgeDecoderFactory : ITimingDecoderFactory
 public sealed class AlgeTimySdkDecoder(CaptureSession session, string source, string stream) : ITimingDecoder
 {
     private readonly AlgeAsciiDecoder _ascii = new(session, source, stream);
+    private bool _joined;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     public bool HasPendingInput => _ascii.HasPendingInput;
 
@@ -41,6 +47,9 @@ public sealed class AlgeTimySdkDecoder(CaptureSession session, string source, st
             _ = Convert.FromBase64String(json.RootElement.GetProperty("sdkBytes").GetString()!);
             var text = StrictUtf8.GetString(Convert.FromBase64String(json.RootElement.GetProperty("sdkTextUtf8").GetString()!));
             if (text.Any(c => c > 127)) { throw new FormatException("Non-ASCII SDK text."); }
+            // The first packet marked as joined mid-line: input up to the next line end is the rest of a line this
+            // stream never began. The same decoder (clock and line state) goes on with the stream's later packets.
+            if (TimingProtocols.IsJoinedMidLine(packet.Protocol) && !_joined) { _joined = true; _ascii.BeginInsideLine(); }
             return _ascii.Feed(packet with { Bytes = Encoding.ASCII.GetBytes(text) });
         }
         catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException or KeyNotFoundException or ArgumentException)
@@ -66,9 +75,14 @@ internal sealed class DiagnosticDecoder(CaptureSession session) : ITimingDecoder
 
 public sealed partial class AlgeAsciiDecoder(CaptureSession session, string source, string stream) : ITimingDecoder
 {
+    private bool _orphan;
+
+    /// <summary>The input that follows, up to the next line end, is the rest of a line that began before it.</summary>
+    public void BeginInsideLine() { if (_line.Count == 0 && !_oversized) { _orphan = true; } }
     private readonly List<byte> _line = [];
     private long _firstSequence;
     private int _firstOffset;
+    private long? _contentSequence;
     private long? _latestClock;
     private long _currentClock;
     private int _clockEpoch;
@@ -87,14 +101,23 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
             var b = packet.Bytes[offset];
             if (b is 13 or 10)
             {
+                if (_orphan)
+                {
+                    // The rest of a line that began before this input: a valid-looking remainder must not become an impulse.
+                    if (_line.Any(x => x > 32 && x != 127) || _oversized)
+                    { result.Add(Make(ObservationKind.Invalid, "Device line began before this connection started; not timed. Original bytes retained.")); }
+                    _line.Clear(); _oversized = false; _contentSequence = null; _orphan = false;
+                    continue;
+                }
                 if (_line.Count > 0 || _oversized)
                 {
                     result.Add(Parse(Encoding.ASCII.GetString(_line.ToArray()), _oversized));
-                    _line.Clear(); _oversized = false;
+                    _line.Clear(); _oversized = false; _contentSequence = null;
                 }
                 continue;
             }
             if (_line.Count == 0 && !_oversized) { _firstSequence = packet.Sequence; _firstOffset = offset; }
+            if (_contentSequence is null && b > 32 && b != 127) { _contentSequence = packet.Sequence; } // not padding or framing
             if (_line.Count < 4096) { _line.Add(b); } else { _oversized = true; }
         }
         return result;
@@ -102,9 +125,9 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
 
     public IReadOnlyList<TimingObservation> Complete()
     {
-        if (!_oversized && _line.All(b => b is 32 or 9)) { _line.Clear(); return []; }
+        if (!_oversized && _line.All(b => b is 32 or 9)) { _line.Clear(); _contentSequence = null; _orphan = false; return []; }
         var observation = Make(ObservationKind.Invalid, "Incomplete device line at end of stream; original bytes retained.");
-        _line.Clear(); _oversized = false;
+        _line.Clear(); _oversized = false; _contentSequence = null; _orphan = false;
         return [observation];
     }
 
@@ -182,7 +205,7 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
     private TimingObservation Make(ObservationKind kind, string message) => new(
         $"{session.Id:N}:{_firstSequence}:{_firstOffset}", session.Id, _firstSequence, source,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source + ":" + message))),
-        kind, null, null, 0, null, false, "", message);
+        kind, null, null, 0, null, false, "", message) { ContentSequence = _contentSequence };
 }
 
 public sealed class AlgeResultsDecoder(CaptureSession session) : ITimingDecoder

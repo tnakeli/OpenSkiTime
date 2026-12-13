@@ -172,7 +172,7 @@ public partial class DesktopWorkflowTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var timy = TimingSourceFactory.TestSource!;
         TimingSourceFactory.TestSource = x => x.Source == TimingSourceType.Mt1Serial ? new SlowSource(release.Task) : timy(x);
-        vm.TimingStartRole.UsbId = "1";
+        vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
         await vm.AddBackupClockCommand.ExecuteAsync(null);
         vm.BackupTimingRoles[0].Source = TimingSourceTypes.Mt1SerialLabel;
         vm.BackupTimingRoles[0].Port = "COM9";
@@ -197,7 +197,7 @@ public partial class DesktopWorkflowTests
         var open = 0;
         TimingSourceFactory.TestSource = x => x.Source == TimingSourceType.Mt1Serial
             ? new SlowSource(release.Task, () => Assert.Equal(1, Interlocked.Increment(ref open)), () => Interlocked.Decrement(ref open)) : timy(x);
-        vm.TimingStartRole.UsbId = "1";
+        vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
         await vm.AddBackupClockCommand.ExecuteAsync(null);
         vm.BackupTimingRoles[0].Source = TimingSourceTypes.Mt1SerialLabel;
         vm.BackupTimingRoles[0].Port = "COM9";
@@ -233,7 +233,7 @@ public partial class DesktopWorkflowTests
     [AvaloniaFact]
     public async Task TimingDevicesShowsSignalsAfterTheBClockHasReleasedItsDevice() => await InTimingListeningRunAsync(async (workspace, vm, device) =>
     {
-        vm.TimingStartRole.UsbId = "1";
+        vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
         await vm.AddBackupClockCommand.ExecuteAsync(null);
         vm.BackupTimingRoles[0].Source = TimingSourceTypes.Mt1SerialLabel;
         vm.BackupTimingRoles[0].Port = "COM9";
@@ -251,7 +251,7 @@ public partial class DesktopWorkflowTests
     [AvaloniaFact]
     public async Task SavingRightAfterTheFirstStartWorksInEveryView() => await InTimingListeningRunAsync(async (_, vm, device) =>
     {
-        vm.TimingStartRole.UsbId = "1";
+        vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
         await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1));
         await BenchUntilAsync(vm, () => device.Open == 1);
         await vm.ToggleTimingChannelCommand.ExecuteAsync("start");
@@ -279,7 +279,7 @@ public partial class DesktopWorkflowTests
             await other.SaveSeriesAsync(series.Values with { Organizer = "Another window" }, series.Revision);
         }
         // Timing that starts after the change must not take it over unseen.
-        vm.TimingStartRole.UsbId = "1";
+        vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
         await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1));
         Assert.True(vm.IsTimingConnected, vm.TimingProblem);
         await BenchUntilAsync(vm, () => device.Open == 1);
@@ -293,7 +293,7 @@ public partial class DesktopWorkflowTests
     [AvaloniaFact]
     public async Task TheStartListIsOpenAgainWhenAnUnusedTimingViewWasLeftForIt() => await InTimingListeningRunAsync(async (_, vm, device) =>
     {
-        vm.TimingStartRole.UsbId = "1";
+        vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
         await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1));
         await BenchUntilAsync(vm, () => device.Open == 1);
         await device.SendAsync("12:00:00.0  \r");
