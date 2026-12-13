@@ -311,11 +311,11 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
     }
 
     // The source has passed on every line it will: no barrier still waits.
-    internal void ReleaseBarriers()
+    internal void ReleaseBarriers(Exception? interrupted = null)
     {
         TaskCompletionSource[] waiting;
         lock (_gate) { _released = true; waiting = [.. _barriers.Values]; _barriers.Clear(); }
-        foreach (var done in waiting) { done.TrySetResult(); }
+        foreach (var done in waiting) { if (interrupted is null) { done.TrySetResult(); } else { done.TrySetException(interrupted); } }
     }
 
     internal bool PassBarrier(TimyHostLine line)

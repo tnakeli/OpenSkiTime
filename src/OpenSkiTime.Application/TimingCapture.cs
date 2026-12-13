@@ -309,17 +309,23 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             if (ListId == listId) { return; }
             if (_producer!.IsCompleted || Fault is not null)
             { throw new SeriesFileException("The timing source needs attention in Settings before changing runs."); }
+            // The change belongs to this capture: the one whose sources are flushed below.
+            var queue = _queue!; var writer = _writer!; var sources = _sources;
             // Input a source already received (a device helper's buffer) belongs to the run being left: it is queued first.
-            foreach (var ordered in _sources.OfType<IOrderedTimingSource>())
+            foreach (var ordered in sources.OfType<IOrderedTimingSource>())
             {
                 try { await ordered.DeliverReceivedAsync(ct).WaitAsync(TimeSpan.FromSeconds(10), ct); }
                 catch (TimeoutException ex)
                 { throw new SeriesFileException("The timing source did not deliver the input it already received; the run was not changed. Check the source in Settings and try again.", ex); }
+                catch (IOException ex)
+                { throw new SeriesFileException("The timing source was interrupted; the run was not changed. " + ex.Message, ex); }
             }
+            if (!ReferenceEquals(queue, _queue))
+            { throw new SeriesFileException("Timing capture was restarted while the run was changing; the run was not changed. Try again."); }
             var change = new RunChange(listId, NewSignal());
-            try { await _queue!.Writer.WriteAsync(new(Change: change), ct); }
+            try { await queue.Writer.WriteAsync(new(Change: change), ct); }
             catch (ChannelClosedException ex) { throw new SeriesFileException("The timing source stopped before the run could be changed.", ex); }
-            if (await Task.WhenAny(change.Completion.Task, _writer!) != change.Completion.Task)
+            if (await Task.WhenAny(change.Completion.Task, writer) != change.Completion.Task)
             { throw new SeriesFileException("The timing source stopped before the run could be changed. Check Settings."); }
             await change.Completion.Task;
             return;

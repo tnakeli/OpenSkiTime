@@ -362,6 +362,8 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                 try { await ordered.DeliverReceivedAsync(ct).WaitAsync(TimeSpan.FromSeconds(10), ct); }
                 catch (TimeoutException ex)
                 { throw new SeriesFileException("The auxiliary source did not deliver the input it already received; its run was not changed. Check the source and try again.", ex); }
+                catch (IOException ex)
+                { throw new SeriesFileException("The auxiliary source was interrupted; its run was not changed. " + ex.Message, ex); }
             }
             var change = new RunChange(listId, NewSignal());
             try { await _queue.Writer.WriteAsync(new(Change: change), ct); }

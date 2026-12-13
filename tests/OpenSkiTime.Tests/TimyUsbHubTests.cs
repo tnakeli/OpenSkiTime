@@ -524,7 +524,9 @@ public sealed class TimyUsbHubTests : IDisposable
         await Task.Delay(100, TestContext.Current.CancellationToken);
         Assert.False(delivered.IsCompleted); // not before the lines already received are passed on
         release.SetResult();
-        await delivered.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        // The helper ended without answering: the lines are passed on, and the run change fails rather than going on as if
+        // the input were whole.
+        await Assert.ThrowsAsync<IOException>(() => delivered.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         Assert.Equal(2, a.Texts.Count);
         await Assert.ThrowsAsync<IOException>(() => a.Task.WaitAsync(TimeSpan.FromSeconds(10)));
     }
@@ -597,6 +599,37 @@ public sealed class TimyUsbHubTests : IDisposable
         await a.UntilAsync(() => a.Texts.Count == 5);
         Assert.False(a.Task.IsCompleted);
         await a.StopAsync();
+    }
+
+    [Fact]
+    public async Task ARunChangeWaitingWhenTheHelperFailsFailsAndTheInterruptionIsRecordedFirst()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        var source = new TimyUsbSource(hubs, TimyA, _library, retry: true, retryDelay: TimeSpan.FromHours(1));
+        var storing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var a = new Receiver(source, async packet => { if (packet.Protocol.StartsWith("alge-timy", StringComparison.Ordinal)) { storing.TrySetResult(); await release.Task; } });
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected");
+        host.Emit("T", TimyA, Chunk(" 0001 C0 10:00:00.0000 00\r"));
+        await storing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        host.AnswerFlush = false; // the helper fails before it answers
+        var delivered = source.DeliverReceivedAsync(TestContext.Current.CancellationToken); // a run change waits for the helper
+        host.Emit("T", TimyA, Chunk(" 0002 C0 10:00:01.0000 00\r"));
+        host.Emit("E", "", "Timy USB host failed (synthetic).");
+        host.End();
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        release.SetResult();
+        // The change fails rather than overtaking the interruption: everything received first, then the record.
+        await Assert.ThrowsAsync<IOException>(() => delivered.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        await a.UntilAsync(() => a.Packets.Any(x => x.Stream == "failure"));
+        Assert.Equal(2, a.Texts.Count);
+        Assert.Equal("failure", a.Packets[^1].Stream);
+        // Once the interruption is recorded, a run change no longer waits for this source.
+        await source.DeliverReceivedAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        a.Cancel();
     }
 
     [Fact]

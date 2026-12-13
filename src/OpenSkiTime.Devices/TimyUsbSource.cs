@@ -15,7 +15,16 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
 
     /// <summary>Waits until every line the helper received before this call has been passed on (a flush through the helper's
     /// own output order). Without a connection there is nothing waiting.</summary>
-    public Task DeliverReceivedAsync(CancellationToken ct) => _current is { } current ? current.RequestBarrier().WaitAsync(ct) : Task.CompletedTask;
+    public Task DeliverReceivedAsync(CancellationToken ct)
+    {
+        // An interruption not yet journalled must come first: no run change can overtake it.
+        if (Volatile.Read(ref _interrupted)) { return Task.FromException(new IOException(InterruptedMessage)); }
+        return _current is { } current ? current.RequestBarrier().WaitAsync(ct) : Task.CompletedTask;
+    }
+
+    private const string InterruptedMessage = "Timy USB input was interrupted; the interruption is recorded in the run being timed first. Check the source and try again.";
+    // From an interruption until its record has been passed on.
+    private bool _interrupted;
     private readonly TimyUsbHubs? _hubs;
     private readonly TimeSpan? _flushTimeout;
     private readonly Func<string, string>? _describe;
@@ -55,6 +64,7 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
                     reported = ex.Message;
                     await receive(new("transport-status", _source, "failure", Encoding.UTF8.GetBytes("Timy USB is not receiving. " + ex.Message)));
                 }
+                Volatile.Write(ref _interrupted, false);
                 await Task.Delay(retryDelay ?? TimeSpan.FromSeconds(3), ct);
             }
         }
@@ -84,6 +94,15 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
         await using var joined = subscription;
         _current = subscription;
         try { await ReceiveLinesAsync(subscription, receive, status, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Every line already here has been passed on. A run change waiting for them must not complete as if the input
+            // were whole: it fails, and the interruption is recorded first.
+            Volatile.Write(ref _interrupted, true);
+            _current = null;
+            subscription.ReleaseBarriers(new IOException(InterruptedMessage, ex));
+            throw;
+        }
         finally { _current = null; subscription.ReleaseBarriers(); }
     }
 

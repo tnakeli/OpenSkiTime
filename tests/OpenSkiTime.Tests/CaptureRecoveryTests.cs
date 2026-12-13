@@ -503,6 +503,35 @@ public sealed class CaptureRecoveryTests : IDisposable
         Assert.DoesNotContain((await workspace.ReadTimingAsync(second.Id)).Packets, x => x.Protocol == "alge-results/v1");
     }
 
+    [Fact]
+    public async Task ARunChangeIsNotCarriedOverToACaptureRestartedWhileItWaited()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("restarted.ost"), 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        await timing.FollowStartOrderAsync(true);
+        var source = new BufferingSource { Gate = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        await timing.StartAsync(source, AlgeOptions(), "Operator");
+        await source.SendAsync(Page(Trigger(0, 10, 0, 0)));
+        await ProcessedAsync(timing, 1);
+        await source.SendAsync(Page(Trigger(1, 10, 1, 0)));
+        await ProcessedAsync(timing, 2);
+        var started = (await workspace.ReadStartListsAsync(first.Plan.CompetitionId)).Revisions.Single(x => x.Id == first.Id);
+        var plan = FisStartOrder.SecondRun(started, timing.Snapshot!.ToRunFinishes());
+        var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision, "Operator", "Run 2",
+            TimingRulesTests.At, TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        var change = timing.SelectRunAsync(second.Id);
+        await source.Asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        // Capture is stopped and started again while the change waits for the source it flushed.
+        await timing.StopAsync();
+        await timing.StartAsync(new BufferingSource(), AlgeOptions(), "Operator");
+        source.Gate.SetResult();
+        await Assert.ThrowsAsync<SeriesFileException>(() => change);
+        Assert.Equal(first.Id, timing.Snapshot!.ListId);
+        await timing.StopAsync();
+    }
+
     // Holds received input until asked to deliver it, as the Timy USB helper's buffer can.
     private sealed class BufferingSource : ITimingSource, IOrderedTimingSource
     {
@@ -510,11 +539,15 @@ public sealed class CaptureRecoveryTests : IDisposable
         private readonly List<string> _held = [];
         public void Receive(string json) { lock (_held) { _held.Add(json); } }
         public ValueTask SendAsync(string json) => _input.Writer.WriteAsync(json);
+        public TaskCompletionSource? Gate { get; set; } // holds a delivery request until released
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async Task DeliverReceivedAsync(CancellationToken ct)
         {
+            Asked.TrySetResult();
+            if (Gate is { } gate) { await gate.Task.WaitAsync(ct); }
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             lock (_held) { foreach (var json in _held) { _input.Writer.TryWrite(json); } _held.Clear(); }
-            _input.Writer.TryWrite(done);
+            if (!_input.Writer.TryWrite(done)) { return; } // stopped: nothing more is coming
             await done.Task.WaitAsync(ct);
         }
         public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
