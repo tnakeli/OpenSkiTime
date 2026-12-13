@@ -12,7 +12,7 @@ public sealed class AlgeDecoderFactory : ITimingDecoderFactory
 {
     /// <summary>Timy USB input of a connection that began inside a device line: the same SDK envelope, but the input up to
     /// the first line end is the rest of a line this capture never saw, kept for review and never timed.</summary>
-    public const string TimySdkJoinedMidLine = "alge-timy-sdk/v1+joined";
+    public const string TimySdkJoinedMidLine = "alge-timy-sdk/v1" + TimingProtocols.JoinedMidLineSuffix;
 
     public ITimingDecoder Create(CaptureSession session, string protocol, string source, string stream)
     {
@@ -21,7 +21,7 @@ public sealed class AlgeDecoderFactory : ITimingDecoderFactory
         {
             "alge-ascii/v1" => new AlgeAsciiDecoder(session, source, stream),
             "alge-timy-sdk/v1" => new AlgeTimySdkDecoder(session, source, stream),
-            TimySdkJoinedMidLine => new AlgeTimySdkDecoder(session, source, stream, joinedMidLine: true),
+            TimySdkJoinedMidLine => new AlgeTimySdkDecoder(session, source, stream),
             "alge-results/v1" => new AlgeResultsDecoder(session),
             SkiAlpProPacket.Protocol => new SkiAlpProDecoder(session),
             _ => new DiagnosticDecoder(session)
@@ -31,9 +31,10 @@ public sealed class AlgeDecoderFactory : ITimingDecoderFactory
 
 // The journal retains the complete SDK envelope before this conversion. Never use the
 // vendor byte-array contents as an ASCII fallback: the current x64 SDK copies them incorrectly.
-public sealed class AlgeTimySdkDecoder(CaptureSession session, string source, string stream, bool joinedMidLine = false) : ITimingDecoder
+public sealed class AlgeTimySdkDecoder(CaptureSession session, string source, string stream) : ITimingDecoder
 {
-    private readonly AlgeAsciiDecoder _ascii = new(session, source, stream, joinedMidLine);
+    private readonly AlgeAsciiDecoder _ascii = new(session, source, stream);
+    private bool _joined;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     public bool HasPendingInput => _ascii.HasPendingInput;
 
@@ -46,6 +47,9 @@ public sealed class AlgeTimySdkDecoder(CaptureSession session, string source, st
             _ = Convert.FromBase64String(json.RootElement.GetProperty("sdkBytes").GetString()!);
             var text = StrictUtf8.GetString(Convert.FromBase64String(json.RootElement.GetProperty("sdkTextUtf8").GetString()!));
             if (text.Any(c => c > 127)) { throw new FormatException("Non-ASCII SDK text."); }
+            // The first packet marked as joined mid-line: input up to the next line end is the rest of a line this
+            // stream never began. The same decoder (clock and line state) goes on with the stream's later packets.
+            if (packet.Protocol == AlgeDecoderFactory.TimySdkJoinedMidLine && !_joined) { _joined = true; _ascii.BeginInsideLine(); }
             return _ascii.Feed(packet with { Bytes = Encoding.ASCII.GetBytes(text) });
         }
         catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException or KeyNotFoundException or ArgumentException)
@@ -69,9 +73,12 @@ internal sealed class DiagnosticDecoder(CaptureSession session) : ITimingDecoder
     public IReadOnlyList<TimingObservation> Complete() => [];
 }
 
-public sealed partial class AlgeAsciiDecoder(CaptureSession session, string source, string stream, bool joinedMidLine = false) : ITimingDecoder
+public sealed partial class AlgeAsciiDecoder(CaptureSession session, string source, string stream) : ITimingDecoder
 {
-    private bool _orphan = joinedMidLine;
+    private bool _orphan;
+
+    /// <summary>The input that follows, up to the next line end, is the rest of a line that began before it.</summary>
+    public void BeginInsideLine() { if (_line.Count == 0 && !_oversized) { _orphan = true; } }
     private readonly List<byte> _line = [];
     private long _firstSequence;
     private int _firstOffset;

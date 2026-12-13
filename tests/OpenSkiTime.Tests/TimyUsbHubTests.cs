@@ -389,10 +389,10 @@ public sealed class TimyUsbHubTests : IDisposable
         // never takes a later complete line for the rest of one.
         Assert.Equal([AlgeDecoderFactory.TimySdkJoinedMidLine, "alge-timy-sdk/v1"], packets.Select(x => x.Protocol));
         var session = TimingRulesTests.Session(TimingRulesTests.List());
-        var decoders = new Dictionary<string, ITimingDecoder>();
+        // One decoder for the stream, as capture and replay key it.
+        var decoder = new AlgeDecoderFactory().Create(session, TimingProtocols.DecoderProtocol(packets[0].Protocol), packets[0].Source, packets[0].Stream);
         var observations = packets.Select((x, i) => new RawTimingPacket(session.Id, i + 1, x.ReceivedAt!.Value, x.Protocol, x.Source, x.Stream, x.Bytes))
-            .SelectMany(x => (decoders.TryGetValue(x.Protocol, out var d) ? d : decoders[x.Protocol] = new AlgeDecoderFactory().Create(session, x.Protocol, x.Source, x.Stream)).Feed(x))
-            .ToArray();
+            .SelectMany(decoder.Feed).ToArray();
         // The remainder of the correction line is kept for review, never an impulse; the new impulses are timed.
         Assert.Equal([ObservationKind.Invalid, ObservationKind.Impulse, ObservationKind.Impulse], observations.Select(x => x.Kind));
         Assert.Equal(["10:00:00.0000000", "10:00:01.0000000"], observations.Skip(1).Select(x => TimingTime.FormatTimeOfDay(x.DeviceTicks)));

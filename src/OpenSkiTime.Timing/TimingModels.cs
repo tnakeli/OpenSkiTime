@@ -10,6 +10,21 @@ public enum TimingStatus { Ready, OnCourse, Finished, DNS, DNF, DSQ, NPS, Review
 public enum DecisionKind { Assignment, Status, Time, StartOrder, ManualTime }
 
 // Ticks are integer 100 ns units. Device precision is retained separately; receive time never determines race time.
+/// <summary>Protocol names as decoders see them.</summary>
+public static class TimingProtocols
+{
+    /// <summary>Suffix of a packet that begins its stream inside a device line (a later connection to a shared Timy USB
+    /// helper). Framing metadata only: the packet belongs to the same decoder as the stream's other packets.</summary>
+    public const string JoinedMidLineSuffix = "+joined";
+
+    /// <summary>The protocol that selects a stream's decoder: one decoder per stream, whatever framing marks a packet carries.</summary>
+    public static string DecoderProtocol(string protocol)
+    {
+        ArgumentNullException.ThrowIfNull(protocol);
+        return protocol.EndsWith(JoinedMidLineSuffix, StringComparison.Ordinal) ? protocol[..^JoinedMidLineSuffix.Length] : protocol;
+    }
+}
+
 public sealed record TimingObservation(string Key, Guid SessionId, long PacketSequence, string Source,
     string Fingerprint, ObservationKind Kind, int? Channel, long? DeviceTicks, int Precision,
     int? SuggestedBib, bool Manual, string ClockId, string Message)

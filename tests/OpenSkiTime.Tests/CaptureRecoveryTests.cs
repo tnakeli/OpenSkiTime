@@ -220,6 +220,26 @@ public sealed class CaptureRecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task AClockResetRightAfterAJoinedLineIsDetectedLiveAndInReplay()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("joined-reset.ost"), 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        var source = new ControlledTimySource();
+        await timing.StartAsync(source, new("Timy 2/3 · USB", "Synthetic", TimingRulesTests.Date), "Operator");
+        await source.SendAsync("02.1234 00\r 0001 C0 10:00:00.0000 00\r", DateTimeOffset.UtcNow, protocol: AlgeDecoderFactory.TimySdkJoinedMidLine);
+        await ProcessedAsync(timing, 2);
+        await source.SendAsync(" 0002 C1 09:00:00.0000 00\r", DateTimeOffset.UtcNow); // the device clock was reset
+        await ProcessedAsync(timing, 3);
+        Assert.Contains("clock moved backwards", timing.Snapshot!.Observations[^1].Observation.Message, StringComparison.Ordinal);
+        Assert.Equal(ObservationKind.Invalid, timing.Snapshot.Observations[^1].Observation.Kind);
+        await timing.StopAsync();
+        var replay = TimingReplay.Restore(await workspace.ReadTimingAsync(first.Id), new AlgeDecoderFactory());
+        Assert.Equal([ObservationKind.Invalid, ObservationKind.Impulse, ObservationKind.Invalid], replay.Observations.Select(x => x.Observation.Kind));
+    }
+
+    [Fact]
     public async Task LiveRunChangePutsEveryPositionOnHoldBeforeFurtherInput()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());

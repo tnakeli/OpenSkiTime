@@ -160,6 +160,12 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
         }
     }
 
+    // Decided under the lock that also handles the join mark, so a mark that arrives in time always wins.
+    public void AbandonIfStillJoining(TimyUsbSubscription subscription, Exception error)
+    {
+        lock (_gate) { if (subscription.IsJoining) { Abandon(error); } }
+    }
+
     public void Abandon(Exception error)
     {
         lock (_gate)
@@ -246,11 +252,12 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
         foreach (var id in midLine) { Write(new("J", id, "", time.GetUtcNow())); }
     }
 
+    internal bool IsJoining { get { lock (_gate) { return _joining is not null && !_completed; } } }
+
     internal void ExpectJoin(TimeSpan timeout) => _ = Task.Run(async () =>
     {
         await Task.Delay(timeout, time);
-        lock (_gate) { if (_joining is null || _completed) { return; } }
-        hub.Abandon(new IOException("The Timy USB helper stopped responding. Receiving starts again; check device memory/backup for impulses of this interruption."));
+        hub.AbandonIfStillJoining(this, new IOException("The Timy USB helper stopped responding. Receiving starts again; check device memory/backup for impulses of this interruption."));
     });
 
     public ChannelReader<TimyHostLine> Lines => _lines.Reader;

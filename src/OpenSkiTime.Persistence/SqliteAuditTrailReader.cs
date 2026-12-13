@@ -299,11 +299,11 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
             ct.ThrowIfCancellationRequested();
             var packet = new RawTimingPacket(session.Id, packets.GetInt64(0), ParseTime(packets.GetString(1))!.Value,
                 packets.GetString(2), packets.GetString(3), packets.GetString(4), (byte[])packets.GetValue(5));
-            var key = (packet.Protocol, packet.Source, packet.Stream);
+            var key = (OpenSkiTime.Timing.TimingProtocols.DecoderProtocol(packet.Protocol), packet.Source, packet.Stream);
             try
             {
                 if (!decoders.TryGetValue(key, out var decoder))
-                { decoder = decoderFactory!.Create(session, packet.Protocol, packet.Source, packet.Stream); decoders.Add(key, decoder); }
+                { decoder = decoderFactory!.Create(session, key.Item1, packet.Source, packet.Stream); decoders.Add(key, decoder); }
                 var observations = decoder.Feed(packet);
                 foreach (var observation in observations.Where(o => packet.Sequence == sequence || o.PacketSequence == sequence))
                 { text.AppendLine(JsonSerializer.Serialize(observation, s_pretty)); }
