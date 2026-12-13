@@ -222,13 +222,14 @@ public sealed partial class MainViewModel
                 // Simulated or replayed auxiliary sessions are evidence of training runs only.
                 var training = TimingReplay.HasTrainingInput(source);
                 var saved = draft.Associations.Where(x => x.Run == run.Run).ToArray();
-                var auxiliary = workspace.Auxiliary is { } aux && (autoFill || saved.Any(x => IsDeviceSource(x.Stamp)))
+                // Read on an explicit load only; a report just committed from an accepted preview is shown as accepted.
+                var auxiliary = autoFill && workspace.Auxiliary is { } aux
                     ? (await aux.ReadAsync(source.List.Id)).ForRun(training).Decode(new AlgeDecoderFactory()) : [];
                 // A saved device reading is restored only while it is still evidence of this run: after training times were
                 // set aside, the readings of the training run (another start list, or simulated) are not. The saved report
                 // revision itself is kept; the cell is filled again from this run's own readings.
                 var eligible = auxiliary.Where(x => x.Observation.Kind == ObservationKind.Impulse).Select(x => x.Observation.Key).ToHashSet(StringComparer.Ordinal);
-                var stale = workspace.Auxiliary is not null && saved.Any(x => IsDeviceSource(x.Stamp) && !eligible.Contains(x.Stamp.SourceReference));
+                var stale = autoFill && workspace.Auxiliary is not null && saved.Any(x => IsDeviceSource(x.Stamp) && !eligible.Contains(x.Stamp.SourceReference));
                 if (stale) { dropped = true; }
                 foreach (var result in snapshot.Results.OrderBy(x => x.Entry.Position))
                 {

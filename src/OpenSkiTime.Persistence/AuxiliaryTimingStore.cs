@@ -105,7 +105,7 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
     }
 
     public async Task<AuxiliaryCaptureSession> SwitchAuxiliaryCaptureAsync(Guid sessionId, Guid listId,
-        DateTimeOffset at, IReadOnlyList<CaptureClockBoundary>? previousRunInput = null, CancellationToken ct = default)
+        DateTimeOffset at, IReadOnlyList<CaptureDeviceBoundary>? previousRunInput = null, CancellationToken ct = default)
     {
         await _captureOwnership.WaitAsync(ct);
         var newAttempt = false;

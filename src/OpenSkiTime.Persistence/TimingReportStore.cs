@@ -375,7 +375,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
                     var competitor = snapshot.Results.Single(x => x.Bib == association.Bib);
                     var aKey = association.Channel == 0 ? competitor.StartKey : competitor.FinishKey;
                     var aObservation = snapshot.Observations.SingleOrDefault(x => x.Observation.Key == aKey)?.Observation;
-                    if (observed is null || (int)observed.Role != (int)association.Role || observed.Observation.Channel != association.Channel
+                    if (observed is null || observed.Observation.Kind != ObservationKind.Impulse || (int)observed.Role != (int)association.Role || observed.Observation.Channel != association.Channel
                         || aObservation is null || observed.Observation.DeviceTicks != stamp.Ticks || observed.Observation.Precision != stamp.Precision)
                     { throw new DomainValidationException("Report device timestamp does not match a saved source in this run and role."); }
                     if (auxiliary.Sessions.Single(x => x.Capture.Id == observed.Observation.SessionId).Capture.Options.Simulation)
