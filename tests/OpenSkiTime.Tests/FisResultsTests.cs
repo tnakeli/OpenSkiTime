@@ -178,19 +178,39 @@ public sealed class FisResultsTests
         Assert.Equal(150, penalty.SumB);
         Assert.Equal(146.00m, penalty.SumC); // 0, 14.60, 29.20, 43.80, 58.40
         Assert.Equal(15.40m, penalty.Calculated);
-        Assert.Equal(330m, penalty.Applied);
+        Assert.Equal(15.40m, penalty.Applied);
         Assert.Equal(0, penalty.RacePoints[1]);
     }
 
+    // Points Rules 2026/27 §4.4.4 counts competitors with and without FIS points within the five selected best classified
+    // competitors. Classified racers without points outside those five do not double the minimum: FIS applied the normal
+    // penalty to an approved race whose five selected competitors had points and eight other classified racers had none.
     [Fact]
-    public void MissingPointsRequireDoubleMaximumMinimum()
+    public void ClassifiedRacersWithoutPointsOutsideTheSelectedFiveKeepTheNormalMinimum()
     {
         var (list, timing) = Fixture();
         var race = FisRaceResults.Assemble(list, timing);
-        // Six classified racers lack listed points; this invokes the FIS double-maximum floor.
-        var penalty = FisPenalty.Calculate(Discipline.Slalom, race.PenaltyCompetitors, new(0, 999, 0));
-        Assert.True(penalty.DoubleMinimum);
-        Assert.Equal(330m, penalty.Applied);
+        // Bibs 6–10 are classified without listed points; the selected five (bibs 1–5) all have points.
+        Assert.Equal(5, race.PenaltyCompetitors.Count(x => x.Status == TimingStatus.Finished && x.ListedPoints is null));
+        var penalty = FisPenalty.Calculate(Discipline.Slalom, race.PenaltyCompetitors, new(23, 999, 8));
+        Assert.False(penalty.DoubleMinimum);
+        Assert.Equal([1, 2, 3, 4, 5], penalty.BestClassified.Select(x => x.Competitor.Bib).Order());
+        Assert.Equal(23.40m, penalty.Applied); // 15.40 + adder 8
+    }
+
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    public void FewerThanThreeListedRacersInTheSelectedFiveRequireDoubleMaximumMinimum(int listed, bool doubled)
+    {
+        var (list, timing) = Fixture();
+        var rows = FisRaceResults.Assemble(list, timing).PenaltyCompetitors
+            .Select(x => x.Entry.Bib > listed ? x with { Entry = x.Entry with { Entrant = x.Entry.Entrant with { Points = null } } } : x)
+            .ToArray();
+        var penalty = FisPenalty.Calculate(Discipline.Slalom, rows, new(0, 999, 0));
+        Assert.Equal(listed, penalty.BestClassified.Count(x => x.Competitor.ListedPoints is not null));
+        Assert.Equal(doubled, penalty.DoubleMinimum);
+        if (doubled) { Assert.Equal(330m, penalty.Applied); } else { Assert.Equal(penalty.Calculated, penalty.Applied); }
     }
 
     [Fact]
@@ -313,7 +333,7 @@ public sealed class FisResultsTests
         Assert.StartsWith("<?xml", Encoding.UTF8.GetString(xml));
         var doc = XDocument.Parse(Encoding.UTF8.GetString(xml));
         Assert.Equal("2027", doc.Root!.Element("Raceheader")!.Element("Season")!.Value);
-        Assert.Equal("330.00", doc.Descendants("Appliedpenalty").Single().Value);
+        Assert.Equal("15.40", doc.Descendants("Appliedpenalty").Single().Value);
         Assert.Equal("13", doc.Descendants("Usedfislist").Single().Value);
         Assert.Equal(10, doc.Descendants("AL_ranked").Count());
         Assert.Equal("00:50:00", doc.Descendants("Totaltime").First().Value);
