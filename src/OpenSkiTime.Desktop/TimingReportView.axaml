@@ -213,21 +213,21 @@
         <Grid Classes="cardHeader"><TextBlock Text="Synchronization" Classes="cardTitle"/></Grid>
         <local:FormRow Name="ReportSynchronizationFields">
          <ToolTip.Tip><TextBlock MaxWidth="430" TextWrapping="Wrap" Text="Synchronize A and B to local time of day using one common source impulse before the first or only run. At least one minute later, send another impulse from the same source and enter each timer's recorded time here. A and B must agree within 0.001 s; otherwise repeat synchronization and the check before racing. Include separate start timers when used. Hand clocks must also be synchronized before the run. Never re-synchronize during a run. Connection time does not establish synchronization.&#10;&#10;FIS Timing Booklet 2.67, section 3, page 8."/></ToolTip.Tip>
-         <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="FIS TIMING LEVEL" Classes="fieldLabel"/>
-          <ComboBox Name="TimingReportLevel" ItemsSource="{Binding ReportLevels}" SelectedItem="{Binding ReportLevel}" HorizontalAlignment="Stretch">
+         <StackPanel Grid.Column="0" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="FIS TIMING LEVEL" Classes="fieldLabel"/>
+          <ComboBox Name="TimingReportLevel" ItemsSource="{Binding ReportLevels}" SelectedItem="{Binding ReportLevelChoice}" HorizontalAlignment="Stretch">
            <ToolTip.Tip><TextBlock MaxWidth="430" TextWrapping="Wrap" Text="Choose the level for the alpine race category:&#10;&#10;0 - Olympic Winter Games, World Ski Championships and World Cup, including World Cup qualification and speed events (OWG, WSC, WC, WQUA, COM).&#10;&#10;1 - Continental Cups: Australian New Zealand, European (including speed and qualification), Far East, Nor-Am and South American; Universiade and Junior World Championships (ANC, EC, ECOM, EQUA, FEC, NAC, SAC, UVS, WJC).&#10;&#10;2 - National Championships (NC).&#10;&#10;3 - FIS and FIS qualification, junior, national junior, university and CIT races; Youth Olympic Winter Games, Asian Winter Games, military/police and European Youth Olympic Festival (FIS, FQUA, JUN, NJC, NJR, UNI, CIT, CITWC, YOG, AWG, CISM, EYOF).&#10;&#10;4 - Entry League FIS races (ENL).&#10;&#10;FIS Timing Booklet 2.67, section 1.1, page 4. Alpine categories; Para Alpine has a separate table."/></ToolTip.Tip>
           </ComboBox></StackPanel>
-         <StackPanel Grid.Column="2" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="ELECTRONIC SYNC" Classes="fieldLabel"/><TextBox Text="{Binding ReportSync}" PlaceholderText="HH:mm:ss.0000"/></StackPanel>
-         <StackPanel Grid.Column="4" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="A SYNC CHECK" Classes="fieldLabel"/><TextBox Text="{Binding ReportCheckA}" PlaceholderText="HH:mm:ss.0000"/></StackPanel>
-         <StackPanel Grid.Column="6" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="B SYNC CHECK" Classes="fieldLabel"/><TextBox Text="{Binding ReportCheckB}" PlaceholderText="HH:mm:ss.0000"/></StackPanel>
-         <StackPanel Grid.Column="8" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="HAND SYNC" Classes="fieldLabel"/><TextBox Text="{Binding ReportHandSync}" PlaceholderText="HH:mm:ss.00"/></StackPanel>
+         <StackPanel Grid.Column="4" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="SYNC TIME" Classes="fieldLabel"/><TextBox Text="{Binding ReportSync}" PlaceholderText="HH:mm:ss.0000"/></StackPanel>
+         <StackPanel Grid.Column="6" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="A SYNC CHECK" Classes="fieldLabel"/><TextBox Text="{Binding ReportCheckA}" PlaceholderText="HH:mm:ss.0000"/></StackPanel>
+         <StackPanel Grid.Column="8" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="B SYNC CHECK" Classes="fieldLabel"/><TextBox Text="{Binding ReportCheckB}" PlaceholderText="HH:mm:ss.0000"/></StackPanel>
+         <StackPanel Grid.Column="10" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="HAND SYNC" Classes="fieldLabel"/><TextBox Text="{Binding ReportHandSync}" PlaceholderText="HH:mm:ss.00"/></StackPanel>
         </local:FormRow>
         <!-- Start timer checks sit under the matching A and B checks. -->
         <local:FormRow>
          <local:FormRow.IsVisible><MultiBinding Converter="{x:Static BoolConverters.Or}"><Binding Path="ReportHasStartTimerA"/><Binding Path="ReportHasStartTimerB"/></MultiBinding></local:FormRow.IsVisible>
          <ToolTip.Tip><TextBlock MaxWidth="430" TextWrapping="Wrap" Text="Enter the separate start timer's time from the same common-impulse synchronization check as A and B. Check at least one minute after synchronization, with a maximum 0.001 s difference. Synchronize before racing; never re-synchronize during a run.&#10;&#10;FIS Timing Booklet 2.67, section 3, page 8."/></ToolTip.Tip>
-         <StackPanel Grid.Column="4" Grid.ColumnSpan="2" Classes="field" IsVisible="{Binding ReportHasStartTimerA}"><TextBlock Text="A START TIMER CHECK" Classes="fieldLabel"/><TextBox Text="{Binding ReportCheckAStart}"/></StackPanel>
-         <StackPanel Grid.Column="6" Grid.ColumnSpan="2" Classes="field" IsVisible="{Binding ReportHasStartTimerB}"><TextBlock Text="B START TIMER CHECK" Classes="fieldLabel"/><TextBox Text="{Binding ReportCheckBStart}"/></StackPanel>
+         <StackPanel Grid.Column="6" Grid.ColumnSpan="2" Classes="field" IsVisible="{Binding ReportHasStartTimerA}"><TextBlock Text="A START TIMER CHECK" Classes="fieldLabel"/><TextBox Text="{Binding ReportCheckAStart}"/></StackPanel>
+         <StackPanel Grid.Column="8" Grid.ColumnSpan="2" Classes="field" IsVisible="{Binding ReportHasStartTimerB}"><TextBlock Text="B START TIMER CHECK" Classes="fieldLabel"/><TextBox Text="{Binding ReportCheckBStart}"/></StackPanel>
         </local:FormRow>
        </StackPanel>
       </Border>

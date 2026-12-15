@@ -117,7 +117,7 @@ public sealed partial class MainViewModel
         var competition = ResultsCompetition;
         if (competition is null)
         {
-            RememberInformationDraft(); StopInformationTracking(); _informationKey = null;
+            RememberInformationDraft(); StopInformationTracking(); _informationKey = null; _informationCompetition = null;
             ResultsJury.Clear(); ResultsRuns.Clear(); ResultsCategory = "";
             ResultsPointsList = ""; ResultsPointsValidity = "";
             ResultsState = "No FIS competition in this series. Check FIS competition and enter a FIS codex in Competitions; existing start lists are preserved.";
@@ -140,7 +140,7 @@ public sealed partial class MainViewModel
                 ResultsState = $"{competition.Values.ShortLabel} is a {competition.Values.RaceType} race, not a FIS competition. Select a FIS race in Competitions.";
                 return;
             }
-            await LoadRaceInformationAsync(competition, load);
+            await LoadRaceInformationAsync(competition, () => load == _resultsLoad);
             if (load != _resultsLoad) { return; }
             var desk = await workspace.ReadStartListsAsync(competition.Id);
             var first = desk.Revisions.Where(x => x.Plan.RunNumber == 1).OrderByDescending(x => x.Revision).FirstOrDefault();

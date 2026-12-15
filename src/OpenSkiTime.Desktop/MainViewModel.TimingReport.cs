@@ -40,8 +40,15 @@ public sealed partial class MainViewModel
     [ObservableProperty] private string _reportCheckB = "";
     [ObservableProperty] private string _reportCheckAStart = "";
     [ObservableProperty] private string _reportCheckBStart = "";
-    [ObservableProperty] private int? _reportLevel;
-    public IReadOnlyList<int> ReportLevels { get; } = [0, 1, 2, 3, 4];
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReportLevelChoice))]
+    private int? _reportLevel;
+    public IReadOnlyList<FisTimingLevelChoice> ReportLevels { get; } = FisTimingLevels.All;
+    public FisTimingLevelChoice? ReportLevelChoice
+    {
+        get => ReportLevels.FirstOrDefault(x => x.Level == ReportLevel);
+        set => ReportLevel = value?.Level;
+    }
     public bool ReportHasStartTimerA => _reportDraft?.Defaults.TimerStartA is not null;
     public bool ReportHasStartTimerB => _reportDraft?.Defaults.TimerStartB is not null;
     [ObservableProperty] private bool _reportReviewed;
@@ -160,7 +167,8 @@ public sealed partial class MainViewModel
                         ? savedRun.AllResultsA ? [] : savedRun.MissedA.GroupBy(m => m.Bib).Select(g => g.Last()).ToArray()
                         : run.MissedA }).ToArray();
             var fingerprint = TimingReportProjection.Fingerprint(sources);
-            header = header with { TimingLevel = draft.Header.TimingLevel };
+            // A level not chosen yet comes from the FIS category of the race; the operator can still change it.
+            header = header with { TimingLevel = draft.Header.TimingLevel ?? FisTimingLevels.ForCategory(calendar?.Category) };
             var stale = draft.SourceFingerprint != fingerprint || draft.Header != header || draft.Defaults != ReportDefaults;
             draft = draft with { Defaults = ReportDefaults, Header = header, TechnicalDelegate = td is null ? new() : new(td.FirstName, td.LastName, td.Nation, Number: td.Number),
                 Runs = runs, SourceFingerprint = fingerprint, Reviewed = !stale && draft.Reviewed, CertifyFis = !stale && draft.CertifyFis };

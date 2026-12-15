@@ -40,7 +40,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
-    public async Task EditingCompetitionIntermediatesUpdatesConnectedTimingColumnsWithoutRedrawing()
+    public async Task ConfiguredIntermediatesBecomeTheRaceCountAndUpdateConnectedTimingWithoutRedrawing()
     {
         var root = Path.Combine(Path.GetTempPath(), "openskitime-intermediate-ui", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -76,15 +76,14 @@ public partial class DesktopWorkflowTests
                 UseSimulatorTiming(vm, 2);
                 await vm.StartTimingAsync();
                 Assert.True(vm.IsTimingConnected);
+                // The run was opened before the intermediate was configured: the race has none yet.
                 Assert.Empty(vm.TimingCheckpoints);
 
+                // Opening the run again saves the configured intermediate to the race; nothing is entered in Competitions.
                 vm.ShowCompetitionsCommand.Execute(null);
-                vm.SelectedCompetition = vm.Competitions.Single();
-                vm.CompetitionIntermediateCount = 1;
-                await vm.SaveCompetitionCommand.ExecuteAsync(null);
-                Assert.False(vm.IsError, vm.StatusMessage);
                 await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
                 Assert.False(vm.IsError, vm.StatusMessage);
+                Assert.Equal(1, (await workspace.ReadAsync()).Competitions.Single().Values.IntermediateCount);
                 Assert.True(vm.IsTimingConnected);
                 Assert.Single(vm.TimingCheckpoints);
                 Assert.Single(vm.TimingRows[0].Result.Splits);
@@ -96,13 +95,17 @@ public partial class DesktopWorkflowTests
                 Assert.False(vm.IsError, vm.StatusMessage);
                 Assert.False(workspace.Timing.IsHeld(2));
 
+                // Fewer intermediates configured: the race already has timing input, so it keeps its intermediate (and
+                // splits already timed stay in results); Timing shows only the configured positions and says so.
+                vm.SimulationTime = "12:00:00.0000";
+                await vm.SimulatePulseCommand.ExecuteAsync("start");
+                await WaitTimingAsync(vm, () => workspace.Timing.Snapshot?.Observations.Count > 0);
                 vm.ShowCompetitionsCommand.Execute(null);
-                vm.SelectedCompetition = vm.Competitions.Single();
-                vm.CompetitionIntermediateCount = 0;
-                await vm.SaveCompetitionCommand.ExecuteAsync(null);
+                vm.RemoveTimingIntermediateCommand.Execute(null);
                 await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+                Assert.Contains("keeps 1 intermediate", vm.StatusMessage);
+                Assert.Equal(1, (await workspace.ReadAsync()).Competitions.Single().Values.IntermediateCount);
                 Assert.Empty(vm.TimingCheckpoints);
-                Assert.Empty(vm.TimingRows[0].Result.Splits);
                 Assert.DoesNotContain(view.FindControl<DataGrid>("RunningGrid")!.Columns, x => x.Tag is "intermediate" && x.IsVisible);
                 Assert.DoesNotContain(view.FindControl<DataGrid>("TimestampsGrid")!.Columns, x => x.Tag is "intermediate" && x.IsVisible);
                 await vm.StopTimingAsync();

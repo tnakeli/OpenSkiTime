@@ -136,10 +136,17 @@ public sealed record TimingSourceAssignment(TimingRole Role, TimingConnection Co
     [JsonIgnore] public string ChannelLabel => "C" + Channel;
 }
 
-// Operator assistance thresholds for live B comparison. They never change timing or FIS rules.
-public sealed record BackupClockWarnings(int StartWarningMilliseconds = 1, int FinishWarningMilliseconds = 10,
+// Operator assistance thresholds for live B comparison. They never change timing or FIS rules. The defaults come from
+// field data of independent A and B Timy clocks with a wide margin: starts differ by up to about 10 ms, finishes by up to
+// about 25 ms (separate photocells), so a warning means more than ordinary device spread.
+public sealed record BackupClockWarnings(int StartWarningMilliseconds = 50, int FinishWarningMilliseconds = 100,
     int MissingSignalWaitSeconds = 5)
 {
+    // 1 ms and 10 ms were the defaults before; settings still at them warned on almost every competitor and take the
+    // current defaults. Other values were chosen by the operator and stay.
+    public BackupClockWarnings WithoutFormerDefaults() => StartWarningMilliseconds == 1 && FinishWarningMilliseconds == 10
+        ? new() { MissingSignalWaitSeconds = MissingSignalWaitSeconds } : this;
+
     public void Validate()
     {
         if (StartWarningMilliseconds is < 1 or > 10000 || FinishWarningMilliseconds is < 1 or > 10000)

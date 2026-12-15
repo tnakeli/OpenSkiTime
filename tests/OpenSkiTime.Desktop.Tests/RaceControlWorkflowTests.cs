@@ -363,9 +363,13 @@ public partial class DesktopWorkflowTests
             await vm.ClassifyTimingCommand.ExecutionTask!;
             Assert.Equal("DNF", vm.TimingRows.Single(x => x.Bib == d).Status);
             Assert.Single(vm.OnCourseRows);
+            // A DNF just set shows above the ranking like a finish, so the operator sees that it was recorded.
+            Assert.Equal(d, vm.LatestFinisherRows[0].Bib);
+            Assert.True(vm.LatestFinisherRows[0].IsLatestFinish);
             vm.SimulationTime = "12:00:30.0000";
             Click(window, "Test finish"); await vm.SimulatePulseCommand.ExecutionTask!;
             await WaitTimingAsync(vm, () => vm.FinishedTimingRows.Count == 1);
+            Assert.Equal([vm.FinishedTimingRows[0].Bib, d], vm.LatestFinisherRows.Select(x => x.Bib));
             Assert.Equal(d, vm.SelectedTimingRow!.Bib); // background queue changes must not retarget quick actions
             Assert.Equal(d, Assert.IsType<TimingGridRow>(view.FindControl<DataGrid>("RankingGrid")!.SelectedItem).Bib);
             view.FindControl<DataGrid>("RunningGrid")!.Focus();

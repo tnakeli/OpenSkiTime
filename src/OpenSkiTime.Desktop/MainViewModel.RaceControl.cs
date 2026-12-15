@@ -11,6 +11,7 @@ namespace OpenSkiTime.Desktop;
 public sealed partial class MainViewModel
 {
     private TimingSnapshot? _queueSnapshot;
+    private readonly RecentOutcomes _recentOutcomes = new();
     private int? _queueArmedStart;
     private int? _queueArmedFinish;
     public int RaceQueueVersion { get; private set; }
@@ -19,8 +20,8 @@ public sealed partial class MainViewModel
     public ObservableCollection<TimingGridRow> RunningRows { get; } = [];
     public TimingRankingRows RankingRows { get; } = [];
     public DataGridCollectionView RankingView => _rankingView ??= new(RankingRows);
-    // The two most recent finishers (latest first) as ranked rows, shown above the full ranking so a new finish and
-    // its rank stay visible however the ranking is scrolled, sorted or filtered.
+    // The two most recent outcomes (latest first) as ranked rows, shown above the full ranking so a new finish and
+    // its rank, or a DNS, DNF or DSQ just set, stay visible however the ranking is scrolled, sorted or filtered.
     public ObservableCollection<TimingGridRow> LatestFinisherRows { get; } = [];
     public bool HasLatestFinishers => LatestFinisherRows.Count > 0;
     // Classes rank on their own in a Club race. A FIS race is ranked race-wide, whatever category rules the series has.
@@ -83,6 +84,12 @@ public sealed partial class MainViewModel
         var entering = !IsTimingSection;
         SwitchSection(WorkspaceSection.Timing);
         if (!IsTimingSection) { return; }
+        if (workspace.Timing is { } current)
+        {
+            try { await ApplyRaceIntermediatesAsync(current); }
+            catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException)
+            { SetStatus("The race's intermediates were not updated: " + ex.Message, error: true); }
+        }
         ConfigureTimingCheckpoints();
         if (entering && workspace.Timing is { IsActive: true } timing)
             { await HoldTimingChannelsAsync(timing); }
@@ -143,6 +150,7 @@ public sealed partial class MainViewModel
         if (timing is null || snapshot is null || !HasTimingRun)
         {
             OnCourseRows.Clear(); FinishedTimingRows.Clear(); AtStartRows.Clear(); RunningRows.Clear(); RankingRows.Clear(); LatestFinisherRows.Clear(); _queueSnapshot = null;
+            _recentOutcomes.Reset();
             OnPropertyChanged(nameof(ShowJuryColumn));
             OnPropertyChanged(nameof(HasLatestFinishers));
             _displayedLastFinish = null; _displayedNextStart = null;
@@ -182,7 +190,9 @@ public sealed partial class MainViewModel
             var finishOrder = snapshot.Observations.Select((x, i) => (x.Observation.Key, i)).ToDictionary(x => x.Key, x => x.i);
             SyncTimingRows(FinishedTimingRows, snapshot.Results.Where(x => x.FinishKey is not null || x.Status == TimingStatus.Finished)
                 .OrderByDescending(x => x.FinishKey is null ? -1 : finishOrder.GetValueOrDefault(x.FinishKey)).Select(Map).ToArray());
-            var latest = FinishedTimingRows.FirstOrDefault(x => x.Result.FinishKey is not null)?.Bib;
+            var recent = _recentOutcomes.Update(snapshot.ListId, snapshot.Results,
+                FinishedTimingRows.Where(x => x.Result.FinishKey is not null).Select(x => x.Bib));
+            var latest = recent.Count > 0 ? recent[0] : (int?)null;
             TimingGridRow Present(TimingGridRow row) => row with
             {
                 IsLatestFinish = row.Bib == latest,
@@ -208,7 +218,7 @@ public sealed partial class MainViewModel
             // The active class is listed first: the class of the latest finisher, else of the competitor on course. The other
             // classes follow in their category order, so the competitors finishing now are always in view.
             var activeCategory = !HasTimingCategories ? null
-                : FinishedTimingRows.FirstOrDefault(x => x.Result.FinishKey is not null) is { } lastFinisher ? CategoryOf(lastFinisher.Result)
+                : snapshot.Results.FirstOrDefault(x => x.Bib == latest) is { } lastOutcome ? CategoryOf(lastOutcome)
                 : RunningRows.FirstOrDefault()?.Category;
             // Ex aequo competitors share a rank and are listed with the higher bib first (ICR 617.3.3), as in official results.
             RankingRows.UpdateRows(() => SyncTimingRows(RankingRows, ranked.OrderBy(x => activeCategory is not null && x.Category == activeCategory ? 0 : 1)
@@ -217,8 +227,7 @@ public sealed partial class MainViewModel
                 .Select(x => x with { DisplayRank = ResultOrder.Rank(RankedTime(x), ranked.Where(y => y.Category == x.Category).Select(RankedTime)) })
                 .Concat(timedForerunners).ToArray()));
             var rankedByBib = RankingRows.GroupBy(x => x.Bib).ToDictionary(x => x.Key, x => x.First());
-            SyncTimingRows(LatestFinisherRows, FinishedTimingRows.Where(x => x.Result.FinishKey is not null).Take(2)
-                .Select(x => rankedByBib.GetValueOrDefault(x.Bib)).OfType<TimingGridRow>().ToArray());
+            SyncTimingRows(LatestFinisherRows, recent.Select(rankedByBib.GetValueOrDefault).OfType<TimingGridRow>().Take(2).ToArray());
             OnPropertyChanged(nameof(HasLatestFinishers));
             RaceQueueVersion++;
             OnPropertyChanged(nameof(RaceQueueVersion));

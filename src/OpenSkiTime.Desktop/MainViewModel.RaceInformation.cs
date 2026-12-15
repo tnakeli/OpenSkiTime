@@ -13,6 +13,9 @@ public sealed partial class MainViewModel
     private readonly bool _ownsInformationHttp = informationHttp is null;
     private readonly Dictionary<(string?, Guid), (string Category, RacePersonEditor[] Jury, RaceRunEditor[] Runs, string Source)> _informationDrafts = [];
     private (string?, Guid)? _informationKey;
+    // The competition whose race information the editors hold: the Results race, or the race chosen for Organization or
+    // Race setup. One competition at a time; every view edits the same editors.
+    private CompetitionDetails? _informationCompetition;
     public ObservableCollection<RacePersonEditor> ResultsJury { get; } = [];
     public ObservableCollection<RaceRunEditor> ResultsRuns { get; } = [];
     public ObservableCollection<WeatherPlace> WeatherPlaces { get; } = [];
@@ -40,18 +43,19 @@ public sealed partial class MainViewModel
         {
             var key = (workspace.FilePath, id);
             _informationDrafts.Remove(key);
-            if (_informationKey == key) { StopInformationTracking(); _informationKey = null; }
+            if (_informationKey == key) { StopInformationTracking(); _informationKey = null; _informationCompetition = null; }
         }
     }
 
-    private async Task LoadRaceInformationAsync(CompetitionDetails competition, int load)
+    private async Task LoadRaceInformationAsync(CompetitionDetails competition, Func<bool> stillWanted)
     {
         var key = (workspace.FilePath, competition.Id);
         if (_informationKey != key)
         {
             RememberInformationDraft();
             StopInformationTracking();
-            _informationKey = null;
+            _informationKey = null; _informationCompetition = null;
+            SaveJuryToAllRaces = false;
             ResultsJury.Clear(); ResultsRuns.Clear();
             WeatherPlaces.Clear(); WeatherHours.Clear(); SelectedWeatherPlace = null; SelectedWeatherHour = null;
             ResultsCategory = ""; RaceInformationSource = "";
@@ -64,8 +68,8 @@ public sealed partial class MainViewModel
             else
             {
                 var saved = await workspace.ReadRaceInformationAsync(competition.Id);
-                if (load != _resultsLoad || workspace.FilePath != key.FilePath) { return; }
-                var information = (saved?.Values ?? RaceInformation.Empty(competition.Values)).WithCompetitionCourse(competition.Values);
+                if (!stillWanted() || workspace.FilePath != key.FilePath) { return; }
+                var information = (saved?.Values ?? RaceInformation.Empty(competition.Values)).WithCompetitionCourse(competition.Values).WithRunsFor(competition.Values);
                 ResultsCategory = competition.Values.Calendar?.Category ?? information.Category; RaceInformationSource = information.Source;
                 _legacyDelegates[key] = information.Jury.FirstOrDefault(x => x.Function == "TechnicalDelegate")?.Person ?? new("", "", "");
                 foreach (var function in RaceInformation.JuryFunctions.Where(x => x != "TechnicalDelegate"))
@@ -78,6 +82,7 @@ public sealed partial class MainViewModel
             WeatherLocation = competition.Values.Calendar?.Location ?? _current?.Values.Location ?? "";
             TrackInformationEditors();
         }
+        _informationCompetition = competition;
         var c = competition.Values;
         var td = c.Calendar?.TechnicalDelegate;
         var person = td is null ? _legacyDelegates.GetValueOrDefault(key) ?? new("", "", "") : new FisPerson(td.FirstName, td.LastName, td.Nation, td.Number);
@@ -89,10 +94,11 @@ public sealed partial class MainViewModel
         ResultsPointsList = FisListDisplay; ResultsPointsValidity = FisListValidityText;
     }
 
-    private RaceInformation CurrentRaceInformation()
+    private RaceInformation CurrentRaceInformation(CompetitionDetails? expected = null)
     {
-        var competition = ResultsCompetition ?? throw new DomainValidationException("Choose a competition.");
-        if (_informationKey is not { } key || key != (workspace.FilePath, competition.Id)) { throw new DomainValidationException("Wait for race information to load."); }
+        var competition = expected ?? _informationCompetition ?? throw new DomainValidationException("Choose a competition.");
+        if (_informationKey is not { } key || key != (workspace.FilePath, competition.Id) || _informationCompetition?.Id != competition.Id)
+        { throw new DomainValidationException("Wait for race information to load."); }
         var td = competition.Values.Calendar?.TechnicalDelegate;
         var delegatePerson = td is null ? _legacyDelegates.GetValueOrDefault(key) ?? new("", "", "") : new FisPerson(td.FirstName, td.LastName, td.Nation, td.Number);
         var information = new RaceInformation(competition.Values.Calendar?.Category ?? ResultsCategory.Trim().ToUpperInvariant(),
@@ -122,7 +128,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task BrowseWeatherHoursAsync()
     {
-        if (SelectedWeatherPlace is not { } place || ResultsCompetition is null) { return; }
+        if (SelectedWeatherPlace is not { } place || _informationCompetition is null) { return; }
         var key = _informationKey;
         await InformationRequestAsync(async () =>
         {
