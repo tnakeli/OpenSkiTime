@@ -5,10 +5,11 @@ using System.Text.Json;
 
 namespace OpenSkiTime.Tests;
 
-// Synthetic responses of the regs.fissi.fi public API. The athletes do not exist.
+// Synthetic responses of the regs.fissi.fi and regs-youth.fissi.fi public APIs. The athletes do not exist.
 internal static class FissiTestApi
 {
-    public sealed record Athlete(string Name, string Code, int Year = 2008, string Nation = "FIN");
+    // Club null: a response of the API before it had clubs (no club member at all).
+    public sealed record Athlete(string Name, string? Code, int Year = 2008, string Nation = "FIN", string? Club = null);
 
     public static string Race(string codex, string date, string discipline, string gender, params Athlete[] athletes)
         => JsonSerializer.Serialize(new
@@ -16,11 +17,13 @@ internal static class FissiTestApi
             race = new { codex, name = "Synthetic race", date, location = "Test place", discipline, category = "FIS", gender },
             points_list = new { name = "Synthetic list", number = 1, valid_from = "2026-11-19", valid_to = "2026-11-25" },
             count = athletes.Length,
-            athletes = athletes.Select(x => new { fis_code = x.Code, name = x.Name, birth_year = x.Year, nation = x.Nation, points = (decimal?)null }),
+            athletes = athletes.Select(x => x.Club is null
+                ? (object)new { fis_code = x.Code, name = x.Name, birth_year = x.Year, nation = x.Nation, points = (decimal?)null }
+                : new { fis_code = x.Code, name = x.Name, birth_year = x.Year, nation = x.Nation, club = x.Club, points = (decimal?)null }),
         });
 
     // Answers like the API: the race of the date, or the newest race of the codex without a date.
-    public sealed class Site(string key) : HttpMessageHandler
+    public sealed class Site(string key, string host = "regs.fissi.fi") : HttpMessageHandler
     {
         public RaceStore Races { get; } = new();
         public List<string> Requests { get; } = [];
@@ -30,7 +33,7 @@ internal static class FissiTestApi
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var uri = request.RequestUri!;
-            if (uri.Scheme != "https" || uri.Host != "regs.fissi.fi") { throw new InvalidOperationException("Unexpected host."); }
+            if (uri.Scheme != "https" || uri.Host != host) { throw new InvalidOperationException("Unexpected host."); }
             Requests.Add(uri.PathAndQuery);
             if (Intercept is { } intercept && await intercept() is { } other) { return other; }
             if (!request.Headers.TryGetValues("X-API-Key", out var keys) || keys.Single() != key)

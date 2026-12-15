@@ -39,11 +39,26 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(HasFissiApiRaces));
     }
 
-    private string ReadFissiApiKey()
+    private string ReadFissiApiKey(FissiService service)
     {
         // Not a connection problem: the key could not be read on this computer.
-        try { return _fisStore.ReadFissiApiKey() ?? string.Empty; }
+        try { return (service == FissiService.Fis ? _fisStore.ReadFissiApiKey() : _fisStore.ReadFissiYouthApiKey()) ?? string.Empty; }
         catch (IOException ex) { throw new DomainValidationException(ex.Message); }
+    }
+
+    // FIS competitions are registered in regs.fissi.fi, other competitions in regs-youth.fissi.fi; each service is read
+    // with its own key, and only when one of its competitions has a codex to look up.
+    private async Task<IReadOnlyList<FissiCompetition>> ReadFissiRegistrationsAsync(IReadOnlyList<CompetitionDetails> competitions, HashSet<Guid> locked)
+    {
+        var found = new Dictionary<Guid, FissiCompetition>();
+        foreach (var service in new[] { FissiService.Fis, FissiService.Youth })
+        {
+            var own = competitions.Where(x => FissiService.For(x.Values) == service).ToArray();
+            if (own.Length == 0) { continue; }
+            var key = own.Any(x => !locked.Contains(x.Id) && service.Codex(x.Values.FisCode) is not null) ? ReadFissiApiKey(service) : string.Empty;
+            foreach (var race in await new FissiApiClient(_fissiApiHttp, key, service).GetAsync(own, locked)) { found[race.CompetitionId] = race; }
+        }
+        return competitions.Select(x => found[x.Id]).ToArray();
     }
 
     // Reads the registrations of every competition and stages the differences; Save keeps them. The registrations are
@@ -62,9 +77,9 @@ public sealed partial class MainViewModel
             if (series.Competitions.Count == 0) { throw new DomainValidationException("Add the competitions of the event series first."); }
             ImportWarnings.Clear();
             ClearFissiApiRaces();
-            SetStatus("Reading registrations from regs.fissi.fi…");
+            SetStatus("Reading registrations from fissi.fi…");
             var (locked, _, _) = await ReadStartListLocksAsync(series.Competitions);
-            var registrations = await new FissiApiClient(_fissiApiHttp, ReadFissiApiKey()).GetAsync(series.Competitions, locked);
+            var registrations = await ReadFissiRegistrationsAsync(series.Competitions, locked);
             if (workspace.FilePath != path || _current?.Id != series.Id) { return; }
             // Start lists, competitors and competitions may have changed while the registrations were read.
             var (lockedCompetitions, lockedCompetitors, revisions) = await ReadStartListLocksAsync(series.Competitions);
@@ -74,7 +89,7 @@ public sealed partial class MainViewModel
             EnsureDeskClean();
             // Staged changes are reviewed and saved in Competitors; they must not block another view.
             if (!IsCompetitorsSection)
-            { throw new DomainValidationException("Competitors was left during the regs.fissi.fi update. Nothing was staged; update again in Competitors."); }
+            { throw new DomainValidationException("Competitors was left during the fissi.fi update. Nothing was staged; update again in Competitors."); }
             // One revision for every start list, the desk and the series: no start list was saved between these reads.
             if (revisions.Any(x => x != desk.Revision) || saved.Revision != desk.Revision || _desk is null || !SameEntries(_desk, desk)
                 || !current.Competitions.SequenceEqual(series.Competitions) || !saved.Competitions.SequenceEqual(series.Competitions))
@@ -88,7 +103,7 @@ public sealed partial class MainViewModel
             or HttpRequestException or IOException or OperationCanceledException or InvalidOperationException or PlatformNotSupportedException)
         {
             SetStatus(ex is HttpRequestException or IOException or OperationCanceledException
-                ? "regs.fissi.fi cannot be reached or timed out. Nothing was changed; check the connection and try again." : ex.Message, error: true);
+                ? "fissi.fi cannot be reached or timed out. Nothing was changed; check the connection and try again." : ex.Message, error: true);
         }
         finally { IsFissiBusy = false; }
     }
@@ -105,7 +120,7 @@ public sealed partial class MainViewModel
         RebuildChangeLog();
         var read = plan.Races.Count(x => x.Registered is not null);
         var created = plan.Rows.Count(x => x.IsNew);
-        var summary = $"regs.fissi.fi: {read} of {plan.Races.Count} competitions read, {created} new competitors, "
+        var summary = $"fissi.fi: {read} of {plan.Races.Count} competitions read, {created} new competitors, "
             + $"{plan.Rows.Count - created} changed, {plan.Races.Sum(x => x.Added)} entries added, {plan.Races.Sum(x => x.Removed)} removed."
             + (plan.Warnings.Count > 0 ? $" {plan.Warnings.Count} warnings." : "");
         SetStatus(summary + (plan.Rows.Count > 0 ? " Review the highlighted cells, then Save." : " Nothing to save."));

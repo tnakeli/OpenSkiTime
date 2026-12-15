@@ -6,7 +6,7 @@
 
 | Tab | Parameters | Saved |
 | --- | --- | --- |
-| **Competition** | Short name, event name, date, location, nation; in a FIS race also FIS category, codex and season. Discipline, gender and runs are shown and editable but always have a value. The number of intermediates is not a parameter here: it comes from the timing configuration (see [Settings](settings.md#timing-devices)). | **Save competition** |
+| **Competition** | Short name, event name, date, location, nation; in a FIS race also FIS category, codex and season; in any other race the registration codex of regs-youth.fissi.fi. Discipline, gender and runs are shown and editable but always have a value. The number of intermediates is not a parameter here: it comes from the timing configuration (see [Settings](settings.md#timing-devices)). | **Save competition** |
 | **Course and TD** | Course, start and finish altitude, vertical drop, course length; in a FIS race also homologation and the technical delegate (surname, first name, nation, number). **Save TD to all races** and **Save Course & Homologation to all … races** work as in Competitions. | **Save competition** |
 | **Organization** | The jury (chief of race, referee, course chief, start referee, finish referee, chief of timing), and per run the course setter and forerunners. | Automatically |
 | **Runs** | Per run: start time, gates, directions (turning gates), course, altitudes, vertical drop, course length; in a FIS race also the homologation. | Automatically |

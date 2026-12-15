@@ -6,34 +6,64 @@ using OpenSkiTime.Domain;
 namespace OpenSkiTime.Application;
 
 /// <summary>
+/// A registration service with the regs.fissi.fi public API: regs.fissi.fi for FIS races (four-digit FIS codex) and
+/// regs-youth.fissi.fi for national youth races (a codex of 1–10 letters or digits). Each has its own API key.
+/// </summary>
+public sealed record FissiService(string Host, bool FisCodex)
+{
+    public static FissiService Fis { get; } = new("regs.fissi.fi", true);
+    public static FissiService Youth { get; } = new("regs-youth.fissi.fi", false);
+    /// <summary>A FIS competition is looked up from regs.fissi.fi, any other from regs-youth.fissi.fi.</summary>
+    public static FissiService For(CompetitionValues competition)
+    {
+        ArgumentNullException.ThrowIfNull(competition);
+        return competition.RaceType == RaceType.Fis ? Fis : Youth;
+    }
+    public string Endpoint => $"https://{Host}/public/api/race_athletes.php";
+    /// <summary>The codex in the service's form (a FIS codex padded to four digits), or null when it is not one.</summary>
+    public string? Codex(string? value)
+    {
+        var text = value?.Trim();
+        if (FisCodex) { return text is { Length: > 0 and <= 4 } && text.All(char.IsAsciiDigit) ? text.PadLeft(4, '0') : null; }
+        return text is { Length: > 0 and <= 10 } && text.All(char.IsAsciiLetterOrDigit) ? text : null;
+    }
+}
+
+/// <summary>
 /// Reads the JSON of the public API. A response that is not completely understood is refused: a missing athlete would be
 /// proposed for removal from the race.
 /// </summary>
 public static class FissiApiJson
 {
     private const int MaximumAthletes = 1000;
-    private const string Unreadable = "The regs.fissi.fi API returned a response that cannot be read completely. Nothing was changed.";
+    public static FissiRegistrations ReadRace(ReadOnlyMemory<byte> json) => ReadRace(json, FissiService.Fis);
 
-    public static FissiRegistrations ReadRace(ReadOnlyMemory<byte> json)
+    public static FissiRegistrations ReadRace(ReadOnlyMemory<byte> json, FissiService service)
     {
+        ArgumentNullException.ThrowIfNull(service);
+        var unreadable = Unreadable(service);
         try
         {
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             var race = Member(root, "race", JsonValueKind.Object);
             var athletes = Member(root, "athletes", JsonValueKind.Array);
-            var codex = Text(race, "codex");
-            if (codex is not { Length: <= 4 } || !codex.All(char.IsAsciiDigit)
+            var codex = service.Codex(Text(race, "codex"));
+            if (codex is null
                 || !DateOnly.TryParseExact(Text(race, "date"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                 || athletes.GetArrayLength() > MaximumAthletes
                 // The stated count protects against a shortened list.
                 || !Member(root, "count", JsonValueKind.Number).TryGetInt32(out var count) || count != athletes.GetArrayLength())
-            { throw new DomainValidationException(Unreadable); }
-            return new(new FissiRace(codex.PadLeft(4, '0'), date, Discipline(Text(race, "discipline")), Gender(Text(race, "gender"))),
+            { throw new DomainValidationException(unreadable); }
+            return new(new FissiRace(codex, date, Discipline(Text(race, "discipline")), Gender(Text(race, "gender"))),
                 athletes.EnumerateArray().Select(ReadAthlete).ToArray());
         }
-        catch (JsonException) { throw new DomainValidationException(Unreadable); }
+        // FormatException: a value the reader below refused.
+        catch (Exception ex) when (ex is JsonException or FormatException) { throw new DomainValidationException(unreadable); }
     }
+
+    private static string Unreadable(FissiService service)
+        => $"The {service.Host} API returned a response that cannot be read completely. Nothing was changed.";
 
     /// <summary>The error code of an error response, or null when it is not one of the API.</summary>
     public static string? ReadErrorCode(ReadOnlyMemory<byte> json)
@@ -50,7 +80,7 @@ public static class FissiApiJson
 
     private static FissiAthlete ReadAthlete(JsonElement athlete)
     {
-        if (athlete.ValueKind != JsonValueKind.Object) { throw new DomainValidationException(Unreadable); }
+        if (athlete.ValueKind != JsonValueKind.Object) { throw new FormatException(); }
         var name = Text(athlete, "name");
         var code = Text(athlete, "fis_code");
         var yearText = Text(athlete, "birth_year");
@@ -59,30 +89,32 @@ public static class FissiApiJson
         if (yearText is not null)
         {
             if (yearText.Length != 4 || !int.TryParse(yearText, NumberStyles.None, CultureInfo.InvariantCulture, out var value))
-            { throw new DomainValidationException(Unreadable); }
+            { throw new FormatException(); }
             year = value;
         }
         if (name is not { Length: <= 200 } || !name.Any(char.IsLetter) || (code is not null && (code.Length > 20 || !code.All(char.IsAsciiLetterOrDigit)))
             || (nation is not null && (nation.Length != 3 || !nation.All(char.IsAsciiLetterUpper))))
-        { throw new DomainValidationException(Unreadable); }
-        // The API has no club; the saved one stays.
-        return new FissiAthlete(code, name, year, nation, null);
+        { throw new FormatException(); }
+        // The club came later to the API: a response without it, or a blank club, keeps the saved one.
+        var club = athlete.TryGetProperty("club", out _) ? Text(athlete, "club") : null;
+        if (club is { Length: > 160 }) { throw new FormatException(); }
+        return new FissiAthlete(code, name, year, nation, club);
     }
 
     private static JsonElement Member(JsonElement parent, string name, JsonValueKind kind)
         => parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(name, out var value) && value.ValueKind == kind
-            ? value : throw new DomainValidationException(Unreadable);
+            ? value : throw new FormatException();
 
     // Every documented field must be there; null and blank mean that the value is not known.
     private static string? Text(JsonElement parent, string name)
     {
-        if (!parent.TryGetProperty(name, out var value)) { throw new DomainValidationException(Unreadable); }
+        if (!parent.TryGetProperty(name, out var value)) { throw new FormatException(); }
         var text = value.ValueKind switch
         {
             JsonValueKind.Null => null,
             JsonValueKind.String => value.GetString(),
             JsonValueKind.Number => value.GetRawText(),
-            _ => throw new DomainValidationException(Unreadable),
+            _ => throw new FormatException(),
         };
         text = text is null ? null : string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return string.IsNullOrEmpty(text) ? null : text;
@@ -107,12 +139,13 @@ public static class FissiApiJson
 }
 
 /// <summary>
-/// Reads the registrations of a series' competitions from the public API of regs.fissi.fi. The client must not follow
-/// redirects: the API key is sent in a header.
+/// Reads the registrations of a series' competitions from the public API of a fissi.fi registration service (regs.fissi.fi
+/// unless another service is given). The client must not follow redirects: the API key is sent in a header.
 /// </summary>
-public sealed class FissiApiClient(HttpClient client, string apiKey)
+public sealed class FissiApiClient(HttpClient client, string apiKey, FissiService? service = null)
 {
-    private const string Endpoint = "https://regs.fissi.fi/public/api/race_athletes.php";
+    private readonly FissiService _service = service ?? FissiService.Fis;
+    private string Host => _service.Host;
     private const int MaximumBytes = 5_000_000;
     private static readonly TimeSpan s_requestTimeout = TimeSpan.FromSeconds(20);
 
@@ -124,13 +157,17 @@ public sealed class FissiApiClient(HttpClient client, string apiKey)
         IReadOnlySet<Guid> locked, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(competitions); ArgumentNullException.ThrowIfNull(locked);
-        if (string.IsNullOrWhiteSpace(apiKey)) { throw new DomainValidationException("Save the regs.fissi.fi API key in Settings → API keys first."); }
-        if (!apiKey.All(x => x is > ' ' and <= '~'))
-        { throw new DomainValidationException("The regs.fissi.fi API key has characters that cannot be sent. Check Settings → API keys."); }
+        // A series whose competitions have no codex of this service needs no key.
+        if (competitions.Any(x => !locked.Contains(x.Id) && _service.Codex(x.Values.FisCode) is not null))
+        {
+            if (string.IsNullOrWhiteSpace(apiKey)) { throw new DomainValidationException($"Save the {Host} API key in Settings → API keys first."); }
+            if (!apiKey.All(x => x is > ' ' and <= '~'))
+            { throw new DomainValidationException($"The {Host} API key has characters that cannot be sent. Check Settings → API keys."); }
+        }
         var found = new List<FissiCompetition>();
         foreach (var competition in competitions)
         {
-            var codex = Codex(competition.Values.FisCode);
+            var codex = _service.Codex(competition.Values.FisCode);
             found.Add(codex is null ? new(competition.Id, competition.Values.FisCode, FissiRaceStatus.NoCodex)
                 : locked.Contains(competition.Id) ? new(competition.Id, codex, FissiRaceStatus.StartListSaved)
                 : await FindAsync(competition, codex, ct));
@@ -154,9 +191,6 @@ public sealed class FissiApiClient(HttpClient client, string apiKey)
             : found.Race.Date == values.Date ? FissiRaceStatus.Ready : FissiRaceStatus.DateDiffers, found);
     }
 
-    private static string? Codex(string? value) => value?.Trim() is { Length: > 0 and <= 4 } text && text.All(char.IsAsciiDigit)
-        ? text.PadLeft(4, '0') : null;
-
     // Compared only when both sides tell it.
     private static bool SameRace(CompetitionValues competition, FissiRace race)
     {
@@ -177,27 +211,27 @@ public sealed class FissiApiClient(HttpClient client, string apiKey)
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(s_requestTimeout);
         var query = date is { } day ? $"?codex={codex}&date={day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" : $"?codex={codex}";
-        using var request = new HttpRequestMessage(HttpMethod.Get, Endpoint + query);
+        using var request = new HttpRequestMessage(HttpMethod.Get, _service.Endpoint + query); // a codex is letters and digits only
         request.Headers.Accept.ParseAdd("application/json");
         if (!request.Headers.TryAddWithoutValidation("X-API-Key", apiKey))
-        { throw new DomainValidationException("The regs.fissi.fi API key cannot be sent. Check Settings → API keys."); }
+        { throw new DomainValidationException($"The {Host} API key cannot be sent. Check Settings → API keys."); }
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
         switch (response.StatusCode)
         {
             case HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden:
-                throw new DomainValidationException("regs.fissi.fi rejected the API key. Check Settings → API keys. Nothing was changed.");
+                throw new DomainValidationException($"{Host} rejected the API key. Check Settings → API keys. Nothing was changed.");
             case HttpStatusCode.TooManyRequests:
                 var wait = response.Headers.RetryAfter?.Delta is { } delta
                     ? $" Try again in {Math.Max(1, (long)Math.Ceiling(delta.TotalSeconds)).ToString(CultureInfo.InvariantCulture)} s." : " Try again later.";
-                throw new DomainValidationException("The regs.fissi.fi request limit is reached. Nothing was changed." + wait);
+                throw new DomainValidationException($"The {Host} request limit is reached. Nothing was changed." + wait);
             case HttpStatusCode.OK or HttpStatusCode.NotFound: break;
-            default: throw new DomainValidationException($"regs.fissi.fi lookup failed (HTTP {(int)response.StatusCode}). Nothing was changed.");
+            default: throw new DomainValidationException($"{Host} lookup failed (HTTP {(int)response.StatusCode}). Nothing was changed.");
         }
         await using var input = await response.Content.ReadAsStreamAsync(timeout.Token);
         using var output = new MemoryStream(); var buffer = new byte[81920]; int count;
         while ((count = await input.ReadAsync(buffer, timeout.Token)) > 0)
         {
-            if (output.Length + count > MaximumBytes) { throw new DomainValidationException("The regs.fissi.fi response is unexpectedly large. Nothing was changed."); }
+            if (output.Length + count > MaximumBytes) { throw new DomainValidationException($"The {Host} response is unexpectedly large. Nothing was changed."); }
             await output.WriteAsync(buffer.AsMemory(0, count), timeout.Token);
         }
         var json = output.GetBuffer().AsMemory(0, (int)output.Length);
@@ -205,10 +239,10 @@ public sealed class FissiApiClient(HttpClient client, string apiKey)
         {
             // Only the API's own answer means an unknown race; a missing page is a failure.
             return FissiApiJson.ReadErrorCode(json) == "race_not_found" ? null
-                : throw new DomainValidationException("The regs.fissi.fi API was not found (HTTP 404). Nothing was changed.");
+                : throw new DomainValidationException($"The {Host} API was not found (HTTP 404). Nothing was changed.");
         }
-        var found = FissiApiJson.ReadRace(json);
-        return found.Race.Codex == codex ? found
-            : throw new DomainValidationException($"regs.fissi.fi returned another codex than {codex}. Nothing was changed.");
+        var found = FissiApiJson.ReadRace(json, _service);
+        return string.Equals(found.Race.Codex, codex, StringComparison.OrdinalIgnoreCase) ? found
+            : throw new DomainValidationException($"{Host} returned another codex than {codex}. Nothing was changed.");
     }
 }

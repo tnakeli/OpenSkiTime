@@ -81,7 +81,7 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
             // Compared with the site's Code: a competitor whose details are locked keeps the saved one.
             if (before?.FederationCode is { } oldCode && person.Athlete.Code is { } newCode
                 && !oldCode.Equals(newCode, StringComparison.OrdinalIgnoreCase))
-            { confirm.Add($"Code is {oldCode} here and {newCode} on regs.fissi.fi; confirm this match."); }
+            { confirm.Add($"Code is {oldCode} here and {newCode} on fissi.fi; confirm this match."); }
             var entries = new List<ImportEntryPatch>();
             foreach (var id in person.Competitions)
             {

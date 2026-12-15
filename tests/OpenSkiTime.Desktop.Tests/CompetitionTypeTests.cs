@@ -130,7 +130,12 @@ public partial class DesktopWorkflowTests
             Assert.Equal(false, picker.IsChecked); Assert.Equal("Use FIS rules", picker.Content);
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "LOCAL RACE CODE" || x.Text == "RACE TYPE");
             Assert.False(window.FindControl<StackPanel>("CompetitionFisCodeField")!.IsVisible);
+            // A race without FIS rules has a regs-youth.fissi.fi registration codex in the same codex value.
+            Assert.True(window.FindControl<StackPanel>("CompetitionCodexField")!.IsEffectivelyVisible);
+            window.FindControl<TextBox>("CompetitionCodexInput")!.Text = "PS12";
+            Assert.Equal("PS12", vm.CompetitionFisCode);
             picker.IsChecked = true; window.UpdateLayout();
+            Assert.False(window.FindControl<StackPanel>("CompetitionCodexField")!.IsEffectivelyVisible);
             Assert.True(vm.IsCompetitionFis); Assert.True(window.FindControl<StackPanel>("CompetitionFisCodeField")!.IsVisible);
             vm.CompetitionFisCode = "5573"; vm.CompetitionHomologation = "123/10/26";
             await vm.SaveCompetitionCommand.ExecuteAsync(null);

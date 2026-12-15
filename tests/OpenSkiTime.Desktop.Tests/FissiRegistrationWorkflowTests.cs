@@ -316,7 +316,7 @@ public partial class DesktopWorkflowTests
         var section = window.FindControl<Expander>("FissiApiSection")!;
         var fis = window.GetVisualDescendants().OfType<Expander>().Single(x => Equals(x.Header, "Update from FIS"));
         Assert.Equal(fis.Bounds.X, section.Bounds.X); Assert.Equal(fis.Bounds.Width, section.Bounds.Width);
-        Assert.Equal("Update from regs.fissi.fi", section.Header);
+        Assert.Equal("Update from fissi.fi", section.Header);
         Assert.True(section.Bounds.Y > fis.Bounds.Y);
         Assert.DoesNotContain(window.GetVisualDescendants().OfType<Expander>(), x => x.Header is string header && header.Contains("deprecated", StringComparison.OrdinalIgnoreCase));
         var output = Environment.GetEnvironmentVariable("OPENSKITIME_M7_VISUAL_DIR");
