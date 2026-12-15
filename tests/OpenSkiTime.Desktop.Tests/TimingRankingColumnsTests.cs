@@ -92,6 +92,11 @@ public partial class DesktopWorkflowTests
                 Assert.Equal("0:19.50 (1)", Assert.Single(Ranked(c).RankedIntermediates));
                 Assert.Equal("0:21.00 (4)", Assert.Single(Ranked(d).RankedIntermediates));
                 Assert.Equal("1:00.00", Ranked(a).DisplayTime);
+                // The run column gives the rank in the run and the gap to the fastest.
+                Assert.Equal("1:00.00 (1)", Ranked(a).RankedRunTime);
+                Assert.Equal("1:01.00 (3, +1.00)", Ranked(b).RankedRunTime);
+                Assert.Equal("1:02.00 (4, +2.00)", Ranked(d).RankedRunTime);
+                Assert.Contains(ranking.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "1:01.00 (3, +1.00)");
                 var interm = ranking.Columns.Single(x => x.Tag is "intermediate");
                 Assert.True(interm.IsVisible);
                 Assert.Equal("INTERM 1", interm.Header);
@@ -128,6 +133,11 @@ public partial class DesktopWorkflowTests
                 Assert.Equal("0:21.00 (1)", Assert.Single(Ranked(a).RankedIntermediates));
                 Assert.Equal("0:21.00 (1)", Assert.Single(Ranked(c).RankedIntermediates));
                 Assert.Equal("1:00.50", Ranked(a).DisplayTime);
+                Assert.Equal("1:00.50 (1)", Ranked(a).RankedRunTime);
+                Assert.Equal("1:01.00 (2, +0.50)", Ranked(c).RankedRunTime);
+                // TOTAL: the gap to the best total, without a rank.
+                Assert.Equal("2:00.50", Ranked(a).RankedTotalTime);
+                Assert.Equal("2:01.00 (+0.50)", Ranked(c).RankedTotalTime);
                 var previous = ranking.Columns.Single(x => x.Tag is "previousRun");
                 Assert.True(previous.IsVisible);
                 Assert.Equal("RUN 1", previous.Header);
@@ -146,6 +156,13 @@ public partial class DesktopWorkflowTests
         }
         finally { Directory.Delete(root, true); }
     }
+
+    [Theory]
+    [InlineData(20, "+0.20")]
+    [InlineData(5999, "+59.99")]
+    [InlineData(6234, "+1:02.34")]
+    public void GapsAreHundredthsWithMinutesFromOneMinute(long hundredths, string expected)
+        => Assert.Equal(expected, TimingGridRow.Gap(hundredths));
 
     [Fact]
     public void RankedIntermediateKeepsTheManualMarkBeforeTheRank()

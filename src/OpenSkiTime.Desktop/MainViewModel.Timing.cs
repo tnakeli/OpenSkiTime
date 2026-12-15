@@ -17,8 +17,17 @@ public sealed record TimingGridRow(TimingResult Result, long? Total, int? TotalR
     public long? PreviousRunHundredths { get; init; }
     // Rank in the previous run and at each intermediate of this run, within the row's ranking group.
     public int? PreviousRunRank { get; init; }
+    // Gap (hundredths) to the fastest of the row's ranking group: previous run, this run and the combined total.
+    public long? PreviousRunGap { get; init; }
+    public int? RunRank { get; init; }
+    public long? RunGap { get; init; }
+    public long? TotalGap { get; init; }
     public IReadOnlyList<int?> IntermediateRanks { get; init; } = [];
-    public string PreviousRunRanked => WithRank(PreviousRunTime, PreviousRunRank);
+    public string PreviousRunRanked => WithRank(PreviousRunTime, PreviousRunRank, PreviousRunGap);
+    // The run time with its rank in this run and the gap to the run's fastest, for example "1:02.34 (3, +0.20)".
+    public string RankedRunTime => Result.Status == TimingStatus.Finished ? WithRank(Time + ClockManualMark, RunRank, RunGap) : Status;
+    // The combined time with the gap to the best total, without a rank (RK already ranks it).
+    public string RankedTotalTime => Total is null ? TotalTime : TotalGap is > 0 ? $"{TotalTime} ({Gap(TotalGap.Value)})" : TotalTime;
     public IReadOnlyList<string> RankedIntermediates => Result.Splits
         .Select((x, i) => WithRank(x.Time + SplitMark(x), IntermediateRanks.ElementAtOrDefault(i))).ToArray();
     public string Category { get; init; } = "";
@@ -53,8 +62,12 @@ public sealed record TimingGridRow(TimingResult Result, long? Total, int? TotalR
     public string Label => $"{Bib} · {Name}";
     public string SplitTimes => string.Join("  ·  ", Result.Splits.Where(x => x.ObservationKey is not null).Select(x => $"I{x.Number} {x.Time}{SplitMark(x)}"));
     public bool HasSplits => Result.Splits.Any(x => x.ObservationKey is not null);
-    private static string WithRank(string time, int? rank) =>
-        rank is { } value ? string.Create(CultureInfo.InvariantCulture, $"{time} ({value})") : time;
+    private static string WithRank(string time, int? rank, long? gap = null) => rank is not { } value ? time
+        : gap is > 0 ? string.Create(CultureInfo.InvariantCulture, $"{time} ({value}, {Gap(gap.Value)})")
+        : string.Create(CultureInfo.InvariantCulture, $"{time} ({value})");
+    // "+0.20", or "+1:02.34" from one minute on; hundredths as ranked, never rounded.
+    public static string Gap(long hundredths) => "+" + (hundredths >= 6000 ? TimingTime.Format(hundredths)
+        : string.Create(CultureInfo.InvariantCulture, $"{hundredths / 100}.{hundredths % 100:00}"));
 }
 
 /// <summary>
@@ -719,6 +732,8 @@ public sealed partial class MainViewModel
             else if (target[i].Total != rows[i].Total || target[i].TotalRank != rows[i].TotalRank
                 || target[i].Category != rows[i].Category || target[i].DisplayRank != rows[i].DisplayRank || target[i].IsLatestFinish != rows[i].IsLatestFinish
                 || target[i].PreviousRunRank != rows[i].PreviousRunRank || !target[i].IntermediateRanks.SequenceEqual(rows[i].IntermediateRanks)
+                || target[i].PreviousRunGap != rows[i].PreviousRunGap || target[i].RunRank != rows[i].RunRank
+                || target[i].RunGap != rows[i].RunGap || target[i].TotalGap != rows[i].TotalGap
                 || !target[i].Result.Splits.SequenceEqual(rows[i].Result.Splits)
                 || target[i].Result != (rows[i].Result with { Splits = target[i].Result.Splits }))
             { target[i] = rows[i]; }

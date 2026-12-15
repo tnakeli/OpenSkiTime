@@ -466,7 +466,7 @@ public partial class DesktopWorkflowTests
             double TimeX(DataGrid grid)
             {
                 var cell = grid.GetVisualDescendants().OfType<TextBlock>()
-                    .FirstOrDefault(x => x.IsEffectivelyVisible && x.Text == latestRow.DisplayTime && x.DataContext is TimingGridRow row && row.Bib == latestRow.Bib);
+                    .FirstOrDefault(x => x.IsEffectivelyVisible && x.Text == latestRow.RankedRunTime && x.DataContext is TimingGridRow row && row.Bib == latestRow.Bib);
                 Assert.True(cell is not null, grid.Name + " shows no time for bib " + latestRow.Bib);
                 return cell.TranslatePoint(new Avalonia.Point(0, 0), window)!.Value.X;
             }
