@@ -25,7 +25,7 @@
       </local:FormRow>
       <local:FormRow>
         <StackPanel Grid.Column="0" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="GATES" Classes="fieldLabel" /><TextBox Text="{Binding Gates}" /></StackPanel>
-        <StackPanel Grid.Column="3" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="TURNING GATES" Classes="fieldLabel" /><TextBox Text="{Binding TurningGates}" /></StackPanel>
+        <StackPanel Grid.Column="3" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="DIRECTIONS" Classes="fieldLabel" ToolTip.Tip="Direction changes (turning gates) of the run" /><TextBox Text="{Binding TurningGates}" /></StackPanel>
         <StackPanel Grid.Column="6" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="START TIME" Classes="fieldLabel" /><TextBox Text="{Binding StartTime}" PlaceholderText="hh:mm" /></StackPanel>
       </local:FormRow>
     </StackPanel>

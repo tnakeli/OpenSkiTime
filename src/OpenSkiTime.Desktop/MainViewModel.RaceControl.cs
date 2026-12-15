@@ -84,6 +84,12 @@ public sealed partial class MainViewModel
         var entering = !IsTimingSection;
         SwitchSection(WorkspaceSection.Timing);
         if (!IsTimingSection) { return; }
+        if (workspace.Timing is { } current)
+        {
+            try { await ApplyRaceIntermediatesAsync(current); }
+            catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException)
+            { SetStatus("The race's intermediates were not updated: " + ex.Message, error: true); }
+        }
         ConfigureTimingCheckpoints();
         if (entering && workspace.Timing is { IsActive: true } timing)
             { await HoldTimingChannelsAsync(timing); }

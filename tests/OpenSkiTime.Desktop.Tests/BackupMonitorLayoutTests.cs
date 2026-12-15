@@ -45,6 +45,14 @@ public sealed class BackupMonitorLayoutTests
             Assert.True(grid.IsReadOnly); Assert.False(show.Focusable); Assert.False(hide.Focusable);
             Assert.True(panel.IsVisible); Assert.True(warning.IsVisible);
             Assert.True(panel.Bounds.Width <= width); Assert.True(panel.Bounds.Height < 220);
+            // Sort and filter as in the other list grids: filtering by point keeps the finish row only.
+            Assert.True(grid.CanUserSortColumns); Assert.True(GridColumnFilters.GetIsEnabled(grid));
+            GridColumnFilters.SetFilter(grid, "Position", "Finish");
+            Assert.Equal(["Finish"], grid.CollectionView!.Cast<BackupMonitorRow>().Select(x => x.Position));
+            GridColumnFilters.SetFilter(grid, "Position", "");
+            Assert.Equal(2, grid.CollectionView!.Cast<BackupMonitorRow>().Count());
+            var handGrid = view.FindControl<DataGrid>("HandTimesGrid")!;
+            Assert.True(handGrid.CanUserSortColumns); Assert.True(GridColumnFilters.GetIsEnabled(handGrid));
             var startHeight = view.FindControl<DataGrid>("AtStartGrid")!.Bounds.Height;
             focus.Focus();
             var point = hide.TranslatePoint(new Point(hide.Bounds.Width / 2, hide.Bounds.Height / 2), window)!.Value;

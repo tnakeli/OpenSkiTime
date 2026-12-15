@@ -2,14 +2,14 @@
 
 ## Race setup
 
-**Race setup** (between Competitions and Competitors in the navigation) shows every parameter of one race on one page, grouped on tabs, so the operator can check what is still missing before race day. The race is chosen in the picker at the top; the view opens on the active race, or on the first race of the series.
+**Race setup** (after PDF Factory in the navigation) shows every parameter of one race on one page, grouped on tabs, so the operator can check what is still missing before race day. The race is chosen in the picker at the top; the view opens on the active race, or on the first race of the series.
 
 | Tab | Parameters | Saved |
 | --- | --- | --- |
-| **Competition** | Short name, event name, date, location, nation; in a FIS race also FIS category, codex and season. Discipline, gender, runs and intermediates are shown and editable but always have a value. | **Save competition** |
+| **Competition** | Short name, event name, date, location, nation; in a FIS race also FIS category, codex and season. Discipline, gender and runs are shown and editable but always have a value. The number of intermediates is not a parameter here: it comes from the timing configuration (see [Settings](settings.md#timing-devices)). | **Save competition** |
 | **Course and TD** | Course, start and finish altitude, vertical drop, course length; in a FIS race also homologation and the technical delegate (surname, first name, nation, number). **Save TD to all races** and **Save Course & Homologation to all … races** work as in Competitions. | **Save competition** |
 | **Organization** | The jury (chief of race, referee, course chief, start referee, finish referee, chief of timing), and per run the course setter and forerunners. | Automatically |
-| **Runs** | Per run: start time, gates, turning gates, course, altitudes, vertical drop, course length; in a FIS race also the homologation. | Automatically |
+| **Runs** | Per run: start time, gates, directions (turning gates), course, altitudes, vertical drop, course length; in a FIS race also the homologation. | Automatically |
 | **Timing report** | The timing report defaults of this computer: chief of timing, timekeeper and the six standard equipment rows (brand and model). | **Save report defaults** |
 
 Each tab header shows how many of its parameters are given, for example `5/10`, in an amber chip while something is missing and in a green `✓ 10/10` chip when everything is given. The tooltip of the header and the line at the top of the tab name the missing parameters. Counts follow the editors as the operator types. Weather, snow and temperatures are race-day observations, not parameters, and stay in **Results → Race information**; timing report times are not shown here either.
@@ -30,7 +30,7 @@ Values that are often the same in several races can be copied from another race 
 | --- | --- |
 | **Competitions** (editor title row) and **Race setup → Course and TD** | Course, homologation, altitudes, vertical drop, course length and technical delegate into the competition editor; review them and **Save competition**. |
 | **Competitors → Organization**, **Race setup → Organization** | Jury (not the TD), course setters and forerunners. |
-| **Race setup → Runs** | Start time, gates, turning gates and course details per run. |
+| **Race setup → Runs** | Start time, gates, directions and course details per run. |
 | **Competitors → Category rules → Copy from event file…** | All category rules of another event file, replacing those of this series. Birth years are copied as they are; check them when the source file is from another season. |
 
 **Copy from…** opens a dialog: choose **This event file** or **Other event file…**, then the race. The dialog lists every value that changes, current and new (category rules with their position in the list), and nothing changes before **Apply**. Applying writes the editors, which save as if the values were typed (race information saves automatically; the competition editor on **Save competition**). Run *n* of the source goes to run *n* of this race; a run the source race does not have is left as it is. A forerunner that already has timing impulses cannot be removed by a copy: the save fails with **Not saved** as if it were deleted by hand.

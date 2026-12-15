@@ -73,7 +73,7 @@ public static class RaceCopy
             void Add(string label, string current, string value, Action<string> set) => fields.Add(new($"Run {run.Number} {label}", current, value, () => set(value)));
             Add("start time", run.StartTime, from.StartTime, x => run.StartTime = x);
             Add("gates", run.Gates, Number(from.Gates), x => run.Gates = x);
-            Add("turning gates", run.TurningGates, Number(from.TurningGates), x => run.TurningGates = x);
+            Add("directions", run.TurningGates, Number(from.TurningGates), x => run.TurningGates = x);
             Add("course", run.Course, from.Course, x => run.Course = x);
             Add("homologation", run.Homologation, from.Homologation, x => run.Homologation = x);
             Add("start altitude", run.StartAltitude, Number(from.StartAltitude), x => run.StartAltitude = x);

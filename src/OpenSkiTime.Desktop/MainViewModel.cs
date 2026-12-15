@@ -476,7 +476,8 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             var revision = workspace.Timing?.IsActive == true
                 ? (await workspace.ReadAsync()).Revision
                 : _current?.Revision ?? throw new SeriesFileException("Open an event series first.");
-            var values = DraftCompetition().Validated();
+            // The intermediate count is not edited here: it follows the timing configuration (see SaveRaceIntermediatesAsync).
+            var values = (DraftCompetition() with { IntermediateCount = Competitions.FirstOrDefault(c => c.Id == _editingCompetitionId)?.Values.IntermediateCount ?? 0 }).Validated();
             var details = await workspace.SaveCompetitionAsync(_editingCompetitionId, values, revision, shareCourse, shareTd);
             var id = _editingCompetitionId;
             if (shareCourse || shareTd) { InvalidateCompetitionInformation(details.Competitions.Select(c => c.Id)); }

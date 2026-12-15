@@ -62,7 +62,7 @@ public static class RaceSetupChecklist
         {
             var label = $"Run {run.Number}";
             List<SetupItem> items = [new($"{label} start time", Given(run.StartTime)), new($"{label} gates", Given(run.Gates)),
-                new($"{label} turning gates", Given(run.TurningGates)), new($"{label} course", Given(run.Course)),
+                new($"{label} directions", Given(run.TurningGates)), new($"{label} course", Given(run.Course)),
                 new($"{label} start altitude", Given(run.StartAltitude)), new($"{label} finish altitude", Given(run.FinishAltitude)),
                 new($"{label} vertical drop", Given(run.Drop)), new($"{label} course length", Given(run.Length))];
             if (fis) { items.Add(new($"{label} homologation", Given(run.Homologation))); }

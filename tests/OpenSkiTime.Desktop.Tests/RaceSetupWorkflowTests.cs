@@ -174,7 +174,7 @@ public partial class DesktopWorkflowTests
                 Assert.Equal(5, vm.SetupCourseProgress.Given);
                 Assert.Equal(18, vm.SetupRunsProgress.Total); // nine per run, homologation included in a FIS race
                 vm.ResultsRuns[1].Gates = "52";
-                Assert.Contains(vm.SetupRunsProgress.Missing, x => x == "Run 2 turning gates");
+                Assert.Contains(vm.SetupRunsProgress.Missing, x => x == "Run 2 directions");
                 Assert.DoesNotContain(vm.SetupRunsProgress.Missing, x => x == "Run 2 gates");
 
                 await vm.SaveCompetitionCommand.ExecuteAsync(null);

@@ -4,7 +4,7 @@ The title bar shows OpenSkiTime, the active competition's short label and run (f
 
 On Windows the navy bar is the window's title bar: drag its empty area to move the window, double-click to maximize or restore, and Windows' own minimize, maximize and close buttons remain at the right. **File** holds New series, Open file, Open recent, Backup / transfer and Close file. **Settings** opens the settings view and its menu goes directly to a settings tab.
 
-**Race setup**, between Competitions and Competitors, lists every parameter of one race on tabs with how many are given; see [Race setup](race-setup.md).
+**Race setup**, after PDF Factory (before Audit trail), lists every parameter of one race on tabs with how many are given; see [Race setup](race-setup.md).
 
 With **Settings > About > Advanced > Enable advanced mode**, **Audit trail** appears immediately after **PDF Factory**. It keeps the shared competition/run context and works without an open series for existing-log inspection and support export. See [Audit trail and support bundles](audit-trail.md).
 

@@ -45,10 +45,9 @@
                     <StackPanel Grid.Column="9" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="DATE *" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionDateText}" PlaceholderText="dd.mm.yyyy" MaxLength="10" /></StackPanel>
                   </local:FormRow>
                   <local:FormRow>
-                    <StackPanel Grid.Column="0" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="DISCIPLINE" Classes="fieldLabel" /><ComboBox ItemsSource="{Binding Disciplines}" SelectedItem="{Binding CompetitionDiscipline}" /></StackPanel>
-                    <StackPanel Grid.Column="3" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="GENDER" Classes="fieldLabel" /><ComboBox ItemsSource="{Binding CompetitionGenders}" SelectedItem="{Binding CompetitionGender}" /></StackPanel>
-                    <StackPanel Grid.Column="6" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="RUNS" Classes="fieldLabel" /><NumericUpDown Value="{Binding CompetitionRunCount}" Minimum="1" Maximum="99" FormatString="0" /></StackPanel>
-                    <StackPanel Grid.Column="9" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="INTERMEDIATES" Classes="fieldLabel" /><NumericUpDown Value="{Binding CompetitionIntermediateCount}" Minimum="0" Maximum="20" FormatString="0" /></StackPanel>
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="DISCIPLINE" Classes="fieldLabel" /><ComboBox ItemsSource="{Binding Disciplines}" SelectedItem="{Binding CompetitionDiscipline}" /></StackPanel>
+                    <StackPanel Grid.Column="4" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="GENDER" Classes="fieldLabel" /><ComboBox ItemsSource="{Binding CompetitionGenders}" SelectedItem="{Binding CompetitionGender}" /></StackPanel>
+                    <StackPanel Grid.Column="8" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="RUNS" Classes="fieldLabel" /><NumericUpDown Value="{Binding CompetitionRunCount}" Minimum="1" Maximum="99" FormatString="0" /></StackPanel>
                   </local:FormRow>
                   <local:FormRow>
                     <StackPanel Grid.Column="0" Grid.ColumnSpan="9" Classes="field"><TextBlock Text="LOCATION" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionLocation}" /></StackPanel>

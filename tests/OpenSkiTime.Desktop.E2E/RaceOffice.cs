@@ -130,7 +130,6 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
         app.SetText(FieldAfter(form, "SHORT NAME *"), c.ShortLabel); Pause();
         app.SetText(FieldAfter(form, "EVENT NAME *"), c.Name); Pause();
         app.SetText(FieldAfter(form, "FIS CATEGORY"), c.Calendar!.Category);
-        SetNumber(FieldAfter(form, "INTERMEDIATES"), c.IntermediateCount);
         app.SetText(FieldAfter(form, "FIS CODEX"), c.FisCode!);
         Select(FieldAfter(form, "GENDER"), OpenSkiTime.Application.CompetitionGenderLabels.Format(c.Calendar.Gender));
         var td = c.Calendar.TechnicalDelegate!;
@@ -571,7 +570,7 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
         {
             var heading = $"Run {run}";
             app.SetText(FieldAfter(heading, "GATES"), run == 1 ? "58" : "60"); Pause();
-            app.SetText(FieldAfter(heading, "TURNING GATES"), run == 1 ? "56" : "58"); Pause();
+            app.SetText(FieldAfter(heading, "DIRECTIONS"), run == 1 ? "56" : "58"); Pause();
             app.SetText(FieldAfter(heading, "START TIME"), run == 1 ? "10:00" : "13:00"); Pause();
             var setter = setters[run - 1].Split('|');
             var first = FieldAfter(heading, "SETTER SURNAME");

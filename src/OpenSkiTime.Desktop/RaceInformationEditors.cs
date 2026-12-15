@@ -79,7 +79,7 @@ public sealed partial class RaceRunEditor : ObservableObject
     private static decimal? Temperature(string value) => value.Trim().Length == 0 ? null
         : decimal.TryParse(value.Replace(',', '.'), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var n) ? n
         : throw new DomainValidationException("Enter temperature as a decimal number in °C.");
-    public RaceRunInformation Values => new(Number, Setter.Values, Integer(Gates, "Gates"), Integer(TurningGates, "Turns"),
+    public RaceRunInformation Values => new(Number, Setter.Values, Integer(Gates, "Gates"), Integer(TurningGates, "Directions"),
         StartTime.Trim(), Course.Trim(), Integer(StartAltitude, "Start altitude"), Integer(FinishAltitude, "Finish altitude"),
         Integer(Drop, "Drop"), Integer(Length, "Length"), Homologation.Trim(), Forerunners.Select(x => x.Values).ToArray(),
         new(Conditions.Trim(), Snow.Trim(), Temperature(StartTemperature), Temperature(FinishTemperature), WeatherSource, Temperature(UnlocatedTemperature)));

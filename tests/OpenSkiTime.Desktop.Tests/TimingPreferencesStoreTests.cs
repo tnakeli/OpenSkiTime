@@ -71,7 +71,8 @@ public sealed class TimingPreferencesStoreTests : IDisposable
         Assert.Equal(("7", 0, 1), (c.Start!.Connection.UsbId, c.Start.Channel, c.Finish!.Channel));
         Assert.Equal([2, 3], c.Intermediates.Select(x => x.Channel));
         Assert.Equal(("COM9", 0, 1), (c.BackupStart!.Connection.Port, c.BackupStart.Channel, c.BackupFinish!.Channel));
-        Assert.Equal(new BackupClockWarnings(1, 10, 5), c.BackupWarnings);
+        // The former defaults (1 ms, 10 ms) take the current ones.
+        Assert.Equal(new BackupClockWarnings(50, 100, 5), c.BackupWarnings);
         Assert.Contains(result.MigrationNotes, x => x.Contains("B Clock", StringComparison.Ordinal));
         // Legacy files stay unchanged; nothing is written until the operator saves.
         Assert.Equal(before, File.ReadAllText(Path.Combine(_root, "timing-settings.json")));

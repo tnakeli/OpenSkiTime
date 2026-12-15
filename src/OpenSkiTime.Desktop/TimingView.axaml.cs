@@ -38,6 +38,16 @@ public sealed partial class TimingView : UserControl
         ConfigureDragging();
         ConfigureManualTimestamps();
         this.FindControl<DataGrid>("RankingGrid")!.LayoutUpdated += (_, _) => AlignLatestFinishers();
+        // The B and hand time panels open in their own order (latest competitor first); a column sort lasts while shown.
+        ResetSortWhenShown("BackupTimesPanel", "BackupTimesGrid");
+        ResetSortWhenShown("HandTimesPanel", "HandTimesGrid");
+    }
+
+    private void ResetSortWhenShown(string panelName, string gridName)
+    {
+        var grid = this.FindControl<DataGrid>(gridName)!;
+        this.FindControl<Border>(panelName)!.PropertyChanged += (_, e) =>
+        { if (e.Property == IsVisibleProperty && e.NewValue is true) { GridColumnFilters.ResetSort(grid); } };
     }
 
     private void BindViewModel(MainViewModel? vm)

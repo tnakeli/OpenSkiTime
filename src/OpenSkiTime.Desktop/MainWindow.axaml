@@ -76,13 +76,13 @@
       <WrapPanel Classes="sectionNavigation" Orientation="Horizontal">
         <Button Content="Event series" Command="{Binding ShowSeriesCommand}" Click="Navigation_Click" Classes="sectionNav" Classes.active="{Binding IsSeriesSection}" />
         <Button Content="Competitions" Command="{Binding ShowCompetitionsCommand}" Click="Navigation_Click" IsEnabled="{Binding CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding IsCompetitionsSection}" />
-        <Button Name="RaceSetupButton" Content="Race setup" Command="{Binding ShowRaceSetupCommand}" Click="Navigation_Click" IsEnabled="{Binding CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding IsRaceSetupSection}" />
         <Button Content="Competitors" Command="{Binding ShowCompetitorsCommand}" Click="Navigation_Click" IsEnabled="{Binding CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding IsCompetitorsSection}" />
         <Button Name="DrawMenuButton" Content="Start lists" Click="DrawMenu_Click" IsEnabled="{Binding CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding IsDrawSection}" />
         <Button Name="TimingMenuButton" Content="Timing" Click="TimingMenu_Click" IsEnabled="{Binding CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding IsTimingSection}" />
         <Button Name="ResultsMenuButton" Content="Results" Click="ResultsMenu_Click" IsEnabled="{Binding CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding IsResultsSection}" />
         <Button Name="TimingReportMenuButton" Content="Timing report" Click="TimingReportMenu_Click" IsEnabled="{Binding CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding IsTimingReportSection}" />
         <Button Name="PdfFactoryButton" Content="PDF Factory" Click="PdfFactoryMenu_Click" IsEnabled="{Binding CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding IsPdfFactorySection}" />
+        <Button Name="RaceSetupButton" Content="Race setup" Command="{Binding ShowRaceSetupCommand}" Click="Navigation_Click" IsEnabled="{Binding CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding IsRaceSetupSection}" />
         <Button Name="AuditTrailButton" Content="Audit trail" Command="{Binding ShowAuditTrailCommand}" Click="Navigation_Click" IsVisible="{Binding AdvancedMode}" Classes="sectionNav" Classes.active="{Binding IsAuditTrailSection}" />
       </WrapPanel>
     </Border>
@@ -292,21 +292,17 @@
                   </StackPanel>
                 </local:FormRow>
                 <local:FormRow>
-                  <StackPanel Grid.Column="0" Grid.ColumnSpan="3" Classes="field">
+                  <StackPanel Grid.Column="0" Grid.ColumnSpan="4" Classes="field">
                     <TextBlock Text="DISCIPLINE" Classes="fieldLabel" />
                     <ComboBox ItemsSource="{Binding Disciplines}" SelectedItem="{Binding CompetitionDiscipline}" />
                   </StackPanel>
-                  <StackPanel Grid.Column="3" Grid.ColumnSpan="3" Classes="field">
+                  <StackPanel Grid.Column="4" Grid.ColumnSpan="4" Classes="field">
                     <TextBlock Text="GENDER" Classes="fieldLabel" />
                     <ComboBox ItemsSource="{Binding CompetitionGenders}" SelectedItem="{Binding CompetitionGender}" />
                   </StackPanel>
-                  <StackPanel Grid.Column="6" Grid.ColumnSpan="3" Classes="field">
+                  <StackPanel Grid.Column="8" Grid.ColumnSpan="4" Classes="field">
                     <TextBlock Text="RUNS" Classes="fieldLabel" />
                     <NumericUpDown Value="{Binding CompetitionRunCount}" Minimum="1" Maximum="99" FormatString="0" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="9" Grid.ColumnSpan="3" Classes="field">
-                    <TextBlock Text="INTERMEDIATES" Classes="fieldLabel" />
-                    <NumericUpDown Value="{Binding CompetitionIntermediateCount}" Minimum="0" Maximum="20" FormatString="0" />
                   </StackPanel>
                 </local:FormRow>
                 <local:FormRow>
