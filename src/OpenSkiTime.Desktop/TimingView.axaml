@@ -5,7 +5,7 @@
   <ControlTheme x:Key="DataGridCellTextBlockTheme" TargetType="TextBlock"><Setter Property="Margin" Value="6,0" /><Setter Property="VerticalAlignment" Value="Center" /></ControlTheme>
  </UserControl.Resources>
  <UserControl.Styles>
-  <Style Selector="Button.backupWarning"><Setter Property="Background" Value="{DynamicResource BannerWarningBrush}" /><Setter Property="Foreground" Value="{DynamicResource BannerWarningTextBrush}" /></Style>
+  <Style Selector="ToggleButton.backupWarning"><Setter Property="Background" Value="{DynamicResource BannerWarningBrush}" /><Setter Property="Foreground" Value="{DynamicResource BannerWarningTextBrush}" /></Style>
   <Style Selector="Border.backupClockProblem"><Setter Property="Background" Value="{DynamicResource BannerWarningBrush}" /></Style>
   <Style Selector="Border.backupClockProblem TextBlock"><Setter Property="Foreground" Value="{DynamicResource BannerWarningTextBrush}" /></Style>
  </UserControl.Styles>
@@ -47,9 +47,10 @@
       <TextBlock Name="BackupClockStatusText" Classes="raceConnectionText" Text="{Binding BackupClockStatusText}" MaxWidth="300" TextTrimming="CharacterEllipsis" />
      </Border>
      <Button Name="RetryBackupClockButton" Content="Retry B" Command="{Binding RetryBackupClockCommand}" Classes="compactAction" Focusable="False" ToolTip.Tip="Reconnect B Clock (or retry its storage). A timing is not interrupted.">
-      <Button.IsVisible><MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="CanRetryBackupClock" /><Binding Path="HasBackupClockProblem" /></MultiBinding></Button.IsVisible>
+      <Button.IsVisible><MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="CanRetryBackupClock" /><Binding Path="HasBackupDeviceProblem" /></MultiBinding></Button.IsVisible>
      </Button>
-     <Button Name="ShowBackupButton" Content="{Binding BackupButtonText}" Command="{Binding ShowBackupCommand}" IsEnabled="{Binding CanShowBackup}" Classes="compactAction" Classes.backupWarning="{Binding HasBackupWarning}" Focusable="False" ToolTip.Tip="Show independent B timestamps for 30 seconds. A timing remains unchanged." />
+     <Button Name="IgnoreBackupWarningButton" Content="Ignore B warning" Command="{Binding IgnoreBackupWarningCommand}" IsVisible="{Binding CanIgnoreBackupWarning}" Classes="compactAction" Focusable="False" ToolTip.Tip="Ignore the B warnings shown now (missing B signal, B without A, time difference). A timing is unchanged; a new warning is shown again." />
+     <ToggleButton Name="ShowBackupButton" Content="{Binding BackupButtonText}" IsChecked="{Binding ShowBackupTimes}" IsEnabled="{Binding CanShowBackup}" Classes="compactAction" Classes.backupWarning="{Binding HasBackupWarning}" Focusable="False" ToolTip.Tip="Show independent B timestamps next to A. Read-only: B never changes A timing." />
     </StackPanel>
     <Border Classes="stripDivider" Height="20" VerticalAlignment="Center" IsVisible="{Binding ShowHandClockStrip}" />
     <StackPanel Name="HandClockStrip" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding ShowHandClockStrip}">
@@ -242,7 +243,7 @@
     <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding BackupDisplayLabel}" Classes="fieldLabel" VerticalAlignment="Center" /><Button Name="HideBackupButton" Grid.Column="1" Content="Hide B" Command="{Binding HideBackupCommand}" Classes="secondaryAction compactAction" Focusable="False" /></Grid>
     <DataGrid Grid.Row="1" Name="BackupTimesGrid" ItemsSource="{Binding BackupMonitorRows}" AutoGenerateColumns="False" IsReadOnly="True" local:GridColumnFilters.IsEnabled="True" RowHeight="24" MaxHeight="145" Focusable="False">
      <DataGrid.Columns>
-      <DataGridTextColumn Header="BIB" Binding="{Binding Bib}" Width="48" /><DataGridTextColumn Header="POINT" Binding="{Binding Position}" Width="70" />
+      <DataGridTextColumn Header="BIB" Binding="{Binding BibText}" SortMemberPath="Bib" Tag="filter:BibText" Width="48" /><DataGridTextColumn Header="POINT" Binding="{Binding Position}" Width="70" />
       <DataGridTextColumn Header="A" Binding="{Binding A}" Width="160" /><DataGridTextColumn Header="B" Binding="{Binding B}" Width="160" />
       <DataGridTextColumn Header="B − A (s)" Binding="{Binding Difference}" SortMemberPath="DifferenceValue" Tag="filter:Difference" Width="116" /><DataGridTextColumn Header="CHECK" Binding="{Binding Status}" Width="*" MinWidth="90" />
      </DataGrid.Columns>

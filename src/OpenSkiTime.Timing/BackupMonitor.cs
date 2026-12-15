@@ -5,6 +5,10 @@ public sealed record BackupComparisonRow(int Bib, string Position, long? ATicks,
 {
     // False for A observations that existed before this B session connected; they are never reported as missing.
     public bool Monitored { get; init; } = true;
+    // The warning the operator chose to ignore; Warning is then empty and the row no longer counts as a problem.
+    public string IgnoredWarning { get; init; } = "";
+    // Identity of the A impulse, B-only impulse or elapsed pair the row describes.
+    public string RowKey { get; init; } = "";
 }
 public sealed record BackupMonitorSnapshot(IReadOnlyList<BackupComparisonRow> Rows, IReadOnlyList<string> Warnings);
 
@@ -15,6 +19,11 @@ public sealed class BackupMonitor
     private Guid? _list;
     private readonly HashSet<string> _beforeConnection = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTimeOffset> _firstSeen = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTimeOffset> _firstSeenB = new(StringComparer.Ordinal);
+    // Warnings the operator ignored, by row identity and warning text: a different later warning on the same row shows again.
+    private readonly HashSet<string> _ignored = new(StringComparer.Ordinal);
+    private BackupMonitorSnapshot _last = new([], []);
+    private TimingObservation[] _bOnly = [];
     private TimingSnapshot? _lastA;
     private IReadOnlyList<TimingObservation>? _lastB;
     private long _lastTolerance;
@@ -45,6 +54,15 @@ public sealed class BackupMonitor
             var evidence = b.Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null && x.Channel is 0 or 1)
                 .Select(x => new EvidenceTimestamp(x.Key, x.DeviceTicks!.Value, x.Precision, x.Channel, x.Message)).ToArray();
             _matches = TimingEvidenceMatching.Match(targets, evidence, policy.PairingToleranceTicks);
+            // B impulses with no A impulse of the same position nearby (assigned or not): A may have missed them.
+            var matched = _matches.Where(x => x.Evidence is not null).Select(x => x.Evidence!.Key).ToHashSet(StringComparer.Ordinal);
+            var aTimes = a.Observations.Select(x => x.Observation)
+                .Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null && x.Channel is 0 or 1)
+                .Select(x => (Channel: x.Channel!.Value, Ticks: x.DeviceTicks!.Value)).ToArray();
+            _bOnly = b.Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is { } ticks && x.Channel is 0 or 1 && !matched.Contains(x.Key)
+                    && !aTimes.Any(t => t.Channel == x.Channel && Math.Abs(t.Ticks - ticks) <= policy.PairingToleranceTicks))
+                .OrderBy(x => x.DeviceTicks).ToArray();
+            foreach (var item in _bOnly) { _firstSeenB.TryAdd(item.Key, now); }
             _aByKey = observations;
             _bByKey = b.ToDictionary(x => x.Key, StringComparer.Ordinal);
             _lastA = a; _lastB = b; _lastTolerance = policy.PairingToleranceTicks;
@@ -56,8 +74,8 @@ public sealed class BackupMonitor
                 ? policy.Warning(match.Target.Channel, match.DifferenceTicks, now - seen) : null;
             if (warning is not null && match.State.StartsWith("Ambiguous", StringComparison.Ordinal))
             { warning = "B match ambiguous · check timestamps"; }
-            rows.Add(new(match.Target.Bib, match.Target.Channel == 0 ? "Start" : "Finish", match.Target.Ticks,
-                match.Evidence?.Ticks, match.DifferenceTicks, warning ?? "") { Monitored = _firstSeen.ContainsKey(match.Target.Key) });
+            rows.Add(Ignorable(new(match.Target.Bib, match.Target.Channel == 0 ? "Start" : "Finish", match.Target.Ticks,
+                match.Evidence?.Ticks, match.DifferenceTicks, warning ?? "") { Monitored = _firstSeen.ContainsKey(match.Target.Key) }, match.Target.Key));
         }
         var byPosition = rows.ToDictionary(x => (x.Bib, x.Position));
         var matchedB = _matches.Where(x => x.Evidence is not null).ToDictionary(x => (x.Target.Bib, x.Target.Channel), x => x.Evidence!.Key);
@@ -81,25 +99,38 @@ public sealed class BackupMonitor
             var delta = elapsedB - elapsedA;
             var warning = monitored && Math.Abs(delta) > policy.StartWarningTicks + policy.FinishWarningTicks
                 ? "A/B elapsed-time difference" : "";
-            rows.Add(new(result.Bib, "Elapsed", elapsedA, elapsedB, delta, warning, true));
+            rows.Add(Ignorable(new(result.Bib, "Elapsed", elapsedA, elapsedB, delta, warning, true), "elapsed:" + result.Bib));
         }
-        return new(rows, rows.Where(x => x.Warning.Length != 0)
-            .Select(x => $"Bib {x.Bib} {x.Position.ToLowerInvariant()}: {x.Warning}").ToArray());
+        // After the elapsed rows: B-only rows have no bib (0), so they are not part of the per-bib lookups above.
+        foreach (var item in _bOnly)
+        {
+            var late = now - _firstSeenB[item.Key] >= TimeSpan.FromTicks(policy.MissingGraceTicks);
+            rows.Add(Ignorable(new(0, item.Channel == 0 ? "Start" : "Finish", null, item.DeviceTicks, null, late ? "A signal missing (B only)" : ""), item.Key));
+        }
+        _last = new(rows, rows.Where(x => x.Warning.Length != 0)
+            .Select(x => (x.Bib == 0 ? "B only" : $"Bib {x.Bib}") + $" {x.Position.ToLowerInvariant()}: {x.Warning}").ToArray());
+        return _last;
     }
+
+    // Ignores every warning shown now. A warning that appears later, or a different warning on the same row, is shown again.
+    public void IgnoreCurrentWarnings()
+    {
+        foreach (var row in _last.Rows.Where(x => x.Warning.Length != 0)) { _ignored.Add(IgnoreKey(row.RowKey, row.Warning)); }
+    }
+
+    private BackupComparisonRow Ignorable(BackupComparisonRow row, string key)
+    {
+        row = row with { RowKey = key };
+        return row.Warning.Length != 0 && _ignored.Contains(IgnoreKey(key, row.Warning)) ? row with { IgnoredWarning = row.Warning, Warning = "" } : row;
+    }
+
+    private static string IgnoreKey(string rowKey, string warning) => rowKey + "\n" + warning;
 
     public void Reset()
     {
-        _session = _list = null; _beforeConnection.Clear(); _firstSeen.Clear();
+        _session = _list = null; _beforeConnection.Clear(); _firstSeen.Clear(); _firstSeenB.Clear(); _ignored.Clear();
+        _last = new([], []); _bOnly = [];
         _lastA = null; _lastB = null; _matches = [];
         _aByKey.Clear(); _bByKey.Clear();
     }
-}
-
-public sealed class BackupDisplayWindow
-{
-    private DateTimeOffset? _until;
-    public void Show(DateTimeOffset now) => _until = now.AddSeconds(30);
-    public void Hide() => _until = null;
-    public bool IsVisible(DateTimeOffset now) => _until is { } until && now < until;
-    public int RemainingSeconds(DateTimeOffset now) => IsVisible(now) ? (int)Math.Ceiling((_until!.Value - now).TotalSeconds) : 0;
 }

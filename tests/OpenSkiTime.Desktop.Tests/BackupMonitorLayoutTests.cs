@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -39,7 +40,8 @@ public sealed class BackupMonitorLayoutTests
             var panel = view.FindControl<Border>("BackupTimesPanel")!;
             var grid = view.FindControl<DataGrid>("BackupTimesGrid")!;
             var warning = view.FindControl<TextBlock>("BackupWarningText")!;
-            Assert.Same(vm.ShowBackupCommand, show.Command);
+            // A toggle like Hand times: it stays on until switched off.
+            Assert.IsType<ToggleButton>(show); Assert.True(((ToggleButton)show).IsChecked);
             Assert.Contains("backupWarning", show.Classes);
             Assert.Equal(Color.Parse("#F3C969"), Assert.IsAssignableFrom<ISolidColorBrush>(show.Background).Color);
             Assert.True(grid.IsReadOnly); Assert.False(show.Focusable); Assert.False(hide.Focusable);
