@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-## [0.7.1] - 2026-12-15
+## [0.7.2] - 2026-12-15
 
 This version uses live protocol 2 and keeps the `.ost` series format of 0.7.0.
 
@@ -16,9 +16,11 @@ This version uses live protocol 2 and keeps the `.ost` series format of 0.7.0.
 - **Intermediates from timing roles.** Intermediate times come from the configured timing roles.
 - **Registrations from regs-youth.fissi.fi** for non-FIS competitions, with an API key of their own in Settings. The club is read from the fissi.fi services.
 - **B Clock in Timing:** a B times toggle, an Ignore B warning, and a warning about B impulses without an A time.
-- **Timing ranking:** run rank and gap in the run columns, and gap in TOTAL.
+- **Timing ranking:** run rank in the run columns, and with **Details** the gap to the fastest in the run columns and TOTAL.
 - **Nation column** in the On course list.
 - **Clear button** for the equipment rows of the timing report.
+- **Details in Timing.** A **Details** toggle in the Timing header, left of the live timing channels, shows nation, club and the gaps to the fastest. It is off by default to keep the race panes readable, and remembered for this user.
+- **Youth races found by their date.** A competition that is not a FIS race and has no registration codex is looked for in regs-youth.fissi.fi by the codexes of its date (`YYYYMMDDXX`, for example `2026121101`). The race is used only when its discipline, gender and place agree with the competition and no other competition of the day could be the same race.
 
 ### Changed
 
@@ -37,6 +39,12 @@ This version uses live protocol 2 and keeps the `.ost` series format of 0.7.0.
 ### Fixed
 
 - **Penalty calculation:** missing FIS points are counted only within the five selected finishers.
+- **Gender of youth racers.** Athletes from a mixed regs-youth.fissi.fi race get the gender the service gives for each of them, not the race's.
+- **Ranking columns in Timing** are wide enough for their intermediate times, ranks and gaps.
+
+## [0.7.1] - 2026-12-15
+
+Not published. Its changes are in 0.7.2.
 
 ## [0.7.0] - 2026-12-13
 
@@ -324,7 +332,8 @@ First public preview of the Windows application, for rehearsals and evaluation. 
 - Local category draws, special Cup, youth, snow-seed and three-run formats are not supported. Automatic backup-time substitution and production FIS submission are pending.
 - ALGE native USB needs the vendor driver and SDK, installed separately.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.0...v0.7.2
 [0.7.1]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.5...v0.7.0
 [0.6.5]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.4...v0.6.5

@@ -19,6 +19,8 @@ Live protocol: 2
 
 ## [0.12.1] - 2026-12-05
 
+Live protocol: 2
+
 ### Changed
 
 - Shared PDFs have their own view: a **Documents** button beside the Run buttons (or **Entries** before the draw) shows the document list instead of the results, and a Run button returns to the race.
