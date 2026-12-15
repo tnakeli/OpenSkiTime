@@ -101,4 +101,21 @@ internal sealed class ColumnGridController<T> where T : class
         : left is IComparable comparable ? comparable.CompareTo(right) : StringComparer.OrdinalIgnoreCase.Compare(Text(left), Text(right));
 
     public void Detach() { _grid.Sorting -= OnSorting; FilterMenu?.Hide(); }
+
+    // A hidden column cannot show its filter, so its filter is cleared rather than left hiding rows without a sign.
+    public void ClearHiddenFilters()
+    {
+        var hidden = _grid.Columns.Where(x => !x.IsVisible && !string.IsNullOrEmpty(x.SortMemberPath) && _filters.ContainsKey(x.SortMemberPath))
+            .Select(x => x.SortMemberPath).ToArray();
+        if (hidden.Length == 0) { return; }
+        _changing?.Invoke(true);
+        try
+        {
+            var selected = _grid.SelectedItems.OfType<T>().ToArray();
+            foreach (var key in hidden) { _filters.Remove(key); }
+            _view.Refresh(); RestoreSelection(selected);
+            foreach (var header in _headers) { header.Refresh(); }
+        }
+        finally { _changing?.Invoke(false); }
+    }
 }

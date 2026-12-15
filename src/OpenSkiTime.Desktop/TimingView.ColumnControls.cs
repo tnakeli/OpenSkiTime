@@ -75,14 +75,20 @@ public sealed partial class TimingView
         {
             foreach (var column in this.FindControl<DataGrid>(name)!.Columns)
             {
-                double? width = column.Tag switch
+                (double Compact, double Detailed)? widths = column.Tag switch
                 {
-                    "runTime" or "previousRun" => details ? 196 : 132,
-                    "total" => details ? 172 : 104,
-                    "intermediate" => IntermediateWidth,
+                    "runTime" or "previousRun" => (132, 196),
+                    "total" => (104, 172),
+                    "intermediate" => (IntermediateWidth, IntermediateWidth),
                     _ => null,
                 };
-                if (width is { } value && (!column.Width.IsAbsolute || Math.Abs(column.Width.Value - value) > 0.5)) { column.Width = new DataGridLength(value); }
+                if (widths is not { } pair) { continue; }
+                var value = details ? pair.Detailed : pair.Compact;
+                // The minimum follows too (the declared one would keep a compact column wide): a detailed column may give way
+                // down to its compact width in a narrow pane, never below the header's needs.
+                var floor = name == "RankingGrid" && column.Header is string label ? Math.Max(pair.Compact, ColumnHeaderControls.RequiredWidth(label)) : 0;
+                if (Math.Abs(column.MinWidth - floor) > 0.5) { column.MinWidth = floor; }
+                if (!column.Width.IsAbsolute || Math.Abs(column.Width.Value - value) > 0.5) { column.Width = new DataGridLength(value); }
             }
         }
     }

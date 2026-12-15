@@ -96,11 +96,22 @@ public partial class DesktopWorkflowTests
                 Assert.False(vm.ShowTimingDetails);
                 Assert.Equal("1:01.00 (3)", Ranked(b).RankedRunTime);
                 Assert.All(ranking.Columns.Where(x => x.Header is "NAT" or "CLUB"), x => Assert.False(x.IsVisible));
-                var narrow = ranking.Columns.Single(x => x.Tag is "runTime").Width.Value;
-                // With Details the run column gives the rank in the run and the gap to the fastest, in a wider column.
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                var narrow = ranking.Columns.Single(x => x.Tag is "runTime").ActualWidth;
+                // With Details the run column gives the rank in the run and the gap to the fastest, in a wider column. The
+                // selected competitor stays selected, also when nobody is selected.
+                vm.SelectedTimingRow = vm.TimingRows.Single(x => x.Bib == b);
                 vm.ShowTimingDetails = true;
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                Assert.Equal(b, vm.SelectedTimingRow?.Bib);
                 Assert.All(ranking.Columns.Where(x => x.Header is "NAT" or "CLUB"), x => Assert.True(x.IsVisible));
-                Assert.True(ranking.Columns.Single(x => x.Tag is "runTime").Width.Value > narrow);
+                Assert.True(ranking.Columns.Single(x => x.Tag is "runTime").ActualWidth > narrow + 30);
+                vm.SelectedTimingRow = null;
+                vm.ShowTimingDetails = false; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                Assert.Null(vm.SelectedTimingRow);
+                Assert.Equal(narrow, ranking.Columns.Single(x => x.Tag is "runTime").ActualWidth, 1);
+                vm.ShowTimingDetails = true; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                Assert.Null(vm.SelectedTimingRow);
                 Assert.True(new UiPreferencesStore().Load().TimingDetails);
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 Assert.Equal("1:00.00 (1)", Ranked(a).RankedRunTime);

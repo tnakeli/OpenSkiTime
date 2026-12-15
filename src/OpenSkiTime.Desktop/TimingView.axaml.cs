@@ -73,7 +73,12 @@ public sealed partial class TimingView : UserControl
         if (e.PropertyName == nameof(MainViewModel.TimestampSort)) { UpdateTimestampSortHeaders(); }
         if (e.PropertyName == nameof(MainViewModel.HasTimingIntermediates)) { ConfigureColumns(); }
         if (e.PropertyName == nameof(MainViewModel.TimingRun)) { ConfigureRankingColumns(); }
-        if (e.PropertyName == nameof(MainViewModel.ShowTimingDetails) && _viewModel is { } details) { ApplyRankingWidths(details); }
+        if (e.PropertyName == nameof(MainViewModel.ShowTimingDetails) && _viewModel is { } details)
+        {
+            ApplyRankingWidths(details);
+            // After the columns' visibility bindings have followed the change.
+            Dispatcher.UIThread.Post(() => _rankingColumnControls?.ClearHiddenFilters(), DispatcherPriority.Background);
+        }
         if (e.PropertyName == nameof(MainViewModel.TimingChannelStates)) { UpdateChannelVisibility(); }
         if (e.PropertyName == nameof(MainViewModel.RaceQueueVersion))
         { Dispatcher.UIThread.Post(ScrollToNext, DispatcherPriority.Background); }

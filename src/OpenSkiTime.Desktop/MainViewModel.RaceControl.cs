@@ -149,9 +149,12 @@ public sealed partial class MainViewModel
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { SetStatus("Timing details could not be remembered. Check local application data permissions.", error: true); }
         }
-        // The rows carry their gaps: rebuild them from the same snapshot.
-        _queueSnapshot = null;
-        RefreshRaceQueues();
+        // The rows carry their gaps: rebuild them from the same snapshot, as a refresh, so the grids' selection changes are
+        // not taken for the operator's and the selected competitor stays.
+        var refreshing = IsRefreshingTimingUi;
+        IsRefreshingTimingUi = true;
+        try { _queueSnapshot = null; RefreshRaceQueues(); }
+        finally { IsRefreshingTimingUi = refreshing; if (!refreshing) { OnPropertyChanged(nameof(IsRefreshingTimingUi)); } }
     }
 
     private void RefreshRaceQueues()
