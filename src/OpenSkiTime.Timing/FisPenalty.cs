@@ -91,8 +91,11 @@ public static class FisPenalty
         var b = bestStarted.Sum(x => x.UsedPoints);
         var c = bestClassified.Sum(x => x.RacePoints ?? 0);
         var calculated = decimal.Round((a + b - c) / 10m, 2, MidpointRounding.AwayFromZero);
-        var doubleMinimum = bestClassified.Count(x => x.Competitor.ListedPoints is not null) < 3
-            || classified.Count(x => x.ListedPoints is null) >= 3;
+        // Points Rules 2026/27 §4.4.4: "less than three competitors with FIS points are ranked within the five, which are
+        // taken into consideration or at least three competitors without FIS points are classified". Both clauses refer
+        // to the five selected best classified competitors; competitors without points elsewhere in the result do not
+        // double the minimum (FIS official result of an approved race, 2026-12-14).
+        var doubleMinimum = bestClassified.Count(x => x.Competitor.ListedPoints is not null) < 3;
         var minimum = doubleMinimum ? Math.Max(rules.Minimum, 2m * max) : rules.Minimum;
         // The double-maximum rule establishes a new minimum even if it exceeds the category ceiling.
         var applied = Math.Min(Math.Max(calculated - rules.Correction + rules.Adder, minimum), Math.Max(rules.Maximum, minimum));
