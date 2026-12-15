@@ -82,7 +82,10 @@ public static class TimingReportXml
             .Where(x => x is not null).Select(x => x!.Ticks % TimeSpan.TicksPerDay).ToArray();
         if (checks.Any(a => checks.Any(b => Math.Min(Math.Abs(a - b), TimeSpan.TicksPerDay - Math.Abs(a - b)) > TimeSpan.TicksPerMillisecond)))
         { errors.Add("Electronic synchronization checks must agree within 0.001 seconds."); }
-        if (report.Sync is { } sync && checks.Any(x => (x - sync.Ticks % TimeSpan.TicksPerDay + TimeSpan.TicksPerDay) % TimeSpan.TicksPerDay < TimeSpan.TicksPerMinute))
+        // A check taken one minute after synchronization can read up to the allowed 0.001 s difference early on a clock that
+        // drifted (for example B 0.0001 s behind A): that is within the limit, not a check taken too early.
+        if (report.Sync is { } sync && checks.Any(x => (x - sync.Ticks % TimeSpan.TicksPerDay + TimeSpan.TicksPerDay) % TimeSpan.TicksPerDay
+            < TimeSpan.TicksPerMinute - TimeSpan.TicksPerMillisecond))
         { errors.Add("Perform the synchronization check at least one minute after synchronization."); }
         if (report.Runs.Length is < 1 or > 3 || report.Runs.Select(x => x.Run).Distinct().Count() != report.Runs.Length
             || !report.Runs.Select(x => x.Run).Order().SequenceEqual(Enumerable.Range(1, report.Runs.Length))

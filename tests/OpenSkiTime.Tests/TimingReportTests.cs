@@ -92,6 +92,12 @@ public sealed class TimingReportTests
         Assert.Contains("System=\"AStart\"", Encoding.UTF8.GetString(TimingReportXml.Create(separate, "test")), StringComparison.Ordinal);
         Assert.Contains(TimingReportXml.Validate(draft with { SyncCheckA = draft.Sync! with { Ticks = draft.Sync.Ticks + TimeSpan.TicksPerSecond } }),
             x => x.Contains("one minute", StringComparison.Ordinal));
+        // One minute after synchronization, B drifted 0.0001 s behind A: normal drift, accepted up to the 0.001 s limit.
+        var minute = draft.Sync!.Ticks + TimeSpan.TicksPerMinute;
+        var drifted = draft with { SyncCheckA = draft.SyncCheckA! with { Ticks = minute }, SyncCheckB = draft.SyncCheckA with { Ticks = minute - 1_000 } };
+        Assert.DoesNotContain(TimingReportXml.Validate(drifted), x => x.Contains("one minute", StringComparison.Ordinal));
+        Assert.Contains(TimingReportXml.Validate(drifted with { SyncCheckB = draft.SyncCheckA with { Ticks = minute - 10_001 } }),
+            x => x.Contains("one minute", StringComparison.Ordinal));
     }
 
     [Fact]

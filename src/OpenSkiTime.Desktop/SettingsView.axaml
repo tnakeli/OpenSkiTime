@@ -114,6 +114,14 @@
          <DataGridTextColumn Header="SERIAL" Binding="{Binding Serial}" Width="Auto" MinWidth="120"/>
          <DataGridTextColumn Header="HOMOLOGATION" Binding="{Binding Homologation}" Width="Auto" MinWidth="140"/>
          <DataGridTextColumn Header="VALID THROUGH" Binding="{Binding Validity}" IsReadOnly="True" Width="Auto"/>
+         <DataGridTemplateColumn Width="Auto">
+          <DataGridTemplateColumn.CellTemplate>
+           <DataTemplate>
+            <Button Name="ClearReportEquipmentButton" Content="Clear" Command="{Binding ClearCommand}" Classes="secondaryAction" Margin="4,2"
+                    ToolTip.Tip="Empty this row. An empty optional start timer is left out of the timing report. Save the defaults to apply."/>
+           </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+         </DataGridTemplateColumn>
         </DataGrid.Columns>
        </DataGrid>
        <TextBlock Text="{Binding TimingDeviceCatalogueStatus}" TextWrapping="Wrap" Classes="supportingText"/>
