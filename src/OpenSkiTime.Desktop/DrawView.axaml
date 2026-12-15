@@ -26,8 +26,6 @@
           </StackPanel>
           <Button Name="DrawAddCompetitorButton" Content="Add competitor…" Click="AddCompetitor_Click" Classes="secondaryAction"
                   IsVisible="{Binding CanAddDrawCompetitor}" />
-          <Button Content="Export TSV" Command="{Binding ExportDrawCommand}" IsEnabled="{Binding CanExportDraw}" Classes="secondaryAction" />
-          <Button Content="Print view…" Command="{Binding PrintDrawCommand}" IsEnabled="{Binding CanExportDraw}" Classes="secondaryAction" ToolTip.Tip="Save a printable HTML file. Open it in a browser to print or save as PDF." />
           <Button Content="{Binding DrawActionLabel}" Command="{Binding PrepareDrawCommand}" Classes="primaryAction" />
         </StackPanel>
       </Grid>
@@ -81,10 +79,8 @@
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Button Name="MoveBlockUpButton" Content="Up" Command="{Binding MoveDrawBlockUpCommand}" Classes="secondaryAction" ToolTip.Tip="Move the selected block earlier in the start order." />
           <Button Name="MoveBlockDownButton" Content="Down" Command="{Binding MoveDrawBlockDownCommand}" Classes="secondaryAction" ToolTip.Tip="Move the selected block later in the start order." />
-          <Button Name="MergeBlockButton" Content="Merge with next" Command="{Binding MergeDrawBlockCommand}" Classes="secondaryAction" ToolTip.Tip="Draw the selected block and the one below as one group. Results stay per class." />
-          <Button Name="SplitBlockButton" Content="Split" Command="{Binding SplitDrawBlockCommand}" Classes="secondaryAction" ToolTip.Tip="Separate a merged block into one block per class." />
           <Button Name="ApplyBlockToAllButton" Content="Same for all" Command="{Binding ApplyDrawBlockToAllCommand}" Classes="secondaryAction" ToolTip.Tip="Give every block the options of the selected block." />
-          <Button Name="DrawBlockAgainButton" Content="Draw block again" Command="{Binding DrawSelectedBlockAgainCommand}" IsVisible="{Binding IsFirstDrawRun}" Classes="secondaryAction"
+          <Button Name="DrawBlockAgainButton" Content="{Binding DrawBlockAgainLabel}" Command="{Binding DrawSelectedBlockAgainCommand}" IsVisible="{Binding IsFirstDrawRun}" Classes="secondaryAction"
                   ToolTip.Tip="Draw only the selected block again. The other blocks keep their order." />
         </StackPanel>
       </StackPanel>

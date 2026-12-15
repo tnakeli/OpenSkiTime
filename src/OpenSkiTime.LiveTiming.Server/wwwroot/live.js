@@ -397,7 +397,10 @@
     for (const key of [...seenOnCourse.keys()]) if (!courseKeys.has(key)) seenOnCourse.delete(key);
     // In course order from the top: the racer who started last is highest, the first one (forerunners before racers)
     // is nearest the finish.
-    const onCourse = (current.forerunners || []).filter(f => f.status === 'OnCourse').map(f => ({bib: `F ${f.letter}`, name: personName(f), nation: nationOf(f), forerunner: true}))
+    // Forerunners belong to the time before the race: once the first racer of a run has started they are no longer shown
+    // (also one left "on course" because its finish was never taken). A DNS or NPS marked ahead of time is no start.
+    const racersStarted = r => r.results.some(x => x.startedAt || ['OnCourse', 'Finished', 'DNF', 'DSQ', 'Review'].includes(x.status));
+    const onCourse = (racersStarted(current) ? [] : current.forerunners || []).filter(f => f.status === 'OnCourse').map(f => ({bib: `F ${f.letter}`, name: personName(f), nation: nationOf(f), forerunner: true}))
       .concat(current.results.filter(r => r.status === 'OnCourse').sort((a, b) => (Date.parse(a.startedAt) || 0) - (Date.parse(b.startedAt) || 0))
         .map(r => { const c = competitor(r.bib); return {bib: String(r.bib), name: personName(c), nation: nationOf(c), clock: {started: r.startedAt, seen: seen(current.number, r.bib)}}; }))
       .reverse();
@@ -434,7 +437,7 @@
     get('track').replaceChildren(...banner);
     // Forerunners of the shown run: where each one is (at start, on course, finished), never a time.
     const forerunnerState = s => ({Ready:'at start', OnCourse:'on course', Finished:'finished', DNS:'DNS', DNF:'DNF', Review:'checking'})[s] || s;
-    const shownRunners = run.forerunners || [];
+    const shownRunners = racersStarted(run) ? [] : run.forerunners || [];
     get('forerunners').hidden = shownRunners.length === 0;
     get('forerunners').replaceChildren(...(shownRunners.length === 0 ? [] : ['Forerunners · ', ...shownRunners.flatMap((f, i) =>
       [...(i ? [' · '] : []), `${f.letter} `, personName(f), `: ${forerunnerState(f.status)}`])]));
@@ -459,7 +462,8 @@
       : r.status === 'Ready' ? '—' : r.status;
     // An earlier run shows its time and run rank, or its status when the racer did not finish it.
     const earlierRun = x => !x ? '—' : x.status === 'Finished' ? ranked(time(x.hundredths), x.rank) : ['Ready', 'OnCourse'].includes(x.status) ? '—' : x.status;
-    const difference = r => gap(r) == null ? '—' : '+' + time(gap(r));
+    // Seconds only ("+1.23"); minutes only from one minute on ("+1:02.34").
+    const difference = r => gap(r) == null ? '—' : '+' + (gap(r) >= 6000 ? time(gap(r)) : `${Math.floor(gap(r) / 100)}.${String(gap(r) % 100).padStart(2, '0')}`);
     // Places gained or lost since the previous run's standings (+/−, the FIS "Pr"), once the racer has finished this run:
     // from the provisional standing, which counts those ahead after the previous run who are still to come as ahead.
     const placesTitle = `Places gained or lost since Run ${run.number - 1}`;

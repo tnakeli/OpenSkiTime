@@ -5,7 +5,7 @@ A Club (non-FIS) competition can hold several classes, men and women together, a
 ## Classes and blocks
 
 - A **class** is a category label from the series' category rules (Competitors → category rules; a new series starts with the [default classes](competitors.md#default-classes) of its season), resolved from birth year and gender when the list is drawn, for example `N10`, `M10`, `W10`. The program never interprets the label. If a starter has no class or more than one, the draw is blocked and names the competitors. Without any category rules everybody is in one class, `All`.
-- A **block** is one or more classes drawn and listed together. By default every class is its own block; **Merge with next** draws two blocks as one group and **Split** separates them again. Ranking and results stay per class.
+- A **block** is one or more classes drawn and listed together. Every class is its own block; **Up** and **Down** change the block order (apply it to a saved list with **Draw again**). Lists saved with several classes in one block keep them together. Ranking and results stay per class.
 - The start list of a Club race holds every class, men and women together. (Lists of one gender can be saved through the file format, but the application offers one list per run.)
 
 ## Late competitors
@@ -36,7 +36,7 @@ One row per block, in start order (**Up** / **Down** move the selected block). *
 
 A competitor who did not start the previous run (DNS, NPS) is left out whenever results are known; without results everyone stays on the list and DNS is handled in Timing.
 
-**Draw block again** draws only the selected block with a new seed; the other blocks keep their order. Moves and bib assignment work as before and are recorded as revisions with operator and reason; redrawing a block clears them. Because it replaces the saved block, the application first asks for confirmation and explains that bibs and the start order will change and that recorded moves and bib changes are lost. Cancelling leaves the saved list, its seeds, moves and bib changes untouched. The first **Draw** and the creation of later runs are not confirmed, and a started or timed run is refused without asking.
+**Draw #n again** (n is the selected block's number) draws only the selected block with a new seed; the other blocks keep their order. Moves and bib assignment work as before and are recorded as revisions with operator and reason; redrawing a block clears them. Because it replaces the saved block, the application first asks for confirmation and explains that bibs and the start order will change and that recorded moves and bib changes are lost. Cancelling leaves the saved list, its seeds, moves and bib changes untouched. The first **Draw** and the creation of later runs are not confirmed, and a started or timed run is refused without asking.
 
 Seeds, the setup, every starter's class and the points list used are saved with the list, so a start list can be replayed and verified like a FIS draw. Every block has its own seed (128 random bits) and uses the same double draw as the FIS draw. Saving recalculates the list from the recorded inputs and rejects any difference.
 
@@ -46,7 +46,7 @@ The competitor grid has one **POINTS** column that applies to every discipline (
 
 ## Output
 
-Start list TSV, the print view and the PDF show each starter's class; the PDF has one heading per block. The totals column in Timing is shown for two-run races only; in a race with more runs each run is ranked on its own.
+The start list PDF shows each starter's class; the PDF has one heading per block. The totals column in Timing is shown for two-run races only; in a race with more runs each run is ranked on its own.
 
 ## Limits
 

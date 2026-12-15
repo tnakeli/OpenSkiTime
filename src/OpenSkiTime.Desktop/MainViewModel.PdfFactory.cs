@@ -116,6 +116,8 @@ public sealed partial class MainViewModel
     [ObservableProperty] private string _pdfSummary = "Save an event series as an .ost file first.";
     [ObservableProperty] private string _pdfTemplateLabel = "Default OpenSkiTime styling";
     [ObservableProperty] private decimal _pdfTopMargin = 15;
+    // Competitor codes (Sportti ID) in club race reports; FIS reports always show them.
+    [ObservableProperty] private bool _pdfShowCodesInNonFisReports;
     [ObservableProperty] private decimal _pdfBottomMargin = 15;
     [ObservableProperty] private decimal _pdfLeftMargin = 12;
     [ObservableProperty] private decimal _pdfRightMargin = 12;
@@ -156,6 +158,7 @@ public sealed partial class MainViewModel
             _pdfProfile = source.Settings.Profile;
             PdfTopMargin = _pdfProfile.TopMm; PdfBottomMargin = _pdfProfile.BottomMm;
             PdfLeftMargin = _pdfProfile.LeftMm; PdfRightMargin = _pdfProfile.RightMm;
+            PdfShowCodesInNonFisReports = _pdfProfile.ShowCodesInNonFisReports;
             PdfTemplateLabel = _pdfProfile.TemplatePdf is { Length: > 0 } ? "Embedded background: " + _pdfProfile.TemplateName
                 : _pdfProfile.TemplateName is null ? "Default OpenSkiTime styling" : "Background unavailable; using default styling";
             var seriesGroup = new PdfReportGroup(PdfReportScope.Series, source.Series.Values.Name);
@@ -393,7 +396,7 @@ public sealed partial class MainViewModel
     }
     [RelayCommand] private Task GenerateAllPdfsAsync() => GeneratePdfAsync(null);
     private EventPrintProfile CurrentPdfProfile() => _pdfProfile with
-    { TopMm = PdfTopMargin, BottomMm = PdfBottomMargin, LeftMm = PdfLeftMargin, RightMm = PdfRightMargin };
+    { TopMm = PdfTopMargin, BottomMm = PdfBottomMargin, LeftMm = PdfLeftMargin, RightMm = PdfRightMargin, ShowCodesInNonFisReports = PdfShowCodesInNonFisReports };
     [RelayCommand]
     private async Task PreviewPdfProfileAsync()
     {

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -39,7 +40,8 @@ public sealed class BackupMonitorLayoutTests
             var panel = view.FindControl<Border>("BackupTimesPanel")!;
             var grid = view.FindControl<DataGrid>("BackupTimesGrid")!;
             var warning = view.FindControl<TextBlock>("BackupWarningText")!;
-            Assert.Same(vm.ShowBackupCommand, show.Command);
+            // A toggle like Hand times: it stays on until switched off.
+            Assert.IsType<ToggleButton>(show); Assert.True(((ToggleButton)show).IsChecked);
             Assert.Contains("backupWarning", show.Classes);
             Assert.Equal(Color.Parse("#F3C969"), Assert.IsAssignableFrom<ISolidColorBrush>(show.Background).Color);
             Assert.True(grid.IsReadOnly); Assert.False(show.Focusable); Assert.False(hide.Focusable);
@@ -51,6 +53,9 @@ public sealed class BackupMonitorLayoutTests
             Assert.Equal(["Finish"], grid.CollectionView!.Cast<BackupMonitorRow>().Select(x => x.Position));
             GridColumnFilters.SetFilter(grid, "Position", "");
             Assert.Equal(2, grid.CollectionView!.Cast<BackupMonitorRow>().Count());
+            // Differences sort by value, not by their text: -0.1 before -0.01.
+            Assert.True(new BackupMonitorRow(1, "Start", "", "", "-0.1000000", "").DifferenceValue < new BackupMonitorRow(1, "Start", "", "", "-0.0100000", "").DifferenceValue);
+            Assert.Equal("DifferenceValue", grid.Columns.Single(x => x.Header as string == "B − A (s)").SortMemberPath);
             var handGrid = view.FindControl<DataGrid>("HandTimesGrid")!;
             Assert.True(handGrid.CanUserSortColumns); Assert.True(GridColumnFilters.GetIsEnabled(handGrid));
             var startHeight = view.FindControl<DataGrid>("AtStartGrid")!.Bounds.Height;

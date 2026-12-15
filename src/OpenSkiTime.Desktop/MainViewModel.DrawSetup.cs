@@ -88,10 +88,13 @@ public sealed partial class MainViewModel
     public IReadOnlyList<string> DrawFieldChoices { get; } = ["All", "Men", "Women"];
     public ObservableCollection<DrawBlockRow> DrawBlocks { get; } = [];
     [ObservableProperty] private DrawBlockRow? _selectedDrawBlock;
+    // Names the block that Draw again redraws, for example "Draw #2 again".
+    public string DrawBlockAgainLabel => SelectedDrawBlock is { } row ? $"Draw #{row.Order} again" : "Draw block again";
+    partial void OnSelectedDrawBlockChanged(DrawBlockRow? value) => OnPropertyChanged(nameof(DrawBlockAgainLabel));
     [ObservableProperty] private bool _isDrawSetupOpen = true;
     private string _drawField = "All";
     private StartListRevision? _runOneList;
-    private IReadOnlyDictionary<Guid, string> _drawClasses = new Dictionary<Guid, string>();
+    private Dictionary<Guid, string> _drawClasses = [];
 
     public string DrawField
     {
@@ -180,6 +183,7 @@ public sealed partial class MainViewModel
         for (var i = 0; i < DrawBlocks.Count; i++)
         {
             DrawBlocks[i].Order = i + 1;
+            OnPropertyChanged(nameof(DrawBlockAgainLabel));
             if (_trackedDrawBlocks.Add(DrawBlocks[i]))
             {
                 DrawBlocks[i].PropertyChanged += (_, e) =>
@@ -238,44 +242,12 @@ public sealed partial class MainViewModel
         var index = DrawBlocks.IndexOf(row);
         var target = index + step;
         if (index < 0 || target < 0 || target >= DrawBlocks.Count) { return; }
-        DrawBlocks.Move(index, target);
+        // Remove and insert rather than Move: the grid does not follow a moved item, so the rows looked unchanged.
+        DrawBlocks.RemoveAt(index);
+        DrawBlocks.Insert(target, row);
         SelectedDrawBlock = row;
         RenumberDrawBlocks();
-    }
-
-    // Draws the selected block together with the one below it as one group.
-    [RelayCommand]
-    private void MergeDrawBlock()
-    {
-        if (SelectedDrawBlock is not { } row || !CanEditDrawSetup) { return; }
-        var index = DrawBlocks.IndexOf(row);
-        if (index < 0 || index >= DrawBlocks.Count - 1) { SetStatus("Select a block that has another block below it to merge with.", error: true); return; }
-        var next = DrawBlocks[index + 1];
-        var merged = new DrawBlockRow(row.Classes.Concat(next.Classes), row.Starters + next.Starters) { FirstRun = row.FirstRun, BetterPoints = row.BetterPoints,
-            FirstGroup = row.FirstGroup, ZeroIsNoPoints = row.ZeroIsNoPoints, LaterRun = row.LaterRun, ReverseFirst = row.ReverseFirst,
-            NonFinishers = row.NonFinishers, FirstBib = row.FirstBib };
-        DrawBlocks.RemoveAt(index + 1);
-        DrawBlocks[index] = merged;
-        SelectedDrawBlock = merged;
-        RenumberDrawBlocks();
-    }
-
-    // Separates a merged block into one block per class, each with the options of the merged block.
-    [RelayCommand]
-    private void SplitDrawBlock()
-    {
-        if (SelectedDrawBlock is not { Classes.Count: > 1 } row || !CanEditDrawSetup) { return; }
-        var index = DrawBlocks.IndexOf(row);
-        var counts = _drawClasses.Values.GroupBy(x => x, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.Count(), StringComparer.OrdinalIgnoreCase);
-        DrawBlocks.RemoveAt(index);
-        var at = index;
-        foreach (var className in row.Classes)
-        {
-            DrawBlocks.Insert(at, new([className], counts.GetValueOrDefault(className)) { FirstBib = at++ == index ? row.FirstBib : string.Empty, FirstRun = row.FirstRun, BetterPoints = row.BetterPoints,
-                FirstGroup = row.FirstGroup, ZeroIsNoPoints = row.ZeroIsNoPoints, LaterRun = row.LaterRun, ReverseFirst = row.ReverseFirst,
-                NonFinishers = row.NonFinishers });
-        }
-        RenumberDrawBlocks();
+        if (DrawRevision is not null) { SetStatus($"Block order changed. {DrawActionLabel} to apply it to the start list."); }
     }
 
     // Gives every block the options of the selected block.

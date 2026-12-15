@@ -61,6 +61,10 @@
                 <StackPanel Spacing="{DynamicResource FormGap}">
                   <Grid Classes="cardHeader"><TextBlock Text="FIS data" Classes="cardTitle" /></Grid>
                   <CheckBox Content="Use FIS rules" IsChecked="{Binding IsCompetitionFis}" />
+                  <local:FormRow IsVisible="{Binding !IsCompetitionFis}">
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="REGISTRATION CODEX" Classes="fieldLabel" />
+                      <TextBox Text="{Binding CompetitionFisCode}" MaxLength="50" ToolTip.Tip="Codex of the race in regs-youth.fissi.fi, used by Update from fissi.fi in Competitors." /></StackPanel>
+                  </local:FormRow>
                   <local:FormRow IsVisible="{Binding IsCompetitionFis}">
                     <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="FIS CATEGORY" Classes="fieldLabel" />
                       <ComboBox IsEditable="True" ItemsSource="{Binding CompetitionCategoryChoices}" Text="{Binding CompetitionCalendarCategory, Mode=TwoWay}" PlaceholderText="e.g. NJR, FIS, NC" /></StackPanel>

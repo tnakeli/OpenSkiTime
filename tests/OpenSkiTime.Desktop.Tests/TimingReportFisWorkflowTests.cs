@@ -138,7 +138,7 @@ public partial class DesktopWorkflowTests
             var series = await workspace.CreateAsync(file, new("Synthetic report", "Test slope", "Test club", date, date, "FIN", "2026/27"), [values]);
             var competition = series.Competitions[0];
 
-            // Synthetic timing: bib A finishes, bib B never starts (incomplete) and 120 start impulses nobody claimed stay Unassigned.
+            // Synthetic timing: bib A finishes, bib B never starts (incomplete) and 120 unreadable device lines stay in Review (unassigned impulses would not block).
             var revision = series.Revision; var entrants = new List<DrawEntrant>();
             for (var i = 0; i < 2; i++)
             {
@@ -159,8 +159,8 @@ public partial class DesktopWorkflowTests
             await workspace.Timing.ArmAsync(null, finisher);
             await simulator.PulseAsync(1, noon + 61 * TimeSpan.TicksPerSecond);
             await UntilTimingAsync(() => workspace.Timing.Snapshot!.Results.Single(x => x.Bib == finisher).Status == TimingStatus.Finished);
-            for (var i = 0; i < 120; i++) { await simulator.PulseAsync(0, noon + (120 + i) * TimeSpan.TicksPerSecond); }
-            await UntilTimingAsync(() => workspace.Timing.Snapshot!.Unresolved == 120);
+            for (var i = 0; i < 120; i++) { await simulator.PulseAsync(25, noon + (120 + i) * TimeSpan.TicksPerSecond); }
+            await UntilTimingAsync(() => workspace.Timing.Snapshot!.NeedsReview == 120);
             await workspace.Timing.StopAsync();
 
             using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
@@ -179,10 +179,9 @@ public partial class DesktopWorkflowTests
                 {
                     // Every blocker is listed: the incomplete bib of the run and all 120 observations in time order, nothing cut off.
                     Assert.Contains($"Run 1 · Incomplete bibs (1): {idle}", lines);
-                    var observations = lines.Where(x => x.Contains("· Unassigned ·", StringComparison.Ordinal)).ToArray();
+                    var observations = lines.Where(x => x.Contains("· Review ·", StringComparison.Ordinal)).ToArray();
                     Assert.Equal(120, observations.Length);
-                    Assert.Equal("Run 1 · Unassigned · Start · 12:02:00.0000000 · Not assigned to a competitor", observations[0]);
-                    Assert.Equal("Run 1 · Unassigned · Start · 12:03:59.0000000 · Not assigned to a competitor", observations[^1]);
+                    Assert.All(observations, x => Assert.Equal("Run 1 · Review · Unmapped · no time · Invalid or unreadable device input", x));
                     Assert.DoesNotContain(lines, x => x.Contains("more.", StringComparison.Ordinal));
                     var text = string.Join("\n", lines);
                     Assert.DoesNotContain("PRIVATE", text, StringComparison.OrdinalIgnoreCase);

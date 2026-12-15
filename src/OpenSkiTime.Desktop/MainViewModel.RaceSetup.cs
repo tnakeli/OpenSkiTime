@@ -39,7 +39,7 @@ public sealed partial class MainViewModel
     {
         if (!IsCompetitionEditing) { return false; }
         if (_editingCompetitionId is not { } id) { return true; }
-        if (Competitions.FirstOrDefault(x => x.Id == id) is not { } saved) { return false; }
+        if (_current?.Competitions.FirstOrDefault(x => x.Id == id) is not { } saved) { return false; }
         try { return DraftCompetition().Validated() != saved.Values.Validated(); }
         catch (DomainValidationException) { return true; }
     }

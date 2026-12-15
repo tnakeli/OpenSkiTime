@@ -329,6 +329,52 @@ public sealed class LiveControlPanelConnectionTests
     }
 
     [Fact]
+    public async Task ARaceSwitchKeepsRunningChannelsPublishingTheNewRaceAndOnlyResetStopsThem()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "openskitime-race-switch-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await using var session = new LiveControlSession(new OpenSkiTime.LiveTiming.Client.RadioSettingsStore(Path.Combine(folder, "live-radio.json")));
+            var time = DateTimeOffset.UnixEpoch;
+            LiveSnapshot Race(long version, string name) => new(version, new(name, "Test slope", "SL", new(2026, 10, 3), false, "", "L", "", 0),
+                [new(1, "TEST", "Synthetic", "FIN", "Test club", "")], 1, [new(1, time, [1], [new(1, LiveStatus.Ready, null, null, null, time)])], time);
+            var first = Guid.NewGuid(); var second = Guid.NewGuid();
+            var settings = new LiveConnectionSettings($"http://localhost:{ProcessFixture.Port()}", "http://localhost:5079", "https://livedata.fis-ski.com/al/", "live.fis-ski.com", 1550, "", false, "Europe/Helsinki");
+            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, first, Race(1, "Synthetic Women SL")));
+            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Start, first, Race(1, "Synthetic Women SL"), PublisherKind.Local, settings));
+            await ProcessFixture.Until(() => session.ReadState().Channels[0].Health is { State: PublisherState.Running, PublicUrl: not null });
+
+            // Timing switched to another race: the Local channel is not left stopped but publishes the new race.
+            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, second, Race(2, "Synthetic Men SL")));
+            Assert.Equal(second, session.CompetitionId);
+            Assert.NotEqual(PublisherState.Stopped, session.ReadState().Channels[0].Health.State);
+            await ProcessFixture.Until(() => session.ReadState().Channels[0].Health is { State: PublisherState.Running, PublicUrl: not null });
+            var url = new Uri(session.ReadState().Channels[0].Health.PublicUrl!);
+            using var http = new HttpClient();
+            LiveSnapshot? state = null;
+            await ProcessFixture.Until(() =>
+            {
+                state = http.GetFromJsonAsync<LiveSnapshot>(settings.LocalEndpoint + "/api/sessions/" + url.Segments[^1] + "/state", LiveJson.Options).GetAwaiter().GetResult();
+                return state?.Competition.Name == "Synthetic Men SL";
+            });
+            Assert.Equal("", session.ReadState().Error);
+
+            // A channel the operator stopped stays stopped through a race switch, also one that follows Stop at once, before
+            // the worker has reported Stopped. Closing the series (Reset) stops all.
+            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Stop, second, Channel: PublisherKind.Local));
+            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, first, Race(3, "Synthetic Women SL")));
+            Assert.Equal(PublisherState.Stopped, session.ReadState().Channels[0].Health.State);
+            await Task.Delay(500);
+            Assert.Equal(PublisherState.Stopped, session.ReadState().Channels[0].Health.State);
+            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Start, first, Race(3, "Synthetic Women SL"), PublisherKind.Local, settings));
+            await ProcessFixture.Until(() => session.ReadState().Channels[0].Health.State == PublisherState.Running);
+            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Reset));
+            Assert.Equal(PublisherState.Stopped, session.ReadState().Channels[0].Health.State);
+        }
+        finally { if (Directory.Exists(folder)) { Directory.Delete(folder, true); } }
+    }
+
+    [Fact]
     public async Task RadioStartsOnlyForAnEnabledRunningChannelWithSavedKeysAndStopsWhenDisabled()
     {
         var folder = Path.Combine(Path.GetTempPath(), "openskitime-radio-panel-" + Guid.NewGuid().ToString("N"));

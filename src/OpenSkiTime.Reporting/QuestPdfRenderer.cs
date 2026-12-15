@@ -227,11 +227,12 @@ internal static class EntriesDocument
         var columns = new List<ReportColumn<EntryReportRow>>
         {
             new("Pos", x => ReportComponents.Number(x.Position)), new("Bib", x => ReportComponents.Number(x.Bib)),
-            new("Code", x => x.Athlete.FederationCode ?? ""), new("Name", Name, Grow: true), new("Year", x => ReportComponents.Number(x.Athlete.BirthYear)),
+            new("Name", Name, Grow: true), new("Year", x => ReportComponents.Number(x.Athlete.BirthYear)),
             new("Nation", x => new NationCell(x.Athlete.Nation)), new("Club", x => x.Athlete.Club ?? "", Grow: true)
         };
+        if (data.ShowCompetitorCodes) { columns.Insert(2, new("Code", x => x.Athlete.FederationCode ?? "")); }
         // A list of classes names the class of every starter; a merged block holds several classes.
-        if (data.Groups.SelectMany(x => x.Entries).Any(x => x.Class.Length > 0)) { columns.Insert(4, new("Class", x => x.Class)); }
+        if (data.Groups.SelectMany(x => x.Entries).Any(x => x.Class.Length > 0)) { columns.Insert(columns.FindIndex(x => x.Header == "Name") + 1, new("Class", x => x.Class)); }
         if (later) { columns.Add(new("Gap", x => TimingTime.FormatGap(x.GapHundredths), Numeric: true)); }
         else if (data.Groups.SelectMany(x => x.Entries).Any(x => x.Points is not null)) { columns.Add(new(code, x => Points(x.Points), Numeric: true)); }
         return columns.ToArray();
@@ -242,7 +243,8 @@ internal static class EntriesDocument
         var columns = new List<ReportColumn<EntryReportRow>>();
         // A column that no entrant has a value for carries no information and is omitted.
         if (rows.Any(x => x.Bib is not null)) { columns.Add(new("Bib", x => ReportComponents.Number(x.Bib))); }
-        columns.AddRange([new("Code", x => x.Athlete.FederationCode ?? ""), new("Name", Name, Grow: true),
+        if (data.ShowCompetitorCodes) { columns.Add(new("Code", x => x.Athlete.FederationCode ?? "")); }
+        columns.AddRange([new("Name", Name, Grow: true),
             new("Year", x => ReportComponents.Number(x.Athlete.BirthYear)), new("Nation", x => new NationCell(x.Athlete.Nation)),
             new("Club", x => x.Athlete.Club ?? "", Grow: true)]);
         if (rows.Any(x => x.Category is not ("" or CategoryResolver.Unclassified))) { columns.Add(new("Category", x => x.Category)); }

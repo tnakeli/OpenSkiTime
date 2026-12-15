@@ -84,12 +84,6 @@ public sealed partial class MainViewModel
         var entering = !IsTimingSection;
         SwitchSection(WorkspaceSection.Timing);
         if (!IsTimingSection) { return; }
-        if (workspace.Timing is { } current)
-        {
-            try { await ApplyRaceIntermediatesAsync(current); }
-            catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException)
-            { SetStatus("The race's intermediates were not updated: " + ex.Message, error: true); }
-        }
         ConfigureTimingCheckpoints();
         if (entering && workspace.Timing is { IsActive: true } timing)
             { await HoldTimingChannelsAsync(timing); }
@@ -170,15 +164,27 @@ public sealed partial class MainViewModel
                 .ToDictionary(x => x.Key, x => x.Select(FinishedTime).ToArray());
             var splitFields = snapshot.Results.GroupBy(CategoryOf).ToDictionary(x => x.Key, x => x.SelectMany(r => r.Splits)
                 .GroupBy(split => split.Number).ToDictionary(split => split.Key, split => split.Select(y => y.Hundredths).ToArray()));
-            var currentRows = TimingEngine.Combined(snapshot, TotalsPrevious).ToDictionary(x => x.Result.Bib, x =>
+            var runFields = snapshot.Results.GroupBy(CategoryOf).ToDictionary(x => x.Key, x => x.Select(FinishedTime).ToArray());
+            var combined = TimingEngine.Combined(snapshot, TotalsPrevious).ToArray();
+            var bestTotals = combined.Where(x => x.Result.Status == TimingStatus.Finished && x.Total is not null)
+                .GroupBy(x => CategoryOf(x.Result)).ToDictionary(x => x.Key, x => x.Min(r => r.Total!.Value));
+            static long? Best(long?[]? field) => field?.Where(x => x is not null).DefaultIfEmpty().Min();
+            static long? GapTo(long? time, long? best) => time is { } value && best is { } fastest ? value - fastest : null;
+            var currentRows = combined.ToDictionary(x => x.Result.Bib, x =>
             {
                 var category = CategoryOf(x.Result);
                 var previous = previousResults?.GetValueOrDefault(x.Result.CompetitorId);
+                var previousField = previousFields.GetValueOrDefault(category);
+                var runField = runFields.GetValueOrDefault(category);
                 return new TimingGridRow(x.Result, x.Total, x.Rank)
                 {
                     PreviousRunTime = previous?.Time ?? "",
                     PreviousRunHundredths = FinishedTime(previous),
-                    PreviousRunRank = ResultOrder.Rank(FinishedTime(previous), previousFields.GetValueOrDefault(category) ?? []),
+                    PreviousRunRank = ResultOrder.Rank(FinishedTime(previous), previousField ?? []),
+                    PreviousRunGap = GapTo(FinishedTime(previous), Best(previousField)),
+                    RunRank = ResultOrder.Rank(FinishedTime(x.Result), runField ?? []),
+                    RunGap = GapTo(FinishedTime(x.Result), Best(runField)),
+                    TotalGap = x.Result.Status == TimingStatus.Finished ? GapTo(x.Total, bestTotals.TryGetValue(category, out var best) ? best : null) : null,
                     IntermediateRanks = x.Result.Splits.Select(split => ResultOrder.Rank(split.Hundredths,
                         splitFields[category].GetValueOrDefault(split.Number) ?? [])).ToArray()
                 };

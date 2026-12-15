@@ -16,6 +16,11 @@ public sealed class LiveControlSession : IAsyncDisposable
         public PublisherOptions? Options { get; set; }
         public string? CredentialTarget { get; set; }
         public string? SavedToken { get; set; }
+        // The settings the channel was last started with; a race switch restarts a running channel with them.
+        public LiveConnectionSettings? Settings { get; set; }
+        // What the operator asked for, set under the gate: Start makes it true, Stop and Delete false. Health arrives
+        // later from the worker, so a race switch right after Stop must not read Running from it.
+        public bool Publishing { get; set; }
     }
     private readonly ChannelState[] _channels = [new(PublisherKind.Local), new(PublisherKind.Cloud), new(PublisherKind.FisHttps)];
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -68,16 +73,12 @@ public sealed class LiveControlSession : IAsyncDisposable
         try
         {
             if (_disposed) { throw new IOException("Live timing control panel is closing."); }
+            var restart = Array.Empty<(ChannelState Channel, LiveConnectionSettings Settings)>();
             if (input.PreDraw is { } preDraw && preDraw.Version > _lastSnapshotVersion)
             {
                 preDraw.Validate();
                 if (input.CompetitionId is not { } id) { throw new LiveValidationException("Competition identity missing."); }
-                if (_competitionId != id)
-                {
-                    await ResetAsync().ConfigureAwait(false);
-                    _competitionId = id;
-                    LoadRadio(id);
-                }
+                if (_competitionId != id) { restart = await SwitchCompetitionAsync(id).ConfigureAwait(false); }
                 _ledgerPipe = input.LedgerPipe ?? _ledgerPipe;
                 _preDraw = preDraw; _snapshot = null; _lastSnapshotVersion = preDraw.Version;
                 foreach (var channel in _channels.Where(c => c.Kind is PublisherKind.Local or PublisherKind.Cloud))
@@ -87,17 +88,14 @@ public sealed class LiveControlSession : IAsyncDisposable
             {
                 snapshot.Validate();
                 if (input.CompetitionId is null) { throw new LiveValidationException("Competition identity missing."); }
-                if (_competitionId != input.CompetitionId)
-                {
-                    await ResetAsync().ConfigureAwait(false); _competitionId = input.CompetitionId;
-                    LoadRadio(input.CompetitionId.Value);
-                }
+                if (_competitionId != input.CompetitionId) { restart = await SwitchCompetitionAsync(input.CompetitionId.Value).ConfigureAwait(false); }
                 _ledgerPipe = input.LedgerPipe ?? _ledgerPipe;
                 _snapshot = snapshot; _preDraw = null;
                 _lastSnapshotVersion = snapshot.Version;
                 foreach (var channel in _channels) { channel.Process.Offer(snapshot); }
                 _radio.Offer(snapshot);
             }
+            if (restart.Length > 0) { await RestartAsync(restart).ConfigureAwait(false); }
             if (input.PdfSelection is { } documents && documents.CompetitionId == _competitionId)
             {
                 _pdfSelection = documents;
@@ -109,32 +107,7 @@ public sealed class LiveControlSession : IAsyncDisposable
             var selected = _channels.SingleOrDefault(x => x.Kind == input.Channel) ?? throw new LiveValidationException("Choose a live channel.");
             if (input.Action == ControlPanelAction.Start)
             {
-                var state = _snapshot;
-                if (state is null && (_preDraw is null || selected.Kind == PublisherKind.FisHttps))
-                { throw new LiveValidationException("Open a saved timing run in OpenSkiTime first."); }
-                var settings = input.Settings ?? throw new LiveValidationException("Connection settings missing.");
-                _ = TimeZoneInfo.FindSystemTimeZoneById(settings.TimeZone);
-                if (selected.Kind == PublisherKind.FisHttps && state?.Competition.IsFis != true)
-                { throw new LiveValidationException("FIS Live Timing requires a FIS competition."); }
-                var options = Options(selected.Kind, settings, state?.Competition.Codex ?? "", _competitionId) with { LedgerPipe = _ledgerPipe, CompetitionId = _competitionId };
-                if (selected.Options is not null && selected.Options != options)
-                {
-                    await selected.Process.DisposeAsync().ConfigureAwait(false);
-                    selected.Process = new(); selected.SavedToken = null;
-                }
-                selected.Options = options;
-                if (state is not null) { selected.Process.Offer(state); }
-                else if (_preDraw is { } beforeDraw) { selected.Process.OfferPreDraw(beforeDraw); }
-                if (selected.Kind is PublisherKind.Local or PublisherKind.Cloud && _pdfSelection is { } documentsForRace)
-                { selected.Process.OfferDocuments(documentsForRace); }
-                if (selected.Kind == PublisherKind.Cloud && OperatingSystem.IsWindows())
-                {
-                    selected.CredentialTarget = "OpenSkiTime.LiveTiming:" + _competitionId!.Value.ToString("N") + ":" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(options.Endpoint)))[..16];
-                    if (selected.Process.ResumeSession is null && new WindowsCredentialStore(selected.CredentialTarget).Read() is { } saved)
-                    { selected.Process.ResumeSession = JsonSerializer.Deserialize<LiveSession>(saved, LiveJson.Options); }
-                    options = options with { PublisherKey = new WindowsCredentialStore(PublisherKeyCredential.Target(options.Endpoint)).Read() };
-                }
-                await selected.Process.StartAsync(Artifact("Worker"), options).ConfigureAwait(false);
+                await StartChannelAsync(selected, input.Settings ?? throw new LiveValidationException("Connection settings missing.")).ConfigureAwait(false);
             }
             else
             {
@@ -144,6 +117,7 @@ public sealed class LiveControlSession : IAsyncDisposable
                     ControlPanelAction.Delete => "delete", ControlPanelAction.DeleteAll => "delete-all",
                     _ => throw new LiveValidationException("Unknown live command.")
                 };
+                if (command != "refresh") { selected.Publishing = false; }
                 await selected.Process.CommandAsync(command).ConfigureAwait(false);
             }
             _error = "";
@@ -153,6 +127,61 @@ public sealed class LiveControlSession : IAsyncDisposable
         finally { _gate.Release(); }
         return ReadState(input.RequestId);
     }
+    private async Task StartChannelAsync(ChannelState selected, LiveConnectionSettings settings)
+    {
+        var state = _snapshot;
+        if (state is null && (_preDraw is null || selected.Kind == PublisherKind.FisHttps))
+        { throw new LiveValidationException("Open a saved timing run in OpenSkiTime first."); }
+        _ = TimeZoneInfo.FindSystemTimeZoneById(settings.TimeZone);
+        if (selected.Kind == PublisherKind.FisHttps && state?.Competition.IsFis != true)
+        { throw new LiveValidationException("FIS Live Timing requires a FIS competition."); }
+        var options = Options(selected.Kind, settings, state?.Competition.Codex ?? "", _competitionId) with { LedgerPipe = _ledgerPipe, CompetitionId = _competitionId };
+        if (selected.Options is not null && selected.Options != options)
+        {
+            await selected.Process.DisposeAsync().ConfigureAwait(false);
+            selected.Process = new(); selected.SavedToken = null;
+        }
+        selected.Options = options;
+        if (state is not null) { selected.Process.Offer(state); }
+        else if (_preDraw is { } beforeDraw) { selected.Process.OfferPreDraw(beforeDraw); }
+        if (selected.Kind is PublisherKind.Local or PublisherKind.Cloud && _pdfSelection is { } documentsForRace)
+        { selected.Process.OfferDocuments(documentsForRace); }
+        if (selected.Kind == PublisherKind.Cloud && OperatingSystem.IsWindows())
+        {
+            selected.CredentialTarget = "OpenSkiTime.LiveTiming:" + _competitionId!.Value.ToString("N") + ":" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(options.Endpoint)))[..16];
+            if (selected.Process.ResumeSession is null && new WindowsCredentialStore(selected.CredentialTarget).Read() is { } saved)
+            { selected.Process.ResumeSession = JsonSerializer.Deserialize<LiveSession>(saved, LiveJson.Options); }
+            options = options with { PublisherKey = new WindowsCredentialStore(PublisherKeyCredential.Target(options.Endpoint)).Read() };
+        }
+        await selected.Process.StartAsync(Artifact("Worker"), options).ConfigureAwait(false);
+        selected.Settings = settings;
+        selected.Publishing = true;
+    }
+    // Switching the race keeps live timing on: the Local and Cloud channels that were publishing the previous race are
+    // started again for the new one once its state has arrived. FIS Live Timing is an official feed, so it never moves to
+    // another codex on its own: it stops and waits for Start.
+    private async Task<(ChannelState Channel, LiveConnectionSettings Settings)[]> SwitchCompetitionAsync(Guid id)
+    {
+        var running = _competitionId is null ? [] : _channels
+            .Where(x => x.Publishing && x.Settings is not null).ToArray();
+        await ResetAsync().ConfigureAwait(false);
+        if (running.Any(x => x.Kind == PublisherKind.FisHttps))
+        { _error = "FIS Live Timing stopped with the race change. Press Start on the FIS card to publish this race."; }
+        _competitionId = id;
+        LoadRadio(id);
+        return running.Where(x => x.Kind is PublisherKind.Local or PublisherKind.Cloud).Select(x => (x, x.Settings!)).ToArray();
+    }
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "One channel that cannot follow the race must not stop the others.")]
+    private async Task RestartAsync((ChannelState Channel, LiveConnectionSettings Settings)[] channels)
+    {
+        foreach (var (channel, settings) in channels)
+        {
+            try { await StartChannelAsync(channel, settings).ConfigureAwait(false); }
+            catch (LiveValidationException ex) { _error = $"{Name(channel.Kind)} stopped with the race change: {ex.Message}"; }
+            catch (Exception) { _error = $"{Name(channel.Kind)} could not follow the race change. Check settings and press Start."; }
+        }
+    }
+    private static string Name(PublisherKind kind) => kind == PublisherKind.Local ? "Local" : "Cloud";
     private static PublisherOptions Options(PublisherKind kind, LiveConnectionSettings settings, string competitionCodex, Guid? competitionId)
     {
         if (kind is PublisherKind.Local or PublisherKind.Cloud || !settings.FisUseTcp)
@@ -219,7 +248,7 @@ public sealed class LiveControlSession : IAsyncDisposable
         foreach (var channel in _channels)
         {
             await channel.Process.DisposeAsync().ConfigureAwait(false);
-            channel.Process = new(); channel.Options = null; channel.CredentialTarget = null; channel.SavedToken = null;
+            channel.Process = new(); channel.Options = null; channel.CredentialTarget = null; channel.SavedToken = null; channel.Publishing = false;
         }
     }
     public async ValueTask DisposeAsync()

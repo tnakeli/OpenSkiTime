@@ -113,17 +113,9 @@
  <Style Selector="Border.raceConnection ToggleButton:disabled:checked /template/ ContentPresenter#PART_ContentPresenter">
   <Setter Property="Background" Value="{DynamicResource SelectionBrush}" /><Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
  </Style>
- <Style Selector="Border.raceConnection Button#ShowBackupButton /template/ ContentPresenter#PART_ContentPresenter">
-  <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" /><Setter Property="BorderThickness" Value="1" />
- </Style>
- <Style Selector="Border.raceConnection Button#ShowBackupButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-  <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
- </Style>
- <Style Selector="Border.raceConnection Button#ShowBackupButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
-  <Setter Property="Background" Value="{DynamicResource DisabledSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource DisabledTextBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
- </Style>
  <Style Selector="Border.raceConnection Button:disabled, Border.raceConnection ToggleButton:disabled"><Setter Property="Opacity" Value="1" /></Style>
- <Style Selector="Border.raceConnection Button#ShowBackupButton.backupWarning /template/ ContentPresenter#PART_ContentPresenter">
+ <!-- An unresolved B warning keeps the B times toggle amber, shown or not. -->
+ <Style Selector="Border.raceConnection ToggleButton#ShowBackupButton.backupWarning /template/ ContentPresenter#PART_ContentPresenter">
   <Setter Property="Background" Value="{DynamicResource BannerWarningBrush}" /><Setter Property="Foreground" Value="{DynamicResource BannerWarningTextBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
  </Style>
  <!-- Pane headings: dark, bold and uppercase on a light header band. -->

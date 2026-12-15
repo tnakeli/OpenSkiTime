@@ -135,7 +135,7 @@
   <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="12,5">
    <StackPanel Spacing="4">
     <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="{DynamicResource ErrorBrush}" FontWeight="SemiBold" TextWrapping="Wrap" />
-    <TextBlock Text="Closing this panel stops live timing. Timing capture continues in OpenSkiTime." Foreground="{DynamicResource MutedTextBrush}" FontSize="12" />
+    <TextBlock Text="Closing this panel hides it; live timing keeps publishing. Reopen it with Live timing in Timing. Stop a channel to stop publishing." Foreground="{DynamicResource MutedTextBrush}" FontSize="12" />
    </StackPanel>
   </Border>
  </Grid>

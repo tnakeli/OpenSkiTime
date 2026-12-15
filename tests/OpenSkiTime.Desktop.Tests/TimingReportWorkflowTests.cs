@@ -219,6 +219,13 @@ public partial class DesktopWorkflowTests
                 Assert.Contains("SYNTHETIC CHIEF", vm.ReportEquipmentSummary, StringComparison.Ordinal);
                 Assert.True(await vm.FlushTimingReportAsync(), vm.StatusMessage);
                 Assert.Equal("SYNTHETIC CHIEF", (await workspace.ReadTimingReportAsync(competition.Id))!.Values.Defaults.ChiefOfTiming.LastName);
+                // A start timer entered by mistake is cleared from its row and leaves the report again.
+                vm.ReportDefaultDevices[6].Brand = "Synthetic"; vm.ReportDefaultDevices[6].Serial = "X1";
+                vm.SaveTimingReportDefaultsCommand.Execute(null);
+                Assert.True(vm.ReportHasStartTimerA);
+                vm.ReportDefaultDevices[6].ClearCommand.Execute(null);
+                vm.SaveTimingReportDefaultsCommand.Execute(null);
+                Assert.Null(vm.ReportDefaults.TimerStartA); Assert.False(vm.ReportHasStartTimerA);
                 vm.ShowTimingReportSettingsCommand.Execute(null);
                 Assert.True(vm.IsSettingsSection); Assert.Equal(2, vm.SelectedSettingsTab);
             }

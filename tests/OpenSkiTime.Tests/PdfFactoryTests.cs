@@ -110,15 +110,54 @@ public sealed class PdfFactoryTests
     {
         var source = MemorySource("saved.ost", 6);
         var byNation = EntryReportBuilder.Build(source, ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.EventSeriesEntriesByNation));
-        Assert.Equal(["FIN", "Nation not supplied", "SWE"], byNation.Select(x => x.Label));
+        Assert.Equal(["Men · FIN", "Men · Nation not supplied", "Men · SWE"], byNation.Select(x => x.Label));
         var byCategory = EntryReportBuilder.Build(source, ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.EventSeriesEntriesByCategory));
-        Assert.Equal(["Senior", "Young"], byCategory.Select(x => x.Label));
+        Assert.Equal(["Men · Senior", "Men · Young"], byCategory.Select(x => x.Label));
         Assert.All(byCategory.SelectMany(x => x.Entries), x => Assert.Equal(CategoryResolver.Resolve(x.Athlete, source.Desk.Categories), x.Category));
         var participants = EntryReportBuilder.Build(source, ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.CompetitionEntries));
         Assert.Equal(3, participants.Sum(x => x.Entries.Count));
         var reverse = source with { Desk = source.Desk with { Competitors = source.Desk.Competitors.Reverse().ToArray() } };
         Assert.Equal(byNation.SelectMany(x => x.Entries).Select(x => x.Id),
             EntryReportBuilder.Build(reverse, ReportCatalog.GetAvailableReports(reverse).Single(x => x.Type == PdfReportType.EventSeriesEntriesByNation)).SelectMany(x => x.Entries).Select(x => x.Id));
+    }
+    [Fact]
+    public void EventSeriesEntriesAreGroupedByGenderWomenFirst()
+    {
+        var source = MemorySource("saved.ost", 6);
+        Gender?[] genders = [Gender.Male, Gender.Female, null, Gender.Female, Gender.Other, Gender.Male];
+        source = source with { Desk = source.Desk with { Competitors = source.Desk.Competitors
+            .Select((x, i) => x with { Values = x.Values with { Gender = genders[i] } }).ToArray() } };
+        var catalog = ReportCatalog.GetAvailableReports(source);
+        var plain = EntryReportBuilder.Build(source, catalog.Single(x => x.Type == PdfReportType.EventSeriesEntries));
+        Assert.Equal(["Women", "Men", "Other", "Gender not supplied"], plain.Select(x => x.Label));
+        Assert.Equal([2, 2, 1, 1], plain.Select(x => x.Entries.Count));
+        var byNation = EntryReportBuilder.Build(source, catalog.Single(x => x.Type == PdfReportType.EventSeriesEntriesByNation));
+        Assert.Equal(["Women · FIN", "Women · SWE", "Men · FIN", "Men · Nation not supplied", "Other · SWE", "Gender not supplied · Nation not supplied"], byNation.Select(x => x.Label));
+        // Competition entries keep their own grouping.
+        Assert.Equal([""], EntryReportBuilder.Build(source, catalog.Single(x => x.Type == PdfReportType.CompetitionEntries)).Select(x => x.Label));
+    }
+    [Theory]
+    [InlineData(RaceType.Fis, false, true)]
+    [InlineData(RaceType.Club, false, false)]
+    [InlineData(RaceType.Club, true, true)]
+    public void CompetitorCodesAreShownInFisReportsAndOnlyOnRequestInOthers(RaceType raceType, bool requested, bool shown)
+    {
+        using var folder = new TestFolder();
+        var source = MemorySource(folder.PathFor("test.ost"), 6);
+        var race = new CompetitionDetails(source.Competition!.Id, Competition with { RaceType = raceType });
+        source = source with { Competition = race, Series = source.Series with { Competitions = [race] },
+            Settings = new(new() { ShowCodesInNonFisReports = requested }, []) };
+        foreach (var type in new[] { PdfReportType.EventSeriesEntries, PdfReportType.CompetitionEntries })
+        {
+            var descriptor = ReportCatalog.GetAvailableReports(source).Single(x => x.Type == type);
+            var data = new PdfReportData(descriptor, source, EntryReportBuilder.Build(source, descriptor), s_at);
+            Assert.Equal(shown, data.ShowCompetitorCodes);
+            var path = folder.PathFor(descriptor.FileName);
+            new QuestPdfRenderer().Render(data, path);
+            using var pdf = PdfDocument.Open(path);
+            var words = pdf.GetPages().SelectMany(x => x.GetWords()).Select(x => x.Text).ToArray();
+            Assert.Equal(shown, words.Contains("Code"));
+        }
     }
     [Fact]
     public async Task EntryReportsShowFisPointsOfTheDisciplinesInTheirScope()
@@ -862,7 +901,8 @@ public sealed class PdfFactoryTests
             // The whole table, its one header included, is within the margins on every page.
             Assert.InRange(page.Letters.Min(x => x.BoundingBox.Left), marginMm * 72 / 25.4 - 1, page.Width);
             Assert.InRange(page.Letters.Max(x => x.BoundingBox.Right), 0, page.Width - marginMm * 72 / 25.4 + 1);
-            Assert.Single(page.GetWords(), x => x.Text == "Club");
+            // Every page with rows repeats the table header; the closing entry count may stand alone on the last page.
+            if (page.GetWords().Any(x => x.Text.StartsWith("65300", StringComparison.Ordinal))) { Assert.Single(page.GetWords(), x => x.Text == "Club"); }
         });
         foreach (var page in pages)
         {
@@ -886,9 +926,10 @@ public sealed class PdfFactoryTests
         // Broken values used to leave fifteen rows on a page.
         Assert.InRange(pdf.NumberOfPages, 1, 3);
         var page = pdf.GetPage(1);
-        var code = page.GetWords().First(x => x.Text == "6530001").BoundingBox;
+        // Series entries list women first: racer 2 is the first woman.
+        var code = page.GetWords().First(x => x.Text == "6530002").BoundingBox;
         var line = page.GetWords().Where(x => Math.Abs(x.BoundingBox.Bottom - code.Bottom) < 2.5).Select(x => x.Text).ToArray();
-        Assert.Superset(new HashSet<string>(["6530001", "2008", "NOR", "M18", "103.50"]), line.ToHashSet(StringComparer.Ordinal));
+        Assert.Superset(new HashSet<string>(["6530002", "2009", "FIN", "N18", "104.50"]), line.ToHashSet(StringComparer.Ordinal));
         Assert.Equal(4, line.Count(x => x == "X"));
     }
     [Theory]

@@ -324,6 +324,13 @@
               <StackPanel Spacing="{DynamicResource FormGap}">
                 <Grid Classes="cardHeader"><TextBlock Text="FIS data" Classes="cardTitle" /></Grid>
                 <CheckBox Name="CompetitionFisCheckBox" Content="Use FIS rules" IsChecked="{Binding IsCompetitionFis}" />
+                <local:FormRow IsVisible="{Binding !IsCompetitionFis}">
+                  <StackPanel Name="CompetitionCodexField" Grid.Column="0" Grid.ColumnSpan="6" Classes="field">
+                    <TextBlock Text="REGISTRATION CODEX" Classes="fieldLabel" />
+                    <TextBox Name="CompetitionCodexInput" Text="{Binding CompetitionFisCode}" MaxLength="50"
+                             ToolTip.Tip="Codex of the race in regs-youth.fissi.fi, used by Update from fissi.fi in Competitors." />
+                  </StackPanel>
+                </local:FormRow>
                 <local:FormRow IsVisible="{Binding IsCompetitionFis}">
                   <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field">
                     <TextBlock Text="FIS CATEGORY" Classes="fieldLabel" />
@@ -572,9 +579,9 @@
           </ListBox>
           </StackPanel>
         </Expander>
-        <Expander Name="FissiApiSection" Header="Update from regs.fissi.fi" IsExpanded="{Binding IsFissiApiPanelOpen}" Expanded="CompetitorTool_Expanded" HorizontalAlignment="Stretch">
+        <Expander Name="FissiApiSection" Header="Update from fissi.fi" IsExpanded="{Binding IsFissiApiPanelOpen}" Expanded="CompetitorTool_Expanded" HorizontalAlignment="Stretch">
           <StackPanel Spacing="{DynamicResource FormGap}">
-            <Button Name="UpdateFromFissiApiButton" Content="Update from regs.fissi.fi" Command="{Binding UpdateFromFissiApiCommand}" IsEnabled="{Binding !IsFissiBusy}" HorizontalAlignment="Right"
+            <Button Name="UpdateFromFissiApiButton" Content="Update from fissi.fi" Command="{Binding UpdateFromFissiApiCommand}" IsEnabled="{Binding !IsFissiBusy}" HorizontalAlignment="Right"
                     ToolTip.Tip="Read the registered athletes of every competition by codex with the API key saved in Settings. New competitors, changed details and entries are highlighted; Save keeps them." Classes="secondaryAction" />
             <DataGrid Name="FissiApiRacesGrid" Classes="raceGrid" ItemsSource="{Binding FissiApiRaces}" IsVisible="{Binding HasFissiApiRaces}"
                       AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="300" RowHeight="28" ColumnHeaderHeight="28" HeadersVisibility="Column">

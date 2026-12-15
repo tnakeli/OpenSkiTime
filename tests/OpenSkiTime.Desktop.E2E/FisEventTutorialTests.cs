@@ -202,13 +202,13 @@ public sealed class FisEventTutorialTests
         });
         video.Step("fissi", () =>
         {
-            var expander = Expander(app, "Update from regs.fissi.fi");
+            var expander = Expander(app, "Update from fissi.fi");
             video.Click(expander, "expand");
             Thread.Sleep(350);
             var button = app.ById("UpdateFromFissiApiButton");
             video.Camera(new System.Drawing.Rectangle(840, button.BoundingRectangle.Top - 300, 1080, 607), 0);
-            video.Reveal(() => video.Click(button, "fetch"), () => StatusStarts(app, "regs.fissi.fi:"), "registrations read", () => names.Competitors(imported: true), 900);
-            facts["fissi"] = Status(app, "regs.fissi.fi:");
+            video.Reveal(() => video.Click(button, "fetch"), () => StatusStarts(app, "fissi.fi:"), "registrations read", () => names.Competitors(imported: true), 900);
+            facts["fissi"] = Status(app, "fissi.fi:");
         });
         video.Step("fetched", () =>
         {

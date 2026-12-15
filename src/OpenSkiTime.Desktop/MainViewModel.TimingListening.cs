@@ -113,6 +113,7 @@ public sealed partial class MainViewModel
             // Primary timing is validated on its own: an incomplete or invalid B Clock never prevents A from starting.
             var primary = new TimingRoleConfiguration(PrimaryTimingRoles.Select(x => x.ToAssignment()).ToArray());
             primary.Validate();
+            await ApplyRaceIntermediatesAsync(timing, primary.Intermediates.Count);
             var since = AlgeReceiveFrom(timing);
             var capture = primary.PrimaryCapture(date, since);
             if (timing.HasTrainingInput && !capture.Any(x => x.Options.Simulation))

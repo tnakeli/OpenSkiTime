@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
@@ -23,6 +24,10 @@ public sealed class PanelApp : Avalonia.Application
             window.Closing += async (_, e) =>
             {
                 if (closing) { return; }
+                // Connected to OpenSkiTime, the close button only hides the panel: live timing keeps publishing and the
+                // Live timing button in Timing shows the panel again. The panel ends with OpenSkiTime.
+                if (connection is not null && !e.IsProgrammatic && e.CloseReason == WindowCloseReason.WindowClosing)
+                { e.Cancel = true; window.Hide(); return; }
                 e.Cancel = true; closing = true; timer.Stop();
                 if (connection is not null) { await connection.DisposeAsync(); }
                 else { await session.DisposeAsync(); }
@@ -35,7 +40,7 @@ public sealed class PanelApp : Avalonia.Application
                 {
                     if (!initialized && input.Settings is { } settings) { vm.Initialize(settings); initialized = true; }
                     if (input.Action == ControlPanelAction.Activate)
-                    { window.WindowState = Avalonia.Controls.WindowState.Normal; window.Activate(); }
+                    { window.Show(); window.WindowState = WindowState.Normal; window.Activate(); }
                 });
                 connection.Disconnected += () => Dispatcher.UIThread.Post(window.Close);
                 _ = Task.Run(connection.RunAsync);

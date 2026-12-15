@@ -17,8 +17,17 @@ public sealed record TimingGridRow(TimingResult Result, long? Total, int? TotalR
     public long? PreviousRunHundredths { get; init; }
     // Rank in the previous run and at each intermediate of this run, within the row's ranking group.
     public int? PreviousRunRank { get; init; }
+    // Gap (hundredths) to the fastest of the row's ranking group: previous run, this run and the combined total.
+    public long? PreviousRunGap { get; init; }
+    public int? RunRank { get; init; }
+    public long? RunGap { get; init; }
+    public long? TotalGap { get; init; }
     public IReadOnlyList<int?> IntermediateRanks { get; init; } = [];
-    public string PreviousRunRanked => WithRank(PreviousRunTime, PreviousRunRank);
+    public string PreviousRunRanked => WithRank(PreviousRunTime, PreviousRunRank, PreviousRunGap);
+    // The run time with its rank in this run and the gap to the run's fastest, for example "1:02.34 (3, +0.20)".
+    public string RankedRunTime => Result.Status == TimingStatus.Finished ? WithRank(Time + ClockManualMark, RunRank, RunGap) : Status;
+    // The combined time with the gap to the best total, without a rank (RK already ranks it).
+    public string RankedTotalTime => Total is null ? TotalTime : TotalGap is > 0 ? $"{TotalTime} ({Gap(TotalGap.Value)})" : TotalTime;
     public IReadOnlyList<string> RankedIntermediates => Result.Splits
         .Select((x, i) => WithRank(x.Time + SplitMark(x), IntermediateRanks.ElementAtOrDefault(i))).ToArray();
     public string Category { get; init; } = "";
@@ -53,8 +62,12 @@ public sealed record TimingGridRow(TimingResult Result, long? Total, int? TotalR
     public string Label => $"{Bib} · {Name}";
     public string SplitTimes => string.Join("  ·  ", Result.Splits.Where(x => x.ObservationKey is not null).Select(x => $"I{x.Number} {x.Time}{SplitMark(x)}"));
     public bool HasSplits => Result.Splits.Any(x => x.ObservationKey is not null);
-    private static string WithRank(string time, int? rank) =>
-        rank is { } value ? string.Create(CultureInfo.InvariantCulture, $"{time} ({value})") : time;
+    private static string WithRank(string time, int? rank, long? gap = null) => rank is not { } value ? time
+        : gap is > 0 ? string.Create(CultureInfo.InvariantCulture, $"{time} ({value}, {Gap(gap.Value)})")
+        : string.Create(CultureInfo.InvariantCulture, $"{time} ({value})");
+    // "+0.20", or "+1:02.34" from one minute on; hundredths as ranked, never rounded.
+    public static string Gap(long hundredths) => "+" + (hundredths >= 6000 ? TimingTime.Format(hundredths)
+        : string.Create(CultureInfo.InvariantCulture, $"{hundredths / 100}.{hundredths % 100:00}"));
 }
 
 /// <summary>
@@ -316,7 +329,8 @@ public sealed partial class MainViewModel
         if (entering && timing.IsActive && timing.ListId is not null && _timingList is not null)
         { await HoldTimingChannelsAsync(timing); }
         var changingRun = timing.ListId != list.Id;
-        var currentCompetition = Competitions.Single(x => x.Id == destination.Competition.Id);
+        // The saved series, not the race list: the intermediate count can change in timing without a list reload.
+        var currentCompetition = (_current?.Competitions ?? Competitions).Single(x => x.Id == destination.Competition.Id);
         if (changingRun || !timing.IsActive) { await SelectTimingRunAsync(timing, list.Id); }
         else if (_timingList?.Plan.Competition.IntermediateCount != currentCompetition.Values.IntermediateCount)
         { await timing.RefreshIntermediateCountAsync(); }
@@ -337,6 +351,18 @@ public sealed partial class MainViewModel
         SetActiveRace(TimingCompetition, destination.Run, WorkspaceSection.Timing);
         _timingList = list with { Plan = list.Plan with { Competition = list.Plan.Competition with
             { IntermediateCount = TimingCompetition.Values.IntermediateCount } } };
+        // Capture that stays open into another run gives that race the configured intermediates, as starting timing does,
+        // so its intermediate impulses are timed rather than ignored.
+        if (timing.IsActive && _timingConfigured)
+        {
+            try
+            {
+                var primary = new TimingRoleConfiguration(PrimaryTimingRoles.Select(x => x.ToAssignment()).ToArray());
+                primary.Validate();
+                await ApplyRaceIntermediatesAsync(timing, primary.Intermediates.Count);
+            }
+            catch (DomainValidationException ex) { SetTimingProblem(ex.Message); }
+        }
         if (!timing.IsActive)
         {
             SelectedTimingRow = null; StartBibText = FinishBibText = "";
@@ -350,7 +376,6 @@ public sealed partial class MainViewModel
                 if (TimingStartRole.ReplayPath.Length == 0) { TimingStartRole.ReplayPath = replayPath; }
             }
         }
-        await ApplyRaceIntermediatesAsync(timing, lists.Revisions.Any(x => x.HasCapture));
         _previousTiming = null;
         if (list.Plan.SourceListId is { } previousId)
         {
@@ -382,41 +407,69 @@ public sealed partial class MainViewModel
         _timingTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => { RefreshTiming(); RetryTimingStart(); });
         _timingTimer.Start();
         NotifyTiming();
-        SetStatus("Timing changes save automatically. Original device data and correction history are retained." + _timingIntermediatesNote);
+        SetStatus("Timing changes save automatically. Original device data and correction history are retained.");
     }
 
-    // The race's intermediate count is not entered anywhere: it is the number of intermediates configured for timing
-    // (Settings > Timing devices), saved to the race in the event file when Timing opens one of its runs, so results,
-    // reports and the file on another computer use it. A race that already has timing input never loses intermediates
-    // this way, so splits already timed stay in its results. Returns the count kept when fewer are configured.
+    // The race's intermediate count is not entered anywhere: it is the number of intermediates of the validated primary
+    // timing configuration (Settings > Timing devices), saved to the race in the event file each time timing starts for
+    // one of its runs, before capture opens, so results, reports and the file on another computer use it. A race that
+    // already has timing input keeps its intermediates when fewer are configured, so splits already timed stay in its
+    // results. The race is read with its revision, so a concurrent change is a conflict, never overwritten; a failure
+    // stops timing from starting and the start is retried. Only the saved series snapshot is updated: unsaved editors stay.
     private string _timingIntermediatesNote = "";
 
-    // On opening a run and on returning to Timing (from Settings, where the intermediates are configured).
-    private async Task ApplyRaceIntermediatesAsync(TimingWorkspace timing, bool? hasTiming = null)
+    private async Task ApplyRaceIntermediatesAsync(TimingWorkspace timing, int configured)
     {
-        if (TimingCompetition is not { } competition || _timingList is null) { return; }
-        hasTiming ??= (await workspace.ReadStartListsAsync(competition.Id)).Revisions.Any(x => x.HasCapture);
-        var kept = await SaveRaceIntermediatesAsync(competition.Id, hasTiming.Value);
-        _timingIntermediatesNote = kept is { } count
-            ? $" The race keeps {count} intermediate(s): it has timing already, and fewer are configured in Settings." : "";
-        var current = TimingCompetition.Values.IntermediateCount;
+        if (TimingCompetition is not { } shown || _timingList is null) { return; }
+        _timingIntermediatesNote = "";
+        var series = await workspace.ReadAsync();
+        var read = series.Revision;
+        var competition = series.Competitions.Single(x => x.Id == shown.Id);
+        var saved = competition.Values.IntermediateCount;
+        if (configured != saved)
+        {
+            if (configured < saved && (await workspace.ReadStartListsAsync(competition.Id)).Revisions.Any(x => x.HasCapture))
+            { _timingIntermediatesNote = $" The race keeps {saved} intermediate(s): it has timing already, and fewer are configured in Settings."; }
+            else
+            {
+                series = await workspace.SaveCompetitionAsync(competition.Id, competition.Values with { IntermediateCount = configured }, series.Revision);
+                competition = series.Competitions.Single(x => x.Id == shown.Id);
+            }
+        }
+        // Only the competition the timing saved is taken over: a change another window made meanwhile stays unseen, so
+        // a later save of this window's series values is still a conflict rather than silently overwriting it.
+        if (_current is { } known && known.Id == series.Id)
+        {
+            var seen = known.Revision == read;
+            _current = known with
+            {
+                Competitions = known.Competitions.Select(x => x.Id == competition.Id ? competition : x).ToArray(),
+                Revision = seen ? series.Revision : known.Revision,
+            };
+            ShowSavedCompetition(competition);
+        }
+        TimingCompetition = competition;
+        var current = competition.Values.IntermediateCount;
         if (current == _timingList.Plan.Competition.IntermediateCount) { return; }
         if (timing.ListId == _timingList.Id) { await timing.RefreshIntermediateCountAsync(); }
         _timingList = _timingList with { Plan = _timingList.Plan with { Competition = _timingList.Plan.Competition with { IntermediateCount = current } } };
     }
 
-    private async Task<int?> SaveRaceIntermediatesAsync(Guid competitionId, bool hasTiming)
+    // The competition lists hold immutable records: Results, the timing report and PDF Factory select from them and
+    // compare with the saved race, so the race timing saved replaces its old record. The competition editor keeps its
+    // fields (a selection change while presenting does not reload them).
+    private void ShowSavedCompetition(CompetitionDetails saved)
     {
-        var competition = Competitions.Single(x => x.Id == competitionId);
-        var configured = TimingIntermediateRoles.Count;
-        var saved = competition.Values.IntermediateCount;
-        if (configured == saved) { return null; }
-        if (configured < saved && hasTiming) { return saved; }
-        var details = await workspace.SaveCompetitionAsync(competitionId, competition.Values with { IntermediateCount = configured },
-            (await workspace.ReadAsync()).Revision);
-        Apply(details);
-        TimingCompetition = Competitions.Single(x => x.Id == competitionId);
-        return null;
+        var presenting = IsChangingCompetitionPresentation;
+        IsChangingCompetitionPresentation = true;
+        try
+        {
+            var selected = SelectedCompetition?.Id == saved.Id;
+            for (var i = 0; i < Competitions.Count; i++) { if (Competitions[i].Id == saved.Id) { Competitions[i] = saved; } }
+            for (var i = 0; i < FisCompetitions.Count; i++) { if (FisCompetitions[i].Id == saved.Id) { FisCompetitions[i] = saved; } }
+            if (selected) { SelectedCompetition = saved; }
+        }
+        finally { IsChangingCompetitionPresentation = presenting; }
     }
 
     // ALGE Results history is read from when this run's capture first started (so triggers during an interruption are
@@ -709,6 +762,8 @@ public sealed partial class MainViewModel
             else if (target[i].Total != rows[i].Total || target[i].TotalRank != rows[i].TotalRank
                 || target[i].Category != rows[i].Category || target[i].DisplayRank != rows[i].DisplayRank || target[i].IsLatestFinish != rows[i].IsLatestFinish
                 || target[i].PreviousRunRank != rows[i].PreviousRunRank || !target[i].IntermediateRanks.SequenceEqual(rows[i].IntermediateRanks)
+                || target[i].PreviousRunGap != rows[i].PreviousRunGap || target[i].RunRank != rows[i].RunRank
+                || target[i].RunGap != rows[i].RunGap || target[i].TotalGap != rows[i].TotalGap
                 || !target[i].Result.Splits.SequenceEqual(rows[i].Result.Splits)
                 || target[i].Result != (rows[i].Result with { Splits = target[i].Result.Splits }))
             { target[i] = rows[i]; }

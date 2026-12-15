@@ -48,7 +48,7 @@
      <Border Classes="card">
       <StackPanel Spacing="{DynamicResource FormGap}">
        <Grid Classes="cardHeader"><TextBlock Text="regs.fissi.fi Public API key" Classes="cardTitle"/></Grid>
-       <TextBlock Text="Used by Update from regs.fissi.fi in Competitors. The key is issued by the operator of regs.fissi.fi."
+       <TextBlock Text="Used by Update from fissi.fi in Competitors for FIS competitions. The key is issued by the operator of regs.fissi.fi."
                   TextWrapping="Wrap" Classes="supportingText"/>
        <local:FormRow>
         <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field">
@@ -61,6 +61,24 @@
         </StackPanel>
        </local:FormRow>
        <TextBlock Text="{Binding FissiApiKeyStatus}" TextWrapping="Wrap" Classes="supportingText"/>
+      </StackPanel>
+     </Border>
+     <Border Classes="card">
+      <StackPanel Spacing="{DynamicResource FormGap}">
+       <Grid Classes="cardHeader"><TextBlock Text="regs-youth.fissi.fi Public API key" Classes="cardTitle"/></Grid>
+       <TextBlock Text="Used by Update from fissi.fi in Competitors for competitions that are not FIS races. The key is issued by the operator of regs-youth.fissi.fi."
+                  TextWrapping="Wrap" Classes="supportingText"/>
+       <local:FormRow>
+        <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field">
+         <TextBlock Text="API KEY" Classes="fieldLabel"/>
+         <TextBox Name="FissiYouthApiKeyInputBox" PasswordChar="•" Text="{Binding FissiYouthApiKeyInput}" PlaceholderText="{Binding FissiYouthApiKeyWatermark}" MaxLength="1024"/>
+        </StackPanel>
+        <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+         <Button Content="Save regs-youth.fissi.fi key" Command="{Binding SaveFissiYouthApiKeyCommand}" Classes="primaryAction"/>
+         <Button Content="Remove regs-youth.fissi.fi key" Command="{Binding RemoveFissiYouthApiKeyCommand}" Classes="dangerAction"/>
+        </StackPanel>
+       </local:FormRow>
+       <TextBlock Text="{Binding FissiYouthApiKeyStatus}" TextWrapping="Wrap" Classes="supportingText"/>
       </StackPanel>
      </Border>
     </StackPanel>
@@ -82,6 +100,15 @@
        <DataGrid Name="ReportEquipmentDefaultsGrid" Classes="raceGrid" ItemsSource="{Binding ReportDefaultDevices}" SelectedItem="{Binding SelectedReportDefaultDevice}"
          AutoGenerateColumns="False" CanUserSortColumns="False" CanUserReorderColumns="False" SelectionMode="Single">
         <DataGrid.Columns>
+         <!-- First, so the row action stays in view in a narrow window while the wide columns scroll. -->
+         <DataGridTemplateColumn Width="Auto">
+          <DataGridTemplateColumn.CellTemplate>
+           <DataTemplate>
+            <Button Name="ClearReportEquipmentButton" Content="Clear" Command="{Binding ClearCommand}" Classes="secondaryAction" Margin="4,2"
+                    ToolTip.Tip="Empty this row. An empty optional start timer is left out of the timing report. Save the defaults to apply."/>
+           </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+         </DataGridTemplateColumn>
          <DataGridTextColumn Header="EQUIPMENT" Binding="{Binding Label}" IsReadOnly="True" Width="Auto"/>
          <!-- Brand, then model: the brand list holds the catalogue makers of the row's equipment type, the model list
               only that maker's models of the type. Both stay free text for equipment outside the catalogue. -->

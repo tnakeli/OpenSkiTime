@@ -14,8 +14,8 @@ public sealed class FissiApiTests
     private static readonly IReadOnlySet<Guid> s_none = new HashSet<Guid>();
 
     private static CompetitionDetails Competition(string label, string? codex, string gender = "M",
-        Discipline discipline = Discipline.Slalom, DateOnly? date = null)
-        => new(Guid.NewGuid(), new CompetitionValues("Synthetic " + label, label, date ?? s_date, discipline, RaceType.Fis, 2, 0, codex,
+        Discipline discipline = Discipline.Slalom, DateOnly? date = null, RaceType raceType = RaceType.Fis)
+        => new(Guid.NewGuid(), new CompetitionValues("Synthetic " + label, label, date ?? s_date, discipline, raceType, 2, 0, codex,
             Calendar: new(2027, "Test place", "FIN", "FIS", gender)));
 
     private static FissiRegistrations Read(string json) => FissiApiJson.ReadRace(Encoding.UTF8.GetBytes(json));
@@ -152,7 +152,76 @@ public sealed class FissiApiTests
         Assert.Contains("cannot be read completely", await FailAsync(Key, Error(HttpStatusCode.OK, "{}")), StringComparison.Ordinal);
     }
 
-    // The API has no club: the saved one stays.
+    // ---- Clubs and regs-youth.fissi.fi
+
+    [Fact]
+    public void TheClubIsReadWhenTheResponseHasOne()
+    {
+        var result = Read(Race("0507", "2026-11-28", "SL", "Men", new Athlete("Testi ESIMERKKI", "100001", Club: "  Synthetic   SK "),
+            new Athlete("Toinen ESIMERKKI", "100002", Club: "")));
+        Assert.Equal(["Synthetic SK", null], result.Athletes.Select(x => x.Club));
+    }
+
+    [Fact]
+    public void YouthRacesHaveCodexesOfLettersAndDigits()
+    {
+        Assert.Equal("0507", FissiService.Fis.Codex(" 507 "));
+        Assert.Null(FissiService.Fis.Codex("PS12"));
+        Assert.Equal("PS12", FissiService.Youth.Codex(" PS12 "));
+        Assert.Equal("507", FissiService.Youth.Codex("507"));
+        Assert.Null(FissiService.Youth.Codex("PS-12"));
+        Assert.Null(FissiService.Youth.Codex("ABCDEFGHIJK"));
+        var youth = FissiApiJson.ReadRace(Encoding.UTF8.GetBytes(Race("PS12", "2026-11-28", "GS", "Mixed", new Athlete("Pikku ESIMERKKI", null, 2016, Club: "Synthetic SK"))), FissiService.Youth);
+        Assert.Equal(new FissiRace("PS12", s_date, "GS", ""), youth.Race);
+        Assert.Equal(new FissiAthlete(null, "Pikku ESIMERKKI", 2016, "FIN", "Synthetic SK"), Assert.Single(youth.Athletes));
+        // A FIS codex reader refuses it.
+        var error = Assert.Throws<DomainValidationException>(() => Read(Race("PS12", "2026-11-28", "GS", "Mixed")));
+        Assert.Contains("regs.fissi.fi", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ACompetitionThatIsNotAFisRaceIsReadFromRegsYouthWithItsOwnKey()
+    {
+        Assert.Same(FissiService.Fis, FissiService.For(Competition("FIS", "0507").Values));
+        Assert.Same(FissiService.Youth, FissiService.For(Competition("CLUB", "PS12", raceType: RaceType.Club).Values));
+        using var site = new Site("fissi_youth", "regs-youth.fissi.fi");
+        site.Races["PS12", s_date] = Race("PS12", "2026-11-28", "GS", "Mixed", new Athlete("Pikku ESIMERKKI", null, 2016, Club: "Synthetic SK"));
+        using var http = new HttpClient(site);
+        var race = Competition("CLUB", "PS12", "A", Discipline.GiantSlalom, raceType: RaceType.Club);
+        var found = Assert.Single(await new FissiApiClient(http, "fissi_youth", FissiService.Youth).GetAsync([race], s_none));
+        Assert.Equal(FissiRaceStatus.Ready, found.Status);
+        Assert.Equal("/public/api/race_athletes.php?codex=PS12&date=2026-11-28", site.Requests[0]);
+        // Without a key the message names the youth service; without any codex no key is needed.
+        var error = await Assert.ThrowsAsync<DomainValidationException>(() => new FissiApiClient(http, "", FissiService.Youth).GetAsync([race], s_none));
+        Assert.Contains("Save the regs-youth.fissi.fi API key", error.Message, StringComparison.Ordinal);
+        // One race is not used for two competitions whose codexes differ only in case.
+        site.Races["ps12", s_date] = Race("ps12", "2026-11-28", "GS", "Mixed");
+        var lower = Competition("CLUB2", "ps12", "A", Discipline.GiantSlalom, raceType: RaceType.Club);
+        Assert.All(await new FissiApiClient(http, "fissi_youth", FissiService.Youth).GetAsync([race, lower], s_none),
+            x => Assert.Equal(FissiRaceStatus.SeveralMatches, x.Status));
+        var none = Competition("NO CODEX", null, raceType: RaceType.Club);
+        Assert.Equal(FissiRaceStatus.NoCodex, Assert.Single(await new FissiApiClient(http, "", FissiService.Youth).GetAsync([none], s_none)).Status);
+    }
+
+    [Fact]
+    public async Task TheClubFromTheApiReplacesTheSavedOneAndABlankClubKeepsIt()
+    {
+        using var site = new Site(Key);
+        site.Races["0507", s_date] = Race("0507", "2026-11-28", "SL", "Men", new Athlete("Testi ESIMERKKI", "100001", Club: "New Club"),
+            new Athlete("Toinen ESIMERKKI", "100002", Club: ""));
+        using var http = new HttpClient(site);
+        var race = Competition("SL", "0507");
+        var series = new SeriesDetails(Guid.NewGuid(), new("Synthetic", "Test place", "Club", s_date, s_date, "FIN", "2026/27"), 1, [race]);
+        var moved = new CompetitorDetails(Guid.NewGuid(), new("ESIMERKKI", "Testi", 2008, "100001", "FIN", "Saved Club", Gender.Male));
+        var blank = new CompetitorDetails(Guid.NewGuid(), new("ESIMERKKI", "Toinen", 2008, "100002", "FIN", "Kept Club", Gender.Male));
+        var desk = new CompetitorDeskDetails(series.Id, 1, [moved, blank], [new(moved.Id, race.Id, true, null, null), new(blank.Id, race.Id, true, null, null)], []);
+        var plan = FissiRegistrationPlan.Build(series, desk, await new FissiApiClient(http, Key).GetAsync([race], s_none), s_none, s_none);
+        var row = Assert.Single(plan.Rows);
+        Assert.Equal("New Club", row.Values.Club);
+        Assert.Contains("Club", row.ChangedFields);
+    }
+
+    // A response without clubs (the API before it had them): the saved club stays.
     [Fact]
     public async Task TheSavedClubStaysWhenTheAthleteComesFromTheApi()
     {

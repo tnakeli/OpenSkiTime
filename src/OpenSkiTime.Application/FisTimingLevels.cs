@@ -1,6 +1,6 @@
 namespace OpenSkiTime.Application;
 
-/// <summary>One FIS timing level with a short description of the race categories it covers.</summary>
+/// <summary>One FIS timing level with a short name for the narrow selector; its tooltip lists every category.</summary>
 public sealed record FisTimingLevelChoice(int Level, string Label)
 {
     public override string ToString() => Label;
@@ -14,11 +14,11 @@ public static class FisTimingLevels
 {
     public static IReadOnlyList<FisTimingLevelChoice> All { get; } =
     [
-        new(0, "0 · OWG, WSC, World Cup"),
-        new(1, "1 · Continental cups, WJC, UVS"),
-        new(2, "2 · National championships (NC)"),
-        new(3, "3 · FIS, junior, NJR, CIT, YOG"),
-        new(4, "4 · Entry League (ENL)"),
+        new(0, "0 · World Cup"),
+        new(1, "1 · Continental cup"),
+        new(2, "2 · National champs"),
+        new(3, "3 · FIS race"),
+        new(4, "4 · Entry League"),
     ];
 
     private static readonly Dictionary<string, int> s_byCategory = new(StringComparer.OrdinalIgnoreCase)

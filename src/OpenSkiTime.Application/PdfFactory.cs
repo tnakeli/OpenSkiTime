@@ -17,7 +17,7 @@ public enum PdfReportStatus { NotGenerated, Generated, Outdated }
 public enum PrintPageSize { A4 }
 public sealed record EventPrintProfile(PrintPageSize PageSize = PrintPageSize.A4,
     decimal TopMm = 15, decimal BottomMm = 15, decimal LeftMm = 12, decimal RightMm = 12,
-    string? TemplateName = null, byte[]? TemplatePdf = null)
+    string? TemplateName = null, byte[]? TemplatePdf = null, bool ShowCodesInNonFisReports = false)
 {
     public void Validate()
     {
@@ -144,7 +144,17 @@ public sealed record PdfReportSource(string FilePath, SeriesDetails Series, Comp
     IReadOnlyList<FinalReportData> Finals, RaceInformation? Information, SavedTimingReport? TimingReport,
     string SourceVersion);
 public sealed record PdfReportData(PdfReportDescriptor Descriptor, PdfReportSource Source,
-    IReadOnlyList<ReportGroup> Groups, DateTimeOffset GeneratedAt);
+    IReadOnlyList<ReportGroup> Groups, DateTimeOffset GeneratedAt)
+{
+    /// <summary>
+    /// Whether competitor codes (FIS code, national id such as the Finnish Sportti ID) are printed. FIS reports always show
+    /// them; national rules do not require them, so other reports show them only when the print profile asks for it. A
+    /// series report counts as FIS when any competition of the series is a FIS race.
+    /// </summary>
+    public bool ShowCompetitorCodes => Source.Settings.Profile.ShowCodesInNonFisReports
+        || (Descriptor.CompetitionId is { } id ? Source.Series.Competitions.Where(x => x.Id == id) : Source.Series.Competitions)
+            .Any(x => x.Values.RaceType == RaceType.Fis);
+}
 
 public static class ReportFileNameBuilder
 {
@@ -298,6 +308,15 @@ public static class EntryReportBuilder
             PdfReportType.StartList => flexibleList ? x => x.Category : x => GenderLabels.Format(x.Athlete.Gender),
             _ => null
         };
+        // Event series lists are split by gender first (women, men, other, not supplied), then by their own grouping.
+        if (descriptor.Type <= PdfReportType.EventSeriesEntriesByCategory)
+        {
+            static int Rank(Gender? gender) => gender switch { Gender.Female => 0, Gender.Male => 1, Gender.Other => 2, _ => 3 };
+            static string Label(Gender? gender) => gender is null ? "Gender not supplied" : GenderLabels.Format(gender);
+            return entries.GroupBy(x => (Gender: x.Athlete.Gender, Key: group?.Invoke(x) ?? ""))
+                .OrderBy(x => Rank(x.Key.Gender)).ThenBy(x => x.Key.Key, StringComparer.Ordinal)
+                .Select(x => new ReportGroup(x.Key.Key.Length == 0 ? Label(x.Key.Gender) : $"{Label(x.Key.Gender)} · {x.Key.Key}", x.ToArray())).ToArray();
+        }
         if (group is null) { return [new("", entries)]; }
         if (flexibleList)
         {

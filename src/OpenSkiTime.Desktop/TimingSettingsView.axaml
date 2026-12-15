@@ -81,7 +81,7 @@
       </local:FormRow>
       <ItemsControl Name="PrimaryTimingRolesList" ItemsSource="{Binding PrimaryTimingRoles}" ItemTemplate="{StaticResource TimingRoleRowTemplate}" />
      </StackPanel>
-     <TextBlock Text="Any device can serve any role. Roles on one device use different channels; different devices, source types and ALGE Results accounts may be combined. All device clocks are set to the same time. Every race uses the intermediates configured here: opening a run in Timing saves their number to the race. A race that already has timing keeps the intermediates it had when fewer are configured." Classes="supportingText" TextWrapping="Wrap" />
+     <TextBlock Text="Any device can serve any role. Roles on one device use different channels; different devices, source types and ALGE Results accounts may be combined. All device clocks are set to the same time. Every race uses the intermediates configured here: their number is saved to the race each time timing starts for one of its runs. A race that already has timing keeps the intermediates it had when fewer are configured." Classes="supportingText" TextWrapping="Wrap" />
     </StackPanel>
    </Border>
 

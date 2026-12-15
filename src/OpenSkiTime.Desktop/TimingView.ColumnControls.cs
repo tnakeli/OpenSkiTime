@@ -29,7 +29,7 @@ public sealed partial class TimingView
             {
                 // Sorted by the number, filtered by what is shown (a forerunner's "F · A").
                 "BibText" => row.BibText,
-                "DisplayTime" => row.DisplayTime, "TotalTime" => row.TotalTime, "PreviousRunRanked" => row.PreviousRunRanked,
+                "RankedRunTime" => row.RankedRunTime, "RankedTotalTime" => row.RankedTotalTime, "PreviousRunRanked" => row.PreviousRunRanked,
                 _ when IntermediateIndex(key) is { } index => row.RankedIntermediates.ElementAtOrDefault(index) ?? "",
                 _ => ColumnGridController<TimingGridRow>.Text(RankingColumnValue(row, key))
             }, changing: active => _synchronizingSelection = active);
@@ -116,7 +116,7 @@ public sealed partial class TimingView
         "DisplayRank" => row.DisplayRank, "BibText" => row.Bib, "Name" => row.Name,
         "Result.Entry.Entrant.Athlete.Nation" => row.Result.Entry.Entrant.Athlete.Nation,
         "Result.Entry.Entrant.Athlete.Club" => row.Result.Entry.Entrant.Athlete.Club,
-        "DisplayTime" => row.Result.Hundredths, "TotalTime" => row.Total, "PreviousRunRanked" => row.PreviousRunHundredths,
+        "RankedRunTime" => row.Result.Hundredths, "RankedTotalTime" => row.Total, "PreviousRunRanked" => row.PreviousRunHundredths,
         _ when IntermediateIndex(key) is { } index => row.Result.Splits.ElementAtOrDefault(index)?.Hundredths,
         _ => null
     };

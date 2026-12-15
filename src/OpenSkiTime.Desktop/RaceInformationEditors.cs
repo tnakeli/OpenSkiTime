@@ -76,11 +76,18 @@ public sealed partial class RaceRunEditor : ObservableObject
     private static int? Integer(string value, string label) => value.Trim().Length == 0 ? null
         : int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n
         : throw new DomainValidationException($"{label}: enter a whole number.");
+    // "9:30", "9.30" and "09.30" become "09:30"; anything else is kept as typed and validated as HH:mm.
+    internal static string StartTimeOfDay(string value)
+    {
+        var text = value.Trim();
+        return TimeOnly.TryParseExact(text.Replace('.', ':'), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
+            ? time.ToString("HH:mm", CultureInfo.InvariantCulture) : text;
+    }
     private static decimal? Temperature(string value) => value.Trim().Length == 0 ? null
         : decimal.TryParse(value.Replace(',', '.'), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var n) ? n
         : throw new DomainValidationException("Enter temperature as a decimal number in °C.");
     public RaceRunInformation Values => new(Number, Setter.Values, Integer(Gates, "Gates"), Integer(TurningGates, "Directions"),
-        StartTime.Trim(), Course.Trim(), Integer(StartAltitude, "Start altitude"), Integer(FinishAltitude, "Finish altitude"),
+        StartTimeOfDay(StartTime), Course.Trim(), Integer(StartAltitude, "Start altitude"), Integer(FinishAltitude, "Finish altitude"),
         Integer(Drop, "Drop"), Integer(Length, "Length"), Homologation.Trim(), Forerunners.Select(x => x.Values).ToArray(),
         new(Conditions.Trim(), Snow.Trim(), Temperature(StartTemperature), Temperature(FinishTemperature), WeatherSource, Temperature(UnlocatedTemperature)));
 

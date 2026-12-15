@@ -28,7 +28,10 @@ public sealed partial class MainViewModel
         or BackupClockHealth.TimeDifferenceWarning or BackupClockHealth.DeviceUnavailable;
     public bool CanRetryBackupClock => IsTimingConnected && _backupClockExpected;
     internal Task BackupClockTask => _backupClockTask;
-    partial void OnBackupClockHealthChanged(BackupClockHealth value) => OnPropertyChanged(nameof(HasBackupClockProblem));
+    partial void OnBackupClockHealthChanged(BackupClockHealth value)
+    { OnPropertyChanged(nameof(HasBackupClockProblem)); OnPropertyChanged(nameof(CanIgnoreBackupWarning)); OnPropertyChanged(nameof(HasBackupDeviceProblem)); }
+    // Only an unavailable device or storage fault is retried; a missing signal or a time difference is ignored instead.
+    public bool HasBackupDeviceProblem => BackupClockHealth == BackupClockHealth.DeviceUnavailable;
 
     // Called after A has started capturing. Never throws and never awaits B.
     private void StartBackupClock(DateOnly date, DateTimeOffset? since)

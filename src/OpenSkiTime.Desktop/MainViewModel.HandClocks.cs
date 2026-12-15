@@ -9,7 +9,12 @@ using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Desktop;
 
-public sealed record HandTimingDisplayRow(string Bib, string Point, string A, string Hand, string Difference, string Check);
+public sealed record HandTimingDisplayRow(string Bib, string Point, string A, string Hand, string Difference, string Check)
+{
+    // Sort keys of the shown bib and difference: numeric order ("—" sorts first).
+    public int? BibValue => int.TryParse(Bib, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
+    public decimal? DifferenceValue => decimal.TryParse(Difference, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
+}
 
 // Live hand clocks: optional Hand Start and Hand Finish devices that are recorded while Timing is open, like the B Clock.
 // Their impulses are saved raw as auxiliary evidence (roles HandStart / HandFinish) for the timing report and shown

@@ -162,6 +162,16 @@ public partial class DesktopWorkflowTests
         finally { window.Close(); }
     }
 
+    [AvaloniaTheory]
+    [InlineData("9:30", "09:30")]
+    [InlineData(" 9.30 ", "09:30")]
+    [InlineData("09:30", "09:30")]
+    [InlineData("13.05", "13:05")]
+    [InlineData("", "")]
+    [InlineData("noon", "noon")]
+    public void RunStartTimeAcceptsAOneDigitHour(string typed, string saved)
+        => Assert.Equal(saved, new RaceRunEditor(new(1, new("", "", ""))) { StartTime = typed }.Values.StartTime);
+
     [AvaloniaFact]
     public void ForecastSelectionAndFisSuggestionsPreserveManualValues()
     {
