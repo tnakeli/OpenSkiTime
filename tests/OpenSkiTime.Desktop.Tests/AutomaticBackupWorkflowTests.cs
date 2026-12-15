@@ -193,7 +193,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
-    public async Task ConfirmedTimingReportSchedulesABackupWithTheApprovalAndTimingAudit()
+    public async Task ApprovedTimingReportSchedulesABackupWithTheApproval()
     {
         var fixture = await BuildExtraImpulseFixtureAsync();
         using var handler = new FisHandler(_ => throw new InvalidOperationException("Save to XML never sends."));
@@ -207,12 +207,7 @@ public partial class DesktopWorkflowTests
             vm.ReportCertified = true;
             Assert.True(await vm.FlushTimingReportAsync());
 
-            var save = vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
-            await WaitForExtraImpulseDialogAsync(vm, save);
-            vm.ReportExtraImpulseOperator = "Synthetic chief";
-            vm.ReportExtraImpulseReason = "Verified false impulses";
-            vm.ConfirmReportExtraImpulsesCommand.Execute(null);
-            await save;
+            await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
             var expected = Assert.Single(await fixture.Workspace.ReadApprovedTimingReportsAsync(fixture.CompetitionId));
             await WaitForBackupStatusAsync(() => vm.AutomaticBackupStatusText.StartsWith("Last backup ", StringComparison.Ordinal));
             var path = Assert.Single(Directory.GetFiles(Path.Combine(fixture.Folder, "Backups"), "*.ost", SearchOption.AllDirectories));
@@ -221,8 +216,6 @@ public partial class DesktopWorkflowTests
             var actual = Assert.Single(await restored.ReadApprovedTimingReportsAsync(fixture.CompetitionId));
             Assert.Equal(expected.Id, actual.Id);
             Assert.Equal(expected.Xml, actual.Xml);
-            var timing = await restored.ReadTimingAsync(fixture.List.Id);
-            Assert.Equal(2, timing.Audit.Count(entry => entry.Reason == "Verified false impulses"));
         }
         finally
         {

@@ -223,6 +223,8 @@ public sealed record TimingSnapshot(Guid ListId, long AuditVersion, IReadOnlyLis
     // Everyone timed in this run: forerunners and competitors.
     public IEnumerable<TimingResult> Participants => Forerunners.Concat(Results);
     public int Unresolved => Observations.Count(x => x.State == "Unassigned" || x.State == "Review");
+    // Observations that need the operator: malformed, corrected or unmapped input. An Unassigned impulse is only information.
+    public int NeedsReview => Observations.Count(x => x.State == "Review");
     public bool Complete => Results.Count > 0 && Results.All(x => x.Status is TimingStatus.Finished
         or TimingStatus.DNS or TimingStatus.DNF or TimingStatus.DSQ or TimingStatus.NPS);
 

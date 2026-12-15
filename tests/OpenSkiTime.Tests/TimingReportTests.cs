@@ -361,7 +361,7 @@ public sealed class TimingReportTests
             await workspace.Timing.ArmAsync(bib, null);
             await simulator.PulseAsync(0, TimeSpan.FromHours(12).Ticks + 1_234_000);
             await Until(() => workspace.Timing.Snapshot!.Results[0].Status == TimingStatus.OnCourse);
-            // A start impulse nobody claimed: it stays Unassigned and is never ignored by approval.
+            // A start impulse nobody claimed: it stays Unassigned, is not a blocker and is never ignored by approval.
             await simulator.PulseAsync(0, TimeSpan.FromHours(12).Ticks + 5 * TimeSpan.TicksPerSecond);
             await Until(() => workspace.Timing.Snapshot!.Unresolved == 1);
             await workspace.Timing.StopAsync();
@@ -373,8 +373,7 @@ public sealed class TimingReportTests
             var request = new ApproveTimingReportRequest(competition.Id, stored.Revision, revision, "op", DateTimeOffset.UtcNow, "test");
             var failure = await Assert.ThrowsAsync<DomainValidationException>(() => workspace.ApproveTimingReportAsync(request));
             Assert.Equal("Resolve all A timing and classifications before approving the report.\n"
-                + $"Run 1 · Incomplete bibs (1): {bib}\n"
-                + "Run 1 · Unassigned · Start · 12:00:05.0000000 · Not assigned to a competitor",
+                + $"Run 1 · Incomplete bibs (1): {bib}",
                 failure.Message);
             Assert.DoesNotContain("SYNTHETIC", failure.Message, StringComparison.Ordinal);
             // Nothing was approved or ignored by the failed attempt.

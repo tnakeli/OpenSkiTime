@@ -168,9 +168,9 @@ public sealed partial class MainViewModel
             ResultsPointsValidity = $"Effective {pointsSource.ValidFrom:yyyy-MM-dd}–{pointsSource.ValidTo:yyyy-MM-dd}";
             ResultsStatistics = $"Number of competitors {_resultRace.Rows.Count}, number of NSA {_resultRace.Rows.Select(x => x.Entry.Entrant.Athlete.Nation).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).Count()}";
             PopulateResultRows();
-            var unresolved = firstTiming.Unresolved + (secondTiming?.Unresolved ?? 0);
+            var unresolved = firstTiming.NeedsReview + (secondTiming?.NeedsReview ?? 0);
             ResultsState = $"{_resultRace.Rows.Count(x => x.Status == TimingStatus.Finished)} classified · {_resultRace.Rows.Count(x => x.Status != TimingStatus.Finished)} not classified. Review penalty and race information with the TD."
-                + (unresolved > 0 ? $" {unresolved} extra timestamp(s) remain unassigned or need review in Timing; original input is preserved." : "")
+                + (unresolved > 0 ? $" {unresolved} timestamp(s) need review in Timing; original input is preserved." : "")
                 + (_resultRace.Run1TimesChangedAfterRun2Order is { Count: > 0 } changed ? $" Run 1 time changed after the Run 2 order was saved (Bib {string.Join(", ", changed)}): results use the corrected time and the saved Run 2 order stands. Review with the TD before approval." : "");
             try
             {

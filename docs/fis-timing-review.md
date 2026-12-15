@@ -121,30 +121,18 @@ Interpretations and remaining ambiguity:
 - Intermediate times have no official tie rule; live intermediate ranks and the timing view's Ranking intermediate and previous-run ranks use the same competition ranking (equal times share a rank).
 - Live timing carries the timing engine's run rank. From Run 2 on, both live channels rank by the combined time with the same strictly-better count (equal totals share a rank, the higher bib is listed first), matching the timing view's Run 2 ranking. A racer without a finished time in every earlier run has no combined time and no combined rank; the FIS channel sends such a finish with the run time only, which Live XML v53 p. 57 permits. A finish is sent again, as a correction, whenever its transmitted rank or difference changes, including when only another racer's result moved it. Live XML v53 calls these values the "current rank" and the gap to the "current leader" without saying whether FIS recalculates them; resending keeps the displayed standings correct either way. Details are in [live timing](live-timing.md).
 
-## Operator-confirmed ignoring of extra Unassigned impulses during timing report approval (work order OST-0144)
+## Unassigned impulses do not block the timing report
 
-**Status: implemented, not yet verified against the official booklets.** This section was written without access to the FIS PDFs (the development VM has no network access), so it records only references that the reviews above already established. A maintainer, with the TD where required, must compare the paragraphs named below with the official **Timing Booklet Alpine, Para Alpine 2.67 (2026-06-16)** and **Alpine Data Booklet 1.15 (2025-10-31)** before the workflow is enabled or merged. No section or page number below was newly checked.
+An Unassigned impulse is a usable start, finish or configured intermediate impulse that no competitor or forerunner owns: a test pulse, a course-crew passage while the course is set, or a false cell trigger. It is information only and is treated like an ignored impulse: it never blocks the timing report XML, Results or the next run, and nothing has to be marked. It stays in the original timing record and in **Timestamps**; an operator can still assign it to a competitor or ignore it explicitly, both audited as before.
 
-### What the workflow does
+The report stays blocked by what can change a result: a starter without a time or classification, a Review observation (device correction, invalid input, unmapped channel, invalid intermediate split), and a run whose capture is missing or was interrupted. A starter who misses an impulse is therefore still listed as an incomplete bib, so an unassigned impulse that could be theirs is resolved in Timing with a documented decision.
 
-When **Save to XML** or **Send to FIS** finds the A timing blocked *only* by extra Unassigned impulses, the operator may confirm those impulses instead of leaving the report to ignore them one by one in Timing. The confirmation lists every impulse (run, channel, time of day at source precision) and needs an operator identity, a reason and an explicit click. Nothing is ignored automatically or silently, and no elapsed-time window or other heuristic decides which impulse is extra: the operator decides, and the software only offers the impulses it can identify structurally.
-
-An impulse is offered only when all of these hold: its state is Unassigned (a usable start, finish or configured intermediate impulse that no competitor owns); it is not an operator-entered manual timestamp; every participant of the run (competitors and forerunners) already has an assigned impulse at that position, so it cannot be the missing one; capture of every run is complete and was stopped cleanly; every starter has a final classification. Everything else stays blocked and is listed as before: Review observations (device correction, invalid input, unmapped channel, invalid intermediate split), Unassigned impulses at a position where someone still lacks an impulse (ambiguous), runs with incomplete bibs or no starters, and runs with missing or interrupted capture. A DNS or DNF starter therefore keeps an unassigned impulse at its missing position blocked; the operator resolves it in Timing with a documented decision.
-
-### Which booklet requirements it relies on
-
-| Requirement (paraphrased) | Where | How the workflow keeps to it |
+| Requirement (paraphrased) | Where | How this keeps to it |
 |---|---|---|
-| Original timing data stays unchanged and is kept; edits are audited and the OC keeps the printed records of systems A, B and hand timing. | Data Booklet 1.15 sections 7.2, 8.3 and 9 and Timing Booklet 2.67 printed p. 31, as already used in the reviews above. | Raw packets are never touched. An ignore is one audit row per impulse (operator, reason, time, before/after decisions) and can be undone from the audit history; undo adds history. |
-| Missed or replaced times and corrections are reported and reviewable by the Jury. | Data Booklet 1.15 sections 13 and 14.3, as already used in the reviews above. | The new draft revision and the approved revision are kept next to the earlier ones; earlier approved revisions are never changed. |
-| Full source precision is preserved and net times are calculated from it. | ICR 611.3.5, ICR 611.2.1; Data Booklet 7.3/8.1 (see the numeric contract above). | The listed time of day keeps the source's own number of decimals; ignoring an unassigned impulse changes no net time, and the report evidence is verified again against the post-ignore snapshots. |
+| Original timing data stays unchanged and is kept; edits are audited. | Data Booklet 1.15 sections 7.2, 8.3 and 9 and Timing Booklet 2.67 printed p. 31, as already used in the reviews above. | Unassigned raw input is never changed or deleted; no audit row is written for leaving it unassigned. |
+| Full source precision is preserved and net times are calculated from it. | ICR 611.3.5, ICR 611.2.1; Data Booklet 7.3/8.1 (see the numeric contract above). | An impulse that no one owns is part of no net time; the report evidence is verified against the assigned impulses only. |
 
-### Verification boundaries
-
-- **Not verified:** whether the booklets say anything about discarding impulses that no competitor owns (false cell triggers, forerunner or course-crew passages), and whether an operator confirmation with this audit satisfies the TD and FIS. The workflow is an engineering safeguard built on the audit and preservation rules above, not a FIS-defined procedure.
-- **Not verified:** the exact booklet sections and pages for the first two rows beyond what the earlier reviews record. Re-check them against the PDFs; correct this table if a reference is wrong.
-- The structural ambiguity rule (no participant may lack an impulse at the position) is our conservative reading, not a booklet rule. It deliberately blocks more than necessary: for example, an extra start impulse stays blocked while any starter is DNS.
-- Physical operation (what the impulse really was) cannot be checked by the software; the reason field is the operator's statement.
+**Not verified:** whether the booklets require stray impulses that no competitor owns to be documented in the timing report. They remain available in the event file and in Timing.
 
 ## Post-draw FIS live announcements
 
