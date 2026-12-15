@@ -615,6 +615,8 @@ def main():
                 state['runs'][0]['results'][bib - 1].update(status='OnCourse', at=started, startedAt=started)
             request('PUT', f'/api/sessions/{sid}/state', state, token)
             expect(page.locator('#track li.oncourse .bib')).to_have_text(['6', '5'])
+            # Once the first racer has started, the forerunners are no longer shown.
+            expect(page.locator('#forerunners')).to_be_hidden()
             state['version'] += 1
             state['runs'][0]['results'] = waiting
             request('PUT', f'/api/sessions/{sid}/state', state, token)
@@ -832,7 +834,8 @@ def main():
                 state['runs'][0]['forerunners'][0]['status'] = 'OnCourse'
                 request('PUT', f'/api/sessions/{sid}/state', state, token)
                 expect(old_page.locator('#forerunners')).to_contain_text('A FORERUNNER Synthetic: on course')
-                expect(page.locator('#forerunners')).to_contain_text('A FORERUNNER Synthetic: on course')
+                # The current page no longer shows forerunners once racers have started; the old script still lists them.
+                expect(page.locator('#forerunners')).to_be_hidden()
                 state['version'] += 1
                 state['runs'][0]['forerunners'][0]['status'] = 'Finished'
                 request('PUT', f'/api/sessions/{sid}/state', state, token)
