@@ -765,7 +765,7 @@ public sealed partial class MainViewModel
                 || target[i].Category != rows[i].Category || target[i].DisplayRank != rows[i].DisplayRank || target[i].IsLatestFinish != rows[i].IsLatestFinish
                 || target[i].PreviousRunRank != rows[i].PreviousRunRank || !target[i].IntermediateRanks.SequenceEqual(rows[i].IntermediateRanks)
                 || target[i].PreviousRunGap != rows[i].PreviousRunGap || target[i].RunRank != rows[i].RunRank
-                || target[i].RunGap != rows[i].RunGap || target[i].TotalGap != rows[i].TotalGap
+                || target[i].RunGap != rows[i].RunGap || target[i].TotalGap != rows[i].TotalGap || target[i].ShowGaps != rows[i].ShowGaps
                 || !target[i].Result.Splits.SequenceEqual(rows[i].Result.Splits)
                 || target[i].Result != (rows[i].Result with { Splits = target[i].Result.Splits }))
             { target[i] = rows[i]; }
