@@ -142,6 +142,9 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
         // The athlete's own gender differs from the gender of a men's or women's race they are registered in.
         public bool GenderDiffersFromRace { get; set; }
         public HashSet<Gender> RaceGenders { get; } = [];
+        // Every record of the athlete, by competition, and every different identity the registrations gave the code.
+        public Dictionary<Guid, FissiAthlete> Seen { get; } = [];
+        public List<FissiAthlete> Variants { get; } = [];
     }
     private sealed record Update(CompetitorValues Values, List<string> Changed, List<ImportEntryPatch> Entries, List<string> Confirm,
         List<string> Notes);
@@ -164,8 +167,12 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
                     people.Add(key, person = new Person(athlete, [], []));
                     ordered.Add(person);
                 }
-                if (!person.Competitions.Contains(registration.CompetitionId)) { person.Competitions.Add(registration.CompetitionId); }
-                else if (athlete.Code is null || athlete != person.Athlete) { person.Repeated = true; }
+                // Listed twice in one race: only the same coded record again is harmless.
+                if (!person.Competitions.Contains(registration.CompetitionId))
+                { person.Competitions.Add(registration.CompetitionId); person.Seen[registration.CompetitionId] = athlete; }
+                else if (athlete.Code is null || athlete != person.Seen[registration.CompetitionId]) { person.Repeated = true; }
+                if (!person.Variants.Any(x => x.FullName.Equals(athlete.FullName, StringComparison.OrdinalIgnoreCase) && x.BirthYear == athlete.BirthYear))
+                { person.Variants.Add(athlete); }
                 // Another race may show the same athlete with another club, never with another name or birth year.
                 if (!athlete.FullName.Equals(person.Athlete.FullName, StringComparison.OrdinalIgnoreCase) || athlete.BirthYear != person.Athlete.BirthYear)
                 { person.Repeated = true; }
@@ -223,8 +230,11 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
                 continue;
             }
             warnings.Add($"{Describe(person.Athlete)} {problem}. Not updated.");
-            keepEntries.UnionWith(involved.Select(x => x.Id));
-            leftOutClaims.UnionWith(involved.Select(x => x.Id));
+            // Every identity the registrations gave this person counts, not only the first one read.
+            var claims = involved.Concat(person.Variants.SelectMany(variant => byName[variant.FullName]
+                .Where(x => variant.BirthYear is null || x.Values.BirthYear is null || x.Values.BirthYear == variant.BirthYear))).Select(x => x.Id).ToArray();
+            keepEntries.UnionWith(claims);
+            leftOutClaims.UnionWith(claims);
         }
         // Two registered athletes for one competitor, one of them left out included: neither is certain.
         foreach (var group in resolved.Where(x => x.Match is not null).GroupBy(x => x.Match!.Id)

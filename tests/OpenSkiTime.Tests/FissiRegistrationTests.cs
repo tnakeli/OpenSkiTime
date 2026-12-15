@@ -70,6 +70,20 @@ public sealed class FissiRegistrationTests
             Registered(otherMixed, Person("Testi ESIMERKKI", "100001") with { Gender = "M" }));
         Assert.Empty(mixedConflict.Rows);
         Assert.Contains(mixedConflict.Warnings, x => x.Contains("different genders on the site", StringComparison.Ordinal));
+        // A code given to two names claims a saved competitor of either name, whichever race was read first.
+        var first = Competition("SL1", "0507"); var second = Competition("SL2", "0508");
+        series = Series(first, second);
+        var beta = Competitor("BETA", "Testi", "200002");
+        foreach (var (one, two) in new[] { (first, second), (second, first) })
+        {
+            var twoNames = Plan(series, Desk(series, [beta]), Registered(one, Person("Testi ALFA", "100001"), Person("Uusi GAMMA", "200002")),
+                Registered(two, Person("Testi BETA", "100001")));
+            Assert.DoesNotContain(twoNames.Rows, x => x.Values.FederationCode == "200002");
+        }
+        // The same athlete twice in one race is compared with that race's record, not with another race's.
+        var once = Plan(series, Desk(series, []), Registered(first, Person("Testi ESIMERKKI", "100001")),
+            Registered(second, Person("Testi ESIMERKKI", "100001") with { Gender = "M" }, Person("Testi ESIMERKKI", "100001") with { Gender = "M" }));
+        Assert.Equal([first.Id, second.Id], Assert.Single(once.Rows).Entries.Select(x => x.CompetitionId));
     }
 
     [Fact]

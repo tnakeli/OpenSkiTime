@@ -256,6 +256,11 @@ public sealed class FissiApiTests
         var drawn = Competition("SL2", null, raceType: RaceType.Club);
         var found = await client.GetAsync([slalom, drawn], new HashSet<Guid> { drawn.Id });
         Assert.Equal([FissiRaceStatus.SeveralMatches, FissiRaceStatus.StartListSaved], found.Select(x => x.Status));
+        // Also when only the open competition is asked for: the series tells the other one.
+        Assert.Equal(FissiRaceStatus.SeveralMatches, Assert.Single(await client.GetAsync([slalom], s_none, [slalom.Values, drawn.Values])).Status);
+        // A typed codex of a mixed race is not the race of a men's competition.
+        var typedMixed = Competition("SLT", "2026112800", raceType: RaceType.Club);
+        Assert.Equal(FissiRaceStatus.RaceDiffers, Assert.Single(await client.GetAsync([typedMixed], s_none)).Status);
         // A mixed race is the race of a mixed competition only, and a competition of another discipline has none.
         var mixed = Competition("MIX", null, "A", raceType: RaceType.Club);
         Assert.Equal(["2026112800", null], (await client.GetAsync([mixed, Competition("OTHER", null, "M", Discipline.Other, raceType: RaceType.Club)], s_none)).Select(x => x.Codex));

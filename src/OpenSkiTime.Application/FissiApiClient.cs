@@ -230,13 +230,14 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
             // A race is used only when it is the one race of the day that could be the competition's, it is identified (its
             // discipline, gender and place are the competition's), and no other competition of the day, a locked one or one
             // without a gender included, could be the same race.
-            var rivals = competitions.Where(x => x.Values.Date == day).ToArray();
+            // The rivals come from the whole series: one that was not asked for (a saved start list) could be the race too.
+            var rivals = seriesValues.Where(x => x.Date == day && FissiService.For(x) == _service).ToArray();
             for (var i = 0; i < competitions.Count; i++)
             {
                 if (found[i] is not null || competitions[i].Values.Date != day) { continue; }
                 var possible = races.Where(x => PossibleRace(competitions[i].Values, x.Race)).ToArray();
                 var race = possible.Length == 1 && IdentifiedRace(competitions[i].Values, possible[0].Race)
-                    && rivals.Count(x => PossibleRace(x.Values, possible[0].Race)) == 1 ? possible[0] : null;
+                    && rivals.Count(x => PossibleRace(x, possible[0].Race)) == 1 ? possible[0] : null;
                 found[i] = race is not null
                     ? new(competitions[i].Id, race.Race.Codex, race.Athletes.Count == 0 ? FissiRaceStatus.NoneRegistered : FissiRaceStatus.Ready, race)
                     : new(competitions[i].Id, null, possible.Length == 0 ? FissiRaceStatus.NotFound : FissiRaceStatus.SeveralMatches);
@@ -304,10 +305,10 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
     // Compared only when both sides tell it.
     private static bool SameRace(CompetitionValues competition, FissiRace race)
     {
-        var gender = CompetitionGenderRule.Required(competition.Calendar?.Gender);
-        var raceGender = CompetitionGenderRule.Required(race.Gender);
+        // A mixed race is not a men's or women's competition's race, nor the other way round.
+        var gender = GenderCode(competition);
         var discipline = DisciplineCode(competition.Discipline);
-        return (gender is null || raceGender is null || gender == raceGender)
+        return (gender is null || race.Gender.Length == 0 || gender == race.Gender)
             && (discipline.Length == 0 || race.Discipline.Length == 0 || race.Discipline == discipline);
     }
 
