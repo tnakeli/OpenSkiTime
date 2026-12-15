@@ -1,5 +1,7 @@
 using System.Globalization;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -121,6 +123,7 @@ public partial class DesktopWorkflowTests
                 Assert.Equal(narrow, ranking.Columns.Single(x => x.Tag is "runTime").ActualWidth, 1);
                 vm.ShowTimingDetails = true; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 Assert.Empty(vm.SelectedTimingBibs); Assert.Empty(ranking.SelectedItems);
+                await vm.TimingDetailsSaving;
                 Assert.True(new UiPreferencesStore().Load().TimingDetails);
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 Assert.Equal("1:00.00 (1)", Ranked(a).RankedRunTime);
@@ -141,6 +144,14 @@ public partial class DesktopWorkflowTests
                 Assert.Contains("RUN 1", HeaderTexts());
                 Assert.Contains("INTERM 1", HeaderTexts());
                 Assert.Contains(ranking.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "0:19.50 (1)");
+                // In the narrowest window a click on Details reaches Details, never a clock control drawn over it.
+                window.Width = 980; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                var detailsButton = view.FindControl<ToggleButton>("TimingDetailsButton")!;
+                var clocks = detailsButton.GetVisualAncestors().OfType<DockPanel>().First().Children.OfType<WrapPanel>().Single();
+                Assert.True(clocks.ClipToBounds);
+                var clocksRight = clocks.TranslatePoint(new Point(clocks.Bounds.Width, 0), view)!.Value.X;
+                Assert.True(clocksRight <= detailsButton.TranslatePoint(new Point(0, 0), view)!.Value.X + 0.5);
+                window.Width = 1366; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 // The new intermediate column has the same sort controls as the fixed columns; it sorts by time, not text.
                 var sort = ranking.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "RankingSort_RankedIntermediates[0]");
                 sort.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs();

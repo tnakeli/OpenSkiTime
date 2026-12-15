@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia.Collections;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
@@ -141,13 +142,23 @@ public sealed partial class MainViewModel
     // for this user like the advanced mode.
     [ObservableProperty] private bool _showTimingDetails;
 
+    // Saved in order off the UI thread: a preferences file held by another window must not stall timing.
+    internal Task TimingDetailsSaving { get; private set; } = Task.CompletedTask;
+
     partial void OnShowTimingDetailsChanged(bool value)
     {
         if (!_loadingUiPreferences)
         {
-            try { _uiPreferences.SaveTimingDetails(value); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { SetStatus("Timing details could not be remembered. Check local application data permissions.", error: true); }
+            var preferences = _uiPreferences;
+            TimingDetailsSaving = TimingDetailsSaving.ContinueWith(_ =>
+            {
+                try { preferences.SaveTimingDetails(value); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Dispatcher.UIThread.Post(() =>
+                        SetStatus("Timing details could not be remembered. Check local application data permissions.", error: true));
+                }
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
         }
         // The ranked rows carry their gaps: switch them on the rows already shown, as a refresh, so the grids' selection
         // changes are not taken for the operator's and the selected competitor stays. Nothing is read again, so the other

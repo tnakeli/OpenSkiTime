@@ -28,7 +28,9 @@
       <TextBlock Classes="raceConnectionText" Text="{Binding TimingDeviceClock}" FontFamily="{DynamicResource TimeFontFamily}" FontWeight="SemiBold" />
      </StackPanel>
     </StackPanel>
-   <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+   <!-- Clipped: a clock group wider than the space left never reaches under Details or the live channels, so a click
+        there cannot hit a clock control (Ignore B warning) drawn over them. -->
+   <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
     <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
      <Ellipse Classes="connectionDot" Classes.on="{Binding IsTimingConnected}" VerticalAlignment="Center" ToolTip.Tip="{Binding TimingConnection}" />
      <TextBlock Classes="raceConnectionText" Text="A:" FontWeight="SemiBold" Margin="3,0,2,0" VerticalAlignment="Center" />
