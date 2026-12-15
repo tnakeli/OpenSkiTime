@@ -137,6 +137,23 @@ public sealed partial class MainViewModel
             : $"{label} resumed. Incoming impulses can be assigned.");
     });
 
+    // Timing details: nation, club and the gaps to the fastest. Off by default to keep the race panes readable; remembered
+    // for this user like the advanced mode.
+    [ObservableProperty] private bool _showTimingDetails;
+
+    partial void OnShowTimingDetailsChanged(bool value)
+    {
+        if (!_loadingUiPreferences)
+        {
+            try { _uiPreferences.SaveTimingDetails(value); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { SetStatus("Timing details could not be remembered. Check local application data permissions.", error: true); }
+        }
+        // The rows carry their gaps: rebuild them from the same snapshot.
+        _queueSnapshot = null;
+        RefreshRaceQueues();
+    }
+
     private void RefreshRaceQueues()
     {
         var timing = workspace.Timing;
@@ -186,7 +203,8 @@ public sealed partial class MainViewModel
                     RunGap = GapTo(FinishedTime(x.Result), Best(runField)),
                     TotalGap = x.Result.Status == TimingStatus.Finished ? GapTo(x.Total, bestTotals.TryGetValue(category, out var best) ? best : null) : null,
                     IntermediateRanks = x.Result.Splits.Select(split => ResultOrder.Rank(split.Hundredths,
-                        splitFields[category].GetValueOrDefault(split.Number) ?? [])).ToArray()
+                        splitFields[category].GetValueOrDefault(split.Number) ?? [])).ToArray(),
+                    ShowGaps = ShowTimingDetails,
                 };
             });
             foreach (var forerunner in snapshot.Forerunners) { currentRows[forerunner.Bib] = new TimingGridRow(forerunner, null, null); }

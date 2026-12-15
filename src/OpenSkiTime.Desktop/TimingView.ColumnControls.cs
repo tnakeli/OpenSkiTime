@@ -53,7 +53,7 @@ public sealed partial class TimingView
             {
                 grid.Columns.Insert(grid.Columns.IndexOf(grid.Columns.Single(x => x.Tag is "runTime")), new DataGridTextColumn
                 {
-                    Header = string.Create(CultureInfo.InvariantCulture, $"INTERM {i + 1}"), Tag = "intermediate", Width = new DataGridLength(96),
+                    Header = string.Create(CultureInfo.InvariantCulture, $"INTERM {i + 1}"), Tag = "intermediate", Width = new DataGridLength(IntermediateWidth),
                     Binding = new Binding(string.Create(CultureInfo.InvariantCulture, $"{RankedIntermediatesKey}{i}]"))
                 });
             }
@@ -62,6 +62,29 @@ public sealed partial class TimingView
         }
         // Header controls are attached per column, so a newly added intermediate column needs them too.
         if (count > existing) { InstallRankingColumnControls(vm); }
+        ApplyRankingWidths(vm);
+    }
+
+    // Wide enough for a time with its marks and rank ("1:02.34 m (12)") next to the header's sort and filter buttons; with the
+    // details on, the run and total columns also hold the gap ("1:02.34 m (12, +1:02.34)").
+    private const double IntermediateWidth = 118;
+    private void ApplyRankingWidths(MainViewModel vm)
+    {
+        var details = vm.ShowTimingDetails;
+        foreach (var name in new[] { "RankingGrid", "LatestFinishersGrid" })
+        {
+            foreach (var column in this.FindControl<DataGrid>(name)!.Columns)
+            {
+                double? width = column.Tag switch
+                {
+                    "runTime" or "previousRun" => details ? 196 : 132,
+                    "total" => details ? 172 : 104,
+                    "intermediate" => IntermediateWidth,
+                    _ => null,
+                };
+                if (width is { } value && (!column.Width.IsAbsolute || Math.Abs(column.Width.Value - value) > 0.5)) { column.Width = new DataGridLength(value); }
+            }
+        }
     }
 
     // True while the ranking is wider than its pane and scrolls sideways. The latest finishers strip has no scroll bar of

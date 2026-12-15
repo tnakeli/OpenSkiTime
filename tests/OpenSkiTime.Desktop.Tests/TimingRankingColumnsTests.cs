@@ -92,7 +92,17 @@ public partial class DesktopWorkflowTests
                 Assert.Equal("0:19.50 (1)", Assert.Single(Ranked(c).RankedIntermediates));
                 Assert.Equal("0:21.00 (4)", Assert.Single(Ranked(d).RankedIntermediates));
                 Assert.Equal("1:00.00", Ranked(a).DisplayTime);
-                // The run column gives the rank in the run and the gap to the fastest.
+                // Without Details the run column gives only the rank, and nation and club are hidden.
+                Assert.False(vm.ShowTimingDetails);
+                Assert.Equal("1:01.00 (3)", Ranked(b).RankedRunTime);
+                Assert.All(ranking.Columns.Where(x => x.Header is "NAT" or "CLUB"), x => Assert.False(x.IsVisible));
+                var narrow = ranking.Columns.Single(x => x.Tag is "runTime").Width.Value;
+                // With Details the run column gives the rank in the run and the gap to the fastest, in a wider column.
+                vm.ShowTimingDetails = true;
+                Assert.All(ranking.Columns.Where(x => x.Header is "NAT" or "CLUB"), x => Assert.True(x.IsVisible));
+                Assert.True(ranking.Columns.Single(x => x.Tag is "runTime").Width.Value > narrow);
+                Assert.True(new UiPreferencesStore().Load().TimingDetails);
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 Assert.Equal("1:00.00 (1)", Ranked(a).RankedRunTime);
                 Assert.Equal("1:01.00 (3, +1.00)", Ranked(b).RankedRunTime);
                 Assert.Equal("1:02.00 (4, +2.00)", Ranked(d).RankedRunTime);

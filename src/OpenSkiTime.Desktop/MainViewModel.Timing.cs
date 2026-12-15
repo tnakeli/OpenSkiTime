@@ -23,11 +23,13 @@ public sealed record TimingGridRow(TimingResult Result, long? Total, int? TotalR
     public long? RunGap { get; init; }
     public long? TotalGap { get; init; }
     public IReadOnlyList<int?> IntermediateRanks { get; init; } = [];
-    public string PreviousRunRanked => WithRank(PreviousRunTime, PreviousRunRank, PreviousRunGap);
+    // Gaps are shown only with the Timing details on; the rank is always shown.
+    public bool ShowGaps { get; init; } = true;
+    public string PreviousRunRanked => WithRank(PreviousRunTime, PreviousRunRank, ShowGaps ? PreviousRunGap : null);
     // The run time with its rank in this run and the gap to the run's fastest, for example "1:02.34 (3, +0.20)".
-    public string RankedRunTime => Result.Status == TimingStatus.Finished ? WithRank(Time + ClockManualMark, RunRank, RunGap) : Status;
+    public string RankedRunTime => Result.Status == TimingStatus.Finished ? WithRank(Time + ClockManualMark, RunRank, ShowGaps ? RunGap : null) : Status;
     // The combined time with the gap to the best total, without a rank (RK already ranks it).
-    public string RankedTotalTime => Total is null ? TotalTime : TotalGap is > 0 ? $"{TotalTime} ({Gap(TotalGap.Value)})" : TotalTime;
+    public string RankedTotalTime => Total is null ? TotalTime : ShowGaps && TotalGap is > 0 ? $"{TotalTime} ({Gap(TotalGap.Value)})" : TotalTime;
     public IReadOnlyList<string> RankedIntermediates => Result.Splits
         .Select((x, i) => WithRank(x.Time + SplitMark(x), IntermediateRanks.ElementAtOrDefault(i))).ToArray();
     public string Category { get; init; } = "";

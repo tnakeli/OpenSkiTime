@@ -19,6 +19,8 @@
    <DockPanel>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
      <Border Classes="stripDivider" Height="20" VerticalAlignment="Center" />
+     <ToggleButton Name="TimingDetailsButton" Content="Details" IsChecked="{Binding ShowTimingDetails}" Classes="compactAction" Focusable="False" VerticalAlignment="Center" Margin="0,0,10,0"
+                   ToolTip.Tip="Show nation, club and the gaps to the fastest in the race panes. Remembered for this user." />
      <local:LiveTimingView VerticalAlignment="Center" />
      <Border Classes="stripDivider" Height="20" VerticalAlignment="Center" />
      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -142,7 +144,7 @@
       <DataGridTextColumn Header="" Binding="{Binding Clock.Marker}" Width="26" />
       <DataGridTextColumn Header="BIB" Binding="{Binding BibText}" Width="56" />
       <local:CompetitorNameColumn Header="COMPETITOR" Binding="{Binding Name}" Width="*" MinWidth="110" />
-      <local:NationColumn Header="NAT" Binding="{Binding Result.Entry.Entrant.Athlete.Nation}" Width="88" />
+      <local:NationColumn Header="NAT" Binding="{Binding Result.Entry.Entrant.Athlete.Nation}" Width="88" IsVisible="{Binding ShowTimingDetails}" />
       <DataGridTextColumn Header="CURRENT" Binding="{Binding Clock.Time}" Width="96" FontWeight="Bold" FontSize="{StaticResource RaceClockSize}" Foreground="{StaticResource AccentBrush}" />
      </DataGrid.Columns>
     </DataGrid>
@@ -201,11 +203,11 @@
        <DataGridTextColumn Header="RK" Binding="{Binding DisplayRank}" Width="42" FontWeight="SemiBold" />
        <DataGridTextColumn Header="BIB" Binding="{Binding BibText}" Width="56" />
        <local:CompetitorNameColumn Header="COMPETITOR" Binding="{Binding Name}" Width="*" MinWidth="130" />
-       <local:NationColumn Header="NAT" Binding="{Binding Result.Entry.Entrant.Athlete.Nation}" Width="88" />
-       <DataGridTextColumn Header="CLUB" Binding="{Binding Result.Entry.Entrant.Athlete.Club}" Width="*" MinWidth="100" />
+       <local:NationColumn Header="NAT" Binding="{Binding Result.Entry.Entrant.Athlete.Nation}" Width="88" IsVisible="{Binding ShowTimingDetails}" />
+       <DataGridTextColumn Header="CLUB" Binding="{Binding Result.Entry.Entrant.Athlete.Club}" Width="*" MinWidth="100" IsVisible="{Binding ShowTimingDetails}" />
        <DataGridTextColumn Header="RUN 1" Binding="{Binding PreviousRunRanked}" Width="150" IsVisible="{Binding ShowTimingTotal}" Tag="previousRun" />
        <local:TimeOrStatusColumn Header="RUN 1" Binding="{Binding RankedRunTime}" Width="150" Tag="runTime" FontWeight="SemiBold" />
-       <DataGridTextColumn Header="TOTAL" Binding="{Binding RankedTotalTime}" Width="130" IsVisible="{Binding ShowTimingTotal}" FontWeight="SemiBold" />
+       <DataGridTextColumn Header="TOTAL" Binding="{Binding RankedTotalTime}" Width="130" IsVisible="{Binding ShowTimingTotal}" FontWeight="SemiBold" Tag="total" />
       </DataGrid.Columns>
      </DataGrid>
     </Border>
@@ -217,11 +219,11 @@
       <DataGridTextColumn Header="RK" Binding="{Binding DisplayRank}" Width="42" FontWeight="SemiBold" />
       <DataGridTextColumn Header="BIB" Binding="{Binding BibText}" Width="56" />
       <local:CompetitorNameColumn Header="COMPETITOR" Binding="{Binding Name}" Width="*" MinWidth="130" />
-      <local:NationColumn Header="NAT" Binding="{Binding Result.Entry.Entrant.Athlete.Nation}" Width="88" />
-      <DataGridTextColumn Header="CLUB" Binding="{Binding Result.Entry.Entrant.Athlete.Club}" Width="*" MinWidth="100" />
+      <local:NationColumn Header="NAT" Binding="{Binding Result.Entry.Entrant.Athlete.Nation}" Width="88" IsVisible="{Binding ShowTimingDetails}" />
+      <DataGridTextColumn Header="CLUB" Binding="{Binding Result.Entry.Entrant.Athlete.Club}" Width="*" MinWidth="100" IsVisible="{Binding ShowTimingDetails}" />
       <DataGridTextColumn Header="RUN 1" Binding="{Binding PreviousRunRanked}" Width="150" IsVisible="{Binding ShowTimingTotal}" Tag="previousRun" />
       <local:TimeOrStatusColumn Header="RUN 1" Binding="{Binding RankedRunTime}" Width="150" Tag="runTime" FontWeight="SemiBold" />
-      <DataGridTextColumn Header="TOTAL" Binding="{Binding RankedTotalTime}" Width="130" IsVisible="{Binding ShowTimingTotal}" FontWeight="SemiBold" />
+      <DataGridTextColumn Header="TOTAL" Binding="{Binding RankedTotalTime}" Width="130" IsVisible="{Binding ShowTimingTotal}" FontWeight="SemiBold" Tag="total" />
      </DataGrid.Columns>
     </DataGrid>
    </Grid></Border>

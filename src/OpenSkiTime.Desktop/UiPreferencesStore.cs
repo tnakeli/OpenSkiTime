@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace OpenSkiTime.Desktop;
 
 /// <summary>Local display preferences of this user, kept outside event files.</summary>
-public sealed record UiPreferences(bool AdvancedMode, IReadOnlyList<PdfReportScope> CollapsedPdfGroups)
+public sealed record UiPreferences(bool AdvancedMode, IReadOnlyList<PdfReportScope> CollapsedPdfGroups, bool TimingDetails = false)
 {
     public static UiPreferences Default { get; } = new(false, []);
 }
@@ -12,7 +12,8 @@ public sealed class UiPreferencesStore(string? directory = null)
 {
     private readonly string _path = Path.Combine(directory ?? LocalDataDirectory.Path, "ui-preferences.json");
     // CollapsedPdfGroups was added later: files without it read as no folded groups, and older versions ignore it.
-    private sealed record Document(int Version, bool AdvancedMode, string[]? CollapsedPdfGroups = null);
+    // TimingDetails came later still: a file without it reads as details hidden.
+    private sealed record Document(int Version, bool AdvancedMode, string[]? CollapsedPdfGroups = null, bool TimingDetails = false);
 
     public UiPreferences Load()
     {
@@ -21,12 +22,15 @@ public sealed class UiPreferencesStore(string? directory = null)
         if (saved is not { Version: 1 }) { return UiPreferences.Default; }
         // Unknown group names (from a newer version) are skipped rather than failing the other preferences.
         var names = saved.CollapsedPdfGroups ?? [];
-        return new(saved.AdvancedMode, Enum.GetValues<PdfReportScope>().Where(x => names.Contains(x.ToString(), StringComparer.Ordinal)).ToArray());
+        return new(saved.AdvancedMode, Enum.GetValues<PdfReportScope>().Where(x => names.Contains(x.ToString(), StringComparer.Ordinal)).ToArray(),
+            saved.TimingDetails);
     }
 
     // Each preference is written over the current file, so one window saving its folded groups keeps the advanced mode
     // another window saved meanwhile.
     public void SaveAdvancedMode(bool advancedMode) => Update(x => x with { AdvancedMode = advancedMode });
+
+    public void SaveTimingDetails(bool timingDetails) => Update(x => x with { TimingDetails = timingDetails });
 
     public void SaveCollapsedPdfGroups(IEnumerable<PdfReportScope> collapsed)
     {
@@ -69,7 +73,7 @@ public sealed class UiPreferencesStore(string? directory = null)
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 JsonSerializer.Serialize(stream, new Document(1, preferences.AdvancedMode,
-                    preferences.CollapsedPdfGroups.Select(x => x.ToString()).ToArray()));
+                    preferences.CollapsedPdfGroups.Select(x => x.ToString()).ToArray(), preferences.TimingDetails));
                 stream.Flush(flushToDisk: true);
             }
             File.Move(temporary, _path, overwrite: true);
