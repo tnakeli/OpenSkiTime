@@ -24,7 +24,7 @@ internal static class ClassResultsDocument
         if (source.Information is { } information) { RaceInformationBlock(column, information, showRuns); }
         var groups = ClassResultsBuilder.Build(source);
         if (groups.Count == 0) { column.Item().Text("No results."); }
-        var showCode = groups.SelectMany(x => x.Rows).Any(x => !string.IsNullOrWhiteSpace(x.Athlete.FederationCode));
+        var showCode = data.ShowCompetitorCodes && groups.SelectMany(x => x.Rows).Any(x => !string.IsNullOrWhiteSpace(x.Athlete.FederationCode));
         foreach (var group in groups)
         {
             ReportComponents.Heading(column, group.Class.Length > 0 ? group.Class : "Other");
