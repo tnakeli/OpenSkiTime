@@ -150,6 +150,9 @@ public sealed class FissiRegistrationTests
         Assert.Equal("100001", row.Values.FederationCode);
         Assert.Equal(0, Assert.Single(plan.Races).Removed);
         Assert.Contains(plan.Warnings, x => x.Contains("found by its date", StringComparison.Ordinal));
+        // Also a race that only adds competitors is named as found by its date.
+        var onlyNew = Plan(series, Desk(series, []), Registered(race, Person("Testi ESIMERKKI", "100001")) with { FoundByDay = true });
+        Assert.Contains(onlyNew.Warnings, x => x.Contains("found by its date", StringComparison.Ordinal));
     }
 
     [Fact]

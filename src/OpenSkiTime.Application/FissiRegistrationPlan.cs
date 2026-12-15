@@ -50,7 +50,8 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
         var active = current.Where(x => x.Status is FissiRaceStatus.Ready or FissiRaceStatus.DateDiffers && x.Registrations is { Athletes.Count: > 0 }).ToArray();
         var warnings = new List<string>();
         var keepEntries = new HashSet<Guid>();
-        var people = Resolve(Collect(active, competitions), desk, warnings, keepEntries);
+        // Registrations of competitions identified by their codex come first, so their details are the ones used.
+        var people = Resolve(Collect(active.OrderBy(x => x.FoundByDay).ToArray(), competitions), desk, warnings, keepEntries);
 
         var rows = new List<ImportReviewItem>();
         var updates = new Dictionary<Guid, Update>();
@@ -115,22 +116,23 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
             {
                 var id = registration.CompetitionId;
                 if (!entered.Contains((competitor.Id, id)) || registered.Contains((competitor.Id, id))) { continue; }
-                if (registration.FoundByDay) { keptByDay.Add(id); continue; }
                 if (registration.Registrations!.Athletes.Any(x => IsListed(x, competitor.Values)))
                 {
                     warnings.Add($"{competitor.Values.Surname} {competitor.Values.FirstName}".Trim()
                         + $": an athlete with the same name or code is registered in {competitions[id].Values.ShortLabel}. The entry was kept; check it.");
                     continue;
                 }
+                if (registration.FoundByDay) { keptByDay.Add(id); continue; }
                 if (!updates.TryGetValue(competitor.Id, out var update)) { updates.Add(competitor.Id, update = new Update(competitor.Values, [], [], [], [])); }
                 update.Entries.Add(new ImportEntryPatch(id, false, false, null));
                 counts[id].Removed++;
             }
         }
-        foreach (var id in keptByDay)
+        foreach (var registration in active.Where(x => x.FoundByDay))
         {
-            warnings.Add($"{competitions[id].Values.ShortLabel}: the race was found by its date, so entries that are not on it were kept."
-                + " Enter its codex in the competition to remove them.");
+            var id = registration.CompetitionId;
+            warnings.Add($"{competitions[id].Values.ShortLabel}: race {registration.Codex} was found by its date; check that it is this competition's race."
+                + (keptByDay.Contains(id) ? " Entries that are not on it were kept; enter its codex in the competition to remove them." : ""));
         }
         foreach (var competitor in desk.Competitors)
         {
@@ -249,8 +251,7 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
             }
             // Every identity the registrations gave this person counts, not only the first one read, and the warning names
             // the saved competitors it keeps.
-            var claimed = involved.Concat(person.Variants.SelectMany(variant => byName[variant.FullName]
-                .Where(x => variant.BirthYear is null || x.Values.BirthYear is null || x.Values.BirthYear == variant.BirthYear))).DistinctBy(x => x.Id).ToArray();
+            var claimed = Claimed(person, involved);
             var also = person.Variants.Skip(1).Select(x => x.FullName).ToArray();
             var others = claimed.Where(x => !involved.Any(y => y.Id == x.Id)).Select(x => $"{x.Values.Surname} {x.Values.FirstName}".Trim()).ToArray();
             warnings.Add($"{Describe(person.Athlete)}{(also.Length > 0 ? $" (also registered as {string.Join(", ", also)})" : "")} {problem}. Not updated."
@@ -259,18 +260,31 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
             keepEntries.UnionWith(claims);
             leftOutClaims.UnionWith(claims);
         }
-        // Two registered athletes for one competitor, one of them left out included: neither is certain.
-        foreach (var group in resolved.Where(x => x.Match is not null).GroupBy(x => x.Match!.Id)
-            .Where(x => x.Count() > 1 || leftOutClaims.Contains(x.Key)).ToArray())
+        // Two registered athletes for one competitor, one of them left out included: neither is certain. A person left out
+        // here claims every competitor they could be too, which may leave out others in turn.
+        while (resolved.Where(x => x.Match is not null).GroupBy(x => x.Match!.Id)
+            .Where(x => x.Count() > 1 || leftOutClaims.Contains(x.Key)).ToArray() is { Length: > 0 } groups)
         {
-            foreach (var person in group)
+            foreach (var group in groups)
             {
-                warnings.Add($"{Describe(person.Athlete)} matches a competitor that another registered athlete matches too. Not updated.");
-                resolved.Remove(person);
+                foreach (var person in group)
+                {
+                    warnings.Add($"{Describe(person.Athlete)} matches a competitor that another registered athlete matches too. Not updated.");
+                    resolved.Remove(person);
+                    var claims = Claimed(person, [person.Match!]).Select(x => x.Id).ToArray();
+                    keepEntries.UnionWith(claims);
+                    leftOutClaims.UnionWith(claims);
+                }
+                keepEntries.Add(group.Key);
+                leftOutClaims.Add(group.Key);
             }
-            keepEntries.Add(group.Key);
         }
         return resolved;
+
+        CompetitorDetails[] Claimed(Person person, IEnumerable<CompetitorDetails> involved)
+            => involved.Concat(person.Variants.SelectMany(variant => byName[variant.FullName]
+                .Where(x => variant.BirthYear is null || x.Values.BirthYear is null || x.Values.BirthYear == variant.BirthYear)))
+                .Concat(person.Variants.Where(x => x.Code is not null).SelectMany(x => byCode[x.Code!])).DistinctBy(x => x.Id).ToArray();
     }
 
     private static CompetitorValues Values(Person person, CompetitorValues? before, IReadOnlyDictionary<string, FisAthlete>? fisAthletes, List<string> notes)
