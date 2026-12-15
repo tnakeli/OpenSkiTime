@@ -252,9 +252,7 @@ public partial class DesktopWorkflowTests
             {
                 await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(race, 1));
                 Assert.False(vm.IsError, vm.StatusMessage);
-                // The youngest classes are drawn, the oldest are ordered by points (higher is better); N12 and M12 are drawn as one group.
-                vm.SelectedDrawBlock = vm.DrawBlocks.Single(x => x.ClassesText == "N12");
-                vm.MergeDrawBlockCommand.Execute(null);
+                // The youngest classes are drawn, the oldest are ordered by points (higher is better).
                 foreach (var block in vm.DrawBlocks.Where(x => x.ClassesText.Contains("16", StringComparison.Ordinal)))
                 {
                     block.FirstRun = DrawBlockRow.FirstRunChoices[1];

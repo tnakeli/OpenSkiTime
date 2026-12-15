@@ -271,18 +271,8 @@ public partial class DesktopWorkflowTests
             Assert.Contains("SL NEW", vm.ActiveRaceLabel, StringComparison.Ordinal);
             Assert.DoesNotContain("Corrected Slalom", vm.DrawContext, StringComparison.Ordinal);
             Assert.Equal(vm.FileLabel + " — OpenSkiTime " + ProductInfo.Version + " · FIS rules 2026-27", vm.WindowTitle);
-            dialogs.ExportPath = Path.Combine(root, "start-list.tsv");
-            Click(window, "Export TSV");
-            await vm.ExportDrawCommand.ExecutionTask!;
-            Assert.Equal(StartListExchange.ToTsv(vm.DrawRevision!), await File.ReadAllTextAsync(dialogs.ExportPath));
-            dialogs.ExportPath = Path.Combine(root, "start-list.html");
-            Click(window, "Print view…");
-            await vm.PrintDrawCommand.ExecutionTask!;
-            var printed = await File.ReadAllTextAsync(dialogs.ExportPath);
-            Assert.Contains("SL NEW", printed, StringComparison.Ordinal);
-            Assert.DoesNotContain("Corrected Slalom", printed, StringComparison.Ordinal);
-            Assert.DoesNotContain("Approved", printed, StringComparison.Ordinal);
-            Assert.Equal(StartListExchange.ToPrintHtml(vm.DrawRevision! with { Plan = vm.DrawRevision.Plan with { Competition = competition.Values } }), printed);
+            // Start lists are printed from PDF Factory; the draw view has no separate TSV or HTML export.
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), x => x.Content is "Export TSV" or "Print view…");
             vm.ShowDrawListCommand.Execute(null);
             window.UpdateLayout();
             CaptureDraw(window, output, "run2.png");
