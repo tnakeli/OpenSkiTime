@@ -223,6 +223,35 @@ public sealed class FissiApiTests
         Assert.Equal(FissiRaceStatus.SeveralMatches, (await new FissiApiClient(http, "fissi_youth", FissiService.Youth).GetAsync([slalom, giant], s_none))[0].Status);
         // Without a key nothing is looked up and nothing fails.
         Assert.Equal(FissiRaceStatus.NoCodex, Assert.Single(await new FissiApiClient(http, "", FissiService.Youth).GetAsync([slalom], s_none)).Status);
+        // A key that cannot be sent is reported, also when only the date is looked up.
+        await Assert.ThrowsAsync<DomainValidationException>(() => new FissiApiClient(http, "bad key", FissiService.Youth).GetAsync([slalom], s_none));
+    }
+
+    [Fact]
+    public async Task ADayCodexIsUsedOnlyForAnIdentifiedRaceThatNoOtherCompetitionCouldBe()
+    {
+        Assert.Equal("2026112899", FissiService.DayCodexes(s_date, 500)[^1]);
+        Assert.All(FissiService.DayCodexes(s_date, 500), x => Assert.Equal(10, x.Length));
+        using var site = new Site("fissi_youth", "regs-youth.fissi.fi");
+        using var http = new HttpClient(site);
+        var client = new FissiApiClient(http, "fissi_youth", FissiService.Youth);
+        var slalom = Competition("SL", null, raceType: RaceType.Club);
+        // A mixed race or one without a discipline is not taken for a men's competition.
+        site.Races["2026112800", s_date] = Race("2026112800", "2026-11-28", "SL", "Mixed");
+        site.Races["2026112801", s_date] = Race("2026112801", "2026-11-28", "", "Men");
+        Assert.Equal(FissiRaceStatus.NotFound, Assert.Single(await client.GetAsync([slalom], s_none)).Status);
+        // The race could also be the other slalom of the day, whose start list is saved.
+        site.Races["2026112801", s_date] = Race("2026112801", "2026-11-28", "SL", "Men");
+        var drawn = Competition("SL2", null, raceType: RaceType.Club);
+        var found = await client.GetAsync([slalom, drawn], new HashSet<Guid> { drawn.Id });
+        Assert.Equal([FissiRaceStatus.SeveralMatches, FissiRaceStatus.StartListSaved], found.Select(x => x.Status));
+        // A codex that is not valid is reported, not replaced by a race of the day.
+        site.Requests.Clear();
+        Assert.Equal(FissiRaceStatus.NoCodex, Assert.Single(await client.GetAsync([Competition("SL", "PS-12", raceType: RaceType.Club)], s_none)).Status);
+        Assert.Empty(site.Requests);
+        // Competitions of the other service on the same day are counted too.
+        Assert.Equal(FissiRaceStatus.NoneRegistered, Assert.Single(await client.GetAsync([slalom], s_none, seriesDates: [s_date, s_date])).Status);
+        Assert.Contains(site.Requests, x => x.Contains("codex=2026112802", StringComparison.Ordinal));
     }
 
     [Fact]
