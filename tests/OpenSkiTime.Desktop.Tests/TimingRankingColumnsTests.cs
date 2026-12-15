@@ -106,12 +106,21 @@ public partial class DesktopWorkflowTests
                 Assert.Equal(b, vm.SelectedTimingRow?.Bib);
                 Assert.All(ranking.Columns.Where(x => x.Header is "NAT" or "CLUB"), x => Assert.True(x.IsVisible));
                 Assert.True(ranking.Columns.Single(x => x.Tag is "runTime").ActualWidth > narrow + 30);
-                vm.SelectedTimingRow = null;
+                Assert.Equal([b], ranking.SelectedItems.OfType<TimingGridRow>().Select(x => x.Bib));
+                // A sort by a column that Details hides goes with it, so the order is never one the operator cannot see.
+                var clubSort = ranking.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "RankingSort_Result.Entry.Entrant.Athlete.Club");
+                clubSort.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs();
+                Assert.NotEmpty(vm.RankingView.SortDescriptions);
+                var onCourse = vm.OnCourseRows.ToArray();
+                vm.SelectTimingBibs([], null);
                 vm.ShowTimingDetails = false; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-                Assert.Null(vm.SelectedTimingRow);
+                Assert.Empty(vm.RankingView.SortDescriptions);
+                Assert.Empty(vm.SelectedTimingBibs); Assert.Empty(ranking.SelectedItems);
+                // Only the ranked rows change; the other panes keep their rows.
+                Assert.Equal(onCourse, vm.OnCourseRows);
                 Assert.Equal(narrow, ranking.Columns.Single(x => x.Tag is "runTime").ActualWidth, 1);
                 vm.ShowTimingDetails = true; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-                Assert.Null(vm.SelectedTimingRow);
+                Assert.Empty(vm.SelectedTimingBibs); Assert.Empty(ranking.SelectedItems);
                 Assert.True(new UiPreferencesStore().Load().TimingDetails);
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 Assert.Equal("1:00.00 (1)", Ranked(a).RankedRunTime);

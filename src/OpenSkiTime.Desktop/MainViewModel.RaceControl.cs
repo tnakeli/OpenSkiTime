@@ -149,11 +149,18 @@ public sealed partial class MainViewModel
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { SetStatus("Timing details could not be remembered. Check local application data permissions.", error: true); }
         }
-        // The rows carry their gaps: rebuild them from the same snapshot, as a refresh, so the grids' selection changes are
-        // not taken for the operator's and the selected competitor stays.
+        // The ranked rows carry their gaps: switch them on the rows already shown, as a refresh, so the grids' selection
+        // changes are not taken for the operator's and the selected competitor stays. Nothing is read again, so the other
+        // panes, their clocks and the latest impulse shown stay as they are.
         var refreshing = IsRefreshingTimingUi;
         IsRefreshingTimingUi = true;
-        try { _queueSnapshot = null; RefreshRaceQueues(); }
+        try
+        {
+            RankingRows.UpdateRows(() => SyncTimingRows(RankingRows, RankingRows.Select(x => x with { ShowGaps = value }).ToArray()));
+            var rankedByBib = RankingRows.GroupBy(x => x.Bib).ToDictionary(x => x.Key, x => x.First());
+            SyncTimingRows(LatestFinisherRows, LatestFinisherRows
+                .Select(x => rankedByBib.GetValueOrDefault(x.Bib) ?? x with { ShowGaps = value }).ToArray());
+        }
         finally { IsRefreshingTimingUi = refreshing; if (!refreshing) { OnPropertyChanged(nameof(IsRefreshingTimingUi)); } }
     }
 

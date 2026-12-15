@@ -103,16 +103,20 @@ internal sealed class ColumnGridController<T> where T : class
     public void Detach() { _grid.Sorting -= OnSorting; FilterMenu?.Hide(); }
 
     // A hidden column cannot show its filter, so its filter is cleared rather than left hiding rows without a sign.
-    public void ClearHiddenFilters()
+    // A column that is hidden can neither show nor change its filter or sort, so neither may keep rows away or in an order
+    // the operator cannot see.
+    public void ClearHiddenColumnState()
     {
-        var hidden = _grid.Columns.Where(x => !x.IsVisible && !string.IsNullOrEmpty(x.SortMemberPath) && _filters.ContainsKey(x.SortMemberPath))
-            .Select(x => x.SortMemberPath).ToArray();
-        if (hidden.Length == 0) { return; }
+        var hidden = _grid.Columns.Where(x => !x.IsVisible && !string.IsNullOrEmpty(x.SortMemberPath)).Select(x => x.SortMemberPath).ToHashSet();
+        var filters = _filters.Keys.Where(hidden.Contains).ToArray();
+        var sorted = _sortedKey is { } key && hidden.Contains(key);
+        if (filters.Length == 0 && !sorted) { return; }
         _changing?.Invoke(true);
         try
         {
             var selected = _grid.SelectedItems.OfType<T>().ToArray();
-            foreach (var key in hidden) { _filters.Remove(key); }
+            foreach (var filter in filters) { _filters.Remove(filter); }
+            if (sorted) { _sortedKey = null; _descending = false; _view.SortDescriptions.Clear(); }
             _view.Refresh(); RestoreSelection(selected);
             foreach (var header in _headers) { header.Refresh(); }
         }

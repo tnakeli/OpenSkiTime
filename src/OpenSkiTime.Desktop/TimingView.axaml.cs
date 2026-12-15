@@ -77,7 +77,7 @@ public sealed partial class TimingView : UserControl
         {
             ApplyRankingWidths(details);
             // After the columns' visibility bindings have followed the change.
-            Dispatcher.UIThread.Post(() => _rankingColumnControls?.ClearHiddenFilters(), DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() => { _rankingColumnControls?.ClearHiddenColumnState(); SynchronizeSelection(); }, DispatcherPriority.Background);
         }
         if (e.PropertyName == nameof(MainViewModel.TimingChannelStates)) { UpdateChannelVisibility(); }
         if (e.PropertyName == nameof(MainViewModel.RaceQueueVersion))
