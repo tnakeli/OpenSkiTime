@@ -55,9 +55,8 @@ public sealed partial class MainViewModel
         {
             var own = competitions.Where(x => FissiService.For(x.Values) == service).ToArray();
             if (own.Length == 0) { continue; }
-            // A youth competition without a codex is looked for by its date, so the youth key is read for any of them.
-            var key = own.Any(x => !locked.Contains(x.Id) && (service == FissiService.Youth ? string.IsNullOrWhiteSpace(x.Values.FisCode) || service.Codex(x.Values.FisCode) is not null
-                    : service.Codex(x.Values.FisCode) is not null))
+            // A youth competition without a codex that can be identified is looked for by its date, so the key is read for it too.
+            var key = own.Any(x => !locked.Contains(x.Id) && (service.Codex(x.Values.FisCode) is not null || service.LooksUpByDay(x.Values)))
                 ? ReadFissiApiKey(service) : string.Empty;
             foreach (var race in await new FissiApiClient(_fissiApiHttp, key, service).GetAsync(own, locked, seriesDates: competitions.Select(x => x.Values.Date).ToArray())) { found[race.CompetitionId] = race; }
         }
@@ -94,7 +93,10 @@ public sealed partial class MainViewModel
             if (!IsCompetitorsSection)
             { throw new DomainValidationException("Competitors was left during the fissi.fi update. Nothing was staged; update again in Competitors."); }
             // One revision for every start list, the desk and the series: no start list was saved between these reads.
-            if (revisions.Any(x => x != desk.Revision) || saved.Revision != desk.Revision || _desk is null || !SameEntries(_desk, desk)
+            // A start list saved during the download could own a codex the date lookup gave to another competition.
+            var byDay = registrations.Any(x => x.Registrations is not null
+                && string.IsNullOrWhiteSpace(series.Competitions.Single(c => c.Id == x.CompetitionId).Values.FisCode));
+            if ((byDay && !lockedCompetitions.SetEquals(locked)) || revisions.Any(x => x != desk.Revision) || saved.Revision != desk.Revision || _desk is null || !SameEntries(_desk, desk)
                 || !current.Competitions.SequenceEqual(series.Competitions) || !saved.Competitions.SequenceEqual(series.Competitions))
             { throw new DomainValidationException("The event series changed during the update. Nothing was staged; update again."); }
             var plan = FissiRegistrationPlan.Build(saved, desk, registrations, lockedCompetitions, lockedCompetitors, _fisList?.Athletes);

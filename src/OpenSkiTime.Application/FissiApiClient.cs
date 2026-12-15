@@ -29,6 +29,16 @@ public sealed record FissiService(string Host, bool FisCodex)
     }
 
     /// <summary>
+    /// True when the competition is looked for by the codexes of its date: a competition of this service (not FIS) with a blank
+    /// codex that tells its discipline and gender, so that a race can be identified as its own.
+    /// </summary>
+    public bool LooksUpByDay(CompetitionValues competition)
+    {
+        ArgumentNullException.ThrowIfNull(competition);
+        return !FisCodex && string.IsNullOrWhiteSpace(competition.FisCode) && FissiApiClient.Identifiable(competition);
+    }
+
+    /// <summary>
     /// The regs-youth.fissi.fi codexes tried for a competition without one: the organizer numbers the races of a day
     /// YYYYMMDDXX, from 00 or 01 depending on the organizer, so one more index than the races of that day is tried.
     /// </summary>
@@ -173,8 +183,7 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
         ArgumentNullException.ThrowIfNull(competitions); ArgumentNullException.ThrowIfNull(locked);
         // Only a blank codex is looked for by date: a codex that is not valid is reported, not replaced by a guess. A competition
         // that does not tell its discipline and gender cannot be identified and is not looked for.
-        var dayCompetitions = _service.FisCodex ? []
-            : competitions.Where(x => string.IsNullOrWhiteSpace(x.Values.FisCode) && Identifiable(x.Values)).ToArray();
+        var dayCompetitions = competitions.Where(x => _service.LooksUpByDay(x.Values)).ToArray();
         // Without a key a competition without a codex is skipped; a key that cannot be sent is reported.
         var byDay = !string.IsNullOrWhiteSpace(apiKey) && dayCompetitions.Any(x => !locked.Contains(x.Id));
         // A series whose competitions have no codex of this service needs no key.
@@ -200,10 +209,10 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
             // A race that a typed codex found for its own competition, or the codex of a competition with a saved start list,
             // is taken. A typed codex whose race was not used (another kind of race, another date) is read again for this day,
             // so that its race can make a match of the day ambiguous.
-            var taken = found.Where(x => x?.Registrations is not null).Select(x => x!.Registrations!.Race.Codex.ToUpperInvariant())
+            var taken = found.Where(x => x?.Registrations is { } r && r.Race.Date == day).Select(x => x!.Registrations!.Race.Codex.ToUpperInvariant())
                 .Concat(competitions.Where(x => locked.Contains(x.Id)).Select(x => _service.Codex(x.Values.FisCode)?.ToUpperInvariant()).OfType<string>())
                 .ToHashSet();
-            var unused = competitions.Where((x, i) => !locked.Contains(x.Id) && found[i] is { Registrations: null })
+            var unused = competitions.Where((x, i) => !locked.Contains(x.Id) && found[i] is { Registrations: null, Status: FissiRaceStatus.RaceDiffers })
                 .Select(x => _service.Codex(x.Values.FisCode)?.ToUpperInvariant()).OfType<string>();
             var races = new List<FissiRegistrations>();
             var count = Math.Max(dates.Count(x => x == day), competitions.Count(x => x.Values.Date == day));
@@ -212,13 +221,13 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
                 if (await GetRaceAsync(codex, day, ct) is { } race && race.Race.Date == day) { races.Add(race); }
             }
             // A race is used only when it is the one race of the competition and no other competition of the day without a
-            // codex, a locked one included, could be the same race.
-            var rivals = dayCompetitions.Where(x => x.Values.Date == day).ToArray();
+            // codex, a locked one or one without a gender included, could be the same race.
+            var rivals = competitions.Where(x => !_service.FisCodex && string.IsNullOrWhiteSpace(x.Values.FisCode) && x.Values.Date == day).ToArray();
             for (var i = 0; i < competitions.Count; i++)
             {
                 if (found[i] is not null || competitions[i].Values.Date != day) { continue; }
                 var matches = races.Where(x => IdentifiedRace(competitions[i].Values, x.Race)).ToArray();
-                found[i] = matches.Length == 1 && rivals.Count(x => IdentifiedRace(x.Values, matches[0].Race)) == 1
+                found[i] = matches.Length == 1 && rivals.Count(x => PossibleRace(x.Values, matches[0].Race)) == 1
                     ? new(competitions[i].Id, matches[0].Race.Codex,
                         matches[0].Athletes.Count == 0 ? FissiRaceStatus.NoneRegistered : FissiRaceStatus.Ready, matches[0])
                     : new(competitions[i].Id, null, matches.Length == 0 ? FissiRaceStatus.NotFound : FissiRaceStatus.SeveralMatches);
@@ -251,13 +260,25 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
     // A race at another place is not the competition's race when both tell the place.
     private static bool IdentifiedRace(CompetitionValues competition, FissiRace race)
     {
-        var place = competition.Calendar?.Location?.Trim() ?? string.Empty;
         return Identifiable(competition) && race.Discipline == DisciplineCode(competition.Discipline) && race.Gender == GenderCode(competition)
-            && (place.Length == 0 || race.Location.Length == 0 || place.Contains(race.Location, StringComparison.OrdinalIgnoreCase)
-                || race.Location.Contains(place, StringComparison.OrdinalIgnoreCase));
+            && SamePlace(competition, race);
     }
 
-    private static bool Identifiable(CompetitionValues competition)
+    // A competition could be the race when nothing it tells disagrees: an unknown gender or discipline does not rule it out.
+    private static bool PossibleRace(CompetitionValues competition, FissiRace race)
+        => SameRace(competition, race) && SamePlace(competition, race)
+            && (GenderCode(competition) is not { } gender || race.Gender.Length == 0 || gender == race.Gender);
+
+    // Places are compared whole, ignoring case and spacing (Lahti is not Lapinlahti), and only when both tell them.
+    private static bool SamePlace(CompetitionValues competition, FissiRace race)
+    {
+        static string Normal(string? text) => string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+        var place = Normal(competition.Calendar?.Location);
+        var other = Normal(race.Location);
+        return place.Length == 0 || other.Length == 0 || place == other;
+    }
+
+    internal static bool Identifiable(CompetitionValues competition)
         => DisciplineCode(competition.Discipline).Length > 0 && GenderCode(competition) is not null;
 
     private static string? GenderCode(CompetitionValues competition) => competition.Calendar?.Gender?.Trim().ToUpperInvariant() switch

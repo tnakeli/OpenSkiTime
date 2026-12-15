@@ -248,7 +248,7 @@ public sealed class FissiApiTests
         Assert.Equal([FissiRaceStatus.SeveralMatches, FissiRaceStatus.StartListSaved], found.Select(x => x.Status));
         // A mixed race is the race of a mixed competition only, and a competition of another discipline has none.
         var mixed = Competition("MIX", null, "A", raceType: RaceType.Club);
-        Assert.Equal(["2026112800", null], (await client.GetAsync([mixed, Competition("OTHER", null, "A", Discipline.Other, raceType: RaceType.Club)], s_none)).Select(x => x.Codex));
+        Assert.Equal(["2026112800", null], (await client.GetAsync([mixed, Competition("OTHER", null, "M", Discipline.Other, raceType: RaceType.Club)], s_none)).Select(x => x.Codex));
         Assert.Equal(FissiRaceStatus.NoCodex, Assert.Single(await client.GetAsync([Competition("UNKNOWN", null, "", raceType: RaceType.Club)], s_none)).Status);
         // A typed codex whose race is another kind of race leaves the other men's slalom of the day ambiguous.
         site.Races["2026112802", s_date] = Race("2026112802", "2026-11-28", "SL", "Men");
@@ -268,6 +268,15 @@ public sealed class FissiApiTests
         var elsewhere = Competition("SL", null, raceType: RaceType.Club);
         elsewhere = elsewhere with { Values = elsewhere.Values with { Calendar = elsewhere.Values.Calendar! with { Location = "Elsewhere" } } };
         Assert.Equal(FissiRaceStatus.NotFound, Assert.Single(await client.GetAsync([elsewhere], s_none)).Status);
+        // A place is compared whole: Lapinlahti is not Lahti.
+        var lahti = Competition("SL", null, raceType: RaceType.Club);
+        lahti = lahti with { Values = lahti.Values with { Calendar = lahti.Values.Calendar! with { Location = "Lahti" } } };
+        site.Races["2026112801", s_date] = Race("2026112801", "2026-11-28", "SL", "Men").Replace("Test place", "Lapinlahti", StringComparison.Ordinal);
+        Assert.Equal(FissiRaceStatus.NotFound, Assert.Single(await client.GetAsync([lahti], s_none)).Status);
+        site.Races["2026112801", s_date] = Race("2026112801", "2026-11-28", "SL", "Men");
+        // A slalom of the day without a gender could be the same race.
+        var ungendered = Competition("SL?", null, "", raceType: RaceType.Club);
+        Assert.Equal(FissiRaceStatus.SeveralMatches, (await client.GetAsync([slalom, ungendered], s_none))[0].Status);
         // An unidentifiable competition is not looked for, so no key is needed for it.
         site.Requests.Clear();
         Assert.Equal(FissiRaceStatus.NoCodex, Assert.Single(await client.GetAsync([Competition("OTHER", null, "M", Discipline.Other, raceType: RaceType.Club)], s_none)).Status);
