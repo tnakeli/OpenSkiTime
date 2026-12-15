@@ -8,6 +8,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-15
+
+Live protocol: 2
+
+### Changed
+
+- Forerunners leave the race page when the first racer of the run starts, also a forerunner whose finish was never taken. A DNS or NPS marked ahead of time does not count as a start.
+- The difference to the leader is shown in seconds under one minute (`+1.23`) and with minutes only from one minute on (`+1:02.34`).
+
 ## [0.12.1] - 2026-12-05
 
 ### Changed
@@ -231,7 +240,8 @@ Live protocol: 1 (implicit)
 
 - First hosted deployment: public race list, responsive race view, publisher keys for session creation and `security.txt`.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.12.1...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.12.2...HEAD
+[0.12.2]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.12.1...live-v0.12.2
 [0.12.1]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.12.0...live-v0.12.1
 [0.12.0]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.11.0...live-v0.12.0
 [0.11.0]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.10.0...live-v0.11.0
