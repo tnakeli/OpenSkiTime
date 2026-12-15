@@ -50,7 +50,8 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
         var active = current.Where(x => x.Status is FissiRaceStatus.Ready or FissiRaceStatus.DateDiffers && x.Registrations is { Athletes.Count: > 0 }).ToArray();
         var warnings = new List<string>();
         var keepEntries = new HashSet<Guid>();
-        var people = Resolve(Collect(active, competitions), desk, warnings, keepEntries);
+        // Registrations of competitions identified by their codex come first, so their details are the ones used.
+        var people = Resolve(Collect(active.OrderBy(x => x.FoundByDay).ToArray(), competitions), desk, warnings, keepEntries);
 
         var rows = new List<ImportReviewItem>();
         var updates = new Dictionary<Guid, Update>();
@@ -107,6 +108,8 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
         }
         // Entered in the series but no longer registered: the entry is proposed for removal, but never when the code or
         // the name is on the registration list.
+        // A race found by its date removes nobody: another race of that day may be the competition's.
+        var keptByDay = new HashSet<Guid>();
         foreach (var competitor in desk.Competitors.Where(x => !keepEntries.Contains(x.Id)))
         {
             foreach (var registration in active)
@@ -119,10 +122,17 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
                         + $": an athlete with the same name or code is registered in {competitions[id].Values.ShortLabel}. The entry was kept; check it.");
                     continue;
                 }
+                if (registration.FoundByDay) { keptByDay.Add(id); continue; }
                 if (!updates.TryGetValue(competitor.Id, out var update)) { updates.Add(competitor.Id, update = new Update(competitor.Values, [], [], [], [])); }
                 update.Entries.Add(new ImportEntryPatch(id, false, false, null));
                 counts[id].Removed++;
             }
+        }
+        foreach (var registration in active.Where(x => x.FoundByDay))
+        {
+            var id = registration.CompetitionId;
+            warnings.Add($"{competitions[id].Values.ShortLabel}: race {registration.Codex} was found by its date; check that it is this competition's race."
+                + (keptByDay.Contains(id) ? " Entries that are not on it were kept; enter its codex in the competition to remove them." : ""));
         }
         foreach (var competitor in desk.Competitors)
         {
@@ -137,7 +147,15 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
 
     // Repeated: the registrations have this code, or this name and birth year without a code, for different athletes.
     private sealed record Person(FissiAthlete Athlete, List<Guid> Competitions, HashSet<Gender> Genders, CompetitorDetails? Match = null)
-    { public bool Repeated { get; set; } }
+    {
+        public bool Repeated { get; set; }
+        // The athlete's own gender differs from the gender of a men's or women's race they are registered in.
+        public bool GenderDiffersFromRace { get; set; }
+        public HashSet<Gender> RaceGenders { get; } = [];
+        // Every record of the athlete, by competition, and every different identity the registrations gave the code.
+        public Dictionary<Guid, FissiAthlete> Seen { get; } = [];
+        public List<FissiAthlete> Variants { get; } = [];
+    }
     private sealed record Update(CompetitorValues Values, List<string> Changed, List<ImportEntryPatch> Entries, List<string> Confirm,
         List<string> Notes);
     private sealed class Counts { public int New { get; set; } public int Added { get; set; } public int Removed { get; set; } }
@@ -159,12 +177,23 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
                     people.Add(key, person = new Person(athlete, [], []));
                     ordered.Add(person);
                 }
-                if (!person.Competitions.Contains(registration.CompetitionId)) { person.Competitions.Add(registration.CompetitionId); }
-                else if (athlete.Code is null || athlete != person.Athlete) { person.Repeated = true; }
+                // Listed twice in one race: only the same coded record again is harmless.
+                if (!person.Competitions.Contains(registration.CompetitionId))
+                { person.Competitions.Add(registration.CompetitionId); person.Seen[registration.CompetitionId] = athlete; }
+                else if (athlete.Code is null || athlete != person.Seen[registration.CompetitionId]) { person.Repeated = true; }
+                if (!person.Variants.Any(x => x.FullName.Equals(athlete.FullName, StringComparison.OrdinalIgnoreCase) && x.BirthYear == athlete.BirthYear))
+                { person.Variants.Add(athlete); }
                 // Another race may show the same athlete with another club, never with another name or birth year.
                 if (!athlete.FullName.Equals(person.Athlete.FullName, StringComparison.OrdinalIgnoreCase) || athlete.BirthYear != person.Athlete.BirthYear)
                 { person.Repeated = true; }
-                if (gender is { } value) { person.Genders.Add(value); }
+                // Both the gender of a men's or women's race and the athlete's own gender (a mixed race has men and women) count,
+                // so a registration that disagrees with another leaves the athlete uncertain.
+                if (gender is { } value) { person.Genders.Add(value); person.RaceGenders.Add(value); }
+                if (CompetitionGenderRule.Required(athlete.Gender) is { } own)
+                {
+                    person.Genders.Add(own);
+                    if (gender is { } race && race != own) { person.GenderDiffersFromRace = true; }
+                }
             }
         }
         return ordered;
@@ -180,12 +209,24 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
                 (Name: $"{x.Values.FirstName} {x.Values.Surname}".Trim(), Competitor: x),
                 (Name: $"{x.Values.Surname} {x.Values.FirstName}".Trim(), Competitor: x),
             }).ToLookup(x => x.Name, x => x.Competitor, StringComparer.OrdinalIgnoreCase);
-        var sameName = people.GroupBy(x => NameKey(x.Athlete.FullName, x.Athlete.BirthYear), StringComparer.OrdinalIgnoreCase)
-            .Where(x => x.Count() > 1).Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Two people with the same name, by any name a registration gave them, are uncertain unless their birth years differ
+        // (a missing year may be either), the same rule as for matching a saved competitor.
+        var sameName = new HashSet<Person>(ReferenceEqualityComparer.Instance);
+        foreach (var group in people.SelectMany(person => person.Variants.Select(x => (Person: person, Athlete: x)))
+            .GroupBy(x => x.Athlete.FullName.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            foreach (var one in group)
+            {
+                if (group.Any(other => !ReferenceEquals(other.Person, one.Person)
+                    && (one.Athlete.BirthYear is null || other.Athlete.BirthYear is null || one.Athlete.BirthYear == other.Athlete.BirthYear)))
+                { sameName.Add(one.Person); }
+            }
+        }
         var resolved = new List<Person>();
+        // Competitors that a person left out could be: they are still claimed by that registration.
+        var leftOutClaims = new HashSet<Guid>();
         foreach (var person in people)
         {
-            var name = NameKey(person.Athlete.FullName, person.Athlete.BirthYear);
             var coded = person.Athlete.Code is { } code ? byCode[code] : [];
             var namesakes = byName[person.Athlete.FullName].DistinctBy(x => x.Id).ToArray();
             var named = person.Athlete.BirthYear is { } year ? namesakes.Where(x => x.Values.BirthYear == year) : [];
@@ -193,8 +234,13 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
             // The same name with a birth year missing on either side may or may not be the same person.
             var unclear = coded.Any() ? [] : namesakes.Where(x => person.Athlete.BirthYear is null || x.Values.BirthYear is null).ToArray();
             var problem = involved.Length > 1 ? "matches several competitors"
-                : person.Repeated || sameName.Contains(name) ? "is registered more than once or with different details"
-                : person.Genders.Count > 1 ? "is registered in men's and women's competitions"
+                : person.Repeated || sameName.Contains(person) ? "is registered more than once or with different details"
+                : person.GenderDiffersFromRace ? "has a gender on the site that differs from the gender of a race they are registered in"
+                : person.RaceGenders.Count > 1 ? "is registered in men's and women's competitions"
+                : person.Genders.Count > 1 ? "has different genders on the site in the races they are registered in"
+                // A match by name alone to a saved competitor of the other gender may be another person.
+                : !coded.Any() && person.Genders.Count == 1 && involved.Length == 1 && involved[0].Values.Gender is { } saved
+                    && saved != person.Genders.Single() ? "matches a saved competitor of the other gender by name only"
                 : unclear.Length > 0 ? "cannot be matched without the birth year"
                 : involved.Length == 0 && person.Athlete is { Code: null, BirthYear: null } ? "has neither a FIS code nor a birth year" : null;
             involved = [.. involved, .. unclear];
@@ -203,20 +249,42 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
                 resolved.Add(person with { Match = involved.FirstOrDefault() });
                 continue;
             }
-            warnings.Add($"{Describe(person.Athlete)} {problem}. Not updated.");
-            keepEntries.UnionWith(involved.Select(x => x.Id));
+            // Every identity the registrations gave this person counts, not only the first one read, and the warning names
+            // the saved competitors it keeps.
+            var claimed = Claimed(person, involved);
+            var also = person.Variants.Skip(1).Select(x => x.FullName).ToArray();
+            var others = claimed.Where(x => !involved.Any(y => y.Id == x.Id)).Select(x => $"{x.Values.Surname} {x.Values.FirstName}".Trim()).ToArray();
+            warnings.Add($"{Describe(person.Athlete)}{(also.Length > 0 ? $" (also registered as {string.Join(", ", also)})" : "")} {problem}. Not updated."
+                + (others.Length > 0 ? $" Kept unchanged: {string.Join(", ", others)}." : ""));
+            var claims = claimed.Select(x => x.Id).ToArray();
+            keepEntries.UnionWith(claims);
+            leftOutClaims.UnionWith(claims);
         }
-        // Two registered athletes for one competitor: neither is certain.
-        foreach (var group in resolved.Where(x => x.Match is not null).GroupBy(x => x.Match!.Id).Where(x => x.Count() > 1).ToArray())
+        // Two registered athletes for one competitor, one of them left out included: neither is certain. A person left out
+        // here claims every competitor they could be too, which may leave out others in turn.
+        while (resolved.Where(x => x.Match is not null).GroupBy(x => x.Match!.Id)
+            .Where(x => x.Count() > 1 || leftOutClaims.Contains(x.Key)).ToArray() is { Length: > 0 } groups)
         {
-            foreach (var person in group)
+            foreach (var group in groups)
             {
-                warnings.Add($"{Describe(person.Athlete)} matches a competitor that another registered athlete matches too. Not updated.");
-                resolved.Remove(person);
+                foreach (var person in group)
+                {
+                    warnings.Add($"{Describe(person.Athlete)} matches a competitor that another registered athlete matches too. Not updated.");
+                    resolved.Remove(person);
+                    var claims = Claimed(person, [person.Match!]).Select(x => x.Id).ToArray();
+                    keepEntries.UnionWith(claims);
+                    leftOutClaims.UnionWith(claims);
+                }
+                keepEntries.Add(group.Key);
+                leftOutClaims.Add(group.Key);
             }
-            keepEntries.Add(group.Key);
         }
         return resolved;
+
+        CompetitorDetails[] Claimed(Person person, IEnumerable<CompetitorDetails> involved)
+            => involved.Concat(person.Variants.SelectMany(variant => byName[variant.FullName]
+                .Where(x => variant.BirthYear is null || x.Values.BirthYear is null || x.Values.BirthYear == variant.BirthYear)))
+                .Concat(person.Variants.Where(x => x.Code is not null).SelectMany(x => byCode[x.Code!])).DistinctBy(x => x.Id).ToArray();
     }
 
     private static CompetitorValues Values(Person person, CompetitorValues? before, IReadOnlyDictionary<string, FisAthlete>? fisAthletes, List<string> notes)
