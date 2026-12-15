@@ -301,12 +301,13 @@ public sealed partial class MainViewModel
                 _lastPdfOffer = null;
                 _preparedPdfInputs = null;
                 _nextPdfOffer = default;
+                // Another race in Timing: the panel moves its running channels to it. Only closing the series stops them.
                 _ = RunLiveControlAsync(async () =>
                 {
                     if (_livePanel?.IsConnected != true) { return; }
-                    await _livePanel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Reset));
                     if (TimingCompetition is not null && _timingList is not null && workspace.Timing?.Snapshot is not null)
                     { await BuildLiveSnapshotAsync(); }
+                    else if (TimingCompetition is null) { await _livePanel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Reset)); }
                 });
                 return;
             }
