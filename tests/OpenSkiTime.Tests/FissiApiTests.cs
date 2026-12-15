@@ -223,7 +223,8 @@ public sealed class FissiApiTests
         var found = await new FissiApiClient(http, "fissi_youth", FissiService.Youth).GetAsync([slalom, giant], s_none);
         Assert.Equal(["2026112801", "2026112802"], found.Select(x => x.Codex));
         Assert.Equal([FissiRaceStatus.Ready, FissiRaceStatus.NoneRegistered], found.Select(x => x.Status));
-        Assert.Equal(3, site.Requests.Count);
+        // 00 to 02, and 03 to see that the numbering ends.
+        Assert.Equal(4, site.Requests.Count);
         // Two races that both agree with the competition are not guessed between.
         site.Races["2026112800", s_date] = Race("2026112800", "2026-11-28", "SL", "Men");
         Assert.Equal(FissiRaceStatus.SeveralMatches, (await new FissiApiClient(http, "fissi_youth", FissiService.Youth).GetAsync([slalom, giant], s_none))[0].Status);
@@ -309,19 +310,26 @@ public sealed class FissiApiTests
         site.Requests.Clear();
         Assert.Equal(FissiRaceStatus.NoCodex, Assert.Single(await client.GetAsync([Competition("SL", "PS-12", raceType: RaceType.Club)], s_none)).Status);
         Assert.Empty(site.Requests);
-        // Competitions of the other service on the same day are counted too.
-        var otherService = Competition("GS", null, raceType: RaceType.Club).Values with { FisCode = null, Discipline = Discipline.GiantSlalom };
-        Assert.Equal(FissiRaceStatus.NoneRegistered, Assert.Single(await client.GetAsync([slalom], s_none, [slalom.Values, otherService])).Status);
-        Assert.Contains(site.Requests, x => x.Contains("codex=2026112802", StringComparison.Ordinal));
-        // A day where a competition of the other service gives its codex is not guessed either, and needs no key.
-        var fisSameDay = slalom.Values with { FisCode = "0507", Discipline = Discipline.GiantSlalom };
+        // Competitions of the other service on the same day are counted too: with a FIS race of the day, 02 is tried even
+        // though 01 does not exist.
+        site.Races.Remove("2026112800", s_date); site.Races.Remove("2026112801", s_date);
+        site.Races["2026112802", s_date] = Race("2026112802", "2026-11-28", "SL", "Men");
+        Assert.Equal(FissiRaceStatus.NotFound, Assert.Single(await client.GetAsync([slalom], s_none)).Status);
+        var fisRace = Competition("GS", null, discipline: Discipline.GiantSlalom).Values;
+        Assert.Equal(FissiRaceStatus.NoneRegistered, Assert.Single(await client.GetAsync([slalom], s_none, [slalom.Values, fisRace])).Status);
+        // The numbering is followed beyond the series' count: a second slalom of the day makes the match uncertain.
+        site.Races["2026112801", s_date] = Race("2026112801", "2026-11-28", "SL", "Men");
+        Assert.Equal(FissiRaceStatus.SeveralMatches, Assert.Single(await client.GetAsync([slalom], s_none)).Status);
+        site.Races.Remove("2026112802", s_date);
+        // A day where a FIS race gives its codex is not guessed either, and nothing is asked for it.
+        var fisSameDay = fisRace with { FisCode = "0507" };
         site.Requests.Clear();
-        Assert.Equal(FissiRaceStatus.NoCodex, Assert.Single(await new FissiApiClient(http, "", FissiService.Youth)
-            .GetAsync([slalom], s_none, [slalom.Values, fisSameDay])).Status);
+        Assert.Equal(FissiRaceStatus.NoCodex, Assert.Single(await client.GetAsync([slalom], s_none, [slalom.Values, fisSameDay])).Status);
         Assert.Empty(site.Requests);
         Assert.False(FissiService.Youth.LooksUpByDay(slalom.Values, [slalom.Values, fisSameDay]));
         Assert.True(FissiService.Youth.LooksUpByDay(slalom.Values, [slalom.Values]));
         // A codex given to a competition moved to another day stays that competition's race: the day's guess does not take it.
+        Assert.Equal(FissiRaceStatus.NoneRegistered, Assert.Single(await client.GetAsync([slalom], s_none)).Status);
         var moved = slalom.Values with { FisCode = "2026112801", Date = nextDay };
         Assert.Equal(FissiRaceStatus.NotFound, Assert.Single(await client.GetAsync([slalom], s_none, [slalom.Values, moved])).Status);
     }

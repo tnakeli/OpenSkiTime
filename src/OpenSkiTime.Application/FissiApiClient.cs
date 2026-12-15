@@ -50,7 +50,7 @@ public sealed record FissiService(string Host, bool FisCodex)
 
     /// <summary>
     /// The regs-youth.fissi.fi codexes tried for a competition without one: the organizer numbers the races of a day
-    /// YYYYMMDDXX, from 00 or 01 depending on the organizer, so one more index than the races of that day is tried.
+    /// YYYYMMDDXX, from 00 or 01 depending on the organizer, so at least one more index than the races of that day is tried.
     /// </summary>
     public static IReadOnlyList<string> DayCodexes(DateOnly date, int racesOfTheDay)
         => Enumerable.Range(0, Math.Clamp(racesOfTheDay, 1, 99) + 1)
@@ -223,9 +223,18 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
         {
             var races = new List<FissiRegistrations>();
             var count = Math.Max(seriesValues.Count(x => x.Date == day), competitions.Count(x => x.Values.Date == day));
-            foreach (var codex in FissiService.DayCodexes(day, count))
+            // The service may have more races that day than the series: the numbering is followed on while it goes on, so a
+            // race beyond the series' count is seen too (and makes a match uncertain) rather than missed.
+            var codexes = FissiService.DayCodexes(day, 99);
+            var minimum = FissiService.DayCodexes(day, count).Count;
+            var previousExists = true;
+            for (var index = 0; index < codexes.Count && (index < minimum || previousExists); index++)
             {
-                if (!typed.Contains(codex.ToUpperInvariant()) && await GetRaceAsync(codex, day, ct) is { } race && race.Race.Date == day) { races.Add(race); }
+                var codex = codexes[index];
+                if (typed.Contains(codex.ToUpperInvariant())) { previousExists = true; continue; }
+                var race = await GetRaceAsync(codex, day, ct);
+                previousExists = race is not null;
+                if (race is not null && race.Race.Date == day) { races.Add(race); }
             }
             // A race is used only when it is the one race of the day that could be the competition's, it is identified (its
             // discipline, gender and place are the competition's), and no other competition of the day, a locked one or one

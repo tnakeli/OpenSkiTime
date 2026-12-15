@@ -199,14 +199,15 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
                 (Name: $"{x.Values.FirstName} {x.Values.Surname}".Trim(), Competitor: x),
                 (Name: $"{x.Values.Surname} {x.Values.FirstName}".Trim(), Competitor: x),
             }).ToLookup(x => x.Name, x => x.Competitor, StringComparer.OrdinalIgnoreCase);
-        var sameName = people.GroupBy(x => NameKey(x.Athlete.FullName, x.Athlete.BirthYear), StringComparer.OrdinalIgnoreCase)
-            .Where(x => x.Count() > 1).Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Every name a registration gave a person counts, not only the first one read.
+        var sameName = people.SelectMany(person => person.Variants.Select(x => (Person: person, Key: NameKey(x.FullName, x.BirthYear))))
+            .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase).Where(x => x.Select(y => y.Person).Distinct().Count() > 1)
+            .Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var resolved = new List<Person>();
         // Competitors that a person left out could be: they are still claimed by that registration.
         var leftOutClaims = new HashSet<Guid>();
         foreach (var person in people)
         {
-            var name = NameKey(person.Athlete.FullName, person.Athlete.BirthYear);
             var coded = person.Athlete.Code is { } code ? byCode[code] : [];
             var namesakes = byName[person.Athlete.FullName].DistinctBy(x => x.Id).ToArray();
             var named = person.Athlete.BirthYear is { } year ? namesakes.Where(x => x.Values.BirthYear == year) : [];
@@ -214,7 +215,7 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
             // The same name with a birth year missing on either side may or may not be the same person.
             var unclear = coded.Any() ? [] : namesakes.Where(x => person.Athlete.BirthYear is null || x.Values.BirthYear is null).ToArray();
             var problem = involved.Length > 1 ? "matches several competitors"
-                : person.Repeated || sameName.Contains(name) ? "is registered more than once or with different details"
+                : person.Repeated || person.Variants.Any(x => sameName.Contains(NameKey(x.FullName, x.BirthYear))) ? "is registered more than once or with different details"
                 : person.GenderDiffersFromRace ? "has a gender on the site that differs from the gender of a race they are registered in"
                 : person.RaceGenders.Count > 1 ? "is registered in men's and women's competitions"
                 : person.Genders.Count > 1 ? "has different genders on the site in the races they are registered in"
@@ -229,10 +230,15 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
                 resolved.Add(person with { Match = involved.FirstOrDefault() });
                 continue;
             }
-            warnings.Add($"{Describe(person.Athlete)} {problem}. Not updated.");
-            // Every identity the registrations gave this person counts, not only the first one read.
-            var claims = involved.Concat(person.Variants.SelectMany(variant => byName[variant.FullName]
-                .Where(x => variant.BirthYear is null || x.Values.BirthYear is null || x.Values.BirthYear == variant.BirthYear))).Select(x => x.Id).ToArray();
+            // Every identity the registrations gave this person counts, not only the first one read, and the warning names
+            // the saved competitors it keeps.
+            var claimed = involved.Concat(person.Variants.SelectMany(variant => byName[variant.FullName]
+                .Where(x => variant.BirthYear is null || x.Values.BirthYear is null || x.Values.BirthYear == variant.BirthYear))).DistinctBy(x => x.Id).ToArray();
+            var also = person.Variants.Skip(1).Select(x => x.FullName).ToArray();
+            var others = claimed.Where(x => !involved.Any(y => y.Id == x.Id)).Select(x => $"{x.Values.Surname} {x.Values.FirstName}".Trim()).ToArray();
+            warnings.Add($"{Describe(person.Athlete)}{(also.Length > 0 ? $" (also registered as {string.Join(", ", also)})" : "")} {problem}. Not updated."
+                + (others.Length > 0 ? $" Kept unchanged: {string.Join(", ", others)}." : ""));
+            var claims = claimed.Select(x => x.Id).ToArray();
             keepEntries.UnionWith(claims);
             leftOutClaims.UnionWith(claims);
         }

@@ -79,7 +79,15 @@ public sealed class FissiRegistrationTests
             var twoNames = Plan(series, Desk(series, [beta]), Registered(one, Person("Testi ALFA", "100001"), Person("Uusi GAMMA", "200002")),
                 Registered(two, Person("Testi BETA", "100001")));
             Assert.DoesNotContain(twoNames.Rows, x => x.Values.FederationCode == "200002");
+            Assert.Contains(twoNames.Warnings, x => x.Contains("also registered as", StringComparison.Ordinal));
+            // A new athlete with a name that another code was also given is not certain either.
+            var newNames = Plan(series, Desk(series, []), Registered(one, Person("Testi ALFA", "100001"), Person("Testi BETA", "200002")),
+                Registered(two, Person("Testi BETA", "100001"), Person("Testi BETA", "200002", club: "Other Club"), Person("Testi BETA", "200002", club: "Other Club")));
+            Assert.DoesNotContain(newNames.Rows, x => x.Values.FederationCode == "200002");
         }
+        var keptBeta = Plan(series, Desk(series, [beta], (beta, first)), Registered(first, Person("Testi ALFA", "100001")),
+            Registered(second, Person("Testi BETA", "100001")));
+        Assert.Contains(keptBeta.Warnings, x => x.Contains("Kept unchanged: BETA Testi", StringComparison.Ordinal));
         // The same athlete twice in one race is compared with that race's record, not with another race's.
         var once = Plan(series, Desk(series, []), Registered(first, Person("Testi ESIMERKKI", "100001")),
             Registered(second, Person("Testi ESIMERKKI", "100001") with { Gender = "M" }, Person("Testi ESIMERKKI", "100001") with { Gender = "M" }));
