@@ -6,7 +6,8 @@ public enum FissiRaceStatus
 }
 
 /// <summary>A race of regs.fissi.fi. Gender is M, W or A (mixed, as in the FIS calendar); discipline and gender are empty when the service does not tell them.</summary>
-public sealed record FissiRace(string Codex, DateOnly Date, string Discipline, string Gender);
+/// The location is empty when it is not told.
+public sealed record FissiRace(string Codex, DateOnly Date, string Discipline, string Gender, string Location = "");
 
 /// <summary>A registered athlete; the name is one text ("First name SURNAME").</summary>
 public sealed record FissiAthlete(string? Code, string FullName, int? BirthYear, string? Nation, string? Club);

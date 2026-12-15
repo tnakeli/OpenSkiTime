@@ -63,7 +63,9 @@ public static class FissiApiJson
                 // The stated count protects against a shortened list.
                 || !Member(root, "count", JsonValueKind.Number).TryGetInt32(out var count) || count != athletes.GetArrayLength())
             { throw new DomainValidationException(unreadable); }
-            return new(new FissiRace(codex, date, Discipline(Text(race, "discipline")), Gender(Text(race, "gender"))),
+            // The location is used only to tell races found without a codex apart; a response without it is still read.
+            var location = race.TryGetProperty("location", out _) ? Text(race, "location") ?? string.Empty : string.Empty;
+            return new(new FissiRace(codex, date, Discipline(Text(race, "discipline")), Gender(Text(race, "gender")), location),
                 athletes.EnumerateArray().Select(ReadAthlete).ToArray());
         }
         // FormatException: a value the reader below refused.
@@ -169,8 +171,10 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
         IReadOnlySet<Guid> locked, IReadOnlyList<DateOnly>? seriesDates = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(competitions); ArgumentNullException.ThrowIfNull(locked);
-        // Only a blank codex is looked for by date: a codex that is not valid is reported, not replaced by a guess.
-        var dayCompetitions = _service.FisCodex ? [] : competitions.Where(x => string.IsNullOrWhiteSpace(x.Values.FisCode)).ToArray();
+        // Only a blank codex is looked for by date: a codex that is not valid is reported, not replaced by a guess. A competition
+        // that does not tell its discipline and gender cannot be identified and is not looked for.
+        var dayCompetitions = _service.FisCodex ? []
+            : competitions.Where(x => string.IsNullOrWhiteSpace(x.Values.FisCode) && Identifiable(x.Values)).ToArray();
         // Without a key a competition without a codex is skipped; a key that cannot be sent is reported.
         var byDay = !string.IsNullOrWhiteSpace(apiKey) && dayCompetitions.Any(x => !locked.Contains(x.Id));
         // A series whose competitions have no codex of this service needs no key.
@@ -193,12 +197,17 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
         var dates = seriesDates ?? competitions.Select(x => x.Values.Date).ToArray();
         foreach (var day in competitions.Where((_, i) => found[i] is null).Select(x => x.Values.Date).Distinct().ToArray())
         {
-            // A race that a typed codex found for its own competition is taken; one it found but did not use (another kind of
-            // race, another date) is still read, so that it can make a match of the day ambiguous.
-            var typed = found.Where(x => x?.Registrations is not null).Select(x => x!.Registrations!.Race.Codex.ToUpperInvariant()).ToHashSet();
+            // A race that a typed codex found for its own competition, or the codex of a competition with a saved start list,
+            // is taken. A typed codex whose race was not used (another kind of race, another date) is read again for this day,
+            // so that its race can make a match of the day ambiguous.
+            var taken = found.Where(x => x?.Registrations is not null).Select(x => x!.Registrations!.Race.Codex.ToUpperInvariant())
+                .Concat(competitions.Where(x => locked.Contains(x.Id)).Select(x => _service.Codex(x.Values.FisCode)?.ToUpperInvariant()).OfType<string>())
+                .ToHashSet();
+            var unused = competitions.Where((x, i) => !locked.Contains(x.Id) && found[i] is { Registrations: null })
+                .Select(x => _service.Codex(x.Values.FisCode)?.ToUpperInvariant()).OfType<string>();
             var races = new List<FissiRegistrations>();
             var count = Math.Max(dates.Count(x => x == day), competitions.Count(x => x.Values.Date == day));
-            foreach (var codex in FissiService.DayCodexes(day, count).Where(x => !typed.Contains(x)))
+            foreach (var codex in FissiService.DayCodexes(day, count).Concat(unused).Distinct().Where(x => !taken.Contains(x)))
             {
                 if (await GetRaceAsync(codex, day, ct) is { } race && race.Race.Date == day) { races.Add(race); }
             }
@@ -239,15 +248,22 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
 
     // A race found without a codex must tell its discipline and gender, and both must be told by the competition and be
     // its own: a mixed race is the race only of a mixed competition, and a competition of another discipline has none.
+    // A race at another place is not the competition's race when both tell the place.
     private static bool IdentifiedRace(CompetitionValues competition, FissiRace race)
     {
-        var gender = competition.Calendar?.Gender?.Trim().ToUpperInvariant() switch
-        {
-            "M" => "M", "W" or "L" => "W", "A" => "A", _ => null,
-        };
-        return race.Discipline.Length > 0 && race.Discipline == DisciplineCode(competition.Discipline)
-            && gender is not null && race.Gender == gender;
+        var place = competition.Calendar?.Location?.Trim() ?? string.Empty;
+        return Identifiable(competition) && race.Discipline == DisciplineCode(competition.Discipline) && race.Gender == GenderCode(competition)
+            && (place.Length == 0 || race.Location.Length == 0 || place.Contains(race.Location, StringComparison.OrdinalIgnoreCase)
+                || race.Location.Contains(place, StringComparison.OrdinalIgnoreCase));
     }
+
+    private static bool Identifiable(CompetitionValues competition)
+        => DisciplineCode(competition.Discipline).Length > 0 && GenderCode(competition) is not null;
+
+    private static string? GenderCode(CompetitionValues competition) => competition.Calendar?.Gender?.Trim().ToUpperInvariant() switch
+    {
+        "M" => "M", "W" or "L" => "W", "A" => "A", _ => null,
+    };
 
     private static string DisciplineCode(Discipline discipline) => discipline switch
     {
