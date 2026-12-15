@@ -6,6 +6,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-15
+
+This version uses live protocol 2 and keeps the `.ost` series format of 0.7.0.
+
+### Added
+
+- **Race setup view.** Race setup in one view, an organization tab for Competitors, and copying settings and competitors from another race. A copy source from an older version is read without upgrading it.
+- **Intermediates from timing roles.** Intermediate times come from the configured timing roles.
+- **Registrations from regs-youth.fissi.fi** for non-FIS competitions, with an API key of their own in Settings. The club is read from the fissi.fi services.
+- **B Clock in Timing:** a B times toggle, an Ignore B warning, and a warning about B impulses without an A time.
+- **Timing ranking:** run rank and gap in the run columns, and gap in TOTAL.
+- **Nation column** in the On course list.
+- **Clear button** for the equipment rows of the timing report.
+
+### Changed
+
+- **Live timing keeps running** when the race changes and when the panel window is closed. Local and Cloud follow the new race; FIS Live Timing stops and asks you to press Start on the FIS card for the new race.
+- **Forerunners leave the live page** when the first racer starts.
+- **Start order:** Up/Down redraw the grid, and Draw #n can be redrawn.
+- **Live difference** is shown without minutes under one minute, and the run start time accepts a one-digit hour.
+- **PDF Factory:** event series entries are grouped by gender. Competitor codes appear only in FIS reports unless the profile asks for them.
+- **Timing report:** the FIS timing level follows the race category, with a narrow selector and short level names. Unassigned impulses are shown as information only and never block the report. Synchronization check times are recorded as entered and are not validated, because they are often read by a person.
+- **Timing:** a DNS, DNF or DSQ that was just set is shown with the latest finishers.
+
+### Removed
+
+- **Start order:** Merge/Split and the TSV/print view.
+
+### Fixed
+
+- **Penalty calculation:** missing FIS points are counted only within the five selected finishers.
+
 ## [0.7.0] - 2026-12-13
 
 This version uses live protocol 2 and changes the `.ost` series format to version 4. Series files from earlier versions are upgraded when opened; a backup copy is kept next to the file. Files saved by this version cannot be opened by 0.6.5 or earlier.
@@ -292,7 +324,8 @@ First public preview of the Windows application, for rehearsals and evaluation. 
 - Local category draws, special Cup, youth, snow-seed and three-run formats are not supported. Automatic backup-time substitution and production FIS submission are pending.
 - ALGE native USB needs the vendor driver and SDK, installed separately.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.5...v0.7.0
 [0.6.5]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.4...v0.6.5
 [0.6.4]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.3...v0.6.4
