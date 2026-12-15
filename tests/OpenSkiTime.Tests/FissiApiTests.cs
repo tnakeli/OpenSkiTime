@@ -242,10 +242,15 @@ public sealed class FissiApiTests
         using var http = new HttpClient(site);
         var client = new FissiApiClient(http, "fissi_youth", FissiService.Youth);
         var slalom = Competition("SL", null, raceType: RaceType.Club);
-        // A mixed race or one without a discipline is not taken for a men's competition.
+        // A mixed race is not the race of a men's competition; one without a discipline could be, but is not identified.
         site.Races["2026112800", s_date] = Race("2026112800", "2026-11-28", "SL", "Mixed");
         site.Races["2026112801", s_date] = Race("2026112801", "2026-11-28", "", "Men");
-        Assert.Equal(FissiRaceStatus.NotFound, Assert.Single(await client.GetAsync([slalom], s_none)).Status);
+        Assert.Equal(FissiRaceStatus.SeveralMatches, Assert.Single(await client.GetAsync([slalom], s_none)).Status);
+        // A race of unknown gender beside an identified one makes the match ambiguous.
+        site.Races["2026112801", s_date] = Race("2026112801", "2026-11-28", "SL", "Men");
+        site.Races["2026112802", s_date] = Race("2026112802", "2026-11-28", "SL", "");
+        Assert.Equal(FissiRaceStatus.SeveralMatches, (await client.GetAsync([slalom, Competition("GS", null, discipline: Discipline.GiantSlalom, raceType: RaceType.Club)], s_none))[0].Status);
+        site.Races.Remove("2026112802", s_date);
         // The race could also be the other slalom of the day, whose start list is saved.
         site.Races["2026112801", s_date] = Race("2026112801", "2026-11-28", "SL", "Men");
         var drawn = Competition("SL2", null, raceType: RaceType.Club);
@@ -266,9 +271,18 @@ public sealed class FissiApiTests
         giant = Competition("GS", "2026112809", discipline: Discipline.GiantSlalom, raceType: RaceType.Club);
         Assert.Equal([FissiRaceStatus.RaceDiffers, FissiRaceStatus.SeveralMatches], (await client.GetAsync([giant, slalom], s_none)).Select(x => x.Status));
         site.Races.Remove("2026112809", s_date);
-        // The codex of a competition with a saved start list is its race.
+        // The codex of a competition with a saved start list is its race: it is not given to another one.
         var drawnTyped = Competition("SL0", "2026112801", raceType: RaceType.Club);
-        Assert.Equal(FissiRaceStatus.NotFound, (await client.GetAsync([drawnTyped, slalom], new HashSet<Guid> { drawnTyped.Id }))[1].Status);
+        var owned = (await client.GetAsync([drawnTyped, slalom], new HashSet<Guid> { drawnTyped.Id }))[1];
+        Assert.Equal(FissiRaceStatus.SeveralMatches, owned.Status);
+        Assert.Null(owned.Registrations);
+        // A typed codex whose race is on another day does not count for this day.
+        var nextDay = s_date.AddDays(1);
+        site.Races["PS12", nextDay] = Race("PS12", "2026-11-29", "GS", "Men");
+        var typedElsewhere = Competition("GS29", "PS12", discipline: Discipline.Slalom, date: nextDay, raceType: RaceType.Club);
+        var day28 = await client.GetAsync([typedElsewhere, slalom], s_none);
+        Assert.Equal([FissiRaceStatus.RaceDiffers, FissiRaceStatus.NoneRegistered], day28.Select(x => x.Status));
+        Assert.Equal("2026112801", day28[1].Codex);
         // A race at another place is not taken.
         var elsewhere = Competition("SL", null, raceType: RaceType.Club);
         elsewhere = elsewhere with { Values = elsewhere.Values with { Calendar = elsewhere.Values.Calendar! with { Location = "Elsewhere" } } };

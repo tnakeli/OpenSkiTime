@@ -43,6 +43,12 @@ public sealed class FissiRegistrationTests
         var plan = Plan(series, Desk(series, []), Registered(race, Person("Testi ESIMERKKI", "100001") with { Gender = "W" },
             Person("Toinen ESIMERKKI", "100002") with { Gender = "M" }, Person("Kolmas ESIMERKKI", "100003")));
         Assert.Equal([Gender.Female, Gender.Male, null], plan.Rows.Select(x => x.Values.Gender));
+        // An athlete the API calls a man, registered in a women's race, is uncertain and not added.
+        var women = Competition("W", "PS13", "W");
+        series = Series(women);
+        var conflict = Plan(series, Desk(series, []), Registered(women, Person("Testi ESIMERKKI", "100001") with { Gender = "M" }));
+        Assert.Empty(conflict.Rows);
+        Assert.NotEmpty(conflict.Warnings);
     }
 
     [Fact]
