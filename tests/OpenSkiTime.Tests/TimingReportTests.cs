@@ -80,30 +80,16 @@ public sealed class TimingReportTests
     }
 
     [Fact]
-    public void SyncChecksUseExactMillisecondAndIncludeSeparateStartTimers()
+    public void SyncChecksAreNotComparedAndIncludeSeparateStartTimers()
     {
         var draft = ValidDraft();
-        Assert.Empty(TimingReportXml.Validate(draft with { SyncCheckB = draft.SyncCheckA! with { Ticks = draft.SyncCheckA.Ticks + 10_000 } }));
-        Assert.Contains(TimingReportXml.Validate(draft with { SyncCheckB = draft.SyncCheckA! with { Ticks = draft.SyncCheckA.Ticks + 10_001 } }),
-            x => x.Contains("0.001", StringComparison.Ordinal));
+        // Synchronization and check times are reported as entered, never compared (a person's watch can be seconds off).
+        Assert.Empty(TimingReportXml.Validate(draft with { SyncCheckB = draft.SyncCheckA! with { Ticks = draft.SyncCheckA.Ticks + 5 * TimeSpan.TicksPerSecond } }));
+        Assert.Empty(TimingReportXml.Validate(draft with { SyncCheckA = draft.Sync! with { Ticks = draft.Sync.Ticks + TimeSpan.TicksPerSecond } }));
         var separate = draft with { Defaults = draft.Defaults with { TimerStartA = draft.Defaults.TimerA } };
         Assert.Contains(TimingReportXml.Validate(separate), x => x.Contains("Start timer A synchronization", StringComparison.Ordinal));
         separate = separate with { SyncCheckAStart = draft.SyncCheckA };
         Assert.Contains("System=\"AStart\"", Encoding.UTF8.GetString(TimingReportXml.Create(separate, "test")), StringComparison.Ordinal);
-        var second = draft.Sync! with { Ticks = draft.Sync.Ticks + TimeSpan.TicksPerSecond };
-        Assert.Contains(TimingReportXml.Validate(draft with { SyncCheckA = second, SyncCheckB = second }),
-            x => x.Contains("one minute", StringComparison.Ordinal));
-        // One minute after synchronization, B drifted 0.0001 s behind A: normal drift, accepted up to the 0.001 s limit.
-        var minute = draft.Sync!.Ticks + TimeSpan.TicksPerMinute;
-        var drifted = draft with { SyncCheckA = draft.SyncCheckA! with { Ticks = minute }, SyncCheckB = draft.SyncCheckA with { Ticks = minute - 1_000 } };
-        Assert.DoesNotContain(TimingReportXml.Validate(drifted), x => x.Contains("one minute", StringComparison.Ordinal));
-        // A drift beyond 0.001 s is a disagreement, not an early check.
-        Assert.Contains(TimingReportXml.Validate(drifted with { SyncCheckB = draft.SyncCheckA with { Ticks = minute - 10_001 } }),
-            x => x.Contains("agree within 0.001", StringComparison.Ordinal));
-        // Both clocks read 59.999 s: the check was taken too early, although they agree.
-        var early = minute - TimeSpan.TicksPerMillisecond;
-        Assert.Contains(TimingReportXml.Validate(drifted with { SyncCheckA = draft.SyncCheckA with { Ticks = early }, SyncCheckB = draft.SyncCheckA with { Ticks = early } }),
-            x => x.Contains("one minute", StringComparison.Ordinal));
     }
 
     [Fact]
