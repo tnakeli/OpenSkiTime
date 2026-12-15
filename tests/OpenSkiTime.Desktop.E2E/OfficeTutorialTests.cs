@@ -79,12 +79,6 @@ public sealed class OfficeTutorialTests
             video.Overview();
             video.Move(new(surname.Left + 40, StartRows(app)[7].BoundingRectangle.Top + 14));
         });
-        video.Step("export", () =>
-        {
-            video.Camera(s_upperRight, 0);
-            video.Hover(ButtonStarting(app, "Print view"), "print");
-            video.Hover(app.Button("Export TSV"), "tsv");
-        });
         video.Step("end", () => { video.Overview(); video.Move(new(1300, 18)); }, gap: 1.2);
     }, TimingTutorial.Stage.Entries);
 

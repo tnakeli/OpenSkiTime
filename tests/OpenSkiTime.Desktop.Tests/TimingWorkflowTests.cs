@@ -53,17 +53,22 @@ public partial class DesktopWorkflowTests
             var date = new DateOnly(2026, 9, 27);
             var series = await workspace.CreateAsync(file, new("Synthetic race", "Test slope", "Test club", date, date, "FIN", "2026/27"));
             series = await workspace.SaveCompetitionAsync(null, new("Slalom", "SL", date, Discipline.Slalom, RaceType.Fis, 2, 0, "1234"), series.Revision);
-            var competition = series.Competitions[0];
+            series = await workspace.SaveCompetitionAsync(null, new("Giant slalom", "GS", date, Discipline.GiantSlalom, RaceType.Fis, 2, 0, "1235"), series.Revision);
+            var competition = series.Competitions.Single(x => x.Values.ShortLabel == "SL");
+            var other = series.Competitions.Single(x => x.Values.ShortLabel == "GS");
             var revision = series.Revision;
             for (var i = 0; i < 12; i++)
             {
-                revision = (await workspace.SaveDeskRowAsync(null, new($"TEST{i:00}", "Athlete", 2000, $"{123456 + i}", "FIN", "Test club", Gender.Female),
-                    competition.Id, true, null, revision)).Revision;
+                var saved = await workspace.SaveDeskRowAsync(null, new($"TEST{i:00}", "Athlete", 2000, $"{123456 + i}", "FIN", "Test club", Gender.Female),
+                    competition.Id, true, null, revision);
+                revision = (await workspace.SaveDeskRowAsync(saved.Value.Id, saved.Value.Values, other.Id, true, null, saved.Revision)).Revision;
             }
             await SaveCachedFisPointsAsync(workspace, cache);
             using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: cache, recentSeriesStore: new RecentSeriesStore(root));
             await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(other, 1));
+            await vm.PrepareDrawCommand.ExecuteAsync(null);
             await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
             await vm.PrepareDrawCommand.ExecuteAsync(null);
             await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
@@ -77,14 +82,14 @@ public partial class DesktopWorkflowTests
                 UseSimulatorTiming(vm, 0);
                 await vm.StartTimingAsync();
                 Assert.False(vm.IsTimingConnected);
-                Assert.Equal(0, (await workspace.ReadAsync()).Competitions.Single().Values.IntermediateCount);
+                Assert.Equal(0, Saved(await workspace.ReadAsync(), competition).IntermediateCount);
 
                 // Starting timing saves the configured intermediate to the race; nothing is entered in Competitions.
                 UseSimulatorTiming(vm, 2);
                 vm.Location = "Unsaved place";
                 await vm.StartTimingAsync();
                 Assert.True(vm.IsTimingConnected);
-                Assert.Equal(1, (await workspace.ReadAsync()).Competitions.Single().Values.IntermediateCount);
+                Assert.Equal(1, Saved(await workspace.ReadAsync(), competition).IntermediateCount);
                 // Only the saved snapshot changes: an unsaved series edit stays on screen.
                 Assert.Equal("Unsaved place", vm.Location);
                 Assert.True(vm.IsTimingConnected);
@@ -98,6 +103,18 @@ public partial class DesktopWorkflowTests
                 Assert.False(vm.IsError, vm.StatusMessage);
                 Assert.False(workspace.Timing.IsHeld(2));
 
+                // Timing switched to another race while capture stays open: that race gets the configured intermediate
+                // too, so its I1 impulses are timed rather than ignored. Results and reports see the saved race.
+                await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(other, 1));
+                Assert.False(vm.IsError, vm.StatusMessage);
+                Assert.True(vm.IsTimingConnected);
+                Assert.Equal(1, Saved(await workspace.ReadAsync(), other).IntermediateCount);
+                Assert.Single(vm.TimingCheckpoints);
+                Assert.Equal(1, vm.Competitions.Single(x => x.Id == other.Id).Values.IntermediateCount);
+                Assert.Equal(1, vm.FisCompetitions.Single(x => x.Id == other.Id).Values.IntermediateCount);
+                await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+                Assert.False(vm.IsError, vm.StatusMessage);
+
                 // Fewer intermediates configured: the race already has timing input, so it keeps its intermediate (and
                 // splits already timed stay in results); Timing shows only the configured positions and says so.
                 vm.SimulationTime = "12:00:00.0000";
@@ -107,7 +124,7 @@ public partial class DesktopWorkflowTests
                 vm.RemoveTimingIntermediateCommand.Execute(null);
                 await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
                 Assert.Contains("keeps 1 intermediate", vm.StatusMessage);
-                Assert.Equal(1, (await workspace.ReadAsync()).Competitions.Single().Values.IntermediateCount);
+                Assert.Equal(1, Saved(await workspace.ReadAsync(), competition).IntermediateCount);
                 Assert.Empty(vm.TimingCheckpoints);
                 Assert.DoesNotContain(view.FindControl<DataGrid>("RunningGrid")!.Columns, x => x.Tag is "intermediate" && x.IsVisible);
                 Assert.DoesNotContain(view.FindControl<DataGrid>("TimestampsGrid")!.Columns, x => x.Tag is "intermediate" && x.IsVisible);
@@ -116,6 +133,7 @@ public partial class DesktopWorkflowTests
             finally { window.Close(); }
         }
         finally { Directory.Delete(root, recursive: true); }
+        static CompetitionValues Saved(SeriesDetails series, CompetitionDetails race) => series.Competitions.Single(x => x.Id == race.Id).Values;
     }
 
     [AvaloniaFact]
@@ -374,7 +392,7 @@ public partial class DesktopWorkflowTests
                 Assert.Equal([12, 11, 10, 1], vm.RankingView.OfType<TimingGridRow>().Select(x => x.Bib));
                 PressRanking(RankingIcon("RankingFilterButton_BibText"));
                 Assert.Equal(12, vm.RankingView.OfType<TimingGridRow>().Count());
-                PressRanking(RankingIcon("RankingSort_DisplayTime"));
+                PressRanking(RankingIcon("RankingSort_RankedRunTime"));
                 Assert.Equal(2, vm.RankingView.OfType<TimingGridRow>().Last().Bib);
                 // Edit classification opens a dialog; the competitor is chosen there by bib or name.
                 view.FindControl<Avalonia.Controls.Primitives.ToggleButton>("EditClassificationToggle")!.IsChecked = true;

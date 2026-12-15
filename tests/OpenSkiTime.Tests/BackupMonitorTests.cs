@@ -96,6 +96,14 @@ public sealed class BackupMonitorTests
         Assert.Null(elapsed.BTicks); Assert.Null(elapsed.DifferenceTicks);
         Assert.Contains("continuity", Assert.Single(comparison.Warnings), StringComparison.Ordinal);
         Assert.Equal(6000, Assert.Single(timed.Results).Hundredths);
+        // Ignore B warning applies to the continuity warning too, for exactly these impulses.
+        monitor.IgnoreCurrentWarnings();
+        var ignored = monitor.Update(session, timed, b, TimingRulesTests.At.AddSeconds(1), policy);
+        Assert.Empty(ignored.Warnings);
+        Assert.Contains("continuity", Assert.Single(ignored.Rows, x => x.IsElapsed).IgnoredWarning, StringComparison.Ordinal);
+        // Another B finish for the same bib (for example a new attempt) is a new pair: its warning shows again.
+        var again = b.Select((x, i) => i == 1 ? x with { Key = "B9" } : x).ToArray();
+        Assert.Contains("continuity", Assert.Single(monitor.Update(session, timed, again, TimingRulesTests.At.AddSeconds(2), policy).Warnings), StringComparison.Ordinal);
     }
 
     [Fact]

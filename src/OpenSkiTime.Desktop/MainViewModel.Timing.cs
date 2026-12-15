@@ -351,6 +351,18 @@ public sealed partial class MainViewModel
         SetActiveRace(TimingCompetition, destination.Run, WorkspaceSection.Timing);
         _timingList = list with { Plan = list.Plan with { Competition = list.Plan.Competition with
             { IntermediateCount = TimingCompetition.Values.IntermediateCount } } };
+        // Capture that stays open into another run gives that race the configured intermediates, as starting timing does,
+        // so its intermediate impulses are timed rather than ignored.
+        if (timing.IsActive && _timingConfigured)
+        {
+            try
+            {
+                var primary = new TimingRoleConfiguration(PrimaryTimingRoles.Select(x => x.ToAssignment()).ToArray());
+                primary.Validate();
+                await ApplyRaceIntermediatesAsync(timing, primary.Intermediates.Count);
+            }
+            catch (DomainValidationException ex) { SetTimingProblem(ex.Message); }
+        }
         if (!timing.IsActive)
         {
             SelectedTimingRow = null; StartBibText = FinishBibText = "";
@@ -434,12 +446,30 @@ public sealed partial class MainViewModel
                 Competitions = known.Competitions.Select(x => x.Id == competition.Id ? competition : x).ToArray(),
                 Revision = seen ? series.Revision : known.Revision,
             };
+            ShowSavedCompetition(competition);
         }
         TimingCompetition = competition;
         var current = competition.Values.IntermediateCount;
         if (current == _timingList.Plan.Competition.IntermediateCount) { return; }
         if (timing.ListId == _timingList.Id) { await timing.RefreshIntermediateCountAsync(); }
         _timingList = _timingList with { Plan = _timingList.Plan with { Competition = _timingList.Plan.Competition with { IntermediateCount = current } } };
+    }
+
+    // The competition lists hold immutable records: Results, the timing report and PDF Factory select from them and
+    // compare with the saved race, so the race timing saved replaces its old record. The competition editor keeps its
+    // fields (a selection change while presenting does not reload them).
+    private void ShowSavedCompetition(CompetitionDetails saved)
+    {
+        var presenting = IsChangingCompetitionPresentation;
+        IsChangingCompetitionPresentation = true;
+        try
+        {
+            var selected = SelectedCompetition?.Id == saved.Id;
+            for (var i = 0; i < Competitions.Count; i++) { if (Competitions[i].Id == saved.Id) { Competitions[i] = saved; } }
+            for (var i = 0; i < FisCompetitions.Count; i++) { if (FisCompetitions[i].Id == saved.Id) { FisCompetitions[i] = saved; } }
+            if (selected) { SelectedCompetition = saved; }
+        }
+        finally { IsChangingCompetitionPresentation = presenting; }
     }
 
     // ALGE Results history is read from when this run's capture first started (so triggers during an interruption are

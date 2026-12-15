@@ -88,10 +88,12 @@ public sealed class BackupMonitor
             var monitored = result.FinishKey is { } finishKey && _firstSeen.ContainsKey(finishKey);
             var aContinuous = _aByKey[result.StartKey!].ClockId == _aByKey[result.FinishKey!].ClockId;
             var bContinuous = _bByKey[matchedB[(result.Bib, 0)]].ClockId == _bByKey[matchedB[(result.Bib, 1)]].ClockId;
+            // The pair of A and B impulses the row compares: an ignored warning never covers another attempt of the bib.
+            var pairKey = $"elapsed:{result.StartKey}|{result.FinishKey}|{matchedB[(result.Bib, 0)]}|{matchedB[(result.Bib, 1)]}";
             if (!aContinuous || !bContinuous)
             {
-                rows.Add(new(result.Bib, "Elapsed", null, null, null,
-                    monitored ? "Clock context changed · verify start/finish continuity" : "", true));
+                rows.Add(Ignorable(new(result.Bib, "Elapsed", null, null, null,
+                    monitored ? "Clock context changed · verify start/finish continuity" : "", true), pairKey));
                 continue;
             }
             var elapsedA = aFinish - aStart; var elapsedB = bFinish - bStart;
@@ -99,7 +101,7 @@ public sealed class BackupMonitor
             var delta = elapsedB - elapsedA;
             var warning = monitored && Math.Abs(delta) > policy.StartWarningTicks + policy.FinishWarningTicks
                 ? "A/B elapsed-time difference" : "";
-            rows.Add(Ignorable(new(result.Bib, "Elapsed", elapsedA, elapsedB, delta, warning, true), "elapsed:" + result.Bib));
+            rows.Add(Ignorable(new(result.Bib, "Elapsed", elapsedA, elapsedB, delta, warning, true), pairKey));
         }
         // After the elapsed rows: B-only rows have no bib (0), so they are not part of the per-bib lookups above.
         foreach (var item in _bOnly)

@@ -44,6 +44,8 @@ public sealed partial class MainViewModel
     private long _liveVersion;
     private bool _liveDisposed;
     private ControlPanelProcess? _livePanel;
+    // A race switch whose new race could not be projected is tried again from this time on.
+    private DateTimeOffset _liveSwitchRetryAt;
     public int? LiveControlPanelProcessId => _livePanel?.ProcessId;
     private LiveConnectionSettings LiveSettings() => new(LiveLocalEndpoint, LiveCloudEndpoint, LiveFisHttpsEndpoint,
         LiveFisTcpHost, LiveFisTcpPort, LiveFisPassword, LiveFisUseTcp, LiveTimeZone);
@@ -294,7 +296,7 @@ public sealed partial class MainViewModel
                     return;
                 }
             }
-            if (_liveCompetitionId != TimingCompetition?.Id)
+            if (_liveCompetitionId != TimingCompetition?.Id && DateTimeOffset.UtcNow >= _liveSwitchRetryAt)
             {
                 _liveCompetitionId = TimingCompetition?.Id; _liveSnapshot = null;
                 _livePanel.ClearSnapshot();
@@ -306,7 +308,18 @@ public sealed partial class MainViewModel
                 {
                     if (_livePanel?.IsConnected != true) { return; }
                     if (TimingCompetition is not null && _timingList is not null && workspace.Timing?.Snapshot is not null)
-                    { await BuildLiveSnapshotAsync(); }
+                    {
+                        try { await BuildLiveSnapshotAsync(); }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            // The new race cannot be published: the previous race's feed must not stay on in its place. The
+                            // channels stop and the projection is tried again; the operator starts them for the new race.
+                            await _livePanel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Reset));
+                            _liveCompetitionId = null; _liveSwitchRetryAt = DateTimeOffset.UtcNow.AddSeconds(5);
+                            throw new LiveValidationException("Live timing stopped with the race change: the new race cannot be published yet."
+                                + (ex is LiveValidationException ? " " + ex.Message : "") + " Timing capture continues.");
+                        }
+                    }
                     else if (TimingCompetition is null) { await _livePanel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Reset)); }
                 });
                 return;

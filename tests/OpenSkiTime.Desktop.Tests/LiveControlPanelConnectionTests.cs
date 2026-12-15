@@ -359,10 +359,12 @@ public sealed class LiveControlPanelConnectionTests
             });
             Assert.Equal("", session.ReadState().Error);
 
-            // A channel the operator stopped stays stopped through a race switch; closing the series (Reset) stops all.
+            // A channel the operator stopped stays stopped through a race switch, also one that follows Stop at once, before
+            // the worker has reported Stopped. Closing the series (Reset) stops all.
             await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Stop, second, Channel: PublisherKind.Local));
-            await ProcessFixture.Until(() => session.ReadState().Channels[0].Health.State == PublisherState.Stopped);
             await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, first, Race(3, "Synthetic Women SL")));
+            Assert.Equal(PublisherState.Stopped, session.ReadState().Channels[0].Health.State);
+            await Task.Delay(500);
             Assert.Equal(PublisherState.Stopped, session.ReadState().Channels[0].Health.State);
             await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Start, first, Race(3, "Synthetic Women SL"), PublisherKind.Local, settings));
             await ProcessFixture.Until(() => session.ReadState().Channels[0].Health.State == PublisherState.Running);

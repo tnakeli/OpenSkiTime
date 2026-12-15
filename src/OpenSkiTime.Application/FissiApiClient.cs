@@ -173,7 +173,9 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
                 : await FindAsync(competition, codex, ct));
         }
         // One registration list cannot belong to two competitions.
-        var shared = found.Where(x => x.Registrations is not null).GroupBy(x => (x.Registrations!.Race.Codex, x.Registrations.Race.Date)).Where(x => x.Count() > 1)
+        // A youth codex may be written in another case; the service matches it either way.
+        var shared = found.Where(x => x.Registrations is not null)
+            .GroupBy(x => (Codex: x.Registrations!.Race.Codex.ToUpperInvariant(), x.Registrations.Race.Date)).Where(x => x.Count() > 1)
             .SelectMany(x => x).Select(x => x.CompetitionId).ToHashSet();
         return found.Select(x => shared.Contains(x.CompetitionId) ? x with { Status = FissiRaceStatus.SeveralMatches, Registrations = null } : x).ToArray();
     }

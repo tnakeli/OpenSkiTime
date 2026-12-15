@@ -100,6 +100,15 @@
        <DataGrid Name="ReportEquipmentDefaultsGrid" Classes="raceGrid" ItemsSource="{Binding ReportDefaultDevices}" SelectedItem="{Binding SelectedReportDefaultDevice}"
          AutoGenerateColumns="False" CanUserSortColumns="False" CanUserReorderColumns="False" SelectionMode="Single">
         <DataGrid.Columns>
+         <!-- First, so the row action stays in view in a narrow window while the wide columns scroll. -->
+         <DataGridTemplateColumn Width="Auto">
+          <DataGridTemplateColumn.CellTemplate>
+           <DataTemplate>
+            <Button Name="ClearReportEquipmentButton" Content="Clear" Command="{Binding ClearCommand}" Classes="secondaryAction" Margin="4,2"
+                    ToolTip.Tip="Empty this row. An empty optional start timer is left out of the timing report. Save the defaults to apply."/>
+           </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+         </DataGridTemplateColumn>
          <DataGridTextColumn Header="EQUIPMENT" Binding="{Binding Label}" IsReadOnly="True" Width="Auto"/>
          <!-- Brand, then model: the brand list holds the catalogue makers of the row's equipment type, the model list
               only that maker's models of the type. Both stay free text for equipment outside the catalogue. -->
@@ -132,14 +141,6 @@
          <DataGridTextColumn Header="SERIAL" Binding="{Binding Serial}" Width="Auto" MinWidth="120"/>
          <DataGridTextColumn Header="HOMOLOGATION" Binding="{Binding Homologation}" Width="Auto" MinWidth="140"/>
          <DataGridTextColumn Header="VALID THROUGH" Binding="{Binding Validity}" IsReadOnly="True" Width="Auto"/>
-         <DataGridTemplateColumn Width="Auto">
-          <DataGridTemplateColumn.CellTemplate>
-           <DataTemplate>
-            <Button Name="ClearReportEquipmentButton" Content="Clear" Command="{Binding ClearCommand}" Classes="secondaryAction" Margin="4,2"
-                    ToolTip.Tip="Empty this row. An empty optional start timer is left out of the timing report. Save the defaults to apply."/>
-           </DataTemplate>
-          </DataGridTemplateColumn.CellTemplate>
-         </DataGridTemplateColumn>
         </DataGrid.Columns>
        </DataGrid>
        <TextBlock Text="{Binding TimingDeviceCatalogueStatus}" TextWrapping="Wrap" Classes="supportingText"/>

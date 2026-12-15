@@ -18,6 +18,9 @@ public sealed class LiveControlSession : IAsyncDisposable
         public string? SavedToken { get; set; }
         // The settings the channel was last started with; a race switch restarts a running channel with them.
         public LiveConnectionSettings? Settings { get; set; }
+        // What the operator asked for, set under the gate: Start makes it true, Stop and Delete false. Health arrives
+        // later from the worker, so a race switch right after Stop must not read Running from it.
+        public bool Publishing { get; set; }
     }
     private readonly ChannelState[] _channels = [new(PublisherKind.Local), new(PublisherKind.Cloud), new(PublisherKind.FisHttps)];
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -114,6 +117,7 @@ public sealed class LiveControlSession : IAsyncDisposable
                     ControlPanelAction.Delete => "delete", ControlPanelAction.DeleteAll => "delete-all",
                     _ => throw new LiveValidationException("Unknown live command.")
                 };
+                if (command != "refresh") { selected.Publishing = false; }
                 await selected.Process.CommandAsync(command).ConfigureAwait(false);
             }
             _error = "";
@@ -151,6 +155,7 @@ public sealed class LiveControlSession : IAsyncDisposable
         }
         await selected.Process.StartAsync(Artifact("Worker"), options).ConfigureAwait(false);
         selected.Settings = settings;
+        selected.Publishing = true;
     }
     // Switching the race keeps live timing on: the Local and Cloud channels that were publishing the previous race are
     // started again for the new one once its state has arrived. FIS Live Timing is an official feed, so it never moves to
@@ -158,7 +163,7 @@ public sealed class LiveControlSession : IAsyncDisposable
     private async Task<(ChannelState Channel, LiveConnectionSettings Settings)[]> SwitchCompetitionAsync(Guid id)
     {
         var running = _competitionId is null ? [] : _channels
-            .Where(x => x.Options is not null && x.Settings is not null && x.Process.Health.State != PublisherState.Stopped).ToArray();
+            .Where(x => x.Publishing && x.Settings is not null).ToArray();
         await ResetAsync().ConfigureAwait(false);
         if (running.Any(x => x.Kind == PublisherKind.FisHttps))
         { _error = "FIS Live Timing stopped with the race change. Press Start on the FIS card to publish this race."; }
@@ -243,7 +248,7 @@ public sealed class LiveControlSession : IAsyncDisposable
         foreach (var channel in _channels)
         {
             await channel.Process.DisposeAsync().ConfigureAwait(false);
-            channel.Process = new(); channel.Options = null; channel.CredentialTarget = null; channel.SavedToken = null;
+            channel.Process = new(); channel.Options = null; channel.CredentialTarget = null; channel.SavedToken = null; channel.Publishing = false;
         }
     }
     public async ValueTask DisposeAsync()

@@ -194,6 +194,11 @@ public sealed class FissiApiTests
         // Without a key the message names the youth service; without any codex no key is needed.
         var error = await Assert.ThrowsAsync<DomainValidationException>(() => new FissiApiClient(http, "", FissiService.Youth).GetAsync([race], s_none));
         Assert.Contains("Save the regs-youth.fissi.fi API key", error.Message, StringComparison.Ordinal);
+        // One race is not used for two competitions whose codexes differ only in case.
+        site.Races["ps12", s_date] = Race("ps12", "2026-11-28", "GS", "Mixed");
+        var lower = Competition("CLUB2", "ps12", "A", Discipline.GiantSlalom, raceType: RaceType.Club);
+        Assert.All(await new FissiApiClient(http, "fissi_youth", FissiService.Youth).GetAsync([race, lower], s_none),
+            x => Assert.Equal(FissiRaceStatus.SeveralMatches, x.Status));
         var none = Competition("NO CODEX", null, raceType: RaceType.Club);
         Assert.Equal(FissiRaceStatus.NoCodex, Assert.Single(await new FissiApiClient(http, "", FissiService.Youth).GetAsync([none], s_none)).Status);
     }

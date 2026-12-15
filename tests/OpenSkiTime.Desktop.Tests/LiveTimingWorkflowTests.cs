@@ -379,7 +379,16 @@ public partial class DesktopWorkflowTests
                 using var missing=await http.GetAsync(vm.LiveCloudEndpoint+$"/api/sessions/{cloudId}/state"); Assert.Equal(HttpStatusCode.NotFound,missing.StatusCode);
                 using(var panel=System.Diagnostics.Process.GetProcessById(vm.LiveControlPanelProcessId!.Value))
                 {
+                    // Closing the panel window only hides it: the same panel stays connected and Live timing shows it again.
+                    var shownPanel=panel.Id;
                     Assert.True(panel.CloseMainWindow());
+                    await Task.Delay(1500);
+                    Assert.False(panel.HasExited);
+                    Assert.Equal(shownPanel,vm.LiveControlPanelProcessId);
+                    await vm.OpenLiveTimingCommand.ExecuteAsync(null);
+                    Assert.Equal(shownPanel,vm.LiveControlPanelProcessId); Assert.Equal("",vm.LiveTimingError);
+                    // Ending the panel process (as from Task Manager) stops its publishers.
+                    panel.Kill(entireProcessTree:true);
                     await panel.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
                 }
                 await LiveUiUntil(()=>local.Status=="Stopped"&&cloud.Status=="Stopped");

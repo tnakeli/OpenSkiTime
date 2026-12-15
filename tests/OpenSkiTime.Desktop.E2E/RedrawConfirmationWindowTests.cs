@@ -80,7 +80,8 @@ public sealed class RedrawConfirmationWindowTests
 
             ExpandSetup(app);
             SelectBlock(app, 0);
-            app.Click("Draw block again");
+            // The button reads "Draw #1 again" for the selected block; it is found by its name.
+            DesktopApp.Invoke(app.ById("DrawBlockAgainButton"));
             var dialog = app.Retry(() => app.Window.ModalWindows.FirstOrDefault(x => x.Title == "Draw block again"));
             Assert.NotNull(app.TryByName(BlockMessage, scope: dialog));
             app.Click("Keep start list", dialog);
@@ -88,7 +89,7 @@ public sealed class RedrawConfirmationWindowTests
             Assert.Equal(revision, SeriesFileEvidence.LatestRevision(file, 1));
             Assert.Equal(drawn, SeriesFileEvidence.StartOrder(file, 1));
 
-            app.Click("Draw block again");
+            DesktopApp.Invoke(app.ById("DrawBlockAgainButton"));
             dialog = app.Retry(() => app.Window.ModalWindows.FirstOrDefault(x => x.Title == "Draw block again"));
             app.Click("Draw block again", dialog);
             app.WaitUntil(() => app.Window.ModalWindows.Length == 0 && SeriesFileEvidence.LatestRevision(file, 1) == revision + 1,

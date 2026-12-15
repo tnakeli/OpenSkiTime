@@ -96,11 +96,6 @@
       "en": "If a racer has to move, for example because of a start penalty, {row}select the racer, type the {pos}new position and the {reason}reason, and press {move}Move. The bib stays with the racer."
     },
     {
-      "id": "export",
-      "fi": "{print}Print view tekee tulostettavan sivun ja {tsv}Export TSV taulukon esimerkiksi Exceliin. Viralliset PDF-lähtölistat tehdään PDF Factoryssa.",
-      "en": "{print}Print view makes a printable page, and {tsv}Export TSV a table, for example for Excel. The official PDF start lists come from PDF Factory."
-    },
-    {
       "id": "end",
       "fi": "Toisen kierroksen lähtölista tehdään ensimmäisen kierroksen tuloksista, kun kierros on ajettu.",
       "en": "The start list of the second run is made from the results of the first run, once it has been timed."
