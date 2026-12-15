@@ -56,6 +56,20 @@ public sealed class FissiRegistrationTests
         var byName = Plan(series, Desk(series, [saved]), Registered(mixed, Person("Testi ESIMERKKI", null, club: "New Club") with { Gender = "W" }));
         Assert.Empty(byName.Rows);
         Assert.Contains(byName.Warnings, x => x.Contains("other gender by name only", StringComparison.Ordinal));
+        // A registration left out still claims its competitor: another registration matching it is not certain either.
+        series = Series(women);
+        var known = Competitor("ESIMERKKI", "Testi", "100001", gender: Gender.Female);
+        var claimed = Plan(series, Desk(series, [known]), Registered(women, Person("Uusi NIMI", "100001") with { Gender = "M" },
+            Person("Testi ESIMERKKI", null)));
+        Assert.Empty(claimed.Rows);
+        Assert.Contains(claimed.Warnings, x => x.Contains("another registered athlete matches too", StringComparison.Ordinal));
+        // Two mixed races that give one athlete different genders are told apart from men's and women's races.
+        var otherMixed = Competition("MIX3", "PS15", "A");
+        series = Series(race, otherMixed);
+        var mixedConflict = Plan(series, Desk(series, []), Registered(race, Person("Testi ESIMERKKI", "100001") with { Gender = "W" }),
+            Registered(otherMixed, Person("Testi ESIMERKKI", "100001") with { Gender = "M" }));
+        Assert.Empty(mixedConflict.Rows);
+        Assert.Contains(mixedConflict.Warnings, x => x.Contains("different genders on the site", StringComparison.Ordinal));
     }
 
     [Fact]

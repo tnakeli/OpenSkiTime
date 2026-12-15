@@ -141,6 +141,7 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
         public bool Repeated { get; set; }
         // The athlete's own gender differs from the gender of a men's or women's race they are registered in.
         public bool GenderDiffersFromRace { get; set; }
+        public HashSet<Gender> RaceGenders { get; } = [];
     }
     private sealed record Update(CompetitorValues Values, List<string> Changed, List<ImportEntryPatch> Entries, List<string> Confirm,
         List<string> Notes);
@@ -170,7 +171,7 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
                 { person.Repeated = true; }
                 // Both the gender of a men's or women's race and the athlete's own gender (a mixed race has men and women) count,
                 // so a registration that disagrees with another leaves the athlete uncertain.
-                if (gender is { } value) { person.Genders.Add(value); }
+                if (gender is { } value) { person.Genders.Add(value); person.RaceGenders.Add(value); }
                 if (CompetitionGenderRule.Required(athlete.Gender) is { } own)
                 {
                     person.Genders.Add(own);
@@ -194,6 +195,8 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
         var sameName = people.GroupBy(x => NameKey(x.Athlete.FullName, x.Athlete.BirthYear), StringComparer.OrdinalIgnoreCase)
             .Where(x => x.Count() > 1).Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var resolved = new List<Person>();
+        // Competitors that a person left out could be: they are still claimed by that registration.
+        var leftOutClaims = new HashSet<Guid>();
         foreach (var person in people)
         {
             var name = NameKey(person.Athlete.FullName, person.Athlete.BirthYear);
@@ -206,7 +209,8 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
             var problem = involved.Length > 1 ? "matches several competitors"
                 : person.Repeated || sameName.Contains(name) ? "is registered more than once or with different details"
                 : person.GenderDiffersFromRace ? "has a gender on the site that differs from the gender of a race they are registered in"
-                : person.Genders.Count > 1 ? "is registered in men's and women's competitions"
+                : person.RaceGenders.Count > 1 ? "is registered in men's and women's competitions"
+                : person.Genders.Count > 1 ? "has different genders on the site in the races they are registered in"
                 // A match by name alone to a saved competitor of the other gender may be another person.
                 : !coded.Any() && person.Genders.Count == 1 && involved.Length == 1 && involved[0].Values.Gender is { } saved
                     && saved != person.Genders.Single() ? "matches a saved competitor of the other gender by name only"
@@ -220,9 +224,11 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
             }
             warnings.Add($"{Describe(person.Athlete)} {problem}. Not updated.");
             keepEntries.UnionWith(involved.Select(x => x.Id));
+            leftOutClaims.UnionWith(involved.Select(x => x.Id));
         }
-        // Two registered athletes for one competitor: neither is certain.
-        foreach (var group in resolved.Where(x => x.Match is not null).GroupBy(x => x.Match!.Id).Where(x => x.Count() > 1).ToArray())
+        // Two registered athletes for one competitor, one of them left out included: neither is certain.
+        foreach (var group in resolved.Where(x => x.Match is not null).GroupBy(x => x.Match!.Id)
+            .Where(x => x.Count() > 1 || leftOutClaims.Contains(x.Key)).ToArray())
         {
             foreach (var person in group)
             {

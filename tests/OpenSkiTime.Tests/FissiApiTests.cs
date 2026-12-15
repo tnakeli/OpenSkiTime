@@ -305,8 +305,20 @@ public sealed class FissiApiTests
         Assert.Equal(FissiRaceStatus.NoCodex, Assert.Single(await client.GetAsync([Competition("SL", "PS-12", raceType: RaceType.Club)], s_none)).Status);
         Assert.Empty(site.Requests);
         // Competitions of the other service on the same day are counted too.
-        Assert.Equal(FissiRaceStatus.NoneRegistered, Assert.Single(await client.GetAsync([slalom], s_none, seriesDates: [s_date, s_date])).Status);
+        var otherService = Competition("GS", null, raceType: RaceType.Club).Values with { FisCode = null, Discipline = Discipline.GiantSlalom };
+        Assert.Equal(FissiRaceStatus.NoneRegistered, Assert.Single(await client.GetAsync([slalom], s_none, [slalom.Values, otherService])).Status);
         Assert.Contains(site.Requests, x => x.Contains("codex=2026112802", StringComparison.Ordinal));
+        // A day where a competition of the other service gives its codex is not guessed either, and needs no key.
+        var fisSameDay = slalom.Values with { FisCode = "0507", Discipline = Discipline.GiantSlalom };
+        site.Requests.Clear();
+        Assert.Equal(FissiRaceStatus.NoCodex, Assert.Single(await new FissiApiClient(http, "", FissiService.Youth)
+            .GetAsync([slalom], s_none, [slalom.Values, fisSameDay])).Status);
+        Assert.Empty(site.Requests);
+        Assert.False(FissiService.Youth.LooksUpByDay(slalom.Values, [slalom.Values, fisSameDay]));
+        Assert.True(FissiService.Youth.LooksUpByDay(slalom.Values, [slalom.Values]));
+        // A codex given to a competition moved to another day stays that competition's race: the day's guess does not take it.
+        var moved = slalom.Values with { FisCode = "2026112801", Date = nextDay };
+        Assert.Equal(FissiRaceStatus.NotFound, Assert.Single(await client.GetAsync([slalom], s_none, [slalom.Values, moved])).Status);
     }
 
     [Fact]
