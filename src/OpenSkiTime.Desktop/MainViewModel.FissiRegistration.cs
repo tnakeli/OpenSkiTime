@@ -55,7 +55,9 @@ public sealed partial class MainViewModel
         {
             var own = competitions.Where(x => FissiService.For(x.Values) == service).ToArray();
             if (own.Length == 0) { continue; }
-            var key = own.Any(x => !locked.Contains(x.Id) && service.Codex(x.Values.FisCode) is not null) ? ReadFissiApiKey(service) : string.Empty;
+            // A youth competition without a codex is looked for by its date, so the youth key is read for any of them.
+            var key = own.Any(x => !locked.Contains(x.Id) && (service == FissiService.Youth || service.Codex(x.Values.FisCode) is not null))
+                ? ReadFissiApiKey(service) : string.Empty;
             foreach (var race in await new FissiApiClient(_fissiApiHttp, key, service).GetAsync(own, locked)) { found[race.CompetitionId] = race; }
         }
         return competitions.Select(x => found[x.Id]).ToArray();

@@ -204,6 +204,28 @@ public sealed class FissiApiTests
     }
 
     [Fact]
+    public async Task AYouthCompetitionWithoutACodexIsFoundByTheCodexesOfItsDate()
+    {
+        Assert.Equal(["2026112800", "2026112801", "2026112802"], FissiService.DayCodexes(s_date, 2));
+        using var site = new Site("fissi_youth", "regs-youth.fissi.fi");
+        // The organizer numbered the races of the day from 01.
+        site.Races["2026112801", s_date] = Race("2026112801", "2026-11-28", "SL", "Men", new Athlete("Pikku ESIMERKKI", null, 2016));
+        site.Races["2026112802", s_date] = Race("2026112802", "2026-11-28", "GS", "Men");
+        using var http = new HttpClient(site);
+        var slalom = Competition("SL", null, raceType: RaceType.Club);
+        var giant = Competition("GS", null, discipline: Discipline.GiantSlalom, raceType: RaceType.Club);
+        var found = await new FissiApiClient(http, "fissi_youth", FissiService.Youth).GetAsync([slalom, giant], s_none);
+        Assert.Equal(["2026112801", "2026112802"], found.Select(x => x.Codex));
+        Assert.Equal([FissiRaceStatus.Ready, FissiRaceStatus.NoneRegistered], found.Select(x => x.Status));
+        Assert.Equal(3, site.Requests.Count);
+        // Two races that both agree with the competition are not guessed between.
+        site.Races["2026112800", s_date] = Race("2026112800", "2026-11-28", "SL", "Men");
+        Assert.Equal(FissiRaceStatus.SeveralMatches, (await new FissiApiClient(http, "fissi_youth", FissiService.Youth).GetAsync([slalom, giant], s_none))[0].Status);
+        // Without a key nothing is looked up and nothing fails.
+        Assert.Equal(FissiRaceStatus.NoCodex, Assert.Single(await new FissiApiClient(http, "", FissiService.Youth).GetAsync([slalom], s_none)).Status);
+    }
+
+    [Fact]
     public async Task TheClubFromTheApiReplacesTheSavedOneAndABlankClubKeepsIt()
     {
         using var site = new Site(Key);

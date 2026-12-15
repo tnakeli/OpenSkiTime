@@ -27,6 +27,14 @@ public sealed record FissiService(string Host, bool FisCodex)
         if (FisCodex) { return text is { Length: > 0 and <= 4 } && text.All(char.IsAsciiDigit) ? text.PadLeft(4, '0') : null; }
         return text is { Length: > 0 and <= 10 } && text.All(char.IsAsciiLetterOrDigit) ? text : null;
     }
+
+    /// <summary>
+    /// The regs-youth.fissi.fi codexes tried for a competition without one: the organizer numbers the races of a day
+    /// YYYYMMDDXX, from 00 or 01 depending on the organizer, so one more index than the races of that day is tried.
+    /// </summary>
+    public static IReadOnlyList<string> DayCodexes(DateOnly date, int racesOfTheDay)
+        => Enumerable.Range(0, Math.Clamp(racesOfTheDay, 1, 98) + 1)
+            .Select(x => date.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + x.ToString("D2", CultureInfo.InvariantCulture)).ToArray();
 }
 
 /// <summary>
@@ -164,20 +172,45 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
             if (!apiKey.All(x => x is > ' ' and <= '~'))
             { throw new DomainValidationException($"The {Host} API key has characters that cannot be sent. Check Settings → API keys."); }
         }
-        var found = new List<FissiCompetition>();
+        // A youth competition without a codex is looked for by its date when a key is saved; without a key it is skipped.
+        var byDay = !_service.FisCodex && !string.IsNullOrWhiteSpace(apiKey) && apiKey.All(x => x is > ' ' and <= '~');
+        var found = new List<FissiCompetition?>();
         foreach (var competition in competitions)
         {
             var codex = _service.Codex(competition.Values.FisCode);
-            found.Add(codex is null ? new(competition.Id, competition.Values.FisCode, FissiRaceStatus.NoCodex)
+            found.Add(codex is null
+                ? byDay && !locked.Contains(competition.Id) ? null : new(competition.Id, competition.Values.FisCode, FissiRaceStatus.NoCodex)
                 : locked.Contains(competition.Id) ? new(competition.Id, codex, FissiRaceStatus.StartListSaved)
                 : await FindAsync(competition, codex, ct));
         }
+        foreach (var day in competitions.Where((_, i) => found[i] is null).Select(x => x.Values.Date).Distinct().ToArray())
+        {
+            var typed = competitions.Select(x => _service.Codex(x.Values.FisCode)?.ToUpperInvariant()).Where(x => x is not null).ToHashSet();
+            var races = new List<FissiRegistrations>();
+            foreach (var codex in FissiService.DayCodexes(day, competitions.Count(x => x.Values.Date == day)).Where(x => !typed.Contains(x)))
+            {
+                if (await GetRaceAsync(codex, day, ct) is { } race && race.Race.Date == day) { races.Add(race); }
+            }
+            for (var i = 0; i < competitions.Count; i++)
+            {
+                if (found[i] is not null || competitions[i].Values.Date != day) { continue; }
+                var matches = races.Where(x => SameRace(competitions[i].Values, x.Race)).ToArray();
+                found[i] = matches.Length switch
+                {
+                    0 => new(competitions[i].Id, null, FissiRaceStatus.NotFound),
+                    1 => new(competitions[i].Id, matches[0].Race.Codex,
+                        matches[0].Athletes.Count == 0 ? FissiRaceStatus.NoneRegistered : FissiRaceStatus.Ready, matches[0]),
+                    _ => new(competitions[i].Id, null, FissiRaceStatus.SeveralMatches),
+                };
+            }
+        }
         // One registration list cannot belong to two competitions.
         // A youth codex may be written in another case; the service matches it either way.
-        var shared = found.Where(x => x.Registrations is not null)
+        var all = found.Select(x => x!).ToArray();
+        var shared = all.Where(x => x.Registrations is not null)
             .GroupBy(x => (Codex: x.Registrations!.Race.Codex.ToUpperInvariant(), x.Registrations.Race.Date)).Where(x => x.Count() > 1)
             .SelectMany(x => x).Select(x => x.CompetitionId).ToHashSet();
-        return found.Select(x => shared.Contains(x.CompetitionId) ? x with { Status = FissiRaceStatus.SeveralMatches, Registrations = null } : x).ToArray();
+        return all.Select(x => shared.Contains(x.CompetitionId) ? x with { Status = FissiRaceStatus.SeveralMatches, Registrations = null } : x).ToArray();
     }
 
     private async Task<FissiCompetition> FindAsync(CompetitionDetails competition, string codex, CancellationToken ct)
