@@ -46,6 +46,16 @@ public sealed record RaceInformation(string Category, IReadOnlyList<RaceOfficial
             CourseDefaults: RaceCourseDefaults.From(competition));
     }
 
+    // This race's information with the jury of source: every function but the technical delegate, which each race
+    // takes from its own competition details.
+    public RaceInformation WithJuryOf(RaceInformation source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var delegatePerson = Jury.FirstOrDefault(x => x.Function == "TechnicalDelegate")?.Person ?? new("", "", "");
+        return this with { Jury = JuryFunctions.Select(function => new RaceOfficial(function, function == "TechnicalDelegate" ? delegatePerson
+            : source.Jury.FirstOrDefault(x => x.Function == function)?.Person ?? new("", "", ""))).ToArray() };
+    }
+
     public RaceInformation WithCompetitionCourse(CompetitionValues competition)
     {
         ArgumentNullException.ThrowIfNull(competition);
@@ -114,4 +124,8 @@ public interface IRaceInformationStore
     Task<SavedRaceInformation?> ReadRaceInformationAsync(Guid competitionId, CancellationToken ct = default);
     Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedSeriesRevision,
         DateTimeOffset at, CancellationToken ct = default);
+    // With shareJuryToAllRaces, the jury of values (all functions but the technical delegate) also replaces the jury of
+    // every other race in the series, in the same transaction.
+    Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedSeriesRevision,
+        DateTimeOffset at, bool shareJuryToAllRaces, CancellationToken ct = default);
 }

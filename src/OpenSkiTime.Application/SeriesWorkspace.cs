@@ -86,15 +86,42 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
     public Task<SkiAlpProImportResult> ApplySkiAlpProImportAsync(SkiAlpProCommit commit, CancellationToken ct = default)
         => WithSessionAsync(s => (s as ISkiAlpProImportStore ?? throw new SeriesFileException("Test import is unavailable.")).ApplySkiAlpProImportAsync(commit, ct), ct);
     public string? FilePath => _session?.FilePath;
+
+    // The open series as a copy source: its races with their saved race information.
+    public Task<SeriesCopySource> ReadOpenCopySourceAsync(CancellationToken ct = default) => WithSessionAsync(async session =>
+    {
+        var series = await session.ReadAsync(ct);
+        var information = session as IRaceInformationStore ?? throw new SeriesFileException("Race information storage is unavailable.");
+        var races = new List<CopySourceRace>();
+        foreach (var competition in series.Competitions)
+        {
+            var saved = await information.ReadRaceInformationAsync(competition.Id, ct);
+            races.Add(new(competition, (saved?.Values ?? RaceInformation.Empty(competition.Values)).WithCompetitionCourse(competition.Values)));
+        }
+        var desk = await session.ReadCompetitorDeskAsync(ct);
+        return new SeriesCopySource(session.FilePath, series.Values.Name, races, desk.Categories.Select(x => x.Values).OrderBy(x => x.DisplayOrder).ToArray());
+    }, ct);
+
+    // Another event series file as a copy source. The file is never changed (see ISeriesCopySourceReader).
+    public Task<SeriesCopySource> ReadCopySourceAsync(string filePath, CancellationToken ct = default)
+        => (store as ISeriesCopySourceReader ?? throw new SeriesFileException("Copying from another event file is unavailable."))
+            .ReadCopySourceAsync(filePath, ct);
     public bool IsOpen => _session is not null;
     public Task<SavedRaceInformation?> ReadRaceInformationAsync(Guid competitionId, CancellationToken ct = default)
         => WithSessionAsync(s => (s as IRaceInformationStore ?? throw new SeriesFileException("Race information storage is unavailable.")).ReadRaceInformationAsync(competitionId, ct), ct);
     public Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedRevision,
         DateTimeOffset at, CancellationToken ct = default)
-        => WithSessionAsync(s => (s as IRaceInformationStore ?? throw new SeriesFileException("Race information storage is unavailable.")).SaveRaceInformationAsync(competitionId, values, expectedRevision, at, ct), ct);
+        => SaveRaceInformationAsync(competitionId, values, expectedRevision, at, shareJuryToAllRaces: false, ct);
+    public Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedRevision,
+        DateTimeOffset at, bool shareJuryToAllRaces, CancellationToken ct = default)
+        => WithSessionAsync(s => (s as IRaceInformationStore ?? throw new SeriesFileException("Race information storage is unavailable.")).SaveRaceInformationAsync(competitionId, values, expectedRevision, at, shareJuryToAllRaces, ct), ct);
 
     public Task<long> SaveRaceInformationWithForerunnersAsync(Guid competitionId, RaceInformation values, long expectedRevision,
         DateTimeOffset at, Guid listId, IReadOnlyList<TimingForerunner> forerunners, CancellationToken ct = default)
+        => SaveRaceInformationWithForerunnersAsync(competitionId, values, expectedRevision, at, listId, forerunners, shareJuryToAllRaces: false, ct);
+
+    public Task<long> SaveRaceInformationWithForerunnersAsync(Guid competitionId, RaceInformation values, long expectedRevision,
+        DateTimeOffset at, Guid listId, IReadOnlyList<TimingForerunner> forerunners, bool shareJuryToAllRaces, CancellationToken ct = default)
         => WithSessionAsync(async session =>
         {
             // Take the series gate before the timing state gate, as for late entries and series close.
@@ -102,7 +129,7 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
             var raceInformation = session as IRaceInformationStore ?? throw new SeriesFileException("Race information storage is unavailable.");
             long revision = 0;
             await timing.SetForerunnersAsync(listId, forerunners, async token =>
-                revision = await raceInformation.SaveRaceInformationAsync(competitionId, values, expectedRevision, at, token), ct);
+                revision = await raceInformation.SaveRaceInformationAsync(competitionId, values, expectedRevision, at, shareJuryToAllRaces, token), ct);
             return revision;
         }, ct);
 

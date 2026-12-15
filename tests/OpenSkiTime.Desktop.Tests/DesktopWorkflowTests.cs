@@ -1161,7 +1161,7 @@ public partial class DesktopWorkflowTests
     private sealed class FileDialogsStub : IFileDialogs
     {
         public required string NewPath { get; init; }
-        public required string OpenPath { get; init; }
+        public required string OpenPath { get; set; }
         public required string BackupPath { get; init; }
         public bool ConfirmDiscardResult { get; set; }
         public Func<string, Task<bool>>? ConfirmReturnToStart { get; set; }

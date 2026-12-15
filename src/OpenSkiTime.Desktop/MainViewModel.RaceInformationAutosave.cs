@@ -7,7 +7,7 @@ namespace OpenSkiTime.Desktop;
 
 public sealed partial class MainViewModel
 {
-    private readonly Dictionary<(string?, Guid), (RaceInformation Values, long Generation)> _pendingInformation = [];
+    private readonly Dictionary<(string?, Guid), (RaceInformation Values, long Generation, bool ShareJury)> _pendingInformation = [];
     private readonly Dictionary<(string?, Guid), string> _informationErrors = [];
     private readonly Dictionary<(string?, Guid), FisPerson> _legacyDelegates = [];
     private readonly List<INotifyPropertyChanged> _informationObservers = [];
@@ -40,22 +40,23 @@ public sealed partial class MainViewModel
     }
 
     private void InformationCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    { TrackInformationEditors(); QueueInformationSave(); }
+    { TrackInformationEditors(); QueueInformationSave(); UpdateSetupProgress(); }
     private void InformationEditorChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(RaceRunEditor.SelectedForerunner) or nameof(RaceRunEditor.ForecastTemperature)) { return; }
         QueueInformationSave();
+        UpdateSetupProgress();
     }
 
     private void QueueInformationSave()
     {
-        if (_informationKey is not { } key || ResultsCompetition?.Id != key.Item2 || !workspace.IsOpen) { return; }
+        if (_informationKey is not { } key || _informationCompetition?.Id != key.Item2 || !workspace.IsOpen) { return; }
         _informationSaveDelay?.Cancel(); _informationSaveDelay?.Dispose();
         _informationSaveDelay = new();
         try
         {
             var values = CurrentRaceInformation();
-            _pendingInformation[key] = (values, ++_informationGeneration); _informationErrors.Remove(key);
+            _pendingInformation[key] = (values, ++_informationGeneration, SaveJuryToAllRaces); _informationErrors.Remove(key);
             RaceInformationStatus = "Saving changes…";
         }
         catch (DomainValidationException ex)
@@ -94,13 +95,14 @@ public sealed partial class MainViewModel
                     var revision = TimingCompetition?.Id == key.Item2 && workspace.Timing?.ListId is { } listId
                         && draft.Values.Runs.FirstOrDefault(x => x.Number == TimingRun) is { } runInformation
                         ? await workspace.SaveRaceInformationWithForerunnersAsync(key.Item2, draft.Values, current.Revision, at,
-                            listId, (runInformation.Forerunners ?? []).Select(ToTiming).ToArray())
-                        : await workspace.SaveRaceInformationAsync(key.Item2, draft.Values, current.Revision, at);
+                            listId, (runInformation.Forerunners ?? []).Select(ToTiming).ToArray(), draft.ShareJury)
+                        : await workspace.SaveRaceInformationAsync(key.Item2, draft.Values, current.Revision, at, draft.ShareJury);
+                    if (draft.ShareJury) { ShareJuryWithOpenDrafts(key, draft.Values); }
                     if (_current is not null && workspace.FilePath == key.Item1) { _current = _current with { Revision = Math.Max(_current.Revision, revision) }; }
                     if (_pendingInformation.TryGetValue(key, out var latest) && latest.Generation == draft.Generation)
                     { _pendingInformation.Remove(key); _informationErrors.Remove(key); }
                     if (_informationKey == key && !_pendingInformation.ContainsKey(key) && !_informationErrors.ContainsKey(key))
-                    { RaceInformationStatus = "All changes saved."; }
+                    { RaceInformationStatus = draft.ShareJury ? "All changes saved. Jury saved to all races." : "All changes saved."; }
                     // Forerunners edited in Results are the timing run's forerunners too.
                     // Timing always follows the saved list (capture continues in every view); an open Timing editor keeps its draft.
                     if (TimingCompetition?.Id == key.Item2)
@@ -118,6 +120,22 @@ public sealed partial class MainViewModel
             }
         }
         finally { _informationSaveGate.Release(); }
+    }
+
+    // The jury just saved to every race replaces the jury of the other races' unsaved drafts too, so a later save of such
+    // a draft does not bring back the old jury. Their other edits are kept.
+    private void ShareJuryWithOpenDrafts((string?, Guid) source, RaceInformation values)
+    {
+        foreach (var (key, pending) in _pendingInformation.ToArray().Where(x => x.Key != source && x.Key.Item1 == source.Item1))
+        { _pendingInformation[key] = pending with { Values = pending.Values.WithJuryOf(values) }; }
+        foreach (var (key, draft) in _informationDrafts.Where(x => x.Key != source && x.Key.Item1 == source.Item1))
+        {
+            foreach (var member in draft.Jury)
+            {
+                var person = values.Jury.FirstOrDefault(x => x.Function == member.Function)?.Person ?? new("", "", "");
+                member.LastName = person.LastName; member.FirstName = person.FirstName; member.Nation = person.Nation;
+            }
+        }
     }
 
     public async Task<bool> FlushRaceInformationAsync()

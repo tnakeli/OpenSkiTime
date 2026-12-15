@@ -1,0 +1,48 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:OpenSkiTime.Desktop" x:Class="OpenSkiTime.Desktop.CopyFromDialog" x:CompileBindings="False"
+        Title="{Binding Title}" Width="760" Height="560" MinWidth="560" MinHeight="400" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}">
+  <!-- Source first, then the values that change; nothing is written before Apply. -->
+  <Grid Margin="{DynamicResource PageInset}" RowDefinitions="Auto,*,Auto" RowSpacing="{DynamicResource FormGap}">
+    <Border Classes="card">
+      <StackPanel Spacing="{DynamicResource FormGap}">
+        <Grid Classes="cardHeader" ColumnDefinitions="*,Auto,8,Auto">
+          <TextBlock Classes="cardTitle" Text="Source" />
+          <Button Grid.Column="1" Name="CopyFromThisFile" Content="This event file" Command="{Binding UseOpenSeriesCommand}"
+                  IsEnabled="{Binding !IsBusy}" Classes="secondaryAction" IsVisible="{Binding ChoosesRace}" />
+          <Button Grid.Column="3" Name="CopyFromOtherFile" Content="Other event file…" Command="{Binding ChooseOtherFileCommand}"
+                  IsEnabled="{Binding !IsBusy}" Classes="secondaryAction" />
+        </Grid>
+        <TextBlock Name="CopyFromSourceText" Text="{Binding SourceText}" FontWeight="SemiBold"
+                   IsVisible="{Binding SourceText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <StackPanel Classes="field" IsVisible="{Binding ChoosesRace}">
+          <TextBlock Classes="fieldLabel" Text="RACE" />
+          <ComboBox Name="CopyFromRace" ItemsSource="{Binding Races}" SelectedItem="{Binding SelectedRace}" DisplayMemberBinding="{Binding Label}"
+                    HorizontalAlignment="Stretch" IsEnabled="{Binding !IsBusy}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+    <Border Grid.Row="1" Classes="card">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" Classes="cardHeader" ColumnDefinitions="Auto,*">
+          <TextBlock Classes="cardTitle" Text="Changes" />
+          <TextBlock Grid.Column="1" Name="CopyFromStatus" Text="{Binding Status}" Classes="supportingText" TextWrapping="Wrap"
+                     HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" />
+        </Grid>
+        <DataGrid Name="CopyFromChanges" Classes="raceGrid" ItemsSource="{Binding Changes}" AutoGenerateColumns="False" IsReadOnly="True"
+                  CanUserSortColumns="False" RowHeight="30" ColumnHeaderHeight="32" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
+                  HorizontalGridLinesBrush="{DynamicResource LineBrush}">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="FIELD" Binding="{Binding Field}" Width="Auto" />
+            <DataGridTextColumn Header="CURRENT" Binding="{Binding Current}" Width="*" MinWidth="140" />
+            <DataGridTextColumn Header="NEW" Binding="{Binding New}" Width="*" MinWidth="140" FontWeight="SemiBold" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </DockPanel>
+    </Border>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="{DynamicResource FormGap}">
+      <Button Name="CancelCopyFrom" Content="Cancel" Classes="secondaryAction" IsCancel="True" Click="Cancel_Click" />
+      <Button Name="ApplyCopyFrom" Content="Apply" Classes="primaryAction" IsDefault="True" IsEnabled="{Binding CanApply}" Click="Apply_Click" />
+    </StackPanel>
+  </Grid>
+</Window>

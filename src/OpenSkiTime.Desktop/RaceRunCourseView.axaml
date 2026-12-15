@@ -1,0 +1,33 @@
+<UserControl xmlns:local="using:OpenSkiTime.Desktop" xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="OpenSkiTime.Desktop.RaceRunCourseView" x:CompileBindings="False">
+  <!-- The parameters of one run (course, altitudes, gates and start time) for Race setup; the same editor as the run
+       card of Results > Race information. -->
+  <Border Classes="card">
+    <StackPanel Spacing="{DynamicResource FormGap}">
+      <Grid Classes="cardHeader"><TextBlock Text="{Binding Label}" Classes="cardTitle" /></Grid>
+      <local:FormRow>
+        <StackPanel Grid.Column="0" Grid.ColumnSpan="8" Classes="field"><TextBlock Text="COURSE" Classes="fieldLabel" /><TextBox Text="{Binding Course}" /></StackPanel>
+        <StackPanel Grid.Column="8" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="HOMOLOGATION" Classes="fieldLabel" /><TextBox Text="{Binding Homologation}" /></StackPanel>
+      </local:FormRow>
+      <local:FormRow>
+        <Border Grid.Column="0" Grid.ColumnSpan="3" Classes="statField"><StackPanel>
+          <TextBlock Text="START ALTITUDE" Classes="fieldLabel" />
+          <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding StartAltitude}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
+        <Border Grid.Column="3" Grid.ColumnSpan="3" Classes="statField"><StackPanel>
+          <TextBlock Text="FINISH ALTITUDE" Classes="fieldLabel" />
+          <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding FinishAltitude}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
+        <Border Grid.Column="6" Grid.ColumnSpan="3" Classes="statField"><StackPanel>
+          <TextBlock Text="VERTICAL DROP" Classes="fieldLabel" />
+          <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding Drop}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
+        <Border Grid.Column="9" Grid.ColumnSpan="3" Classes="statField"><StackPanel>
+          <TextBlock Text="COURSE LENGTH" Classes="fieldLabel" />
+          <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding Length}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
+      </local:FormRow>
+      <local:FormRow>
+        <StackPanel Grid.Column="0" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="GATES" Classes="fieldLabel" /><TextBox Text="{Binding Gates}" /></StackPanel>
+        <StackPanel Grid.Column="3" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="TURNING GATES" Classes="fieldLabel" /><TextBox Text="{Binding TurningGates}" /></StackPanel>
+        <StackPanel Grid.Column="6" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="START TIME" Classes="fieldLabel" /><TextBox Text="{Binding StartTime}" PlaceholderText="hh:mm" /></StackPanel>
+      </local:FormRow>
+    </StackPanel>
+  </Border>
+</UserControl>

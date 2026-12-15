@@ -8,7 +8,7 @@ namespace OpenSkiTime.Persistence;
 
 // The decoders tell device heartbeats from impulses when deciding whether a run has timing input. Without them every
 // device message counts as input.
-public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null) : ISeriesFileStore
+public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null) : ISeriesFileStore, ISeriesCopySourceReader
 {
     public async Task<ISeriesFileSession> CreateAsync(string filePath, SeriesValues values,
         IReadOnlyList<CompetitionValues>? competitions = null, CancellationToken ct = default)
@@ -159,6 +159,41 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
         {
             throw FileError(ex);
+        }
+    }
+
+    /// <summary>
+    /// Reads the races, race information and category rules of another event series file to copy from. The file is
+    /// checked read-only (unsupported, newer or tampered files are rejected) and read from a temporary copy, which an
+    /// older format upgrades; the file itself is never changed. The copy is deleted afterwards.
+    /// </summary>
+    public async Task<SeriesCopySource> ReadCopySourceAsync(string filePath, CancellationToken ct = default)
+    {
+        var fullPath = FullPath(filePath);
+        if (!File.Exists(fullPath)) { throw new SeriesFileException("The selected event series file does not exist."); }
+        var folder = Path.Combine(Path.GetTempPath(), "OpenSkiTime", "copy-source-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await VerifyFormatAsync(fullPath, ct);
+            Directory.CreateDirectory(folder);
+            var copy = Path.Combine(folder, "source.ost");
+            await CopyDatabaseAsync(fullPath, copy, ct);
+            await using var session = await OpenAsync(copy, ct);
+            var series = await session.ReadAsync(ct);
+            var races = new List<CopySourceRace>();
+            foreach (var competition in series.Competitions)
+            {
+                var saved = await ((IRaceInformationStore)session).ReadRaceInformationAsync(competition.Id, ct);
+                races.Add(new(competition, (saved?.Values ?? RaceInformation.Empty(competition.Values)).WithCompetitionCourse(competition.Values)));
+            }
+            var desk = await session.ReadCompetitorDeskAsync(ct);
+            return new(fullPath, series.Values.Name, races, desk.Categories.Select(x => x.Values).OrderBy(x => x.DisplayOrder).ToArray());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException) { throw FileError(ex); }
+        finally
+        {
+            try { if (Directory.Exists(folder)) { Directory.Delete(folder, recursive: true); } }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 

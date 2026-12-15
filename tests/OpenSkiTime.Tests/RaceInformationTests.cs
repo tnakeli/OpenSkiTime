@@ -17,6 +17,50 @@ public sealed class RaceInformationTests
         FinishAltitudeMeters: 300, VerticalDropMeters: 200, HomologationNumber: "123/10/26");
 
     [Fact]
+    public async Task JurySharedToAllRacesKeepsEachRaceTdAndOtherInformationInOneTransaction()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "openskitime-information-share-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var series = await workspace.CreateAsync(Path.Combine(folder, "test.ost"), new("Test", "Test", "Test", s_date, s_date, "FIN", "2026/27"));
+            series = await workspace.SaveCompetitionAsync(null, s_competition, series.Revision);
+            series = await workspace.SaveCompetitionAsync(null, s_competition with { ShortLabel = "SL2", Calendar = new(2027, "Test", "FIN", "FIS", "W",
+                new CompetitionTechnicalDelegateInfo("OTHERTD", "Tiina", "FIN", "77")) }, series.Revision);
+            series = await workspace.SaveCompetitionAsync(null, s_competition with { ShortLabel = "SL3", RunCount = 1 }, series.Revision);
+            var (first, second, third) = (series.Competitions.Single(x => x.Values.ShortLabel == "SL").Id,
+                series.Competitions.Single(x => x.Values.ShortLabel == "SL2").Id, series.Competitions.Single(x => x.Values.ShortLabel == "SL3").Id);
+            var at = new DateTimeOffset(2026, 10, 2, 8, 0, 0, TimeSpan.Zero);
+            // The second race already has information of its own; the third has the jury that will be shared.
+            var secondInformation = RaceInformation.Empty(series.Competitions.Single(x => x.Id == second).Values);
+            secondInformation = secondInformation with { Runs = [secondInformation.Runs[0] with { Gates = 55 }, secondInformation.Runs[1]] };
+            var revision = await workspace.SaveRaceInformationAsync(second, secondInformation, series.Revision, at);
+            var jury = RaceInformation.Empty(s_competition).Jury.Select(x => x.Function == "Referee" ? x with { Person = new("Rea", "REFEREE", "FIN") } : x).ToArray();
+            var thirdInformation = RaceInformation.Empty(s_competition with { RunCount = 1 }) with { Jury = jury };
+            revision = await workspace.SaveRaceInformationAsync(third, thirdInformation, revision, at);
+
+            var shared = RaceInformation.Empty(s_competition) with { Jury = jury };
+            await workspace.SaveRaceInformationAsync(first, shared, revision, at.AddMinutes(1), shareJuryToAllRaces: true);
+            var other = (await workspace.ReadRaceInformationAsync(second))!;
+            Assert.Equal(2, other.Revision);
+            Assert.Equal("REFEREE", other.Values.Jury.Single(x => x.Function == "Referee").Person.LastName);
+            Assert.Equal("OTHERTD", other.Values.Jury.Single(x => x.Function == "TechnicalDelegate").Person.LastName);
+            Assert.Equal(55, other.Values.Runs[0].Gates);
+            // A race whose jury is already the same gets no new revision.
+            Assert.Equal(1, (await workspace.ReadRaceInformationAsync(third))!.Revision);
+
+            // An invalid jury is rejected before anything is written.
+            var invalid = shared with { Jury = jury.Select(x => x.Function == "ChiefRace" ? x with { Person = new("", "BAD", "FINLAND") } : x).ToArray() };
+            var current = (await workspace.ReadAsync()).Revision;
+            await Assert.ThrowsAsync<DomainValidationException>(() => workspace.SaveRaceInformationAsync(first, invalid, current, at, shareJuryToAllRaces: true));
+            Assert.Equal(current, (await workspace.ReadAsync()).Revision);
+            Assert.Equal(2, (await workspace.ReadRaceInformationAsync(second))!.Revision);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
     public async Task InformationTransfersAndInvalidOrConflictingWritesLeaveHistoryIntact()
     {
         var folder = Path.Combine(Path.GetTempPath(), "openskitime-information-" + Guid.NewGuid().ToString("N"));

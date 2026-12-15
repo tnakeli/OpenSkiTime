@@ -104,6 +104,32 @@ public sealed class SeriesMigrationTests : IDisposable
         Assert.Equal("Slalom", await ScalarAsync(backup, "SELECT Name FROM Competitions"));
     }
 
+    [Fact]
+    public async Task CopySourceReadsAnOlderFileWithoutUpgradingOrBackingItUp()
+    {
+        var path = await CreateBaselineAsync("older.ost");
+        var bytes = await File.ReadAllBytesAsync(path);
+        var source = await new SqliteSeriesFileStore().ReadCopySourceAsync(path);
+        Assert.Equal("Levi Weekend", source.SeriesName);
+        var race = Assert.Single(source.Races);
+        Assert.Equal("3.1 SL", race.Competition.Values.ShortLabel);
+        Assert.Equal(2, race.Information.Runs.Count);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+        Assert.Empty(Backups());
+        Assert.Equal(1L, await ScalarAsync(path, "PRAGMA user_version"));
+    }
+
+    [Fact]
+    public async Task CopySourceRejectsANewerFileWithoutChangingIt()
+    {
+        var path = await CreateAsync("newer.ost");
+        await ScalarAsync(path, $"PRAGMA user_version = {SeriesMigrations.Current + 1}");
+        var bytes = await File.ReadAllBytesAsync(path);
+        var error = await Assert.ThrowsAsync<SeriesFileException>(() => new SqliteSeriesFileStore().ReadCopySourceAsync(path));
+        Assert.Contains("newer version", error.Message, StringComparison.Ordinal);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+    }
+
     private static async Task<string[]> SchemaOfAsync(string path)
     {
         await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");

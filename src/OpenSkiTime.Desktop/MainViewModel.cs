@@ -6,7 +6,7 @@ using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Desktop;
 
-public enum WorkspaceSection { Series, Competitions, Competitors, Draw, Timing, Results, TimingReport, Settings, PdfFactory, AuditTrail }
+public enum WorkspaceSection { Series, Competitions, Competitors, Draw, Timing, Results, TimingReport, Settings, PdfFactory, AuditTrail, RaceSetup }
 
 public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialogs dialogs,
     IEntryExchange? entryExchange = null, FisLocalStore? fisStore = null,
@@ -65,6 +65,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     [NotifyPropertyChangedFor(nameof(IsTimingReportSection))]
     [NotifyPropertyChangedFor(nameof(IsPdfFactorySection))]
     [NotifyPropertyChangedFor(nameof(IsAuditTrailSection))]
+    [NotifyPropertyChangedFor(nameof(IsRaceSetupSection))]
     [NotifyPropertyChangedFor(nameof(ActiveRaceLabel))]
     [NotifyPropertyChangedFor(nameof(IsFormSection))]
     [NotifyPropertyChangedFor(nameof(WindowTitle))]
@@ -72,13 +73,14 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     public bool IsSeriesSection => ActiveSection == WorkspaceSection.Series;
     public bool IsCompetitionsSection => ActiveSection == WorkspaceSection.Competitions;
     public bool IsCompetitorsSection => ActiveSection == WorkspaceSection.Competitors;
+    public bool IsRaceSetupSection => ActiveSection == WorkspaceSection.RaceSetup;
     public bool IsSettingsSection => ActiveSection == WorkspaceSection.Settings;
     public bool IsDrawSection => ActiveSection == WorkspaceSection.Draw;
     public bool IsTimingSection => ActiveSection == WorkspaceSection.Timing;
     public bool IsResultsSection => ActiveSection == WorkspaceSection.Results;
     public bool IsTimingReportSection => ActiveSection == WorkspaceSection.TimingReport;
     // Views in the scrolling page; competitors, like the timing and draw views, fill the window instead.
-    public bool IsFormSection => !IsCompetitorsSection && !IsDrawSection && !IsTimingSection && !IsResultsSection && !IsTimingReportSection && !IsPdfFactorySection && !IsAuditTrailSection;
+    public bool IsFormSection => !IsCompetitorsSection && !IsDrawSection && !IsTimingSection && !IsResultsSection && !IsTimingReportSection && !IsPdfFactorySection && !IsAuditTrailSection && !IsRaceSetupSection;
     // Title bar heading of the active race: "SL Women / Run 1", only the competition in competition-wide views.
     public string ActiveRaceLabel => _activeRaceId is { } id && Competitions.FirstOrDefault(c => c.Id == id) is { } race
         ? IsResultsSection || IsTimingReportSection || IsPdfFactorySection ? race.Values.ShortLabel
@@ -114,7 +116,12 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
 
     [RelayCommand] private async Task ShowSeriesAsync() { if (await ConfirmLeavingTimingAsync()) { SwitchSection(WorkspaceSection.Series); } }
     [RelayCommand] private async Task ShowCompetitionsAsync() { if (await ConfirmLeavingTimingAsync()) { SwitchSection(WorkspaceSection.Competitions); } }
-    [RelayCommand] private async Task ShowCompetitorsAsync() { if (await ConfirmLeavingTimingAsync()) { SwitchSection(WorkspaceSection.Competitors); } }
+    [RelayCommand] private async Task ShowCompetitorsAsync()
+    {
+        if (!await ConfirmLeavingTimingAsync()) { return; }
+        SwitchSection(WorkspaceSection.Competitors);
+        if (IsCompetitorsSection && SelectedCompetitorsTab == 1) { await LoadSetupCompetitionAsync(SetupCompetitionToShow()); }
+    }
     [RelayCommand] private async Task ShowResultsAsync()
     {
         if (!await ConfirmLeavingTimingAsync()) { return; }
@@ -139,7 +146,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
 
     private void SwitchSection(WorkspaceSection section)
     {
-        if ((section is WorkspaceSection.Competitions or WorkspaceSection.Competitors or WorkspaceSection.Draw or WorkspaceSection.Timing or WorkspaceSection.Results or WorkspaceSection.TimingReport) && !CanEditCompetitions) { return; }
+        if ((section is WorkspaceSection.Competitions or WorkspaceSection.Competitors or WorkspaceSection.RaceSetup or WorkspaceSection.Draw or WorkspaceSection.Timing or WorkspaceSection.Results or WorkspaceSection.TimingReport) && !CanEditCompetitions) { return; }
         if (IsDrawBusy) { return; }
         if (section != ActiveSection && !CanLeaveDrawInput()) { return; }
         if (section != ActiveSection && HasDeskDrafts
@@ -371,7 +378,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             await TimingListeningTask; // the view just left has released its devices
             await workspace.CloseAsync();
             var backupFinished = ChangeSeriesBackup().PreviousFinished;
-            StopInformationTracking(); _informationKey = null;
+            StopInformationTracking(); _informationKey = null; _informationCompetition = null; _setupCompetitionId = null;
             ClearActiveRace();
             ResetTimingUi();
             _current = null;
@@ -561,6 +568,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         {
             ResetSeriesCalendar();
             ClearActiveRace();
+            _setupCompetitionId = null;
             ResetTimingUi();
             _settingDraw = true;
             DrawCompetition = null;
@@ -594,6 +602,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         OnPropertyChanged(nameof(ActiveRaceName));
         DeskCompetition = Competitions.FirstOrDefault(x => x.Id == deskCompetitionId) ?? Competitions.FirstOrDefault();
         FileLabel = workspace.FilePath ?? "No series file open";
+        RestoreSetupCompetition();
     }
 
     private async Task GuardAsync(Func<Task> action)

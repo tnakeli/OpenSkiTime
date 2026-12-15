@@ -32,8 +32,12 @@ internal sealed partial class SqliteSeriesFileSession : IRaceInformationStore
         catch (SqliteException ex) { throw SqliteSeriesFileStore.FileError(ex); }
     }
 
-    public async Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedSeriesRevision,
+    public Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedSeriesRevision,
         DateTimeOffset at, CancellationToken ct = default)
+        => SaveRaceInformationAsync(competitionId, values, expectedSeriesRevision, at, shareJuryToAllRaces: false, ct);
+
+    public async Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedSeriesRevision,
+        DateTimeOffset at, bool shareJuryToAllRaces, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(values);
         var result = await WriteDeskAsync(async (db, series) =>
@@ -47,12 +51,40 @@ internal sealed partial class SqliteSeriesFileSession : IRaceInformationStore
                     .Select(x => new TimingForerunner(x.Letter, x.Person.FirstName, x.Person.LastName, x.Person.Nation)).ToArray());
             }
             await EnsureTimedForerunnersKeptAsync(db, competitionId, competition.RunCount, values, ct);
-            var revision = (await db.Set<RaceInformationRow>().Where(x => x.CompetitionId == competitionId)
-                .MaxAsync(x => (int?)x.Revision, ct) ?? 0) + 1;
-            db.Add(new RaceInformationRow { CompetitionId = competitionId, Revision = revision,
-                ValuesJson = JsonSerializer.Serialize(values), SavedAt = at });
-            return revision;
+            if (shareJuryToAllRaces)
+            {
+                // The jury (all functions but the technical delegate, which each race takes from its own competition
+                // details) goes to every other race of the series in the same transaction. Their other information is
+                // kept, and a race whose jury is already the same gets no new revision.
+                foreach (var other in await db.Competitions.Where(x => x.SeriesId == series.Id && x.Id != competitionId).ToListAsync(ct))
+                {
+                    var saved = await LatestRaceInformationAsync(db, other.Id, ct);
+                    var current = saved ?? RaceInformation.Empty(Values(other));
+                    var shared = current.WithJuryOf(values);
+                    if (shared.Jury.SequenceEqual(current.Jury)) { continue; }
+                    shared.Validate(other.RunCount);
+                    await AddRaceInformationAsync(db, other.Id, shared, at, ct);
+                }
+            }
+            return await AddRaceInformationAsync(db, competitionId, values, at, ct);
         }, expectedSeriesRevision, ct, allowCaptureOwner: true);
         return result.Revision;
+    }
+
+    private static async Task<RaceInformation?> LatestRaceInformationAsync(SeriesDbContext db, Guid competitionId, CancellationToken ct)
+    {
+        var json = await db.Set<RaceInformationRow>().AsNoTracking().Where(x => x.CompetitionId == competitionId)
+            .OrderByDescending(x => x.Revision).Select(x => x.ValuesJson).FirstOrDefaultAsync(ct);
+        try { return json is null ? null : JsonSerializer.Deserialize<RaceInformation>(json) ?? throw new SeriesFileException("Race information is unreadable."); }
+        catch (JsonException ex) { throw new SeriesFileException("Race information is unreadable. Restore a backup or contact support.", ex); }
+    }
+
+    private static async Task<int> AddRaceInformationAsync(SeriesDbContext db, Guid competitionId, RaceInformation values, DateTimeOffset at, CancellationToken ct)
+    {
+        var revision = (await db.Set<RaceInformationRow>().Where(x => x.CompetitionId == competitionId)
+            .MaxAsync(x => (int?)x.Revision, ct) ?? 0) + 1;
+        db.Add(new RaceInformationRow { CompetitionId = competitionId, Revision = revision,
+            ValuesJson = JsonSerializer.Serialize(values), SavedAt = at });
+        return revision;
     }
 }
