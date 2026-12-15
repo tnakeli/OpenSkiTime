@@ -34,8 +34,8 @@
                   HorizontalGridLinesBrush="{DynamicResource LineBrush}">
           <DataGrid.Columns>
             <DataGridTextColumn Header="FIELD" Binding="{Binding Field}" Width="Auto" />
-            <DataGridTextColumn Header="CURRENT" Binding="{Binding Current}" Width="*" MinWidth="140" />
-            <DataGridTextColumn Header="NEW" Binding="{Binding New}" Width="*" MinWidth="140" FontWeight="SemiBold" />
+            <DataGridTextColumn Header="CURRENT" Binding="{Binding Current}" Width="Auto" MinWidth="140" />
+            <DataGridTextColumn Header="NEW" Binding="{Binding New}" Width="Auto" MinWidth="140" FontWeight="SemiBold" />
           </DataGrid.Columns>
         </DataGrid>
       </DockPanel>

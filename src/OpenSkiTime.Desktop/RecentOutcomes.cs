@@ -32,10 +32,18 @@ public sealed class RecentOutcomes
         else
         {
             _order.RemoveAll(x => !current.TryGetValue(x, out var outcome) || outcome != _outcomes[x]);
-            // New finishes keep their impulse order among themselves; new classifications go first.
-            var added = current.Keys.Where(x => !_order.Contains(x))
-                .OrderBy(x => finishRank.ContainsKey(x) ? 1 : 0).ThenBy(x => finishRank.GetValueOrDefault(x)).ToArray();
-            _order.InsertRange(0, added);
+            var added = current.Keys.Where(x => !_order.Contains(x)).ToArray();
+            // A finish goes by its impulse: the newest impulse goes first, an older one (a cleared DSQ, an earlier impulse
+            // assigned late) back among the finishes by impulse order. Classifications are set now and go first.
+            foreach (var bib in added.Where(x => current[x].StartsWith("F:", StringComparison.Ordinal)).OrderByDescending(x => finishRank.GetValueOrDefault(x, int.MaxValue)))
+            {
+                var rank = finishRank.GetValueOrDefault(bib, int.MaxValue);
+                var listed = _order.Where(x => current[x].StartsWith("F:", StringComparison.Ordinal) && finishRank.ContainsKey(x)).ToArray();
+                if (listed.All(x => finishRank[x] > rank)) { _order.Insert(0, bib); continue; }
+                var older = _order.FindIndex(x => current[x].StartsWith("F:", StringComparison.Ordinal) && finishRank.GetValueOrDefault(x, int.MaxValue) > rank);
+                if (older < 0) { _order.Add(bib); } else { _order.Insert(older, bib); }
+            }
+            _order.InsertRange(0, added.Where(x => current[x].StartsWith("S:", StringComparison.Ordinal)));
         }
         _outcomes.Clear();
         foreach (var (bib, outcome) in current) { _outcomes[bib] = outcome; }

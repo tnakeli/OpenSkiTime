@@ -31,10 +31,24 @@ public sealed partial class MainViewModel
     public SetupTabProgress SetupTimingReportProgress { get; } = new("Timing report");
     public bool HasSetupCompetition => SetupCompetition is not null && _informationCompetition?.Id == SetupCompetition.Id;
     public bool IsSetupCompetitionFis => SetupCompetition?.Values.RaceType == RaceType.Fis;
+    // The competition editor holds the setup race, so the Competition and Course tabs edit and save that race.
+    public bool IsSetupCompetitionEditor => HasSetupCompetition && IsCompetitionEditing && _editingCompetitionId == SetupCompetition?.Id;
+
+    // A new competition being entered, or a saved one whose editor fields differ from what is saved (or do not parse).
+    private bool CompetitionEditorHasChanges()
+    {
+        if (!IsCompetitionEditing) { return false; }
+        if (_editingCompetitionId is not { } id) { return true; }
+        if (Competitions.FirstOrDefault(x => x.Id == id) is not { } saved) { return false; }
+        try { return DraftCompetition().Validated() != saved.Values.Validated(); }
+        catch (DomainValidationException) { return true; }
+    }
 
     [RelayCommand] private async Task ShowRaceSetupAsync()
     {
         if (!await ConfirmLeavingTimingAsync()) { return; }
+        // Race information edited elsewhere (Results) is saved before Race setup shows its own race.
+        if (!await FlushRaceInformationAsync()) { return; }
         SwitchSection(WorkspaceSection.RaceSetup);
         if (!IsRaceSetupSection) { return; }
         await TimingListeningTask; // capture of the view just left has ended
@@ -52,7 +66,13 @@ public sealed partial class MainViewModel
         if (value == 1 && IsCompetitorsSection) { _ = LoadSetupCompetitionAsync(SetupCompetitionToShow()); }
     }
 
-    partial void OnSaveJuryToAllRacesChanged(bool value) { if (value) { QueueInformationSave(); } }
+    // Unchecking before the pending save has run takes the choice back from that save too.
+    partial void OnSaveJuryToAllRacesChanged(bool value)
+    {
+        if (value) { QueueInformationSave(); }
+        else if (_informationKey is { } key && _pendingInformation.TryGetValue(key, out var pending))
+        { _pendingInformation[key] = pending with { ShareJury = false }; }
+    }
 
     partial void OnSetupCompetitionChanged(CompetitionDetails? oldValue, CompetitionDetails? newValue)
     {
@@ -66,7 +86,8 @@ public sealed partial class MainViewModel
         // Unsaved race information of the race left is saved first; when it cannot be saved, the choice goes back.
         if (!await FlushRaceInformationAsync())
         {
-            SetSetupCompetition(previous);
+            // After the picker has finished its own selection change, so it shows the race kept.
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => SetSetupCompetition(previous));
             return;
         }
         await LoadSetupCompetitionAsync(competition);
@@ -96,8 +117,14 @@ public sealed partial class MainViewModel
             if (load != _setupLoad) { return; }
             await LoadRaceInformationAsync(competition, () => load == _setupLoad);
             if (load != _setupLoad) { return; }
-            // Race setup edits the competition's own details with the competition editor of Competitions.
-            if (IsRaceSetupSection && (SelectedCompetition?.Id != competition.Id || !IsCompetitionEditing)) { SelectedCompetition = competition; }
+            // Race setup edits the competition's own details with the competition editor of Competitions; unsaved
+            // changes there are kept, and the Competition and Course tabs stay closed until they are saved or discarded.
+            if (IsRaceSetupSection && (SelectedCompetition?.Id != competition.Id || !IsCompetitionEditing))
+            {
+                if (CompetitionEditorHasChanges())
+                { SetStatus("The competition editor has unsaved changes. Save or discard them in Competitions to edit this race's details here.", error: true); }
+                else { SelectedCompetition = competition; }
+            }
         });
         OnPropertyChanged(nameof(HasSetupCompetition));
         UpdateSetupProgress();
@@ -135,7 +162,8 @@ public sealed partial class MainViewModel
     internal void UpdateSetupProgress()
     {
         WatchSetupProgress();
-        var competition = HasSetupCompetition && SelectedCompetition?.Id == SetupCompetition?.Id;
+        OnPropertyChanged(nameof(IsSetupCompetitionEditor));
+        var competition = IsSetupCompetitionEditor;
         var fis = IsCompetitionFis;
         SetupCompetitionProgress.Update(competition ? RaceSetupChecklist.Competition(new(CompetitionShortLabel, CompetitionName, CompetitionDateText,
             CompetitionLocation, CompetitionNation, fis, CompetitionCalendarCategory, CompetitionFisCode, CompetitionSeason)) : []);

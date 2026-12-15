@@ -72,6 +72,22 @@ public sealed record RaceInformation(string Category, IReadOnlyList<RaceOfficial
         }).ToArray() };
     }
 
+    // Fits the runs to the competition's run count: a missing run is added empty and a run beyond the count is dropped
+    // when nothing was entered for it. A run beyond the count with entered values stays, so saving asks the operator.
+    public RaceInformation WithRunsFor(CompetitionValues competition)
+    {
+        ArgumentNullException.ThrowIfNull(competition);
+        var empty = Empty(competition).Runs;
+        var runs = Runs.Where(x => x.Number <= competition.RunCount || !IsBlank(x)).ToList();
+        runs.AddRange(empty.Where(x => runs.All(r => r.Number != x.Number)));
+        return this with { Runs = runs.OrderBy(x => x.Number).ToArray() };
+    }
+
+    private static bool IsBlank(RaceRunInformation run) =>
+        string.IsNullOrWhiteSpace(run.CourseSetter.FirstName) && string.IsNullOrWhiteSpace(run.CourseSetter.LastName)
+        && run.Gates is null && run.TurningGates is null && string.IsNullOrWhiteSpace(run.StartTime)
+        && (run.Forerunners ?? []).Count == 0 && (run.Weather is null || run.Weather == new RaceWeather());
+
     // Drafts may be incomplete; entered values must still be valid before durable mutation.
     public void Validate(int runCount)
     {

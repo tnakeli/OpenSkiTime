@@ -130,6 +130,19 @@ public sealed class SeriesMigrationTests : IDisposable
         Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"Category\":\"\",\"Jury\":[null],\"Runs\":[]}")]
+    public async Task CopySourceRejectsMalformedRaceInformationWithoutChangingTheFile(string json)
+    {
+        var path = await CreateAsync("malformed.ost");
+        await ScalarAsync(path, $"INSERT INTO RaceInformation (CompetitionId, Revision, ValuesJson, SavedAt) SELECT Id, 1, '{json}', '2026-01-01 00:00:00+00:00' FROM Competitions");
+        var bytes = await File.ReadAllBytesAsync(path);
+        var error = await Assert.ThrowsAsync<SeriesFileException>(() => new SqliteSeriesFileStore().ReadCopySourceAsync(path));
+        Assert.Contains("unreadable", error.Message, StringComparison.Ordinal);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+    }
+
     private static async Task<string[]> SchemaOfAsync(string path)
     {
         await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");

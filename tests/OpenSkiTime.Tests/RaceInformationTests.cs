@@ -56,8 +56,26 @@ public sealed class RaceInformationTests
             await Assert.ThrowsAsync<DomainValidationException>(() => workspace.SaveRaceInformationAsync(first, invalid, current, at, shareJuryToAllRaces: true));
             Assert.Equal(current, (await workspace.ReadAsync()).Revision);
             Assert.Equal(2, (await workspace.ReadRaceInformationAsync(second))!.Revision);
+
+            // The third race gets a second run after its information was saved: sharing fills in the missing run.
+            series = await workspace.SaveCompetitionAsync(third, s_competition with { ShortLabel = "SL3", RunCount = 2 }, current);
+            var changed = shared with { Jury = jury.Select(x => x.Function == "StartReferee" ? x with { Person = new("Sami", "STARTER", "FIN") } : x).ToArray() };
+            await workspace.SaveRaceInformationAsync(first, changed, series.Revision, at.AddMinutes(2), shareJuryToAllRaces: true);
+            var widened = (await workspace.ReadRaceInformationAsync(third))!.Values;
+            Assert.Equal([1, 2], widened.Runs.Select(x => x.Number));
+            Assert.Equal("STARTER", widened.Jury.Single(x => x.Function == "StartReferee").Person.LastName);
         }
         finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public void RunsFitTheRunCountAndKeepEnteredRunsBeyondIt()
+    {
+        var two = RaceInformation.Empty(s_competition with { RunCount = 2 });
+        Assert.Equal([1, 2, 3], two.WithRunsFor(s_competition with { RunCount = 3 }).Runs.Select(x => x.Number));
+        Assert.Equal([1], two.WithRunsFor(s_competition with { RunCount = 1 }).Runs.Select(x => x.Number));
+        var entered = two with { Runs = [two.Runs[0], two.Runs[1] with { Gates = 40 }] };
+        Assert.Equal([1, 2], entered.WithRunsFor(s_competition with { RunCount = 1 }).Runs.Select(x => x.Number));
     }
 
     [Fact]

@@ -21,7 +21,7 @@ public static class RaceCopy
     {
         ArgumentNullException.ThrowIfNull(person);
         var name = $"{person.LastName} {person.FirstName}".Trim();
-        return name.Length == 0 ? "" : person.Nation.Length == 0 ? name : $"{name} ({person.Nation})";
+        return person.Nation.Length == 0 ? name : $"{name} ({person.Nation})".Trim();
     }
 
     private static string Number(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "";
@@ -95,11 +95,15 @@ public static class RaceCopy
     public static IReadOnlyList<CopyField> CategoryRules(IReadOnlyList<CategoryRuleValues> source, IReadOnlyList<CategoryRuleValues> current)
     {
         ArgumentNullException.ThrowIfNull(source); ArgumentNullException.ThrowIfNull(current);
-        if (source.Select(Rule).SequenceEqual(current.Select(Rule)) && source.Select(x => x.Label).SequenceEqual(current.Select(x => x.Label))) { return []; }
+        if (source.SequenceEqual(current)) { return []; }
+        // The position shows the display order, so a reorder alone is visible in the preview too.
+        static string Entry(IReadOnlyList<CategoryRuleValues> rules, string label)
+        {
+            var index = rules.ToList().FindIndex(x => x.Label == label);
+            return index < 0 ? "" : $"{(index + 1).ToString(CultureInfo.InvariantCulture)}. {Rule(rules[index])}";
+        }
         var labels = source.Select(x => x.Label).Concat(current.Select(x => x.Label)).Distinct(StringComparer.Ordinal);
-        return labels.Select(label => new CopyField(label,
-            current.FirstOrDefault(x => x.Label == label) is { } now ? Rule(now) : "",
-            source.FirstOrDefault(x => x.Label == label) is { } next ? Rule(next) : "", () => { })).ToArray();
+        return labels.Select(label => new CopyField(label, Entry(current, label), Entry(source, label), () => { })).ToArray();
     }
 }
 

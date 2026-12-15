@@ -119,12 +119,15 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     [RelayCommand] private async Task ShowCompetitorsAsync()
     {
         if (!await ConfirmLeavingTimingAsync()) { return; }
+        if (SelectedCompetitorsTab == 1 && !await FlushRaceInformationAsync()) { return; }
         SwitchSection(WorkspaceSection.Competitors);
         if (IsCompetitorsSection && SelectedCompetitorsTab == 1) { await LoadSetupCompetitionAsync(SetupCompetitionToShow()); }
     }
     [RelayCommand] private async Task ShowResultsAsync()
     {
         if (!await ConfirmLeavingTimingAsync()) { return; }
+        // Race information edited in Race setup or Organization is saved before Results shows its own race.
+        if (!await FlushRaceInformationAsync()) { return; }
         SwitchSection(WorkspaceSection.Results);
         if (!IsResultsSection) { return; }
         await TimingListeningTask; // capture of the view just left has ended
@@ -508,6 +511,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             }
             if (!await dialogs.ConfirmRemoveAsync(CompetitionShortLabel)) { return; }
             var details = await workspace.RemoveCompetitionAsync(id, _current.Revision);
+            ForgetRaceInformation(id);
             Apply(details);
             SelectedCompetition = null;
             IsCompetitionEditing = false;

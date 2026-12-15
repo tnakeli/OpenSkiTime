@@ -41,6 +41,15 @@ public sealed class RecentOutcomesTests
     }
 
     [Fact]
+    public void ARestoredOlderFinishGoesBackAmongTheFinishesByImpulse()
+    {
+        var outcomes = new RecentOutcomes();
+        outcomes.Update(ListId, [Result(1, TimingStatus.DSQ, "f1"), Result(2, TimingStatus.Finished, "f2"), Result(3, TimingStatus.Finished, "f3")], [3, 2, 1]);
+        // Clearing the DSQ of bib 1 restores its oldest finish: it goes after the later finishes, not first.
+        Assert.Equal([3, 2, 1], outcomes.Update(ListId, [Result(1, TimingStatus.Finished, "f1"), Result(2, TimingStatus.Finished, "f2"), Result(3, TimingStatus.Finished, "f3")], [3, 2, 1]));
+    }
+
+    [Fact]
     public void AnotherRunStartsAfresh()
     {
         var outcomes = new RecentOutcomes();

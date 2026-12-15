@@ -138,6 +138,14 @@ public sealed partial class MainViewModel
         }
     }
 
+    // A removed race's unsaved or invalid information goes with it, so it no longer blocks saves of the other races.
+    private void ForgetRaceInformation(Guid competitionId)
+    {
+        var key = (workspace.FilePath, competitionId);
+        _pendingInformation.Remove(key); _informationErrors.Remove(key);
+        InvalidateCompetitionInformation([competitionId]);
+    }
+
     public async Task<bool> FlushRaceInformationAsync()
     {
         _informationSaveDelay?.Cancel();

@@ -59,10 +59,12 @@ internal sealed partial class SqliteSeriesFileSession : IRaceInformationStore
                 foreach (var other in await db.Competitions.Where(x => x.SeriesId == series.Id && x.Id != competitionId).ToListAsync(ct))
                 {
                     var saved = await LatestRaceInformationAsync(db, other.Id, ct);
-                    var current = saved ?? RaceInformation.Empty(Values(other));
+                    var current = (saved ?? RaceInformation.Empty(Values(other))).WithRunsFor(Values(other));
                     var shared = current.WithJuryOf(values);
                     if (shared.Jury.SequenceEqual(current.Jury)) { continue; }
-                    shared.Validate(other.RunCount);
+                    try { shared.Validate(other.RunCount); }
+                    catch (DomainValidationException ex)
+                    { throw new DomainValidationException($"The jury cannot be saved to {other.Name}: {ex.Message}"); }
                     await AddRaceInformationAsync(db, other.Id, shared, at, ct);
                 }
             }

@@ -184,7 +184,14 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             foreach (var competition in series.Competitions)
             {
                 var saved = await ((IRaceInformationStore)session).ReadRaceInformationAsync(competition.Id, ct);
-                races.Add(new(competition, (saved?.Values ?? RaceInformation.Empty(competition.Values)).WithCompetitionCourse(competition.Values)));
+                var information = saved?.Values ?? RaceInformation.Empty(competition.Values);
+                // The source file is outside this series: a revision missing its lists is rejected, not copied.
+                if (information.Jury is null || information.Runs is null || information.Jury.Any(x => x?.Person is null)
+                    || information.Runs.Any(x => x?.CourseSetter is null || x.Forerunners?.Any(f => f?.Person is null) == true))
+                {
+                    throw new SeriesFileException($"Race information of {competition.Values.Name} in the selected file is unreadable.");
+                }
+                races.Add(new(competition, information.WithCompetitionCourse(competition.Values)));
             }
             var desk = await session.ReadCompetitorDeskAsync(ct);
             return new(fullPath, series.Values.Name, races, desk.Categories.Select(x => x.Values).OrderBy(x => x.DisplayOrder).ToArray());

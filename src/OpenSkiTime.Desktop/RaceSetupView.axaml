@@ -30,7 +30,10 @@
           </StackPanel>
         </TabItem.Header>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Classes="tabPage">
+          <Panel>
+          <TextBlock Classes="supportingText" TextWrapping="Wrap" IsVisible="{Binding !IsSetupCompetitionEditor}"
+                     Text="The competition editor has unsaved changes of another competition. Save or discard them in Competitions to edit this race here." />
+          <StackPanel Classes="tabPage" IsVisible="{Binding IsSetupCompetitionEditor}">
             <TextBlock Text="{Binding SetupCompetitionProgress.MissingText}" Classes="supportingText" TextWrapping="Wrap" />
             <Grid ColumnDefinitions="*,*,*,*,*,*,*,*,*,*,*,*" ColumnSpacing="12">
               <Border Grid.ColumnSpan="8" Classes="card">
@@ -77,6 +80,7 @@
               </Grid>
             </Border>
           </StackPanel>
+          </Panel>
         </ScrollViewer>
       </TabItem>
 
@@ -91,7 +95,10 @@
           </StackPanel>
         </TabItem.Header>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Classes="tabPage">
+          <Panel>
+          <TextBlock Classes="supportingText" TextWrapping="Wrap" IsVisible="{Binding !IsSetupCompetitionEditor}"
+                     Text="The competition editor has unsaved changes of another competition. Save or discard them in Competitions to edit this race here." />
+          <StackPanel Classes="tabPage" IsVisible="{Binding IsSetupCompetitionEditor}">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="{Binding SetupCourseProgress.MissingText}" Classes="supportingText" TextWrapping="Wrap" VerticalAlignment="Center" />
               <Button Grid.Column="1" Name="RaceSetupCopyCourseButton" Content="Copy from…" Tag="CourseAndDelegate" Click="CopyFrom_Click" Classes="secondaryAction"
@@ -147,6 +154,7 @@
               </Grid>
             </Border>
           </StackPanel>
+          </Panel>
         </ScrollViewer>
       </TabItem>
 
@@ -239,8 +247,12 @@
             </Border>
             <Border Classes="card" Padding="12,10">
               <Grid ColumnDefinitions="*,12,Auto">
-                <TextBlock Text="These defaults are used in the timing report of every race on this computer. The FIS equipment catalogue is in Settings &gt; Timing report."
-                           TextWrapping="Wrap" Classes="supportingText" VerticalAlignment="Center" />
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="These defaults are used in the timing report of every race on this computer. The FIS equipment catalogue is in Settings &gt; Timing report."
+                             TextWrapping="Wrap" Classes="supportingText" />
+                  <TextBlock Name="RaceSetupReportDefaultsStatus" Text="{Binding ReportDefaultsStatus}" TextWrapping="Wrap" Classes="supportingText"
+                             IsVisible="{Binding ReportDefaultsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
                 <Button Grid.Column="2" Content="Save report defaults" Command="{Binding SaveTimingReportDefaultsCommand}" Classes="primaryAction" />
               </Grid>
             </Border>

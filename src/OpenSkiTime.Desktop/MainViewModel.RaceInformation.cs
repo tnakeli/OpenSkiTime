@@ -69,7 +69,7 @@ public sealed partial class MainViewModel
             {
                 var saved = await workspace.ReadRaceInformationAsync(competition.Id);
                 if (!stillWanted() || workspace.FilePath != key.FilePath) { return; }
-                var information = (saved?.Values ?? RaceInformation.Empty(competition.Values)).WithCompetitionCourse(competition.Values);
+                var information = (saved?.Values ?? RaceInformation.Empty(competition.Values)).WithCompetitionCourse(competition.Values).WithRunsFor(competition.Values);
                 ResultsCategory = competition.Values.Calendar?.Category ?? information.Category; RaceInformationSource = information.Source;
                 _legacyDelegates[key] = information.Jury.FirstOrDefault(x => x.Function == "TechnicalDelegate")?.Person ?? new("", "", "");
                 foreach (var function in RaceInformation.JuryFunctions.Where(x => x != "TechnicalDelegate"))

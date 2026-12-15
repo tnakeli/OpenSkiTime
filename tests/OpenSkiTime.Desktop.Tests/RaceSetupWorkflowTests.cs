@@ -92,6 +92,58 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    public async Task RaceSetupKeepsUnsavedEditsAndRemovedRacesDoNotBlockSaving()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "openskitime-setup-guards-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var path = Path.Combine(folder, "test.ost"); var date = new DateOnly(2026, 12, 20);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var series = await workspace.CreateAsync(path, new("Club cup", "Test place", "Club", date, date, "FIN", "2026/27"));
+            series = await workspace.SaveCompetitionAsync(null, new("Club GS", "GS1", date, Discipline.GiantSlalom, RaceType.Club, 1, 0, null), series.Revision);
+            series = await workspace.SaveCompetitionAsync(null, new("Club SL", "SL1", date, Discipline.Slalom, RaceType.Club, 1, 0, null), series.Revision);
+            var first = series.Competitions.Single(x => x.Values.ShortLabel == "GS1");
+            var second = series.Competitions.Single(x => x.Values.ShortLabel == "SL1");
+            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+                fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+
+            // An unsaved edit of another competition in Competitions is kept; Race setup does not take over the editor.
+            await vm.ShowCompetitionsCommand.ExecuteAsync(null);
+            vm.SelectedCompetition = vm.Competitions.Single(x => x.Id == second.Id);
+            vm.CompetitionName = "Club SL renamed";
+            await vm.ShowRaceSetupCommand.ExecuteAsync(null);
+            Assert.Equal(first.Id, vm.SetupCompetition!.Id);
+            Assert.True(vm.HasSetupCompetition);
+            Assert.False(vm.IsSetupCompetitionEditor);
+            Assert.Equal("Club SL renamed", vm.CompetitionName);
+            Assert.Equal(second.Id, vm.SelectedCompetition!.Id);
+            Assert.True(vm.IsError);
+
+            // Unchecking Save jury to all races before the pending save runs keeps the jury in this race only.
+            Jury(vm, "Referee").LastName = "REFEREE";
+            vm.SaveJuryToAllRaces = true;
+            vm.SaveJuryToAllRaces = false;
+            Assert.True(await vm.FlushRaceInformationAsync());
+            Assert.Equal("REFEREE", (await workspace.ReadRaceInformationAsync(first.Id))!.Values.Jury.Single(x => x.Function == "Referee").Person.LastName);
+            Assert.Null(await workspace.ReadRaceInformationAsync(second.Id));
+
+            // Invalid race information of a race that is then removed does not block saving the others.
+            vm.SetupCompetition = vm.Competitions.Single(x => x.Id == second.Id);
+            await WaitUntilAsync(() => vm.HasSetupCompetition && vm.SetupCompetition?.Id == second.Id, "The second race loads");
+            Jury(vm, "ChiefRace").Nation = "FINLAND";
+            Assert.False(await vm.FlushRaceInformationAsync());
+            await vm.ShowCompetitionsCommand.ExecuteAsync(null);
+            vm.SelectedCompetition = vm.Competitions.Single(x => x.Id == second.Id);
+            await vm.RemoveCompetitionCommand.ExecuteAsync(null);
+            Assert.False(vm.IsError, vm.StatusMessage);
+            Assert.True(await vm.FlushRaceInformationAsync());
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [AvaloniaFact]
     public async Task RaceSetupCountsGivenParametersPerTabAndSavesTheCompetition()
     {
         var folder = Path.Combine(Path.GetTempPath(), "openskitime-race-setup-" + Guid.NewGuid().ToString("N"));
