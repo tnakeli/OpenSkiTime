@@ -183,7 +183,7 @@ public sealed partial class TimingView : UserControl
         _splitCount = count;
         var simulatorButtons = this.FindControl<StackPanel>("SimulatorIntermediateButtons")!;
         simulatorButtons.Children.Clear();
-        var switches = this.FindControl<StackPanel>("TimingIntermediateSwitches")!;
+        var switches = this.FindControl<WrapPanel>("TimingIntermediateSwitches")!;
         switches.Children.Clear();
         for (var i = 1; i <= count; i++)
         {

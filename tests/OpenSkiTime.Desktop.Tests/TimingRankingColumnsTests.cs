@@ -151,6 +151,9 @@ public partial class DesktopWorkflowTests
                 Assert.True(clocks.ClipToBounds);
                 var clocksRight = clocks.TranslatePoint(new Point(clocks.Bounds.Width, 0), view)!.Value.X;
                 Assert.True(clocksRight <= detailsButton.TranslatePoint(new Point(0, 0), view)!.Value.X + 0.5);
+                // The clock controls wrap inside that space instead of being cut off.
+                Assert.All(clocks.GetVisualDescendants().OfType<ToggleButton>().Where(x => x.IsEffectivelyVisible),
+                    x => Assert.True(x.TranslatePoint(new Point(x.Bounds.Width, 0), clocks)!.Value.X <= clocks.Bounds.Width + 0.5, x.Content?.ToString()));
                 window.Width = 1366; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 // The new intermediate column has the same sort controls as the fixed columns; it sorts by time, not text.
                 var sort = ranking.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "RankingSort_RankedIntermediates[0]");
