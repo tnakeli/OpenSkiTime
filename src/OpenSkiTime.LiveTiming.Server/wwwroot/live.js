@@ -459,7 +459,8 @@
       : r.status === 'Ready' ? '—' : r.status;
     // An earlier run shows its time and run rank, or its status when the racer did not finish it.
     const earlierRun = x => !x ? '—' : x.status === 'Finished' ? ranked(time(x.hundredths), x.rank) : ['Ready', 'OnCourse'].includes(x.status) ? '—' : x.status;
-    const difference = r => gap(r) == null ? '—' : '+' + time(gap(r));
+    // Seconds only ("+1.23"); minutes only from one minute on ("+1:02.34").
+    const difference = r => gap(r) == null ? '—' : '+' + (gap(r) >= 6000 ? time(gap(r)) : `${Math.floor(gap(r) / 100)}.${String(gap(r) % 100).padStart(2, '0')}`);
     // Places gained or lost since the previous run's standings (+/−, the FIS "Pr"), once the racer has finished this run:
     // from the provisional standing, which counts those ahead after the previous run who are still to come as ahead.
     const placesTitle = `Places gained or lost since Run ${run.number - 1}`;

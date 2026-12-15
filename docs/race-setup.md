@@ -30,7 +30,7 @@ Values that are often the same in several races can be copied from another race 
 | --- | --- |
 | **Competitions** (editor title row) and **Race setup → Course and TD** | Course, homologation, altitudes, vertical drop, course length and technical delegate into the competition editor; review them and **Save competition**. |
 | **Competitors → Organization**, **Race setup → Organization** | Jury (not the TD), course setters and forerunners. |
-| **Race setup → Runs** | Start time, gates, directions and course details per run. |
+| **Race setup → Runs** | Start time (24-hour; `9:30` or `9.30` is saved as `09:30`), gates, directions and course details per run. |
 | **Competitors → Category rules → Copy from event file…** | All category rules of another event file, replacing those of this series. Birth years are copied as they are; check them when the source file is from another season. |
 
 **Copy from…** opens a dialog: choose **This event file** or **Other event file…**, then the race. The dialog lists every value that changes, current and new (category rules with their position in the list), and nothing changes before **Apply**. Applying writes the editors, which save as if the values were typed (race information saves automatically; the competition editor on **Save competition**). Run *n* of the source goes to run *n* of this race; a run the source race does not have is left as it is. A forerunner that already has timing impulses cannot be removed by a copy: the save fails with **Not saved** as if it were deleted by hand.
