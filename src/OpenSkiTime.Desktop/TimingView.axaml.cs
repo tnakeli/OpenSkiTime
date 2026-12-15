@@ -199,7 +199,8 @@ public sealed partial class TimingView : UserControl
         var existing = grid.Columns.Count(x => x.Tag is "intermediate");
         for (var i = existing; i < count; i++)
         {
-            grid.Columns.Insert(4 + i, new DataGridTextColumn
+            // After the fixed columns (marker, bib, competitor, nation, current).
+            grid.Columns.Insert(5 + i, new DataGridTextColumn
             { Header = $"INTERM {i + 1}", Binding = new Binding($"Intermediates[{i}]"), Width = new DataGridLength(82), Tag = "intermediate" });
         }
         var timestamps = this.FindControl<DataGrid>("TimestampsGrid")!;

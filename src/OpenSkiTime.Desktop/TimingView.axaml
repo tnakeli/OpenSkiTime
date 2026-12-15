@@ -142,6 +142,7 @@
       <DataGridTextColumn Header="" Binding="{Binding Clock.Marker}" Width="26" />
       <DataGridTextColumn Header="BIB" Binding="{Binding BibText}" Width="56" />
       <local:CompetitorNameColumn Header="COMPETITOR" Binding="{Binding Name}" Width="*" MinWidth="110" />
+      <local:NationColumn Header="NAT" Binding="{Binding Result.Entry.Entrant.Athlete.Nation}" Width="88" />
       <DataGridTextColumn Header="CURRENT" Binding="{Binding Clock.Time}" Width="96" FontWeight="Bold" FontSize="{StaticResource RaceClockSize}" Foreground="{StaticResource AccentBrush}" />
      </DataGrid.Columns>
     </DataGrid>

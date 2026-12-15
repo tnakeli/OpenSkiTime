@@ -501,6 +501,10 @@ public partial class DesktopWorkflowTests
             Assert.All(vm.TimingChannelStates, state => Assert.False(state));
             await vm.ToggleTimingChannelCommand.ExecuteAsync("intermediate:1");
             Assert.Single(view.FindControl<DataGrid>("RunningGrid")!.Columns, x => x.Tag is "intermediate" && x.IsVisible);
+            // On course shows the nation (code and flag) like the ranking, before the running time and the intermediates.
+            var onCourseGrid = running;
+            Assert.Equal(["", "BIB", "COMPETITOR", "NAT", "CURRENT", "INTERM 1"], onCourseGrid.Columns.Where(x => x.IsVisible).Select(x => x.Header as string));
+            Assert.IsType<NationColumn>(onCourseGrid.Columns[3]);
             Assert.Single(view.FindControl<DataGrid>("TimestampsGrid")!.Columns, x => x.Tag is "intermediate" && x.IsVisible);
             Assert.Equal(5, vm.FinishedTimingRows.Count); // changing active channels preserves earlier results
             CaptureDraw(window, output, "race-intermediate-removed.png");
