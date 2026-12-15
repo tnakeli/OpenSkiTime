@@ -198,7 +198,6 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     [NotifyPropertyChangedFor(nameof(HasCompetitionHomologations))]
     private RaceType _competitionRaceType = RaceType.Fis;
     [ObservableProperty] private int _competitionRunCount = 2;
-    [ObservableProperty] private int _competitionIntermediateCount;
     [ObservableProperty] private string _competitionFisCode = string.Empty;
     [ObservableProperty] private string _competitionCourseName = string.Empty;
     [ObservableProperty] private bool _saveCourseToAllRaces;
@@ -226,7 +225,6 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         CompetitionDiscipline = value.Values.Discipline;
         CompetitionRaceType = value.Values.RaceType;
         CompetitionRunCount = value.Values.RunCount;
-        CompetitionIntermediateCount = value.Values.IntermediateCount;
         CompetitionFisCode = value.Values.FisCode ?? string.Empty;
         CompetitionCourseName = value.Values.CourseName ?? string.Empty;
         CompetitionCourseLength = value.Values.CourseLengthMeters?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
@@ -458,7 +456,6 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         CompetitionDiscipline = Discipline.Slalom;
         CompetitionRaceType = RaceType.Fis;
         CompetitionRunCount = 2;
-        CompetitionIntermediateCount = 0;
         IsCompetitionEditing = true;
         LoadCompetitionCalendar(null);
     }
@@ -476,8 +473,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             var revision = workspace.Timing?.IsActive == true
                 ? (await workspace.ReadAsync()).Revision
                 : _current?.Revision ?? throw new SeriesFileException("Open an event series first.");
-            // The intermediate count is not edited here: it follows the timing configuration (see SaveRaceIntermediatesAsync).
-            var values = (DraftCompetition() with { IntermediateCount = Competitions.FirstOrDefault(c => c.Id == _editingCompetitionId)?.Values.IntermediateCount ?? 0 }).Validated();
+            var values = DraftCompetition().Validated();
             var details = await workspace.SaveCompetitionAsync(_editingCompetitionId, values, revision, shareCourse, shareTd);
             var id = _editingCompetitionId;
             if (shareCourse || shareTd) { InvalidateCompetitionInformation(details.Competitions.Select(c => c.Id)); }
@@ -524,9 +520,13 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     private SeriesValues DraftSeries() => new(Name, Location, Organizer,
         AsDate(StartDateText, "Start date"), AsDate(EndDateText, "End date"), Nation, Season);
 
+    // The intermediate count is not edited with the competition: it follows the timing configuration (see
+    // ApplyRaceIntermediatesAsync), so a draft keeps the saved count of the series, which timing may have changed.
+    private int SavedIntermediateCount() => _current?.Competitions.FirstOrDefault(c => c.Id == _editingCompetitionId)?.Values.IntermediateCount ?? 0;
+
     private CompetitionValues DraftCompetition() => new(
         CompetitionName, CompetitionShortLabel, AsDate(CompetitionDateText, "Competition date"),
-        CompetitionDiscipline, CompetitionRaceType, CompetitionRunCount, CompetitionIntermediateCount,
+        CompetitionDiscipline, CompetitionRaceType, CompetitionRunCount, SavedIntermediateCount(),
         CompetitionFisCode, CompetitionCourseName,
         OptionalInt(CompetitionStartAltitude, "Start altitude"),
         OptionalInt(CompetitionFinishAltitude, "Finish altitude"),

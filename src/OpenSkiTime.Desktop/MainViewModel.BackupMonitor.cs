@@ -7,7 +7,11 @@ using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Desktop;
 
-public sealed record BackupMonitorRow(int Bib, string Position, string A, string B, string Difference, string Status);
+public sealed record BackupMonitorRow(int Bib, string Position, string A, string B, string Difference, string Status)
+{
+    // Sort key of the shown difference (full precision, exact decimal): numeric order, negative values included.
+    public decimal? DifferenceValue => decimal.TryParse(Difference, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
+}
 
 public sealed partial class MainViewModel
 {

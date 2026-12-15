@@ -92,7 +92,7 @@ public sealed partial class MainViewModel
                     ? $"{calendar.Location} {race.EventCode}" : CompetitionName),
                 string.IsNullOrWhiteSpace(CompetitionShortLabel) ? $"{race.EventCode} {calendar.Gender} {codex}" : CompetitionShortLabel,
                 race.Date, discipline, RaceType.Fis, id is null && discipline is Discipline.Downhill or Discipline.SuperG ? 1 : CompetitionRunCount,
-                CompetitionIntermediateCount, codex, CompetitionCourseName,
+                SavedIntermediateCount(), codex, CompetitionCourseName,
                 OptionalInt(CompetitionStartAltitude, "Start altitude"), OptionalInt(CompetitionFinishAltitude, "Finish altitude"),
                 OptionalInt(CompetitionVerticalDrop, "Drop"), CompetitionHomologation, calendar,
                 OptionalInt(CompetitionCourseLength, "Course length")).Validated();

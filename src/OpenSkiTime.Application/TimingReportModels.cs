@@ -27,6 +27,9 @@ public sealed record TimingReportHeader(int Season = 0, string Codex = "", strin
     string Category = "", string Gender = "", string EventName = "", string Place = "", DateOnly Date = default)
 {
     public int? TimingLevel { get; init; }
+    // True when the level was taken from the race's FIS category and not chosen: it then follows a category change.
+    // Absent in drafts saved before; a level saved then counts as chosen.
+    public bool TimingLevelFromCategory { get; init; }
 }
 public sealed record TimingReportStamp(long Ticks, int Precision, string SourceReference = "", bool Verified = true);
 public sealed record TimingReportBib

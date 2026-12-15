@@ -51,6 +51,9 @@ public sealed class BackupMonitorLayoutTests
             Assert.Equal(["Finish"], grid.CollectionView!.Cast<BackupMonitorRow>().Select(x => x.Position));
             GridColumnFilters.SetFilter(grid, "Position", "");
             Assert.Equal(2, grid.CollectionView!.Cast<BackupMonitorRow>().Count());
+            // Differences sort by value, not by their text: -0.1 before -0.01.
+            Assert.True(new BackupMonitorRow(1, "Start", "", "", "-0.1000000", "").DifferenceValue < new BackupMonitorRow(1, "Start", "", "", "-0.0100000", "").DifferenceValue);
+            Assert.Equal("DifferenceValue", grid.Columns.Single(x => x.Header as string == "B − A (s)").SortMemberPath);
             var handGrid = view.FindControl<DataGrid>("HandTimesGrid")!;
             Assert.True(handGrid.CanUserSortColumns); Assert.True(GridColumnFilters.GetIsEnabled(handGrid));
             var startHeight = view.FindControl<DataGrid>("AtStartGrid")!.Bounds.Height;

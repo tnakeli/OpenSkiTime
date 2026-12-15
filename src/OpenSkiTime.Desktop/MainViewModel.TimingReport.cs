@@ -67,7 +67,12 @@ public sealed partial class MainViewModel
     partial void OnReportCheckBChanged(string value) => ReportChanged();
     partial void OnReportCheckAStartChanged(string value) => ReportChanged();
     partial void OnReportCheckBStartChanged(string value) => ReportChanged();
-    partial void OnReportLevelChanged(int? value) => ReportChanged();
+    private bool _reportLevelFromCategory;
+    partial void OnReportLevelChanged(int? value)
+    {
+        if (!_reportLoading) { _reportLevelFromCategory = false; }
+        ReportChanged();
+    }
     partial void OnReportReviewedChanged(bool value) => ReportChanged(false);
     partial void OnReportCertifiedChanged(bool value) => ReportChanged(false);
     private void ReportChanged(bool invalidateReview = true)
@@ -167,8 +172,11 @@ public sealed partial class MainViewModel
                         ? savedRun.AllResultsA ? [] : savedRun.MissedA.GroupBy(m => m.Bib).Select(g => g.Last()).ToArray()
                         : run.MissedA }).ToArray();
             var fingerprint = TimingReportProjection.Fingerprint(sources);
-            // A level not chosen yet comes from the FIS category of the race; the operator can still change it.
-            header = header with { TimingLevel = draft.Header.TimingLevel ?? FisTimingLevels.ForCategory(calendar?.Category) };
+            // A level not chosen comes from the FIS category of the race and follows it; a chosen level stays.
+            var categoryLevel = FisTimingLevels.ForCategory(calendar?.Category);
+            header = draft.Header.TimingLevel is null || draft.Header.TimingLevelFromCategory
+                ? header with { TimingLevel = categoryLevel, TimingLevelFromCategory = categoryLevel is not null }
+                : header with { TimingLevel = draft.Header.TimingLevel };
             var stale = draft.SourceFingerprint != fingerprint || draft.Header != header || draft.Defaults != ReportDefaults;
             draft = draft with { Defaults = ReportDefaults, Header = header, TechnicalDelegate = td is null ? new() : new(td.FirstName, td.LastName, td.Nation, Number: td.Number),
                 Runs = runs, SourceFingerprint = fingerprint, Reviewed = !stale && draft.Reviewed, CertifyFis = !stale && draft.CertifyFis };
@@ -212,7 +220,7 @@ public sealed partial class MainViewModel
             ReportSync = TimingReportEvidenceRow.Format(draft.Sync); ReportHandSync = TimingReportEvidenceRow.Format(draft.HandSync);
             ReportCheckA = TimingReportEvidenceRow.Format(draft.SyncCheckA); ReportCheckB = TimingReportEvidenceRow.Format(draft.SyncCheckB);
             ReportCheckAStart = TimingReportEvidenceRow.Format(draft.SyncCheckAStart); ReportCheckBStart = TimingReportEvidenceRow.Format(draft.SyncCheckBStart);
-            ReportLevel = draft.Header.TimingLevel;
+            ReportLevel = draft.Header.TimingLevel; _reportLevelFromCategory = draft.Header.TimingLevelFromCategory;
             ReportReviewed = draft.Reviewed; ReportCertified = draft.CertifyFis;
             var dropped = false;
             foreach (var source in _reportSources.OrderBy(x => x.List.Plan.RunNumber))
@@ -344,7 +352,7 @@ public sealed partial class MainViewModel
         return draft with { Sync = parser.Read(ReportSync, draft.Sync, date), HandSync = parser.Read(ReportHandSync, draft.HandSync, date),
             SyncCheckA = parser.Read(ReportCheckA, draft.SyncCheckA, date), SyncCheckB = parser.Read(ReportCheckB, draft.SyncCheckB, date),
             SyncCheckAStart = parser.Read(ReportCheckAStart, draft.SyncCheckAStart, date), SyncCheckBStart = parser.Read(ReportCheckBStart, draft.SyncCheckBStart, date),
-            Defaults = ReportDefaults, Header = draft.Header with { TimingLevel = ReportLevel },
+            Defaults = ReportDefaults, Header = draft.Header with { TimingLevel = ReportLevel, TimingLevelFromCategory = _reportLevelFromCategory && ReportLevel is not null },
             Reviewed = ReportReviewed, CertifyFis = ReportCertified, Associations = associations.ToArray(),
             Runs = ReportRuns.Select(r => r.Source with { First = Sample(r.Run, r.Source.First), Last = Sample(r.Run, r.Source.Last), Comment = r.Comment, AllResultsA = r.AllResultsA,
                 MissedA = r.AllResultsA ? [] : ReportMissed.Where(m => m.Run == r.Run).Select(m => new TimingReportMissed(m.Bib, m.Reason, m.TimeFrom)).ToArray() }).ToArray() };

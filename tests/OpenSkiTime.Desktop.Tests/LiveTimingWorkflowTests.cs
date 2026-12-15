@@ -319,8 +319,9 @@ public partial class DesktopWorkflowTests
                 var localId=new Uri(local.PublicUrl).Segments[^1]; var cloudId=new Uri(cloud.PublicUrl).Segments[^1];
                 UseSimulatorTiming(vm, 2);
                 await vm.StartTimingAsync();
-                vm.ShowCompetitionsCommand.Execute(null); vm.SelectedCompetition=vm.Competitions.Single(); vm.CompetitionIntermediateCount=1;
-                await vm.SaveCompetitionCommand.ExecuteAsync(null); Assert.False(vm.IsError,vm.StatusMessage);
+                // Starting timing with the configured intermediate saved it to the race; reopening the run keeps it.
+                Assert.Equal(1,(await workspace.ReadAsync()).Competitions.Single().Values.IntermediateCount);
+                vm.ShowCompetitionsCommand.Execute(null);
                 await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition,1)); Assert.False(vm.IsError,vm.StatusMessage);
                 await vm.ToggleTimingChannelCommand.ExecuteAsync("start"); await vm.ToggleTimingChannelCommand.ExecuteAsync("finish"); await vm.ToggleTimingChannelCommand.ExecuteAsync("intermediate:1");
                 var bib=vm.TimingRows[0].Bib; vm.SimulationTime="12:00:00.1234567";

@@ -316,7 +316,8 @@ public sealed partial class MainViewModel
         if (entering && timing.IsActive && timing.ListId is not null && _timingList is not null)
         { await HoldTimingChannelsAsync(timing); }
         var changingRun = timing.ListId != list.Id;
-        var currentCompetition = Competitions.Single(x => x.Id == destination.Competition.Id);
+        // The saved series, not the race list: the intermediate count can change in timing without a list reload.
+        var currentCompetition = (_current?.Competitions ?? Competitions).Single(x => x.Id == destination.Competition.Id);
         if (changingRun || !timing.IsActive) { await SelectTimingRunAsync(timing, list.Id); }
         else if (_timingList?.Plan.Competition.IntermediateCount != currentCompetition.Values.IntermediateCount)
         { await timing.RefreshIntermediateCountAsync(); }
@@ -350,7 +351,6 @@ public sealed partial class MainViewModel
                 if (TimingStartRole.ReplayPath.Length == 0) { TimingStartRole.ReplayPath = replayPath; }
             }
         }
-        await ApplyRaceIntermediatesAsync(timing, lists.Revisions.Any(x => x.HasCapture));
         _previousTiming = null;
         if (list.Plan.SourceListId is { } previousId)
         {
@@ -382,41 +382,51 @@ public sealed partial class MainViewModel
         _timingTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => { RefreshTiming(); RetryTimingStart(); });
         _timingTimer.Start();
         NotifyTiming();
-        SetStatus("Timing changes save automatically. Original device data and correction history are retained." + _timingIntermediatesNote);
+        SetStatus("Timing changes save automatically. Original device data and correction history are retained.");
     }
 
-    // The race's intermediate count is not entered anywhere: it is the number of intermediates configured for timing
-    // (Settings > Timing devices), saved to the race in the event file when Timing opens one of its runs, so results,
-    // reports and the file on another computer use it. A race that already has timing input never loses intermediates
-    // this way, so splits already timed stay in its results. Returns the count kept when fewer are configured.
+    // The race's intermediate count is not entered anywhere: it is the number of intermediates of the validated primary
+    // timing configuration (Settings > Timing devices), saved to the race in the event file each time timing starts for
+    // one of its runs, before capture opens, so results, reports and the file on another computer use it. A race that
+    // already has timing input keeps its intermediates when fewer are configured, so splits already timed stay in its
+    // results. The race is read with its revision, so a concurrent change is a conflict, never overwritten; a failure
+    // stops timing from starting and the start is retried. Only the saved series snapshot is updated: unsaved editors stay.
     private string _timingIntermediatesNote = "";
 
-    // On opening a run and on returning to Timing (from Settings, where the intermediates are configured).
-    private async Task ApplyRaceIntermediatesAsync(TimingWorkspace timing, bool? hasTiming = null)
+    private async Task ApplyRaceIntermediatesAsync(TimingWorkspace timing, int configured)
     {
-        if (TimingCompetition is not { } competition || _timingList is null) { return; }
-        hasTiming ??= (await workspace.ReadStartListsAsync(competition.Id)).Revisions.Any(x => x.HasCapture);
-        var kept = await SaveRaceIntermediatesAsync(competition.Id, hasTiming.Value);
-        _timingIntermediatesNote = kept is { } count
-            ? $" The race keeps {count} intermediate(s): it has timing already, and fewer are configured in Settings." : "";
-        var current = TimingCompetition.Values.IntermediateCount;
+        if (TimingCompetition is not { } shown || _timingList is null) { return; }
+        _timingIntermediatesNote = "";
+        var series = await workspace.ReadAsync();
+        var read = series.Revision;
+        var competition = series.Competitions.Single(x => x.Id == shown.Id);
+        var saved = competition.Values.IntermediateCount;
+        if (configured != saved)
+        {
+            if (configured < saved && (await workspace.ReadStartListsAsync(competition.Id)).Revisions.Any(x => x.HasCapture))
+            { _timingIntermediatesNote = $" The race keeps {saved} intermediate(s): it has timing already, and fewer are configured in Settings."; }
+            else
+            {
+                series = await workspace.SaveCompetitionAsync(competition.Id, competition.Values with { IntermediateCount = configured }, series.Revision);
+                competition = series.Competitions.Single(x => x.Id == shown.Id);
+            }
+        }
+        // Only the competition the timing saved is taken over: a change another window made meanwhile stays unseen, so
+        // a later save of this window's series values is still a conflict rather than silently overwriting it.
+        if (_current is { } known && known.Id == series.Id)
+        {
+            var seen = known.Revision == read;
+            _current = known with
+            {
+                Competitions = known.Competitions.Select(x => x.Id == competition.Id ? competition : x).ToArray(),
+                Revision = seen ? series.Revision : known.Revision,
+            };
+        }
+        TimingCompetition = competition;
+        var current = competition.Values.IntermediateCount;
         if (current == _timingList.Plan.Competition.IntermediateCount) { return; }
         if (timing.ListId == _timingList.Id) { await timing.RefreshIntermediateCountAsync(); }
         _timingList = _timingList with { Plan = _timingList.Plan with { Competition = _timingList.Plan.Competition with { IntermediateCount = current } } };
-    }
-
-    private async Task<int?> SaveRaceIntermediatesAsync(Guid competitionId, bool hasTiming)
-    {
-        var competition = Competitions.Single(x => x.Id == competitionId);
-        var configured = TimingIntermediateRoles.Count;
-        var saved = competition.Values.IntermediateCount;
-        if (configured == saved) { return null; }
-        if (configured < saved && hasTiming) { return saved; }
-        var details = await workspace.SaveCompetitionAsync(competitionId, competition.Values with { IntermediateCount = configured },
-            (await workspace.ReadAsync()).Revision);
-        Apply(details);
-        TimingCompetition = Competitions.Single(x => x.Id == competitionId);
-        return null;
     }
 
     // ALGE Results history is read from when this run's capture first started (so triggers during an interruption are

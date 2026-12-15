@@ -32,6 +32,22 @@ public sealed class TimingPreferencesStoreTests : IDisposable
     }
 
     [Fact]
+    public void FormerBClockDefaultsAreReplacedOnceAndAChosenOneMillisecondStays()
+    {
+        var timy = new TimingConnection(TimingSourceType.TimyUsb) { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&A1" };
+        var configuration = new TimingRoleConfiguration([new(TimingRole.Start, timy, 0), new(TimingRole.Finish, timy, 1)])
+        { BackupWarnings = new(1, 10, 5) };
+        var store = new TimingPreferencesStore(_root);
+        store.Save(configuration);
+        // Saved now, 1 ms / 10 ms are the operator's choice and stay.
+        Assert.Equal(new BackupClockWarnings(1, 10, 5), store.Load()!.BackupWarnings);
+        // A file saved before the defaults changed has no marker: its 1 ms / 10 ms were the defaults.
+        var path = Path.Combine(_root, "timing-roles.json");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("\"BackupWarningDefaults\": 2", "\"BackupWarningDefaults\": null", StringComparison.Ordinal));
+        Assert.Equal(new BackupClockWarnings(50, 100, 5), store.Load()!.BackupWarnings);
+    }
+
+    [Fact]
     public void HandClocksSurviveSaveAndLoadByRoleName()
     {
         var timy = new TimingConnection(TimingSourceType.TimyUsb) { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&11" };

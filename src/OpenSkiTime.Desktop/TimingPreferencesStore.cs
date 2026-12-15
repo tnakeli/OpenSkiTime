@@ -20,7 +20,12 @@ public sealed class TimingPreferencesStore(string? directory = null)
     private string LegacyAuxiliaryPath => Path.Combine(_directory, "auxiliary-settings.json");
 
     private sealed record Document(int Version, TimingRoleConfigurationDocument Configuration);
-    private sealed record TimingRoleConfigurationDocument(TimingSourceAssignment[] Assignments, BackupClockWarnings BackupWarnings);
+    // BackupWarningDefaults: 2 once the B Clock warnings were saved with the current defaults known (50 ms / 100 ms). A file
+    // without it was saved when 1 ms / 10 ms were the defaults, so those values are taken as defaults and replaced once;
+    // after that, 1 ms / 10 ms saved by the operator stay. Older versions ignore the field.
+    private const int BackupWarningDefaultsVersion = 2;
+    private sealed record TimingRoleConfigurationDocument(TimingSourceAssignment[] Assignments, BackupClockWarnings BackupWarnings,
+        int? BackupWarningDefaults = null);
 
     // Legacy shapes, read only for migration.
     private sealed record LegacyTiming(string Source, string Port, string UsbId, int Baud,
@@ -40,7 +45,10 @@ public sealed class TimingPreferencesStore(string? directory = null)
                 var document = JsonSerializer.Deserialize<Document>(File.ReadAllText(RolePath), s_json);
                 if (document is not { Version: FormatVersion, Configuration: { } c }) { return null; }
                 var configuration = new TimingRoleConfiguration(c.Assignments ?? [])
-                { BackupWarnings = c.BackupWarnings?.WithoutFormerDefaults() ?? new() };
+                {
+                    BackupWarnings = c.BackupWarningDefaults >= BackupWarningDefaultsVersion ? c.BackupWarnings ?? new()
+                        : c.BackupWarnings?.WithoutFormerDefaults() ?? new()
+                };
                 return new(configuration, []);
             }
             return Migrate();
@@ -53,7 +61,7 @@ public sealed class TimingPreferencesStore(string? directory = null)
         ArgumentNullException.ThrowIfNull(configuration);
         configuration.Validate();
         Directory.CreateDirectory(_directory);
-        var document = new Document(FormatVersion, new(configuration.Assignments.ToArray(), configuration.BackupWarnings));
+        var document = new Document(FormatVersion, new(configuration.Assignments.ToArray(), configuration.BackupWarnings, BackupWarningDefaultsVersion));
         var temporary = RolePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try { File.WriteAllText(temporary, JsonSerializer.Serialize(document, s_json)); File.Move(temporary, RolePath, overwrite: true); }
         finally { if (File.Exists(temporary)) { File.Delete(temporary); } }

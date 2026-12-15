@@ -73,17 +73,20 @@ public partial class DesktopWorkflowTests
             try
             {
                 var view = window.FindControl<TimingView>("TimingWorkspace")!;
+                // An invalid primary configuration (I1 on the start channel) does not start timing and changes nothing.
+                UseSimulatorTiming(vm, 0);
+                await vm.StartTimingAsync();
+                Assert.False(vm.IsTimingConnected);
+                Assert.Equal(0, (await workspace.ReadAsync()).Competitions.Single().Values.IntermediateCount);
+
+                // Starting timing saves the configured intermediate to the race; nothing is entered in Competitions.
                 UseSimulatorTiming(vm, 2);
+                vm.Location = "Unsaved place";
                 await vm.StartTimingAsync();
                 Assert.True(vm.IsTimingConnected);
-                // The run was opened before the intermediate was configured: the race has none yet.
-                Assert.Empty(vm.TimingCheckpoints);
-
-                // Opening the run again saves the configured intermediate to the race; nothing is entered in Competitions.
-                vm.ShowCompetitionsCommand.Execute(null);
-                await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-                Assert.False(vm.IsError, vm.StatusMessage);
                 Assert.Equal(1, (await workspace.ReadAsync()).Competitions.Single().Values.IntermediateCount);
+                // Only the saved snapshot changes: an unsaved series edit stays on screen.
+                Assert.Equal("Unsaved place", vm.Location);
                 Assert.True(vm.IsTimingConnected);
                 Assert.Single(vm.TimingCheckpoints);
                 Assert.Single(vm.TimingRows[0].Result.Splits);
