@@ -250,25 +250,30 @@ public sealed class LiveControlPanelConnectionTests
                 while (!_stop.IsCancellationRequested)
                 {
                     using var tcp = await _listener.AcceptTcpClientAsync(_stop.Token);
-                    var stream = tcp.GetStream();
-                    using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
-                    var buffer = new char[4096]; var pending = "";
-                    while (await reader.ReadAsync(buffer, _stop.Token) is var count and > 0)
-                    {
-                        pending += new string(buffer, 0, count);
-                        for (var end = pending.IndexOf("</livetiming>", StringComparison.Ordinal); end >= 0; end = pending.IndexOf("</livetiming>", StringComparison.Ordinal))
-                        {
-                            end += "</livetiming>".Length;
-                            var root = System.Xml.Linq.XDocument.Parse(pending[..end]).Root!;
-                            pending = pending[end..];
-                            Codexes.Enqueue((string)root.Attribute("codex")!);
-                            var reply = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><livetiming sequence=\"{(string)root.Attribute("sequence")!}\"></livetiming>";
-                            await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(reply), _stop.Token);
-                        }
-                    }
+                    try { await ServeConnectionAsync(tcp.GetStream()); }
+                    // The channel may reset its connection when it stops or moves to another race; the next one is accepted.
+                    catch (IOException) when (!_stop.IsCancellationRequested) { }
                 }
             }
             catch (Exception ex) when (_stop.IsCancellationRequested && ex is OperationCanceledException or IOException or ObjectDisposedException) { }
+        }
+        private async Task ServeConnectionAsync(System.Net.Sockets.NetworkStream stream)
+        {
+            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+            var buffer = new char[4096]; var pending = "";
+            while (await reader.ReadAsync(buffer, _stop.Token) is var count and > 0)
+            {
+                pending += new string(buffer, 0, count);
+                for (var end = pending.IndexOf("</livetiming>", StringComparison.Ordinal); end >= 0; end = pending.IndexOf("</livetiming>", StringComparison.Ordinal))
+                {
+                    end += "</livetiming>".Length;
+                    var root = System.Xml.Linq.XDocument.Parse(pending[..end]).Root!;
+                    pending = pending[end..];
+                    Codexes.Enqueue((string)root.Attribute("codex")!);
+                    var reply = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><livetiming sequence=\"{(string)root.Attribute("sequence")!}\"></livetiming>";
+                    await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(reply), _stop.Token);
+                }
+            }
         }
         public async ValueTask DisposeAsync()
         {
