@@ -51,6 +51,7 @@ internal static class FissiTestApi
     {
         private readonly Dictionary<(string Codex, DateOnly Date), string> _races = [];
         public string this[string codex, DateOnly date] { set => _races[(codex, date)] = value; }
+        public void Remove(string codex, DateOnly date) => _races.Remove((codex, date));
         public string? Find(string codex, DateOnly? date) => _races.Where(x => x.Key.Codex == codex && (date is null || x.Key.Date == date))
             .OrderByDescending(x => x.Key.Date).Select(x => x.Value).FirstOrDefault();
     }

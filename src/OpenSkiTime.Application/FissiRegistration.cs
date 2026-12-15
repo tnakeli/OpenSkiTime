@@ -5,7 +5,7 @@ public enum FissiRaceStatus
     Ready, DateDiffers, NoneRegistered, NoCodex, NotFound, RaceDiffers, SeveralMatches, StartListSaved,
 }
 
-/// <summary>A race of regs.fissi.fi. Discipline and gender (M or W) are empty when the service does not tell them.</summary>
+/// <summary>A race of regs.fissi.fi. Gender is M, W or A (mixed, as in the FIS calendar); discipline and gender are empty when the service does not tell them.</summary>
 public sealed record FissiRace(string Codex, DateOnly Date, string Discipline, string Gender);
 
 /// <summary>A registered athlete; the name is one text ("First name SURNAME").</summary>

@@ -132,6 +132,8 @@ public static class FissiApiJson
     {
         "M" or "MEN" or "MALE" or "MIEHET" => "M",
         "W" or "L" or "F" or "WOMEN" or "LADIES" or "FEMALE" or "NAISET" => "W",
+        // Mixed is told apart from an unknown gender: a race found without a codex must tell it.
+        "A" or "X" or "MIXED" or "MIX" or "SEKA" => "A",
         _ => string.Empty,
     };
 
@@ -191,7 +193,9 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
         var dates = seriesDates ?? competitions.Select(x => x.Values.Date).ToArray();
         foreach (var day in competitions.Where((_, i) => found[i] is null).Select(x => x.Values.Date).Distinct().ToArray())
         {
-            var typed = competitions.Select(x => _service.Codex(x.Values.FisCode)?.ToUpperInvariant()).Where(x => x is not null).ToHashSet();
+            // A race that a typed codex found for its own competition is taken; one it found but did not use (another kind of
+            // race, another date) is still read, so that it can make a match of the day ambiguous.
+            var typed = found.Where(x => x?.Registrations is not null).Select(x => x!.Registrations!.Race.Codex.ToUpperInvariant()).ToHashSet();
             var races = new List<FissiRegistrations>();
             var count = Math.Max(dates.Count(x => x == day), competitions.Count(x => x.Values.Date == day));
             foreach (var codex in FissiService.DayCodexes(day, count).Where(x => !typed.Contains(x)))
@@ -233,22 +237,30 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
             : found.Race.Date == values.Date ? FissiRaceStatus.Ready : FissiRaceStatus.DateDiffers, found);
     }
 
-    // A race found without a codex must tell its discipline and gender, and both must be the competition's: a mixed race
-    // is the race only of a mixed competition.
+    // A race found without a codex must tell its discipline and gender, and both must be told by the competition and be
+    // its own: a mixed race is the race only of a mixed competition, and a competition of another discipline has none.
     private static bool IdentifiedRace(CompetitionValues competition, FissiRace race)
-        => race.Discipline.Length > 0 && SameRace(competition, race)
-            && CompetitionGenderRule.Required(competition.Calendar?.Gender) == CompetitionGenderRule.Required(race.Gender);
+    {
+        var gender = competition.Calendar?.Gender?.Trim().ToUpperInvariant() switch
+        {
+            "M" => "M", "W" or "L" => "W", "A" => "A", _ => null,
+        };
+        return race.Discipline.Length > 0 && race.Discipline == DisciplineCode(competition.Discipline)
+            && gender is not null && race.Gender == gender;
+    }
+
+    private static string DisciplineCode(Discipline discipline) => discipline switch
+    {
+        Discipline.Slalom => "SL", Discipline.GiantSlalom => "GS", Discipline.SuperG => "SG",
+        Discipline.Downhill => "DH", Discipline.AlpineCombined => "AC", _ => string.Empty,
+    };
 
     // Compared only when both sides tell it.
     private static bool SameRace(CompetitionValues competition, FissiRace race)
     {
         var gender = CompetitionGenderRule.Required(competition.Calendar?.Gender);
         var raceGender = CompetitionGenderRule.Required(race.Gender);
-        var discipline = competition.Discipline switch
-        {
-            Discipline.Slalom => "SL", Discipline.GiantSlalom => "GS", Discipline.SuperG => "SG",
-            Discipline.Downhill => "DH", Discipline.AlpineCombined => "AC", _ => string.Empty,
-        };
+        var discipline = DisciplineCode(competition.Discipline);
         return (gender is null || raceGender is null || gender == raceGender)
             && (discipline.Length == 0 || race.Discipline.Length == 0 || race.Discipline == discipline);
     }
