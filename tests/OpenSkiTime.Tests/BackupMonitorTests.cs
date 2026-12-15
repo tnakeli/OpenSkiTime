@@ -27,6 +27,20 @@ public sealed class BackupMonitorTests
         Assert.Empty(monitor.Update(null, timed, [], TimingRulesTests.At.AddMinutes(3), policy).Rows);
     }
 
+    [Theory]
+    // Differences of two independent Timy clocks in a race: starts within about 10 ms, finishes within about 25 ms.
+    [InlineData(0, 73, false)]
+    [InlineData(0, 89, false)]
+    [InlineData(1, -224, false)]
+    [InlineData(1, 163, false)]
+    [InlineData(0, 501, true)]
+    [InlineData(1, 1001, true)]
+    public void DefaultWarningsAllowOrdinaryDeviceSpread(int channel, int tenthsOfMillisecond, bool warns)
+    {
+        var warning = new BackupComparisonPolicy().Warning(channel, tenthsOfMillisecond * TimeSpan.TicksPerMillisecond / 10, TimeSpan.Zero);
+        Assert.Equal(warns, warning is not null);
+    }
+
     [Fact]
     public void LargeImpulseAndElapsedDifferencesRemainAfterDisplayExpiresWithoutChangingA()
     {
@@ -37,12 +51,12 @@ public sealed class BackupMonitorTests
             new(DecisionKind.Assignment, x.Key), new(DecisionKind.Assignment, x.Key, Bib: 1))).ToArray();
         var empty = TimingEngine.Replay(list, [], [], 0, 1);
         var timed = TimingEngine.Replay(list, a, audit, 0, 1);
-        var b = a.Select((x, i) => x with { Key = "B" + i, DeviceTicks = x.DeviceTicks + (i == 0 ? 2 : 30) * TimeSpan.TicksPerMillisecond }).ToArray();
+        var b = a.Select((x, i) => x with { Key = "B" + i, DeviceTicks = x.DeviceTicks + (i == 0 ? 60 : 250) * TimeSpan.TicksPerMillisecond }).ToArray();
         var monitor = new BackupMonitor(); var session = Guid.NewGuid(); var policy = new BackupComparisonPolicy();
         monitor.Update(session, empty, [], TimingRulesTests.At, policy);
         var comparison = monitor.Update(session, timed, b, TimingRulesTests.At, policy);
         Assert.Equal(3, comparison.Warnings.Count);
-        Assert.Contains(comparison.Rows, x => x.IsElapsed && x.DifferenceTicks == 28 * TimeSpan.TicksPerMillisecond);
+        Assert.Contains(comparison.Rows, x => x.IsElapsed && x.DifferenceTicks == 190 * TimeSpan.TicksPerMillisecond);
         var display = new BackupDisplayWindow(); display.Show(TimingRulesTests.At);
         Assert.True(display.IsVisible(TimingRulesTests.At.AddSeconds(29)));
         Assert.False(display.IsVisible(TimingRulesTests.At.AddSeconds(30)));

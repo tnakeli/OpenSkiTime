@@ -228,7 +228,7 @@
   <Border Name="HandTimesPanel" IsVisible="{Binding ShowHandTimes}" Classes="racePane" Padding="6" MaxHeight="220">
    <Grid RowDefinitions="Auto,Auto">
     <Grid ColumnDefinitions="*,Auto"><TextBlock Name="HandTimesLabelText" Text="{Binding HandTimesLabel}" Classes="fieldLabel" VerticalAlignment="Center" /><Button Name="HideHandTimesButton" Grid.Column="1" Content="Hide hand times" Command="{Binding ToggleHandTimesCommand}" Classes="secondaryAction compactAction" Focusable="False" /></Grid>
-    <DataGrid Grid.Row="1" Name="HandTimesGrid" ItemsSource="{Binding HandTimingRows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False" RowHeight="24" MaxHeight="185" Focusable="False">
+    <DataGrid Grid.Row="1" Name="HandTimesGrid" ItemsSource="{Binding HandTimingRows}" AutoGenerateColumns="False" IsReadOnly="True" local:GridColumnFilters.IsEnabled="True" RowHeight="24" MaxHeight="185" Focusable="False">
      <DataGrid.Columns>
       <DataGridTextColumn Header="BIB" Binding="{Binding Bib}" Width="Auto" MinWidth="48" /><DataGridTextColumn Header="POINT" Binding="{Binding Point}" Width="70" />
       <DataGridTextColumn Header="A" Binding="{Binding A}" Width="160" /><DataGridTextColumn Header="HAND" Binding="{Binding Hand}" Width="160" />
@@ -240,7 +240,7 @@
   <Border Name="BackupTimesPanel" IsVisible="{Binding ShowBackupTimes}" Classes="racePane" Padding="6" MaxHeight="180">
    <Grid RowDefinitions="Auto,Auto">
     <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding BackupDisplayLabel}" Classes="fieldLabel" VerticalAlignment="Center" /><Button Name="HideBackupButton" Grid.Column="1" Content="Hide B" Command="{Binding HideBackupCommand}" Classes="secondaryAction compactAction" Focusable="False" /></Grid>
-    <DataGrid Grid.Row="1" Name="BackupTimesGrid" ItemsSource="{Binding BackupMonitorRows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False" RowHeight="24" MaxHeight="145" Focusable="False">
+    <DataGrid Grid.Row="1" Name="BackupTimesGrid" ItemsSource="{Binding BackupMonitorRows}" AutoGenerateColumns="False" IsReadOnly="True" local:GridColumnFilters.IsEnabled="True" RowHeight="24" MaxHeight="145" Focusable="False">
      <DataGrid.Columns>
       <DataGridTextColumn Header="BIB" Binding="{Binding Bib}" Width="48" /><DataGridTextColumn Header="POINT" Binding="{Binding Position}" Width="70" />
       <DataGridTextColumn Header="A" Binding="{Binding A}" Width="160" /><DataGridTextColumn Header="B" Binding="{Binding B}" Width="160" />

@@ -160,7 +160,7 @@ public sealed partial class MainViewModel
             ConfigureTimingCheckpoints();
             SetTimingProblem("");
             RefreshTiming();
-            SetStatus("Timing is on HOLD. Check the race, then resume each timing position before assigning impulses.");
+            SetStatus("Timing is on HOLD. Check the race, then resume each timing position before assigning impulses." + _timingIntermediatesNote);
             // B Clock follows only after A is capturing. It runs detached and reports through B Clock status only.
             StartBackupClock(date, since);
             // Hand clocks follow the same way: detached, reported through hand clock status only.

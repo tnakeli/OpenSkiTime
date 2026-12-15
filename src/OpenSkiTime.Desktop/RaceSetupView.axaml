@@ -1,0 +1,263 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:OpenSkiTime.Desktop"
+             x:Class="OpenSkiTime.Desktop.RaceSetupView" x:CompileBindings="False">
+  <!-- Every parameter of one race, by area on its own tab. Each tab header counts the given parameters (green when all
+       are given) and lists the missing ones in its tooltip and at the top of the tab. A view led by its tabs: full width. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="card" Margin="0,0,0,8">
+      <Grid ColumnDefinitions="Auto,12,Auto,*" VerticalAlignment="Center">
+        <TextBlock Text="Race setup" Classes="cardTitle" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="2" Name="RaceSetupCompetitionPicker" ItemsSource="{Binding Competitions}" SelectedItem="{Binding SetupCompetition}"
+                  MinWidth="320" ToolTip.Tip="The race whose parameters are shown">
+          <ComboBox.ItemTemplate><DataTemplate>
+            <TextBlock><Run Text="{Binding Values.ShortLabel}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Values.Name}" /></TextBlock>
+          </DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBlock Grid.Column="3" Text="Add a competition first." Classes="supportingText" Margin="12,0,0,0" VerticalAlignment="Center"
+                   IsVisible="{Binding !Competitions.Count}" />
+      </Grid>
+    </Border>
+
+    <TabControl Name="RaceSetupTabs" Classes="pageTabs" SelectedIndex="{Binding SelectedRaceSetupTab}" IsVisible="{Binding HasSetupCompetition}">
+      <!-- Competition -->
+      <TabItem Name="RaceSetupCompetitionTab">
+        <TabItem.Header>
+          <StackPanel Orientation="Horizontal" Spacing="8" ToolTip.Tip="{Binding SetupCompetitionProgress.MissingText}">
+            <TextBlock Text="Competition" VerticalAlignment="Center" />
+            <Border Classes="chip" Classes.green="{Binding SetupCompetitionProgress.IsComplete}" Classes.warning="{Binding SetupCompetitionProgress.IsIncomplete}">
+              <TextBlock Text="{Binding SetupCompetitionProgress.CountText}" />
+            </Border>
+          </StackPanel>
+        </TabItem.Header>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <Panel>
+          <TextBlock Classes="supportingText" TextWrapping="Wrap" IsVisible="{Binding !IsSetupCompetitionEditor}"
+                     Text="The competition editor has unsaved changes of another competition. Save or discard them in Competitions to edit this race here." />
+          <StackPanel Classes="tabPage" IsVisible="{Binding IsSetupCompetitionEditor}">
+            <TextBlock Text="{Binding SetupCompetitionProgress.MissingText}" Classes="supportingText" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,*,*,*,*,*,*,*,*,*,*,*" ColumnSpacing="12">
+              <Border Grid.ColumnSpan="8" Classes="card">
+                <StackPanel Spacing="{DynamicResource FormGap}">
+                  <Grid Classes="cardHeader"><TextBlock Text="Race" Classes="cardTitle" /></Grid>
+                  <local:FormRow>
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="SHORT NAME *" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionShortLabel}" /></StackPanel>
+                    <StackPanel Grid.Column="3" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="EVENT NAME *" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionName}" /></StackPanel>
+                    <StackPanel Grid.Column="9" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="DATE *" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionDateText}" PlaceholderText="dd.mm.yyyy" MaxLength="10" /></StackPanel>
+                  </local:FormRow>
+                  <local:FormRow>
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="DISCIPLINE" Classes="fieldLabel" /><ComboBox ItemsSource="{Binding Disciplines}" SelectedItem="{Binding CompetitionDiscipline}" /></StackPanel>
+                    <StackPanel Grid.Column="4" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="GENDER" Classes="fieldLabel" /><ComboBox ItemsSource="{Binding CompetitionGenders}" SelectedItem="{Binding CompetitionGender}" /></StackPanel>
+                    <StackPanel Grid.Column="8" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="RUNS" Classes="fieldLabel" /><NumericUpDown Value="{Binding CompetitionRunCount}" Minimum="1" Maximum="99" FormatString="0" /></StackPanel>
+                  </local:FormRow>
+                  <local:FormRow>
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="9" Classes="field"><TextBlock Text="LOCATION" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionLocation}" /></StackPanel>
+                    <StackPanel Grid.Column="9" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="NATION" Classes="fieldLabel" />
+                      <AutoCompleteBox Text="{Binding CompetitionNation, Mode=TwoWay}" ItemsSource="{Binding NationChoices}" Classes="nation"
+                                       ValueMemberBinding="{Binding Code}" FilterMode="Custom" ItemFilter="{x:Static local:NationSearch.Filter}" MinimumPrefixLength="1" /></StackPanel>
+                  </local:FormRow>
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="8" Grid.ColumnSpan="4" Classes="card">
+                <StackPanel Spacing="{DynamicResource FormGap}">
+                  <Grid Classes="cardHeader"><TextBlock Text="FIS data" Classes="cardTitle" /></Grid>
+                  <CheckBox Content="Use FIS rules" IsChecked="{Binding IsCompetitionFis}" />
+                  <local:FormRow IsVisible="{Binding IsCompetitionFis}">
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="FIS CATEGORY" Classes="fieldLabel" />
+                      <ComboBox IsEditable="True" ItemsSource="{Binding CompetitionCategoryChoices}" Text="{Binding CompetitionCalendarCategory, Mode=TwoWay}" PlaceholderText="e.g. NJR, FIS, NC" /></StackPanel>
+                  </local:FormRow>
+                  <local:FormRow IsVisible="{Binding IsCompetitionFis}">
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="FIS CODEX" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionFisCode}" /></StackPanel>
+                    <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="FIS SEASON" Classes="fieldLabel" />
+                      <ComboBox ItemsSource="{Binding CompetitionSeasonChoices}" SelectedItem="{Binding CompetitionSeason, Mode=TwoWay}" /></StackPanel>
+                  </local:FormRow>
+                </StackPanel>
+              </Border>
+            </Grid>
+            <Border Classes="card" Padding="12,10">
+              <Grid ColumnDefinitions="*,Auto">
+                <Button Grid.Column="1" Name="RaceSetupSaveCompetitionButton" Content="Save competition" Command="{Binding SaveCompetitionCommand}" Classes="primaryAction" />
+              </Grid>
+            </Border>
+          </StackPanel>
+          </Panel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- Course and technical delegate -->
+      <TabItem Name="RaceSetupCourseTab">
+        <TabItem.Header>
+          <StackPanel Orientation="Horizontal" Spacing="8" ToolTip.Tip="{Binding SetupCourseProgress.MissingText}">
+            <TextBlock Text="Course and TD" VerticalAlignment="Center" />
+            <Border Classes="chip" Classes.green="{Binding SetupCourseProgress.IsComplete}" Classes.warning="{Binding SetupCourseProgress.IsIncomplete}">
+              <TextBlock Text="{Binding SetupCourseProgress.CountText}" />
+            </Border>
+          </StackPanel>
+        </TabItem.Header>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <Panel>
+          <TextBlock Classes="supportingText" TextWrapping="Wrap" IsVisible="{Binding !IsSetupCompetitionEditor}"
+                     Text="The competition editor has unsaved changes of another competition. Save or discard them in Competitions to edit this race here." />
+          <StackPanel Classes="tabPage" IsVisible="{Binding IsSetupCompetitionEditor}">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding SetupCourseProgress.MissingText}" Classes="supportingText" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Name="RaceSetupCopyCourseButton" Content="Copy from…" Tag="CourseAndDelegate" Click="CopyFrom_Click" Classes="secondaryAction"
+                      ToolTip.Tip="Copy course, homologation and technical delegate from another race of this or another event file." />
+            </Grid>
+            <Grid ColumnDefinitions="*,*,*,*,*,*,*,*,*,*,*,*" ColumnSpacing="12">
+              <Border Grid.ColumnSpan="5" Classes="card">
+                <DockPanel>
+                  <CheckBox DockPanel.Dock="Bottom" Classes="cardFooter" Content="Save TD to all races" IsChecked="{Binding SaveTdToAllRaces}"
+                            ToolTip.Tip="Also replace TD surname, first name, nation and number in every race in this series, including blank values." />
+                  <StackPanel Spacing="{DynamicResource FormGap}">
+                    <Grid Classes="cardHeader"><TextBlock Text="Technical delegate" Classes="cardTitle" /></Grid>
+                    <local:FormRow>
+                      <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="SURNAME" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionTdLastName}" /></StackPanel>
+                      <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="FIRST NAME" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionTdFirstName}" /></StackPanel>
+                    </local:FormRow>
+                    <local:FormRow>
+                      <StackPanel Grid.Column="0" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="NATION" Classes="fieldLabel" />
+                        <AutoCompleteBox Text="{Binding CompetitionTdNation, Mode=TwoWay}" ItemsSource="{Binding NationChoices}" Classes="nation"
+                                         ValueMemberBinding="{Binding Code}" FilterMode="Custom" ItemFilter="{x:Static local:NationSearch.Filter}" MinimumPrefixLength="1" /></StackPanel>
+                      <StackPanel Grid.Column="3" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="TD NUMBER" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionTdNumber}" /></StackPanel>
+                    </local:FormRow>
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+              <Border Grid.Column="5" Grid.ColumnSpan="7" Classes="card">
+                <DockPanel>
+                  <CheckBox DockPanel.Dock="Bottom" Classes="cardFooter" Content="{Binding SaveCourseToAllRacesLabel}" IsChecked="{Binding SaveCourseToAllRaces}"
+                            ToolTip.Tip="Also replace course name, homologation, start/finish altitudes, vertical drop and course length in every race of the same discipline in this series, including blank values." />
+                  <StackPanel Spacing="{DynamicResource FormGap}">
+                    <Grid Classes="cardHeader"><TextBlock Text="Course and homologation" Classes="cardTitle" /></Grid>
+                    <local:FormRow>
+                      <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="COURSE" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionCourseName}" /></StackPanel>
+                      <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="HOMOLOGATION" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionHomologation}" /></StackPanel>
+                    </local:FormRow>
+                    <local:FormRow>
+                      <Border Grid.Column="0" Grid.ColumnSpan="3" Classes="statField"><StackPanel><TextBlock Text="START ALTITUDE" Classes="fieldLabel" />
+                        <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding CompetitionStartAltitude}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
+                      <Border Grid.Column="3" Grid.ColumnSpan="3" Classes="statField"><StackPanel><TextBlock Text="FINISH ALTITUDE" Classes="fieldLabel" />
+                        <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding CompetitionFinishAltitude}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
+                      <Border Grid.Column="6" Grid.ColumnSpan="3" Classes="statField"><StackPanel><TextBlock Text="VERTICAL DROP" Classes="fieldLabel" />
+                        <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding CompetitionVerticalDrop}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
+                      <Border Grid.Column="9" Grid.ColumnSpan="3" Classes="statField"><StackPanel><TextBlock Text="COURSE LENGTH" Classes="fieldLabel" />
+                        <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding CompetitionCourseLength}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
+                    </local:FormRow>
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+            </Grid>
+            <Border Classes="card" Padding="12,10">
+              <Grid ColumnDefinitions="*,Auto">
+                <Button Grid.Column="1" Content="Save competition" Command="{Binding SaveCompetitionCommand}" Classes="primaryAction" />
+              </Grid>
+            </Border>
+          </StackPanel>
+          </Panel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- Organization: jury, course setters and forerunners -->
+      <TabItem Name="RaceSetupOrganizationTab">
+        <TabItem.Header>
+          <StackPanel Orientation="Horizontal" Spacing="8" ToolTip.Tip="{Binding SetupOrganizationProgress.MissingText}">
+            <TextBlock Text="Organization" VerticalAlignment="Center" />
+            <Border Classes="chip" Classes.green="{Binding SetupOrganizationProgress.IsComplete}" Classes.warning="{Binding SetupOrganizationProgress.IsIncomplete}">
+              <TextBlock Text="{Binding SetupOrganizationProgress.CountText}" />
+            </Border>
+          </StackPanel>
+        </TabItem.Header>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Classes="tabPage">
+            <TextBlock Text="{Binding SetupOrganizationProgress.MissingText}" Classes="supportingText" TextWrapping="Wrap" />
+            <local:RaceOrganizationView />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- Runs: course, gates and start time per run -->
+      <TabItem Name="RaceSetupRunsTab">
+        <TabItem.Header>
+          <StackPanel Orientation="Horizontal" Spacing="8" ToolTip.Tip="{Binding SetupRunsProgress.MissingText}">
+            <TextBlock Text="Runs" VerticalAlignment="Center" />
+            <Border Classes="chip" Classes.green="{Binding SetupRunsProgress.IsComplete}" Classes.warning="{Binding SetupRunsProgress.IsIncomplete}">
+              <TextBlock Text="{Binding SetupRunsProgress.CountText}" />
+            </Border>
+          </StackPanel>
+        </TabItem.Header>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Classes="tabPage">
+            <Grid ColumnDefinitions="*,12,Auto,Auto">
+              <TextBlock Text="{Binding SetupRunsProgress.MissingText}" Classes="supportingText" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" Text="{Binding RaceInformationStatus}" Classes="supportingText" VerticalAlignment="Center" Margin="0,0,12,0" />
+              <Button Grid.Column="3" Name="RaceSetupCopyRunsButton" Content="Copy from…" Tag="Runs" Click="CopyFrom_Click" Classes="secondaryAction"
+                      ToolTip.Tip="Copy course, gates and start times per run from another race of this or another event file." />
+            </Grid>
+            <ItemsControl Name="RaceSetupRunCards" ItemsSource="{Binding ResultsRuns}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="12" RowSpacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate><DataTemplate><local:RaceRunCourseView /></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- Timing report defaults of this computer -->
+      <TabItem Name="RaceSetupTimingReportTab">
+        <TabItem.Header>
+          <StackPanel Orientation="Horizontal" Spacing="8" ToolTip.Tip="{Binding SetupTimingReportProgress.MissingText}">
+            <TextBlock Text="Timing report" VerticalAlignment="Center" />
+            <Border Classes="chip" Classes.green="{Binding SetupTimingReportProgress.IsComplete}" Classes.warning="{Binding SetupTimingReportProgress.IsIncomplete}">
+              <TextBlock Text="{Binding SetupTimingReportProgress.CountText}" />
+            </Border>
+          </StackPanel>
+        </TabItem.Header>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Classes="tabPage">
+            <TextBlock Text="{Binding SetupTimingReportProgress.MissingText}" Classes="supportingText" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+              <Border Classes="card">
+                <StackPanel Spacing="{DynamicResource FormGap}">
+                  <Grid Classes="cardHeader"><TextBlock Text="Chief of timing and calculations" Classes="cardTitle" /></Grid>
+                  <local:TimingReportPersonView DataContext="{Binding ReportDefaultChief}" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="1" Classes="card">
+                <StackPanel Spacing="{DynamicResource FormGap}">
+                  <Grid Classes="cardHeader"><TextBlock Text="Timekeeper" Classes="cardTitle" /></Grid>
+                  <local:TimingReportPersonView DataContext="{Binding ReportDefaultTimekeeper}" />
+                </StackPanel>
+              </Border>
+            </Grid>
+            <Border Classes="card">
+              <StackPanel Spacing="{DynamicResource FormGap}">
+                <Grid Classes="cardHeader"><TextBlock Text="Report equipment" Classes="cardTitle" /></Grid>
+                <DataGrid Classes="raceGrid" ItemsSource="{Binding ReportDefaultDevices}" AutoGenerateColumns="False" CanUserSortColumns="False"
+                          CanUserReorderColumns="False" SelectionMode="Single" RowHeight="30" ColumnHeaderHeight="32" GridLinesVisibility="Horizontal"
+                          HeadersVisibility="Column" HorizontalGridLinesBrush="{DynamicResource LineBrush}">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="EQUIPMENT" Binding="{Binding Label}" IsReadOnly="True" Width="Auto" />
+                    <DataGridTextColumn Header="BRAND" Binding="{Binding Brand}" Width="Auto" MinWidth="150" />
+                    <DataGridTextColumn Header="MODEL" Binding="{Binding Model}" Width="Auto" MinWidth="180" />
+                    <DataGridTextColumn Header="SERIAL" Binding="{Binding Serial}" Width="Auto" MinWidth="120" />
+                    <DataGridTextColumn Header="HOMOLOGATION" Binding="{Binding Homologation}" Width="Auto" MinWidth="140" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </StackPanel>
+            </Border>
+            <Border Classes="card" Padding="12,10">
+              <Grid ColumnDefinitions="*,12,Auto">
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="These defaults are used in the timing report of every race on this computer. The FIS equipment catalogue is in Settings &gt; Timing report."
+                             TextWrapping="Wrap" Classes="supportingText" />
+                  <TextBlock Name="RaceSetupReportDefaultsStatus" Text="{Binding ReportDefaultsStatus}" TextWrapping="Wrap" Classes="supportingText"
+                             IsVisible="{Binding ReportDefaultsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+                <Button Grid.Column="2" Content="Save report defaults" Command="{Binding SaveTimingReportDefaultsCommand}" Classes="primaryAction" />
+              </Grid>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</UserControl>

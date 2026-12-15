@@ -40,7 +40,7 @@ public sealed class TimingPreferencesStore(string? directory = null)
                 var document = JsonSerializer.Deserialize<Document>(File.ReadAllText(RolePath), s_json);
                 if (document is not { Version: FormatVersion, Configuration: { } c }) { return null; }
                 var configuration = new TimingRoleConfiguration(c.Assignments ?? [])
-                { BackupWarnings = c.BackupWarnings ?? new() };
+                { BackupWarnings = c.BackupWarnings?.WithoutFormerDefaults() ?? new() };
                 return new(configuration, []);
             }
             return Migrate();
@@ -86,8 +86,8 @@ public sealed class TimingPreferencesStore(string? directory = null)
         {
             configuration = configuration with
             {
-                BackupWarnings = new(Math.Clamp(auxiliary.BackupStartWarningMilliseconds, 1, 10000),
-                    Math.Clamp(auxiliary.BackupFinishWarningMilliseconds, 1, 10000), Math.Clamp(auxiliary.BackupMissingGraceSeconds, 1, 300))
+                BackupWarnings = new BackupClockWarnings(Math.Clamp(auxiliary.BackupStartWarningMilliseconds, 1, 10000),
+                    Math.Clamp(auxiliary.BackupFinishWarningMilliseconds, 1, 10000), Math.Clamp(auxiliary.BackupMissingGraceSeconds, 1, 300)).WithoutFormerDefaults()
             };
             if (TimingSourceTypes.Parse(auxiliary.Source) is { } backupSource && TimingSourceTypes.DeviceRead.Contains(backupSource))
             {

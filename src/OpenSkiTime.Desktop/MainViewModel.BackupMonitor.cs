@@ -20,8 +20,8 @@ public sealed partial class MainViewModel
     [ObservableProperty] private bool _showBackupTimes;
     [ObservableProperty] private string _backupWarning = "";
     [ObservableProperty] private string _backupDisplayLabel = "B system · read-only";
-    [ObservableProperty] private int _backupStartWarningMilliseconds = 1;
-    [ObservableProperty] private int _backupFinishWarningMilliseconds = 10;
+    [ObservableProperty] private int _backupStartWarningMilliseconds = 50;
+    [ObservableProperty] private int _backupFinishWarningMilliseconds = 100;
     [ObservableProperty] private int _backupMissingGraceSeconds = 5;
     partial void OnBackupStartWarningMillisecondsChanged(int value) => OnTimingSettingChanged();
     partial void OnBackupFinishWarningMillisecondsChanged(int value) => OnTimingSettingChanged();

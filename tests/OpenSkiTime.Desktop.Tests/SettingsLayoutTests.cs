@@ -17,7 +17,7 @@ public partial class DesktopWorkflowTests
     [AvaloniaTheory]
     [InlineData(980, 680)]
     [InlineData(1280, 800)]
-    public async Task EightNavigationStepsAndSettingsRemainReachableAtSupportedWindowSizes(int width, int height)
+    public async Task NineNavigationStepsAndSettingsRemainReachableAtSupportedWindowSizes(int width, int height)
     {
         var root = Path.Combine(Path.GetTempPath(), "openskitime-settings-layout", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -47,7 +47,8 @@ public partial class DesktopWorkflowTests
                 var nav = window.GetVisualDescendants().OfType<Button>()
                     .Where(x => x.Classes.Contains("sectionNav") && x.Parent is WrapPanel && x.IsVisible)
                     .ToArray();
-                Assert.Equal(8, nav.Length);
+                Assert.Equal(9, nav.Length);
+                Assert.Contains(nav, x => Equals(x.Content, "Race setup"));
                 Assert.Contains(nav, x => Equals(x.Content, "PDF Factory"));
                 Assert.Contains(nav, x => Equals(x.Content, "Timing report"));
                 foreach (var button in nav) { WithinWindowWidth(window, button); }
