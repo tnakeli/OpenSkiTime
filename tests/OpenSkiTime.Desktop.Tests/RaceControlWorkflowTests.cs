@@ -475,6 +475,8 @@ public partial class DesktopWorkflowTests
             Assert.Equal(TimeX(rankingGrid), TimeX(latestGrid), 1);
             // A ranking wider than its pane (a later run with many intermediates) scrolls sideways; the strip cannot follow
             // that offset, so it hides until the ranking fits again. The ranking still marks the latest finisher.
+            // The club column is shown with the Timing details.
+            vm.ShowTimingDetails = true; Settle();
             var club = rankingGrid.Columns.Single(x => Equals(x.Header, "CLUB")); var clubMin = club.MinWidth;
             club.MinWidth = 900; Settle();
             Assert.True(view.RankingOverflows); Assert.False(latestGrid.IsEffectivelyVisible);

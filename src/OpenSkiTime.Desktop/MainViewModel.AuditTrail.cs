@@ -88,6 +88,7 @@ public sealed partial class MainViewModel
         {
             var saved = _uiPreferences.Load();
             AdvancedMode = saved.AdvancedMode;
+            ShowTimingDetails = saved.TimingDetails;
             _collapsedPdfGroups.UnionWith(saved.CollapsedPdfGroups);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)

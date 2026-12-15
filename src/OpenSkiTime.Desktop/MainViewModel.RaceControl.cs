@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia.Collections;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
@@ -137,6 +138,43 @@ public sealed partial class MainViewModel
             : $"{label} resumed. Incoming impulses can be assigned.");
     });
 
+    // Timing details: nation, club and the gaps to the fastest. Off by default to keep the race panes readable; remembered
+    // for this user like the advanced mode.
+    [ObservableProperty] private bool _showTimingDetails;
+
+    // Saved in order off the UI thread: a preferences file held by another window must not stall timing.
+    internal Task TimingDetailsSaving { get; private set; } = Task.CompletedTask;
+
+    partial void OnShowTimingDetailsChanged(bool value)
+    {
+        if (!_loadingUiPreferences)
+        {
+            var preferences = _uiPreferences;
+            TimingDetailsSaving = TimingDetailsSaving.ContinueWith(_ =>
+            {
+                try { preferences.SaveTimingDetails(value); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Dispatcher.UIThread.Post(() =>
+                        SetStatus("Timing details could not be remembered. Check local application data permissions.", error: true));
+                }
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
+        // The ranked rows carry their gaps: switch them on the rows already shown, as a refresh, so the grids' selection
+        // changes are not taken for the operator's and the selected competitor stays. Nothing is read again, so the other
+        // panes, their clocks and the latest impulse shown stay as they are.
+        var refreshing = IsRefreshingTimingUi;
+        IsRefreshingTimingUi = true;
+        try
+        {
+            RankingRows.UpdateRows(() => SyncTimingRows(RankingRows, RankingRows.Select(x => x with { ShowGaps = value }).ToArray()));
+            var rankedByBib = RankingRows.GroupBy(x => x.Bib).ToDictionary(x => x.Key, x => x.First());
+            SyncTimingRows(LatestFinisherRows, LatestFinisherRows
+                .Select(x => rankedByBib.GetValueOrDefault(x.Bib) ?? x with { ShowGaps = value }).ToArray());
+        }
+        finally { IsRefreshingTimingUi = refreshing; if (!refreshing) { OnPropertyChanged(nameof(IsRefreshingTimingUi)); } }
+    }
+
     private void RefreshRaceQueues()
     {
         var timing = workspace.Timing;
@@ -186,7 +224,7 @@ public sealed partial class MainViewModel
                     RunGap = GapTo(FinishedTime(x.Result), Best(runField)),
                     TotalGap = x.Result.Status == TimingStatus.Finished ? GapTo(x.Total, bestTotals.TryGetValue(category, out var best) ? best : null) : null,
                     IntermediateRanks = x.Result.Splits.Select(split => ResultOrder.Rank(split.Hundredths,
-                        splitFields[category].GetValueOrDefault(split.Number) ?? [])).ToArray()
+                        splitFields[category].GetValueOrDefault(split.Number) ?? [])).ToArray(),
                 };
             });
             foreach (var forerunner in snapshot.Forerunners) { currentRows[forerunner.Bib] = new TimingGridRow(forerunner, null, null); }
@@ -211,11 +249,13 @@ public sealed partial class MainViewModel
                     .First(y => y.Observation.Key == x.Result.StartKey).Observation.DeviceTicks ?? long.MinValue);
             SyncTimingRows(RunningRows, arrivalOrder.Select(Present).ToArray());
             var ranked = currentRows.Values.Where(x => !x.IsForerunner && x.Result.Status != TimingStatus.Ready && x.Result.Status != TimingStatus.OnCourse)
-                .Where(x => x.Result.Status != TimingStatus.Review || x.Result.FinishKey is not null).Select(Present).ToArray();
+                .Where(x => x.Result.Status != TimingStatus.Review || x.Result.FinishKey is not null).Select(Present)
+                // Only the ranked rows show gaps; the other panes' rows stay as they are when Details changes.
+                .Select(x => x with { ShowGaps = ShowTimingDetails }).ToArray();
             // Forerunners that finished or were classified follow the competitors with their times (to check the timing),
             // never with a rank; they are not part of the results.
             var timedForerunners = snapshot.Forerunners.Where(x => x.Status is not (TimingStatus.Ready or TimingStatus.OnCourse))
-                .Select(x => currentRows[x.Bib] with { Category = HasTimingCategories ? "Forerunners" : "" }).ToArray();
+                .Select(x => currentRows[x.Bib] with { Category = HasTimingCategories ? "Forerunners" : "", ShowGaps = ShowTimingDetails }).ToArray();
             long? RankedTime(TimingGridRow row) => row.Result.Status == TimingStatus.Finished ? ShowTimingTotal ? row.Total : row.Result.Hundredths : null;
             var categoryOrder = _desk?.Categories.GroupBy(x => x.Values.Label).ToDictionary(x => x.Key, x => x.Min(r => r.Values.DisplayOrder)) ?? [];
             if (HasTimingCategories && RankingView.GroupDescriptions.Count == 0)

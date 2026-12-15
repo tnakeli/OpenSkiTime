@@ -1,5 +1,7 @@
 using System.Globalization;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -92,13 +94,49 @@ public partial class DesktopWorkflowTests
                 Assert.Equal("0:19.50 (1)", Assert.Single(Ranked(c).RankedIntermediates));
                 Assert.Equal("0:21.00 (4)", Assert.Single(Ranked(d).RankedIntermediates));
                 Assert.Equal("1:00.00", Ranked(a).DisplayTime);
-                // The run column gives the rank in the run and the gap to the fastest.
+                // Without Details the run column gives only the rank, and nation and club are hidden.
+                Assert.False(vm.ShowTimingDetails);
+                Assert.Equal("1:01.00 (3)", Ranked(b).RankedRunTime);
+                Assert.All(ranking.Columns.Where(x => x.Header is "NAT" or "CLUB"), x => Assert.False(x.IsVisible));
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                var narrow = ranking.Columns.Single(x => x.Tag is "runTime").ActualWidth;
+                // With Details the run column gives the rank in the run and the gap to the fastest, in a wider column. The
+                // selected competitor stays selected, also when nobody is selected.
+                vm.SelectedTimingRow = vm.TimingRows.Single(x => x.Bib == b);
+                vm.ShowTimingDetails = true;
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                Assert.Equal(b, vm.SelectedTimingRow?.Bib);
+                Assert.All(ranking.Columns.Where(x => x.Header is "NAT" or "CLUB"), x => Assert.True(x.IsVisible));
+                Assert.True(ranking.Columns.Single(x => x.Tag is "runTime").ActualWidth > narrow + 30);
+                Assert.Equal([b], ranking.SelectedItems.OfType<TimingGridRow>().Select(x => x.Bib));
+                // A sort by a column that Details hides goes with it, so the order is never one the operator cannot see.
+                var clubSort = ranking.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "RankingSort_Result.Entry.Entrant.Athlete.Club");
+                clubSort.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs();
+                Assert.NotEmpty(vm.RankingView.SortDescriptions);
+                var onCourse = vm.OnCourseRows.ToArray();
+                vm.SelectTimingBibs([], null);
+                vm.ShowTimingDetails = false; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                Assert.Empty(vm.RankingView.SortDescriptions);
+                Assert.Empty(vm.SelectedTimingBibs); Assert.Empty(ranking.SelectedItems);
+                // Only the ranked rows change; the other panes keep their rows.
+                Assert.Equal(onCourse, vm.OnCourseRows);
+                Assert.Equal(narrow, ranking.Columns.Single(x => x.Tag is "runTime").ActualWidth, 1);
+                vm.ShowTimingDetails = true; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                Assert.Empty(vm.SelectedTimingBibs); Assert.Empty(ranking.SelectedItems);
+                await vm.TimingDetailsSaving;
+                Assert.True(new UiPreferencesStore().Load().TimingDetails);
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 Assert.Equal("1:00.00 (1)", Ranked(a).RankedRunTime);
                 Assert.Equal("1:01.00 (3, +1.00)", Ranked(b).RankedRunTime);
                 Assert.Equal("1:02.00 (4, +2.00)", Ranked(d).RankedRunTime);
                 Assert.Contains(ranking.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "1:01.00 (3, +1.00)");
                 var interm = ranking.Columns.Single(x => x.Tag is "intermediate");
                 Assert.True(interm.IsVisible);
+                // A width the operator gives a column stays when Details changes and its content does not.
+                interm.Width = new DataGridLength(180);
+                vm.ShowTimingDetails = false; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                vm.ShowTimingDetails = true; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                Assert.Equal(180, interm.Width.Value);
                 Assert.Equal("INTERM 1", interm.Header);
                 Assert.Equal("RUN 1", ranking.Columns.Single(x => x.Tag is "runTime").Header);
                 Assert.False(ranking.Columns.Single(x => x.Tag is "previousRun").IsVisible);
@@ -106,6 +144,17 @@ public partial class DesktopWorkflowTests
                 Assert.Contains("RUN 1", HeaderTexts());
                 Assert.Contains("INTERM 1", HeaderTexts());
                 Assert.Contains(ranking.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "0:19.50 (1)");
+                // In the narrowest window a click on Details reaches Details, never a clock control drawn over it.
+                window.Width = 980; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                var detailsButton = view.FindControl<ToggleButton>("TimingDetailsButton")!;
+                var clocks = detailsButton.GetVisualAncestors().OfType<DockPanel>().First().Children.OfType<WrapPanel>().Single();
+                Assert.True(clocks.ClipToBounds);
+                var clocksRight = clocks.TranslatePoint(new Point(clocks.Bounds.Width, 0), view)!.Value.X;
+                Assert.True(clocksRight <= detailsButton.TranslatePoint(new Point(0, 0), view)!.Value.X + 0.5);
+                // The clock controls wrap inside that space instead of being cut off.
+                Assert.All(clocks.GetVisualDescendants().OfType<ToggleButton>().Where(x => x.IsEffectivelyVisible),
+                    x => Assert.True(x.TranslatePoint(new Point(x.Bounds.Width, 0), clocks)!.Value.X <= clocks.Bounds.Width + 0.5, x.Content?.ToString()));
+                window.Width = 1366; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 // The new intermediate column has the same sort controls as the fixed columns; it sorts by time, not text.
                 var sort = ranking.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "RankingSort_RankedIntermediates[0]");
                 sort.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs();

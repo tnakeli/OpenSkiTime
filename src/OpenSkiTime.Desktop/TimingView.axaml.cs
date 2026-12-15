@@ -73,6 +73,12 @@ public sealed partial class TimingView : UserControl
         if (e.PropertyName == nameof(MainViewModel.TimestampSort)) { UpdateTimestampSortHeaders(); }
         if (e.PropertyName == nameof(MainViewModel.HasTimingIntermediates)) { ConfigureColumns(); }
         if (e.PropertyName == nameof(MainViewModel.TimingRun)) { ConfigureRankingColumns(); }
+        if (e.PropertyName == nameof(MainViewModel.ShowTimingDetails) && _viewModel is { } details)
+        {
+            ApplyRankingWidths(details);
+            // After the columns' visibility bindings have followed the change.
+            Dispatcher.UIThread.Post(() => { _rankingColumnControls?.ClearHiddenColumnState(); SynchronizeSelection(); }, DispatcherPriority.Background);
+        }
         if (e.PropertyName == nameof(MainViewModel.TimingChannelStates)) { UpdateChannelVisibility(); }
         if (e.PropertyName == nameof(MainViewModel.RaceQueueVersion))
         { Dispatcher.UIThread.Post(ScrollToNext, DispatcherPriority.Background); }
@@ -177,7 +183,7 @@ public sealed partial class TimingView : UserControl
         _splitCount = count;
         var simulatorButtons = this.FindControl<StackPanel>("SimulatorIntermediateButtons")!;
         simulatorButtons.Children.Clear();
-        var switches = this.FindControl<StackPanel>("TimingIntermediateSwitches")!;
+        var switches = this.FindControl<WrapPanel>("TimingIntermediateSwitches")!;
         switches.Children.Clear();
         for (var i = 1; i <= count; i++)
         {

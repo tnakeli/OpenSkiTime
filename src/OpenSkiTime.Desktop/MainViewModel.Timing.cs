@@ -23,11 +23,13 @@ public sealed record TimingGridRow(TimingResult Result, long? Total, int? TotalR
     public long? RunGap { get; init; }
     public long? TotalGap { get; init; }
     public IReadOnlyList<int?> IntermediateRanks { get; init; } = [];
-    public string PreviousRunRanked => WithRank(PreviousRunTime, PreviousRunRank, PreviousRunGap);
+    // Gaps are shown only with the Timing details on; the rank is always shown.
+    public bool ShowGaps { get; init; } = true;
+    public string PreviousRunRanked => WithRank(PreviousRunTime, PreviousRunRank, ShowGaps ? PreviousRunGap : null);
     // The run time with its rank in this run and the gap to the run's fastest, for example "1:02.34 (3, +0.20)".
-    public string RankedRunTime => Result.Status == TimingStatus.Finished ? WithRank(Time + ClockManualMark, RunRank, RunGap) : Status;
+    public string RankedRunTime => Result.Status == TimingStatus.Finished ? WithRank(Time + ClockManualMark, RunRank, ShowGaps ? RunGap : null) : Status;
     // The combined time with the gap to the best total, without a rank (RK already ranks it).
-    public string RankedTotalTime => Total is null ? TotalTime : TotalGap is > 0 ? $"{TotalTime} ({Gap(TotalGap.Value)})" : TotalTime;
+    public string RankedTotalTime => Total is null ? TotalTime : ShowGaps && TotalGap is > 0 ? $"{TotalTime} ({Gap(TotalGap.Value)})" : TotalTime;
     public IReadOnlyList<string> RankedIntermediates => Result.Splits
         .Select((x, i) => WithRank(x.Time + SplitMark(x), IntermediateRanks.ElementAtOrDefault(i))).ToArray();
     public string Category { get; init; } = "";
@@ -763,7 +765,7 @@ public sealed partial class MainViewModel
                 || target[i].Category != rows[i].Category || target[i].DisplayRank != rows[i].DisplayRank || target[i].IsLatestFinish != rows[i].IsLatestFinish
                 || target[i].PreviousRunRank != rows[i].PreviousRunRank || !target[i].IntermediateRanks.SequenceEqual(rows[i].IntermediateRanks)
                 || target[i].PreviousRunGap != rows[i].PreviousRunGap || target[i].RunRank != rows[i].RunRank
-                || target[i].RunGap != rows[i].RunGap || target[i].TotalGap != rows[i].TotalGap
+                || target[i].RunGap != rows[i].RunGap || target[i].TotalGap != rows[i].TotalGap || target[i].ShowGaps != rows[i].ShowGaps
                 || !target[i].Result.Splits.SequenceEqual(rows[i].Result.Splits)
                 || target[i].Result != (rows[i].Result with { Splits = target[i].Result.Splits }))
             { target[i] = rows[i]; }
