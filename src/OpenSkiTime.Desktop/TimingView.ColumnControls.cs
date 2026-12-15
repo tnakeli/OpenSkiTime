@@ -68,6 +68,8 @@ public sealed partial class TimingView
     // Wide enough for a time with its marks and rank ("1:02.34 m (12)") next to the header's sort and filter buttons; with the
     // details on, the run and total columns also hold the gap ("1:02.34 m (12, +1:02.34)").
     private const double IntermediateWidth = 118;
+    // The mode each column was last sized for: a width the operator dragged stays until the column's content changes.
+    private readonly Dictionary<DataGridColumn, bool> _rankingWidthModes = [];
     private void ApplyRankingWidths(MainViewModel vm)
     {
         var details = vm.ShowTimingDetails;
@@ -88,6 +90,8 @@ public sealed partial class TimingView
                 // down to its compact width in a narrow pane, never below the header's needs.
                 var floor = name == "RankingGrid" && column.Header is string label ? Math.Max(pair.Compact, ColumnHeaderControls.RequiredWidth(label)) : 0;
                 if (Math.Abs(column.MinWidth - floor) > 0.5) { column.MinWidth = floor; }
+                if (_rankingWidthModes.TryGetValue(column, out var sizedFor) && (sizedFor == details || pair.Compact == pair.Detailed)) { continue; }
+                _rankingWidthModes[column] = details;
                 if (!column.Width.IsAbsolute || Math.Abs(column.Width.Value - value) > 0.5) { column.Width = new DataGridLength(value); }
             }
         }

@@ -214,7 +214,6 @@ public sealed partial class MainViewModel
                     TotalGap = x.Result.Status == TimingStatus.Finished ? GapTo(x.Total, bestTotals.TryGetValue(category, out var best) ? best : null) : null,
                     IntermediateRanks = x.Result.Splits.Select(split => ResultOrder.Rank(split.Hundredths,
                         splitFields[category].GetValueOrDefault(split.Number) ?? [])).ToArray(),
-                    ShowGaps = ShowTimingDetails,
                 };
             });
             foreach (var forerunner in snapshot.Forerunners) { currentRows[forerunner.Bib] = new TimingGridRow(forerunner, null, null); }
@@ -239,11 +238,13 @@ public sealed partial class MainViewModel
                     .First(y => y.Observation.Key == x.Result.StartKey).Observation.DeviceTicks ?? long.MinValue);
             SyncTimingRows(RunningRows, arrivalOrder.Select(Present).ToArray());
             var ranked = currentRows.Values.Where(x => !x.IsForerunner && x.Result.Status != TimingStatus.Ready && x.Result.Status != TimingStatus.OnCourse)
-                .Where(x => x.Result.Status != TimingStatus.Review || x.Result.FinishKey is not null).Select(Present).ToArray();
+                .Where(x => x.Result.Status != TimingStatus.Review || x.Result.FinishKey is not null).Select(Present)
+                // Only the ranked rows show gaps; the other panes' rows stay as they are when Details changes.
+                .Select(x => x with { ShowGaps = ShowTimingDetails }).ToArray();
             // Forerunners that finished or were classified follow the competitors with their times (to check the timing),
             // never with a rank; they are not part of the results.
             var timedForerunners = snapshot.Forerunners.Where(x => x.Status is not (TimingStatus.Ready or TimingStatus.OnCourse))
-                .Select(x => currentRows[x.Bib] with { Category = HasTimingCategories ? "Forerunners" : "" }).ToArray();
+                .Select(x => currentRows[x.Bib] with { Category = HasTimingCategories ? "Forerunners" : "", ShowGaps = ShowTimingDetails }).ToArray();
             long? RankedTime(TimingGridRow row) => row.Result.Status == TimingStatus.Finished ? ShowTimingTotal ? row.Total : row.Result.Hundredths : null;
             var categoryOrder = _desk?.Categories.GroupBy(x => x.Values.Label).ToDictionary(x => x.Key, x => x.Min(r => r.Values.DisplayOrder)) ?? [];
             if (HasTimingCategories && RankingView.GroupDescriptions.Count == 0)

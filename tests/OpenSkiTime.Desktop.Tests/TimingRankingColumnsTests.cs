@@ -129,6 +129,11 @@ public partial class DesktopWorkflowTests
                 Assert.Contains(ranking.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "1:01.00 (3, +1.00)");
                 var interm = ranking.Columns.Single(x => x.Tag is "intermediate");
                 Assert.True(interm.IsVisible);
+                // A width the operator gives a column stays when Details changes and its content does not.
+                interm.Width = new DataGridLength(180);
+                vm.ShowTimingDetails = false; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                vm.ShowTimingDetails = true; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                Assert.Equal(180, interm.Width.Value);
                 Assert.Equal("INTERM 1", interm.Header);
                 Assert.Equal("RUN 1", ranking.Columns.Single(x => x.Tag is "runTime").Header);
                 Assert.False(ranking.Columns.Single(x => x.Tag is "previousRun").IsVisible);
