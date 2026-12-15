@@ -15,4 +15,7 @@ public sealed record FissiAthlete(string? Code, string FullName, int? BirthYear,
 public sealed record FissiRegistrations(FissiRace Race, IReadOnlyList<FissiAthlete> Athletes);
 
 /// <summary>The registrations found for a competition; they are present only when the race is the one of the competition.</summary>
-public sealed record FissiCompetition(Guid CompetitionId, string? Codex, FissiRaceStatus Status, FissiRegistrations? Registrations = null);
+// FoundByDay: the race was found by the codexes of its date, not by a codex of the competition. It adds entries but removes
+// none, because another race of the day may have been missed.
+public sealed record FissiCompetition(Guid CompetitionId, string? Codex, FissiRaceStatus Status, FissiRegistrations? Registrations = null,
+    bool FoundByDay = false);

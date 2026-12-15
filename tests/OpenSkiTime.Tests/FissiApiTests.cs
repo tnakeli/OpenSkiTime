@@ -223,8 +223,9 @@ public sealed class FissiApiTests
         var found = await new FissiApiClient(http, "fissi_youth", FissiService.Youth).GetAsync([slalom, giant], s_none);
         Assert.Equal(["2026112801", "2026112802"], found.Select(x => x.Codex));
         Assert.Equal([FissiRaceStatus.Ready, FissiRaceStatus.NoneRegistered], found.Select(x => x.Status));
-        // 00 to 02, and 03 to see that the numbering ends.
-        Assert.Equal(4, site.Requests.Count);
+        Assert.True(found.All(x => x.FoundByDay));
+        // 00 to 02, and 03 and 04 to see that the numbering ends (one missing number does not end it).
+        Assert.Equal(5, site.Requests.Count);
         // Two races that both agree with the competition are not guessed between.
         site.Races["2026112800", s_date] = Race("2026112800", "2026-11-28", "SL", "Men");
         Assert.Equal(FissiRaceStatus.SeveralMatches, (await new FissiApiClient(http, "fissi_youth", FissiService.Youth).GetAsync([slalom, giant], s_none))[0].Status);
@@ -320,6 +321,12 @@ public sealed class FissiApiTests
         // The numbering is followed beyond the series' count: a second slalom of the day makes the match uncertain.
         site.Races["2026112801", s_date] = Race("2026112801", "2026-11-28", "SL", "Men");
         Assert.Equal(FissiRaceStatus.SeveralMatches, Assert.Single(await client.GetAsync([slalom], s_none)).Status);
+        // One missing number in between does not hide a race behind it.
+        site.Races.Remove("2026112801", s_date);
+        site.Races["2026112800", s_date] = Race("2026112800", "2026-11-28", "SL", "Men");
+        Assert.Equal(FissiRaceStatus.SeveralMatches, Assert.Single(await client.GetAsync([slalom], s_none)).Status);
+        site.Races.Remove("2026112800", s_date);
+        site.Races["2026112801", s_date] = Race("2026112801", "2026-11-28", "SL", "Men");
         site.Races.Remove("2026112802", s_date);
         // A day where a FIS race gives its codex is not guessed either, and nothing is asked for it.
         var fisSameDay = fisRace with { FisCode = "0507" };

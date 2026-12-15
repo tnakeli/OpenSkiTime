@@ -107,12 +107,15 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
         }
         // Entered in the series but no longer registered: the entry is proposed for removal, but never when the code or
         // the name is on the registration list.
+        // A race found by its date removes nobody: another race of that day may be the competition's.
+        var keptByDay = new HashSet<Guid>();
         foreach (var competitor in desk.Competitors.Where(x => !keepEntries.Contains(x.Id)))
         {
             foreach (var registration in active)
             {
                 var id = registration.CompetitionId;
                 if (!entered.Contains((competitor.Id, id)) || registered.Contains((competitor.Id, id))) { continue; }
+                if (registration.FoundByDay) { keptByDay.Add(id); continue; }
                 if (registration.Registrations!.Athletes.Any(x => IsListed(x, competitor.Values)))
                 {
                     warnings.Add($"{competitor.Values.Surname} {competitor.Values.FirstName}".Trim()
@@ -123,6 +126,11 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
                 update.Entries.Add(new ImportEntryPatch(id, false, false, null));
                 counts[id].Removed++;
             }
+        }
+        foreach (var id in keptByDay)
+        {
+            warnings.Add($"{competitions[id].Values.ShortLabel}: the race was found by its date, so entries that are not on it were kept."
+                + " Enter its codex in the competition to remove them.");
         }
         foreach (var competitor in desk.Competitors)
         {
@@ -199,10 +207,19 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
                 (Name: $"{x.Values.FirstName} {x.Values.Surname}".Trim(), Competitor: x),
                 (Name: $"{x.Values.Surname} {x.Values.FirstName}".Trim(), Competitor: x),
             }).ToLookup(x => x.Name, x => x.Competitor, StringComparer.OrdinalIgnoreCase);
-        // Every name a registration gave a person counts, not only the first one read.
-        var sameName = people.SelectMany(person => person.Variants.Select(x => (Person: person, Key: NameKey(x.FullName, x.BirthYear))))
-            .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase).Where(x => x.Select(y => y.Person).Distinct().Count() > 1)
-            .Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Two people with the same name, by any name a registration gave them, are uncertain unless their birth years differ
+        // (a missing year may be either), the same rule as for matching a saved competitor.
+        var sameName = new HashSet<Person>(ReferenceEqualityComparer.Instance);
+        foreach (var group in people.SelectMany(person => person.Variants.Select(x => (Person: person, Athlete: x)))
+            .GroupBy(x => x.Athlete.FullName.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            foreach (var one in group)
+            {
+                if (group.Any(other => !ReferenceEquals(other.Person, one.Person)
+                    && (one.Athlete.BirthYear is null || other.Athlete.BirthYear is null || one.Athlete.BirthYear == other.Athlete.BirthYear)))
+                { sameName.Add(one.Person); }
+            }
+        }
         var resolved = new List<Person>();
         // Competitors that a person left out could be: they are still claimed by that registration.
         var leftOutClaims = new HashSet<Guid>();
@@ -215,7 +232,7 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
             // The same name with a birth year missing on either side may or may not be the same person.
             var unclear = coded.Any() ? [] : namesakes.Where(x => person.Athlete.BirthYear is null || x.Values.BirthYear is null).ToArray();
             var problem = involved.Length > 1 ? "matches several competitors"
-                : person.Repeated || person.Variants.Any(x => sameName.Contains(NameKey(x.FullName, x.BirthYear))) ? "is registered more than once or with different details"
+                : person.Repeated || sameName.Contains(person) ? "is registered more than once or with different details"
                 : person.GenderDiffersFromRace ? "has a gender on the site that differs from the gender of a race they are registered in"
                 : person.RaceGenders.Count > 1 ? "is registered in men's and women's competitions"
                 : person.Genders.Count > 1 ? "has different genders on the site in the races they are registered in"

@@ -224,16 +224,18 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
             var races = new List<FissiRegistrations>();
             var count = Math.Max(seriesValues.Count(x => x.Date == day), competitions.Count(x => x.Values.Date == day));
             // The service may have more races that day than the series: the numbering is followed on while it goes on, so a
-            // race beyond the series' count is seen too (and makes a match uncertain) rather than missed.
+            // race beyond the series' count is seen too (and makes a match uncertain) rather than missed. A race hidden behind a
+            // longer gap may still be missed, so a race found this way removes no entries.
             var codexes = FissiService.DayCodexes(day, 99);
             var minimum = FissiService.DayCodexes(day, count).Count;
-            var previousExists = true;
-            for (var index = 0; index < codexes.Count && (index < minimum || previousExists); index++)
+            // One missing number (a race moved to another day) does not end the search; two in a row do.
+            var misses = 0;
+            for (var index = 0; index < codexes.Count && (index < minimum || misses < 2); index++)
             {
                 var codex = codexes[index];
-                if (typed.Contains(codex.ToUpperInvariant())) { previousExists = true; continue; }
+                if (typed.Contains(codex.ToUpperInvariant())) { misses = 0; continue; }
                 var race = await GetRaceAsync(codex, day, ct);
-                previousExists = race is not null;
+                misses = race is null ? misses + 1 : 0;
                 if (race is not null && race.Race.Date == day) { races.Add(race); }
             }
             // A race is used only when it is the one race of the day that could be the competition's, it is identified (its
@@ -248,7 +250,7 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
                 var race = possible.Length == 1 && IdentifiedRace(competitions[i].Values, possible[0].Race)
                     && rivals.Count(x => PossibleRace(x, possible[0].Race)) == 1 ? possible[0] : null;
                 found[i] = race is not null
-                    ? new(competitions[i].Id, race.Race.Codex, race.Athletes.Count == 0 ? FissiRaceStatus.NoneRegistered : FissiRaceStatus.Ready, race)
+                    ? new(competitions[i].Id, race.Race.Codex, race.Athletes.Count == 0 ? FissiRaceStatus.NoneRegistered : FissiRaceStatus.Ready, race, FoundByDay: true)
                     : new(competitions[i].Id, null, possible.Length == 0 ? FissiRaceStatus.NotFound : FissiRaceStatus.SeveralMatches);
             }
         }

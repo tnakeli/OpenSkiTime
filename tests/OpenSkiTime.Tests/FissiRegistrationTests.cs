@@ -84,6 +84,10 @@ public sealed class FissiRegistrationTests
             var newNames = Plan(series, Desk(series, []), Registered(one, Person("Testi ALFA", "100001"), Person("Testi BETA", "200002")),
                 Registered(two, Person("Testi BETA", "100001"), Person("Testi BETA", "200002", club: "Other Club"), Person("Testi BETA", "200002", club: "Other Club")));
             Assert.DoesNotContain(newNames.Rows, x => x.Values.FederationCode == "200002");
+            // A missing birth year may be either year.
+            var noYear = Plan(series, Desk(series, []), Registered(one, Person("Testi ALFA", "100001"), Person("Testi BETA", "200002")),
+                Registered(two, Person("Testi BETA", "100001", year: null)));
+            Assert.DoesNotContain(noYear.Rows, x => x.Values.FederationCode == "200002");
         }
         var keptBeta = Plan(series, Desk(series, [beta], (beta, first)), Registered(first, Person("Testi ALFA", "100001")),
             Registered(second, Person("Testi BETA", "100001")));
@@ -134,6 +138,18 @@ public sealed class FissiRegistrationTests
         var known = Competitor("ESIMERKKI", "Testi", "100001");
         var plan = Plan(series, Desk(series, [known], (known, race)), Registered(race, Person("Testi ESIMERKKI", "100001")));
         Assert.Empty(plan.Rows); Assert.Empty(plan.Warnings);
+    }
+
+    [Fact]
+    public void ARaceFoundByItsDateAddsEntriesButRemovesNone()
+    {
+        var race = Competition("SL1", null); var series = Series(race);
+        var leaves = Competitor("POISTUVA", "Testi", "100002");
+        var plan = Plan(series, Desk(series, [leaves], (leaves, race)), Registered(race, Person("Testi ESIMERKKI", "100001")) with { FoundByDay = true });
+        var row = Assert.Single(plan.Rows);
+        Assert.Equal("100001", row.Values.FederationCode);
+        Assert.Equal(0, Assert.Single(plan.Races).Removed);
+        Assert.Contains(plan.Warnings, x => x.Contains("found by its date", StringComparison.Ordinal));
     }
 
     [Fact]
