@@ -118,7 +118,9 @@ public static class FissiApiJson
         // The club came later to the API: a response without it, or a blank club, keeps the saved one.
         var club = athlete.TryGetProperty("club", out _) ? Text(athlete, "club") : null;
         if (club is { Length: > 160 }) { throw new FormatException(); }
-        return new FissiAthlete(code, name, year, nation, club);
+        // The athlete's own gender came later to the API (a mixed youth race has men and women); without it the race's is used.
+        var gender = athlete.TryGetProperty("gender", out _) ? Gender(Text(athlete, "gender")) : string.Empty;
+        return new FissiAthlete(code, name, year, nation, club, gender is "M" or "W" ? gender : string.Empty);
     }
 
     private static JsonElement Member(JsonElement parent, string name, JsonValueKind kind)

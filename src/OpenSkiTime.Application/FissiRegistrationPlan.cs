@@ -164,7 +164,8 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
                 // Another race may show the same athlete with another club, never with another name or birth year.
                 if (!athlete.FullName.Equals(person.Athlete.FullName, StringComparison.OrdinalIgnoreCase) || athlete.BirthYear != person.Athlete.BirthYear)
                 { person.Repeated = true; }
-                if (gender is { } value) { person.Genders.Add(value); }
+                // The athlete's own gender first: a mixed race has men and women.
+                if ((CompetitionGenderRule.Required(athlete.Gender) ?? gender) is { } value) { person.Genders.Add(value); }
             }
         }
         return ordered;

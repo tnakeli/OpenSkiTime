@@ -36,6 +36,16 @@ public sealed class FissiRegistrationTests
         => FissiRegistrationPlan.Build(series, desk, registrations, s_none, s_none);
 
     [Fact]
+    public void AnAthleteInAMixedRaceGetsTheGenderTheApiGivesForThem()
+    {
+        var race = Competition("MIX", "PS12", "A");
+        var series = Series(race);
+        var plan = Plan(series, Desk(series, []), Registered(race, Person("Testi ESIMERKKI", "100001") with { Gender = "W" },
+            Person("Toinen ESIMERKKI", "100002") with { Gender = "M" }, Person("Kolmas ESIMERKKI", "100003")));
+        Assert.Equal([Gender.Female, Gender.Male, null], plan.Rows.Select(x => x.Values.Gender));
+    }
+
+    [Fact]
     public void NewAthletesAreMergedOverTheCompetitionsTheyAreRegisteredIn()
     {
         var first = Competition("SL1", "0507"); var second = Competition("GS1", "0508", discipline: Discipline.GiantSlalom);

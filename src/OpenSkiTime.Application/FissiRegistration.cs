@@ -9,8 +9,8 @@ public enum FissiRaceStatus
 /// The location is empty when it is not told.
 public sealed record FissiRace(string Codex, DateOnly Date, string Discipline, string Gender, string Location = "");
 
-/// <summary>A registered athlete; the name is one text ("First name SURNAME").</summary>
-public sealed record FissiAthlete(string? Code, string FullName, int? BirthYear, string? Nation, string? Club);
+/// <summary>A registered athlete; the name is one text ("First name SURNAME"). Gender is M or W, or empty when not told.</summary>
+public sealed record FissiAthlete(string? Code, string FullName, int? BirthYear, string? Nation, string? Club, string Gender = "");
 
 public sealed record FissiRegistrations(FissiRace Race, IReadOnlyList<FissiAthlete> Athletes);
 

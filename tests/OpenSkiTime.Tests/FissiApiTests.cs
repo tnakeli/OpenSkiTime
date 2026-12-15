@@ -175,6 +175,11 @@ public sealed class FissiApiTests
         var youth = FissiApiJson.ReadRace(Encoding.UTF8.GetBytes(Race("PS12", "2026-11-28", "GS", "Mixed", new Athlete("Pikku ESIMERKKI", null, 2016, Club: "Synthetic SK"))), FissiService.Youth);
         Assert.Equal(new FissiRace("PS12", s_date, "GS", "A", "Test place"), youth.Race);
         Assert.Equal(new FissiAthlete(null, "Pikku ESIMERKKI", 2016, "FIN", "Synthetic SK"), Assert.Single(youth.Athletes));
+        // A mixed youth race tells each athlete's gender (and series, not used).
+        var genders = FissiApiJson.ReadRace(Encoding.UTF8.GetBytes(Race("PS12", "2026-11-28", "GS", "Mixed",
+            new Athlete("Pikku ESIMERKKI", null, 2016, Gender: "W"), new Athlete("Pieni ESIMERKKI", null, 2016, Gender: "M"),
+            new Athlete("Muu ESIMERKKI", null, 2016, Gender: "X"))), FissiService.Youth);
+        Assert.Equal(["W", "M", ""], genders.Athletes.Select(x => x.Gender));
         // A FIS codex reader refuses it.
         var error = Assert.Throws<DomainValidationException>(() => Read(Race("PS12", "2026-11-28", "GS", "Mixed")));
         Assert.Contains("regs.fissi.fi", error.Message, StringComparison.Ordinal);

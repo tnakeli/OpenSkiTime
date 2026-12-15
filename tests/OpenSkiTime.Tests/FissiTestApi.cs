@@ -9,7 +9,7 @@ namespace OpenSkiTime.Tests;
 internal static class FissiTestApi
 {
     // Club null: a response of the API before it had clubs (no club member at all).
-    public sealed record Athlete(string Name, string? Code, int Year = 2008, string Nation = "FIN", string? Club = null);
+    public sealed record Athlete(string Name, string? Code, int Year = 2008, string Nation = "FIN", string? Club = null, string? Gender = null);
 
     public static string Race(string codex, string date, string discipline, string gender, params Athlete[] athletes)
         => JsonSerializer.Serialize(new
@@ -17,8 +17,10 @@ internal static class FissiTestApi
             race = new { codex, name = "Synthetic race", date, location = "Test place", discipline, category = "FIS", gender },
             points_list = new { name = "Synthetic list", number = 1, valid_from = "2026-11-19", valid_to = "2026-11-25" },
             count = athletes.Length,
-            athletes = athletes.Select(x => x.Club is null
-                ? (object)new { fis_code = x.Code, name = x.Name, birth_year = x.Year, nation = x.Nation, points = (decimal?)null }
+            athletes = athletes.Select(x => x.Gender is not null
+                ? (object)new { fis_code = x.Code, name = x.Name, birth_year = x.Year, nation = x.Nation, club = x.Club, gender = x.Gender, series = "N14", points = (decimal?)null }
+                : x.Club is null
+                ? new { fis_code = x.Code, name = x.Name, birth_year = x.Year, nation = x.Nation, points = (decimal?)null }
                 : new { fis_code = x.Code, name = x.Name, birth_year = x.Year, nation = x.Nation, club = x.Club, points = (decimal?)null }),
         });
 
