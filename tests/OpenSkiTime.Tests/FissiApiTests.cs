@@ -260,21 +260,21 @@ public sealed class FissiApiTests
         var mixed = Competition("MIX", null, "A", raceType: RaceType.Club);
         Assert.Equal(["2026112800", null], (await client.GetAsync([mixed, Competition("OTHER", null, "M", Discipline.Other, raceType: RaceType.Club)], s_none)).Select(x => x.Codex));
         Assert.Equal(FissiRaceStatus.NoCodex, Assert.Single(await client.GetAsync([Competition("UNKNOWN", null, "", raceType: RaceType.Club)], s_none)).Status);
-        // A typed codex whose race is another kind of race leaves the other men's slalom of the day ambiguous.
+        // A day where a competition gives its codex is not guessed, even when that codex is for another kind of race.
         site.Races["2026112802", s_date] = Race("2026112802", "2026-11-28", "SL", "Men");
         var giant = Competition("GS", "2026112802", discipline: Discipline.GiantSlalom, raceType: RaceType.Club);
         site.Races["2026112801", s_date] = Race("2026112801", "2026-11-28", "SL", "Men");
-        Assert.Equal([FissiRaceStatus.RaceDiffers, FissiRaceStatus.SeveralMatches], (await client.GetAsync([giant, slalom], s_none)).Select(x => x.Status));
+        Assert.Equal([FissiRaceStatus.RaceDiffers, FissiRaceStatus.NoCodex], (await client.GetAsync([giant, slalom], s_none)).Select(x => x.Status));
         // The same when the typed codex is beyond the codexes of the day.
         site.Races.Remove("2026112802", s_date);
         site.Races["2026112809", s_date] = Race("2026112809", "2026-11-28", "SL", "Men");
         giant = Competition("GS", "2026112809", discipline: Discipline.GiantSlalom, raceType: RaceType.Club);
-        Assert.Equal([FissiRaceStatus.RaceDiffers, FissiRaceStatus.SeveralMatches], (await client.GetAsync([giant, slalom], s_none)).Select(x => x.Status));
+        Assert.Equal([FissiRaceStatus.RaceDiffers, FissiRaceStatus.NoCodex], (await client.GetAsync([giant, slalom], s_none)).Select(x => x.Status));
         site.Races.Remove("2026112809", s_date);
         // The codex of a competition with a saved start list is its race: it is not given to another one.
         var drawnTyped = Competition("SL0", "2026112801", raceType: RaceType.Club);
         var owned = (await client.GetAsync([drawnTyped, slalom], new HashSet<Guid> { drawnTyped.Id }))[1];
-        Assert.Equal(FissiRaceStatus.SeveralMatches, owned.Status);
+        Assert.Equal(FissiRaceStatus.NoCodex, owned.Status);
         Assert.Null(owned.Registrations);
         // A typed codex whose race is on another day does not count for this day.
         var nextDay = s_date.AddDays(1);

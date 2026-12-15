@@ -48,7 +48,14 @@ public sealed class FissiRegistrationTests
         series = Series(women);
         var conflict = Plan(series, Desk(series, []), Registered(women, Person("Testi ESIMERKKI", "100001") with { Gender = "M" }));
         Assert.Empty(conflict.Rows);
-        Assert.NotEmpty(conflict.Warnings);
+        Assert.Contains(conflict.Warnings, x => x.Contains("differs from the gender of a race", StringComparison.Ordinal));
+        // A woman without a code matched by name only to a saved man may be another person: not updated.
+        var mixed = Competition("MIX2", "PS14", "A");
+        series = Series(mixed);
+        var saved = Competitor("ESIMERKKI", "Testi", null, club: "Old Club");
+        var byName = Plan(series, Desk(series, [saved]), Registered(mixed, Person("Testi ESIMERKKI", null, club: "New Club") with { Gender = "W" }));
+        Assert.Empty(byName.Rows);
+        Assert.Contains(byName.Warnings, x => x.Contains("other gender by name only", StringComparison.Ordinal));
     }
 
     [Fact]

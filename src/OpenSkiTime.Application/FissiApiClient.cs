@@ -183,7 +183,6 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
         IReadOnlySet<Guid> locked, IReadOnlyList<DateOnly>? seriesDates = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(competitions); ArgumentNullException.ThrowIfNull(locked);
-        _rejected.Clear();
         // Only a blank codex is looked for by date: a codex that is not valid is reported, not replaced by a guess. A competition
         // that does not tell its discipline and gender cannot be identified and is not looked for.
         var dayCompetitions = competitions.Where(x => _service.LooksUpByDay(x.Values)).ToArray();
@@ -207,28 +206,33 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
                 : await FindAsync(competition, codex, ct));
         }
         var dates = seriesDates ?? competitions.Select(x => x.Values.Date).ToArray();
-        // Every codex a competition gives belongs to that competition, whether its race was used or not.
-        var typed = competitions.Select(x => _service.Codex(x.Values.FisCode)?.ToUpperInvariant()).OfType<string>().ToHashSet();
         foreach (var day in competitions.Where((_, i) => found[i] is null).Select(x => x.Values.Date).Distinct().ToArray())
         {
-            // The races of the day: those of the day's codexes, and a race a typed codex found on this day but did not use.
-            var races = _rejected.Where(x => x.Race.Date == day).ToList();
+            // A day where a competition gives its codex is not guessed: the others give theirs too.
+            if (competitions.Any(x => x.Values.Date == day && _service.Codex(x.Values.FisCode) is not null))
+            {
+                for (var i = 0; i < competitions.Count; i++)
+                {
+                    if (found[i] is null && competitions[i].Values.Date == day)
+                    { found[i] = new(competitions[i].Id, null, FissiRaceStatus.NoCodex); }
+                }
+                continue;
+            }
+            var races = new List<FissiRegistrations>();
             var count = Math.Max(dates.Count(x => x == day), competitions.Count(x => x.Values.Date == day));
             foreach (var codex in FissiService.DayCodexes(day, count))
             {
-                if (races.Any(x => string.Equals(x.Race.Codex, codex, StringComparison.OrdinalIgnoreCase))) { continue; }
                 if (await GetRaceAsync(codex, day, ct) is { } race && race.Race.Date == day) { races.Add(race); }
             }
             // A race is used only when it is the one race of the day that could be the competition's, it is identified (its
-            // discipline, gender and place are the competition's), no competition gives its codex, and no other competition
-            // of the day without a codex, a locked one or one without a gender included, could be the same race.
-            var rivals = competitions.Where(x => !_service.FisCodex && string.IsNullOrWhiteSpace(x.Values.FisCode) && x.Values.Date == day).ToArray();
+            // discipline, gender and place are the competition's), and no other competition of the day, a locked one or one
+            // without a gender included, could be the same race.
+            var rivals = competitions.Where(x => x.Values.Date == day).ToArray();
             for (var i = 0; i < competitions.Count; i++)
             {
                 if (found[i] is not null || competitions[i].Values.Date != day) { continue; }
                 var possible = races.Where(x => PossibleRace(competitions[i].Values, x.Race)).ToArray();
                 var race = possible.Length == 1 && IdentifiedRace(competitions[i].Values, possible[0].Race)
-                    && !typed.Contains(possible[0].Race.Codex.ToUpperInvariant())
                     && rivals.Count(x => PossibleRace(x.Values, possible[0].Race)) == 1 ? possible[0] : null;
                 found[i] = race is not null
                     ? new(competitions[i].Id, race.Race.Codex, race.Athletes.Count == 0 ? FissiRaceStatus.NoneRegistered : FissiRaceStatus.Ready, race)
@@ -244,9 +248,6 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
         return all.Select(x => shared.Contains(x.CompetitionId) ? x with { Status = FissiRaceStatus.SeveralMatches, Registrations = null } : x).ToArray();
     }
 
-    // Races that typed codexes found but did not use; a race of the day can be one of them.
-    private readonly List<FissiRegistrations> _rejected = [];
-
     private async Task<FissiCompetition> FindAsync(CompetitionDetails competition, string codex, CancellationToken ct)
     {
         var values = competition.Values;
@@ -255,7 +256,7 @@ public sealed class FissiApiClient(HttpClient client, string apiKey, FissiServic
         // FIS uses the same codexes again every season.
         if (found is null || FisSeason.FromDate(found.Race.Date) != FisSeason.FromDate(values.Date))
         { return new(competition.Id, codex, FissiRaceStatus.NotFound); }
-        if (!SameRace(values, found.Race)) { _rejected.Add(found); return new(competition.Id, codex, FissiRaceStatus.RaceDiffers); }
+        if (!SameRace(values, found.Race)) { return new(competition.Id, codex, FissiRaceStatus.RaceDiffers); }
         return new(competition.Id, codex, found.Athletes.Count == 0 ? FissiRaceStatus.NoneRegistered
             : found.Race.Date == values.Date ? FissiRaceStatus.Ready : FissiRaceStatus.DateDiffers, found);
     }

@@ -137,7 +137,11 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
 
     // Repeated: the registrations have this code, or this name and birth year without a code, for different athletes.
     private sealed record Person(FissiAthlete Athlete, List<Guid> Competitions, HashSet<Gender> Genders, CompetitorDetails? Match = null)
-    { public bool Repeated { get; set; } }
+    {
+        public bool Repeated { get; set; }
+        // The athlete's own gender differs from the gender of a men's or women's race they are registered in.
+        public bool GenderDiffersFromRace { get; set; }
+    }
     private sealed record Update(CompetitorValues Values, List<string> Changed, List<ImportEntryPatch> Entries, List<string> Confirm,
         List<string> Notes);
     private sealed class Counts { public int New { get; set; } public int Added { get; set; } public int Removed { get; set; } }
@@ -167,7 +171,11 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
                 // Both the gender of a men's or women's race and the athlete's own gender (a mixed race has men and women) count,
                 // so a registration that disagrees with another leaves the athlete uncertain.
                 if (gender is { } value) { person.Genders.Add(value); }
-                if (CompetitionGenderRule.Required(athlete.Gender) is { } own) { person.Genders.Add(own); }
+                if (CompetitionGenderRule.Required(athlete.Gender) is { } own)
+                {
+                    person.Genders.Add(own);
+                    if (gender is { } race && race != own) { person.GenderDiffersFromRace = true; }
+                }
             }
         }
         return ordered;
@@ -197,7 +205,11 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
             var unclear = coded.Any() ? [] : namesakes.Where(x => person.Athlete.BirthYear is null || x.Values.BirthYear is null).ToArray();
             var problem = involved.Length > 1 ? "matches several competitors"
                 : person.Repeated || sameName.Contains(name) ? "is registered more than once or with different details"
+                : person.GenderDiffersFromRace ? "has a gender on the site that differs from the gender of a race they are registered in"
                 : person.Genders.Count > 1 ? "is registered in men's and women's competitions"
+                // A match by name alone to a saved competitor of the other gender may be another person.
+                : !coded.Any() && person.Genders.Count == 1 && involved.Length == 1 && involved[0].Values.Gender is { } saved
+                    && saved != person.Genders.Single() ? "matches a saved competitor of the other gender by name only"
                 : unclear.Length > 0 ? "cannot be matched without the birth year"
                 : involved.Length == 0 && person.Athlete is { Code: null, BirthYear: null } ? "has neither a FIS code nor a birth year" : null;
             involved = [.. involved, .. unclear];
