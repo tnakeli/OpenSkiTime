@@ -387,7 +387,8 @@ public sealed partial class MainViewModel
         }
         _previousTiming = null; _previousRuns = [];
         var previousRuns = new List<TimingSnapshot>();
-        for (var later = list; later.Plan.SourceListId is { } previousId;)
+        var later = list;
+        while (later.Plan.SourceListId is { } previousId)
         {
             var previous = await workspace.ReadTimingAsync(previousId);
             var restored = TimingReplay.Restore(previous, new AlgeDecoderFactory());
@@ -404,9 +405,12 @@ public sealed partial class MainViewModel
                 }).ToArray() };
             }
             previousRuns.Add(restored);
+            // The start gaps need every run back to Run 1. A damaged link (another race, not the run before) ends the walk.
+            if (previous.List.Plan.RunNumber != later.Plan.RunNumber - 1 || previous.List.Plan.CompetitionId != later.Plan.CompetitionId) { break; }
             later = previous.List;
         }
-        _previousTiming = previousRuns.FirstOrDefault(); _previousRuns = previousRuns;
+        _previousTiming = previousRuns.FirstOrDefault();
+        _previousRuns = previousRuns.Count == list.Plan.RunNumber - 1 && later.Plan.RunNumber == 1 ? previousRuns : [];
         _queueSnapshot = null;
         TimingDeviceDate = (timing.LastCaptureOptions?.DeviceDate ?? TimingCompetition.Values.Date).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         await timing.FollowStartOrderAsync(FollowTimingOrder);

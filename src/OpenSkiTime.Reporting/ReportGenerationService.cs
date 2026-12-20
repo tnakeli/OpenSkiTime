@@ -65,8 +65,12 @@ public sealed partial class ReportGenerationService(IReportPdfRenderer renderer,
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             LogStarted(descriptor.Id, descriptor.RunNumber, descriptor.FileName);
             using var lease = new FileStream(path + ".generation.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-            var data = new PdfReportData(descriptor, source, EntryReportBuilder.Build(source, descriptor), at);
-            await Task.Run(() => renderer.Render(data, temporary), ct);
+            var version = await Task.Run(() =>
+            {
+                var data = ReportContent.Data(source, descriptor, at);
+                renderer.Render(data, temporary);
+                return ReportContent.Version(data);
+            }, ct);
             ct.ThrowIfCancellationRequested();
             using (var stream = new FileStream(temporary, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
@@ -78,7 +82,7 @@ public sealed partial class ReportGenerationService(IReportPdfRenderer renderer,
             var hash = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(temporary, ct)));
             // Same-directory replacement never exposes a partially rendered file.
             File.Move(temporary, path, overwrite: true);
-            await saveMetadata(new(descriptor.Id, descriptor.RelativePath, at, ReportStatusService.VersionFor(source, descriptor), hash));
+            await saveMetadata(new(descriptor.Id, descriptor.RelativePath, at, version, hash));
             LogCompleted(descriptor.Id);
             return new(descriptor.Id, true);
         }

@@ -98,6 +98,25 @@ public partial class DesktopWorkflowTests
                 vm.SelectedCompetitionsTab = 1;
                 await WaitUntilAsync(() => vm.HasSetupCompetition && vm.SetupCompetition!.Id == first, "Organization shows the selected competition");
                 Assert.Equal("SETTER", vm.ResultsRuns[0].Setter.LastName);
+                // Fields that cannot be saved stay reachable for correcting: coming back from another view, or opening
+                // Organization for another competition, shows them as they were left.
+                Jury(vm, "Referee").LastName = "REFEREE"; Jury(vm, "Referee").Nation = "FI";
+                Assert.False(await vm.FlushRaceInformationAsync());
+                void AssertDraftShown()
+                {
+                    Assert.Equal((WorkspaceSection.Competitions, true, true, first), (vm.ActiveSection, vm.IsOrganizationTab, vm.HasSetupCompetition, vm.SetupCompetition!.Id));
+                    Assert.Equal("FI", Jury(vm, "Referee").Nation);
+                }
+                await vm.ShowCompetitorsCommand.ExecuteAsync(null);
+                await vm.ShowCompetitionsCommand.ExecuteAsync(null);
+                AssertDraftShown();
+                vm.SelectedCompetitionsTab = 0;
+                vm.SelectedCompetition = vm.Competitions.Single(x => x.Id == second);
+                vm.SelectedCompetitionsTab = 1;
+                await WaitUntilAsync(() => vm.HasSetupCompetition, "Organization shows the race that could not be saved");
+                AssertDraftShown();
+                Jury(vm, "Referee").Nation = "FIN";
+                Assert.True(await vm.FlushRaceInformationAsync());
                 // Competitors shows its registration grid without tabs.
                 await vm.ShowCompetitorsCommand.ExecuteAsync(null); window.UpdateLayout();
                 Assert.True(window.FindControl<Grid>("CompetitorsWorkspace")!.IsEffectivelyVisible);

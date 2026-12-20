@@ -25,28 +25,40 @@ public sealed record ForerunnerTimesSheet(string Event, CompetitionValues Compet
         DateTimeOffset at, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(workspace);
+        var file = workspace.FilePath;
         var series = await workspace.ReadAsync(ct);
         var competition = series.Competitions.FirstOrDefault(x => x.Id == competitionId)
             ?? throw new DomainValidationException("The competition no longer exists.");
         var lists = (await workspace.ReadStartListsAsync(competitionId, ct)).Revisions.GroupBy(x => (x.Plan.Gender, x.Plan.RunNumber))
             .Select(x => x.MaxBy(y => y.Revision)!).ToLookup(x => x.Plan.RunNumber);
+        var saved = (await workspace.ReadRaceInformationAsync(competitionId, ct))?.Values;
         var runs = new List<ForerunnerRun>();
         foreach (var number in Enumerable.Range(1, competition.Values.RunCount).Union(lists.Select(x => x.Key)).Order())
         {
-            if (!lists.Contains(number)) { runs.Add(new(number, null, [])); continue; }
+            if (!lists.Contains(number))
+            {
+                // Not drawn yet: the forerunners already entered for the run.
+                var entered = saved?.Runs.FirstOrDefault(x => x.Number == number)?.Forerunners ?? [];
+                runs.Add(new(number, null, entered.Select(x => new ForerunnerTimeRow(x.Letter, x.Person.LastName, x.Person.FirstName, null, NotStarted)).ToArray()));
+                continue;
+            }
             foreach (var list in lists[number].OrderBy(x => x.Plan.Gender))
             {
                 var snapshot = TimingReplay.Restore(await workspace.ReadTimingAsync(list.Id, ct), decoders);
                 runs.Add(new(number, lists[number].Count() > 1 ? list.Plan.Gender : null, snapshot.Forerunners.Select(Row).ToArray()));
             }
         }
+        // Every read takes the open series: one opened meanwhile may be a copy with the same race and lists.
+        if (workspace.FilePath != file) { throw new SeriesConflictException(); }
         return new(series.Values.Name, competition.Values, runs, at);
     }
+
+    private const string NotStarted = "Not started";
 
     private static ForerunnerTimeRow Row(TimingResult result) => new(result.ForerunnerLetter ?? "", result.Entry.Entrant.Athlete.Surname,
         result.Entry.Entrant.Athlete.FirstName, result.Status == TimingStatus.Finished ? result.Hundredths : null, result.Status switch
         {
-            TimingStatus.Ready => "Not started",
+            TimingStatus.Ready => NotStarted,
             TimingStatus.OnCourse => "On course",
             TimingStatus.Finished or TimingStatus.Review => "No time",
             _ => result.Status.ToString(),

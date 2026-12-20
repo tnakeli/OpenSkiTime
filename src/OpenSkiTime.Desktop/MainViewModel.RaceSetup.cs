@@ -47,8 +47,6 @@ public sealed partial class MainViewModel
     [RelayCommand] private async Task ShowRaceSetupAsync()
     {
         if (!await ConfirmLeavingTimingAsync()) { return; }
-        // Race information edited elsewhere (Results) is saved before Race setup shows its own race.
-        if (!await FlushRaceInformationAsync()) { return; }
         SwitchSection(WorkspaceSection.RaceSetup);
         if (!IsRaceSetupSection) { return; }
         await TimingListeningTask; // capture of the view just left has ended
@@ -114,7 +112,14 @@ public sealed partial class MainViewModel
         }
         await GuardAsync(async () =>
         {
-            if (!await FlushRaceInformationAsync()) { return; }
+            // Race information edited elsewhere (another race, Results) is saved first. When it cannot be saved, its race is
+            // shown instead, with the edits as they were left: they are corrected here.
+            if (!await FlushRaceInformationAsync() && load == _setupLoad && UnsavedInformationRace() is { } unsaved)
+            {
+                competition = unsaved;
+                SetSetupCompetition(unsaved);
+                _setupCompetitionId = unsaved.Id;
+            }
             if (load != _setupLoad) { return; }
             await LoadRaceInformationAsync(competition, () => load == _setupLoad);
             if (load != _setupLoad) { return; }

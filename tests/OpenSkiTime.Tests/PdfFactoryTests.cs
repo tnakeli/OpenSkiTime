@@ -1043,6 +1043,12 @@ public sealed class PdfFactoryTests
             "TimingReportversionusedOpenSkiTime" + ProductInfo.Version, "page1of1"
         })
         { Assert.Contains(expected, text, StringComparison.Ordinal); }
+        // The form has one System A declaration for all runs: another run's own choice changes nothing once the answer is "No".
+        string Version(params TimingReportRun[] runs) => ReportStatusService.VersionFor(source with { TimingReport = source.TimingReport! with { Values = draft with { Runs = runs } } }, descriptor);
+        var saved = Version(draft.Runs);
+        Assert.Equal(saved, Version(draft.Runs[0] with { AllResultsA = false }, draft.Runs[1]));
+        Assert.NotEqual(saved, Version(draft.Runs[0], draft.Runs[1] with { AllResultsA = true }));
+        Assert.NotEqual(saved, Version(draft.Runs[0], draft.Runs[1] with { MissedA = [new(12, "Finish cell A failure", "Hand")] }));
         // Not every run used system A, so "No" is checked rather than "Yes".
         Assert.Contains("WereallresultsfromsystemA?YesNoX", text, StringComparison.Ordinal);
         Assert.DoesNotContain("SYNTHETICORGANIZERBACKGROUND", text, StringComparison.Ordinal);

@@ -118,7 +118,6 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     [RelayCommand] private async Task ShowCompetitionsAsync()
     {
         if (!await ConfirmLeavingTimingAsync()) { return; }
-        if (IsOrganizationTab && !await FlushRaceInformationAsync()) { return; }
         SwitchSection(WorkspaceSection.Competitions);
         if (IsCompetitionsSection && IsOrganizationTab) { await LoadSetupCompetitionAsync(SetupCompetitionToShow()); }
     }

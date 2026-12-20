@@ -96,7 +96,8 @@ internal static class TimingReportFormDocument
             d.ConnectionA, d.ConnectionB, d.Voice,
             Synchronization = new[] { draft.Sync, draft.HandSync, draft.SyncCheckA, draft.SyncCheckB }.Select(Stamp).ToArray(),
             Runs = draft.Runs.OrderBy(x => x.Run).Select(x => new
-            { First = Racer(x.First), Last = Racer(x.Last), x.BestBib, x.BestHundredths, x.AllResultsA, x.MissedA, x.Comment }).ToArray(),
+            { First = Racer(x.First), Last = Racer(x.Last), x.BestBib, x.BestHundredths, Comments = CommentLines(x) }).ToArray(),
+            AllResultsA = AllResultsFromA(draft),
             draft.CertifyFis,
             TechnicalDelegate = Person(draft.TechnicalDelegate, firstNameFirst: true), DelegateNumber = draft.TechnicalDelegate.Number,
             Chief = Contact(d.ChiefOfTiming), d.Timekeeper.Company, Timekeeper = Contact(d.Timekeeper)
@@ -305,13 +306,20 @@ internal static class TimingReportFormDocument
         Label(table.Cell(), "No"); Box(table.Cell(), Grey).AlignCenter().Text(yes == false ? "X" : "");
     }
 
+    // One declaration for the whole race.
+    private static bool? AllResultsFromA(TimingReportDraft draft) => draft.Runs.Length == 0 ? null : draft.Runs.All(x => x.AllResultsA);
+
     private static void AllResults(IContainer container, TimingReportDraft draft) => container.Table(table =>
     {
         table.ColumnsDefinition(columns => { foreach (var width in new[] { 232f, 30, 30, 35, 25, 418 }) { columns.RelativeColumn(width); } });
         Label(table.Cell(), "Were all results from system A?");
-        YesNo(table, draft.Runs.Length == 0 ? null : draft.Runs.All(x => x.AllResultsA));
+        YesNo(table, AllResultsFromA(draft));
         Blank(table.Cell());
     });
+
+    // Backup-time replacements are part of the run declaration and stay visible on the paper copy.
+    private static string[] CommentLines(TimingReportRun run) => new[] { run.Comment }
+        .Concat(run.MissedA.Select(m => $"Bib {m.Bib}: {m.Reason} (time from {m.TimeFrom})")).Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
 
     private static void Comments(IContainer container, TimingReportDraft draft) => container.Table(table =>
     {
@@ -323,9 +331,7 @@ internal static class TimingReportFormDocument
             for (var i = first; i < first + 2; i++)
             {
                 var run = i < runs.Length ? runs[i] : null;
-                // Backup-time replacements are part of the run declaration and stay visible on the paper copy.
-                var lines = run is null ? [] : new[] { run.Comment }.Concat(run.MissedA.Select(m => $"Bib {m.Bib}: {m.Reason} (time from {m.TimeFrom})"))
-                    .Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+                var lines = run is null ? [] : CommentLines(run);
                 table.Cell().BorderHorizontal(Line).BorderLeft(i == first ? Line : 0).BorderRight(Line).MinHeight(6).PaddingHorizontal(2).Text(string.Join("\n", lines));
             }
         }

@@ -128,7 +128,7 @@
        <DataTemplate><TextBlock Text="{Binding JuryReference}" ToolTip.Tip="{Binding JuryReference}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Padding="4,0" /></DataTemplate>
       </DataGridTemplateColumn>
       <!-- Before the Run 1 time: a narrow pane scrolls, and Details asks for the gap. -->
-      <DataGridTextColumn Header="GAP" Binding="{Binding StartGapText}" Width="72" IsVisible="{Binding ShowStartGap}" />
+      <DataGridTextColumn Header="GAP" Binding="{Binding StartGapText}" Width="Auto" MinWidth="72" IsVisible="{Binding ShowStartGap}" />
       <DataGridTextColumn Header="RUN 1" Binding="{Binding PreviousRunTime}" Width="78" IsVisible="{Binding ShowTimingTotal}" />
      </DataGrid.Columns>
     </DataGrid>

@@ -15,9 +15,19 @@ internal static class ReportContent
     {
         // A report that cannot be generated now prints nothing, so a PDF from before is not current.
         if (!descriptor.CanGenerate) { return Hash(new { descriptor.Type, Unavailable = true }); }
+        return Version(Data(source, descriptor, default));
+    }
+
+    /// <summary>The data a report is rendered from. Only the entry and start lists print the athlete groups.</summary>
+    public static PdfReportData Data(PdfReportSource source, PdfReportDescriptor descriptor, DateTimeOffset at) => new(descriptor, source,
+        descriptor.Type is PdfReportType.RefereeReport or PdfReportType.TimingReport or PdfReportType.PenaltyCalculation
+            or PdfReportType.OfficialResults or PdfReportType.ClassResults ? [] : EntryReportBuilder.Build(source, descriptor), at);
+
+    public static string Version(PdfReportData data)
+    {
+        var (source, descriptor) = (data.Source, data.Descriptor);
         // The two FIS forms have their own fixed layout and ignore the print profile.
         var form = descriptor.Type is PdfReportType.RefereeReport or PdfReportType.TimingReport;
-        var data = new PdfReportData(descriptor, source, form ? [] : EntryReportBuilder.Build(source, descriptor), default);
         object content = descriptor.Type switch
         {
             PdfReportType.RefereeReport => RefereeReportDocument.Content(data),

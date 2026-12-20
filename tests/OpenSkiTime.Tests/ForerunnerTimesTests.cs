@@ -41,6 +41,9 @@ public sealed class ForerunnerTimesTests
             await timing.CorrectStatusesAsync([s_b.Key], TimingStatus.DNS, "Test operator", "Did not run");
             foreach (var entry in first.Plan.Entries)
             { await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: entry.Entrant.CompetitorId, Hundredths: 7000 + entry.Bib), "Test operator", "Synthetic time"); }
+            // Run 2 has no start list yet: its forerunners are listed already.
+            await ForerunnerTimingTests.SaveForerunnersAsync(workspace, first with { Plan = first.Plan with { RunNumber = 2 } }, s_b);
+            Assert.Equal([("A", "0:45.00"), ("B", "DNS"), ("B", "Not started")], (await ReadAsync()).Runs.SelectMany(x => x.Rows).Select(x => (x.Letter, x.Time)));
             var started = (await workspace.ReadStartListsAsync(competition)).Revisions.Single(x => x.Id == first.Id);
             var second = (await workspace.SaveStartListAsync(new(FisStartOrder.SecondRun(started, timing.Snapshot!.ToRunFinishes()),
                 (await workspace.ReadAsync()).Revision, "Operator", "Run 2", TimingRulesTests.At,
@@ -85,6 +88,44 @@ public sealed class ForerunnerTimesTests
         Assert.True(sheet.HasTimes);
         var text = Text(ForerunnerTimesPdf.Render(sheet));
         Assert.Contains("Run 1 | Women Forerunner Name Time A SYNTHRUNNER Ada 0:45.12 Run 1 | Men Forerunner Name Time A SYNTHRUNNER Ada DNF Run 2 No forerunners.", text, StringComparison.Ordinal);
+    }
+
+    // Each read takes the open series: one opened in between could be a copy with the same race and lists.
+    [Fact]
+    public async Task ASeriesOpenedDuringTheReadDiscardsTheSheet()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "openskitime-forerunner-times", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            await TimingStorageTests.SeedAsync(workspace, Path.Combine(root, "other.ost"), 1);
+            await workspace.CloseAsync();
+            var list = await TimingStorageTests.SeedAsync(workspace, Path.Combine(root, "synthetic.ost"), 1);
+            var timing = workspace.Timing!;
+            await timing.SelectRunAsync(list.Id);
+            var source = new SimulatorTimingSource();
+            await timing.StartAsync(source, new("Simulator", "Test", TimingRulesTests.Date, Simulation: true), "Test operator");
+            await ForerunnerTimingTests.PulseAsync(timing, source, 0, 0);
+            await timing.StopAsync();
+            var switching = new SwitchingDecoderFactory(() => Task.Run(async () =>
+            {
+                await workspace.CloseAsync();
+                await workspace.OpenAsync(Path.Combine(root, "other.ost"));
+            }).GetAwaiter().GetResult());
+            await Assert.ThrowsAsync<SeriesConflictException>(() => ForerunnerTimesSheet.ReadAsync(workspace, list.Plan.CompetitionId, switching, TimingRulesTests.At));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    private sealed class SwitchingDecoderFactory(Action onFirstUse) : ITimingDecoderFactory
+    {
+        private bool _used;
+        public ITimingDecoder Create(CaptureSession session, string protocol, string source, string stream)
+        {
+            if (!_used) { _used = true; onFirstUse(); }
+            return new AlgeDecoderFactory().Create(session, protocol, source, stream);
+        }
     }
 
     private static string Text(byte[] pdf)

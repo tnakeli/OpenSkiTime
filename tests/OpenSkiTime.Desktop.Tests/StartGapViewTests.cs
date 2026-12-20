@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
 using OpenSkiTime.Devices;
@@ -48,7 +49,7 @@ public partial class DesktopWorkflowTests
                 .Select((x, i) => new RunFinish(x.Entrant.CompetitorId, times[i] is null ? FinishStatus.DNF : FinishStatus.Finished, times[i])).ToArray();
             var first = await SaveAsync(FlexStartOrder.FirstRun(competition.Id, race, null, entrants, PointsListSource.None, new(), setup));
             var second = await SaveAsync(FlexStartOrder.LaterRun(first, Results(first, 6000, 6100, 6100, null, 6000, 6000), setup));
-            await SaveAsync(FlexStartOrder.LaterRun(second, Results(second, 6000, 5850, 5850, 6000, 6000, 12234), setup));
+            await SaveAsync(FlexStartOrder.LaterRun(second, Results(second, 6000, 5850, 5850, 6000, 6000, 606234), setup));
 
             using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
@@ -65,7 +66,12 @@ public partial class DesktopWorkflowTests
                 Assert.False(gap.IsVisible);
                 vm.ShowTimingDetails = true;
                 Assert.True(gap.IsVisible);
-                Assert.Equal(["", "-0.50", "0.00", "", "", "+1:02.34"], Gaps());
+                Assert.Equal(["", "-0.50", "0.00", "", "", "+100:02.34"], Gaps());
+                // A long difference is shown in full.
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                var shown = window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Text == "+100:02.34");
+                using (var text = new Avalonia.Media.TextFormatting.TextLayout(shown.Text!, new(shown.FontFamily, shown.FontStyle, shown.FontWeight), shown.FontSize, null))
+                { Assert.True(shown.Bounds.Width - shown.Padding.Left - shown.Padding.Right >= text.Width - 0.5, $"{shown.Bounds.Width} px for {text.Width} px"); }
                 CaptureDraw(window, Environment.GetEnvironmentVariable("OPENSKITIME_RACE_VISUAL_DIR"), "timing-start-gap.png");
                 await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 2));
                 Assert.Equal(["", "+1.00", "0.00", "", "", "0.00"], Gaps());
