@@ -244,11 +244,12 @@ public static class TimingTime
     public static string FormatTimeOfDay(long? ticks) => ticks is { } value
         ? new DateTime(value).ToString(TimeOfDayFormat, CultureInfo.InvariantCulture) : "—";
 
-    /// <summary>The time behind a leader: "0.00" for the leader, "+0.45", "+1:02.34" from a minute; blank without a time.</summary>
+    /// <summary>The time behind another: "0.00" when equal, "+0.45", "+1:02.34" from a minute, "-0.45" ahead; blank without a time.</summary>
     public static string FormatGap(long? hundredths) => hundredths switch
     {
         null => "",
         0 => "0.00",
+        < 0 => "-" + FormatGap(-hundredths)[1..],
         { } value when value < 6000 => "+" + (value / 100).ToString(CultureInfo.InvariantCulture) + "." + (value % 100).ToString("00", CultureInfo.InvariantCulture),
         { } value => "+" + Format(value),
     };

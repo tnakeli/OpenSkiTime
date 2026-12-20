@@ -158,6 +158,10 @@ public sealed partial class MainViewModel
         return false;
     }
 
+    // The race whose edited information could not be saved, the one named by the flush's message first.
+    private CompetitionDetails? UnsavedInformationRace() => _informationErrors.Keys.Concat(_pendingInformation.Keys)
+        .Where(x => x.Item1 == workspace.FilePath).Select(x => Competitions.FirstOrDefault(c => c.Id == x.Item2)).FirstOrDefault(x => x is not null);
+
     private void DisposeInformationAutosave()
     {
         StopInformationTracking(); _informationSaveDelay?.Cancel(); _informationSaveDelay?.Dispose();

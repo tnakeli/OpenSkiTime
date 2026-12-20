@@ -135,6 +135,24 @@
   <Color x:Key="SystemAccentColorLight2">#7FA7F2</Color>
   <Color x:Key="SystemAccentColorLight3">#C6D8FA</Color>
 
+  <!-- Scroll bars: always shown at full width (see the AllowAutoHide style in App.axaml), with a thumb at 3:1 or more
+       against its track. Fluent's default is a 2 px line that only widens under the pointer. -->
+  <SolidColorBrush x:Key="ScrollThumbBrush">#6B7A96</SolidColorBrush>
+  <SolidColorBrush x:Key="ScrollTrackBrush">#E4E9F2</SolidColorBrush>
+  <x:Double x:Key="ScrollBarSize">16</x:Double>
+  <x:Double x:Key="ScrollBarButtonArrowIconFontSize">9</x:Double>
+  <StaticResource x:Key="ScrollBarThumbBackgroundColor" ResourceKey="ScrollThumbBrush" />
+  <StaticResource x:Key="ScrollBarPanningThumbBackground" ResourceKey="ScrollThumbBrush" />
+  <StaticResource x:Key="ScrollBarThumbFillPointerOver" ResourceKey="MutedTextBrush" />
+  <StaticResource x:Key="ScrollBarThumbFillPressed" ResourceKey="NavyBrush" />
+  <StaticResource x:Key="ScrollBarTrackFill" ResourceKey="ScrollTrackBrush" />
+  <StaticResource x:Key="ScrollBarTrackFillPointerOver" ResourceKey="ScrollTrackBrush" />
+  <StaticResource x:Key="ScrollBarTrackStroke" ResourceKey="ScrollTrackBrush" />
+  <StaticResource x:Key="ScrollBarTrackStrokePointerOver" ResourceKey="ScrollTrackBrush" />
+  <StaticResource x:Key="ScrollBarButtonArrowForeground" ResourceKey="MutedTextBrush" />
+  <!-- The corner between a grid's two bars, over the rows behind it. -->
+  <StaticResource x:Key="DataGridScrollBarsSeparatorBackground" ResourceKey="ScrollTrackBrush" />
+
   <!-- Expanders read as cards on the canvas: white header and content, soft line, hover tint on the header. -->
   <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="SurfaceBrush" />
   <StaticResource x:Key="ExpanderHeaderBackgroundPointerOver" ResourceKey="HoverBrush" />

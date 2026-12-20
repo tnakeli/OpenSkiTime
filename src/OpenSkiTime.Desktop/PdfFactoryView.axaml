@@ -157,8 +157,14 @@
                       AutomationProperties.Name="{Binding Name, StringFormat='Share {0} live'}" HorizontalAlignment="Center" />
           </DataTemplate></DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTextColumn Header="LIVE STATUS" Binding="{Binding LiveStatus}" Width="Auto" CanUserSort="True" />
-        <DataGridTemplateColumn Header="ACTIONS" Width="Auto" CanUserSort="False">
+        <!-- The last two columns have room for their usual content from the start. When a value made one of them grow later, the
+             grid took the space from the other instead of from OUTPUT FILE, which cut the first Open button away. -->
+        <DataGridTemplateColumn Header="LIVE STATUS" Width="Auto" MinWidth="212" SortMemberPath="LiveStatus" CanUserSort="True">
+          <DataGridTemplateColumn.CellTemplate><DataTemplate>
+            <TextBlock Text="{Binding LiveStatus}" ToolTip.Tip="{Binding LiveStatus}" VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis" />
+          </DataTemplate></DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="ACTIONS" Width="Auto" MinWidth="212" CanUserSort="False">
           <DataGridTemplateColumn.CellTemplate><DataTemplate>
             <StackPanel Orientation="Horizontal" Spacing="6" Margin="12,0" VerticalAlignment="Center">
               <Button Content="{Binding GenerateLabel}" Command="{Binding GenerateCommand}" IsEnabled="{Binding CanGenerate}" ToolTip.Tip="{Binding Reason}" Classes="secondaryAction" />

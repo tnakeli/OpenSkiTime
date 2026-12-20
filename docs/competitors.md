@@ -2,7 +2,7 @@
 
 The Competitors tab identifies the view; the content starts directly with registration controls, without a repeated section title. The recovered vertical space is used by the competitor grid.
 
-The view has two tabs: **Competitors** (the registration grid described here) and **Organization** (the jury, course setters and forerunners of a chosen race; see [Race setup, organization and copying](race-setup.md)). Category rules can also be copied from another event file with **Copy from event file…**.
+The jury, course setters and forerunners of a race are in **Competitions → Organization** (see [Race setup, organization and copying](race-setup.md)). Category rules can also be copied from another event file with **Copy from event file…**.
 
 The view fills the window like Timing and is not part of a scrolling page: the grid takes all the height the other parts leave, so its header and horizontal scroll bar always stay in view and the mouse wheel at the end of the rows does not scroll anything else. The grid's scroll bars are always visible, and Shift with the mouse wheel scrolls it sideways. **Update from FIS**, **Update from regs.fissi.fi** and **Category rules** sit below the grid, one of them open at a time. **Undo** and the warnings of the last paste or update (folded into one **Warnings (n)** line) sit between the save bar and the grid. These optional parts share the height the save bar, the row note and the grid's minimum height leave, and each scrolls on its own when it does not fit, so the grid, the note with **Match checked** and the tools always stay inside the window, also at the smallest window size. A row with something to check shows ⚠ next to its change marker; the tooltip and the note below the grid tell what.
 

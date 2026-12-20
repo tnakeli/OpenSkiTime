@@ -21,27 +21,11 @@ public sealed class SystemPdfOpener : IPdfOpener
 public sealed record PdfGenerationOutcome(string ReportId, bool Success, string? Error = null);
 public static class ReportStatusService
 {
+    /// <summary>The version of the report's content. A change elsewhere in the series keeps it (see <see cref="ReportContent"/>).</summary>
     public static string VersionFor(PdfReportSource source, PdfReportDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(source); ArgumentNullException.ThrowIfNull(descriptor);
-        static string Hash(object value) => Convert.ToHexString(SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(value)));
-        if (descriptor.CompetitionId is null) { return Hash(new { Version = 2, source.Series.Revision, source.Settings.Profile }); }
-        // Entry lists and start lists show no timing: recorded timing input (sessions, impulses, corrections) must not
-        // outdate them. A later run's start list shows the Run 1 gaps, so it follows Run 1 timing too.
-        return descriptor.Type switch
-        {
-            PdfReportType.CompetitionEntries or PdfReportType.CompetitionEntriesByNation or PdfReportType.CompetitionEntriesByCategory
-                or PdfReportType.CompetitionEntriesByPoints
-                => Hash(new { Scope = "entries", PdfReportSourceBuilder.RendererVersion, source.Series.Revision, source.Settings.Profile, source.Information }),
-            PdfReportType.StartList => Hash(new
-            {
-                Scope = "start-list", PdfReportSourceBuilder.RendererVersion, source.Series.Revision, source.Settings.Profile, source.Information,
-                Lists = source.Runs.Where(x => x.List.Plan.RunNumber == descriptor.RunNumber).Select(x => new { x.List.Id, x.List.Revision }).ToArray(),
-                Run1 = descriptor.RunNumber > 1
-                    ? source.Runs.Where(x => x.List.Plan.RunNumber == 1).Select(x => ResultSourceFingerprint.Create(x.Source)).ToArray() : null
-            }),
-            _ => source.SourceVersion
-        };
+        return ReportContent.Version(source, descriptor);
     }
     public static PdfReportStatus GetStatus(PdfReportSource source, PdfReportDescriptor descriptor)
     {
@@ -81,8 +65,12 @@ public sealed partial class ReportGenerationService(IReportPdfRenderer renderer,
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             LogStarted(descriptor.Id, descriptor.RunNumber, descriptor.FileName);
             using var lease = new FileStream(path + ".generation.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-            var data = new PdfReportData(descriptor, source, EntryReportBuilder.Build(source, descriptor), at);
-            await Task.Run(() => renderer.Render(data, temporary), ct);
+            var version = await Task.Run(() =>
+            {
+                var data = ReportContent.Data(source, descriptor, at);
+                renderer.Render(data, temporary);
+                return ReportContent.Version(data);
+            }, ct);
             ct.ThrowIfCancellationRequested();
             using (var stream = new FileStream(temporary, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
@@ -94,7 +82,7 @@ public sealed partial class ReportGenerationService(IReportPdfRenderer renderer,
             var hash = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(temporary, ct)));
             // Same-directory replacement never exposes a partially rendered file.
             File.Move(temporary, path, overwrite: true);
-            await saveMetadata(new(descriptor.Id, descriptor.RelativePath, at, ReportStatusService.VersionFor(source, descriptor), hash));
+            await saveMetadata(new(descriptor.Id, descriptor.RelativePath, at, version, hash));
             LogCompleted(descriptor.Id);
             return new(descriptor.Id, true);
         }
@@ -116,7 +104,7 @@ public sealed partial class ReportGenerationService(IReportPdfRenderer renderer,
         Func<GeneratedPdf, Task> saveMetadata, DateTimeOffset at, CancellationToken ct = default)
     {
         var result = new List<PdfGenerationOutcome>();
-        foreach (var descriptor in ReportCatalog.GetAvailableReports(source).Where(x => x.CanGenerate))
+        foreach (var descriptor in ReportCatalog.GetAvailableReports(source).Where(x => x.CanGenerate && x.GenerateAllSkipReason is null))
         { result.Add(await GenerateAsync(source, descriptor, saveMetadata, at, ct)); }
         return result;
     }

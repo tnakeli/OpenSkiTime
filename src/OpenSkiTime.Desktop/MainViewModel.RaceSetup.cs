@@ -6,7 +6,7 @@ using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Desktop;
 
-// Race setup lists every parameter of one race on tabs, with how many are given; Competitors > Organization edits the
+// Race setup lists every parameter of one race on tabs, with how many are given; Competitions > Organization edits the
 // race's jury, course setters and forerunners. Both use the shared race information editors (see RaceInformation) for
 // the race chosen here, and Race setup also the competition editor (see SaveCompetition).
 public sealed partial class MainViewModel
@@ -19,11 +19,11 @@ public sealed partial class MainViewModel
     [ObservableProperty] private bool _saveJuryToAllRaces;
     [ObservableProperty] private int _selectedRaceSetupTab;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsCompetitorGridTab))]
+    [NotifyPropertyChangedFor(nameof(IsCompetitionListTab))]
     [NotifyPropertyChangedFor(nameof(IsOrganizationTab))]
-    private int _selectedCompetitorsTab;
-    public bool IsCompetitorGridTab => SelectedCompetitorsTab == 0;
-    public bool IsOrganizationTab => SelectedCompetitorsTab == 1;
+    private int _selectedCompetitionsTab;
+    public bool IsCompetitionListTab => SelectedCompetitionsTab == 0;
+    public bool IsOrganizationTab => SelectedCompetitionsTab == 1;
     public SetupTabProgress SetupCompetitionProgress { get; } = new("Competition");
     public SetupTabProgress SetupCourseProgress { get; } = new("Course and TD");
     public SetupTabProgress SetupOrganizationProgress { get; } = new("Organization");
@@ -47,8 +47,6 @@ public sealed partial class MainViewModel
     [RelayCommand] private async Task ShowRaceSetupAsync()
     {
         if (!await ConfirmLeavingTimingAsync()) { return; }
-        // Race information edited elsewhere (Results) is saved before Race setup shows its own race.
-        if (!await FlushRaceInformationAsync()) { return; }
         SwitchSection(WorkspaceSection.RaceSetup);
         if (!IsRaceSetupSection) { return; }
         await TimingListeningTask; // capture of the view just left has ended
@@ -61,9 +59,10 @@ public sealed partial class MainViewModel
         => Competitions.FirstOrDefault(x => x.Id == (SetupCompetition?.Id ?? _setupCompetitionId))
             ?? Competitions.FirstOrDefault(x => x.Id == _activeRaceId) ?? Competitions.FirstOrDefault();
 
-    partial void OnSelectedCompetitorsTabChanged(int value)
+    // Organization opens for the competition selected in the list beside it.
+    partial void OnSelectedCompetitionsTabChanged(int value)
     {
-        if (value == 1 && IsCompetitorsSection) { _ = LoadSetupCompetitionAsync(SetupCompetitionToShow()); }
+        if (IsOrganizationTab && IsCompetitionsSection) { _ = LoadSetupCompetitionAsync(SelectedCompetition ?? SetupCompetitionToShow()); }
     }
 
     // Unchecking before the pending save has run takes the choice back from that save too.
@@ -113,7 +112,14 @@ public sealed partial class MainViewModel
         }
         await GuardAsync(async () =>
         {
-            if (!await FlushRaceInformationAsync()) { return; }
+            // Race information edited elsewhere (another race, Results) is saved first. When it cannot be saved, its race is
+            // shown instead, with the edits as they were left: they are corrected here.
+            if (!await FlushRaceInformationAsync() && load == _setupLoad && UnsavedInformationRace() is { } unsaved)
+            {
+                competition = unsaved;
+                SetSetupCompetition(unsaved);
+                _setupCompetitionId = unsaved.Id;
+            }
             if (load != _setupLoad) { return; }
             await LoadRaceInformationAsync(competition, () => load == _setupLoad);
             if (load != _setupLoad) { return; }
@@ -136,7 +142,7 @@ public sealed partial class MainViewModel
         var competition = _setupCompetitionId is { } chosen ? Competitions.FirstOrDefault(x => x.Id == chosen) : null;
         SetSetupCompetition(competition);
         OnPropertyChanged(nameof(HasSetupCompetition));
-        if (competition is not null && (IsRaceSetupSection || (IsCompetitorsSection && SelectedCompetitorsTab == 1)))
+        if (competition is not null && (IsRaceSetupSection || (IsCompetitionsSection && IsOrganizationTab)))
         { _ = LoadSetupCompetitionAsync(competition); }
         else { UpdateSetupProgress(); }
     }

@@ -32,6 +32,15 @@
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
 
+    <!-- Scroll bars stay visible beside their content, so they are easy to find and grab. The controls that hand the
+         setting to a scroll viewer in their own template are named too. -->
+    <Style Selector="ScrollViewer, DataGrid, ListBox, TextBox, ComboBox, MenuFlyoutPresenter, FlyoutPresenter, ContextMenu">
+      <Setter Property="ScrollViewer.AllowAutoHide" Value="False" />
+    </Style>
+    <Style Selector="DataGrid">
+      <Setter Property="local:GridScrollBars.OwnSpace" Value="True" />
+    </Style>
+
     <!-- Cards: white surfaces on the canvas. A work surface wraps a whole section; a card groups one set of fields. -->
     <Style Selector="Border.workSurface, Border.card">
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />

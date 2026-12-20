@@ -115,14 +115,13 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     }
 
     [RelayCommand] private async Task ShowSeriesAsync() { if (await ConfirmLeavingTimingAsync()) { SwitchSection(WorkspaceSection.Series); } }
-    [RelayCommand] private async Task ShowCompetitionsAsync() { if (await ConfirmLeavingTimingAsync()) { SwitchSection(WorkspaceSection.Competitions); } }
-    [RelayCommand] private async Task ShowCompetitorsAsync()
+    [RelayCommand] private async Task ShowCompetitionsAsync()
     {
         if (!await ConfirmLeavingTimingAsync()) { return; }
-        if (SelectedCompetitorsTab == 1 && !await FlushRaceInformationAsync()) { return; }
-        SwitchSection(WorkspaceSection.Competitors);
-        if (IsCompetitorsSection && SelectedCompetitorsTab == 1) { await LoadSetupCompetitionAsync(SetupCompetitionToShow()); }
+        SwitchSection(WorkspaceSection.Competitions);
+        if (IsCompetitionsSection && IsOrganizationTab) { await LoadSetupCompetitionAsync(SetupCompetitionToShow()); }
     }
+    [RelayCommand] private async Task ShowCompetitorsAsync() { if (await ConfirmLeavingTimingAsync()) { SwitchSection(WorkspaceSection.Competitors); } }
     [RelayCommand] private async Task ShowResultsAsync()
     {
         if (!await ConfirmLeavingTimingAsync()) { return; }
@@ -294,6 +293,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             IsOpen = true;
             IsCreatingNew = false;
             await LoadCompetitorDeskAsync();
+            SelectedCompetitionsTab = 0;
             SwitchSection(WorkspaceSection.Competitions);
             RememberCurrentFile();
             SetStatus("Event series created and saved.");
@@ -341,6 +341,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         IsOpen = true;
         IsCreatingNew = false;
         await LoadCompetitorDeskAsync();
+        SelectedCompetitionsTab = 0;
         ActiveSection = WorkspaceSection.Competitions;
         RememberCurrentFile();
         SetStatus("Event series opened.");
@@ -441,6 +442,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     private void NewCompetition()
     {
         if (!CanEditCompetitions) { return; }
+        SelectedCompetitionsTab = 0; // where the new competition is entered
         SaveCourseToAllRaces = false;
         SaveTdToAllRaces = false;
         SelectedCompetition = null;

@@ -22,6 +22,9 @@ public sealed record TimingGridRow(TimingResult Result, long? Total, int? TotalR
     public int? RunRank { get; init; }
     public long? RunGap { get; init; }
     public long? TotalGap { get; init; }
+    // Hundredths to the athlete before in the start order, from the previous runs' total time (StartGaps).
+    public long? StartGap { get; init; }
+    public string StartGapText => TimingTime.FormatGap(StartGap);
     public IReadOnlyList<int?> IntermediateRanks { get; init; } = [];
     // Gaps are shown only with the Timing details on; the rank is always shown.
     public bool ShowGaps { get; init; } = true;
@@ -108,6 +111,8 @@ public sealed partial class MainViewModel
     private DispatcherTimer? _timingTimer;
     private TimingSnapshot? _shownTiming;
     private TimingSnapshot? _previousTiming;
+    // Every run before the open one, the latest first (the same as _previousTiming).
+    private IReadOnlyList<TimingSnapshot> _previousRuns = [];
     private StartListRevision? _timingList;
     private SimulatorTimingSource? _simulator;
     public ObservableCollection<DrawMenuCompetition> TimingMenu { get; } = [];
@@ -227,6 +232,8 @@ public sealed partial class MainViewModel
     public bool HasTimingAlarm => TimingAlarm.Length > 0;
     public bool HasTimingRun => _timingList is not null;
     public bool ShowTimingTotal => TimingRun > 1 && TimingCompetition?.Values.RunCount == 2;
+    // The GAP column of the at-start grid: the time to the preceding starter, from Run 2 on.
+    public bool ShowStartGap => ShowTimingDetails && TimingRun > 1;
     // The JURY column of the at-start grid appears only while a waiting starter was moved on a recorded Jury decision.
     public bool ShowJuryColumn => AtStartRows.Any(x => x.JuryReference.Length > 0);
     // Totals add the two runs of a two-run race; in a race with more runs each run is ranked on its own.
@@ -269,7 +276,7 @@ public sealed partial class MainViewModel
     private void NotifyTiming()
     {
         foreach (var name in new[] { nameof(IsTimingSimulator), nameof(CanRetryBackupClock), nameof(CanRetryHandClock), nameof(HasTimingRun), nameof(CanAddTimingCompetitor), nameof(TimingContext),
-            nameof(TimingCaptureLabel), nameof(TimingDeviceHelp), nameof(WindowTitle), nameof(CanPrepareNextTimedRun), nameof(ShowTimingTotal), nameof(PrepareNextRunLabel) }) { OnPropertyChanged(name); }
+            nameof(TimingCaptureLabel), nameof(TimingDeviceHelp), nameof(WindowTitle), nameof(CanPrepareNextTimedRun), nameof(ShowTimingTotal), nameof(ShowStartGap), nameof(PrepareNextRunLabel) }) { OnPropertyChanged(name); }
     }
 
     [RelayCommand]
@@ -378,23 +385,33 @@ public sealed partial class MainViewModel
                 if (TimingStartRole.ReplayPath.Length == 0) { TimingStartRole.ReplayPath = replayPath; }
             }
         }
-        _previousTiming = null;
-        if (list.Plan.SourceListId is { } previousId)
+        _previousTiming = null; _previousRuns = [];
+        var previousRuns = new List<TimingSnapshot>();
+        var later = list;
+        while (later.Plan.SourceListId is { } previousId)
         {
             var previous = await workspace.ReadTimingAsync(previousId);
-            _previousTiming = TimingReplay.Restore(previous, new AlgeDecoderFactory());
+            var restored = TimingReplay.Restore(previous, new AlgeDecoderFactory());
             // A start list made without results (later runs ordered by start order) has no external results to show.
-            if (!TimingReplay.HasSourceTiming(previous, new AlgeDecoderFactory()) && list.Plan.SourceResults.Count > 0)
+            if (!TimingReplay.HasSourceTiming(previous, new AlgeDecoderFactory()) && later.Plan.SourceResults.Count > 0)
             {
-                // M4/external Run 1 inputs remain the authoritative snapshot behind this start list.
-                _previousTiming = _previousTiming with { Results = _previousTiming.Results.Select(row =>
+                // M4/external inputs remain the authoritative snapshot behind the start list made from them.
+                var inputs = later.Plan.SourceResults;
+                restored = restored with { Results = restored.Results.Select(row =>
                 {
-                    var input = list.Plan.SourceResults.Single(x => x.CompetitorId == row.CompetitorId);
+                    var input = inputs.Single(x => x.CompetitorId == row.CompetitorId);
                     return row with { Status = Enum.Parse<TimingStatus>(input.Status.ToString()), Hundredths = input.Hundredths,
-                        Detail = "External Run 1 result saved with starting order" };
+                        Detail = $"External Run {previous.List.Plan.RunNumber} result saved with starting order" };
                 }).ToArray() };
             }
+            previousRuns.Add(restored);
+            // The start gaps need every run back to Run 1. A damaged link (another race, not the run before) ends the walk.
+            if (previous.List.Plan.RunNumber != later.Plan.RunNumber - 1 || previous.List.Plan.CompetitionId != later.Plan.CompetitionId) { break; }
+            later = previous.List;
         }
+        _previousTiming = previousRuns.FirstOrDefault();
+        _previousRuns = previousRuns.Count == list.Plan.RunNumber - 1 && later.Plan.RunNumber == 1 ? previousRuns : [];
+        _queueSnapshot = null;
         TimingDeviceDate = (timing.LastCaptureOptions?.DeviceDate ?? TimingCompetition.Values.Date).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         await timing.FollowStartOrderAsync(FollowTimingOrder);
         // Reopening the same run keeps an open forerunner draft; another run starts from its saved forerunners.
@@ -765,7 +782,7 @@ public sealed partial class MainViewModel
                 || target[i].Category != rows[i].Category || target[i].DisplayRank != rows[i].DisplayRank || target[i].IsLatestFinish != rows[i].IsLatestFinish
                 || target[i].PreviousRunRank != rows[i].PreviousRunRank || !target[i].IntermediateRanks.SequenceEqual(rows[i].IntermediateRanks)
                 || target[i].PreviousRunGap != rows[i].PreviousRunGap || target[i].RunRank != rows[i].RunRank
-                || target[i].RunGap != rows[i].RunGap || target[i].TotalGap != rows[i].TotalGap || target[i].ShowGaps != rows[i].ShowGaps
+                || target[i].RunGap != rows[i].RunGap || target[i].TotalGap != rows[i].TotalGap || target[i].StartGap != rows[i].StartGap || target[i].ShowGaps != rows[i].ShowGaps
                 || !target[i].Result.Splits.SequenceEqual(rows[i].Result.Splits)
                 || target[i].Result != (rows[i].Result with { Splits = target[i].Result.Splits }))
             { target[i] = rows[i]; }
@@ -777,7 +794,7 @@ public sealed partial class MainViewModel
         ResetBackupMonitor(); ResetBackupClock(); ResetHandClocks();
         ResetReportUi();
         _timingDragWorkspace = Guid.NewGuid(); _timestampSnapshot = null; TimestampSort = null; TimestampRows.Clear();
-        _timingTimer?.Stop(); _timingList = null; _shownTiming = null; _previousTiming = null;
+        _timingTimer?.Stop(); _timingList = null; _shownTiming = null; _previousTiming = null; _previousRuns = [];
         TimingCompetition = null; TimingRows.Clear(); TimingObservations.Clear(); TimingHistory.Clear();
         TimingCheckpoints.Clear(); ShowTimingCorrection = false;
         SelectedTimingRow = null; SelectedTimingObservation = null; SelectedTimingHistory = null;

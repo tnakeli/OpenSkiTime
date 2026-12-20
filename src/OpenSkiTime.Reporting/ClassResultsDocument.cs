@@ -24,7 +24,7 @@ internal static class ClassResultsDocument
         if (source.Information is { } information) { RaceInformationBlock(column, information, showRuns); }
         var groups = ClassResultsBuilder.Build(source);
         if (groups.Count == 0) { column.Item().Text("No results."); }
-        var showCode = data.ShowCompetitorCodes && groups.SelectMany(x => x.Rows).Any(x => !string.IsNullOrWhiteSpace(x.Athlete.FederationCode));
+        var showCode = ShowCode(data, groups);
         foreach (var group in groups)
         {
             ReportComponents.Heading(column, group.Class.Length > 0 ? group.Class : "Other");
@@ -40,11 +40,44 @@ internal static class ClassResultsDocument
                     Widths(runCount, showRuns, showCode));
             }
         }
-        var all = groups.SelectMany(x => x.Rows).ToArray();
-        var nations = all.Select(x => (x.Athlete.Nation ?? "").Trim().ToUpperInvariant()).Where(x => x.Length > 0).Distinct().Count();
-        column.Item().PaddingTop(8).Text($"Number of competitors {all.Length.ToString(CultureInfo.InvariantCulture)}, number of nations {nations.ToString(CultureInfo.InvariantCulture)}");
+        column.Item().PaddingTop(8).Text(Totals(groups));
+        // The race date, place and organizer are in the page header too, so the report's content covers them there.
         var series = source.Series.Values;
         column.Item().Text($"{(source.Competition?.Values.Date ?? series.StartDate).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} / {series.Location} ({series.Nation}) / {series.Organizer}").FontSize(7);
+    }
+
+    /// <summary>What the report prints below the page header: the jury, the courses and every class with its rows.</summary>
+    public static object Content(PdfReportData data)
+    {
+        var source = data.Source;
+        var runCount = source.Competition?.Values.RunCount ?? 1;
+        var showRuns = runCount <= MaxRunColumns;
+        var information = source.Information;
+        var groups = ClassResultsBuilder.Build(source);
+        var showCode = ShowCode(data, groups);
+        object[][] Cells(IEnumerable<ClassResultRow> rows, bool ranked) => rows.Select(x => Row(x, showRuns, showCode, ranked)).ToArray();
+        return new
+        {
+            Complete = ClassResultsBuilder.IsComplete(source), RunCount = runCount, ShowCode = showCode,
+            Jury = information is null ? null : ReportComponents.JuryLines(information),
+            Courses = information is null || !showRuns ? null : CourseRows(information),
+            Groups = groups.Select(x => new
+            {
+                x.Class, Classified = Cells(x.Classified, ranked: true),
+                Others = x.Others.Select(o => new { Title = Title(o.Key.Outcome, o.Key.Run), Rows = Cells(o, ranked: false) }).ToArray()
+            }).ToArray(),
+            Totals = Totals(groups)
+        };
+    }
+
+    private static bool ShowCode(PdfReportData data, IReadOnlyList<ClassResultGroup> groups)
+        => data.ShowCompetitorCodes && groups.SelectMany(x => x.Rows).Any(x => !string.IsNullOrWhiteSpace(x.Athlete.FederationCode));
+
+    private static string Totals(IReadOnlyList<ClassResultGroup> groups)
+    {
+        var all = groups.SelectMany(x => x.Rows).ToArray();
+        var nations = all.Select(x => (x.Athlete.Nation ?? "").Trim().ToUpperInvariant()).Where(x => x.Length > 0).Distinct().Count();
+        return $"Number of competitors {all.Length.ToString(CultureInfo.InvariantCulture)}, number of nations {nations.ToString(CultureInfo.InvariantCulture)}";
     }
 
     private static string Title(TimingStatus? outcome, int run) => outcome switch
@@ -93,20 +126,22 @@ internal static class ClassResultsDocument
     // The jury, then one column per run with the course setter, forerunners, course data, start time and weather.
     private static void RaceInformationBlock(ColumnDescriptor column, RaceInformation information, bool showRuns)
     {
-        var jury = information.Jury.Where(x => x.Person.LastName.Length > 0).ToArray();
-        if (jury.Length > 0)
+        if (ReportComponents.JuryLines(information).Count > 0)
         {
             column.Item().PaddingTop(4).Text("Competition jury").SemiBold();
-            foreach (var official in jury)
-            {
-                column.Item().Text(text =>
-                {
-                    text.Span(RaceInformation.JuryFunctionLabel(official.Function) + ": ");
-                    ReportComponents.Person(text, new(official.Person.LastName, official.Person.FirstName, official.Person.Nation));
-                });
-            }
+            ReportComponents.Jury(column, information);
         }
         if (!showRuns || information.Runs.Count == 0) { return; }
+        var rows = CourseRows(information);
+        if (rows.Length == 0) { return; }
+        column.Item().PaddingTop(6).Text("Courses").SemiBold();
+        string[] runHeaders = ["", .. information.Runs.Select(r => "Run " + r.Number.ToString(CultureInfo.InvariantCulture))];
+        float[] runWidths = [1.6f, .. information.Runs.Select(_ => 2f)];
+        ReportComponents.Table(column.Item(), runHeaders, rows, runWidths);
+    }
+
+    private static object[][] CourseRows(RaceInformation information)
+    {
         string Person(FisPerson p) => (p.FirstName + " " + p.LastName).Trim();
         string Meters(int? value) => value is { } v ? v.ToString(CultureInfo.InvariantCulture) + " m" : "";
         string Count(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "";
@@ -120,12 +155,7 @@ internal static class ClassResultsDocument
             ("Conditions", r => r.Weather?.Conditions ?? ""), ("Snow", r => r.Weather?.Snow ?? ""),
             ("Air temperature start", r => Degrees(r.Weather?.StartTemperature)), ("Air temperature finish", r => Degrees(r.Weather?.FinishTemperature)),
         };
-        var rows = lines.Where(l => information.Runs.Any(r => l.Value(r).Length > 0))
+        return lines.Where(l => information.Runs.Any(r => l.Value(r).Length > 0))
             .Select(l => (object[])[l.Label, .. information.Runs.Select(r => (object)l.Value(r))]).ToArray();
-        if (rows.Length == 0) { return; }
-        column.Item().PaddingTop(6).Text("Courses").SemiBold();
-        string[] runHeaders = ["", .. information.Runs.Select(r => "Run " + r.Number.ToString(CultureInfo.InvariantCulture))];
-        float[] runWidths = [1.6f, .. information.Runs.Select(_ => 2f)];
-        ReportComponents.Table(column.Item(), runHeaders, rows, runWidths);
     }
 }

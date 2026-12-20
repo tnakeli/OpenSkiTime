@@ -70,7 +70,7 @@ public sealed partial class MainViewModel
     private readonly IPdfOpener _pdfOpener = pdfOpener ?? new SystemPdfOpener();
     private EventPrintProfile _pdfProfile = new();
     private int _pdfLoad;
-    private readonly List<string> _pdfProfilePreviews = [];
+    private readonly List<string> _temporaryPdfs = [];
     public ObservableCollection<PdfFactoryRow> PdfReports { get; } = [];
     private DataGridCollectionView? _pdfReportsView;
     /// <summary>
@@ -381,9 +381,11 @@ public sealed partial class MainViewModel
             }
             InvalidateLivePdfInputs();
             var failures = outcomes.Where(x => !x.Success).ToArray();
-            var skipped = id is null ? ReportCatalog.GetAvailableReports(source).Count(x => !x.CanGenerate) : 0;
+            var skipped = id is null ? ReportCatalog.GetAvailableReports(source).Where(x => !x.CanGenerate || x.GenerateAllSkipReason is not null).ToArray() : [];
+            var waiting = skipped.Count(x => x.CanGenerate);
             await RefreshPdfFactoryAsync();
-            PdfSummary = $"{outcomes.Count(x => x.Success)} report(s) generated; {skipped} unavailable skipped; {failures.Length} failed."
+            PdfSummary = $"{outcomes.Count(x => x.Success)} report(s) generated; {skipped.Length - waiting} unavailable skipped; {failures.Length} failed."
+                + (waiting == 0 ? "" : $" {waiting} referee report(s) skipped until the run is complete.")
                 + string.Join("", failures.Select(x => " " + ReportCatalog.GetAvailableReports(source).First(d => d.Id == x.ReportId).DisplayName + ": " + x.Error));
             SetStatus(PdfSummary, failures.Length > 0);
         }
@@ -407,7 +409,7 @@ public sealed partial class MainViewModel
             var profile = CurrentPdfProfile();
             profile.Validate();
             var path = Path.Combine(Path.GetTempPath(), "OpenSkiTime-PrintProfile-" + Guid.NewGuid().ToString("N") + ".pdf");
-            _pdfProfilePreviews.Add(path);
+            _temporaryPdfs.Add(path);
             await Task.Run(() => QuestPdfRenderer.RenderPrintProfilePreview(profile, path));
             _pdfOpener.Open(path);
             SetStatus("Print profile preview opened. The red box shows the current margins; save the profile to apply them.");
@@ -422,11 +424,11 @@ public sealed partial class MainViewModel
     }
     private void DisposePdfPreviews()
     {
-        foreach (var path in _pdfProfilePreviews)
+        foreach (var path in _temporaryPdfs)
         {
             try { File.Delete(path); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { Trace.TraceWarning("Print profile preview cleanup failed: {0}", ex.GetType().Name); }
+            { Trace.TraceWarning("Temporary PDF cleanup failed: {0}", ex.GetType().Name); }
         }
     }
     [RelayCommand]
