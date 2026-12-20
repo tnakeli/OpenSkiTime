@@ -147,6 +147,7 @@ public sealed partial class MainViewModel
 
     partial void OnShowTimingDetailsChanged(bool value)
     {
+        OnPropertyChanged(nameof(ShowStartGap));
         if (!_loadingUiPreferences)
         {
             var preferences = _uiPreferences;
@@ -206,6 +207,7 @@ public sealed partial class MainViewModel
             var combined = TimingEngine.Combined(snapshot, TotalsPrevious).ToArray();
             var bestTotals = combined.Where(x => x.Result.Status == TimingStatus.Finished && x.Total is not null)
                 .GroupBy(x => CategoryOf(x.Result)).ToDictionary(x => x.Key, x => x.Min(r => r.Total!.Value));
+            var startGaps = StartGaps.ToPreceding(snapshot, _previousRuns);
             static long? Best(long?[]? field) => field?.Where(x => x is not null).DefaultIfEmpty().Min();
             static long? GapTo(long? time, long? best) => time is { } value && best is { } fastest ? value - fastest : null;
             var currentRows = combined.ToDictionary(x => x.Result.Bib, x =>
@@ -223,6 +225,7 @@ public sealed partial class MainViewModel
                     RunRank = ResultOrder.Rank(FinishedTime(x.Result), runField ?? []),
                     RunGap = GapTo(FinishedTime(x.Result), Best(runField)),
                     TotalGap = x.Result.Status == TimingStatus.Finished ? GapTo(x.Total, bestTotals.TryGetValue(category, out var best) ? best : null) : null,
+                    StartGap = startGaps.TryGetValue(x.Result.Bib, out var startGap) ? startGap : null,
                     IntermediateRanks = x.Result.Splits.Select(split => ResultOrder.Rank(split.Hundredths,
                         splitFields[category].GetValueOrDefault(split.Number) ?? [])).ToArray(),
                 };

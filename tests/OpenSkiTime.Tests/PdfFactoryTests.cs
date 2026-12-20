@@ -56,6 +56,8 @@ public sealed class PdfFactoryTests
     [InlineData(1234L, "+12.34")]
     [InlineData(5999L, "+59.99")]
     [InlineData(6234L, "+1:02.34")]
+    [InlineData(-45L, "-0.45")]
+    [InlineData(-6234L, "-1:02.34")]
     public void TheGapToTheRunOneLeaderIsShownAsTimeBehind(long hundredths, string expected)
         => Assert.Equal(expected, TimingTime.FormatGap(hundredths));
 

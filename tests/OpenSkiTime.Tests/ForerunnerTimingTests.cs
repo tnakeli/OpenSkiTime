@@ -302,7 +302,7 @@ public sealed class ForerunnerTimingTests
         await workspace.SaveRaceInformationAsync(list.Plan.CompetitionId, information, (await workspace.ReadAsync()).Revision, DateTimeOffset.UnixEpoch);
     }
 
-    private static async Task PulseAsync(TimingWorkspace timing, SimulatorTimingSource source, int channel, int seconds)
+    internal static async Task PulseAsync(TimingWorkspace timing, SimulatorTimingSource source, int channel, int seconds)
     {
         var count = timing.Snapshot!.Observations.Count;
         await source.PulseAsync(channel, TimeSpan.FromHours(12).Ticks + seconds * TimeSpan.TicksPerSecond, null);

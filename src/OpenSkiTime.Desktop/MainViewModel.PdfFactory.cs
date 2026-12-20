@@ -70,7 +70,7 @@ public sealed partial class MainViewModel
     private readonly IPdfOpener _pdfOpener = pdfOpener ?? new SystemPdfOpener();
     private EventPrintProfile _pdfProfile = new();
     private int _pdfLoad;
-    private readonly List<string> _pdfProfilePreviews = [];
+    private readonly List<string> _temporaryPdfs = [];
     public ObservableCollection<PdfFactoryRow> PdfReports { get; } = [];
     private DataGridCollectionView? _pdfReportsView;
     /// <summary>
@@ -409,7 +409,7 @@ public sealed partial class MainViewModel
             var profile = CurrentPdfProfile();
             profile.Validate();
             var path = Path.Combine(Path.GetTempPath(), "OpenSkiTime-PrintProfile-" + Guid.NewGuid().ToString("N") + ".pdf");
-            _pdfProfilePreviews.Add(path);
+            _temporaryPdfs.Add(path);
             await Task.Run(() => QuestPdfRenderer.RenderPrintProfilePreview(profile, path));
             _pdfOpener.Open(path);
             SetStatus("Print profile preview opened. The red box shows the current margins; save the profile to apply them.");
@@ -424,11 +424,11 @@ public sealed partial class MainViewModel
     }
     private void DisposePdfPreviews()
     {
-        foreach (var path in _pdfProfilePreviews)
+        foreach (var path in _temporaryPdfs)
         {
             try { File.Delete(path); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { Trace.TraceWarning("Print profile preview cleanup failed: {0}", ex.GetType().Name); }
+            { Trace.TraceWarning("Temporary PDF cleanup failed: {0}", ex.GetType().Name); }
         }
     }
     [RelayCommand]

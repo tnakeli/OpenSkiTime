@@ -20,7 +20,7 @@
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
      <Border Classes="stripDivider" Height="20" VerticalAlignment="Center" />
      <ToggleButton Name="TimingDetailsButton" Content="Details" IsChecked="{Binding ShowTimingDetails}" Classes="compactAction" Focusable="False" VerticalAlignment="Center" Margin="0,0,10,0"
-                   ToolTip.Tip="Show nation, club and the gaps to the fastest in the race panes. Remembered for this user." />
+                   ToolTip.Tip="Show nation, club and the gaps to the fastest in the race panes, and from Run 2 on the gap to the preceding starter in At start. Remembered for this user." />
      <local:LiveTimingView VerticalAlignment="Center" />
      <Border Classes="stripDivider" Height="20" VerticalAlignment="Center" />
      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -127,6 +127,8 @@
       <DataGridTemplateColumn Header="JURY" Width="110" IsVisible="{Binding ShowJuryColumn}">
        <DataTemplate><TextBlock Text="{Binding JuryReference}" ToolTip.Tip="{Binding JuryReference}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Padding="4,0" /></DataTemplate>
       </DataGridTemplateColumn>
+      <!-- Before the Run 1 time: a narrow pane scrolls, and Details asks for the gap. -->
+      <DataGridTextColumn Header="GAP" Binding="{Binding StartGapText}" Width="72" IsVisible="{Binding ShowStartGap}" />
       <DataGridTextColumn Header="RUN 1" Binding="{Binding PreviousRunTime}" Width="78" IsVisible="{Binding ShowTimingTotal}" />
      </DataGrid.Columns>
     </DataGrid>
@@ -185,11 +187,13 @@
    </Grid></Border>
    <GridSplitter Grid.Row="1" Grid.ColumnSpan="5" ResizeDirection="Rows" HorizontalAlignment="Stretch" Classes="paneSplitter" ToolTip.Tip="Drag to resize the panes" />
    <Border Grid.Row="2" Grid.ColumnSpan="5" Classes="racePane"><Grid RowDefinitions="Auto,Auto,*">
-    <Grid Classes="paneHeader" ColumnDefinitions="*,Auto,Auto">
+    <Grid Classes="paneHeader" ColumnDefinitions="*,Auto,Auto,Auto">
      <TextBlock Text="RANKING" Classes="raceHeadingText" />
      <TextBlock Grid.Column="1" Text="◆ Latest finisher" Classes="raceHeadingNote" />
+     <Button Grid.Column="2" Name="PrintForerunnerTimesButton" Content="Print forerunner times" Classes="secondaryAction compactAction" Command="{Binding PrintForerunnerTimesCommand}"
+             VerticalAlignment="Center" Margin="0,0,6,0" ToolTip.Tip="Open the recorded forerunner times of every run of this competition as a PDF for printing." />
      <!-- Edit result: classification, a start/finish time of day or an EET for one competitor at a time, chosen by bib or name. -->
-     <ToggleButton Grid.Column="2" Name="EditClassificationToggle" Content="Edit result…" Classes="secondaryAction compactAction" IsChecked="{Binding ShowTimingClassificationEditor}"
+     <ToggleButton Grid.Column="3" Name="EditClassificationToggle" Content="Edit result…" Classes="secondaryAction compactAction" IsChecked="{Binding ShowTimingClassificationEditor}"
                    VerticalAlignment="Center" ToolTip.Tip="Status (DSQ with gate, reason and judge, DNF, DNS, NPS), a missing start or finish time of day, or an FIS EET for a missing System A time. Saved with the correction history." />
     </Grid>
     <!-- The two latest finishers stay in view above the full ranking (latest first); the code keeps the columns in
