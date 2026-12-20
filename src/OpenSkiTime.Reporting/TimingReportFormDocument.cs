@@ -74,7 +74,6 @@ internal static class TimingReportFormDocument
         }));
     }
 
-    /// <summary>Unsaved report: the form still shows the race identity, leaving device and timing cells blank.</summary>
     /// <summary>
     /// What the form prints of the saved draft (or of the race without one). The timing behind the draft is not printed:
     /// new impulses change the form only through the draft.
@@ -104,6 +103,7 @@ internal static class TimingReportFormDocument
         };
     }
 
+    /// <summary>Unsaved report: the form still shows the race identity, leaving device and timing cells blank.</summary>
     private static TimingReportDraft Fallback(PdfReportData data)
     {
         var race = data.Source.Competition?.Values ?? throw new ArgumentException("A timing report requires a competition.", nameof(data));
