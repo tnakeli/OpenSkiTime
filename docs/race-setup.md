@@ -16,9 +16,9 @@ Each tab header shows how many of its parameters are given, for example `5/10`, 
 
 The Competition and Course and TD tabs edit the same competition editor as **Competitions**, and the Organization and Runs tabs the same race information as **Results → Race information**: every place shows and saves the same values. When the competition editor has unsaved changes of another competition, Race setup keeps them and the Competition and Course and TD tabs stay closed until they are saved or discarded in Competitions. Unsaved race information is saved before Race setup or Results changes race; when it cannot be saved (an invalid value), the race stays as it is and the status line names the field to correct. The timing report defaults are those of **Settings → Timing report**; they apply to every race on this computer.
 
-## Organization in Competitors
+## Organization in Competitions
 
-**Competitors → Organization** edits the jury, course setters and forerunners of any race, FIS or Club, before the race. Results shows race information only for FIS races, but the jury of every race is printed on the results PDF, so Club races need this place to enter it. Choose the race in the **RACE** picker; changes save automatically, as in Results.
+**Competitions → Organization** edits the jury, course setters and forerunners of any race, FIS or Club, before the race. Results shows race information only for FIS races, but the jury of every race is printed on the results PDF, so Club races need this place to enter it. It opens for the competition selected in the list on the **Competitions** tab; choose another in the **RACE** picker. All changes save automatically, as in Results.
 
 **Save jury to all races** (under the jury) saves the jury of this race to every race of the series while it is checked: on checking it and on every later jury change. Every function but the technical delegate is copied, blank values included; each race keeps its own technical delegate (from its competition details), course setters, forerunners and run details. All races change in one transaction with the edited race, and a race whose jury is already the same gets no new revision. Unchecking it before the pending save has run keeps that change in this race only. A race whose run count changed since its race information was saved gets an empty entry for a new run; a run beyond the run count is dropped only when nothing was entered for it, otherwise saving asks to correct it. The checkbox starts unchecked for every race. Race information is history: once a race has saved race information it can no longer be removed from the series, as before.
 
@@ -29,7 +29,7 @@ Values that are often the same in several races can be copied from another race 
 | Where | Copies |
 | --- | --- |
 | **Competitions** (editor title row) and **Race setup → Course and TD** | Course, homologation, altitudes, vertical drop, course length and technical delegate into the competition editor; review them and **Save competition**. |
-| **Competitors → Organization**, **Race setup → Organization** | Jury (not the TD), course setters and forerunners. |
+| **Competitions → Organization**, **Race setup → Organization** | Jury (not the TD), course setters and forerunners. |
 | **Race setup → Runs** | Start time (24-hour; `9:30` or `9.30` is saved as `09:30`), gates, directions and course details per run. |
 | **Competitors → Category rules → Copy from event file…** | All category rules of another event file, replacing those of this series. Birth years are copied as they are; check them when the source file is from another season. |
 

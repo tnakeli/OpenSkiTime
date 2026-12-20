@@ -520,8 +520,8 @@ public partial class MainWindow : Window
 
     private void OnGridKeyDown(object? sender, KeyEventArgs e)
     {
-        // Grid shortcuts (paste, copy, delete) act only while the competitor grid's tab is shown, never on Organization.
-        if (DataContext is not MainViewModel vm || !vm.IsCompetitorsSection || vm.SelectedCompetitorsTab != 0
+        // Grid shortcuts (paste, copy, delete) act only while the competitor grid is shown.
+        if (DataContext is not MainViewModel vm || !vm.IsCompetitorsSection
             || this.FindControl<DataGrid>("CompetitorGrid") is not { } grid) { return; }
         if (e.Source is Visual headerSource && headerSource.GetVisualAncestors().OfType<DataGridColumnHeader>().Any()) { return; }
         if (e.KeyModifiers == KeyModifiers.Control && e.Source is not TextBox)
@@ -614,7 +614,7 @@ public partial class MainWindow : Window
     private void OnGridTextInput(object? sender, TextInputEventArgs e)
     {
         if (this.FindControl<DataGrid>("CompetitorGrid") is not { } grid
-            || DataContext is not MainViewModel { IsCompetitorsSection: true, SelectedCompetitorsTab: 0 }
+            || DataContext is not MainViewModel { IsCompetitorsSection: true }
             || !IsInsideGrid(e.Source, grid) || e.Source is TextBox or ComboBox
             || e.Source is Visual headerSource && headerSource.GetVisualAncestors().OfType<DataGridColumnHeader>().Any()
             || string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0])) { return; }

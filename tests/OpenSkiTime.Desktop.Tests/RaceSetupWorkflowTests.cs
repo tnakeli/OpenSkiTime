@@ -38,8 +38,8 @@ public partial class DesktopWorkflowTests
             using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
             await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.ShowCompetitorsCommand.ExecuteAsync(null);
-            vm.SelectedCompetitorsTab = 1;
+            await vm.ShowCompetitionsCommand.ExecuteAsync(null);
+            vm.SelectedCompetitionsTab = 1;
             await WaitUntilAsync(() => vm.HasSetupCompetition, "Organization loads the race information of a Club race");
             Assert.Equal(first, vm.SetupCompetition!.Id);
             Assert.Equal(2, vm.ResultsRuns.Count);
@@ -74,17 +74,38 @@ public partial class DesktopWorkflowTests
             Assert.Equal("REFEREE", Jury(vm, "Referee").LastName);
             Assert.Equal(2, vm.SetupOrganizationProgress.Given);
 
-            // The tab strip only switches content: the competitor grid is hidden, the organization shown.
+            // The race chosen in Organization stays chosen when the operator comes back to it.
+            await vm.ShowCompetitorsCommand.ExecuteAsync(null);
+            await vm.ShowCompetitionsCommand.ExecuteAsync(null);
+            Assert.True(vm.IsOrganizationTab);
+            Assert.Equal(second, vm.SetupCompetition!.Id);
+
+            // The tab strip only switches content: the competition list is hidden, the organization shown.
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800 };
             window.Show();
             try
             {
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-                Assert.False(window.FindControl<Grid>("CompetitorsWorkspace")!.IsEffectivelyVisible);
+                Assert.False(window.FindControl<StackPanel>("CompetitionsWorkspace")!.IsEffectivelyVisible);
                 Assert.True(window.GetVisualDescendants().OfType<RaceOrganizationView>().Single(x => x.IsEffectivelyVisible).IsEffectivelyVisible);
-                CaptureDraw(window, Environment.GetEnvironmentVariable("OPENSKITIME_RACE_VISUAL_DIR"), "competitors-organization.png");
-                vm.SelectedCompetitorsTab = 0; window.UpdateLayout();
+                CaptureDraw(window, Environment.GetEnvironmentVariable("OPENSKITIME_RACE_VISUAL_DIR"), "competitions-organization.png");
+                vm.SelectedCompetitionsTab = 0; window.UpdateLayout();
+                Assert.True(window.FindControl<StackPanel>("CompetitionsWorkspace")!.IsEffectivelyVisible);
+                Assert.DoesNotContain(window.GetVisualDescendants().OfType<RaceOrganizationView>(), x => x.IsEffectivelyVisible);
+                CaptureDraw(window, Environment.GetEnvironmentVariable("OPENSKITIME_RACE_VISUAL_DIR"), "competitions-list.png");
+                // Organization follows the competition selected in the list.
+                vm.SelectedCompetition = vm.Competitions.Single(x => x.Id == first);
+                vm.SelectedCompetitionsTab = 1;
+                await WaitUntilAsync(() => vm.HasSetupCompetition && vm.SetupCompetition!.Id == first, "Organization shows the selected competition");
+                Assert.Equal("SETTER", vm.ResultsRuns[0].Setter.LastName);
+                // Competitors shows its registration grid without tabs.
+                await vm.ShowCompetitorsCommand.ExecuteAsync(null); window.UpdateLayout();
                 Assert.True(window.FindControl<Grid>("CompetitorsWorkspace")!.IsEffectivelyVisible);
+                Assert.False(window.FindControl<TabControl>("CompetitionsTabs")!.IsEffectivelyVisible);
+                // A new competition is entered on the list tab.
+                await vm.ShowCompetitionsCommand.ExecuteAsync(null);
+                vm.NewCompetitionCommand.Execute(null);
+                Assert.True(vm.IsCompetitionListTab);
             }
             finally { window.Close(); }
         }
@@ -298,8 +319,8 @@ public partial class DesktopWorkflowTests
             using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
             await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.ShowCompetitorsCommand.ExecuteAsync(null);
-            vm.SelectedCompetitorsTab = 1;
+            await vm.ShowCompetitionsCommand.ExecuteAsync(null);
+            vm.SelectedCompetitionsTab = 1;
             await WaitUntilAsync(() => vm.HasSetupCompetition, "Organization loads");
             Jury(vm, "ChiefCourse").LastName = "COURSECHIEF";
             Assert.True(await vm.FlushRaceInformationAsync());

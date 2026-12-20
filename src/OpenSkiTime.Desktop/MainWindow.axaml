@@ -213,7 +213,28 @@
         </StackPanel>
         </local:PageColumn>
         <!-- A view led by its list: full width, so the list, editor cards and actions share both window edges. -->
-        <StackPanel Spacing="12" IsVisible="{Binding IsCompetitionsSection}">
+        <StackPanel Spacing="8" IsVisible="{Binding IsCompetitionsSection}">
+        <!-- The competitions and the race organization (jury, course setters, forerunners) on their own tabs; the strip
+             holds only the headers. -->
+        <TabControl Name="CompetitionsTabs" Classes="pageTabs" Padding="0" SelectedIndex="{Binding SelectedCompetitionsTab}">
+          <TabItem Name="CompetitionsTab" Header="Competitions" />
+          <TabItem Name="OrganizationTab" Header="Organization" />
+        </TabControl>
+        <StackPanel Name="OrganizationWorkspace" Spacing="8" IsVisible="{Binding IsOrganizationTab}">
+          <Border Classes="card">
+            <Grid ColumnDefinitions="Auto,12,Auto,12,*" VerticalAlignment="Center">
+              <TextBlock Text="RACE" Classes="fieldLabel" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="2" Name="OrganizationCompetitionPicker" ItemsSource="{Binding Competitions}" SelectedItem="{Binding SetupCompetition}" MinWidth="320">
+                <ComboBox.ItemTemplate><DataTemplate>
+                  <TextBlock><Run Text="{Binding Values.ShortLabel}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Values.Name}" /></TextBlock>
+                </DataTemplate></ComboBox.ItemTemplate>
+              </ComboBox>
+              <TextBlock Grid.Column="4" Text="{Binding SetupOrganizationProgress.MissingText}" Classes="supportingText" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+          <local:RaceOrganizationView IsVisible="{Binding HasSetupCompetition}" />
+        </StackPanel>
+        <StackPanel Name="CompetitionsWorkspace" Spacing="12" IsVisible="{Binding IsCompetitionListTab}">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Name="CompetitionLiveTimingButton" Classes="secondaryAction" Content="Live timing…" Command="{Binding OpenCompetitionLiveTimingCommand}" IsVisible="{Binding SelectedCompetition, Converter={x:Static ObjectConverters.IsNotNull}}" />
@@ -452,20 +473,13 @@
           </Border>
           </StackPanel>
         </StackPanel>
+        </StackPanel>
         <local:SettingsView IsVisible="{Binding IsSettingsSection}" />
       </StackPanel>
     </ScrollViewer>
     <!-- Competitors fill the window: the grid takes the free height, so its header and horizontal scroll bar stay in
          view and the mouse wheel never scrolls a page under it. The tools below the grid scroll on their own. -->
-    <!-- Competitors and the race organization (jury, course setters, forerunners) on their own tabs. The tab strip
-         holds only the headers: the grid is not inside a TabControl, whose keyboard handling would take its typing. -->
-    <DockPanel Grid.Row="2" Margin="{DynamicResource PageInset}" IsVisible="{Binding IsCompetitorsSection}">
-    <TabControl Name="CompetitorsTabs" DockPanel.Dock="Top" Classes="pageTabs" Padding="0" Margin="0,0,0,8" SelectedIndex="{Binding SelectedCompetitorsTab}">
-      <TabItem Name="CompetitorsTab" Header="Competitors" />
-      <TabItem Name="OrganizationTab" Header="Organization" />
-    </TabControl>
-    <Panel>
-    <Grid Name="CompetitorsWorkspace" RowDefinitions="Auto,Auto,*,Auto,Auto" SizeChanged="CompetitorsWorkspace_SizeChanged" IsVisible="{Binding IsCompetitorGridTab}">
+    <Grid Grid.Row="2" Name="CompetitorsWorkspace" Margin="{DynamicResource PageInset}" RowDefinitions="Auto,Auto,*,Auto,Auto" SizeChanged="CompetitorsWorkspace_SizeChanged" IsVisible="{Binding IsCompetitorsSection}">
       <!-- Desk status and save: edits in the grid stay pending until Save. -->
       <Border Grid.Row="0" Classes="card" Padding="12,8" Margin="{DynamicResource StackGapBelow}">
         <Grid ColumnDefinitions="Auto,8,*,Auto,8,Auto" VerticalAlignment="Center">
@@ -636,24 +650,6 @@
         </StackPanel>
       </ScrollViewer>
     </Grid>
-      <DockPanel Name="OrganizationWorkspace" IsVisible="{Binding IsOrganizationTab}">
-        <Border DockPanel.Dock="Top" Classes="card" Margin="0,0,0,8">
-          <Grid ColumnDefinitions="Auto,12,Auto,12,*" VerticalAlignment="Center">
-            <TextBlock Text="RACE" Classes="fieldLabel" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="2" Name="OrganizationCompetitionPicker" ItemsSource="{Binding Competitions}" SelectedItem="{Binding SetupCompetition}" MinWidth="320">
-              <ComboBox.ItemTemplate><DataTemplate>
-                <TextBlock><Run Text="{Binding Values.ShortLabel}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Values.Name}" /></TextBlock>
-              </DataTemplate></ComboBox.ItemTemplate>
-            </ComboBox>
-            <TextBlock Grid.Column="4" Text="{Binding SetupOrganizationProgress.MissingText}" Classes="supportingText" TextWrapping="Wrap" VerticalAlignment="Center" />
-          </Grid>
-        </Border>
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasSetupCompetition}">
-          <local:RaceOrganizationView />
-        </ScrollViewer>
-      </DockPanel>
-    </Panel>
-    </DockPanel>
     <local:RaceSetupView Grid.Row="2" Margin="{DynamicResource PageInset}" IsVisible="{Binding IsRaceSetupSection}" />
     <local:DrawView Grid.Row="2" Margin="{DynamicResource PageInset}" IsVisible="{Binding IsDrawSection}" />
     <local:PdfFactoryView Grid.Row="2" Margin="{DynamicResource PageInset}" IsVisible="{Binding IsPdfFactorySection}" />
