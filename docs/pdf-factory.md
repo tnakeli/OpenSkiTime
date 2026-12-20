@@ -13,8 +13,8 @@ The report list is split into two folding groups: **Event series: _name_** holds
 Each row displays its filename and status:
 
 - **Not generated:** the physical PDF is missing.
-- **Generated:** the PDF hash and saved source version match current data.
-- **Outdated:** source data, branding, renderer version or file contents changed. **Open old** keeps the previous PDF accessible; **Regenerate** replaces it after successful rendering.
+- **Generated:** the file is the one that was generated, and everything it prints is still current.
+- **Outdated:** something the report prints has changed (its data, the margins or background, or the report layout in a new version), or the file was edited. Changes that do not show in a report leave it Generated: a Run 2 time does not outdate the start lists, for example. **Open old** keeps the previous PDF accessible; **Regenerate** replaces it after successful rendering.
 
 Check **Live** to share a report on the current competition's Local and Cloud live pages. Series reports apply to every competition when it publishes. The choice is saved in the series file and travels with **Backup / transfer**. Copy the generated PDFs in their existing relative locations too, or regenerate them after transfer. FIS publishing does not send documents.
 
@@ -22,7 +22,7 @@ Live timing checks the generated file against its saved SHA-256 receipt and repo
 
 Hover over a disabled Generate button for its prerequisite. The view reads current committed data whenever opened, when selecting a competition and after generation or print-profile changes. Reopen PDF Factory to check changes made on another desk. Commit competitor grid edits before leaving that desk.
 
-**Generate All** processes available reports in catalog order, skips unavailable reports and continues after individual failures. Its summary names failed reports and gives success, skip and failure counts. Rendering never changes capture, timing decisions or results.
+**Generate All** processes available reports in catalog order, skips unavailable reports and continues after individual failures. It makes the referee report of a run only when the run is complete: every field (all, Men or Women) has a start list for the run and every starter is finished or classified. Until then, **Generate** on the referee report's own row makes the form for handwriting. The summary names failed reports, gives success, skip and failure counts, and counts the referee reports left waiting for their run. Rendering never changes capture, timing decisions or results.
 
 ## Custom PDFs
 
@@ -66,13 +66,15 @@ The referee report follows the supplied preview of the 2022 English Report by th
 
 `PdfFactoryStore` stores the embedded profile and generation receipts. Supported `/4` files lacking this optional extension read defaults without modification. An explicit profile save, successful generation or Live selection creates the extension transactionally. There is no race-schema version change, EF migration or automatic upgrade; incompatible development files are still rejected by the existing store. Receipts contain stable report ID, filename, supplied timestamp, source version and PDF hash. Receipt writes never increment race revision. If replacement succeeds but receipt persistence fails, the PDF remains readable. Output without a matching receipt is shown as Outdated; retry generation to recover.
 
-Source versions reuse the existing monotonic series revision. Series reports depend on series revision and branding only; selecting another competition does not make them stale. `ReportStatusService.VersionFor` narrows competition reports to what they show:
+`ReportStatusService.VersionFor` hashes what a report prints (`ReportContent`), not the revisions of its sources. Each document has a `Content` method beside its layout that returns the printed values, built from the same row and text helpers as the page: the header lines, table cells and headings, the jury, course and approval lines, and for the two FIS forms their fields. The hash adds the report type, run and display name, `PdfReportSourceBuilder.RendererVersion` and, except for the two FIS forms, the print profile's margins and background bytes. Consequences:
 
-- Competition entry lists (all four) hash the series revision, branding, race information and `PdfReportSourceBuilder.RendererVersion`. Timing never outdates them.
-- A start list also hashes the id and revision of its run's start lists. Run 1 ignores timing, so opening Timing, capturing impulses or correcting results never outdates it. A later run's start list also follows the Run 1 timing fingerprints, because it shows the gaps to the Run 1 leaders.
-- Referee reports, results, penalty calculation, official results and the timing report use the full competition version: timing fingerprints, report metadata, approval state and branding. Raw capture invalidates them even when it does not advance the series revision.
+- A new series revision, raw capture, a timing session or an edited field that no report shows outdates nothing.
+- A start list follows Run 1 timing only through the gaps that a later run's list prints. A referee report follows only the statuses, disqualification details, race identity and referee it prints. The timing report follows its saved draft.
+- The generation time and software version in the footer are not part of the version.
 
-Renderer changes must bump `PdfReportSourceBuilder.RendererVersion`. A PDF generated before the narrower start list and entry versions shows Outdated once and is current again after regeneration.
+When a document prints a new value, add it to that document's `Content`; `ReportFreshnessTests` checks which reports each kind of change outdates.
+
+Renderer changes must bump `PdfReportSourceBuilder.RendererVersion`. A PDF generated before versions followed the printed content shows Outdated once and is current again after regeneration.
 
 The desktop view model obtains rows exclusively from the catalog and follows existing MVVM, navigation and styling. Opening PDF Factory saves pending race-information and timing-report edits first, and stays on the current desk while a timing-report operation is busy. Snapshot loading, rendering, file hashing and receipt persistence run off the UI thread. Rendering holds neither the workspace gate nor timing locks. Logging uses desktop trace output with report IDs and technical stack traces rather than competitor records.
 

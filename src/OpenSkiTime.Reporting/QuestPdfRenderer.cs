@@ -125,22 +125,31 @@ internal static class ReportComponents
     public static string Number(object? value) => value is IFormattable f ? f.ToString(null, CultureInfo.InvariantCulture) : value?.ToString() ?? "";
     public static void Header(IContainer container, PdfReportData data)
     {
-        var source = data.Source;
+        var lines = HeaderLines(data);
         container.Column(column =>
         {
-            column.Item().Text(source.Series.Values.Name).FontSize(13).SemiBold();
+            column.Item().Text(lines.Series).FontSize(13).SemiBold();
             column.Item().Text(data.Descriptor.DisplayName).FontSize(11).SemiBold();
-            if (data.Descriptor.CompetitionId is not null && source.Competition is { } race)
-            {
-                var gender = race.Values.Calendar?.Gender switch { "M" => "Men", "W" => "Women", "A" => "All", _ => "" };
-                column.Item().Text($"{race.Values.Name} | {race.Values.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} | {race.Values.Discipline} | {gender}" + (race.Values.RaceType == RaceType.Fis ? $" | Codex {race.Values.FisCode ?? "-"}" : ""));
-            }
-            else { column.Item().Text(source.Series.Values.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " - " + source.Series.Values.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)); }
-            column.Item().Text(source.Series.Values.Location + " | " + source.Series.Values.Nation + " | " + source.Series.Values.Organizer).FontSize(8);
-            if (data.Descriptor.Type == PdfReportType.CompetitionEntriesByPoints && EntriesDocument.PointsListLabel(data) is { Length: > 0 } list)
-            { column.Item().Text("Points list: " + list).FontSize(8); }
+            column.Item().Text(lines.Race);
+            column.Item().Text(lines.Place).FontSize(8);
+            if (lines.PointsList.Length > 0) { column.Item().Text("Points list: " + lines.PointsList).FontSize(8); }
             column.Item().PaddingTop(4).LineHorizontal(0.7f).LineColor("#142F3A");
         });
+    }
+    /// <summary>The texts of the page header besides the report's name; they are part of the report's content.</summary>
+    public static ReportHeaderLines HeaderLines(PdfReportData data)
+    {
+        var series = data.Source.Series.Values;
+        string race;
+        if (data.Descriptor.CompetitionId is not null && data.Source.Competition is { } competition)
+        {
+            var values = competition.Values;
+            var gender = values.Calendar?.Gender switch { "M" => "Men", "W" => "Women", "A" => "All", _ => "" };
+            race = $"{values.Name} | {values.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} | {values.Discipline} | {gender}" + (values.RaceType == RaceType.Fis ? $" | Codex {values.FisCode ?? "-"}" : "");
+        }
+        else { race = series.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " - " + series.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
+        return new(series.Name, race, series.Location + " | " + series.Nation + " | " + series.Organizer,
+            data.Descriptor.Type == PdfReportType.CompetitionEntriesByPoints ? EntriesDocument.PointsListLabel(data) : "");
     }
     public static void Heading(ColumnDescriptor column, string text) => column.Item().PaddingTop(6).PaddingBottom(4).Text(text).SemiBold().FontSize(9);
     // Cells are text, a PersonName or a NationCell; string[] rows pass as object[] rows.
@@ -176,6 +185,14 @@ internal static class ReportComponents
             row.RelativeItem().Text(code);
         });
     }
+    /// <summary>The named officials of the jury, each with the display name of the function.</summary>
+    public static IReadOnlyList<JuryLine> JuryLines(RaceInformation information) => information.Jury.Where(x => x.Person.LastName.Length > 0)
+        .Select(x => new JuryLine(RaceInformation.JuryFunctionLabel(x.Function), new(x.Person.LastName, x.Person.FirstName, x.Person.Nation))).ToArray();
+    public static void Jury(ColumnDescriptor column, RaceInformation information)
+    {
+        foreach (var line in JuryLines(information))
+        { column.Item().Text(text => { text.Span(line.Function + ": "); Person(text, line.Person); }); }
+    }
     /// <summary>The person name rule: surname in bold capitals, then the first name in regular weight.</summary>
     public static void Person(TextDescriptor text, PersonName person)
     {
@@ -191,15 +208,30 @@ internal static class EntriesDocument
 {
     public static void Compose(ColumnDescriptor column, PdfReportData data)
     {
-        var start = data.Descriptor.Type == PdfReportType.StartList;
         if (data.Groups.Count == 0 || data.Groups.All(x => x.Entries.Count == 0)) { column.Item().Text("No entries."); }
-        var columns = start ? StartColumns(data) : data.Descriptor.Type == PdfReportType.CompetitionEntriesByPoints ? ByPointsColumns(data) : EntryColumns(data);
+        var columns = Columns(data);
         var profile = data.Source.Settings.Profile;
         var width = PageSizes.A4.Width - (float)(profile.LeftMm + profile.RightMm) * 72 / 25.4f;
         ReportTable.Compose(column.Item(), columns, data.Groups.Select(group => new ReportSection<EntryReportRow>(
             group.Label.Length > 0 ? group.Label + " (" + group.Entries.Count + ")" : "", group.Entries)).ToArray(), width, QuestPdfRenderer.FontSize);
         column.Item().PaddingTop(6).Text("Entries: " + data.Groups.Sum(x => x.Entries.Count));
     }
+    /// <summary>What the list prints: its headings, columns and every cell.</summary>
+    public static object Content(PdfReportData data)
+    {
+        var columns = Columns(data);
+        return new
+        {
+            Columns = columns.Select(x => x.Header).ToArray(),
+            Groups = data.Groups.Select(g => new { g.Label, Rows = g.Entries.Select(row => columns.Select(x => x.Value(row)).ToArray()).ToArray() }).ToArray()
+        };
+    }
+    private static ReportColumn<EntryReportRow>[] Columns(PdfReportData data) => data.Descriptor.Type switch
+    {
+        PdfReportType.StartList => StartColumns(data),
+        PdfReportType.CompetitionEntriesByPoints => ByPointsColumns(data),
+        _ => EntryColumns(data)
+    };
     private static PersonName Name(EntryReportRow x) => new(x.Athlete.Surname, x.Athlete.FirstName);
     private static string Points(decimal? value) => value?.ToString("0.00", CultureInfo.InvariantCulture) ?? "";
     /// <summary>The points list(s) the saved points of the listed athletes come from: name and code, or the code alone.</summary>
@@ -272,16 +304,8 @@ internal static class OfficialResultsDocument
         if (data.Source.Information is { } information)
         {
             column.Item().Text("Category: " + information.Category);
-            foreach (var official in information.Jury.Where(x => x.Person.LastName.Length > 0))
-            {
-                column.Item().Text(text =>
-                {
-                    text.Span(RaceInformation.JuryFunctionLabel(official.Function) + ": ");
-                    ReportComponents.Person(text, new(official.Person.LastName, official.Person.FirstName, official.Person.Nation));
-                });
-            }
-            foreach (var run in information.Runs)
-            { column.Item().Text($"Run {run.Number} | {run.Course} | Gates {run.Gates} / Turns {run.TurningGates} | Start {run.StartTime} | Homologation {run.Homologation}"); }
+            ReportComponents.Jury(column, information);
+            foreach (var line in CourseLines(information)) { column.Item().Text(line); }
         }
         foreach (var final in data.Source.Finals)
         {
@@ -289,25 +313,38 @@ internal static class OfficialResultsDocument
             if (final.Approval is null)
             { column.Item().Text("DRAFT - NOT APPROVED. Current timing results; the technical delegate has not approved them for the current race information and penalty.").Bold(); }
             ReportComponents.Table(column.Item(), ["Rank", "Bib", "Code", "Name", "Year", "Nation", "Run 1", "Run 2", "Total", "Status", "Race pts"],
-                final.Race.Rows.OrderByOfficialResult(x => x.Rank, x => x.Entry.Bib).ThenBy(x => x.StatusRun).ThenBy(x => x.Entry.Position).Select(x => new object[]
-                { ReportComponents.Number(x.Rank), ReportComponents.Number(x.Entry.Bib), x.Entry.Entrant.Athlete.FederationCode ?? "",
-                    new PersonName(x.Entry.Entrant.Athlete.Surname, x.Entry.Entrant.Athlete.FirstName), ReportComponents.Number(x.Entry.Entrant.Athlete.BirthYear),
-                    new NationCell(x.Entry.Entrant.Athlete.Nation), TimingTime.Format(x.Run1Hundredths), TimingTime.Format(x.Run2Hundredths),
-                    TimingTime.Format(x.TotalHundredths), x.Status == TimingStatus.Finished ? "" : x.Status + " R" + x.StatusRun,
-                    final.Penalty is { } p && p.RacePoints.TryGetValue(x.Entry.Bib, out var rp) ? rp.ToString("0.00", CultureInfo.InvariantCulture) : "" }),
-                [0.5f, 0.5f, 0.9f, 2.6f, 0.7f, 0.9f, 0.9f, 0.9f, 0.9f, 0.9f, 0.8f]);
-            if (final.Approval is { } approval)
-            {
-                column.Item().Text("Applied penalty: " + approval.AppliedPenalty.ToString("0.00", CultureInfo.InvariantCulture));
-                column.Item().Text("FIS XML revision " + approval.Revision + " | " + approval.ApprovedAt.ToString("yyyy-MM-dd HH:mm zzz", CultureInfo.InvariantCulture));
-            }
-            else if (final.Penalty is { } draftPenalty)
-            { column.Item().Text("Calculated penalty (not approved): " + draftPenalty.Applied.ToString("0.00", CultureInfo.InvariantCulture)); }
-            else
-            { column.Item().Text("Penalty unavailable: " + (final.PenaltyUnavailableReason ?? "not calculated")); }
+                Rows(final), [0.5f, 0.5f, 0.9f, 2.6f, 0.7f, 0.9f, 0.9f, 0.9f, 0.9f, 0.9f, 0.8f]);
+            foreach (var line in ApprovalLines(final)) { column.Item().Text(line); }
         }
         ReportComponents.ManualLine(column, "Technical delegate signature (manual)");
     }
+    public static object Content(PdfReportData data)
+    {
+        var information = data.Source.Information;
+        return new
+        {
+            information?.Category, Jury = information is null ? null : ReportComponents.JuryLines(information),
+            Courses = information is null ? null : CourseLines(information),
+            Finals = data.Source.Finals.Select(x => new
+            { x.Race.FirstList.Plan.Gender, x.Approved, Rows = Rows(x), Approval = ApprovalLines(x) }).ToArray()
+        };
+    }
+    private static string[] CourseLines(RaceInformation information) => information.Runs
+        .Select(run => $"Run {run.Number} | {run.Course} | Gates {run.Gates} / Turns {run.TurningGates} | Start {run.StartTime} | Homologation {run.Homologation}").ToArray();
+    private static object[][] Rows(FinalReportData final)
+        => final.Race.Rows.OrderByOfficialResult(x => x.Rank, x => x.Entry.Bib).ThenBy(x => x.StatusRun).ThenBy(x => x.Entry.Position).Select(x => new object[]
+        {
+            ReportComponents.Number(x.Rank), ReportComponents.Number(x.Entry.Bib), x.Entry.Entrant.Athlete.FederationCode ?? "",
+            new PersonName(x.Entry.Entrant.Athlete.Surname, x.Entry.Entrant.Athlete.FirstName), ReportComponents.Number(x.Entry.Entrant.Athlete.BirthYear),
+            new NationCell(x.Entry.Entrant.Athlete.Nation), TimingTime.Format(x.Run1Hundredths), TimingTime.Format(x.Run2Hundredths),
+            TimingTime.Format(x.TotalHundredths), x.Status == TimingStatus.Finished ? "" : x.Status + " R" + x.StatusRun,
+            final.Penalty is { } p && p.RacePoints.TryGetValue(x.Entry.Bib, out var rp) ? rp.ToString("0.00", CultureInfo.InvariantCulture) : ""
+        }).ToArray();
+    private static string[] ApprovalLines(FinalReportData final) => final.Approval is { } approval
+        ? ["Applied penalty: " + approval.AppliedPenalty.ToString("0.00", CultureInfo.InvariantCulture),
+            "FIS XML revision " + approval.Revision + " | " + approval.ApprovedAt.ToString("yyyy-MM-dd HH:mm zzz", CultureInfo.InvariantCulture)]
+        : final.Penalty is { } draft ? ["Calculated penalty (not approved): " + draft.Applied.ToString("0.00", CultureInfo.InvariantCulture)]
+        : ["Penalty unavailable: " + (final.PenaltyUnavailableReason ?? "not calculated")];
 }
 
 internal static class PenaltyCalculationDocument
@@ -317,31 +354,53 @@ internal static class PenaltyCalculationDocument
         foreach (var final in data.Source.Finals)
         {
             var penalty = final.Penalty ?? throw new InvalidOperationException("Penalty calculation is unavailable.");
-            ReportComponents.Heading(column, GenderLabels.Format(final.Race.FirstList.Plan.Gender) + " | FIS list " + final.Race.FirstList.Plan.PointsList.Code);
+            ReportComponents.Heading(column, Title(final));
             ReportComponents.Heading(column, "Top ten classified");
             ReportComponents.Table(column.Item(), ["Rank", "Bib", "Name", "Listed points", "Race points", "Selected for A / C"],
-                final.Race.Rows.Where(x => x.Rank <= 10).OrderByOfficialResult(x => x.Rank, x => x.Entry.Bib).Select(x => new object[]
-                { ReportComponents.Number(x.Rank), ReportComponents.Number(x.Entry.Bib), new PersonName(x.Entry.Entrant.Athlete.Surname, x.Entry.Entrant.Athlete.FirstName),
-                    ReportComponents.Number(x.Entry.Entrant.Points), ReportComponents.Number(penalty.RacePoints.GetValueOrDefault(x.Entry.Bib)),
-                    penalty.BestClassified.Any(p => p.Competitor.Bib == x.Entry.Bib) ? "Yes" : "" }));
+                TopTenRows(final, penalty));
             foreach (var section in new[] { ("Best five classified among the top ten", penalty.BestClassified), ("Best five started", penalty.BestStarted) })
             {
                 ReportComponents.Heading(column, section.Item1);
-                ReportComponents.Table(column.Item(), ["Bib", "Name", "Listed points", "Used points", "Race points", "Note"], section.Item2.Select(x => new object[]
-                { ReportComponents.Number(x.Competitor.Bib), new PersonName(x.Competitor.Entry.Entrant.Athlete.Surname, x.Competitor.Entry.Entrant.Athlete.FirstName),
-                    ReportComponents.Number(x.Competitor.ListedPoints), ReportComponents.Number(x.UsedPoints), ReportComponents.Number(x.RacePoints), x.SubstitutedMaximum ? "Points cap used" : "" }));
+                ReportComponents.Table(column.Item(), ["Bib", "Name", "Listed points", "Used points", "Race points", "Note"], SelectionRows(section.Item2));
             }
-            column.Item().PaddingTop(8).Text(string.Create(CultureInfo.InvariantCulture,
-                $"A = {penalty.SumA:0.00}   B = {penalty.SumB:0.00}   C = {penalty.SumC:0.00}\nCalculated penalty = {penalty.Calculated:0.00}\nCorrection Z = {penalty.Rules.Correction:0.00}   Adder = {penalty.Rules.Adder:0.00}\nMinimum = {penalty.Rules.Minimum:0.00}   Maximum = {penalty.Rules.Maximum:0.00}\nApplied penalty = {penalty.Applied:0.00}   F = {penalty.FValue}   Points cap = {penalty.MaximumPoints:0.00}\nDouble minimum: {penalty.DoubleMinimum}"));
+            column.Item().PaddingTop(8).Text(Figures(penalty));
         }
         ReportComponents.ManualLine(column, "Technical delegate signature (manual)");
     }
+    public static object Content(PdfReportData data) => data.Source.Finals.Select(x => new
+    {
+        Title = Title(x), TopTen = x.Penalty is null ? null : TopTenRows(x, x.Penalty),
+        Classified = x.Penalty is null ? null : SelectionRows(x.Penalty.BestClassified),
+        Started = x.Penalty is null ? null : SelectionRows(x.Penalty.BestStarted),
+        Figures = x.Penalty is null ? null : Figures(x.Penalty)
+    }).ToArray();
+    private static string Title(FinalReportData final)
+        => GenderLabels.Format(final.Race.FirstList.Plan.Gender) + " | FIS list " + final.Race.FirstList.Plan.PointsList.Code;
+    private static object[][] TopTenRows(FinalReportData final, FisPenaltyResult penalty)
+        => final.Race.Rows.Where(x => x.Rank <= 10).OrderByOfficialResult(x => x.Rank, x => x.Entry.Bib).Select(x => new object[]
+        {
+            ReportComponents.Number(x.Rank), ReportComponents.Number(x.Entry.Bib), new PersonName(x.Entry.Entrant.Athlete.Surname, x.Entry.Entrant.Athlete.FirstName),
+            ReportComponents.Number(x.Entry.Entrant.Points), ReportComponents.Number(penalty.RacePoints.GetValueOrDefault(x.Entry.Bib)),
+            penalty.BestClassified.Any(p => p.Competitor.Bib == x.Entry.Bib) ? "Yes" : ""
+        }).ToArray();
+    private static object[][] SelectionRows(IReadOnlyList<PenaltySelection> selection) => selection.Select(x => new object[]
+    {
+        ReportComponents.Number(x.Competitor.Bib), new PersonName(x.Competitor.Entry.Entrant.Athlete.Surname, x.Competitor.Entry.Entrant.Athlete.FirstName),
+        ReportComponents.Number(x.Competitor.ListedPoints), ReportComponents.Number(x.UsedPoints), ReportComponents.Number(x.RacePoints), x.SubstitutedMaximum ? "Points cap used" : ""
+    }).ToArray();
+    private static string Figures(FisPenaltyResult penalty) => string.Create(CultureInfo.InvariantCulture,
+        $"A = {penalty.SumA:0.00}   B = {penalty.SumB:0.00}   C = {penalty.SumC:0.00}\nCalculated penalty = {penalty.Calculated:0.00}\nCorrection Z = {penalty.Rules.Correction:0.00}   Adder = {penalty.Rules.Adder:0.00}\nMinimum = {penalty.Rules.Minimum:0.00}   Maximum = {penalty.Rules.Maximum:0.00}\nApplied penalty = {penalty.Applied:0.00}   F = {penalty.FValue}   Points cap = {penalty.MaximumPoints:0.00}\nDouble minimum: {penalty.DoubleMinimum}");
 }
 
-/// <summary>A person in a report table, printed by the person name rule (see <see cref="ReportComponents.Person"/>).</summary>
+/// <summary>The page header's texts: the series, the race (or the series dates), the place and the points list.</summary>
+internal sealed record ReportHeaderLines(string Series, string Race, string Place, string PointsList);
+
+internal sealed record JuryLine(string Function, PersonName Person);
+
 /// <summary>A nation code shown as flag and code in a report table.</summary>
 internal sealed record NationCell(string? Code);
 
+/// <summary>A person in a report table, printed by the person name rule (see <see cref="ReportComponents.Person"/>).</summary>
 internal sealed record PersonName(string Surname, string? FirstName, string? Suffix = null)
 {
     public override string ToString() => string.Join(" ", new[] { Surname.ToUpperInvariant(), FirstName, Suffix }.Where(x => !string.IsNullOrWhiteSpace(x)));

@@ -29,7 +29,7 @@ internal static class RefereeReportDocument
     public static IDocument Create(PdfReportData data)
     {
         var run = data.Descriptor.RunNumber ?? throw new ArgumentException("A referee report requires a run number.", nameof(data));
-        var results = data.Source.Runs.Where(x => x.List.Plan.RunNumber == run).SelectMany(x => x.Timing.Results).ToArray();
+        var results = Results(data);
         return Document.Create(document => document.Page(page =>
         {
             page.Size(PageSizes.A4);
@@ -67,6 +67,22 @@ internal static class RefereeReportDocument
         }));
     }
 
+    /// <summary>What the form prints: the race, the disqualifications, the bibs of every status table and the referee.</summary>
+    public static object Content(PdfReportData data)
+    {
+        var results = Results(data);
+        return new
+        {
+            Race = Race(data, results),
+            Disqualified = results.Where(x => x.Status == TimingStatus.DSQ).Select(Disqualification).ToArray(),
+            DidNotStart = Bibs(results, TimingStatus.DNS), NotPermitted = Bibs(results, TimingStatus.NPS), DidNotFinish = Bibs(results, TimingStatus.DNF),
+            Referee = Referee(data)
+        };
+    }
+
+    private static TimingResult[] Results(PdfReportData data)
+        => data.Source.Runs.Where(x => x.List.Plan.RunNumber == data.Descriptor.RunNumber).SelectMany(x => x.Timing.Results).ToArray();
+
     private static void Stripes(IContainer container, float thickness) => container.Column(column =>
     {
         column.Item().Height(thickness).Background(Yellow);
@@ -84,7 +100,9 @@ internal static class RefereeReportDocument
             if (!string.IsNullOrWhiteSpace(value)) { column.Item().PaddingTop(2).Text(value); }
         });
 
-    private static void CompetitionFields(IContainer container, PdfReportData data, IReadOnlyList<TimingResult> results)
+    private sealed record RaceFields(string Place, string Country, string Codex, string Name, string Date, string Category, string Gender, string Event);
+
+    private static RaceFields Race(PdfReportData data, IReadOnlyList<TimingResult> results)
     {
         var race = data.Source.Competition?.Values ?? throw new ArgumentException("A referee report requires a competition.", nameof(data));
         var calendar = race.Calendar;
@@ -98,18 +116,40 @@ internal static class RefereeReportDocument
             Discipline.Slalom => "SL", Discipline.GiantSlalom => "GS", Discipline.SuperG => "SG",
             Discipline.Downhill => "DH", Discipline.AlpineCombined => "AC", _ => "Other"
         };
+        return new(calendar?.Location ?? data.Source.Series.Values.Location, calendar?.Nation ?? data.Source.Series.Values.Nation, race.FisCode ?? "",
+            race.Name, race.Date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture), data.Source.Information?.Category ?? calendar?.Category ?? "", gender, discipline);
+    }
+
+    private static void CompetitionFields(IContainer container, PdfReportData data, IReadOnlyList<TimingResult> results)
+    {
+        var race = Race(data, results);
         container.Table(table =>
         {
             table.ColumnsDefinition(columns => { for (var i = 0; i < 12; i++) { columns.RelativeColumn(); } });
-            Field(table.Cell().ColumnSpan(4), "Place", calendar?.Location ?? data.Source.Series.Values.Location, 36);
-            Field(table.Cell().ColumnSpan(4), "Country", calendar?.Nation ?? data.Source.Series.Values.Nation, 36);
-            Field(table.Cell().ColumnSpan(4), "Codex", race.FisCode ?? "", 36);
+            Field(table.Cell().ColumnSpan(4), "Place", race.Place, 36);
+            Field(table.Cell().ColumnSpan(4), "Country", race.Country, 36);
+            Field(table.Cell().ColumnSpan(4), "Codex", race.Codex, 36);
             Field(table.Cell().ColumnSpan(8), "Name of the Event", race.Name);
-            Field(table.Cell().ColumnSpan(4), "Date", race.Date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture));
-            Field(table.Cell().ColumnSpan(4), "Category", data.Source.Information?.Category ?? calendar?.Category ?? "");
-            Field(table.Cell().ColumnSpan(4), "Gender", gender);
-            Field(table.Cell().ColumnSpan(4), "Event", discipline);
+            Field(table.Cell().ColumnSpan(4), "Date", race.Date);
+            Field(table.Cell().ColumnSpan(4), "Category", race.Category);
+            Field(table.Cell().ColumnSpan(4), "Gender", race.Gender);
+            Field(table.Cell().ColumnSpan(4), "Event", race.Event);
         });
+    }
+
+    private static string[] Disqualification(TimingResult result) =>
+    [
+        ReportComponents.Number(result.Bib), result.Name, result.Entry.Entrant.Athlete.Nation ?? "",
+        ReportComponents.Number(result.Disqualification?.Gate), result.Disqualification?.Judge ?? "", result.Disqualification?.Reason ?? ""
+    ];
+
+    private static string[] Bibs(IReadOnlyList<TimingResult> results, TimingStatus status)
+        => results.Where(x => x.Status == status).Select(x => ReportComponents.Number(x.Bib)).ToArray();
+
+    private static string Referee(PdfReportData data)
+    {
+        var referee = data.Source.Information?.Jury.FirstOrDefault(x => x.Function == "Referee")?.Person;
+        return referee is null ? "" : string.Join(" ", new[] { referee.LastName, referee.FirstName, referee.Nation }.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
 
     private static void Disqualifications(IContainer container, IReadOnlyList<TimingResult> results)
@@ -127,13 +167,7 @@ internal static class RefereeReportDocument
             });
             for (var index = 0; index < Math.Max(9, disqualified.Length); index++)
             {
-                var result = index < disqualified.Length ? disqualified[index] : null;
-                var values = result is null ? new string[6] : new[]
-                {
-                    ReportComponents.Number(result.Bib), result.Name, result.Entry.Entrant.Athlete.Nation ?? "",
-                    ReportComponents.Number(result.Disqualification?.Gate), result.Disqualification?.Judge ?? "",
-                    result.Disqualification?.Reason ?? ""
-                };
+                var values = index < disqualified.Length ? Disqualification(disqualified[index]) : new string[6];
                 for (var column = 0; column < values.Length; column++)
                 { Cell(table.Cell(), 27, column == 2 ? 1 : 3).Text(values[column] ?? "").FontSize(column is 0 or 2 ? 7 : 8); }
             }
@@ -142,7 +176,7 @@ internal static class RefereeReportDocument
 
     private static void StatusGrid(IContainer container, string label, IReadOnlyList<TimingResult> results, TimingStatus status, int minimumRows)
     {
-        var bibs = results.Where(x => x.Status == status).Select(x => ReportComponents.Number(x.Bib)).ToArray();
+        var bibs = Bibs(results, status);
         var rows = Math.Max(minimumRows, (bibs.Length + 4 + 13) / 14);
         container.Table(table =>
         {
@@ -155,8 +189,6 @@ internal static class RefereeReportDocument
 
     private static void PublicationFields(IContainer container, PdfReportData data)
     {
-        var referee = data.Source.Information?.Jury.FirstOrDefault(x => x.Function == "Referee")?.Person;
-        var name = referee is null ? "" : string.Join(" ", new[] { referee.LastName, referee.FirstName, referee.Nation }.Where(x => !string.IsNullOrWhiteSpace(x)));
         container.Table(table =>
         {
             table.ColumnsDefinition(columns =>
@@ -164,7 +196,7 @@ internal static class RefereeReportDocument
             Field(table.Cell(), "Time published", "", 34);
             Field(table.Cell(), "Deadline", "", 34);
             Field(table.Cell(), "Date", "", 34);
-            Field(table.Cell(), "The Referee", name, 34);
+            Field(table.Cell(), "The Referee", Referee(data), 34);
         });
     }
 }

@@ -88,7 +88,7 @@ Results and Timing report follow the competition chosen in their menus and shown
 
 ### 8 · PDF Factory
 
-Generate entry lists, saved start lists, referee forms, penalty calculations, approved official results and timing reports from one view. Each row shows its filename and Generated, Outdated or Not generated status. **Generate All** skips unavailable reports and continues after individual failures. **Open** launches the generated file directly from the event folder. Optional A4 PDF backgrounds and margins are saved with the series; **Preview** shows the margin boundaries before saving. See [PDF Factory operation](docs/pdf-factory.md).
+Generate entry lists, saved start lists, referee forms, penalty calculations, approved official results and timing reports from one view. Each row shows its filename and Generated, Outdated or Not generated status. **Generate All** skips unavailable reports, makes a run's referee report once the run is complete, and continues after individual failures. **Open** launches the generated file directly from the event folder. Optional A4 PDF backgrounds and margins are saved with the series; **Preview** shows the margin boundaries before saving. See [PDF Factory operation](docs/pdf-factory.md).
 
 ![PDF Factory showing generated report filenames and actions for a fictional slalom race](docs/screenshots/11-pdf-factory.png)
 
