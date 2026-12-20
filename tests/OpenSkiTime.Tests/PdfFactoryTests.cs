@@ -593,6 +593,8 @@ public sealed class PdfFactoryTests
             var text = string.Join(" ", startList.GetPages().SelectMany(x => x.GetWords()).Select(x => x.Text));
             Assert.Contains("SL pts", text, StringComparison.Ordinal);
             Assert.Contains("10.00", text, StringComparison.Ordinal);
+            // Run 1 prints the positions, and only them, in grey.
+            Assert.Equal(first.Plan.Entries.Select(x => x.Position.ToString(CultureInfo.InvariantCulture)), GreyWords(startList));
         }
         // Run 2 has no points; it shows how far each racer was behind the leader of Run 1 (Run 1 times are 51.00, 52.00, ... by position).
         var secondList = ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.StartList && x.RunNumber == 2);
@@ -609,6 +611,7 @@ public sealed class PdfFactoryTests
             Assert.Contains("Gap", text, StringComparison.Ordinal);
             Assert.DoesNotContain("SL pts", text, StringComparison.Ordinal);
             Assert.Contains("+1.00", text, StringComparison.Ordinal);
+            Assert.Empty(GreyWords(secondPdf));
         }
         Assert.Equal(revision, (await workspace.ReadAsync()).Revision);
         var unchanged = await workspace.ReadTimingAsync(first.Id);
@@ -1053,6 +1056,11 @@ public sealed class PdfFactoryTests
         Assert.Contains("WereallresultsfromsystemA?YesNoX", text, StringComparison.Ordinal);
         Assert.DoesNotContain("SYNTHETICORGANIZERBACKGROUND", text, StringComparison.Ordinal);
     }
+    private static string[] GreyWords(PdfDocument pdf) => pdf.GetPages().SelectMany(x => x.GetWords()).Where(x => x.Letters.All(letter =>
+    {
+        var (r, g, b) = letter.Color.ToRGBValues();
+        return Math.Abs(r * 255 - 0x70) < 1 && Math.Abs(g * 255 - 0x77) < 1 && Math.Abs(b * 255 - 0x7C) < 1;
+    })).Select(x => x.Text).ToArray();
     private static void AssertPdf(string path)
     {
         Assert.True(File.Exists(path));

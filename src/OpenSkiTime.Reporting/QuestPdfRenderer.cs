@@ -222,7 +222,7 @@ internal static class EntriesDocument
         var columns = Columns(data);
         return new
         {
-            Columns = columns.Select(x => x.Header).ToArray(),
+            Columns = columns.Select(x => new { x.Header, x.Quiet }).ToArray(),
             Groups = data.Groups.Select(g => new { g.Label, Rows = g.Entries.Select(row => columns.Select(x => x.Value(row)).ToArray()).ToArray() }).ToArray()
         };
     }
@@ -258,7 +258,8 @@ internal static class EntriesDocument
         var code = EntryReportBuilder.FisPointsDisciplines(data.Source, data.Descriptor) is [var only] ? only + " pts" : "Points";
         var columns = new List<ReportColumn<EntryReportRow>>
         {
-            new("Pos", x => ReportComponents.Number(x.Position)), new("Bib", x => ReportComponents.Number(x.Bib)),
+            // In Run 1 the position is grey, so it is not read as the bib beside it.
+            new("Pos", x => ReportComponents.Number(x.Position), Quiet: !later), new("Bib", x => ReportComponents.Number(x.Bib)),
             new("Name", Name, Grow: true), new("Year", x => ReportComponents.Number(x.Athlete.BirthYear)),
             new("Nation", x => new NationCell(x.Athlete.Nation)), new("Club", x => x.Athlete.Club ?? "", Grow: true)
         };

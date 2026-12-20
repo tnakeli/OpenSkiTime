@@ -348,14 +348,6 @@
       <Setter Property="Padding" Value="6,4" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <!-- A start position, on the text edge of the plain text columns. Quiet: readable grey, also on a selected row. -->
-    <Style Selector="TextBlock.orderCell">
-      <Setter Property="Margin" Value="12,0" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-    <Style Selector="TextBlock.orderCell.quiet">
-      <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
-    </Style>
     <!-- Row marker (NEW, DEL, ● pending, + new row): a narrow centred column that fits its longest marker. -->
     <Style Selector="TextBlock.markerCell">
       <Setter Property="HorizontalAlignment" Value="Center" />
