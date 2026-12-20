@@ -200,6 +200,9 @@ public partial class DesktopWorkflowTests
             var first = vm.DrawRevision!;
             var output = Environment.GetEnvironmentVariable("OPENSKITIME_M4_VISUAL_DIR");
             CaptureDraw(window, output, "run1.png");
+            // Run 1 shows the order in readable grey beside the bib; the values and their order are the start list's own.
+            Assert.Equal(Enumerable.Range(1, 36), vm.DrawStartListRows.Select(x => x.Entry.Position));
+            AssertOrderColour(window, "MutedTextBrush");
             var current = await workspace.ReadAsync();
             var renamed = await workspace.SaveCompetitionAsync(competition.Id, competition.Values with { Name = "Corrected Slalom", ShortLabel = "SL NEW" }, current.Revision);
             competition = renamed.Competitions[0];
@@ -276,6 +279,7 @@ public partial class DesktopWorkflowTests
             vm.ShowDrawListCommand.Execute(null);
             window.UpdateLayout();
             CaptureDraw(window, output, "run2.png");
+            AssertOrderColour(window, "TextBrush");
             window.Width = 980; window.Height = 680;
             CaptureDraw(window, output, "run2-compact.png");
             if (!string.IsNullOrEmpty(output))
@@ -305,6 +309,14 @@ public partial class DesktopWorkflowTests
         Assert.False(vm.IsDrawBusy);
     }
 
+    private static void AssertOrderColour(Window window, string brush)
+    {
+        var expected = ((Avalonia.Media.ISolidColorBrush)Avalonia.Application.Current!.FindResource(brush)!).Color;
+        var order = window.GetVisualDescendants().OfType<DataGrid>().Single(x => x.Name == "DrawStartListGrid")
+            .GetVisualDescendants().OfType<TextBlock>().Where(x => x.Classes.Contains("orderCell")).ToArray();
+        Assert.NotEmpty(order);
+        Assert.All(order, x => Assert.Equal(expected, Assert.IsType<Avalonia.Media.ISolidColorBrush>(x.Foreground, exactMatch: false).Color));
+    }
     private static void CaptureDraw(Window window, string? directory, string name)
     {
         window.UpdateLayout();

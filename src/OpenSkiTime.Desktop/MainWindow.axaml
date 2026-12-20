@@ -524,7 +524,7 @@
            jump while the operator scrolls; the grid scrolls horizontally when narrow. It takes the free height. -->
       <DataGrid Grid.Row="2" Name="CompetitorGrid" Classes="raceGrid columnControls" ItemsSource="{Binding VisibleCompetitors}" SelectedItem="{Binding SelectedCompetitorRow}"
                 SelectionMode="Extended" SelectionChanged="CompetitorGrid_SelectionChanged" Sorting="CompetitorGrid_Sorting" CanUserSortColumns="True" CanUserResizeColumns="True" AutoGenerateColumns="False" IsReadOnly="False"
-                FrozenColumnCount="3" HorizontalScrollBarVisibility="Auto" ScrollViewer.AllowAutoHide="False"
+                FrozenColumnCount="3" HorizontalScrollBarVisibility="Auto"
                 MinHeight="{DynamicResource CompetitorGridMinHeight}" RowHeight="30" ColumnHeaderHeight="34" GridLinesVisibility="Horizontal" HeadersVisibility="Column">
           <DataGrid.ContextMenu><ContextMenu>
             <MenuItem Header="Select all" InputGesture="Ctrl+A" Click="SelectAllContext_Click" />

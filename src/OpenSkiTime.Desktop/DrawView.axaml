@@ -134,7 +134,9 @@
           </Style>
         </DataGrid.Styles>
         <DataGrid.Columns>
-          <DataGridTextColumn Header="POS" Binding="{Binding Entry.Position}" Width="72" />
+          <!-- In Run 1 the order is grey, so it is not read as the bib beside it. -->
+          <DataGridTemplateColumn Header="POS" Width="72" ClipboardContentBinding="{Binding Entry.Position}"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+            <TextBlock Text="{Binding Entry.Position}" Classes="orderCell" Classes.quiet="{Binding $parent[DataGrid].DataContext.IsFirstDrawRun}" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
           <DataGridTextColumn Header="BIB" Binding="{Binding Entry.Bib}" Width="64" />
           <DataGridTextColumn Header="CODE" Binding="{Binding Entry.Entrant.Athlete.FederationCode}" Width="96" />
           <local:SurnameColumn Header="SURNAME" Binding="{Binding Entry.Entrant.Athlete.Surname}" Width="220" />
@@ -151,7 +153,8 @@
       <!-- Before the Run 1 draw: entered competitors with their saved points, best first. -->
       <DataGrid Grid.Row="1" Name="DrawPreviewGrid" Classes="raceGrid" ItemsSource="{Binding DrawPreviewRows}" IsVisible="{Binding ShowDrawPreview}" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False" RowHeight="30" ColumnHeaderHeight="32" GridLinesVisibility="Horizontal">
         <DataGrid.Columns>
-          <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="64" />
+          <DataGridTemplateColumn Header="#" Width="64" ClipboardContentBinding="{Binding Order}"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+            <TextBlock Text="{Binding Order}" Classes="orderCell quiet" /></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
           <DataGridTextColumn Header="CODE" Binding="{Binding Code}" Width="96" />
           <local:SurnameColumn Header="SURNAME" Binding="{Binding Surname}" Width="220" />
           <DataGridTextColumn Header="FIRST NAME" Binding="{Binding FirstName}" Width="180" />
