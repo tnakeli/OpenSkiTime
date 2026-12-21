@@ -299,7 +299,7 @@ public sealed class OfficeTutorialTests
     }, TimingTutorial.Stage.Timed);
 
     // Results, Timing report and PDF Factory open with a menu of competitions.
-    private static void ChooseCompetition(TimingTutorial t)
+    internal static void ChooseCompetition(TimingTutorial t)
     {
         var app = t.App;
         if (app.Automation.GetDesktop().FindAllDescendants(app.By.ByControlType(ControlType.MenuItem))
@@ -308,18 +308,18 @@ public sealed class OfficeTutorialTests
         CloseMenus(app);
     }
 
-    private static void CloseMenus(DesktopApp app)
+    internal static void CloseMenus(DesktopApp app)
     {
         if (app.Automation.GetDesktop().FindAllDescendants(app.By.ByControlType(ControlType.Menu)).Length > 0) { app.Press(VirtualKeyShort.ESCAPE); Thread.Sleep(200); }
     }
 
-    private static AutomationElement Tab(DesktopApp app, string name)
+    internal static AutomationElement Tab(DesktopApp app, string name)
         => app.Retry(() => app.Window.FindFirstDescendant(app.By.ByName(name).And(app.By.ByControlType(ControlType.TabItem))));
 
-    private static AutomationElement Visible(DesktopApp app, string name)
+    internal static AutomationElement Visible(DesktopApp app, string name)
         => app.Retry(() => app.Window.FindAllDescendants(app.By.ByName(name)).FirstOrDefault(x => x.BoundingRectangle.Width > 0 && !x.IsOffscreen));
 
-    private static System.Drawing.Rectangle Header(DesktopApp app, string name) => Visible(app, name).BoundingRectangle;
+    internal static System.Drawing.Rectangle Header(DesktopApp app, string name) => Visible(app, name).BoundingRectangle;
 
     private static AutomationElement ButtonStarting(DesktopApp app, string start)
         => app.Retry(() => app.Window.FindAllDescendants(app.By.ByControlType(ControlType.Button)).FirstOrDefault(x => x.Name.StartsWith(start, StringComparison.Ordinal)));

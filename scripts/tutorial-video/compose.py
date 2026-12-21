@@ -5,11 +5,11 @@ pointer.json (tests/OpenSkiTime.Desktop.E2E/TutorialRecorder.cs). Every frame of
 speech of a step starts exactly where the driver started the step. Waits for the application are shortened, names of
 people are covered, the camera zooms where the driver asked for it, and a large pointer with click rings is drawn from
 the recorded track. No text is drawn over the recording; subtitles go to an .srt file for YouTube. A title card and a
-closing card with the links frame the video, with music that is quiet under the speech.
+closing card with the links frame the video, with music that is quiet under the speech, or without music.
 
 Needs ffmpeg and numpy.
 
-Usage: python scripts/tutorial-video/compose.py fis-event --language fi --recording <dir> --music <file.mp3> --output <dir>
+Usage: python scripts/tutorial-video/compose.py fis-event --language fi --recording <dir> [--music <file.mp3>] --output <dir>
 """
 import argparse
 import collections
@@ -30,6 +30,7 @@ NAVY, ACCENT, GOLD = (0x14, 0x23, 0x4A), (0x25, 0x63, 0xEB), (0xF3, 0xC9, 0x69)
 FONT = 'C\\:/Windows/Fonts/segoeui.ttf'
 FONT_BOLD = 'C\\:/Windows/Fonts/segoeuib.ttf'
 FONT_LIGHT = 'C\\:/Windows/Fonts/segoeuil.ttf'
+FONT_TITLE = {'ko': 'C\\:/Windows/Fonts/malgunsl.ttf'}      # Segoe UI has no Korean letters
 INTRO, OUTRO = 3.4, 7.0
 STILL = 0.55               # a still picture (a wait for the application or a measured change) lasts at most this long
 COVER_ROW = 46             # cells up to this height get a bar; larger areas are only filled
@@ -38,7 +39,8 @@ CAMERA_SECONDS = 0.8
 MIN_VIEW = 1080            # narrowest camera view in screen pixels, which limits the zoom to 1.8
 VOICE_LUFS, MUSIC_LUFS, OUTPUT_LUFS = -16, -22, -14
 LINKS = ['openskiti.me', 'youtube.com/@OpenSkiTime', 'instagram.com/openskitime', 'github.com/tnakeli/OpenSkiTime']
-TAGLINE = {'fi': 'Ilmainen avoimen lähdekoodin alppihiihdon ajanotto', 'en': 'Free, open-source alpine race timing'}
+TAGLINE = {'fi': 'Ilmainen avoimen lähdekoodin alppihiihdon ajanotto', 'en': 'Free, open-source alpine race timing',
+           'ko': '무료 오픈 소스 알파인 스키 계시 프로그램'}
 
 
 def run(args, **kwargs):
@@ -369,6 +371,9 @@ def sound(folder, timing, data, clock, music, total, work, output):
     write_wav(work / 'voice-raw.wav', voice)
     run(['-i', str(work / 'voice-raw.wav'), '-af', f'volume={VOICE_LUFS - loudness(work / "voice-raw.wav")[0]:.2f}dB,alimiter=limit=0.8:level=disabled:latency=1',
          '-c:a', 'pcm_f32le', str(work / 'voice.wav')])
+    if music is None:
+        finish_sound(work / 'voice.wav', output)
+        return
     # The music loops with two-second crossfades; its level is constant and speech lowers it.
     piece, fade = samples(music), 2 * RATE
     ramp = np.linspace(0, 1, fade)[:, None]
@@ -382,7 +387,11 @@ def sound(folder, timing, data, clock, music, total, work, output):
     run(['-i', str(work / 'music.wav'), '-i', str(work / 'voice.wav'), '-filter_complex',
          '[0:a][1:a]sidechaincompress=threshold=0.008:ratio=2.5:attack=60:release=900:knee=4', '-c:a', 'pcm_f32le', str(work / 'bed.wav')])
     run(['-i', str(work / 'voice.wav'), '-i', str(work / 'bed.wav'), '-filter_complex', 'amix=inputs=2:normalize=0:duration=first', '-c:a', 'pcm_f32le', str(work / 'mix.wav')])
-    run(['-i', str(work / 'mix.wav'), '-af', f'volume={OUTPUT_LUFS - loudness(work / "mix.wav")[0]:.2f}dB,alimiter=limit=0.76:level=disabled:latency=1',
+    finish_sound(work / 'mix.wav', output)
+
+
+def finish_sound(mix, output):
+    run(['-i', str(mix), '-af', f'volume={OUTPUT_LUFS - loudness(mix)[0]:.2f}dB,alimiter=limit=0.76:level=disabled:latency=1',
          '-ar', str(RATE), '-c:a', 'pcm_s16le', str(output)])
 
 
@@ -401,10 +410,10 @@ def subtitles(timing, data, clock, path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('name')
-    parser.add_argument('--language', required=True, choices=('fi', 'en'))
+    parser.add_argument('--language', required=True, choices=('fi', 'en', 'ko'))
     parser.add_argument('--work', help='work folder of narrate.py; by default the one that holds the recording')
     parser.add_argument('--recording', required=True)
-    parser.add_argument('--music', required=True)
+    parser.add_argument('--music', help='music file; without it the video has speech only')
     parser.add_argument('--output', required=True)
     args = parser.parse_args()
     script = json.loads((HERE / 'tutorials' / f'{args.name}.json').read_text(encoding='utf-8'))
@@ -416,13 +425,14 @@ def main():
     data = json.loads((recording / 'recording.json').read_text(encoding='utf-8'))
     clock = Clock(data, timing)
     work = Path(tempfile.mkdtemp(prefix='compose-', dir=recording))
-    card(work / 'intro.mp4', [('OpenSkiTime', FONT_BOLD, 100, 'white', 400), (script['title'][args.language], FONT_LIGHT, 60, '0xC3CEE6', 545)], INTRO)
-    card(work / 'outro.mp4', [('OpenSkiTime', FONT_BOLD, 96, 'white', 300), (TAGLINE[args.language], FONT_LIGHT, 40, '0xC3CEE6', 430),
+    light = FONT_TITLE.get(args.language, FONT_LIGHT)
+    card(work / 'intro.mp4', [('OpenSkiTime', FONT_BOLD, 100, 'white', 400), (script['title'][args.language], light, 60, '0xC3CEE6', 545)], INTRO)
+    card(work / 'outro.mp4', [('OpenSkiTime', FONT_BOLD, 96, 'white', 300), (TAGLINE[args.language], light, 40, '0xC3CEE6', 430),
                               *[(link, FONT_BOLD if i == 0 else FONT, 40, '0xF3C969' if i == 0 else 'white', 560 + 68 * i) for i, link in enumerate(LINKS)]], OUTRO)
     picture(recording, data, clock, work / 'main.mp4')
     (work / 'list.txt').write_text("file 'intro.mp4'\nfile 'main.mp4'\nfile 'outro.mp4'\n", encoding='utf-8')
     total = INTRO + clock.length + OUTRO
-    sound(folder, timing, data, clock, Path(args.music), total, work, work / 'sound.wav')
+    sound(folder, timing, data, clock, Path(args.music) if args.music else None, total, work, work / 'sound.wav')
     target = output / f'OpenSkiTime-{args.name}-{args.language}.mp4'
     run(['-f', 'concat', '-safe', '0', '-i', str(work / 'list.txt'), '-i', str(work / 'sound.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy',
          '-c:a', 'aac', '-b:a', '192k', '-t', f'{total:.3f}', '-movflags', '+faststart', str(target)])
