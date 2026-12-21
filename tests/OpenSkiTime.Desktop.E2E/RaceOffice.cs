@@ -234,23 +234,45 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
     public void TimeRun(int run, IReadOnlyList<(int Position, int Bib, string Code)> order, IReadOnlyDictionary<string, SyntheticRun> plans,
         Action<int, int>? progress = null)
     {
-        var events = new List<(long At, int Priority, Action Act)>();
+        var events = RunEvents(run, order, plans);
+        for (var i = 0; i < events.Count; i++) { events[i].Act(); progress?.Invoke(i + 1, events.Count); }
+    }
+
+    // The events of a run in chronological order, so that a recording can perform them in parts.
+    public IReadOnlyList<(int Position, string Kind, Action Act)> RunEvents(int run, IReadOnlyList<(int Position, int Bib, string Code)> order,
+        IReadOnlyDictionary<string, SyntheticRun> plans)
+    {
+        var events = new List<(long At, int Priority, int Position, string Kind, Action Act)>();
         var onCourse = new HashSet<int>();
         foreach (var (position, bib, code) in order)
         {
             var plan = plans[code];
             var start = SyntheticRace.StartTimeOfDay(run, position);
-            if (plan.Outcome == RunOutcome.DNS) { events.Add((start, 0, () => Classify("AtStartGrid", bib, "DNS", null))); continue; }
-            events.Add((start, 1, () => { Pulse("Test start", start); onCourse.Add(bib); }));
+            if (plan.Outcome == RunOutcome.DNS) { events.Add((start, 0, position, "DNS", () => Classify("AtStartGrid", bib, "DNS", null))); continue; }
+            events.Add((start, 1, position, "start", () => { Pulse("Test start", start); Backup("Test B start", start, position * 37 % 9 - 4); onCourse.Add(bib); }));
             if (!plan.MissingIntermediate && !(plan.Outcome == RunOutcome.DNF && plan.MissingIntermediate))
-            { events.Add((start + plan.IntermediateTicks, 1, () => Pulse("Test I1", start + plan.IntermediateTicks))); }
+            { events.Add((start + plan.IntermediateTicks, 1, position, "intermediate", () => Pulse("Test I1", start + plan.IntermediateTicks))); }
             if (plan.Outcome == RunOutcome.DNF)
-            { events.Add((start + plan.FinishTicks, 2, () => { Classify("RunningGrid", bib, "DNF", onCourse.Count); onCourse.Remove(bib); })); }
-            else { events.Add((start + plan.FinishTicks, 1, () => { Pulse("Test finish", start + plan.FinishTicks); onCourse.Remove(bib); })); }
+            { events.Add((start + plan.FinishTicks, 2, position, "DNF", () => { Classify("RunningGrid", bib, "DNF", onCourse.Count); onCourse.Remove(bib); })); }
+            else
+            {
+                events.Add((start + plan.FinishTicks, 1, position, "finish", () =>
+                {
+                    // Without a System A finish the racer stays on course until the operator enters a replacement time.
+                    if (!(BackupClock && plan.MissingFinish)) { Pulse("Test finish", start + plan.FinishTicks); onCourse.Remove(bib); }
+                    Backup("Test B finish", start + plan.FinishTicks, 19 + position * 53 % 24);
+                }));
+            }
         }
-        var done = 0;
-        var ordered = events.OrderBy(x => x.At).ThenBy(x => x.Priority).ToArray();
-        foreach (var (_, _, act) in ordered) { act(); progress?.Invoke(++done, ordered.Length); }
+        return events.OrderBy(x => x.At).ThenBy(x => x.Priority).Select(x => (x.Position, x.Kind, x.Act)).ToArray();
+    }
+
+    // With a simulated B Clock, every start and finish also comes from system B, a little apart from A (in 0.0001 s).
+    public bool BackupClock { get; set; }
+
+    private void Backup(string button, long timeOfDay, int difference)
+    {
+        if (BackupClock) { Pulse(button, timeOfDay + difference * (TimeSpan.TicksPerMillisecond / 10)); }
     }
 
     private AutomationElement? _simulationTime;
@@ -259,6 +281,29 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
     // Fast impulses: the simulator time box and buttons are driven through their UI Automation patterns (Value and
     // Invoke) instead of typed keys and pointer clicks; the same controls and commands, about five times faster.
     public bool FastImpulses { get; set; }
+
+    // Timing without the pointer and without activating the application, while a browser covers it in a recording.
+    // UI Automation otherwise focuses a control whenever one of its patterns is used, which brings the window forward.
+    public bool QuietStatus
+    {
+        get;
+        set { field = value; app.Automation.NativeAutomation2.AutoSetFocus = value ? 0 : 1; }
+    }
+
+    // A click that the application receives as a window message: the pointer stays, and a covering window is not hit.
+    private void QuietClick(System.Drawing.Point screen)
+    {
+        var handle = app.Window.Properties.NativeWindowHandle.Value;
+        var client = screen;
+        ScreenToClient(handle, ref client);
+        var position = (client.Y << 16) | (client.X & 0xFFFF);
+        PostMessage(handle, 0x0200, 0, position); // WM_MOUSEMOVE
+        PostMessage(handle, 0x0201, 1, position); // WM_LBUTTONDOWN with MK_LBUTTON
+        PostMessage(handle, 0x0202, 0, position); // WM_LBUTTONUP
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ScreenToClient(nint handle, ref System.Drawing.Point point);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PostMessage(nint handle, uint message, nint wParam, nint lParam);
 
     private void Pulse(string button, long timeOfDay)
     {
@@ -293,7 +338,7 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
                 $"bib {bib} is the next starter");
         }
         SelectCompetitor(grid, bib);
-        app.Click(status);
+        if (QuietStatus) { app.Button(status).Patterns.Invoke.Pattern.Invoke(); } else { app.Click(status); }
         Pause(300);
     }
 
@@ -379,7 +424,8 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
                 cell = FindRowCell(grid, bib) ?? cell;
             }
             var bounds = cell.BoundingRectangle;
-            Mouse.Click(new System.Drawing.Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2));
+            var center = new System.Drawing.Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
+            if (QuietStatus) { QuietClick(center); } else { Mouse.Click(center); }
         }
         else if (row.Patterns.SelectionItem.IsSupported) { row.Patterns.SelectionItem.Pattern.Select(); }
         Pause(200);
@@ -634,8 +680,8 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
         Pause(600);
         app.Click("Choose PDF background");
         OpenFileDialog("Choose A4 PDF background", letterhead);
-        SetNumber(FieldAfter("A4 content margins (mm)", "Top"), 40);
-        SetNumber(FieldAfter("A4 content margins (mm)", "Bottom"), 24);
+        SetNumber(FieldAfter("BACKGROUND", "TOP MARGIN"), 40);
+        SetNumber(FieldAfter("BACKGROUND", "BOTTOM MARGIN"), 24);
         Pause(400);
         app.Click("Save profile");
         Pause(800);

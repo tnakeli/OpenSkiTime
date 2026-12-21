@@ -44,7 +44,7 @@ def check_state(state, state_file, video, digest):
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Upload a tutorial video to YouTube.')
     parser.add_argument('name')
-    parser.add_argument('--language', choices=['fi', 'en'], required=True)
+    parser.add_argument('--language', choices=['fi', 'en', 'ko'], required=True)
     parser.add_argument('--output', required=True, help='folder of the composed video (compose.py --output)')
     parser.add_argument('--privacy', choices=youtube.PRIVACY, default='private')
     parser.add_argument('--yes', action='store_true')
@@ -60,7 +60,7 @@ def main(argv=None):
         title=entry['title'], description_file=None, tags=','.join(entry['tags']), category='tech',
         privacy=args.privacy, language=args.language))
     metadata['snippet']['description'] = entry['description']
-    # The narration voice and the music are made with AI: YouTube's altered or synthetic content label.
+    # The narration voice (and the music, when there is any) is made with AI: YouTube's altered or synthetic content label.
     metadata['status']['containsSyntheticMedia'] = True
     youtube.fail_on(youtube.check_video_metadata(entry['title'], entry['description'], entry['tags']))
     if not video.is_file() or not subtitles.is_file():

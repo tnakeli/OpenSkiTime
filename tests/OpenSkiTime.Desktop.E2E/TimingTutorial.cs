@@ -19,18 +19,21 @@ internal sealed class TimingTutorial
     public RaceOffice Office { get; }
     public int[] Bibs { get; }
     public string Competition => _race.Competition.ShortLabel;
+    public string File { get; }
 
-    private TimingTutorial(DesktopApp app, RaceOffice office, SyntheticRace race, int[] bibs)
+    private TimingTutorial(DesktopApp app, RaceOffice office, SyntheticRace race, int[] bibs, string file)
     {
-        App = app; Office = office; _race = race; Bibs = bibs;
+        App = app; Office = office; _race = race; Bibs = bibs; File = file;
     }
 
-    // How far the race is prepared before the recording: entered racers; a drawn first run open in Timing with the
+    // How far the race is prepared before the recording: only the competition; entered racers; a drawn first run open in Timing with the
     // simulator (on today's date, for real-time impulses); or both runs timed (on the race date, when its FIS list is valid).
-    public enum Stage { Entries, Timing, Timed }
+    public enum Stage { Competition, Entries, Timing, Timed }
 
-    // Records one tutorial when OPENSKITIME_TUTORIAL names its language folder.
-    public static void Record(string tutorial, Action<TimingTutorial> prepare, Action<TimingTutorial, TutorialRecorder> record, Stage stage = Stage.Timing, int racers = Racers)
+    // Records one tutorial when OPENSKITIME_TUTORIAL names its language folder. `seed` adds settings to the local data
+    // folder before the application starts.
+    public static void Record(string tutorial, Action<TimingTutorial> prepare, Action<TimingTutorial, TutorialRecorder> record, Stage stage = Stage.Timing, int racers = Racers,
+        Action<string>? seed = null)
     {
         var language = Environment.GetEnvironmentVariable("OPENSKITIME_TUTORIAL");
         if (string.IsNullOrWhiteSpace(language)) { return; }
@@ -40,14 +43,18 @@ internal sealed class TimingTutorial
         var root = DemoVideoTests.DemoRoot();
         var file = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "Events")).FullName, "Synthetic Alpine Cup 2026.ost");
         var race = stage == Stage.Timing ? new SyntheticRace(raceDate: DateOnly.FromDateTime(DateTime.Now)) : new SyntheticRace();
-        using var app = DesktopApp.Launch(root, local => File.WriteAllBytes(Path.Combine(local, "fis-points-list.zip"), race.PointsListArchive()));
+        using var app = DesktopApp.Launch(root, local =>
+        {
+            System.IO.File.WriteAllBytes(Path.Combine(local, "fis-points-list.zip"), race.PointsListArchive());
+            seed?.Invoke(local);
+        });
         app.Maximize();
         var office = new RaceOffice(app, race) { OperatorName = "Race office" };
         office.CreateSeries(file);
         office.CreateCompetition();
-        Import(app, office, race, racers);
+        if (stage != Stage.Competition) { Import(app, office, race, racers); }
         int[] bibs = [];
-        if (stage != Stage.Entries)
+        if (stage is Stage.Timing or Stage.Timed)
         {
             office.DrawFirstRun();
             bibs = SeriesFileEvidence.StartOrder(file, 1).OrderBy(x => x.Position).Select(x => x.Bib).ToArray();
@@ -62,7 +69,7 @@ internal sealed class TimingTutorial
             office.EnsureConnected();
             Simulate(app, SeriesFileEvidence.StartOrder(file, 2).Count);
         }
-        var tutorialRun = new TimingTutorial(app, office, race, bibs);
+        var tutorialRun = new TimingTutorial(app, office, race, bibs, file);
         prepare(tutorialRun);
         var facts = new Dictionary<string, string> { ["seriesFile"] = file, ["fictional"] = "true" };
         using var video = new TutorialRecorder(app, Path.Combine(language, "timing.json"), output);
