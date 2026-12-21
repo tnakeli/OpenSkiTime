@@ -74,7 +74,8 @@ python scripts/tutorial-video/narrate.py fis-event --language fi --work $work
 # 2. Recording: takes the mouse, keyboard and screen for about five minutes. Close other windows, turn on Do not disturb.
 #    The test method is the script's "driver": RecordBasics, RecordErrors or RecordTraining (TimingTutorialTests), and
 #    RecordStartLists, RecordSettings, RecordTimingReport or RecordRaceReports (OfficeTutorialTests), and RecordBClock,
-#    RecordLiveTiming or RecordLivePage (LiveTutorialTests), and RecordFullRace (FullRaceVideoTests).
+#    RecordLiveTiming or RecordLivePage (LiveTutorialTests), RecordDisqualification or RecordSecondRun
+#    (RunTutorialTests), and RecordFullRace (FullRaceVideoTests).
 dotnet build src/OpenSkiTime.Desktop -c Release
 dotnet build tests/OpenSkiTime.Desktop.E2E -c Release
 $env:OPENSKITIME_DESKTOP_E2E = '1'
@@ -145,6 +146,8 @@ python -X utf8 scripts/tutorial-video/publish.py fis-event --language fi --outpu
 | `fis-event` | Event from the FIS calendar (FIS races in Levi, 28 November – 1 December 2026), FIS API key, course from the FIS homologations for all slaloms, FIS points list, entries from regs.fissi.fi, paste from Excel, yellow cells, Undo and Save, update from the FIS list |
 | `timing-basics` | Opening a run, HOLD and the inputs, the panes, a forerunner, automatic assignment of start, intermediate and finish, start order by dragging, DNS by dragging onto its button, DNF with its button and the right-click menu, result and intermediate rank |
 | `timing-errors` | A false finish fixed by dragging the racer onto the right timestamp, a missing finish entered by hand, a racer passing another (the same drag), HOLD of the finish, a rerun |
+| `disqualification` | A quick DSQ by dragging from the Ranking onto its button, the rank coming back with Clear status, and a DSQ with gate, reason and gate judge in Edit result |
+| `second-run` | Prepare Run 2, the reversed best 30 with a tie for thirtieth place, the others by run 1 time, timing run 2 (the first racer in fast motion, the others on typed times) and the final results |
 | `timing-training` | The simulator as source, test impulses on the PC clock, a typed time for a tie, practising an error with a drag, and setting training times aside when a real device is chosen |
 | `start-lists` | The FIS standard draw, draw settings (first group, first bib), the draw, moving a racer with a reason |
 | `settings` | API keys, timing devices (operator, source, channel, intermediates, B Clock), timing report defaults and live timing keys |
@@ -172,6 +175,12 @@ narration. `OPENSKITIME_DEMO_LETTERHEAD` names an optional A4 background PDF for
 (`scripts/demo-video/make-letterhead.py`). While the live page is shown, the application waits beside the screen, because
 typing into it through UI Automation would bring it in front of the browser. A Korean script needs a check by a Korean
 speaker before its video is published.
+
+`disqualification` and `second-run` (`RunTutorialTests`) time their first run before the recording on typed device times
+45 seconds apart, so the run times differ as in a race: eight racers, so that the whole Ranking with the disqualified racer
+is in view, and forty, of whom the two slowest are DNF and DSQ and two tie for thirtieth place. The recording fails when
+the reversed group does not begin with the tied pair. A typed time pauses the simulator clock; the drivers let it follow
+the PC clock again through UI Automation, so the pointer stays where the narration is.
 
 `LiveTutorialProbe` (opt-in with `OPENSKITIME_TUTORIAL_PROBE_LIVE=<folder>`) does the same for the B Clock, the EET tab,
 the live timing control panel and the local live page. `b-clock` times its race on typed device times 45 seconds apart
