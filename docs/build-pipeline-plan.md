@@ -1,6 +1,6 @@
 # Faster build, test and release pipeline plan
 
-Prepared 2026-12-27. Status: decisions made by the maintainer, reviewed, nothing implemented. Durations are *measured* from GitHub Actions runs of December 2026 and one local run on the maintainer's laptop (i7-11850H, 16 threads, 32 GB), unless marked as a *target*. Targets are estimates to be checked in the phase that implements them. The run durations cover the successful first attempts of `Checks` from 1 to 27 December that included the Windows tests: 86 pull request runs and 39 master runs.
+Prepared 2026-12-27. Status: decisions made by the maintainer, reviewed. The checks and rules of phases 1 and 2 are implemented; the release workflows (pull request B) and phases 3 and 4 are not. Durations are *measured* from GitHub Actions runs of December 2026 and one local run on the maintainer's laptop (i7-11850H, 16 threads, 32 GB), unless marked as a *target*. Targets are estimates to be checked in the phase that implements them. The run durations cover the successful first attempts of `Checks` from 1 to 27 December that included the Windows tests: 86 pull request runs and 39 master runs.
 
 ## Goal
 
@@ -119,7 +119,7 @@ A small separate workflow reacts to a closed pull request and joins the group of
 
 Run these in parallel on separate machines:
 
-- `core`: `OpenSkiTime.Tests`, in two shards if one is not fast enough
+- `core`: `OpenSkiTime.Tests`, in two shards (one took 14 minutes in CI)
 - `desktop`: `OpenSkiTime.Desktop.Tests`, in two shards
 - `live`: `OpenSkiTime.LiveTiming.Tests`
 

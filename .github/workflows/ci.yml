@@ -89,9 +89,10 @@ jobs:
       fail-fast: false
       matrix:
         # Each part has a small machine of its own and runs its tests one at a time. `minutes` is about twice the normal
-        # duration of the tests, so that a stalled test shows early. A desktop test without the trait runs in part 1.
+        # duration of the tests, so that a stalled test shows early. A test without the trait runs in part 1.
         include:
-          - { name: core, build: tests/OpenSkiTime.Tests, tests: tests/OpenSkiTime.Tests, minutes: 20 }
+          - { name: core 1, build: tests/OpenSkiTime.Tests, tests: tests/OpenSkiTime.Tests, filter: --filter-not-trait Shard=2, minutes: 15 }
+          - { name: core 2, build: tests/OpenSkiTime.Tests, tests: tests/OpenSkiTime.Tests, filter: --filter-trait Shard=2, minutes: 15 }
           - { name: desktop 1, build: tests/OpenSkiTime.Desktop.Tests, tests: tests/OpenSkiTime.Desktop.Tests, filter: --filter-not-trait Shard=2, minutes: 15 }
           - { name: desktop 2, build: tests/OpenSkiTime.Desktop.Tests, tests: tests/OpenSkiTime.Desktop.Tests, filter: --filter-trait Shard=2, minutes: 15 }
           # The shortest part also builds and audits the projects that no test project references.
@@ -172,7 +173,7 @@ jobs:
     needs: scope
     if: ${{ !cancelled() && needs.scope.outputs.tests != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -181,12 +182,15 @@ jobs:
       - name: Audit all NuGet dependencies (including test tools)
         run: dotnet restore OpenSkiTime.slnx -p:SecurityAudit=true
       - run: dotnet build OpenSkiTime.slnx -c Release --no-restore
-      # The time limit names a stalled test in the same way as in the Windows tests.
+      # Names a stalled test like the Windows tests do. On Linux, ending dotnet test would lose the output of the test
+      # programs, so the limit ends those (and the processes they started), and dotnet test then prints what they wrote.
       - name: Run tests (excluding Windows-only, OCR, and headless UI tests)
-        run: >-
-          timeout --kill-after=60s 25m
-          dotnet test OpenSkiTime.slnx -c Release --no-build --report-xunit-trx --long-running 120 --xunit-diagnostics on
-          --filter-not-class "*TimingReceiptOcrTests" "*TimyUsbTests" "*CredentialStorageTests" "*DesktopWorkflowTests" "*SeriesBackupServiceTests"
+        run: |
+          (sleep 10m && echo 'Time limit reached: stopping the test programs.' && pkill -KILL '^OpenSkiTime\.') &
+          trap "kill $!" EXIT
+          timeout --kill-after=60s 12m \
+            dotnet test OpenSkiTime.slnx -c Release --no-build --report-xunit-trx --long-running 120 --xunit-diagnostics on \
+            --filter-not-class "*TimingReceiptOcrTests" "*TimyUsbTests" "*CredentialStorageTests" "*DesktopWorkflowTests" "*SeriesBackupServiceTests"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

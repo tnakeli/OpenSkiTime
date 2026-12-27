@@ -85,9 +85,9 @@ dotnet build OpenSkiTime.slnx -c Release
 
 The times are from the maintainer's laptop, for one project at a time on a built solution. Test projects run at the same time slow each other down.
 
-### Desktop test shards
+### Test shards
 
-CI splits the desktop tests between two machines with a trait. A test with `[Trait("Shard", "2")]` runs in the second part and every other test in the first, so a new test needs no trait. When one part becomes clearly slower than the other, move tests between them. To run one part locally:
+CI splits the core tests and the desktop tests between two Windows machines each with a trait. A test or class with `[Trait("Shard", "2")]` runs in the second part and every other test in the first, so a new test needs no trait. When one part becomes clearly slower than the other, move tests between them. To run one part locally:
 
 ```bash
 dotnet test tests/OpenSkiTime.Desktop.Tests -c Release --filter-trait "Shard=2"
