@@ -82,6 +82,7 @@
         <Button Name="ResultsMenuButton" Content="Results" Click="ResultsMenu_Click" IsEnabled="{Binding CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding IsResultsSection}" />
         <Button Name="TimingReportMenuButton" Content="Timing report" Click="TimingReportMenu_Click" IsEnabled="{Binding CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding IsTimingReportSection}" />
         <Button Name="PdfFactoryButton" Content="PDF Factory" Click="PdfFactoryMenu_Click" IsEnabled="{Binding CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding IsPdfFactorySection}" />
+        <Button Name="RaceSetupButton" Content="Race setup" Command="{Binding ShowRaceSetupCommand}" Click="Navigation_Click" IsEnabled="{Binding CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding IsRaceSetupSection}" />
         <Button Name="AuditTrailButton" Content="Audit trail" Command="{Binding ShowAuditTrailCommand}" Click="Navigation_Click" IsVisible="{Binding AdvancedMode}" Classes="sectionNav" Classes.active="{Binding IsAuditTrailSection}" />
       </WrapPanel>
     </Border>
@@ -212,7 +213,28 @@
         </StackPanel>
         </local:PageColumn>
         <!-- A view led by its list: full width, so the list, editor cards and actions share both window edges. -->
-        <StackPanel Spacing="12" IsVisible="{Binding IsCompetitionsSection}">
+        <StackPanel Spacing="8" IsVisible="{Binding IsCompetitionsSection}">
+        <!-- The competitions and the race organization (jury, course setters, forerunners) on their own tabs; the strip
+             holds only the headers. -->
+        <TabControl Name="CompetitionsTabs" Classes="pageTabs" Padding="0" SelectedIndex="{Binding SelectedCompetitionsTab}">
+          <TabItem Name="CompetitionsTab" Header="Competitions" />
+          <TabItem Name="OrganizationTab" Header="Organization" />
+        </TabControl>
+        <StackPanel Name="OrganizationWorkspace" Spacing="8" IsVisible="{Binding IsOrganizationTab}">
+          <Border Classes="card">
+            <Grid ColumnDefinitions="Auto,12,Auto,12,*" VerticalAlignment="Center">
+              <TextBlock Text="RACE" Classes="fieldLabel" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="2" Name="OrganizationCompetitionPicker" ItemsSource="{Binding Competitions}" SelectedItem="{Binding SetupCompetition}" MinWidth="320">
+                <ComboBox.ItemTemplate><DataTemplate>
+                  <TextBlock><Run Text="{Binding Values.ShortLabel}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Values.Name}" /></TextBlock>
+                </DataTemplate></ComboBox.ItemTemplate>
+              </ComboBox>
+              <TextBlock Grid.Column="4" Text="{Binding SetupOrganizationProgress.MissingText}" Classes="supportingText" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+          <local:RaceOrganizationView IsVisible="{Binding HasSetupCompetition}" />
+        </StackPanel>
+        <StackPanel Name="CompetitionsWorkspace" Spacing="12" IsVisible="{Binding IsCompetitionListTab}">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Name="CompetitionLiveTimingButton" Classes="secondaryAction" Content="Live timing…" Command="{Binding OpenCompetitionLiveTimingCommand}" IsVisible="{Binding SelectedCompetition, Converter={x:Static ObjectConverters.IsNotNull}}" />
@@ -260,6 +282,9 @@
             <Border Classes="chip" IsVisible="{Binding CompetitionShortLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
               <TextBlock Text="{Binding CompetitionShortLabel}" />
             </Border>
+            <Button Name="CopyCompetitionCourseButton" Content="Copy course and TD from…" Tag="CourseAndDelegate" Click="CopyFrom_Click" Classes="secondaryAction"
+                    IsVisible="{Binding SelectedCompetition, Converter={x:Static ObjectConverters.IsNotNull}}"
+                    ToolTip.Tip="Copy course, homologation and technical delegate from another race of this or another event file." />
           </StackPanel>
 
           <Grid ColumnDefinitions="*,*,*,*,*,*,*,*,*,*,*,*" ColumnSpacing="12" RowDefinitions="Auto,12,Auto">
@@ -288,21 +313,17 @@
                   </StackPanel>
                 </local:FormRow>
                 <local:FormRow>
-                  <StackPanel Grid.Column="0" Grid.ColumnSpan="3" Classes="field">
+                  <StackPanel Grid.Column="0" Grid.ColumnSpan="4" Classes="field">
                     <TextBlock Text="DISCIPLINE" Classes="fieldLabel" />
                     <ComboBox ItemsSource="{Binding Disciplines}" SelectedItem="{Binding CompetitionDiscipline}" />
                   </StackPanel>
-                  <StackPanel Grid.Column="3" Grid.ColumnSpan="3" Classes="field">
+                  <StackPanel Grid.Column="4" Grid.ColumnSpan="4" Classes="field">
                     <TextBlock Text="GENDER" Classes="fieldLabel" />
                     <ComboBox ItemsSource="{Binding CompetitionGenders}" SelectedItem="{Binding CompetitionGender}" />
                   </StackPanel>
-                  <StackPanel Grid.Column="6" Grid.ColumnSpan="3" Classes="field">
+                  <StackPanel Grid.Column="8" Grid.ColumnSpan="4" Classes="field">
                     <TextBlock Text="RUNS" Classes="fieldLabel" />
                     <NumericUpDown Value="{Binding CompetitionRunCount}" Minimum="1" Maximum="99" FormatString="0" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="9" Grid.ColumnSpan="3" Classes="field">
-                    <TextBlock Text="INTERMEDIATES" Classes="fieldLabel" />
-                    <NumericUpDown Value="{Binding CompetitionIntermediateCount}" Minimum="0" Maximum="20" FormatString="0" />
                   </StackPanel>
                 </local:FormRow>
                 <local:FormRow>
@@ -324,6 +345,13 @@
               <StackPanel Spacing="{DynamicResource FormGap}">
                 <Grid Classes="cardHeader"><TextBlock Text="FIS data" Classes="cardTitle" /></Grid>
                 <CheckBox Name="CompetitionFisCheckBox" Content="Use FIS rules" IsChecked="{Binding IsCompetitionFis}" />
+                <local:FormRow IsVisible="{Binding !IsCompetitionFis}">
+                  <StackPanel Name="CompetitionCodexField" Grid.Column="0" Grid.ColumnSpan="6" Classes="field">
+                    <TextBlock Text="REGISTRATION CODEX" Classes="fieldLabel" />
+                    <TextBox Name="CompetitionCodexInput" Text="{Binding CompetitionFisCode}" MaxLength="50"
+                             ToolTip.Tip="Codex of the race in regs-youth.fissi.fi, used by Update from fissi.fi in Competitors." />
+                  </StackPanel>
+                </local:FormRow>
                 <local:FormRow IsVisible="{Binding IsCompetitionFis}">
                   <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field">
                     <TextBlock Text="FIS CATEGORY" Classes="fieldLabel" />
@@ -445,13 +473,13 @@
           </Border>
           </StackPanel>
         </StackPanel>
+        </StackPanel>
         <local:SettingsView IsVisible="{Binding IsSettingsSection}" />
       </StackPanel>
     </ScrollViewer>
     <!-- Competitors fill the window: the grid takes the free height, so its header and horizontal scroll bar stay in
          view and the mouse wheel never scrolls a page under it. The tools below the grid scroll on their own. -->
-    <Grid Name="CompetitorsWorkspace" Grid.Row="2" Margin="{DynamicResource PageInset}" RowDefinitions="Auto,Auto,*,Auto,Auto"
-          IsVisible="{Binding IsCompetitorsSection}" SizeChanged="CompetitorsWorkspace_SizeChanged">
+    <Grid Grid.Row="2" Name="CompetitorsWorkspace" Margin="{DynamicResource PageInset}" RowDefinitions="Auto,Auto,*,Auto,Auto" SizeChanged="CompetitorsWorkspace_SizeChanged" IsVisible="{Binding IsCompetitorsSection}">
       <!-- Desk status and save: edits in the grid stay pending until Save. -->
       <Border Grid.Row="0" Classes="card" Padding="12,8" Margin="{DynamicResource StackGapBelow}">
         <Grid ColumnDefinitions="Auto,8,*,Auto,8,Auto" VerticalAlignment="Center">
@@ -496,7 +524,7 @@
            jump while the operator scrolls; the grid scrolls horizontally when narrow. It takes the free height. -->
       <DataGrid Grid.Row="2" Name="CompetitorGrid" Classes="raceGrid columnControls" ItemsSource="{Binding VisibleCompetitors}" SelectedItem="{Binding SelectedCompetitorRow}"
                 SelectionMode="Extended" SelectionChanged="CompetitorGrid_SelectionChanged" Sorting="CompetitorGrid_Sorting" CanUserSortColumns="True" CanUserResizeColumns="True" AutoGenerateColumns="False" IsReadOnly="False"
-                FrozenColumnCount="3" HorizontalScrollBarVisibility="Auto" ScrollViewer.AllowAutoHide="False"
+                FrozenColumnCount="3" HorizontalScrollBarVisibility="Auto"
                 MinHeight="{DynamicResource CompetitorGridMinHeight}" RowHeight="30" ColumnHeaderHeight="34" GridLinesVisibility="Horizontal" HeadersVisibility="Column">
           <DataGrid.ContextMenu><ContextMenu>
             <MenuItem Header="Select all" InputGesture="Ctrl+A" Click="SelectAllContext_Click" />
@@ -565,9 +593,9 @@
           </ListBox>
           </StackPanel>
         </Expander>
-        <Expander Name="FissiApiSection" Header="Update from regs.fissi.fi" IsExpanded="{Binding IsFissiApiPanelOpen}" Expanded="CompetitorTool_Expanded" HorizontalAlignment="Stretch">
+        <Expander Name="FissiApiSection" Header="Update from fissi.fi" IsExpanded="{Binding IsFissiApiPanelOpen}" Expanded="CompetitorTool_Expanded" HorizontalAlignment="Stretch">
           <StackPanel Spacing="{DynamicResource FormGap}">
-            <Button Name="UpdateFromFissiApiButton" Content="Update from regs.fissi.fi" Command="{Binding UpdateFromFissiApiCommand}" IsEnabled="{Binding !IsFissiBusy}" HorizontalAlignment="Right"
+            <Button Name="UpdateFromFissiApiButton" Content="Update from fissi.fi" Command="{Binding UpdateFromFissiApiCommand}" IsEnabled="{Binding !IsFissiBusy}" HorizontalAlignment="Right"
                     ToolTip.Tip="Read the registered athletes of every competition by codex with the API key saved in Settings. New competitors, changed details and entries are highlighted; Save keeps them." Classes="secondaryAction" />
             <DataGrid Name="FissiApiRacesGrid" Classes="raceGrid" ItemsSource="{Binding FissiApiRaces}" IsVisible="{Binding HasFissiApiRaces}"
                       AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="300" RowHeight="28" ColumnHeaderHeight="28" HeadersVisibility="Column">
@@ -613,6 +641,8 @@
             <Button Name="DefaultCategoriesButton" Content="Default classes (replace)" Command="{Binding LoadDefaultCategoriesCommand}" Classes="secondaryAction" ToolTip.Tip="Replace the rules with the age classes of this season: N and M 10, 12, 14, 16, 18, 21 and general." />
             <Button Content="Save rules for reuse" Command="{Binding SaveCategoryRulesPresetCommand}" Classes="secondaryAction" />
             <Button Content="Load saved rules (replace)" Command="{Binding LoadCategoryRulesPresetCommand}" Classes="secondaryAction" />
+            <Button Name="CopyCategoryRulesButton" Content="Copy from event file…" Tag="CategoryRules" Click="CopyFrom_Click" Classes="secondaryAction"
+                    ToolTip.Tip="Replace the category rules with those of another event file, after a preview." />
             <Button Content="Update categories" Command="{Binding UpdateCategoriesCommand}" Classes="secondaryAction" />
           </StackPanel>
           </StackPanel>
@@ -620,6 +650,7 @@
         </StackPanel>
       </ScrollViewer>
     </Grid>
+    <local:RaceSetupView Grid.Row="2" Margin="{DynamicResource PageInset}" IsVisible="{Binding IsRaceSetupSection}" />
     <local:DrawView Grid.Row="2" Margin="{DynamicResource PageInset}" IsVisible="{Binding IsDrawSection}" />
     <local:PdfFactoryView Grid.Row="2" Margin="{DynamicResource PageInset}" IsVisible="{Binding IsPdfFactorySection}" />
     <local:AuditTrailView Grid.Row="2" Margin="{DynamicResource PageInset}" IsVisible="{Binding IsAuditTrailSection}" />

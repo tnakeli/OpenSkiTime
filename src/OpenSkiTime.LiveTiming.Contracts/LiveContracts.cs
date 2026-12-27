@@ -165,7 +165,8 @@ public sealed record LiveResponseStats(int Count, double AverageMs, double P95Ms
 public sealed record LiveResourceStats(double CpuPercent, int Processors, long WorkingSetBytes, long GcHeapBytes, long MemoryLimitBytes,
     long ThreadPoolQueue);
 public sealed record PublisherOptions(PublisherKind Kind, string Endpoint, string FisPassword = "", int TcpPort = 1550,
-    string? LocalServerAssembly = null, LiveSession? ResumeSession = null, string? LocalSigningKey = null, string? PublisherKey = null, string? LedgerPipe = null, Guid? CompetitionId = null);
+    string? LocalServerAssembly = null, LiveSession? ResumeSession = null, string? LocalSigningKey = null, string? PublisherKey = null, string? LedgerPipe = null, Guid? CompetitionId = null,
+    string? FisCodex = null);
 public sealed record WorkerInput(string Command, PublisherOptions? Options = null, LiveSnapshot? Snapshot = null, LivePreDraw? PreDraw = null, LivePdfSelection? PdfSelection = null);
 // Private current-user IPC only. Never serialize this envelope into diagnostic logs.
 public sealed record WorkerOutput(PublisherHealth Health, LiveSession? Session);

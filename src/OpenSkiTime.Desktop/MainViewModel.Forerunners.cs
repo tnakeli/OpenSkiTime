@@ -128,7 +128,7 @@ public sealed partial class MainViewModel
         if (_pendingInformation.TryGetValue((file, competition.Id), out var pending))
         {
             _pendingInformation[(file, competition.Id)] = (pending.Values with { Runs = pending.Values.Runs
-                .Select(x => x.Number == run ? x with { Forerunners = runners } : x).ToArray() }, ++_informationGeneration);
+                .Select(x => x.Number == run ? x with { Forerunners = runners } : x).ToArray() }, ++_informationGeneration, pending.ShareJury);
         }
         InvalidateCompetitionInformation([competition.Id]);
         await LoadTimingForerunnersAsync();

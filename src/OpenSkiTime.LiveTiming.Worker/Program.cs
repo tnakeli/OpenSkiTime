@@ -107,7 +107,7 @@ try
                                 IFisLiveTimingTransport transport = options.Kind == PublisherKind.FisTcp
                                     ? new FisTcpTransport(options.Endpoint, options.TcpPort, log.Write, wireTrace)
                                     : new FisHttpsTransport(options.Endpoint, log.Write, wireTrace: wireTrace);
-                                fis = new(transport, options.FisPassword);
+                                fis = new(transport, options.FisPassword, codexOverride: options.FisCodex);
                             }
                             if (standalone is not null && options.LedgerPipe is { } ledgerPipe && options.CompetitionId is { } raceId)
                             {

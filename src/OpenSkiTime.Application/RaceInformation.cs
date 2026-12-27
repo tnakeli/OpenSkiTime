@@ -46,6 +46,16 @@ public sealed record RaceInformation(string Category, IReadOnlyList<RaceOfficial
             CourseDefaults: RaceCourseDefaults.From(competition));
     }
 
+    // This race's information with the jury of source: every function but the technical delegate, which each race
+    // takes from its own competition details.
+    public RaceInformation WithJuryOf(RaceInformation source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var delegatePerson = Jury.FirstOrDefault(x => x.Function == "TechnicalDelegate")?.Person ?? new("", "", "");
+        return this with { Jury = JuryFunctions.Select(function => new RaceOfficial(function, function == "TechnicalDelegate" ? delegatePerson
+            : source.Jury.FirstOrDefault(x => x.Function == function)?.Person ?? new("", "", ""))).ToArray() };
+    }
+
     public RaceInformation WithCompetitionCourse(CompetitionValues competition)
     {
         ArgumentNullException.ThrowIfNull(competition);
@@ -61,6 +71,22 @@ public sealed record RaceInformation(string Category, IReadOnlyList<RaceOfficial
             Homologation = run.Homologation == previous.Homologation ? current.Homologation : run.Homologation
         }).ToArray() };
     }
+
+    // Fits the runs to the competition's run count: a missing run is added empty and a run beyond the count is dropped
+    // when nothing was entered for it. A run beyond the count with entered values stays, so saving asks the operator.
+    public RaceInformation WithRunsFor(CompetitionValues competition)
+    {
+        ArgumentNullException.ThrowIfNull(competition);
+        var empty = Empty(competition).Runs;
+        var runs = Runs.Where(x => x.Number <= competition.RunCount || !IsBlank(x)).ToList();
+        runs.AddRange(empty.Where(x => runs.All(r => r.Number != x.Number)));
+        return this with { Runs = runs.OrderBy(x => x.Number).ToArray() };
+    }
+
+    private static bool IsBlank(RaceRunInformation run) =>
+        string.IsNullOrWhiteSpace(run.CourseSetter.FirstName) && string.IsNullOrWhiteSpace(run.CourseSetter.LastName)
+        && run.Gates is null && run.TurningGates is null && string.IsNullOrWhiteSpace(run.StartTime)
+        && (run.Forerunners ?? []).Count == 0 && (run.Weather is null || run.Weather == new RaceWeather());
 
     // Drafts may be incomplete; entered values must still be valid before durable mutation.
     public void Validate(int runCount)
@@ -114,4 +140,8 @@ public interface IRaceInformationStore
     Task<SavedRaceInformation?> ReadRaceInformationAsync(Guid competitionId, CancellationToken ct = default);
     Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedSeriesRevision,
         DateTimeOffset at, CancellationToken ct = default);
+    // With shareJuryToAllRaces, the jury of values (all functions but the technical delegate) also replaces the jury of
+    // every other race in the series, in the same transaction.
+    Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedSeriesRevision,
+        DateTimeOffset at, bool shareJuryToAllRaces, CancellationToken ct = default);
 }

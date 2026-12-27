@@ -177,6 +177,89 @@ public sealed class LivePublishingTests
     }
 
     [Fact]
+    public async Task FisPublishesToATestCodexInsteadOfTheCompetitionsOwn()
+    {
+        // The operator's test codex replaces the competition's in every message, announcements included.
+        var transport = new RecordingTransport();
+        await using var test = new FisPublisher(transport, "synthetic-test-secret", codexOverride: " 9999 ");
+        var state = SyntheticRace.Create(3, codex: "1234");
+        await test.PublishAsync(state, true, CancellationToken.None);
+        state = await Publish(test, state, (1, LiveStatus.OnCourse, null), (1, LiveStatus.Finished, 5000));
+        await test.PublishAnnouncementAsync(state with { Announcements = [new(1, "Synthetic notice", state.UpdatedAt)] }, CancellationToken.None);
+        Assert.Contains(transport.Messages, x => x.Root!.Element("message") is not null);
+        Assert.All(transport.Messages, x => Assert.Equal("9999", x.Root!.Attribute("codex")!.Value));
+
+        // A competition without a codex of its own can still be published to a test codex.
+        var withoutCodex = new RecordingTransport();
+        await using var noCodex = new FisPublisher(withoutCodex, "synthetic-test-secret", codexOverride: "9999");
+        await noCodex.PublishAsync(SyntheticRace.Create(3, codex: ""), true, CancellationToken.None);
+        Assert.All(withoutCodex.Messages, x => Assert.Equal("9999", x.Root!.Attribute("codex")!.Value));
+
+        // Without a test codex the competition's codex is used, as before.
+        var plain = new RecordingTransport();
+        await using var competition = new FisPublisher(plain, "synthetic-test-secret", codexOverride: " ");
+        await competition.PublishAsync(SyntheticRace.Create(3, codex: "1234"), true, CancellationToken.None);
+        Assert.NotEmpty(plain.Messages);
+        Assert.All(plain.Messages, x => Assert.Equal("1234", x.Root!.Attribute("codex")!.Value));
+        await Assert.ThrowsAsync<LiveValidationException>(() => new FisPublisher(new RecordingTransport(), "synthetic-test-secret", codexOverride: "test")
+            .PublishAsync(SyntheticRace.Create(3, codex: "1234"), true, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task FisEmptiesTheMessageWhenTheLastAnnouncementIsWithdrawn()
+    {
+        var ct = CancellationToken.None;
+        var transport = new RecordingTransport();
+        await using var fis = new FisPublisher(transport, "synthetic-test-secret");
+        var state = SyntheticRace.Create(3, codex: "1234");
+        await fis.PublishAsync(state, true, ct);
+        string[] Texts(int from) => transport.Messages.Skip(from).Select(x => x.Root!.Element("message")?.Element("text")?.Value).OfType<string>().ToArray();
+
+        // A channel that starts without announcements empties what an earlier session left on the FIS display, once.
+        var mark = transport.Messages.Count;
+        await fis.PublishAnnouncementAsync(state, ct);
+        await fis.PublishAnnouncementAsync(state, ct);
+        Assert.Equal([""], Texts(mark));
+        var empty = transport.Messages[^1].Root!.Element("message")!;
+        Assert.NotNull(empty.Attribute("timestamp"));
+        Assert.Equal("1234", transport.Messages[^1].Root!.Attribute("codex")!.Value);
+
+        // FIS defines no withdrawal: clearing the last announcement sends a message with empty text, retried until FIS
+        // acknowledges it and then not repeated.
+        var posted = state with { Announcements = [new(1, "Synthetic notice", state.UpdatedAt)] };
+        await fis.PublishAnnouncementAsync(posted, ct);
+        transport.Reject = true;
+        await Assert.ThrowsAsync<IOException>(() => fis.PublishAnnouncementAsync(state, ct));
+        transport.Reject = false;
+        await fis.PublishAnnouncementAsync(state, ct);
+        await fis.PublishAnnouncementAsync(state, ct);
+        Assert.Equal(["", "Synthetic notice", "", ""], Texts(mark));
+
+        // A replacement FIS did not acknowledge may still be shown: its withdrawal is retried too.
+        mark = transport.Messages.Count;
+        await fis.PublishAnnouncementAsync(posted, ct);
+        transport.Reject = true;
+        await Assert.ThrowsAsync<IOException>(() => fis.PublishAnnouncementAsync(
+            state with { Announcements = [new(2, "Unacknowledged notice", state.UpdatedAt), posted.Announcements![0]] }, ct));
+        await Assert.ThrowsAsync<IOException>(() => fis.PublishAnnouncementAsync(state, ct));
+        transport.Reject = false;
+        await fis.PublishAnnouncementAsync(state, ct);
+        await fis.PublishAnnouncementAsync(state, ct);
+        Assert.Equal(["Synthetic notice", "Unacknowledged notice", "", ""], Texts(mark));
+
+        // Another codex starts with an unknown display again: the empty message is tried once, and a refusal is not repeated.
+        var moved = state with { Version = state.Version + 1, Competition = state.Competition with { Codex = "5678" } };
+        await fis.PublishAsync(moved, false, ct);
+        mark = transport.Messages.Count;
+        transport.Reject = true;
+        await Assert.ThrowsAsync<IOException>(() => fis.PublishAnnouncementAsync(moved, ct));
+        transport.Reject = false;
+        await fis.PublishAnnouncementAsync(moved, ct);
+        Assert.Equal([""], Texts(mark));
+        Assert.Equal("5678", transport.Messages[^1].Root!.Attribute("codex")!.Value);
+    }
+
+    [Fact]
     public async Task FisRebuildsTheRunWhenARacerReturnsToTheCourse()
     {
         var transport = new RecordingTransport();
@@ -380,7 +463,13 @@ public sealed class LivePublishingTests
     {
         public List<XDocument> Messages { get; } = [];
         public XElement[] Events(int from, string tag) => Messages.Skip(from).SelectMany(x => x.Root!.Elements("raceevent").Elements(tag)).ToArray();
-        public Task SendAsync(string xml, long sequence, CancellationToken ct) { Messages.Add(XDocument.Parse(xml)); return Task.CompletedTask; }
+        // While set, every message is recorded and then refused, as FIS answers with an error.
+        public bool Reject { get; set; }
+        public Task SendAsync(string xml, long sequence, CancellationToken ct)
+        {
+            Messages.Add(XDocument.Parse(xml));
+            return Reject ? Task.FromException(new IOException("FIS did not acknowledge the transmitted sequence.")) : Task.CompletedTask;
+        }
         public void Disconnect() { }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

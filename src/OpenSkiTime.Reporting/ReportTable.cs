@@ -12,7 +12,8 @@ namespace OpenSkiTime.Reporting;
 /// <param name="Grow">The column takes part of the width left over when every value fits on one line.</param>
 /// <param name="Mark">A narrow column of marks: the header is printed upwards, the values centred between thin lines.</param>
 /// <param name="Numeric">Values are aligned to the right.</param>
-internal sealed record ReportColumn<TRow>(string Header, Func<TRow, object> Value, bool Grow = false, bool Mark = false, bool Numeric = false);
+/// <param name="Quiet">Values are printed in a readable grey.</param>
+internal sealed record ReportColumn<TRow>(string Header, Func<TRow, object> Value, bool Grow = false, bool Mark = false, bool Numeric = false, bool Quiet = false);
 internal sealed record ReportSection<TRow>(string Heading, IReadOnlyList<TRow> Rows);
 
 /// <summary>
@@ -28,6 +29,7 @@ internal static class ReportTable
     // One exceptionally long word is broken rather than shrinking the whole table.
     private const float LongestWord = 130;
     private const string Line = "#CCD7DC";
+    private const string QuietInk = "#70777C";
 
     public static void Compose<TRow>(IContainer container, IReadOnlyList<ReportColumn<TRow>> columns,
         IReadOnlyList<ReportSection<TRow>> sections, float availableWidth, float fontSize)
@@ -77,7 +79,7 @@ internal static class ReportTable
             {
                 var column = columns[i];
                 Value(Align(row.ConstantItem(widths[i]).Element(x => MarkLine(x, column.Mark))
-                    .PaddingVertical(CellPadding).PaddingHorizontal(column.Mark ? 1 : CellPadding), column), values[i]);
+                    .PaddingVertical(CellPadding).PaddingHorizontal(column.Mark ? 1 : CellPadding), column).Element(x => column.Quiet ? x.DefaultTextStyle(style => style.FontColor(QuietInk)) : x), values[i]);
             }
         });
 

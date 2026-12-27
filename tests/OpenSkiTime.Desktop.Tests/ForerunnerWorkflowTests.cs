@@ -36,8 +36,9 @@ public partial class DesktopWorkflowTests
                     competition.Id, true, null, revision)).Revision;
             }
             await SaveCachedFisPointsAsync(workspace, cache);
+            var opener = new RecordingPdfOpener();
             using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
-                fisStore: cache, recentSeriesStore: new RecentSeriesStore(root));
+                fisStore: cache, recentSeriesStore: new RecentSeriesStore(root), pdfOpener: opener);
             await vm.OpenSeriesCommand.ExecuteAsync(null);
             await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
             await vm.PrepareDrawCommand.ExecuteAsync(null);
@@ -117,6 +118,11 @@ public partial class DesktopWorkflowTests
             vm.SimulationTime = "12:00:00.0000"; await vm.SimulatePulseCommand.ExecuteAsync("start");
             await WaitTimingAsync(vm, () => vm.OnCourseRows.Any(x => x.IsForerunner));
             Assert.Matches(@"^\d+:\d{2}\.\d{2}", vm.OnCourseRows.Single().Clock.Time); // the running time, as for a competitor
+            // Nothing to print before the first forerunner has a time: the status says so instead of opening an empty sheet.
+            await vm.PrintForerunnerTimesCommand.ExecuteAsync(null);
+            Assert.Empty(opener.Paths);
+            Assert.False(vm.IsError, vm.StatusMessage);
+            Assert.Contains("no forerunner has a recorded time", vm.StatusMessage, StringComparison.Ordinal);
             vm.SimulationTime = "12:00:45.0000"; await vm.SimulatePulseCommand.ExecuteAsync("finish");
             await WaitTimingAsync(vm, () => vm.RankingRows.Any(x => x.IsForerunner));
             // The Timing view shows the forerunner's time below the competitors, never with a rank.
@@ -196,6 +202,22 @@ public partial class DesktopWorkflowTests
             vm.TimingForerunners.Single(x => x.Letter == "B").FirstName = "Changed";
             await vm.SaveTimingForerunnersCommand.ExecuteAsync(null);
             Assert.False(vm.IsError, vm.StatusMessage);
+            // Printing from Run 2 covers Run 1 too, and leaves the open run and its connection alone.
+            var connected = vm.IsTimingConnected;
+            await vm.PrintForerunnerTimesCommand.ExecuteAsync(null);
+            Assert.False(vm.IsError, vm.StatusMessage);
+            using (var printed = UglyToad.PdfPig.PdfDocument.Open(Assert.Single(opener.Paths)))
+            {
+                var words = string.Join(" ", printed.GetPages().SelectMany(x => x.GetWords()).Select(x => x.Text));
+                Assert.Contains("0:45.00", words, StringComparison.Ordinal);
+                Assert.Contains("Run 2", words, StringComparison.Ordinal);
+                Assert.DoesNotContain("TEST0", words, StringComparison.Ordinal);
+            }
+            Assert.Equal((2, connected), (vm.TimingRun, vm.IsTimingConnected));
+            opener.Fail = true;
+            await vm.PrintForerunnerTimesCommand.ExecuteAsync(null);
+            Assert.True(vm.IsError);
+            opener.Fail = false;
             saved = (await workspace.ReadRaceInformationAsync(competition.Id))!.Values;
             Assert.Equal("Bo", saved.Runs.Single(x => x.Number == 1).Forerunners!.Single(x => x.Letter == "B").Person.FirstName);
             Assert.Equal("Changed", saved.Runs.Single(x => x.Number == 2).Forerunners!.Single(x => x.Letter == "B").Person.FirstName);

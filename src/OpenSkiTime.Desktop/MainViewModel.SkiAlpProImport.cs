@@ -62,7 +62,7 @@ public sealed partial class MainViewModel
     private async Task ReloadSeriesAsync(Guid competitionId)
     {
         var details = await workspace.OpenAsync(workspace.FilePath!);
-        StopInformationTracking(); _informationKey = null;
+        StopInformationTracking(); _informationKey = null; _informationCompetition = null;
         _current = null;
         ResultsCompetition = null;
         SelectedCompetition = null;

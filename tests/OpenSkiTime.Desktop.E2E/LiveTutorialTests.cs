@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -16,7 +15,7 @@ namespace OpenSkiTime.Desktop.E2E;
 public sealed partial class LiveTutorialTests
 {
     private const string PanelTitle = "OpenSkiTime · Live timing control panel";
-    private const string PageTitle = "OpenSkiTime Live";
+    internal const string PageTitle = "OpenSkiTime Live";
     // B Clock tutorial: the racers timed before the one whose System A finish is missing.
     private const int References = 11;
 
@@ -255,7 +254,7 @@ public sealed partial class LiveTutorialTests
     [DesktopE2EFact]
     public void RecordLivePage()
     {
-        Process? browser = null;
+        KioskBrowser? browser = null;
         AutomationElement page = null!;
         try
         {
@@ -263,24 +262,11 @@ public sealed partial class LiveTutorialTests
             {
                 var app = t.App;
                 TimingTutorial.Simulate(app, 5);
-                app.Click("Live timing…");
-                var panel = app.Retry(() => app.Automation.GetDesktop().FindFirstChild(app.By.ByName(PanelTitle)), TimeSpan.FromSeconds(30));
-                DesktopApp.Invoke(panel.FindAllDescendants(app.By.ByName("Start").And(app.By.ByControlType(ControlType.Button))).OrderBy(x => x.BoundingRectangle.Top).First());
-                var url = app.Retry(() => panel.FindAllDescendants(app.By.ByControlType(ControlType.Text))
-                    .FirstOrDefault(x => (x.Name ?? "").StartsWith("http://", StringComparison.Ordinal))?.Name, TimeSpan.FromSeconds(60));
+                var url = StartLocalLive(app);
                 Thread.Sleep(2000);
-                // A browser of its own with an empty profile, full screen without address bar or account.
-                var edge = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe");
-                var profile = Path.Combine(app.Root, "BrowserProfile");
-                if (Directory.Exists(profile)) { Directory.Delete(profile, true); }
-                Directory.CreateDirectory(profile);
-                browser = Process.Start(edge, $"--user-data-dir=\"{profile}\" --no-first-run --no-default-browser-check --disable-features=msEdgeSidebarV2 --kiosk {url} --edge-kiosk-type=fullscreen");
-                var window = app.Retry(() => app.Automation.GetDesktop().FindAllChildren()
-                    .FirstOrDefault(x => (x.Name ?? "").Contains(PageTitle, StringComparison.Ordinal) && x.BoundingRectangle.Width > 1800), TimeSpan.FromSeconds(40));
-                var handle = window.Properties.NativeWindowHandle.Value;
-                SetWindowPos(handle, -1, 0, 0, 1920, 1080, 0x0040);
-                SetForegroundWindow(handle);
-                page = app.Retry(() => window.FindFirstDescendant(app.By.ByControlType(ControlType.Document)), TimeSpan.FromSeconds(30));
+                browser = KioskBrowser.Open(app, "BrowserProfile", url, PageTitle);
+                browser.Show();
+                page = app.Retry(() => browser.Window.FindFirstDescendant(app.By.ByControlType(ControlType.Document)), TimeSpan.FromSeconds(30));
                 app.WaitUntil(() => page.FindAllDescendants(app.By.ByControlType(ControlType.ListItem)).Any(x => (x.Name ?? "").StartsWith("Last finish", StringComparison.Ordinal)), "live page shows the race", TimeSpan.FromSeconds(30));
                 Thread.Sleep(1500);
             }, (t, video) =>
@@ -366,9 +352,18 @@ public sealed partial class LiveTutorialTests
         }
         finally
         {
-            if (browser is { HasExited: false }) { browser.Kill(entireProcessTree: true); }
             browser?.Dispose();
         }
+    }
+
+    // Opens the live timing control panel, starts the Local channel and returns the address of its page.
+    internal static string StartLocalLive(DesktopApp app)
+    {
+        app.Click("Live timing…");
+        var panel = app.Retry(() => app.Automation.GetDesktop().FindFirstChild(app.By.ByName(PanelTitle)), TimeSpan.FromSeconds(30));
+        DesktopApp.Invoke(panel.FindAllDescendants(app.By.ByName("Start").And(app.By.ByControlType(ControlType.Button))).OrderBy(x => x.BoundingRectangle.Top).First());
+        return app.Retry(() => panel.FindAllDescendants(app.By.ByControlType(ControlType.Text))
+            .FirstOrDefault(x => (x.Name ?? "").StartsWith("http://", StringComparison.Ordinal))?.Name, TimeSpan.FromSeconds(60));
     }
 
     // The hosted service sleeps when idle and takes up to two minutes to wake; waking it before the recording keeps the
@@ -394,7 +389,7 @@ public sealed partial class LiveTutorialTests
     private static AutomationElement Text(DesktopApp app, AutomationElement scope, string name)
         => app.Retry(() => scope.FindAllDescendants(app.By.ByName(name).And(app.By.ByControlType(ControlType.Text))).FirstOrDefault(x => x.BoundingRectangle.Width > 0));
 
-    private static void Place(AutomationElement window, int x, int y, int width, int height)
+    internal static void Place(AutomationElement window, int x, int y, int width, int height)
     {
         var handle = window.Properties.NativeWindowHandle.Value;
         SetWindowPos(handle, 0, x, y, width, height, 0x0040);

@@ -29,7 +29,7 @@ public sealed partial class TimingView
             {
                 // Sorted by the number, filtered by what is shown (a forerunner's "F · A").
                 "BibText" => row.BibText,
-                "DisplayTime" => row.DisplayTime, "TotalTime" => row.TotalTime, "PreviousRunRanked" => row.PreviousRunRanked,
+                "RankedRunTime" => row.RankedRunTime, "RankedTotalTime" => row.RankedTotalTime, "PreviousRunRanked" => row.PreviousRunRanked,
                 _ when IntermediateIndex(key) is { } index => row.RankedIntermediates.ElementAtOrDefault(index) ?? "",
                 _ => ColumnGridController<TimingGridRow>.Text(RankingColumnValue(row, key))
             }, changing: active => _synchronizingSelection = active);
@@ -53,7 +53,7 @@ public sealed partial class TimingView
             {
                 grid.Columns.Insert(grid.Columns.IndexOf(grid.Columns.Single(x => x.Tag is "runTime")), new DataGridTextColumn
                 {
-                    Header = string.Create(CultureInfo.InvariantCulture, $"INTERM {i + 1}"), Tag = "intermediate", Width = new DataGridLength(96),
+                    Header = string.Create(CultureInfo.InvariantCulture, $"INTERM {i + 1}"), Tag = "intermediate", Width = new DataGridLength(IntermediateWidth),
                     Binding = new Binding(string.Create(CultureInfo.InvariantCulture, $"{RankedIntermediatesKey}{i}]"))
                 });
             }
@@ -62,6 +62,39 @@ public sealed partial class TimingView
         }
         // Header controls are attached per column, so a newly added intermediate column needs them too.
         if (count > existing) { InstallRankingColumnControls(vm); }
+        ApplyRankingWidths(vm);
+    }
+
+    // Wide enough for a time with its marks and rank ("1:02.34 m (12)") next to the header's sort and filter buttons; with the
+    // details on, the run and total columns also hold the gap ("1:02.34 m (12, +1:02.34)").
+    private const double IntermediateWidth = 118;
+    // The mode each column was last sized for: a width the operator dragged stays until the column's content changes.
+    private readonly Dictionary<DataGridColumn, bool> _rankingWidthModes = [];
+    private void ApplyRankingWidths(MainViewModel vm)
+    {
+        var details = vm.ShowTimingDetails;
+        foreach (var name in new[] { "RankingGrid", "LatestFinishersGrid" })
+        {
+            foreach (var column in this.FindControl<DataGrid>(name)!.Columns)
+            {
+                (double Compact, double Detailed)? widths = column.Tag switch
+                {
+                    "runTime" or "previousRun" => (132, 196),
+                    "total" => (104, 172),
+                    "intermediate" => (IntermediateWidth, IntermediateWidth),
+                    _ => null,
+                };
+                if (widths is not { } pair) { continue; }
+                var value = details ? pair.Detailed : pair.Compact;
+                // The minimum follows too (the declared one would keep a compact column wide): a detailed column may give way
+                // down to its compact width in a narrow pane, never below the header's needs.
+                var floor = name == "RankingGrid" && column.Header is string label ? Math.Max(pair.Compact, ColumnHeaderControls.RequiredWidth(label)) : 0;
+                if (Math.Abs(column.MinWidth - floor) > 0.5) { column.MinWidth = floor; }
+                if (_rankingWidthModes.TryGetValue(column, out var sizedFor) && (sizedFor == details || pair.Compact == pair.Detailed)) { continue; }
+                _rankingWidthModes[column] = details;
+                if (!column.Width.IsAbsolute || Math.Abs(column.Width.Value - value) > 0.5) { column.Width = new DataGridLength(value); }
+            }
+        }
     }
 
     // True while the ranking is wider than its pane and scrolls sideways. The latest finishers strip has no scroll bar of
@@ -116,7 +149,7 @@ public sealed partial class TimingView
         "DisplayRank" => row.DisplayRank, "BibText" => row.Bib, "Name" => row.Name,
         "Result.Entry.Entrant.Athlete.Nation" => row.Result.Entry.Entrant.Athlete.Nation,
         "Result.Entry.Entrant.Athlete.Club" => row.Result.Entry.Entrant.Athlete.Club,
-        "DisplayTime" => row.Result.Hundredths, "TotalTime" => row.Total, "PreviousRunRanked" => row.PreviousRunHundredths,
+        "RankedRunTime" => row.Result.Hundredths, "RankedTotalTime" => row.Total, "PreviousRunRanked" => row.PreviousRunHundredths,
         _ when IntermediateIndex(key) is { } index => row.Result.Splits.ElementAtOrDefault(index)?.Hundredths,
         _ => null
     };

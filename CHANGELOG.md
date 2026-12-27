@@ -6,6 +6,108 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+This version changes the `.ost` series format to version 5. A file opened in it is upgraded once, after a backup copy is saved next to it, and can no longer be opened in 0.7.2 or earlier.
+
+### Changed
+
+- **Timys are chosen by serial number.** Settings → Timing lists each Timy by model and serial number (for example *Timy3 - 567890*) instead of its USB port. The number is the one printed under the device: a Timy3 reports it itself. An older Timy does not; it is listed by its internal number (*HW_SN*) until you enter the printed one once in **Serial no.** The chosen Timy is found in any USB port, so moving a cable or a loose one no longer loses the choice. Timys chosen by USB port in an earlier version change to their serial number when Settings → Timing is opened with them connected. A Timy that does not report a number is still listed by its USB port.
+- **The Timy firmware version is read from the device** and filled in Settings → Timing devices.
+- **The timing report takes the Timy serial numbers from Settings.** The serial number of the Timy chosen for primary timing and for the B Clock is filled in the report equipment (*Timer A*, *Timer B*, and the start timers when the start has a Timy of its own). Check the model and homologation there.
+- **Timing devices in Settings has more room.** Settings are wider, device names are shown whole, the signals fit on one line, and the firmware and baud rate fields have labels. The channel is chosen from a list (C0–C8).
+- **Hand Start and Hand Finish may use the same Timy or MT1** on different channels, for example when testing with the devices at hand. Only a COM port still serves one of them. Hand clocks stay separate from primary timing and the B Clock.
+
+### Fixed
+
+- **Printing the memory of a Timy during timing no longer adds old times to the race.** The Timy sends every stored record to the computer while it prints, and they were taken for new impulses and assigned to the next competitors. OpenSkiTime now recognizes the printout and leaves the old records out, also for the B Clock and hand clocks. An impulse given while the device prints is still timed. An impulse that the device recorded during the run but the computer never received, for example because of a loose cable, is offered in Timestamps as *Unassigned impulse · from device memory* and is never assigned automatically.
+- **Same as Start includes the MT1.** With ALGE Results, Finish and intermediates take the MT1 chosen for Start until another one is chosen for them. Earlier the device stayed empty and nothing was received.
+- **Settings shows in each row why its device is not received.** The reason was only at the top of the page while the row said *No signals yet*, and a wrong setting of one hand clock kept the other one from being shown.
+- **Choosing another MT1 no longer closes the program.** It happened in Settings → Timing devices when the saved ALGE Results device was not in the account's device list and another one was chosen in its place.
+
+## [0.7.2] - 2026-12-15
+
+This version uses live protocol 2 and keeps the `.ost` series format of 0.7.0.
+
+### Added
+
+- **Race setup view.** Race setup in one view, an organization tab for Competitors, and copying settings and competitors from another race. A copy source from an older version is read without upgrading it.
+- **Intermediates from timing roles.** Intermediate times come from the configured timing roles.
+- **Registrations from regs-youth.fissi.fi** for non-FIS competitions, with an API key of their own in Settings. The club is read from the fissi.fi services.
+- **B Clock in Timing:** a B times toggle, an Ignore B warning, and a warning about B impulses without an A time.
+- **Timing ranking:** run rank in the run columns, and with **Details** the gap to the fastest in the run columns and TOTAL.
+- **Nation column** in the On course list.
+- **Clear button** for the equipment rows of the timing report.
+- **Details in Timing.** A **Details** toggle in the Timing header, left of the live timing channels, shows nation, club and the gaps to the fastest. It is off by default to keep the race panes readable, and remembered for this user.
+- **Youth races found by their date.** A competition that is not a FIS race and has no registration codex is looked for in regs-youth.fissi.fi by the codexes of its date (`YYYYMMDDXX`, for example `2026121101`). The race is used only when its discipline, gender and place agree with the competition and no other competition of the day could be the same race.
+
+### Changed
+
+- **Live timing keeps running** when the race changes and when the panel window is closed. Local and Cloud follow the new race; FIS Live Timing stops and asks you to press Start on the FIS card for the new race.
+- **Forerunners leave the live page** when the first racer starts.
+- **Start order:** Up/Down redraw the grid, and Draw #n can be redrawn.
+- **Live difference** is shown without minutes under one minute, and the run start time accepts a one-digit hour.
+- **PDF Factory:** event series entries are grouped by gender. Competitor codes appear only in FIS reports unless the profile asks for them.
+- **Timing report:** the FIS timing level follows the race category, with a narrow selector and short level names. Unassigned impulses are shown as information only and never block the report. Synchronization check times are recorded as entered and are not validated, because they are often read by a person.
+- **Timing:** a DNS, DNF or DSQ that was just set is shown with the latest finishers.
+
+### Removed
+
+- **Start order:** Merge/Split and the TSV/print view.
+
+### Fixed
+
+- **Penalty calculation:** missing FIS points are counted only within the five selected finishers.
+- **Gender of youth racers.** Athletes from a mixed regs-youth.fissi.fi race get the gender the service gives for each of them, not the race's.
+- **Ranking columns in Timing** are wide enough for their intermediate times, ranks and gaps.
+
+## [0.7.1] - 2026-12-15
+
+Not published. Its changes are in 0.7.2.
+
+## [0.7.0] - 2026-12-13
+
+This version uses live protocol 2 and changes the `.ost` series format to version 4. Series files from earlier versions are upgraded when opened; a backup copy is kept next to the file. Files saved by this version cannot be opened by 0.6.5 or earlier.
+
+### Added
+
+- **Hand clocks.** **Settings → Timing devices** has an optional **Hand clocks** card for a hand clock at the start, at the finish or both, each on a device of its own. Hand clocks are recorded while Timing is open, like the B Clock, and never change race times. **Hand times** in Timing shows each hand time beside its A time with the difference, and the timing report fills the hand start and hand finish times of its samples from them.
+
+### Changed
+
+- **Timys and COM ports are chosen from lists.** Settings → Timing and the timing report device read list the Timys connected to this computer, named by their USB port, and the COM ports with the name of the device behind them. A Timy is recognized by its USB port: keep each Timy in the same port. A chosen device that is not connected stays selected and is marked. A Timy saved by an earlier version (a connection number) is chosen again from the list; Settings and Timing say so.
+
+### Fixed
+
+- **B and hand times from another run.** ALGE Results reads its history again on its regular checks, on reconnects and when Timing is opened again, so a B or hand clock could receive another run's triggers. A trigger taken while another run was being timed (and this one was not) is kept as raw input but is no longer counted as a time of this run, in Timing, in the timing report, in EET or at report approval. This also applies to files from earlier versions.
+- **Timing report after setting training times aside.** B and hand times filled from a training run's recordings are no longer restored into the report of the real run; the cells are filled again from the real run's own recordings. The earlier saved report revision keeps them.
+- **Two Timys over USB at the same time.** Primary timing and the B Clock (or a device read) can each receive from their own Timy. Before, only the first connection received anything, because ALGE's library opens every connected Timy.
+- **The COM port list in Settings → Timing** is filled when Settings opens, not only after Timing has been opened.
+
+## [0.6.5] - 2026-12-10
+
+This version uses live protocol 2 and keeps the `.ost` series format of 0.6.0.
+
+### Added
+
+- **Test codex for FIS live timing.** The FIS Live Timing card of the live timing control panel shows the codex taken from the competition, and another codex can be typed to publish to a FIS test event. The typed codex is not saved and ends when the panel switches to another competition.
+- **PDF Factory groups.** The reports are grouped into **Event series** and **Competition**, each of which can be folded. Folded groups are remembered for this user, also after a restart.
+
+### Changed
+
+- **About is the last Settings tab**, after Backups, in the view and in the Settings menu.
+- **FIS TCP host defaults to `livedata.fis-ski.com`** in the live timing control panel.
+
+### Fixed
+
+- **Clearing the last announcement clears it on FIS live timing.** FIS has no command that withdraws a message, so OpenSkiTime now sends an empty message in its place; before, the cleared text stayed on the FIS page. A FIS channel that starts without active announcements also empties a message left by an earlier session.
+
+## [0.6.4] - 2026-12-06
+
+This version uses live protocol 2 and keeps the `.ost` series format of 0.6.0.
+
+### Changed
+
+- **Receipt photographs are read with a new recognition engine.** A text recognition model (PaddleOCR) now reads ALGE receipts locally in place of Tesseract, guided by the receipt's layout: the evenly spaced printed rows are found anywhere in the photograph, curled or slanted rows are straightened, and only digits are read where the receipt prints them. Running row numbers and increasing times tie the rows together. On real receipts almost every row is now proposed, including small receipts in large or messaging-app photographs that previously gave no proposals. Rows read unclearly, rows out of printed order, rows whose time had to be chosen from the neighbouring rows and rows at the edge of the photograph are marked for review instead of being proposed. Photographs of screens are no longer recognized.
+
 ## [0.6.3] - 2026-12-06
 
 This version uses live protocol 2 and keeps the `.ost` series format of 0.6.0. It is published to verify updating an installed 0.6.2 with **Download update** and **Restart to update** in **Settings → About**.
@@ -247,7 +349,12 @@ First public preview of the Windows application, for rehearsals and evaluation. 
 - Local category draws, special Cup, youth, snow-seed and three-run formats are not supported. Automatic backup-time substitution and production FIS submission are pending.
 - ALGE native USB needs the vendor driver and SDK, installed separately.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.3...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.0...v0.7.2
+[0.7.1]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.5...v0.7.0
+[0.6.5]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.4...v0.6.5
+[0.6.4]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.0...v0.6.1

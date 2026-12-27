@@ -1,7 +1,4 @@
-using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
 using OpenSkiTime.Devices;
@@ -12,8 +9,8 @@ using Xunit;
 
 namespace OpenSkiTime.Tests;
 
-// Save to XML and Send to FIS when the only blockers are extra Unassigned impulses: an explicit confirmation lists every impulse,
-// asks for identity and reason, and commits the ignore audit, the refreshed draft and the approval together, or nothing.
+// Extra Unassigned impulses (test pulses, course-crew passages) are information only: Save to XML and Send to FIS approve the
+// report without asking, and the impulses stay unassigned with no audit row written for them.
 public partial class DesktopWorkflowTests
 {
     private sealed record ExtraImpulseFixture(SeriesWorkspace Workspace, string Folder, string File, Guid CompetitionId, StartListRevision List,
@@ -79,16 +76,6 @@ public partial class DesktopWorkflowTests
         return new(workspace, folder, file, competition.Id, list, token);
     }
 
-    private static async Task WaitForExtraImpulseDialogAsync(MainViewModel vm, Task running)
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        while (!vm.IsReportExtraImpulseConfirmationOpen)
-        {
-            if (running.IsCompleted) { await running; throw new InvalidOperationException("The operation ended without asking for the confirmation: " + vm.ReportValidation + " / " + vm.StatusMessage); }
-            await Task.Delay(10, timeout.Token);
-        }
-    }
-
     private static async Task<(int Audit, int Drafts, int Approvals)> ExtraImpulseStateAsync(ExtraImpulseFixture f)
         => ((await f.Workspace.ReadTimingAsync(f.List.Id)).Audit.Count, (await f.Workspace.ReadTimingReportHistoryAsync(f.CompetitionId)).Count,
             (await f.Workspace.ReadApprovedTimingReportsAsync(f.CompetitionId)).Count);
@@ -104,7 +91,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
-    public async Task SaveToXmlAsksToConfirmExtraImpulsesCancelsWithoutChangesAndCommitsAtomicallyOnConfirmation()
+    public async Task SaveToXmlApprovesWithExtraUnassignedImpulsesAndLeavesThemUnassigned()
     {
         var f = await BuildExtraImpulseFixtureAsync();
         try
@@ -114,119 +101,24 @@ public partial class DesktopWorkflowTests
             using var vm = NewExtraImpulseViewModel(f, http);
             await vm.OpenSeriesCommand.ExecuteAsync(null);
             await vm.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
-            // The operator ticks the review and certification boxes of the report.
             vm.ReportReviewed = true; vm.ReportCertified = true; await vm.FlushTimingReportAsync();
-            // The reopened series has no run loaded in Timing yet: load it, as the Timing view would.
             await f.Workspace.Timing!.SelectRunAsync(f.List.Id);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            var window = new Window { Width = 1280, Height = 900, Content = new TimingReportView { DataContext = vm } };
-            window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-            try
-            {
-                var before = await ExtraImpulseStateAsync(f);
-                Assert.Equal(0, before.Approvals);
-                var panel = window.GetVisualDescendants().OfType<Border>().Single(x => x.Name == "TimingReportExtraImpulseConfirmation");
-                Assert.False(panel.IsVisible);
-
-                // The confirmation lists every impulse (run, channel, source-precision time), nothing else.
-                var running = vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
-                await WaitForExtraImpulseDialogAsync(vm, running);
-                window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-                Assert.True(panel.IsVisible);
-                Assert.Equal(["Run 1 · Start · 12:02:00.7654321", "Run 1 · Finish · 12:03:00.1234567"], vm.ReportExtraImpulseLines);
-                var items = window.GetVisualDescendants().OfType<ItemsControl>().Single(x => x.Name == "TimingReportExtraImpulseItems");
-                Assert.Equal(2, items.ItemCount);
-                var shown = string.Join("\n", vm.ReportExtraImpulseLines) + vm.ReportExtraImpulseHeadline;
-                Assert.DoesNotContain("PRIVATE", shown, StringComparison.OrdinalIgnoreCase); Assert.DoesNotContain("Synthetic operator", shown, StringComparison.Ordinal);
-                Assert.Equal("Synthetic operator", vm.ReportExtraImpulseOperator);
-                // Identity and reason are required; the confirmation stays open.
-                vm.ConfirmReportExtraImpulsesCommand.Execute(null);
-                Assert.True(vm.IsReportExtraImpulseConfirmationOpen); Assert.NotEmpty(vm.ReportExtraImpulseError); Assert.False(running.IsCompleted);
-                // Cancel: nothing is ignored, saved or approved.
-                vm.CancelReportExtraImpulsesCommand.Execute(null);
-                await running;
-                Assert.False(vm.IsReportExtraImpulseConfirmationOpen);
-                Assert.Equal(before, await ExtraImpulseStateAsync(f));
-                Assert.Equal("Extra impulses were not confirmed. Nothing was changed or sent.", vm.ReportStatus); Assert.True(vm.IsError);
-                Assert.Contains("Run 1 · Unassigned · Start · 12:02:00.7654321", vm.ReportValidation, StringComparison.Ordinal);
-                Assert.Equal(2, f.Workspace.Timing!.Snapshot!.Unresolved);
-
-                // Confirm: the ignore batch, the refreshed draft and the approval are committed together.
-                running = vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
-                await WaitForExtraImpulseDialogAsync(vm, running);
-                vm.ReportExtraImpulseOperator = "Synthetic chief"; vm.ReportExtraImpulseReason = "Verified false impulses after the run";
-                vm.ConfirmReportExtraImpulsesCommand.Execute(null);
-                await running;
-                Assert.False(vm.IsReportExtraImpulseConfirmationOpen);
-                var after = await ExtraImpulseStateAsync(f);
-                Assert.Equal((before.Audit + 2, before.Drafts + 1, 1), after);
-                var audits = (await f.Workspace.ReadTimingAsync(f.List.Id)).Audit.Skip(before.Audit).ToArray();
-                Assert.All(audits, x => { Assert.True(x.After.Ignored); Assert.Equal("Synthetic chief", x.Operator); Assert.Equal("Verified false impulses after the run", x.Reason); });
-                Assert.Single(audits.Select(x => x.BatchId).Distinct()); Assert.NotNull(audits[0].BatchId);
-                Assert.Contains("revision 1", vm.ReportStatus, StringComparison.Ordinal);
-                Assert.Equal(0, f.Workspace.Timing.Snapshot.Unresolved);
-                // The refreshed draft is the one the view model continues with: saving again reuses the revision.
-                var approved = Assert.Single(await f.Workspace.ReadApprovedTimingReportsAsync(f.CompetitionId));
-                await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
-                Assert.Equal(approved.Id, Assert.Single(await f.Workspace.ReadApprovedTimingReportsAsync(f.CompetitionId)).Id);
-                Assert.Equal(after.Audit, (await ExtraImpulseStateAsync(f)).Audit);
-            }
-            finally { window.Close(); }
-        }
-        finally { await f.Workspace.DisposeAsync(); Directory.Delete(f.Folder, true); }
-    }
-
-    [AvaloniaFact]
-    public async Task SendToFisNeverSendsWhenTheConfirmationIsCancelledOrStaleAndSendsOnceAfterConfirmation()
-    {
-        var f = await BuildExtraImpulseFixtureAsync();
-        try
-        {
-            using var handler = new FisHandler(call => FisJson(FisAnswer(call.FileName!, "processed", "File successfully saved!", test: true, codex: "9991")));
-            using var http = new HttpClient(handler);
-            using var vm = NewExtraImpulseViewModel(f, http);
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
-            // The operator ticks the review and certification boxes of the report.
-            vm.ReportReviewed = true; vm.ReportCertified = true; await vm.FlushTimingReportAsync();
-            // The reopened series has no run loaded in Timing yet: load it, as the Timing view would.
-            await f.Workspace.Timing!.SelectRunAsync(f.List.Id);
-            vm.FisUploadTestMode = true;
             var before = await ExtraImpulseStateAsync(f);
-
-            // Cancelled: an error outcome, nothing created, nothing sent.
-            var running = vm.SendTimingReportToFisCommand.ExecuteAsync(null);
-            await WaitForExtraImpulseDialogAsync(vm, running);
-            vm.CancelReportExtraImpulsesCommand.Execute(null);
-            await running;
-            var outcome = Assert.IsType<FisUploadOutcome>(vm.ReportSubmissionOutcome);
-            Assert.True(outcome.IsError); Assert.Equal("XML not created", outcome.Title); Assert.Contains("Nothing was sent", outcome.Hint, StringComparison.Ordinal);
-            Assert.Empty(handler.Calls); Assert.Equal(before, await ExtraImpulseStateAsync(f));
-            Assert.False(vm.IsReportBusy); Assert.False(vm.IsReportSubmitting);
-
-            // New timing input while the confirmation is open: the confirmation is void, nothing is committed or sent.
-            running = vm.SendTimingReportToFisCommand.ExecuteAsync(null);
-            await WaitForExtraImpulseDialogAsync(vm, running);
-            var more = new SimulatorTimingSource();
-            await f.Workspace.Timing!.StartAsync(more, new("Synthetic fixture", "Test", new DateOnly(2026, 10, 3)), "op");
-            await more.PulseAsync(0, TimeSpan.FromHours(12).Ticks + 5 * TimeSpan.TicksPerMinute);
-            await UntilTimingAsync(() => f.Workspace.Timing.Snapshot!.Unresolved == 3);
-            await f.Workspace.Timing.StopAsync();
-            before = await ExtraImpulseStateAsync(f);
-            vm.ReportExtraImpulseReason = "Verified false impulses after the run";
-            vm.ConfirmReportExtraImpulsesCommand.Execute(null);
-            await running;
-            outcome = Assert.IsType<FisUploadOutcome>(vm.ReportSubmissionOutcome);
-            Assert.True(outcome.IsError); Assert.Equal("XML not created", outcome.Title);
-            Assert.Contains("changed after the extra impulses were listed", outcome.Detail, StringComparison.Ordinal);
-            Assert.Empty(handler.Calls); Assert.Equal(before, await ExtraImpulseStateAsync(f));
             Assert.Equal(0, before.Approvals);
+
+            await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
+            Assert.False(vm.IsError, vm.StatusMessage + " / " + vm.ReportValidation);
+            Assert.Contains("revision 1", vm.ReportStatus, StringComparison.Ordinal);
+            Assert.DoesNotContain("Unassigned", vm.ReportValidation, StringComparison.Ordinal);
+            // Nothing was ignored: no audit row, no new draft revision; the impulses stay in Timestamps as they were.
+            Assert.Equal((before.Audit, before.Drafts, 1), await ExtraImpulseStateAsync(f));
+            Assert.Equal(2, f.Workspace.Timing.Snapshot!.Observations.Count(x => x.State == "Unassigned"));
         }
         finally { await f.Workspace.DisposeAsync(); Directory.Delete(f.Folder, true); }
     }
 
     [AvaloniaFact]
-    public async Task SendToFisSendsTheApprovedXmlOnceAfterTheOperatorConfirmedTheExtraImpulses()
+    public async Task SendToFisSendsTheApprovedXmlWithExtraUnassignedImpulses()
     {
         var f = await BuildExtraImpulseFixtureAsync();
         try
@@ -236,57 +128,17 @@ public partial class DesktopWorkflowTests
             using var vm = NewExtraImpulseViewModel(f, http);
             await vm.OpenSeriesCommand.ExecuteAsync(null);
             await vm.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
-            // The operator ticks the review and certification boxes of the report.
             vm.ReportReviewed = true; vm.ReportCertified = true; await vm.FlushTimingReportAsync();
-            // The reopened series has no run loaded in Timing yet: load it, as the Timing view would.
             await f.Workspace.Timing!.SelectRunAsync(f.List.Id);
             vm.FisUploadTestMode = true;
             var before = await ExtraImpulseStateAsync(f);
-            var running = vm.SendTimingReportToFisCommand.ExecuteAsync(null);
-            await WaitForExtraImpulseDialogAsync(vm, running);
-            vm.ReportExtraImpulseReason = "Verified false impulses after the run";
-            vm.ConfirmReportExtraImpulsesCommand.Execute(null);
-            await running;
+            await vm.SendTimingReportToFisCommand.ExecuteAsync(null);
             var call = Assert.Single(handler.Calls);
             var approved = Assert.Single(await f.Workspace.ReadApprovedTimingReportsAsync(f.CompetitionId));
-            Assert.Equal(approved.Xml, call.File!.Where(b => b != (byte)13).ToArray()); Assert.Equal((before.Audit + 2, before.Drafts + 1, 1), await ExtraImpulseStateAsync(f));
+            Assert.Equal(approved.Xml, call.File!.Where(b => b != (byte)13).ToArray());
+            Assert.Equal((before.Audit, before.Drafts, 1), await ExtraImpulseStateAsync(f));
             Assert.False(vm.ReportSubmissionOutcome!.IsError, vm.ReportSubmissionOutcome.Title);
             Assert.False(vm.IsReportBusy); Assert.False(vm.IsReportSubmitting);
-        }
-        finally { await f.Workspace.DisposeAsync(); Directory.Delete(f.Folder, true); }
-    }
-
-    [AvaloniaFact]
-    public async Task LeavingTimingReportOrFlushingWhileTheConfirmationIsOpenDeclinesItAndEndsTheBusyState()
-    {
-        var f = await BuildExtraImpulseFixtureAsync();
-        try
-        {
-            using var handler = new FisHandler(_ => throw new InvalidOperationException("Save to XML never sends."));
-            using var http = new HttpClient(handler);
-            using var vm = NewExtraImpulseViewModel(f, http);
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
-            vm.ReportReviewed = true; vm.ReportCertified = true; await vm.FlushTimingReportAsync();
-            await f.Workspace.Timing!.SelectRunAsync(f.List.Id);
-            var before = await ExtraImpulseStateAsync(f);
-
-            // Switching to another section declines the confirmation.
-            var running = vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
-            await WaitForExtraImpulseDialogAsync(vm, running);
-            Assert.True(vm.IsReportBusy);
-            vm.ShowCompetitionsCommand.Execute(null);
-            await running;
-            Assert.False(vm.IsReportExtraImpulseConfirmationOpen); Assert.False(vm.IsReportBusy);
-            Assert.Equal(before, await ExtraImpulseStateAsync(f));
-
-            // Flushing (closing the series or window) declines it too instead of refusing because of the busy state.
-            running = vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
-            await WaitForExtraImpulseDialogAsync(vm, running);
-            Assert.True(await vm.FlushTimingReportAsync());
-            await running;
-            Assert.False(vm.IsReportExtraImpulseConfirmationOpen); Assert.False(vm.IsReportBusy);
-            Assert.Equal(before, await ExtraImpulseStateAsync(f));
         }
         finally { await f.Workspace.DisposeAsync(); Directory.Delete(f.Folder, true); }
     }

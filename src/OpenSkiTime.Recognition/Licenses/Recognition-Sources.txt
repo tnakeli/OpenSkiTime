@@ -1,34 +1,31 @@
 OpenSkiTime offline recognition components
 
-English language model
-Project: tesseract-ocr/tessdata_fast
-File: eng.traineddata (distributed unchanged)
-Pinned revision: 87416418657359cb625c412a48b6e1d6d41c29bd
-Source: https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd
-File source: https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata
-SHA-256: 7D4322BD2A7749724879683FC3912CB542F19906C83BCC1A52132556427170B2
-License: Apache License 2.0; see Apache-2.0.txt.
-License source: https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/LICENSE
+Receipt text recognition model
+Project: PaddlePaddle/PaddleOCR, PP-OCRv4 Chinese/English text recognition model
+Source: https://github.com/PaddlePaddle/PaddleOCR
+ONNX conversion: RapidAI/RapidOCR, distributed through https://huggingface.co/SWHL/RapidOCR
+File: ch_PP-OCRv4_rec_infer.onnx (distributed unchanged; the character dictionary is embedded in the model)
+Pinned revision: 1cfba2e90fc938db55889873735088de210cc173
+File source: https://huggingface.co/SWHL/RapidOCR/resolve/1cfba2e90fc938db55889873735088de210cc173/PP-OCRv4/ch_PP-OCRv4_rec_infer.onnx
+SHA-256: 48FC40F24F6D2A207A2B1091D3437EB3CC3EB6B676DC3EF9C37384005483683B
+License: Apache License 2.0 (PaddleOCR and RapidOCR); see Apache-2.0.txt.
 
-Managed OCR wrapper
-NuGet package: Tesseract 5.2.0
-Author: Charles Weld
-Copyright 2012-2020 Charles Weld
-Source: https://github.com/charlesw/tesseract/tree/5.2.0
-License: Apache License 2.0; see Apache-2.0.txt.
-License source: https://raw.githubusercontent.com/charlesw/tesseract/5.2.0/LICENSE.txt
+Model runtime
+NuGet package: Microsoft.ML.OnnxRuntime 1.32.0 (native onnxruntime.dll)
+Copyright (c) Microsoft Corporation
+Source: https://github.com/microsoft/onnxruntime
+License: MIT; see OnnxRuntime-LICENSE.txt. Notices for components included in ONNX Runtime:
+OnnxRuntime-ThirdPartyNotices.txt.
 
-Native image library included in the Tesseract NuGet package
-Component: Leptonica 1.82.0 (leptonica-1.82.0.dll)
-Copyright (C) 2001-2020 Leptonica. All rights reserved.
-Source: https://github.com/DanBloomberg/leptonica/tree/1.82.0
-License: see Leptonica-1.82.0.txt.
-License source: https://raw.githubusercontent.com/DanBloomberg/leptonica/1.82.0/leptonica-license.txt
-
-Native OCR engine included in the Tesseract NuGet package
-Component: Tesseract (tesseract50.dll)
-Source project: https://github.com/tesseract-ocr/tesseract
+Image analysis
+NuGet packages: OpenCvSharp4 4.14.0.20261127 and OpenCvSharp4.runtime.win.slim 4.14.0.20261127
+(native OpenCvSharpExtern.dll; the slim build contains no FFmpeg, video or GUI modules)
+Copyright (c) shimat
+Source: https://github.com/shimat/opencvsharp
 License: Apache License 2.0; see Apache-2.0.txt.
+The native library is built from OpenCV 4.14.0 (https://github.com/opencv/opencv, Apache License 2.0) and
+statically includes libjpeg-turbo, libpng, zlib, libtiff, libwebp, OpenJPEG, OpenEXR and Intel IPP for OpenCV;
+their license texts are in OpenCV-ThirdPartyNotices.txt.
 
 The model is downloaded and verified at build time. Recognition does not
 download models or send image content to a network service at runtime.

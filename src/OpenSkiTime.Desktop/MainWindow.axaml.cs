@@ -133,7 +133,8 @@ public partial class MainWindow : Window
     private void OnRecentFilesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         => RebuildRecentMenu();
 
-    private static readonly string[] s_settingsTabs = ["API keys", "Timing devices", "Timing report", "Live timing", "About", "Backups"];
+    // The tabs of SettingsView in their order; About is always the last one.
+    internal static readonly string[] SettingsTabs = ["API keys", "Timing devices", "Timing report", "Live timing", "Backups", "About"];
 
     // File and Settings menus of the title bar. Recent files are a submenu of File.
     private void BuildTitleMenus()
@@ -153,10 +154,10 @@ public partial class MainWindow : Window
         file.Items.Add(close);
         this.FindControl<DropDownButton>("FileMenuButton")!.Flyout = file;
         var settings = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
-        for (var i = 0; i < s_settingsTabs.Length; i++)
+        for (var i = 0; i < SettingsTabs.Length; i++)
         {
             var tab = i;
-            var item = new MenuItem { Header = s_settingsTabs[i] };
+            var item = new MenuItem { Header = SettingsTabs[i] };
             item.Click += (_, _) => { vm.SelectedSettingsTab = tab; vm.ShowSettingsCommand.Execute(null); };
             settings.Items.Add(item);
         }
@@ -463,6 +464,8 @@ public partial class MainWindow : Window
 
     private void CompetitorsWorkspace_SizeChanged(object? sender, SizeChangedEventArgs e) => BudgetCompetitorPanels();
 
+    private void CopyFrom_Click(object? sender, RoutedEventArgs e) => CopyFromButton.Click(sender, e);
+
     private void CompetitorPanels_SizeChanged(object? sender, SizeChangedEventArgs e) => BudgetCompetitorPanels();
 
     // The optional parts share what the save bar, the row note and the grid's minimum height leave: Undo and the
@@ -517,6 +520,7 @@ public partial class MainWindow : Window
 
     private void OnGridKeyDown(object? sender, KeyEventArgs e)
     {
+        // Grid shortcuts (paste, copy, delete) act only while the competitor grid is shown.
         if (DataContext is not MainViewModel vm || !vm.IsCompetitorsSection
             || this.FindControl<DataGrid>("CompetitorGrid") is not { } grid) { return; }
         if (e.Source is Visual headerSource && headerSource.GetVisualAncestors().OfType<DataGridColumnHeader>().Any()) { return; }

@@ -9,7 +9,7 @@ namespace OpenSkiTime.Tests;
 public sealed class TimingRoleConfigurationTests
 {
     private static readonly DateOnly Date = new(2026, 12, 12);
-    private static readonly TimingConnection TimyA = new(TimingSourceType.TimyUsb) { UsbId = "1", Firmware = "1.9" };
+    private static readonly TimingConnection TimyA = new(TimingSourceType.TimyUsb) { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1", Firmware = "1.9" };
     private static readonly TimingConnection Mt1B = new(TimingSourceType.Mt1Serial) { Port = "COM7", BaudRate = 38400 };
 
     private static TimingRoleConfiguration Example(int intermediates = 2) => new(
@@ -19,13 +19,25 @@ public sealed class TimingRoleConfigurationTests
     { BackupWarnings = new(1, 10, 5) };
 
     [Fact]
+    public void ATimySavedAsAConnectionNumberMustBeChosenAgainBeforeCapture()
+    {
+        var legacy = new TimingConnection(TimingSourceType.TimyUsb) { UsbId = "1" };
+        var configuration = new TimingRoleConfiguration([new(TimingRole.Start, legacy, 0), new(TimingRole.Finish, legacy, 1)]);
+        var error = Assert.Throws<DomainValidationException>(configuration.Validate);
+        Assert.Contains("Choose the Timy again", error.Message, StringComparison.Ordinal);
+        // Automatic stays valid.
+        var automatic = new TimingConnection(TimingSourceType.TimyUsb);
+        new TimingRoleConfiguration([new(TimingRole.Start, automatic, 0), new(TimingRole.Finish, automatic, 1)]).Validate();
+    }
+
+    [Fact]
     public void SingleDeviceRolesCompileToTheOriginalSessionMapping()
     {
         var configuration = Example();
         configuration.Validate();
         var a = Assert.Single(configuration.PrimaryCapture(Date)).Options;
         Assert.Equal(TimingSourceTypes.TimyUsbLabel, a.Device);
-        Assert.Equal("Timy USB 1", a.Endpoint);
+        Assert.Equal(@"Timy USB USB\VID_0C4A&PID_088B\SYNTHETIC&0&1", a.Endpoint);
         Assert.Equal((0, 1), (a.StartChannel, a.FinishChannel));
         Assert.Equal([2, 3], a.IntermediateChannels);
         Assert.Equal("1.9", a.Firmware);
@@ -74,7 +86,7 @@ public sealed class TimingRoleConfigurationTests
     public void AnyDeviceCanServeAnyRoleWithOneSessionPerConnectionInOneClockGroup()
     {
         var timyStart = TimyA;
-        var timyFinish = new TimingConnection(TimingSourceType.TimyUsb) { UsbId = "2" };
+        var timyFinish = new TimingConnection(TimingSourceType.TimyUsb) { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&2" };
         var serial = new TimingConnection(TimingSourceType.Mt1Serial) { Port = "COM3" };
         var configuration = new TimingRoleConfiguration([
             new(TimingRole.Start, timyStart, 0), new(TimingRole.Finish, timyFinish, 0),
@@ -83,10 +95,10 @@ public sealed class TimingRoleConfigurationTests
         var sources = configuration.PrimaryCapture(Date, clockGroup: "race-1");
         Assert.Equal(3, sources.Count);
         Assert.All(sources, x => Assert.Equal("race-1", x.Options.ClockGroup));
-        var start = sources.Single(x => x.Connection.UsbId == "1");
+        var start = sources.Single(x => x.Connection.UsbId.EndsWith("&0&1", StringComparison.Ordinal));
         Assert.Equal([new CaptureChannelRoute(0, 0), new CaptureChannelRoute(4, 3)], start.Options.Routes!);
         Assert.Equal([TimingRole.Start, TimingRole.Intermediate(2)], start.Roles);
-        Assert.Equal(1, sources.Single(x => x.Connection.UsbId == "2").Options.Position(0));
+        Assert.Equal(1, sources.Single(x => x.Connection.UsbId.EndsWith("&0&2", StringComparison.Ordinal)).Options.Position(0));
         Assert.Equal(2, sources.Single(x => x.Connection.Source == TimingSourceType.Mt1Serial).Options.Position(0));
         Assert.Null(start.Options.Position(1));
     }
@@ -134,7 +146,7 @@ public sealed class TimingRoleConfigurationTests
     {
         var automatic = new TimingConnection(TimingSourceType.TimyUsb);
         Assert.Throws<DomainValidationException>(new TimingRoleConfiguration([
-            new(TimingRole.Start, automatic, 0), new(TimingRole.Finish, TimyA with { UsbId = "2" }, 1)]).Validate);
+            new(TimingRole.Start, automatic, 0), new(TimingRole.Finish, TimyA with { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&2" }, 1)]).Validate);
         Assert.Throws<DomainValidationException>(new TimingRoleConfiguration([
             new(TimingRole.Start, Mt1B, 0), new(TimingRole.Finish, Mt1B with { BaudRate = 9600 }, 1)]).Validate);
         Assert.Throws<DomainValidationException>(new TimingRoleConfiguration([
@@ -144,7 +156,7 @@ public sealed class TimingRoleConfigurationTests
     [Fact]
     public void PrimaryAndBClockMustBeIndependentPhysicalDevices()
     {
-        var timyB = new TimingConnection(TimingSourceType.TimyUsb) { UsbId = "1" };
+        var timyB = new TimingConnection(TimingSourceType.TimyUsb) { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1" };
         Assert.Throws<DomainValidationException>(Example()
             .With(new(TimingRole.BackupStart, timyB, 0)).With(new(TimingRole.BackupFinish, timyB, 1)).Validate);
         Assert.Throws<DomainValidationException>(new TimingRoleConfiguration([
@@ -211,11 +223,11 @@ public sealed class TimingRoleConfigurationTests
         Assert.Equal(original with { IntermediateChannels = [] }, again with { IntermediateChannels = [] });
         Assert.Equal(original.IntermediateChannels, again.IntermediateChannels);
 
-        var multi = new TimingRoleConfiguration([new(TimingRole.Start, TimyA, 0), new(TimingRole.Finish, TimyA with { UsbId = "2" }, 0)]);
+        var multi = new TimingRoleConfiguration([new(TimingRole.Start, TimyA, 0), new(TimingRole.Finish, TimyA with { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&2" }, 0)]);
         var sessions = multi.PrimaryCapture(Date, clockGroup: "g").Select(x => x.Options).ToArray();
         var rebuilt = TimingRoleConfiguration.FromCaptureOptions(sessions);
         rebuilt.Validate();
-        Assert.Equal(("1", "2"), (rebuilt.Start!.Connection.UsbId, rebuilt.Finish!.Connection.UsbId));
+        Assert.Equal((@"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1", @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&2"), (rebuilt.Start!.Connection.UsbId, rebuilt.Finish!.Connection.UsbId));
     }
 
     [Fact]

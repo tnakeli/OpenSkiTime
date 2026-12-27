@@ -1,3 +1,5 @@
 # Reviewed false positives only, by exact fingerprint. Never add a real credential here: rotate it instead.
 # Synthetic publisher key in a desktop settings test.
 b278a839589c3f15cbf05753ee91c2127d42ed95:tests/OpenSkiTime.Desktop.Tests/ReportSettingsWorkflowTests.cs:generic-api-key:195
+# Character alphabet of the receipt recognizer ("0123456789CM"), not a credential.
+8f277dd93beee05516d1a340880f54919eda76c5:src/OpenSkiTime.Recognition/Timy/PaddleRecognizer.cs:generic-api-key:46

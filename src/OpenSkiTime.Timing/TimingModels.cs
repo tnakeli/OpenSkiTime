@@ -9,6 +9,31 @@ public enum TimingStatus { Ready, OnCourse, Finished, DNS, DNF, DSQ, NPS, Review
 // ManualTime is appended so the numeric values stored in existing audit rows keep their meaning.
 public enum DecisionKind { Assignment, Status, Time, StartOrder, ManualTime }
 
+/// <summary>Protocol names as decoders see them.</summary>
+public static class TimingProtocols
+{
+    /// <summary>Suffix of a packet that begins its stream inside a device line (a later connection to a shared Timy USB
+    /// helper). Framing metadata only: the packet belongs to the same decoder as the stream's other packets.</summary>
+    public const string JoinedMidLineSuffix = "+joined";
+
+    /// <summary>Suffix of a packet journalled in a run although it was received while the previous run was still active
+    /// (the run change was waiting for storage). Its bytes are unchanged; a line that begins in it is no evidence of the run.</summary>
+    public const string PriorRunSuffix = "+prior";
+
+    /// <summary>The protocol that selects a stream's decoder: one decoder per stream, whatever framing marks a packet carries.</summary>
+    public static string DecoderProtocol(string protocol)
+    {
+        ArgumentNullException.ThrowIfNull(protocol);
+        if (protocol.EndsWith(PriorRunSuffix, StringComparison.Ordinal)) { protocol = protocol[..^PriorRunSuffix.Length]; }
+        return protocol.EndsWith(JoinedMidLineSuffix, StringComparison.Ordinal) ? protocol[..^JoinedMidLineSuffix.Length] : protocol;
+    }
+
+    public static bool IsJoinedMidLine(string protocol) => DecoderProtocol(protocol) != protocol
+        && (protocol.EndsWith(PriorRunSuffix, StringComparison.Ordinal) ? protocol[..^PriorRunSuffix.Length] : protocol).EndsWith(JoinedMidLineSuffix, StringComparison.Ordinal);
+
+    public static bool IsPriorRun(string protocol) => protocol is not null && protocol.EndsWith(PriorRunSuffix, StringComparison.Ordinal);
+}
+
 // Ticks are integer 100 ns units. Device precision is retained separately; receive time never determines race time.
 public sealed record TimingObservation(string Key, Guid SessionId, long PacketSequence, string Source,
     string Fingerprint, ObservationKind Kind, int? Channel, long? DeviceTicks, int Precision,
@@ -21,12 +46,36 @@ public sealed record TimingObservation(string Key, Guid SessionId, long PacketSe
     // The device's calendar date when the source reports one (ALGE Results). Timing never uses it; reading a race day's
     // device memory for the timing report does.
     public DateOnly? CalendarDate { get; init; }
+    // The source's own instant of the reading on a stable UTC tick scale (ALGE Results trigger timestamp), independent of
+    // the device date used for timing. Only tells which run a history reading belongs to; timing never uses it.
+    public long? SourceInstantTicks { get; init; }
     // A time of day typed by the operator for a missing impulse. It comes from an audited ManualTime decision, never
     // from a device; Manual is also set (except for a System A device-record time) so the hand-clock precision rule
     // (hundredths) applies.
     public bool ManualEntry { get; init; }
+    // The packet holding the line's first device text, when the decoder tells it apart from padding before it
+    // (PacketSequence, part of the key, is where the line's bytes began). It tells which run the input belongs to: live
+    // assignment after a run change, and input marked as received before a run change; no key or time is derived from it.
+    public long? ContentSequence { get; init; }
     // How the operator-entered time was obtained; null for device input.
     public ManualTimeSource? EntrySource { get; init; }
+    // Set when the device sent this from its memory instead of as a new impulse.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public DeviceMemoryRole? Memory { get; init; }
+}
+
+/// <summary>What an observation means when a device lists its memory (a printout on a Timy also sends every stored record).</summary>
+public enum DeviceMemoryRole
+{
+    /// <summary>A stored record as listed. Never timing by itself.</summary>
+    Record,
+    /// <summary>A stored record that the device marks as deleted or typed by hand.</summary>
+    WithdrawnRecord,
+    /// <summary>The listing ended.</summary>
+    End,
+    /// <summary>An impulse of this run that was not received when it was recorded. Offered to the operator, never assigned automatically.</summary>
+    Recovered,
+    /// <summary>Tells the operator what the listing held. Needs no action.</summary>
+    Notice
 }
 
 public sealed record TimingDecision(DecisionKind Kind, string? ObservationKey = null, Guid? CompetitorId = null,
@@ -191,6 +240,8 @@ public sealed record TimingSnapshot(Guid ListId, long AuditVersion, IReadOnlyLis
     // Everyone timed in this run: forerunners and competitors.
     public IEnumerable<TimingResult> Participants => Forerunners.Concat(Results);
     public int Unresolved => Observations.Count(x => x.State == "Unassigned" || x.State == "Review");
+    // Observations that need the operator: malformed, corrected or unmapped input. An Unassigned impulse is only information.
+    public int NeedsReview => Observations.Count(x => x.State == "Review");
     public bool Complete => Results.Count > 0 && Results.All(x => x.Status is TimingStatus.Finished
         or TimingStatus.DNS or TimingStatus.DNF or TimingStatus.DSQ or TimingStatus.NPS);
 
@@ -210,11 +261,12 @@ public static class TimingTime
     public static string FormatTimeOfDay(long? ticks) => ticks is { } value
         ? new DateTime(value).ToString(TimeOfDayFormat, CultureInfo.InvariantCulture) : "—";
 
-    /// <summary>The time behind a leader: "0.00" for the leader, "+0.45", "+1:02.34" from a minute; blank without a time.</summary>
+    /// <summary>The time behind another: "0.00" when equal, "+0.45", "+1:02.34" from a minute, "-0.45" ahead; blank without a time.</summary>
     public static string FormatGap(long? hundredths) => hundredths switch
     {
         null => "",
         0 => "0.00",
+        < 0 => "-" + FormatGap(-hundredths)[1..],
         { } value when value < 6000 => "+" + (value / 100).ToString(CultureInfo.InvariantCulture) + "." + (value % 100).ToString("00", CultureInfo.InvariantCulture),
         { } value => "+" + Format(value),
     };

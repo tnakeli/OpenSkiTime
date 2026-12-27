@@ -26,13 +26,15 @@ internal sealed class ClockContinuity
     private readonly Dictionary<(Guid Session, string Device), Reading> _late = [];
 
     public IReadOnlyList<TimingObservation> Apply(CaptureSession session, RawTimingPacket packet, IReadOnlyList<TimingObservation> observations)
-        => session.Options is { ContinuesClock: true, ClockGroup: null } && packet.Protocol != "alge-results/v1"
+        => session.Options is { ContinuesClock: true, ClockGroup: null } && OpenSkiTime.Timing.TimingProtocols.DecoderProtocol(packet.Protocol) != "alge-results/v1"
             ? observations.Select(x => Apply(session, packet, x)).ToArray() : observations;
 
     public void Clear() { _last.Clear(); _decided.Clear(); _late.Clear(); }
 
     private TimingObservation Apply(CaptureSession session, RawTimingPacket packet, TimingObservation observation)
     {
+        // A record of the device's memory says nothing about its clock now.
+        if (observation.Memory is not null) { return observation; }
         var device = $"{session.Options.Device}|{session.Options.Endpoint}|{observation.Source}";
         var key = (session.Id, device, observation.ClockId);
         // Corrections repeat earlier impulses and invalid input is not a clock reading.

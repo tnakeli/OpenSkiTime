@@ -32,15 +32,17 @@ public partial class DesktopWorkflowTests
             {
                 var button = window.FindControl<Button>("AuditTrailButton")!;
                 Assert.False(button.IsEffectivelyVisible);
-                vm.SelectedSettingsTab = 4; vm.ShowSettingsCommand.Execute(null);
+                vm.SelectedSettingsTab = MainViewModel.AboutSettingsTab; vm.ShowSettingsCommand.Execute(null);
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
                 var check = window.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == "AdvancedModeCheckBox");
                 check.IsChecked = true;
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-                Assert.True(vm.AdvancedMode); Assert.True(preferences.Load());
+                Assert.True(vm.AdvancedMode); Assert.True(preferences.Load().AdvancedMode);
                 Assert.True(button.IsEffectivelyVisible); Assert.True(button.IsEffectivelyEnabled);
                 var nav = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("sectionNav")).ToArray();
-                Assert.Equal(Array.FindIndex(nav, b => b.Name == "PdfFactoryButton") + 1, Array.IndexOf(nav, button));
+                // PDF Factory, Race setup, then Audit trail.
+                Assert.Equal(Array.FindIndex(nav, b => b.Name == "PdfFactoryButton") + 1, Array.FindIndex(nav, b => b.Name == "RaceSetupButton"));
+                Assert.Equal(Array.FindIndex(nav, b => b.Name == "PdfFactoryButton") + 2, Array.IndexOf(nav, button));
                 foreach (var item in nav.Where(b => b.IsEffectivelyVisible)) { WithinWindowWidth(window, item); }
                 await vm.ShowAuditTrailCommand.ExecuteAsync(null);
                 await vm.RefreshAuditCommand.ExecuteAsync(null);
@@ -49,11 +51,11 @@ public partial class DesktopWorkflowTests
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 CaptureSettingsWindow(window, width, height, "audit-trail");
                 vm.AdvancedMode = false;
-                Assert.True(vm.IsSettingsSection); Assert.Equal(4, vm.SelectedSettingsTab);
-                Assert.False(preferences.Load());
+                Assert.True(vm.IsSettingsSection); Assert.Equal(MainViewModel.AboutSettingsTab, vm.SelectedSettingsTab);
+                Assert.False(preferences.Load().AdvancedMode);
             }
             finally { window.Close(); }
-            preferences.Save(true);
+            preferences.SaveAdvancedMode(true);
             using var restarted = new MainViewModel(workspace, new AuditFileDialogs(), recentSeriesStore: new(root), uiPreferencesStore: preferences);
             restarted.LoadUiPreferences(); Assert.True(restarted.AdvancedMode);
             Assert.False(workspace.IsOpen);

@@ -8,18 +8,20 @@ public sealed class FisLocalStore
     private readonly ICredentialStore _credential;
     private readonly ICredentialStore _memberCredential;
     private readonly ICredentialStore _fissiCredential;
+    private readonly ICredentialStore _fissiYouthCredential;
     private readonly string _archivePath;
 
     // Two different FIS credentials: the public API key (api.fis-ski.com, X-Api-Key) and the FIS Member Section personal
     // access token (profile.fis-ski.com/api, bearer) that submits competition files. One does not work for the other.
-    // The regs.fissi.fi public API has its own key. An injected API credential without the other injected credentials gets
+    // The regs.fissi.fi and regs-youth.fissi.fi public APIs have their own keys. An injected API credential without the other injected credentials gets
     // in-memory stores for them, so a test never reads the real Windows credentials.
     public FisLocalStore(string? localDataDirectory = null, ICredentialStore? apiCredential = null, ICredentialStore? memberCredential = null,
-        ICredentialStore? fissiCredential = null)
+        ICredentialStore? fissiCredential = null, ICredentialStore? fissiYouthCredential = null)
     {
         _credential = apiCredential ?? new WindowsCredentialStore("OpenSkiTime.FIS.ApiKey");
         _memberCredential = memberCredential ?? (apiCredential is null ? new WindowsCredentialStore("OpenSkiTime.FIS.MemberToken", compactBlob: true) : new MemoryCredentialStore());
         _fissiCredential = fissiCredential ?? (apiCredential is null ? new WindowsCredentialStore("OpenSkiTime.Fissi.ApiKey") : new MemoryCredentialStore());
+        _fissiYouthCredential = fissiYouthCredential ?? (apiCredential is null ? new WindowsCredentialStore("OpenSkiTime.FissiYouth.ApiKey") : new MemoryCredentialStore());
         var directory = localDataDirectory ?? LocalDataDirectory.Path;
         _archivePath = Path.Combine(directory, "fis-points-list.zip");
     }
@@ -65,6 +67,15 @@ public sealed class FisLocalStore
         _fissiCredential.Save(key.Trim());
     }
     public void RemoveFissiApiKey() => _fissiCredential.Remove();
+
+    public bool HasFissiYouthApiKey() => _fissiYouthCredential.Exists();
+    public string? ReadFissiYouthApiKey() => _fissiYouthCredential.Read();
+    public void SaveFissiYouthApiKey(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        _fissiYouthCredential.Save(key.Trim());
+    }
+    public void RemoveFissiYouthApiKey() => _fissiYouthCredential.Remove();
 
     private sealed class MemoryCredentialStore : ICredentialStore
     {

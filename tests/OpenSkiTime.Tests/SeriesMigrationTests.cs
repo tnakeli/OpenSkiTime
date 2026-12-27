@@ -75,12 +75,81 @@ public sealed class SeriesMigrationTests : IDisposable
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         Assert.Equal("Levi Weekend", (await workspace.OpenAsync(path)).Values.Name);
         await workspace.CloseAsync();
-        Assert.Equal(3L, await ScalarAsync(path, "PRAGMA user_version"));
+        Assert.Equal((long)SeriesMigrations.Current, await ScalarAsync(path, "PRAGMA user_version"));
         var backup = Assert.Single(Backups());
         Assert.Equal((long)baselineVersion, await ScalarAsync(backup, "PRAGMA user_version"));
         Assert.Equal("Slalom", await ScalarAsync(backup, "SELECT Name FROM Competitions"));
         Assert.Equal(0L, await ScalarAsync(backup, "SELECT count(*) FROM sqlite_schema WHERE name = 'CompetitionAnnouncements'"));
         Assert.Equal("Slalom", Assert.Single((await workspace.OpenAsync(path)).Competitions).Values.Name);
+    }
+
+    [Theory]
+    [InlineData(3)] // before the framing marks of the timing journal, which 0.6.5 and earlier do not know
+    [InlineData(4)] // before printouts of the device memory were recognized, which 0.7.2 and earlier time as new impulses
+    public async Task FilesOfAVersionWithTheSameSchemaUpgradeUnchangedWithBackup(int version)
+    {
+        var path = await CreateAsync("same-schema.ost");
+        await using (var setup = new SeriesWorkspace(new SqliteSeriesFileStore()))
+        {
+            await setup.OpenAsync(path);
+        }
+        var schema = await SchemaOfAsync(path);
+        await ScalarAsync(path, $"PRAGMA user_version = {version};");
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        Assert.Equal("Slalom", Assert.Single((await workspace.OpenAsync(path)).Competitions).Values.Name);
+        await workspace.CloseAsync();
+        // Only the version changes, so that the earlier releases refuse the file.
+        Assert.Equal(5L, await ScalarAsync(path, "PRAGMA user_version"));
+        Assert.Equal(schema, await SchemaOfAsync(path));
+        var backup = Assert.Single(Backups());
+        Assert.Equal((long)version, await ScalarAsync(backup, "PRAGMA user_version"));
+        Assert.Equal("Slalom", await ScalarAsync(backup, "SELECT Name FROM Competitions"));
+    }
+
+    [Fact]
+    public async Task CopySourceReadsAnOlderFileWithoutUpgradingOrBackingItUp()
+    {
+        var path = await CreateBaselineAsync("older.ost");
+        var bytes = await File.ReadAllBytesAsync(path);
+        var source = await new SqliteSeriesFileStore().ReadCopySourceAsync(path);
+        Assert.Equal("Levi Weekend", source.SeriesName);
+        var race = Assert.Single(source.Races);
+        Assert.Equal("3.1 SL", race.Competition.Values.ShortLabel);
+        Assert.Equal(2, race.Information.Runs.Count);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+        Assert.Empty(Backups());
+        Assert.Equal(1L, await ScalarAsync(path, "PRAGMA user_version"));
+    }
+
+    [Fact]
+    public async Task CopySourceRejectsANewerFileWithoutChangingIt()
+    {
+        var path = await CreateAsync("newer.ost");
+        await ScalarAsync(path, $"PRAGMA user_version = {SeriesMigrations.Current + 1}");
+        var bytes = await File.ReadAllBytesAsync(path);
+        var error = await Assert.ThrowsAsync<SeriesFileException>(() => new SqliteSeriesFileStore().ReadCopySourceAsync(path));
+        Assert.Contains("newer version", error.Message, StringComparison.Ordinal);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"Category\":\"\",\"Jury\":[null],\"Runs\":[]}")]
+    public async Task CopySourceRejectsMalformedRaceInformationWithoutChangingTheFile(string json)
+    {
+        var path = await CreateAsync("malformed.ost");
+        await ScalarAsync(path, $"INSERT INTO RaceInformation (CompetitionId, Revision, ValuesJson, SavedAt) SELECT Id, 1, '{json}', '2026-01-01 00:00:00+00:00' FROM Competitions");
+        var bytes = await File.ReadAllBytesAsync(path);
+        var error = await Assert.ThrowsAsync<SeriesFileException>(() => new SqliteSeriesFileStore().ReadCopySourceAsync(path));
+        Assert.Contains("unreadable", error.Message, StringComparison.Ordinal);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+    }
+
+    private static async Task<string[]> SchemaOfAsync(string path)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        await connection.OpenAsync();
+        return await SqliteSeriesFileStore.SchemaAsync(connection, CancellationToken.None);
     }
 
     [Fact]
@@ -100,7 +169,7 @@ public sealed class SeriesMigrationTests : IDisposable
         var first = reserve with { Action = LiveLedgerAction.PrepareLive, QualifyingSnapshot = "{\"version\":1}" };
         Assert.Equal(new LiveLedgerState(2, true, first.QualifyingSnapshot), await workspace.UpdateLiveLedgerAsync(path, first, CancellationToken.None));
         await workspace.CloseAsync();
-        Assert.Equal(3L, await ScalarAsync(path, "PRAGMA user_version"));
+        Assert.Equal((long)SeriesMigrations.Current, await ScalarAsync(path, "PRAGMA user_version"));
         var backup = Assert.Single(Backups());
         Assert.Equal(2L, await ScalarAsync(backup, "PRAGMA user_version"));
         Assert.Equal(0L, await ScalarAsync(backup, "SELECT count(*) FROM sqlite_schema WHERE name = 'LivePublicationLedger'"));

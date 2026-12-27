@@ -3,7 +3,6 @@
 ## Prerequisites
 
 - .NET 10 SDK. `global.json` selects the newest installed 10.0 SDK, so a newer major version on the machine (or on a CI runner) is not used.
-- For local testing on Linux: libtesseract and libleptonica development libraries
 
 ## Building and Testing
 
@@ -15,14 +14,7 @@ dotnet test OpenSkiTime.slnx -c Release
 
 ### Linux
 
-Install system dependencies for Tesseract OCR:
-
-```bash
-sudo apt-get update
-sudo apt-get install -y libtesseract-dev libleptonica-dev
-```
-
-Then run tests:
+Run the tests:
 
 ```bash
 dotnet test OpenSkiTime.slnx -c Release
@@ -34,9 +26,11 @@ See [AGENTS.md](AGENTS.md) for engineering guidelines and development workflow.
 
 ## OCR and Platform-Specific Tests
 
-### OCR (Tesseract) — Windows only
+### Receipt OCR — Windows only
 
-The project uses Tesseract 5.2.0 for offline receipt OCR. The Tesseract.Sharp NuGet package v5.2.0 only supports Windows. The timing feature tests and most domain/persistence tests run on Linux, but OCR receipt recognition tests are skipped.
+Offline receipt OCR (`src/OpenSkiTime.Recognition`) runs a PaddleOCR recognition model on ONNX Runtime and analyses the receipt layout with OpenCvSharp. The project references the Windows x64 OpenCV runtime (`OpenCvSharp4.runtime.win.slim`); a Linux build would add `OpenCvSharp4.official.runtime.linux-x64.slim`. The first build downloads the pinned model to `obj/models` and verifies its SHA-256. The timing feature tests and most domain/persistence tests run on Linux, but OCR receipt recognition tests are skipped.
+
+The synthetic test receipts are generated on Windows by `tests/OpenSkiTime.Tests/Fixtures/generate-receipts.ps1` and `generate-blurred-receipt.ps1`.
 
 When running tests locally on Linux, OCR tests are excluded:
 
@@ -47,6 +41,8 @@ dotnet test OpenSkiTime.slnx -c Release --filter-not-class "*TimingReceiptOcrTes
 ### Timy USB Support — Windows only
 
 The native USB library for ALGE Timy timing devices is Windows-only. These tests are also skipped on Linux.
+
+A build from source does not contain ALGE's USB library, so a real Timy reports it as missing. Download it once per clone with `pwsh scripts/Get-AlgeComponents.ps1`: the reviewed files land in the Git-ignored `artifacts/alge`, and later Debug and Release builds copy them to the application's `alge` folder, as in the installed application. See [Timing](docs/timing.md).
 
 ### Credential Storage — Platform-specific
 
@@ -91,7 +87,7 @@ The synthetic 100-athlete two-run slalom (`tests/OpenSkiTime.Tests/FullRace/Synt
 | Live Timing browser | `OPENSKITIME_LIVE_FULL_RACE=<dir> dotnet test tests/OpenSkiTime.Desktop.Tests -c Release --filter-method "*ExportLiveSnapshotsOfTheFullRace*"`, then `python tests/live-timing-full-race-e2e.py --snapshots <dir> --screenshots <dir>` | Needs a Release build of `OpenSkiTime.LiveTiming.Server`, Python Playwright and Chromium. Loopback only. |
 | Real Windows desktop | `dotnet build src/OpenSkiTime.Desktop -c Release`, then `OPENSKITIME_DESKTOP_E2E=1 dotnet test tests/OpenSkiTime.Desktop.E2E -c Release --filter-method "*OperatorRunsTheFullRace*"` | FlaUI drives the built executable with mouse and keyboard on an interactive desktop (~45 min). Do not use the computer while it runs. Local data is redirected with `OPENSKITIME_LOCAL_DATA`, so the operator's own FIS cache and preferences are never used. Not part of `OpenSkiTime.slnx`. |
 | Demonstration video | `OPENSKITIME_DESKTOP_E2E=1 OPENSKITIME_DEMO_VIDEO=<dir> OPENSKITIME_DEMO_LIVE_SNAPSHOTS=<dir> dotnet test tests/OpenSkiTime.Desktop.E2E -c Release --filter-method "*RecordDemonstration*"`, then `python scripts/demo-video/compose.py --recording <dir> --output <file.mp4>` | Records the real application with ffmpeg (gdigrab) and composes chapters and captions. Keep the screen awake and unlocked. The application runs in a new folder under `OPENSKITIME_DEMO_ROOT` (default `C:\OpenSkiTimeDemo`, refused inside the user profile); an unrecorded warm-up confirms one file dialog there, so recorded file dialogs, exports and the letterhead stay in that folder. Only the FIS calendar's technical-delegate columns are blurred. |
-| Tutorial videos | `python scripts/tutorial-video/narrate.py …`, the `*TutorialTests` recording, `compose.py` and `check.py` | Narrated use-case videos in Finnish and English; see [Tutorial videos](docs/tutorial-videos.md). Takes over mouse and keyboard, uses the maintainer's ElevenLabs key (billed) and, for `fis-event`, the real FIS and regs.fissi.fi services. |
+| Tutorial videos | `python scripts/tutorial-video/narrate.py …`, the `*TutorialTests` or `FullRaceVideoTests` recording, `compose.py` and `check.py` | Narrated use-case videos in Finnish and English, and the full race demonstration in English and Korean; see [Tutorial videos](docs/tutorial-videos.md). Takes over mouse and keyboard, uses the maintainer's ElevenLabs key (billed) and, for `fis-event`, the real FIS and regs.fissi.fi services. |
 | Live timing video | `OPENSKITIME_DESKTOP_E2E=1 OPENSKITIME_LIVE_DEMO_VIDEO=<dir> OPENSKITIME_LIVE_DEMO_PYTHON=<python.exe> dotnet test tests/OpenSkiTime.Desktop.E2E -c Release --filter-method "*RecordLiveTimingDemonstration*"`, write `<dir>/cut.json`, then `python scripts/demo-video/compose-live.py --recording <dir> --output <dir> [--music <mp3>]` | A one-minute recording of the live timing control panel and the live page with the race radio playing: four racers timed in real time, two of them DNF. The radio uses this user's current radio configuration (or `OPENSKITIME_LIVE_DEMO_RADIO_SETTINGS`) and keys from Credential Manager, so real providers are billed. The Python needs Playwright and PyAudioWPatch; the page audio is recorded from WASAPI loopback, so mute other sounds. Produces 16:9 (YouTube) and 9:16 (Reels, Shorts) videos. |
 
 On a machine with a short screen-saver timeout, the real-window suites keep the display awake for their own duration and end this session's running non-secure screen saver; a locked session or a password-protected screen saver is never bypassed, and the suites then stop with a clear message. File dialogs are only used for new files in temporary folders, verified with a marker file; a replace prompt is always declined. The suites run one test at a time.

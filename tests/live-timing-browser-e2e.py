@@ -615,6 +615,8 @@ def main():
                 state['runs'][0]['results'][bib - 1].update(status='OnCourse', at=started, startedAt=started)
             request('PUT', f'/api/sessions/{sid}/state', state, token)
             expect(page.locator('#track li.oncourse .bib')).to_have_text(['6', '5'])
+            # Once the first racer has started, the forerunners are no longer shown.
+            expect(page.locator('#forerunners')).to_be_hidden()
             state['version'] += 1
             state['runs'][0]['results'] = waiting
             request('PUT', f'/api/sessions/{sid}/state', state, token)
@@ -700,7 +702,7 @@ def main():
             expect(page.locator('#splitMode button[data-mode="intermediate"]')).to_have_attribute('aria-pressed', 'true')
             page.locator('#splitMode button[data-mode="sector"]').click()
             expect(page.locator('#head th:not(.fav)')).to_have_text(['Rank', 'Bib', 'Competitor', 'Nation', 'Club', 'Sector 1', 'Sector 2', 'Finish', 'Difference'])
-            expect(page.locator('tr[data-bib="1"] td:not(.fav)')).to_have_text(['1', '1', 'TEST1 Synthetic', re.compile(r'FIN$'), 'Test Club', '0:21.34 (1)', '0:38.78 (1)', '1:00.12', '+0:00.00'])
+            expect(page.locator('tr[data-bib="1"] td:not(.fav)')).to_have_text(['1', '1', 'TEST1 Synthetic', re.compile(r'FIN$'), 'Test Club', '0:21.34 (1)', '0:38.78 (1)', '1:00.12', '+0.00'])
             page.reload()
             expect(page.locator('#connection')).to_have_text('Live')
             expect(page.locator('#splitMode button[data-mode="sector"]')).to_have_attribute('aria-pressed', 'true')
@@ -725,7 +727,7 @@ def main():
             expect(page.locator('#results tr')).to_have_count(2)
             # Each run time has its run rank in brackets. +/− follows the provisional standing: bib 5 was 2nd after Run 1 and
             # leads now, but the Run 1 leader (bib 1, on course) still counts ahead, so it has not gained a place yet.
-            expect(page.locator('tr[data-bib="5"] td:not(.fav)')).to_have_text(['1', '5', 'TEST5 Synthetic', re.compile(r'FIN$'), 'Test Club', '1:01.00 (2)', '0:59.00 (1)', '2:00.00', '0', '+0:00.00'])
+            expect(page.locator('tr[data-bib="5"] td:not(.fav)')).to_have_text(['1', '5', 'TEST5 Synthetic', re.compile(r'FIN$'), 'Test Club', '1:01.00 (2)', '0:59.00 (1)', '2:00.00', '0', '+0.00'])
             expect(page.locator('tr[data-bib="5"] td.gain .pr')).to_have_class('pr same')
             expect(page.locator('tr[data-bib="5"] td.gain .pr')).to_have_attribute('title', 'Same place as after Run 1 · provisional: 1 racer ahead after Run 1 still to come')
             expect(page.locator('tr[data-bib="5"] .pos.best')).to_have_text(['(1)'])
@@ -771,7 +773,7 @@ def main():
             expect(page.locator('tr[data-bib="5"] td.name .line')).to_have_text(['TEST5', 'Synthetic', re.compile(r'FIN · Test Club$')])
             expect(page.locator('tr[data-bib="5"] td.name .nation .code')).to_have_text('FIN')
             expect(page.locator('tr[data-bib="5"] td.runs .line')).to_have_text(['1:01.00 (2)', '0:59.00 (1)'])
-            expect(page.locator('tr[data-bib="5"] td.result .line')).to_have_text(['2:00.00', '+0:00.00'])
+            expect(page.locator('tr[data-bib="5"] td.result .line')).to_have_text(['2:00.00', '+0.00'])
             expect(page.locator('tr[data-bib="1"] td.splits .line')).to_have_text(['0:20.50 (1)'])
             assert page.evaluate('document.documentElement.scrollWidth') <= 390
             assert page.evaluate("(() => { const t = document.querySelector('.table'); return t.scrollWidth <= t.clientWidth; })()"), 'phone table scrolls sideways'
@@ -832,7 +834,8 @@ def main():
                 state['runs'][0]['forerunners'][0]['status'] = 'OnCourse'
                 request('PUT', f'/api/sessions/{sid}/state', state, token)
                 expect(old_page.locator('#forerunners')).to_contain_text('A FORERUNNER Synthetic: on course')
-                expect(page.locator('#forerunners')).to_contain_text('A FORERUNNER Synthetic: on course')
+                # The current page no longer shows forerunners once racers have started; the old script still lists them.
+                expect(page.locator('#forerunners')).to_be_hidden()
                 state['version'] += 1
                 state['runs'][0]['forerunners'][0]['status'] = 'Finished'
                 request('PUT', f'/api/sessions/{sid}/state', state, token)

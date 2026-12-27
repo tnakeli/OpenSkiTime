@@ -1,0 +1,160 @@
+{
+  "name": "second-run",
+  "driver": "RunTutorialTests",
+  "voice": "W9YsrfUjc4DOYR4fhg8M",
+  "fictional": true,
+  "title": {
+    "fi": "Toinen kierros: lähtölista ja ajanotto",
+    "en": "Second run: start list and timing"
+  },
+  "say": {
+    "fi": {
+      "FISin": "Fissin",
+      "FIS": "Fis",
+      "API -avain": "apiavain",
+      "API-avain": "apiavain",
+      "API-avaimensa": "apiavaimensa",
+      "API keys": "apikiis",
+      "regs.fissi.fi": "reks fissi fi",
+      "OpenSkiTimeen": "Open Ski Taimiin",
+      "OpenSkiTimessa": "Open Ski Taimissa",
+      "OpenSkiTimen": "Open Ski Taimin",
+      "OpenSkiTime": "Open Ski Taim",
+      "Ctrl+V": "kontrol vee",
+      "Ctrl+Backspace": "kontrol bäkspeis",
+      "F6": "äf kuusi",
+      "I1": "ii yksi",
+      "DNS": "dee än äs",
+      "DNF": "dee än äf",
+      "Prepare Run 2": "Prepare Run two",
+      "live timingissa": "laiv taimingissa",
+      "PDF:t": "pee dee äffät",
+      "PDF-lähtölistat": "pee dee äf lähtölistat",
+      "PDF Factoryssa": "pee dee äf Factoryssa",
+      "PDF Factory": "pee dee äf Factory",
+      "PDF": "pee dee äf",
+      "XML-tiedostoksi": "äks äm äl tiedostoksi",
+      "XML": "äks äm äl",
+      "TSV": "tee äs vee",
+      "FIS XML": "Fis äks äm äl",
+      "Member Section": "Member Section",
+      "B-kello": "bee kello",
+      "A-järjestelmästä": "aa järjestelmästä",
+      "B-järjestelmän": "bee järjestelmän",
+      "B-järjestelmästä": "bee järjestelmästä",
+      "Live timing": "Laiv taiming",
+      "DSQ": "dee äs kuu",
+      "Create start list": "Kriieit start list",
+      "Run 2": "Ran tuu",
+      "Results": "Rizalts",
+      "Ranking-listassa": "Ränking listassa"
+    },
+    "en": {
+      "regs.fissi.fi": "regs dot fissi dot F I",
+      "OpenSkiTime": "Open Ski Time",
+      "Ctrl+V": "Control V",
+      "Ctrl+Backspace": "Control Backspace",
+      "F6": "F six",
+      "I1": "I one",
+      "DNS": "D N S",
+      "DNF": "D N F",
+      "Levi": "Levy",
+      "a FIS": "an F I S",
+      "Live": "Lyve",
+      "Timy": "Timmy",
+      "TSV": "T S V",
+      "XML": "X M L",
+      "PDF": "P D F",
+      "PDFs": "P D Fs",
+      "FIS XML": "F I S X M L",
+      "DSQ": "D S Q",
+      "Run 2": "Run two"
+    }
+  },
+  "steps": [
+    {
+      "id": "intro",
+      "fi": "Tässä videossa tehdään toisen kierroksen lähtölista ja ajetaan kierros. Ensimmäinen kierros on ajettu: neljäkymmentä kilpailijaa, joista yksi DNF ja yksi DSQ.",
+      "en": "This video makes the start list of the second run and times it. The first run has been timed: forty racers, one of them DNF and one DSQ."
+    },
+    {
+      "id": "prepare",
+      "fi": "Kun jokaisella kilpailijalla on aika tai tila, ajanottoon tulee {prepare}Prepare Run 2. Paina sitä.",
+      "en": "When every racer has a time or a status, Timing shows {prepare}Prepare Run 2. Press it."
+    },
+    {
+      "id": "create",
+      "fi": "Toisen kierroksen lähtölista on valmiina tarkistettavaksi. Paina {create}Create start list, ja se tallentuu heti.",
+      "en": "The start list of the second run is ready for review. Press {create}Create start list, and it is saved at once."
+    },
+    {
+      "id": "rules",
+      "fi": "Järjestys noudattaa FISin sääntöjä: ensimmäisen kierroksen {reverse}kolmekymmentä nopeinta lähtevät käänteisessä järjestyksessä, ja {others}muut seuraavat ensimmäisen kierroksen aikojen mukaan. DNF, DNS ja DSQ eivät lähde.",
+      "en": "The order follows the FIS rules: the {reverse}thirty fastest of the first run start in reverse order, and the {others}others follow by their first run time. Racers with DNF, DNS or DSQ do not start."
+    },
+    {
+      "id": "tie",
+      "fi": "Jos kolmannellakymmenennellä sijalla on {tie}tasatulos, kaikki tasoissa olevat kuuluvat käännettyyn ryhmään. Tässä heitä on kaksi.",
+      "en": "If racers {tie}tie for thirtieth place, all of them are in the reversed group. Here there are two."
+    },
+    {
+      "id": "timing",
+      "fi": "Avaa {timing}Timing ja {run}Run 2. Lähtölista on jo siellä. Kytke päälle {start}lähtö, {i1}väliaika ja {finish}maali.",
+      "en": "Open {timing}Timing and {run}Run 2. The start list is already there. Switch on the {start}start, the {i1}intermediate and the {finish}finish."
+    },
+    {
+      "id": "first",
+      "fi": "Ensimmäinen kilpailija {go}lähtee ja ohittaa väliajan. {fin}Maalissa Ranking-listassa näkyvät molempien kierrosten ajat, {total}yhteisaika ja sijoitus.",
+      "en": "The first racer {go}starts and passes the intermediate. At the {fin}finish, the Ranking shows the time of each run, the {total}total and the rank."
+    },
+    {
+      "id": "fast",
+      "fi": "Loput {rest}kilpailijat pikakelauksella, kunnes {done}viimeinen on maalissa.",
+      "en": "The {rest}rest of the field, in fast motion, until the {done}last racer has finished."
+    },
+    {
+      "id": "results",
+      "fi": "Lopullinen tulosjärjestys on {results}Results-näkymässä, molemmat kierrokset ja yhteisaika.",
+      "en": "The final ranking is in {results}Results, with both runs and the total time."
+    },
+    {
+      "id": "end",
+      "fi": "Seuraavaksi kilpailun raportit: penalty, FIS XML ja PDF:t.",
+      "en": "Next come the race reports: the penalty, the FIS XML and the PDFs."
+    }
+  ],
+  "youtube": {
+    "fi": {
+      "title": "Toinen kierros: lähtölista ja ajanotto | OpenSkiTime",
+      "description": "Toisen kierroksen lähtölista FISin sääntöjen mukaan ja kierroksen ajanotto OpenSkiTimessa.\n\nTämän videon jälkeen osaat:\n- tehdä toisen kierroksen lähtölistan Prepare Run 2 -painikkeella\n- tarkistaa käännetyn ryhmän ja muiden lähtöjärjestyksen\n- ajaa toisen kierroksen ja lukea yhteisajat\n- löytää lopulliset tulokset\n\nVideossa on keksitty harjoituskilpailu ja simuloitu ajanotto.\n\nOpenSkiTime on ilmainen, avoimen lähdekoodin alppihiihdon ajanotto- ja tulospalveluohjelma.\n\nVerkkosivu: https://openskiti.me\nOpetusvideot: https://openskiti.me/fi/opetusvideot/\nLähdekoodi: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "tags": [
+        "OpenSkiTime",
+        "alppihiihto",
+        "ajanotto",
+        "tulospalvelu",
+        "pujottelu",
+        "FIS",
+        "opetusvideo",
+        "toinen kierros",
+        "lähtölista",
+        "tulokset"
+      ]
+    },
+    "en": {
+      "title": "Second run: start list and timing | OpenSkiTime",
+      "description": "The start list of the second run by the FIS rules, and timing the second run in OpenSkiTime.\n\nAfter this video you can:\n- make the second run start list with Prepare Run 2\n- check the reversed group and the order of the others\n- time the second run and read the total times\n- find the final results\n\nThe video uses an invented training race and simulated timing.\n\nOpenSkiTime is free, open source timing and results software for alpine skiing.\n\nWebsite: https://openskiti.me\nTutorials: https://openskiti.me/tutorials/\nSource code: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "tags": [
+        "OpenSkiTime",
+        "alpine skiing",
+        "ski race timing",
+        "race timing software",
+        "slalom",
+        "FIS",
+        "tutorial",
+        "second run",
+        "start list",
+        "results"
+      ]
+    }
+  }
+}

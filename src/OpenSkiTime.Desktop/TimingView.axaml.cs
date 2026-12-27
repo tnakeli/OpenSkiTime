@@ -38,6 +38,16 @@ public sealed partial class TimingView : UserControl
         ConfigureDragging();
         ConfigureManualTimestamps();
         this.FindControl<DataGrid>("RankingGrid")!.LayoutUpdated += (_, _) => AlignLatestFinishers();
+        // The B and hand time panels open in their own order (latest competitor first); a column sort lasts while shown.
+        ResetSortWhenShown("BackupTimesPanel", "BackupTimesGrid");
+        ResetSortWhenShown("HandTimesPanel", "HandTimesGrid");
+    }
+
+    private void ResetSortWhenShown(string panelName, string gridName)
+    {
+        var grid = this.FindControl<DataGrid>(gridName)!;
+        this.FindControl<Border>(panelName)!.PropertyChanged += (_, e) =>
+        { if (e.Property == IsVisibleProperty && e.NewValue is true) { GridColumnFilters.ResetSort(grid); } };
     }
 
     private void BindViewModel(MainViewModel? vm)
@@ -63,6 +73,12 @@ public sealed partial class TimingView : UserControl
         if (e.PropertyName == nameof(MainViewModel.TimestampSort)) { UpdateTimestampSortHeaders(); }
         if (e.PropertyName == nameof(MainViewModel.HasTimingIntermediates)) { ConfigureColumns(); }
         if (e.PropertyName == nameof(MainViewModel.TimingRun)) { ConfigureRankingColumns(); }
+        if (e.PropertyName == nameof(MainViewModel.ShowTimingDetails) && _viewModel is { } details)
+        {
+            ApplyRankingWidths(details);
+            // After the columns' visibility bindings have followed the change.
+            Dispatcher.UIThread.Post(() => { _rankingColumnControls?.ClearHiddenColumnState(); SynchronizeSelection(); }, DispatcherPriority.Background);
+        }
         if (e.PropertyName == nameof(MainViewModel.TimingChannelStates)) { UpdateChannelVisibility(); }
         if (e.PropertyName == nameof(MainViewModel.RaceQueueVersion))
         { Dispatcher.UIThread.Post(ScrollToNext, DispatcherPriority.Background); }
@@ -167,7 +183,7 @@ public sealed partial class TimingView : UserControl
         _splitCount = count;
         var simulatorButtons = this.FindControl<StackPanel>("SimulatorIntermediateButtons")!;
         simulatorButtons.Children.Clear();
-        var switches = this.FindControl<StackPanel>("TimingIntermediateSwitches")!;
+        var switches = this.FindControl<WrapPanel>("TimingIntermediateSwitches")!;
         switches.Children.Clear();
         for (var i = 1; i <= count; i++)
         {
@@ -189,7 +205,8 @@ public sealed partial class TimingView : UserControl
         var existing = grid.Columns.Count(x => x.Tag is "intermediate");
         for (var i = existing; i < count; i++)
         {
-            grid.Columns.Insert(4 + i, new DataGridTextColumn
+            // After the fixed columns (marker, bib, competitor, nation, current).
+            grid.Columns.Insert(5 + i, new DataGridTextColumn
             { Header = $"INTERM {i + 1}", Binding = new Binding($"Intermediates[{i}]"), Width = new DataGridLength(82), Tag = "intermediate" });
         }
         var timestamps = this.FindControl<DataGrid>("TimestampsGrid")!;

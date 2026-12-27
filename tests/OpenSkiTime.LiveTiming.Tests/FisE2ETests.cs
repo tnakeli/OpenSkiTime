@@ -124,6 +124,12 @@ public sealed class FisE2ETests
         Assert.Equal(beforeDraw, messages.Count);
         worker.Offer(state);
         await ProcessFixture.Until(() => worker.Health.LastSuccessfulPublish is not null);
+        // The new channel does not know the FIS display and empties it once, after the race state.
+        await ProcessFixture.Until(() => messages.Skip(beforeDraw).Any(m => XDocument.Parse(m).Root!.Element("message") is not null));
+        await Task.Delay(350);
+        var started = messages.Skip(beforeDraw).Select(XDocument.Parse).ToArray();
+        Assert.Equal([""], started.SelectMany(d => d.Descendants("message")).Select(message => message.Element("text")!.Value));
+        Assert.NotNull(started[^1].Root!.Element("message"));
         Assert.Null(worker.Health.PdfStatus);
         var beforeAnnouncement = worker.Health;
         var wireCount = messages.Count;
@@ -192,12 +198,14 @@ public sealed class FisE2ETests
         var withdrawn = laterFinish with { Version = laterFinish.Version + 3, UpdatedAt = laterFinish.UpdatedAt.AddSeconds(1), Announcements = null };
         worker.Offer(withdrawn);
         await ProcessFixture.Until(() => !ReferenceEquals(beforeWithdrawal, worker.Health));
-        Assert.Equal(withdrawalMark, messages.Count);
+        // Withdrawing the last announcement empties the FIS message; nothing else is cleared.
+        await ProcessFixture.Until(() => messages.Skip(withdrawalMark).Any(m => XDocument.Parse(m).Root!.Element("message") is not null));
         var afterWithdrawal = SyntheticRace.Update(withdrawn, 6, LiveStatus.Finished, 6420);
         worker.Offer(afterWithdrawal);
         await ProcessFixture.Until(() => worker.Health.LastEvent == afterWithdrawal.UpdatedAt);
         var withdrawalWire = messages.Skip(withdrawalMark).Select(XDocument.Parse).ToArray();
-        Assert.DoesNotContain(withdrawalWire.SelectMany(d => d.Descendants()), e => e.Name == "message" || e.Name == "clear");
+        Assert.Equal([""], withdrawalWire.SelectMany(d => d.Descendants("message")).Select(message => message.Element("text")!.Value));
+        Assert.DoesNotContain(withdrawalWire.SelectMany(d => d.Descendants()), e => e.Name == "clear");
         Assert.Contains(withdrawalWire.SelectMany(d => d.Descendants("finish")), finish => finish.Attribute("bib")?.Value == "6");
 
         var delayMark = messages.Count;
@@ -285,7 +293,8 @@ public sealed class FisE2ETests
         await publisher.PublishAnnouncementAsync(posted, ct);
         await publisher.PublishAnnouncementAsync(state, ct);
         var messages = wire.Skip(mark).Select(XDocument.Parse).ToArray();
-        Assert.Equal([first.Value, "Course open", first.Value], messages.Select(d => d.Root!.Element("message")!.Value));
+        // Withdrawing the last announcement replaces it with an empty message: FIS defines no withdrawal.
+        Assert.Equal([first.Value, "Course open", first.Value, ""], messages.Select(d => d.Root!.Element("message")!.Element("text")!.Value));
         Assert.Empty(messages.SelectMany(d => d.Descendants("clear")));
 
         var replayMark = wire.Count;

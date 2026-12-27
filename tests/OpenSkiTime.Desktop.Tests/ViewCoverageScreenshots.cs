@@ -96,7 +96,7 @@ public partial class DesktopWorkflowTests
                     CaptureDraw(window, folder, "14-pdf-factory.png");
                     vm.ShowSettingsCommand.Execute(null);
                     var settings = window.GetVisualDescendants().OfType<SettingsView>().Single().FindControl<TabControl>("SettingsTabs")!;
-                    string[] names = ["fis", "timing-devices", "timing-report", "live-timing", "about"];
+                    string[] names = ["fis", "timing-devices", "timing-report", "live-timing", "backups", "about"];
                     for (var i = 0; i < names.Length; i++)
                     {
                         settings.SelectedIndex = i;

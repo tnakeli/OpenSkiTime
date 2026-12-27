@@ -1,0 +1,70 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:OpenSkiTime.Desktop"
+             x:Class="OpenSkiTime.Desktop.RaceOrganizationView" x:CompileBindings="False">
+  <!-- The race organization: jury, then course setter and forerunners per run. These are the race information editors
+       of the chosen race (shared with Results > Race information), saved automatically. -->
+  <StackPanel Classes="tabPage">
+    <Grid ColumnDefinitions="*,*,*,*,*,*,*,*,*,*,*,*" ColumnSpacing="12">
+      <Border Grid.ColumnSpan="7" Classes="card">
+        <DockPanel>
+          <CheckBox Name="SaveJuryToAllRacesCheckBox" DockPanel.Dock="Bottom" Classes="cardFooter" Content="Save jury to all races" IsChecked="{Binding SaveJuryToAllRaces}"
+                    ToolTip.Tip="While checked, the jury (every function but the TD) is also saved to every race in this series, including blank values." />
+          <StackPanel Spacing="{DynamicResource FormGap}">
+            <Grid Classes="cardHeader" ColumnDefinitions="Auto,*,Auto">
+              <TextBlock Text="Competition jury" Classes="cardTitle" />
+              <TextBlock Grid.Column="1" Text="{Binding RaceInformationStatus}" Classes="supportingText"
+                         HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="12,0" />
+              <Button Grid.Column="2" Name="CopyOrganizationButton" Content="Copy from…" Tag="Organization" Click="CopyFrom_Click" Classes="secondaryAction"
+                      ToolTip.Tip="Copy jury, course setters and forerunners from another race of this or another event file." />
+            </Grid>
+            <TextBlock Text="{Binding ResultsTechnicalDelegateText}" Classes="supportingText" TextWrapping="Wrap"
+                       IsVisible="{Binding ResultsTechnicalDelegateText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <DataGrid Name="OrganizationJuryGrid" Classes="raceGrid" ItemsSource="{Binding ResultsJury}" AutoGenerateColumns="False"
+                      RowHeight="30" ColumnHeaderHeight="32" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
+                      HorizontalGridLinesBrush="{DynamicResource LineBrush}">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="FUNCTION" Binding="{Binding Label}" Width="Auto" IsReadOnly="True" />
+                <local:SurnameColumn Header="SURNAME" Binding="{Binding LastName}" Width="*" MinWidth="120" />
+                <DataGridTextColumn Header="FIRST NAME" Binding="{Binding FirstName}" Width="*" MinWidth="110" />
+                <local:NationColumn Header="NAT" Binding="{Binding Nation}" Width="88" MinWidth="88" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+    </Grid>
+
+    <!-- One card per run, two per row and equally tall. -->
+    <ItemsControl Name="OrganizationRunCards" ItemsSource="{Binding ResultsRuns}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="12" RowSpacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate><DataTemplate>
+        <Border Classes="card">
+          <StackPanel Spacing="{DynamicResource FormGap}">
+            <Grid Classes="cardHeader"><TextBlock Text="{Binding Label}" Classes="cardTitle" /></Grid>
+            <local:FormRow>
+              <StackPanel Grid.Column="0" Grid.ColumnSpan="5" Classes="field"><TextBlock Text="SETTER SURNAME" Classes="fieldLabel" /><TextBox Text="{Binding Setter.LastName}" /></StackPanel>
+              <StackPanel Grid.Column="5" Grid.ColumnSpan="5" Classes="field"><TextBlock Text="SETTER FIRST NAME" Classes="fieldLabel" /><TextBox Text="{Binding Setter.FirstName}" /></StackPanel>
+              <StackPanel Grid.Column="10" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="NATION" Classes="fieldLabel" /><TextBox Text="{Binding Setter.Nation}" MaxLength="3" /></StackPanel>
+            </local:FormRow>
+            <Grid ColumnDefinitions="Auto,8,*,Auto,8,Auto" Margin="0,4,0,0">
+              <TextBlock Text="FORERUNNERS" Classes="fieldLabel" VerticalAlignment="Center" />
+              <Border Grid.Column="2" Classes="chip"><TextBlock Text="{Binding Forerunners.Count}" /></Border>
+              <Button Grid.Column="3" Content="Remove forerunner" Command="{Binding RemoveForerunnerCommand}" IsEnabled="{Binding SelectedForerunner, Converter={x:Static ObjectConverters.IsNotNull}}" Classes="secondaryAction" />
+              <Button Grid.Column="5" Content="Add forerunner" Command="{Binding AddForerunnerCommand}" Classes="secondaryAction" />
+            </Grid>
+            <DataGrid Classes="raceGrid" ItemsSource="{Binding Forerunners}" SelectedItem="{Binding SelectedForerunner}"
+                      AutoGenerateColumns="False" MinHeight="62" MaxHeight="230" RowHeight="30" ColumnHeaderHeight="32"
+                      GridLinesVisibility="Horizontal" HeadersVisibility="Column" HorizontalGridLinesBrush="{DynamicResource LineBrush}">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="ID" Binding="{Binding Letter}" Width="60" MinWidth="50" />
+                <local:SurnameColumn Header="SURNAME" Binding="{Binding LastName}" Width="*" MinWidth="110" />
+                <DataGridTextColumn Header="FIRST NAME" Binding="{Binding FirstName}" Width="*" MinWidth="100" />
+                <local:NationColumn Header="NAT" Binding="{Binding Nation}" Width="88" MinWidth="88" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </StackPanel>
+        </Border>
+      </DataTemplate></ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

@@ -148,6 +148,8 @@ public sealed partial class MainViewModel
         try
         {
             if (!await FlushRaceInformationAsync() || !await StopTimingForCloseAsync()) { return false; }
+            // The last Details choice is written before the window goes; its own failure was already reported.
+            await TimingDetailsSaving;
             await GuardAsync(async () =>
             {
                 await workspace.CloseAsync();
