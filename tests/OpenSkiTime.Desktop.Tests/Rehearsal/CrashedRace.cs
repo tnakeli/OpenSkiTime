@@ -104,7 +104,7 @@ internal sealed partial class CrashedRace
             if (done == _recording.Script.Steps.Count) { throw new RaceDiffersException("The race ended before the change came."); }
             var interrupted = _recording.Script.Steps[done];
             try { return $"step {done + 1} {Name(interrupted)}: {await GoOnAsync(race, done)}"; }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { throw new RaceDiffersException($"{plan}, in step {done + 1} {interrupted with { Saw = null }}\n{ex.Message}", ex); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { throw new RaceDiffersException($"{plan}, in step {done + 1} {Name(interrupted)}\n{ex.Message}", ex); }
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
@@ -136,7 +136,10 @@ internal sealed partial class CrashedRace
         CheckJournal(journal, done);
         var before = text == _moments[done].Text;
         var after = text == _moments[done + 1].Text;
-        if (IsDecision(step) && !before && !after) { throw new RaceDiffersException("The step was left half done:\n" + RaceReference.Differences(_moments[done].Text, text)); }
+        var wasTiming = done > 0 && IsTiming(steps[done - 1]);
+        // Leaving Timing ends the capture of every device, one after another, before the decision is made.
+        var nothingDecided = before || (wasTiming && Leaves(step) && WithoutCaptureEnds(text) == WithoutCaptureEnds(_moments[done].Text));
+        if (IsDecision(step) && !nothingDecided && !after) { throw new RaceDiffersException("The step was left half done:\n" + RaceReference.Differences(_moments[done].Text, text)); }
 
         var recorded = await RecordedEnvironment.ReadAsync(_recording, mark: 0x06);
         recorded.Now = step.Clock!.Value;
@@ -150,20 +153,23 @@ internal sealed partial class CrashedRace
         }
 
         var how = before ? "nothing of it was saved" : after ? "all of it was saved" : "a part of it was saved";
-        var wasTiming = done > 0 && IsTiming(steps[done - 1]);
         if (wasTiming && !Leaves(step))
         {
-            await DoAsync(steps.Take(done).OfType<OpenTiming>().Last() with { Clock = null });
+            await DoAsync(steps.Take(done).OfType<OpenTiming>().Last() with { Clock = null, Meanwhile = null });
             if (!driver.Workspace.Timing!.Snapshot!.Observations.Any(x => x.Observation.Key.EndsWith(":interrupted", StringComparison.Ordinal)))
             { throw new RaceDiffersException("The operator is not told that the capture was interrupted."); }
             await PutInputsOnAsync(driver, DoAsync, steps[done - 1]);
         }
-        if (step is DeviceSends sent)
+        if (step.Sent() is { } sent)
         {
+            // After an interruption no capture changes from one run to another.
+            if (step is OpenTiming open) { await DoAsync(open with { Meanwhile = null }); }
             // What had not reached the file is read from the memory of the device and given again.
-            if (!Saved(journal, done + 1)) { await ExpectAsync(driver, DoAsync, steps[done - 1]); await DoAsync(sent); }
-            await AssignAgainAsync(driver, DoAsync, _moments[done + 1], sent.Packets.Count);
+            if (!Saved(journal, done + 1)) { if (step is DeviceSends) { await ExpectAsync(driver, DoAsync, steps[done - 1]); } await DoAsync(sent); }
+            await AssignAgainAsync(driver, DoAsync, _moments[done + 1], sent.Packets.Sum(x => x.Count(c => c == '\r')));
         }
+        // The application refuses the results XML of a run whose capture was interrupted.
+        else if (step is SaveResultsXml && text.Contains("StoppedAt: null", StringComparison.Ordinal)) { how += ", and its capture has no end"; }
         else if (!after || step is OpenTiming or SetInput or ExpectNext or ChooseDevices)
         {
             if (wasTiming && !Leaves(step)) { await ExpectAsync(driver, DoAsync, steps[done - 1]); }
@@ -173,7 +179,6 @@ internal sealed partial class CrashedRace
 
         foreach (var x in steps.Skip(done + 1))
         {
-            // The application refuses the results XML of a run whose capture was interrupted.
             if (x is SaveResultsXml) { continue; }
             await DoAsync(x);
         }
@@ -207,9 +212,11 @@ internal sealed partial class CrashedRace
         return (EventFileText.Read(connection).Text, s_devices.ToDictionary(x => x, x => RandomRace.Journal(connection, x)));
     }
 
+    private static string WithoutCaptureEnds(string text) => string.Join('\n', text.Split('\n').Where(x => !x.TrimStart().StartsWith("StoppedAt: ", StringComparison.Ordinal) && !x.TrimStart().StartsWith("CleanStop: ", StringComparison.Ordinal)));
+
     private static readonly string[] s_devices = [ScriptedTimingDevices.TimingA, ScriptedTimingDevices.BClock, ScriptedTimingDevices.HandStart, ScriptedTimingDevices.HandFinish];
 
-    private string[] Sent(string device, int steps) => _recording.Script.Steps.Take(steps).Select(x => x.Sent).OfType<DeviceSends>().Where(x => x.Device == device).SelectMany(x => x.Packets).ToArray();
+    private string[] Sent(string device, int steps) => _recording.Script.Steps.Take(steps).Select(x => x.Sent()).OfType<DeviceSends>().Where(x => x.Device == device).SelectMany(x => x.Packets).ToArray();
     private bool Saved(IReadOnlyDictionary<string, IReadOnlyList<string>> journal, int steps) => s_devices.All(x => journal[x].Count >= Sent(x, steps).Length);
 
     // Everything the operator saw as saved, then at most the input of the interrupted step, in order and without a gap.

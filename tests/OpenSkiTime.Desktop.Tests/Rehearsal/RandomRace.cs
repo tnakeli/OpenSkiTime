@@ -309,8 +309,8 @@ internal sealed class RandomRace
     /// <summary>Everything that the devices sent and the application took is in the event file, unchanged and in order.</summary>
     public static void CheckJournal(byte[] file, IEnumerable<RaceStep> steps)
     {
-        var sent = steps.Where(x => x.Sent is not null && DesktopRaceDriver.Refusal(x)?.StartsWith(DesktopRaceDriver.Refused, StringComparison.Ordinal) != true)
-            .Select(x => x.Sent!).SelectMany(x => x.Packets.Select(packet => (x.Device, Packet: packet))).ToLookup(x => x.Device, x => x.Packet, StringComparer.Ordinal);
+        var sent = steps.Where(x => x.Sent() is not null && DesktopRaceDriver.Refusal(x)?.StartsWith(DesktopRaceDriver.Refused, StringComparison.Ordinal) != true)
+            .Select(x => x.Sent()!).SelectMany(x => x.Packets.Select(packet => (x.Device, Packet: packet))).ToLookup(x => x.Device, x => x.Packet, StringComparer.Ordinal);
         foreach (var device in (string[])[ScriptedTimingDevices.TimingA, ScriptedTimingDevices.BClock, ScriptedTimingDevices.HandStart, ScriptedTimingDevices.HandFinish])
         {
             var saved = Journal(file, device);

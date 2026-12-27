@@ -52,7 +52,7 @@ internal abstract record RaceStep
     public IReadOnlyList<string>? Saw { get; init; }
 
     /// <summary>What the timing devices send during the step.</summary>
-    [JsonIgnore] public DeviceSends? Sent => this as DeviceSends ?? (this as OpenTiming)?.Meanwhile;
+    public DeviceSends? Sent() => this as DeviceSends ?? (this as OpenTiming)?.Meanwhile; // A property would be printed as a part of the step, for ever.
 }
 
 internal sealed record CreateEvent(SeriesValues Event) : RaceStep;
