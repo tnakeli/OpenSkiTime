@@ -15,7 +15,7 @@ internal static class TimySdkEvent
     // sequential connection number, which only automatic selection can use.
     public static string DeviceId(object e)
     {
-        var device = Property(e, "Device");
+        var device = Device(e);
         var instance = device.GetType().GetProperty("InstanceId", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
             ?.GetValue(device, null) as string;
         if (!string.IsNullOrWhiteSpace(instance)) { return instance!.Trim().ToUpperInvariant(); }
@@ -24,12 +24,24 @@ internal static class TimySdkEvent
         return id.GetValue(device)!.ToString()!;
     }
 
+    public static object Device(object e) => Property(e, "Device");
+
+    public static string Text(object e) => (string)Property(e, "Text");
+
+    // To this Timy only: the library's own Send goes to every connected Timy. A question that cannot be sent stays
+    // unanswered; it never stops receiving.
+    public static void Send(object device, string command)
+    {
+        try { device.GetType().GetMethod("Send", new[] { typeof(string) })?.Invoke(device, new object[] { command }); }
+        catch (TargetInvocationException) { }
+    }
+
     public static byte[] Capture(object e)
     {
         // The current vendor x64 SDK's Data array copy is defective. Text contains the
         // untrimmed native ASCII chunk. Preserve BOTH fields before any interpretation.
         var bytes = Convert.ToBase64String((byte[])Property(e, "Data"));
-        var text = Convert.ToBase64String(Encoding.UTF8.GetBytes((string)Property(e, "Text")));
+        var text = Convert.ToBase64String(Encoding.UTF8.GetBytes(Text(e)));
         return Encoding.UTF8.GetBytes("{\"sdkBytes\":\"" + bytes + "\",\"sdkTextUtf8\":\"" + text + "\"}");
     }
 

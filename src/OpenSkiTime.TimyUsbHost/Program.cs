@@ -12,6 +12,8 @@ namespace OpenSkiTime.TimyUsbHost;
 // The optional vendor library is loaded at runtime; no vendor binaries are distributed in the repository.
 // ALGE's library opens every connected Timy, so a second host process would find none: the application runs one host for
 // all its Timy USB connections. Every event carries its Timy's Windows instance ID; each capture source picks its own Timy.
+// An N line gives the serial number a connected Timy reports when asked, or nothing when it does not answer; for a named
+// Timy an I line follows with the number printed under it and its program version (tab-separated, empty when not known).
 // Input lines: "FLUSH <token>" is answered with an F line once the events received before it are written; any other line
 // or the end of input stops the host.
 internal static class Program
@@ -51,23 +53,34 @@ internal static class Program
                 }) { IsBackground = true };
                 reader.Start();
                 var usb = Activator.CreateInstance(type, control)!;
+                // The SDK's events and the loop below run on this one thread. Sending only queues the question in the SDK,
+                // which writes on a thread of its own: a Timy that does not take it keeps being received.
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var identification = new TimyIdentification(TimySdkEvent.Send, (id, serial) => Emit("N", id, serial),
+                    (id, number, firmware) => Emit("I", id, number + "\t" + firmware));
                 Subscribe(type, usb, "BytesReceived", (_, e) =>
                 {
-                    Emit("T", TimySdkEvent.DeviceId(e), Stamp() + "\t" + Convert.ToBase64String(TimySdkEvent.Capture(e)));
+                    var id = TimySdkEvent.DeviceId(e);
+                    Emit("T", id, Stamp() + "\t" + Convert.ToBase64String(TimySdkEvent.Capture(e)));
+                    identification.Received(id, TimySdkEvent.Text(e), clock.ElapsedMilliseconds);
                 });
                 Subscribe(type, usb, "DeviceConnected", (_, e) =>
                 {
-                    Emit("C", TimySdkEvent.DeviceId(e), Stamp() + "\tConnected");
+                    var id = TimySdkEvent.DeviceId(e);
+                    Emit("C", id, Stamp() + "\tConnected");
+                    identification.Connected(id, TimySdkEvent.Device(e), clock.ElapsedMilliseconds);
                 });
                 Subscribe(type, usb, "DeviceDisconnected", (_, e) =>
                 {
-                    Emit("D", TimySdkEvent.DeviceId(e), Stamp() + "\tDisconnected");
+                    var id = TimySdkEvent.DeviceId(e);
+                    identification.Disconnected(id);
+                    Emit("D", id, Stamp() + "\tDisconnected");
                 });
                 Emit("S", "", "Waiting for Timy USB - check cable and installed ALGE driver");
                 type.GetMethod("Start", Type.EmptyTypes)!.Invoke(usb, null);
                 try
                 {
-                    while (!s_stopped) { Application.DoEvents(); Thread.Sleep(5); }
+                    while (!s_stopped) { Application.DoEvents(); identification.Tick(clock.ElapsedMilliseconds); Thread.Sleep(5); }
                     Application.DoEvents(); // events and flush answers already queued
                 }
                 finally { type.GetMethod("Stop", Type.EmptyTypes)!.Invoke(usb, null); }

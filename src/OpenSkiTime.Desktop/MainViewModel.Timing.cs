@@ -110,6 +110,8 @@ public sealed partial class MainViewModel
     private readonly HttpClient _timingHttp = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
     private DispatcherTimer? _timingTimer;
     private TimingSnapshot? _shownTiming;
+    private string? _shownMemoryNotice;
+    private long? _memorySince;
     private TimingSnapshot? _previousTiming;
     // Every run before the open one, the latest first (the same as _previousTiming).
     private IReadOnlyList<TimingSnapshot> _previousRuns = [];
@@ -307,11 +309,20 @@ public sealed partial class MainViewModel
         await TimingListeningTask;
     }
 
+    internal const string DeviceMemoryWaitMessage = "The timing device is sending its memory (printing). The run changes when the printout has ended.";
+
     // Changing runs while timing is received keeps the device open. A run the running capture cannot continue into (for
     // example one with training times) is still opened; the view then says why nothing is received.
     private async Task SelectTimingRunAsync(TimingWorkspace timing, Guid listId)
     {
-        try { await timing.SelectRunAsync(listId); }
+        try
+        {
+            var change = timing.SelectRunAsync(listId);
+            var waits = !change.IsCompleted && timing.IsReceivingDeviceMemory;
+            if (waits) { SetStatus(DeviceMemoryWaitMessage); }
+            await change;
+            if (waits && StatusMessage == DeviceMemoryWaitMessage) { SetStatus(""); }
+        }
         // Input the source had received but not delivered keeps the run: stopping to change it anyway would lose its place.
         catch (Exception ex) when (ex is DomainValidationException or SeriesFileException && ex.InnerException is not TimingInputUndeliveredException
             && timing is { IsActive: true, Fault: null, Snapshot: { } snapshot } && RaceFlow.OnCourse(snapshot).Count == 0)
@@ -422,7 +433,7 @@ public sealed partial class MainViewModel
         if (entering || changingRun)
         { await HoldTimingChannelsAsync(timing); }
         RefreshTiming();
-        RefreshTimingDevices();
+        ListTimingDevices();
         _timingTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => { RefreshTiming(); RetryTimingStart(); });
         _timingTimer.Start();
         NotifyTiming();
@@ -710,9 +721,14 @@ public sealed partial class MainViewModel
         ArmedBibs = $"Start {timing?.ArmedStart?.ToString(CultureInfo.InvariantCulture) ?? "—"}  /  Finish {timing?.ArmedFinish?.ToString(CultureInfo.InvariantCulture) ?? "—"}";
         OnPropertyChanged(nameof(TimingCaptureLabel));
         RefreshRaceQueues();
+        ShowDeviceMemoryProgress(timing);
         var snapshot = timing?.Snapshot;
         if (snapshot is null || ReferenceEquals(snapshot, _shownTiming)) { return; }
         var newlyShownRun = _shownTiming?.ListId != snapshot.ListId;
+        // Tell the operator once, when it happens, what a device's printed memory held.
+        var memoryNotice = snapshot.Observations.LastOrDefault(x => x.Observation.Memory == DeviceMemoryRole.Notice)?.Observation;
+        if (memoryNotice is not null && !newlyShownRun && memoryNotice.Key != _shownMemoryNotice) { SetStatus(memoryNotice.Message); }
+        _shownMemoryNotice = memoryNotice?.Key;
         _shownTiming = snapshot;
         var selectedBib = SelectedTimingRow?.Bib;
         var selectedObservation = SelectedTimingObservation?.Key;
@@ -747,6 +763,27 @@ public sealed partial class MainViewModel
             + (snapshot.Complete ? " · Run complete" : "");
         NotifyTiming();
         RefreshRaceQueues();
+    }
+
+    internal const string DeviceMemoryMessage = "The timing device is sending its memory (printing). Impulses given now can arrive only when the printout ends.";
+
+    // A long printout shows nothing in the grids. Say what is going on; what the listing held is told when it ends.
+    private void ShowDeviceMemoryProgress(TimingWorkspace? timing)
+    {
+        if (timing?.IsReceivingDeviceMemory != true)
+        {
+            if (_memorySince is not null && StatusMessage == DeviceMemoryMessage) { SetStatus(""); }
+            _memorySince = null;
+            return;
+        }
+        // A single record sent again is over within a moment. The message is set once, so it never hides a later one.
+        var now = Environment.TickCount64;
+        _memorySince ??= now;
+        if (_memorySince != long.MaxValue && now - _memorySince > 1500)
+        {
+            _memorySince = long.MaxValue;
+            if (StatusMessage != DeviceMemoryWaitMessage) { SetStatus(DeviceMemoryMessage); }
+        }
     }
 
     private static string Describe(TimingDecision value) => value.Kind switch

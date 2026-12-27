@@ -28,6 +28,11 @@ public sealed record CaptureOptions(string Device, string Endpoint, DateOnly Dev
     // earlier files replay exactly as they were recorded.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool LateReadingsWait { get; init; }
+    // A Timy that prints its memory sends every stored record as well (from 0.8.0). They are told from new impulses by the
+    // device's running time of day (DeviceMemoryListing) and never used as such. False keeps reading them as impulses, so
+    // sessions of earlier files replay exactly as they were recorded.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RecognizesDeviceMemory { get; init; }
 
     // Physical channel that this session maps to a timing position (0 start, 1 finish, 2.. intermediates), if any.
     public int? Channel(int position) => Routes is not null ? Routes.FirstOrDefault(x => x.Position == position)?.Channel
@@ -87,7 +92,12 @@ public sealed record RawTimingPacket(Guid SessionId, long Sequence, DateTimeOffs
 // Forerunners: the run's forerunners saved in the race information, so every replay (timing, results, reports, the
 // next run's start list) sees their impulses and review state the same way; they never enter the results.
 public sealed record TimingReplayData(StartListRevision List, IReadOnlyList<CaptureSession> Sessions,
-    IReadOnlyList<RawTimingPacket> Packets, IReadOnlyList<TimingAudit> Audit, IReadOnlyList<TimingForerunner>? Forerunners = null);
+    IReadOnlyList<RawTimingPacket> Packets, IReadOnlyList<TimingAudit> Audit, IReadOnlyList<TimingForerunner>? Forerunners = null)
+{
+    // When timing system A was timing each start list of the series. Only tells which run a record of a device's memory
+    // belongs to (DeviceMemory). Empty: none is set aside as another run's.
+    public IReadOnlyList<RunWindow> Windows { get; init; } = [];
+}
 public sealed record TimingAuditChange(TimingDecision Before, TimingDecision After, long? ReversesId = null)
 {
     public Guid? BatchId { get; init; }
@@ -147,6 +157,8 @@ public interface IOrderedTimingSource
 public interface ITimingDecoder
 {
     bool HasPendingInput => false;
+    // The device is listing its memory (a printout); its last line is still to come, so HasPendingInput is true as well.
+    bool IsReceivingMemory => false;
     IReadOnlyList<TimingObservation> Feed(RawTimingPacket packet);
     IReadOnlyList<TimingObservation> Complete();
 }
@@ -181,7 +193,7 @@ public static class TimingSignals
     {
         foreach (var o in observations)
         {
-            if (o.PhysicalChannel is not { } channel || o.DeviceTicks is not { } ticks || o.Kind is not (ObservationKind.Impulse or ObservationKind.Information)) { continue; }
+            if (o.Memory is not null || o.PhysicalChannel is not { } channel || o.DeviceTicks is not { } ticks || o.Kind is not (ObservationKind.Impulse or ObservationKind.Information)) { continue; }
             var device = DeviceKey(options, o.Source);
             // History pages arrive newest first; keep the latest device time per channel, not the last one processed.
             signals.AddOrUpdate((device, channel), new TimingSignal(device, channel, ticks, o.Precision, receivedAt),
@@ -203,6 +215,11 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     private readonly List<TimingAudit> _audit = [];
     private readonly StreamDecoders _decoders = new();
     private ClockContinuity _continuity = new();
+    private DeviceMemory _memory = new();
+    private bool _receivingMemory;
+    // A run change waits until the listing has ended: the rest of it would reach the new run without the time of day that
+    // tells it from new impulses.
+    public bool IsReceivingDeviceMemory => Volatile.Read(ref _receivingMemory);
     private readonly List<CaptureSession> _sessions = [];
     private StartListRevision? _list;
     private long _runSelectionVersion;
@@ -348,6 +365,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             _runSelectionVersion++;
             _list = data.List; _forerunners = data.Forerunners ?? [];
             _observations.Clear(); _audit.Clear(); _decoders.Clear(); _continuity.Clear(); _delivered.Clear(); _sessions.Clear();
+            _memory = new(data.Windows);
             _audit.AddRange(data.Audit); _sessions.AddRange(data.Sessions);
             foreach (var unit in TimingReplay.Units(data.Sessions, data.Packets))
             {
@@ -564,6 +582,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     _packetReceived[(session.Id, raw.Sequence)] = packet.Monotonic ?? System.Diagnostics.Stopwatch.GetTimestamp();
                     _packetReceived.Remove((session.Id, raw.Sequence - ReceiveTimeWindow));
                     Decode(session, raw, live: true);
+                    Volatile.Write(ref _receivingMemory, _decoders.IsReceivingMemory);
                     if (_observations.Count != before || first)
                     {
                         Rebuild();
@@ -589,7 +608,8 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     { throw new DomainValidationException("Competitors are still on course. Finish or classify them before switching the active timing run."); }
                     var data = await store.ReadTimingAsync(change.ListId);
                     var continuity = new ClockContinuity();
-                    var restored = TimingReplay.Restore(data, decoders, continuity);
+                    var memory = new DeviceMemory(data.Windows);
+                    var restored = TimingReplay.Restore(data, decoders, continuity, memory);
                     // A storage failure is retried like any durable write; the store returns a boundary that already committed.
                     var previousIds = sessions.Select(x => x.Id).ToArray();
                     var previousOptions = sessions.Select(x => x.Options).ToArray();
@@ -608,7 +628,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     _packetReceived.Clear(); // the ended sessions' decoders are complete; their packets are never looked up again
                     _runSelectionVersion++;
                     _list = data.List; _forerunners = data.Forerunners ?? []; _observations.Clear(); _audit.Clear(); _sessions.Clear(); _decoders.Clear();
-                    _continuity = continuity;
+                    _continuity = continuity; _memory = memory;
                     _delivered.Clear(); _delivered.UnionWith(data.Packets.Where(x => x.Protocol != TimingReplay.TransportStatus).Select(x => x.SessionId));
                     _observations.AddRange(restored.Observations.Select(x => x.Observation)); _audit.AddRange(data.Audit);
                     _sessions.AddRange(data.Sessions); _sessions.AddRange(next);
@@ -671,8 +691,9 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         if (packet.Protocol != TimingReplay.TransportStatus) { _delivered.Add(session.Id); }
         var superseded = new List<TimingObservation>();
         var decoder = _decoders.For(decoders, session, packet, superseded);
-        _observations.AddRange(superseded);
-        var decoded = _continuity.Apply(session, packet, TimingReplay.Decode(decoder, packet, includeInformation: live || session.Options.ContinuesClock));
+        _observations.AddRange(_memory.Apply(session, packet.ReceivedAt, superseded).Where(DeviceMemory.IsKept));
+        var decoded = _memory.Apply(session, packet.ReceivedAt, _continuity.Apply(session, packet,
+            TimingReplay.Decode(decoder, packet, includeInformation: live || session.Options.ContinuesClock || session.Options.RecognizesDeviceMemory)));
         if (live)
         {
             // The running display clock follows timing impulses and device heartbeats only; informational device input
@@ -680,15 +701,23 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             // History pages (REST "cloud") carry old triggers, so they never anchor a device clock.
             if (packet.Stream != "cloud")
             {
-                foreach (var observation in decoded.Where(x => x.Kind == ObservationKind.Impulse || (x.Kind == ObservationKind.Information && x.PhysicalChannel is null)))
+                foreach (var observation in decoded.Where(x => x.Memory is null && (x.Kind == ObservationKind.Impulse || (x.Kind == ObservationKind.Information && x.PhysicalChannel is null))))
                 { _runningClock.Observe(observation, packet.ReceivedAt); }
             }
             TimingSignals.Record(_signals, session.Options, decoded, packet.ReceivedAt);
         }
-        _observations.AddRange(decoded.Where(x => x.Kind != ObservationKind.Information));
+        _observations.AddRange(decoded.Where(DeviceMemory.IsKept));
     }
 
-    private void FinishDecoders() => _observations.AddRange(_decoders.Complete());
+    private void FinishDecoders()
+    {
+        foreach (var completed in _decoders.Complete())
+        {
+            var session = _sessions.Single(x => x.Id == completed.SessionId);
+            _observations.AddRange(_memory.Apply(session, session.StoppedAt ?? session.StartedAt, [completed]).Where(DeviceMemory.IsKept));
+        }
+        Volatile.Write(ref _receivingMemory, false);
+    }
 
     private void Rebuild()
     {
@@ -721,7 +750,8 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     private async Task AutoAssignAsync(TimingObservation observation)
     {
         var review = _snapshot!.Observations.FirstOrDefault(x => x.Observation.Key == observation.Key);
-        if (review?.State != "Unassigned" || observation.Kind != ObservationKind.Impulse) { return; }
+        // An impulse found in the device's memory is the operator's decision.
+        if (review?.State != "Unassigned" || observation.Kind != ObservationKind.Impulse || observation.Memory is not null) { return; }
         if (observation.Channel is { } paused && IsHeld(paused)) { return; }
         var bib = observation.SuggestedBib;
         var reason = "Explicit device bib";

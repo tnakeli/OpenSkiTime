@@ -40,7 +40,7 @@ public sealed partial class MainViewModel
     {
         TimingSourceType.TimyUsb => "Timy PC Timer mode · ALGE's USB driver and library come with OpenSkiTime.",
         TimingSourceType.Mt1Serial => "Choose the MT1 virtual COM port. Each role uses its own channel on this device.",
-        TimingSourceType.AlgeResults => "Each ALGE Results role has its own account and device ID; different clubs may use different accounts. Timekeeper role required.",
+        TimingSourceType.AlgeResults => "Start and Finish may be two channels of one MT1, or each role may use an MT1 and ALGE Results account of its own. Timekeeper role required.",
         TimingSourceType.ReplayFile => "Replays a raw ALGE ASCII file as training data.",
         _ => "Training data only. Use a separate test event file; it cannot be mixed with real timing in one run."
     };
@@ -72,6 +72,12 @@ public sealed partial class MainViewModel
 
     private void OnTimingRoleEditorChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (sender is TimingRoleEditor role)
+        {
+            if (e.PropertyName == nameof(TimingRoleEditor.TimyNumber)) { SetTimyNumber(role.UsbId, role.TimyNumber); }
+            // The version of the former Timy says nothing about another one; the list update below fills a known one.
+            if (e.PropertyName == nameof(TimingRoleEditor.UsbId)) { role.Firmware = ""; }
+        }
         NotifyTimingRoles();
         if (IsTimingSetting(e.PropertyName)) { OnTimingSettingChanged(); }
     }
@@ -171,6 +177,8 @@ public sealed partial class MainViewModel
                 .Concat(workspace.Auxiliary?.State(AuxiliaryTimingRole.HandStart).Signals ?? []).Concat(workspace.Auxiliary?.State(AuxiliaryTimingRole.HandFinish).Signals ?? []).ToArray() : [];
         foreach (var editor in AllTimingRoles)
         {
+            // Also when no device at all could be opened: then the rows say why.
+            editor.SignalProblem = IsTimingDevicesOpen && !IsTimingConnected ? SignalProblem(editor) : "";
             if (!connected) { editor.SignalText = ""; continue; }
             string key;
             try { key = TimingSignals.DeviceKey(editor.ToConnection()); }
@@ -178,14 +186,17 @@ public sealed partial class MainViewModel
             var parts = signals.Where(x => x.Device == key).OrderBy(x => x.Channel).Select(x =>
                 (x.Channel == editor.Channel ? "●" : "") + "C" + x.Channel.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + " " + OpenSkiTime.Timing.TimingTime.FormatTimeOfDay(x.DeviceTicks)[..11]).ToArray();
-            editor.SignalText = parts.Length == 0 ? "No signals yet" : string.Join(" · ", parts);
+            editor.SignalText = parts.Length != 0 ? string.Join(" · ", parts) : editor.HasSignalProblem ? ""
+                : monitoring && SignalStatus(editor).StartsWith("Connecting", StringComparison.Ordinal) ? "Connecting…" : "No signals yet";
         }
     }
 
     public void LoadTimingPreferences()
     {
+        _knownTimys = timingPreferencesStore?.LoadKnownTimys() ?? _knownTimys;
         if (timingPreferencesStore?.LoadWithNotes() is not { } loaded) { return; }
         ApplyTimingConfiguration(loaded.Configuration, primary: true, backup: true);
+        _reportTimyNumbers = ReportTimyNumbers(); // already in the report equipment, or changed there by the operator
         _timingConfigured = true;
         TimingMigrationNotes = string.Join(Environment.NewLine, loaded.MigrationNotes);
     }
@@ -288,7 +299,7 @@ public sealed partial class MainViewModel
         return Task.CompletedTask;
     });
 
-    // Hand clocks: Hand Start and Hand Finish are optional and independent of each other, each on a device of its own.
+    // Hand clocks: Hand Start and Hand Finish are optional and independent of each other, each with a connection of its own.
     [RelayCommand] private async Task AddHandClockAsync(string? position) => await GuardAsync(() =>
     {
         var role = position == "finish" ? TimingRole.HandFinish : TimingRole.HandStart;

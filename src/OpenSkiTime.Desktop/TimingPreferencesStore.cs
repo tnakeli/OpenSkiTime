@@ -7,6 +7,10 @@ namespace OpenSkiTime.Desktop;
 
 public sealed record TimingPreferencesLoad(TimingRoleConfiguration Configuration, IReadOnlyList<string> MigrationNotes);
 
+/// <summary>What this computer knows about a Timy: the number printed under it, whether the Timy reported that number or the
+/// operator entered it, and the program version it last reported.</summary>
+public sealed record KnownTimy(string Number = "", bool IsNumberRead = false, string Firmware = "");
+
 // Machine preferences only. Secrets stay in Credential Manager, timing data in the event file.
 // Role assignments are stored in timing-roles.json. Former timing-settings.json / auxiliary-settings.json files are read
 // once as a migration source when no role file exists and are left unchanged on disk.
@@ -16,6 +20,8 @@ public sealed class TimingPreferencesStore(string? directory = null)
     private static readonly JsonSerializerOptions s_json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
     private readonly string _directory = directory ?? LocalDataDirectory.Path;
     private string RolePath => Path.Combine(_directory, "timing-roles.json");
+    // The Timys used on this computer, by the serial number each reports (TimyUsbIdentity).
+    private string KnownTimysPath => Path.Combine(_directory, "known-timys.json");
     private string LegacyTimingPath => Path.Combine(_directory, "timing-settings.json");
     private string LegacyAuxiliaryPath => Path.Combine(_directory, "auxiliary-settings.json");
 
@@ -60,10 +66,37 @@ public sealed class TimingPreferencesStore(string? directory = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         configuration.Validate();
+        Write(RolePath, new Document(FormatVersion, new(configuration.Assignments.ToArray(), configuration.BackupWarnings, BackupWarningDefaultsVersion)));
+    }
+
+    public IReadOnlyDictionary<string, KnownTimy> LoadKnownTimys()
+    {
+        var timys = new Dictionary<string, KnownTimy>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (!File.Exists(KnownTimysPath)) { return timys; }
+            foreach (var (id, timy) in JsonSerializer.Deserialize<Dictionary<string, KnownTimy?>>(File.ReadAllText(KnownTimysPath)) ?? [])
+            {
+                if (timy is null || !TimyUsbIdentity.IsSerial(id)) { continue; }
+                var number = TimyUsbIdentity.PrintedNumber(timy.Number);
+                timys[id.Trim()] = new(number, timy.IsNumberRead && number.Length != 0, timy.Firmware?.Trim() ?? "");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        return timys;
+    }
+
+    public void SaveKnownTimys(IReadOnlyDictionary<string, KnownTimy> timys)
+    {
+        ArgumentNullException.ThrowIfNull(timys);
+        Write(KnownTimysPath, timys);
+    }
+
+    private void Write<T>(string path, T value)
+    {
         Directory.CreateDirectory(_directory);
-        var document = new Document(FormatVersion, new(configuration.Assignments.ToArray(), configuration.BackupWarnings, BackupWarningDefaultsVersion));
-        var temporary = RolePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { File.WriteAllText(temporary, JsonSerializer.Serialize(document, s_json)); File.Move(temporary, RolePath, overwrite: true); }
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try { File.WriteAllText(temporary, JsonSerializer.Serialize(value, s_json)); File.Move(temporary, path, overwrite: true); }
         finally { if (File.Exists(temporary)) { File.Delete(temporary); } }
     }
 

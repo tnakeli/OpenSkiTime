@@ -25,6 +25,8 @@ public sealed class TimingSignalMonitor : IAsyncDisposable
 
     public IReadOnlyList<CaptureOptions> Options => _inputs.Select(x => x.Options).ToArray();
     public IReadOnlyList<TimingSignal> Signals => _signals.Values.ToArray();
+    /// <summary>The connection status of each input, in the order they were given.</summary>
+    public IReadOnlyList<string> Statuses => _statuses.Select((_, i) => Volatile.Read(ref _statuses[i])).ToArray();
     public string Status => string.Join(" · ", _inputs.Select((x, i) => _inputs.Length == 1 ? Volatile.Read(ref _statuses[i])
         : $"{x.Options.Device}: {Volatile.Read(ref _statuses[i])}"));
 
@@ -32,7 +34,8 @@ public sealed class TimingSignalMonitor : IAsyncDisposable
     {
         var (source, options) = _inputs[index];
         // A transient session only gives the existing decoders their capture context. It is never stored.
-        var session = new CaptureSession(Guid.NewGuid(), Guid.Empty, options, DateTimeOffset.UtcNow, null, CleanStop: true);
+        // A printed device memory must not show old times as the latest signal.
+        var session = new CaptureSession(Guid.NewGuid(), Guid.Empty, options with { RecognizesDeviceMemory = true }, DateTimeOffset.UtcNow, null, CleanStop: true);
         var decoders = new StreamDecoders();
         var sequence = 0L;
         try

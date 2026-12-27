@@ -64,6 +64,27 @@ public sealed class TimyUsbHubTests : IDisposable
         Assert.Single(_hosts);
     }
 
+    // Hand Start and Hand Finish may be two channels of one Timy, each with a capture of its own.
+    [Fact]
+    public async Task TwoSourcesOfOneTimyBothReceiveAllItsInput()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        using var a = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
+        using var b = new Receiver(new TimyUsbSource(hubs, TimyA, _library));
+        await a.StartedAsync(); await b.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected");
+        host.Emit("T", TimyA, Chunk(" 0001 C0 10:00:00.1234 00\r"));
+        await a.UntilAsync(() => a.Texts.Count == 1); await b.UntilAsync(() => b.Texts.Count == 1);
+        await a.StopAsync(); // the other one keeps receiving
+        host.Emit("T", TimyA, Chunk(" 0002 C1 10:00:31.0000 00\r"));
+        await b.UntilAsync(() => b.Texts.Count == 2); await b.StopAsync();
+        Assert.Equal([" 0001 C0 10:00:00.1234 00\r"], a.Texts);
+        Assert.Equal([" 0001 C0 10:00:00.1234 00\r", " 0002 C1 10:00:31.0000 00\r"], b.Texts);
+        await EventuallyAsync(() => host.Stopped);
+    }
+
     [Fact]
     public async Task ASourceJoiningLaterSeesTheTimysAlreadyConnected()
     {
@@ -691,6 +712,136 @@ public sealed class TimyUsbHubTests : IDisposable
         private long _ticks = new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero).UtcTicks;
         public override DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
         public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
+    }
+
+    private const string SerialB = @"SN\TIMY3\9A848";
+
+    [Fact]
+    public async Task ATimyChosenBySerialNumberIsReceivedInAnyUsbPortFromItsFirstLine()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        using var a = new Receiver(new TimyUsbSource(hubs, SerialB, _library));
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected"); host.Emit("C", TimyB, "Connected");
+        // Both send before they are named; only the chosen one's input counts, all of it and in order.
+        host.Emit("T", TimyA, Chunk(" 0001 C0 10:00:00.0000 00\r")); host.Emit("T", TimyB, Chunk(" 0001 C0 10:00:00.1234 00\r"));
+        host.Emit("N", TimyA, "123321");
+        host.Emit("T", TimyB, Chunk("HW_SN: 00000009A848\r")); host.Emit("N", TimyB, "9A848");
+        host.Emit("T", TimyA, Chunk(" 0002 C0 10:00:01.0000 00\r")); host.Emit("T", TimyB, Chunk(" 0002 C1 10:00:31.0000 00\r"));
+        await a.UntilAsync(() => a.Texts.Count == 3);
+        Assert.Contains("Timy - HW_SN 123321 detected; waiting for Timy3 - HW_SN 9A848.", a.Statuses);
+        Assert.Contains("Connected · Timy3 - HW_SN 9A848", a.Statuses);
+
+        // The cable moves to another USB port: Windows gives the Timy another ID, and it is found again by its number.
+        const string moved = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&21";
+        host.Emit("D", TimyB, "Disconnected"); host.Emit("C", moved, "Connected");
+        host.Emit("T", moved, Chunk(" 0003 C0 10:01:00.0000 00\r")); host.Emit("N", moved, "9A848");
+        // Another Timy in the old port never takes its place.
+        host.Emit("C", TimyB, "Connected"); host.Emit("N", TimyB, "777777"); host.Emit("T", TimyB, Chunk(" 0009 C0 10:01:01.0000 00\r"));
+        await a.UntilAsync(() => a.Texts.Count == 4);
+        await a.StopAsync();
+        Assert.Equal([" 0001 C0 10:00:00.1234 00\r", "HW_SN: 00000009A848\r", " 0002 C1 10:00:31.0000 00\r", " 0003 C0 10:01:00.0000 00\r"], a.Texts);
+        Assert.All(a.Packets, x => Assert.Equal("Timy:" + SerialB, x.Source)); // one device in the journal, whatever its port
+        Assert.Equal(["1", "1", "1", "disconnect", "2"], a.Packets.Select(x => x.Stream)); // and a new clock context after the interruption
+    }
+
+    [Fact]
+    public async Task ATimyThatReportsItsNumberLateKeepsWhatItSentAndNeverCountsUntilThen()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        using var a = new Receiver(new TimyUsbSource(hubs, SerialB, _library));
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyB, "Connected"); host.Emit("N", TimyB, "");
+        await a.UntilAsync(() => a.Statuses.Any(x => x.StartsWith("Timy SYNTHETIC&0&13 did not report its serial number; waiting for Timy3 - HW_SN 9A848.", StringComparison.Ordinal)));
+        host.Emit("T", TimyB, Chunk(" 0001 C0 10:00:00.1234 00\r"));
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Empty(a.Texts);
+        host.Emit("N", TimyB, "9A848");
+        await a.UntilAsync(() => a.Texts.Count == 1);
+        await a.StopAsync();
+        Assert.Contains("Connected · Timy3 - HW_SN 9A848", a.Statuses);
+    }
+
+    [Fact]
+    public async Task InputHeldTooLongForAnUnnamedTimyIsReportedAsIncomplete()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        using var a = new Receiver(new TimyUsbSource(hubs, SerialB, _library));
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyB, "Connected"); host.Emit("N", TimyB, "");
+        for (var i = 0; i < TimyUsbSubscription.HeldLines + 1; i++) { host.Emit("T", TimyB, Chunk($" {i % 10000:0000} C0 10:00:00.1234 00\r")); }
+        host.Emit("N", TimyB, "9A848");
+        await a.UntilAsync(() => a.Texts.Count == TimyUsbSubscription.HeldLines);
+        await a.StopAsync();
+        Assert.Equal(" 0001 C0 10:00:00.1234 00\r", a.Texts[0]); // the oldest is the one left out
+        Assert.Equal(("transport-status", "identification"), (a.Packets[0].Protocol, a.Packets[0].Stream));
+        Assert.Equal(AlgeDecoderFactory.TimySdkJoinedMidLine, a.Packets[1].Protocol); // it may begin inside a line
+    }
+
+    [Fact]
+    public async Task StoppingAndARunChangeWaitForATimyThatIsBeingAsked()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        var source = new TimyUsbSource(hubs, SerialB, _library);
+        using var a = new Receiver(source);
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        // Nothing sent, nothing to wait for: a Timy without a number, or none at all, never holds up a run change.
+        host.Emit("C", TimyA, "Connected"); host.Emit("N", TimyA, ""); host.Emit("T", TimyA, Chunk("12:00:00.1\r"));
+        host.Emit("C", TimyB, "Connected");
+        await source.DeliverReceivedAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        host.Emit("T", TimyB, Chunk(" 0001 C0 10:00:00.1234 00\r"));
+        var delivered = source.DeliverReceivedAsync(TestContext.Current.CancellationToken);
+        a.Cancel();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.False(delivered.IsCompleted || a.Task.IsCompleted);
+        host.Emit("N", TimyB, "9A848");
+        await delivered.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await a.StopAsync();
+        Assert.Equal([" 0001 C0 10:00:00.1234 00\r"], a.Texts);
+        Assert.DoesNotContain(a.Packets, x => x.Stream == "shutdown");
+    }
+
+    [Fact]
+    public async Task SerialNumbersAreReadThroughTheRunningHelperWithoutDisturbingACapture()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        using var a = new Receiver(new TimyUsbSource(hubs, "", _library)); // automatic selection learns the name of its Timy too
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected"); host.Emit("N", TimyA, "123321"); host.Emit("C", TimyB, "Connected");
+        await a.UntilAsync(() => a.Statuses.Contains("Connected · Timy - HW_SN 123321"));
+        var reading = TimyUsbSource.ReadTimysAsync([TimyA, TimyB], TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken, hubs, _library);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        host.Emit("N", TimyB, "9A848");
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.False(reading.IsCompleted); // the details of both follow
+        host.Emit("I", TimyB, "180000321\tV24.C1"); host.Emit("I", TimyA, "\tV14.41");
+        Assert.Equal(new Dictionary<string, TimyReport> { [TimyA] = new("123321", "", "V14.41"), [TimyB] = new("9A848", "180000321", "V24.C1") }, await reading);
+        // A later reader gets what is known without new questions; a Timy that does not answer is left out.
+        const string silent = @"USB\VID_0C4A&PID_0889\SYNTHETIC&0&15";
+        host.Emit("C", silent, "Connected"); host.Emit("N", silent, "");
+        Assert.Equal(2, (await TimyUsbSource.ReadTimysAsync([TimyA, TimyB, silent], TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken, hubs, _library)).Count);
+        host.Emit("T", TimyA, Chunk(" 0001 C0 10:00:00.1234 00\r"));
+        await a.UntilAsync(() => a.Texts.Count == 1);
+        Assert.False(host.StopRequested);
+        Assert.Equal("Timy:" + TimyA, a.Packets[0].Source);
+        // A source that joins later and chooses by number finds the Timy already named.
+        using var b = new Receiver(new TimyUsbSource(hubs, @"SN\TIMY\123321", _library));
+        await b.UntilAsync(() => b.Statuses.Contains("Connected · Timy - HW_SN 123321"));
+        await b.StopAsync(); await a.StopAsync();
+        // Without a capture the helper runs only for the question; a Timy that cannot be opened ends it by time.
+        Assert.Empty(await TimyUsbSource.ReadTimysAsync([TimyA], TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken, hubs, _library));
+        Assert.Equal(2, _hosts.Count);
+        await EventuallyAsync(() => _hosts[1].Stopped);
     }
 
     [Fact]

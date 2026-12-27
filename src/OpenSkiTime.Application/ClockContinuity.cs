@@ -33,6 +33,8 @@ internal sealed class ClockContinuity
 
     private TimingObservation Apply(CaptureSession session, RawTimingPacket packet, TimingObservation observation)
     {
+        // A record of the device's memory says nothing about its clock now.
+        if (observation.Memory is not null) { return observation; }
         var device = $"{session.Options.Device}|{session.Options.Endpoint}|{observation.Source}";
         var key = (session.Id, device, observation.ClockId);
         // Corrections repeat earlier impulses and invalid input is not a clock reading.

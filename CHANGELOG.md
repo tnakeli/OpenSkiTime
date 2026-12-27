@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- **Timys are chosen by serial number.** Settings → Timing lists each Timy by model and serial number (for example *Timy3 - 567890*) instead of its USB port. The number is the one printed under the device: a Timy3 reports it itself. An older Timy does not; it is listed by its internal number (*HW_SN*) until you enter the printed one once in **Serial no.** The chosen Timy is found in any USB port, so moving a cable or a loose one no longer loses the choice. Timys chosen by USB port in an earlier version change to their serial number when Settings → Timing is opened with them connected. A Timy that does not report a number is still listed by its USB port.
+- **The Timy firmware version is read from the device** and filled in Settings → Timing devices.
+- **The timing report takes the Timy serial numbers from Settings.** The serial number of the Timy chosen for primary timing and for the B Clock is filled in the report equipment (*Timer A*, *Timer B*, and the start timers when the start has a Timy of its own). Check the model and homologation there.
+- **Timing devices in Settings has more room.** Settings are wider, device names are shown whole, the signals fit on one line, and the firmware and baud rate fields have labels. The channel is chosen from a list (C0–C8).
+- **Hand Start and Hand Finish may use the same Timy or MT1** on different channels, for example when testing with the devices at hand. Only a COM port still serves one of them. Hand clocks stay separate from primary timing and the B Clock.
+
+### Fixed
+
+- **Printing the memory of a Timy during timing no longer adds old times to the race.** The Timy sends every stored record to the computer while it prints, and they were taken for new impulses and assigned to the next competitors. OpenSkiTime now recognizes the printout and leaves the old records out, also for the B Clock and hand clocks. An impulse given while the device prints is still timed. An impulse that the device recorded during the run but the computer never received, for example because of a loose cable, is offered in Timestamps as *Unassigned impulse · from device memory* and is never assigned automatically.
+- **Same as Start includes the MT1.** With ALGE Results, Finish and intermediates take the MT1 chosen for Start until another one is chosen for them. Earlier the device stayed empty and nothing was received.
+- **Settings shows in each row why its device is not received.** The reason was only at the top of the page while the row said *No signals yet*, and a wrong setting of one hand clock kept the other one from being shown.
+- **Choosing another MT1 no longer closes the program.** It happened in Settings → Timing devices when the saved ALGE Results device was not in the account's device list and another one was chosen in its place.
+
 ## [0.7.2] - 2026-12-15
 
 This version uses live protocol 2 and keeps the `.ost` series format of 0.7.0.

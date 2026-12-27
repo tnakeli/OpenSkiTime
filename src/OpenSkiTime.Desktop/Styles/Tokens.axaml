@@ -90,6 +90,7 @@
   <x:Double x:Key="CompetitorGridMinHeight">180</x:Double>
   <x:Double x:Key="WarningListMaxHeight">120</x:Double>
   <x:Double x:Key="ContentMaxWidth">1240</x:Double>
+  <x:Double x:Key="WideContentMaxWidth">1480</x:Double>
   <x:Double x:Key="SupportDialogWidth">720</x:Double>
   <x:Double x:Key="SupportDialogHeight">520</x:Double>
   <x:Double x:Key="SupportDescriptionHeight">90</x:Double>

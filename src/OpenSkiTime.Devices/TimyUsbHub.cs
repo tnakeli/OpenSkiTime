@@ -4,13 +4,18 @@ using System.Threading.Channels;
 
 namespace OpenSkiTime.Devices;
 
-/// <summary>One output line of the Timy USB host: kind (S, C, T, D, E, F), Timy instance ID or empty, text, and the
-/// packet's receive time. T, C and D lines carry the instant the host received the SDK event (UTC ticks before the text),
+/// <summary>One output line of the Timy USB host: kind (S, C, N, I, T, D, E, F), Timy instance ID or empty, text, and the
+/// packet's receive time. An N line's text is the serial number the Timy reported, or empty when it did not answer; an I
+/// line's the number printed under it and its program version, separated by a tab. T, C and D lines carry the instant the host received the SDK event (UTC ticks before the text),
 /// so time spent in the output pipe or behind other lines does not count; otherwise it is when the line was read.</summary>
 internal sealed record TimyHostLine(string Kind, string Id, string Text, DateTimeOffset ReceivedAt)
 {
     /// <summary>The helper's monotonic receive stamp (<see cref="System.Diagnostics.Stopwatch.GetTimestamp"/>), when it sent one.</summary>
     public long? Monotonic { get; init; }
+    /// <summary>On a C line for a Timy chosen by serial number: the number this Timy reported, empty when it did not answer.</summary>
+    internal string? Serial { get; init; }
+    /// <summary>On a C line: input of this Timy from before its serial number was known no longer fitted and is missing.</summary>
+    internal bool Incomplete { get; init; }
     /// <summary>Another Timy's connection notice: status only, queued outside the timing-data backlog.</summary>
     internal bool Notice { get; init; }
 
@@ -50,7 +55,7 @@ internal interface ITimyUsbHost : IDisposable
 
 // ALGE's library opens every connected Timy, so a second host process finds none of them. One host per library folder
 // therefore serves every Timy USB connection of the application (primary timing, B Clock, a device read), and each
-// subscriber picks its own Timy by instance ID. The host starts with the first subscriber and stops after the last one;
+// subscriber picks its own Timy by serial number or USB port. The host starts with the first subscriber and stops after the last one;
 // a new host starts only after the previous one has released the devices.
 internal sealed class TimyUsbHubs(Func<string, ITimyUsbHost> start, TimeProvider? time = null, int backlog = TimyUsbHubs.DefaultBacklog,
     TimeSpan? joinTimeout = null, TimeSpan? livenessInterval = null)
@@ -119,6 +124,10 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
     private readonly List<TimyUsbSubscription> _subscribers = [];
     // Timys connected now, in connection order, and the latest general status: replayed to a later subscriber.
     private readonly List<(string Id, DateTimeOffset At)> _connected = [];
+    // The serial numbers of the connected Timys that the host has announced; empty for one that did not answer.
+    private readonly Dictionary<string, string> _serials = new(StringComparer.OrdinalIgnoreCase);
+    // Their I lines: printed number and program version.
+    private readonly Dictionary<string, string> _details = new(StringComparer.OrdinalIgnoreCase);
     // Timys whose last input ended inside a line: a subscriber joining now would receive the rest of a line it never began.
     private readonly HashSet<string> _midLine = new(StringComparer.OrdinalIgnoreCase);
     private TimyHostLine? _status;
@@ -223,7 +232,9 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
                     switch (line.Kind)
                     {
                         case "C": if (!_connected.Any(x => Same(x.Id, line.Id))) { _connected.Add((line.Id, line.ReceivedAt)); } break;
-                        case "D": _connected.RemoveAll(x => Same(x.Id, line.Id)); break;
+                        case "N": _serials[line.Id] = line.Text; break;
+                        case "I": _details[line.Id] = line.Text; break;
+                        case "D": _connected.RemoveAll(x => Same(x.Id, line.Id)); _serials.Remove(line.Id); _details.Remove(line.Id); break;
                         case "S" when line.Id.Length == 0: _status = line; break;
                     }
                     if (line.Kind == "F" && line.Text == _ping) { _ping = null; }
@@ -233,7 +244,7 @@ internal sealed class TimyUsbHub(TimyUsbHubs hubs, string folder, ITimyUsbHost h
                     foreach (var subscriber in _subscribers)
                     {
                         // At its join mark, a later subscriber takes the connections as they are now.
-                        if (line.Kind == "F" && subscriber.JoinsAt(line.Text)) { subscriber.Joined(_connected, _midLine); }
+                        if (line.Kind == "F" && subscriber.JoinsAt(line.Text)) { subscriber.Joined(_connected, _serials, _details, _midLine); }
                         else { subscriber.Write(line); }
                     }
                 }
@@ -282,12 +293,18 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
 
     internal bool JoinsAt(string token) { lock (_gate) { return _joining is not null && _joining == token; } }
 
-    // The connections as they are at the join, then a J line for each Timy whose current line began before it: the
+    // The connections and serial numbers as they are at the join, then a J line for each Timy whose current line began before it: the
     // source decodes that Timy's input as joined mid-line, so the rest of that line is kept for review, never timed.
-    internal void Joined(IEnumerable<(string Id, DateTimeOffset At)> connected, IEnumerable<string> midLine)
+    internal void Joined(IEnumerable<(string Id, DateTimeOffset At)> connected, IReadOnlyDictionary<string, string> serials,
+        IReadOnlyDictionary<string, string> details, IEnumerable<string> midLine)
     {
         lock (_gate) { _joining = null; }
-        foreach (var (id, at) in connected) { Write(new("C", id, "Connected", at)); }
+        foreach (var (id, at) in connected)
+        {
+            Write(new("C", id, "Connected", at));
+            if (serials.TryGetValue(id, out var serial)) { Write(new("N", id, serial, at)); }
+            if (details.TryGetValue(id, out var detail)) { Write(new("I", id, detail, at)); }
+        }
         foreach (var id in midLine) { Write(new("J", id, "", time.GetUtcNow())); }
     }
 
@@ -388,39 +405,99 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
         {
             if (_completed) { return; }
             if (_joining is not null && line.Kind != "S") { return; }
-            // Another Timy connecting or disconnecting is only a status notice to this subscriber: it never counts against
-            // the timing-data backlog, and it is left out when the backlog is full.
-            var unrelated = false;
-            switch (line.Kind)
-            {
-                case "C": unrelated = !_selection.Connect(line.Id); break;
-                case "D": unrelated = !_selection.Disconnect(line.Id); break;
-                case "T" when !_selection.Accepts(line.Id): return;
-            }
-            if (unrelated)
-            {
-                if (line.Kind == "D" || Volatile.Read(ref _notices) >= NoticeRoom) { return; }
-                Interlocked.Increment(ref _notices);
-                if (!_lines.Writer.TryWrite(line with { Notice = true })) { Interlocked.Decrement(ref _notices); }
-                return;
-            }
-            // The stop answer counts when it arrives, however full this backlog is: the lines before it are all here.
-            // Another subscriber's answer is none of this one's.
-            var answer = line.Kind == "F" && line.Text == _flush;
-            if (line.Kind == "F" && !answer && !_barriers.ContainsKey(line.Text)) { return; }
-            if (answer) { _acknowledged = true; }
-            // Only device lines count against the backlog: a flush answer waiting in the queue never makes the next
-            // impulse look like an overflow.
-            var data = line.Kind != "F";
-            if (!data || Interlocked.Increment(ref _data) <= backlog)
-            {
-                if (_lines.Writer.TryWrite(line)) { return; }
-            }
-            if (data) { Interlocked.Decrement(ref _data); }
-            if (answer) { CompleteLocked(null); return; }
-            _overflowed = true;
-            CompleteLocked(new IOException("Timy USB input is waiting longer than its buffer allows (storage too slow). Receiving starts again; check device memory/backup for impulses of this interruption."));
+            if (_selection.IsSerialChoice) { WriteBySerialLocked(line); } else { WriteLocked(line); }
         }
+    }
+
+    // A Timy chosen by serial number is known only once it has reported its number, usually within a moment of connecting.
+    // Until then the input of every Timy without a known number is held here, so nothing the chosen one sent is lost.
+    private sealed class UnknownTimy(TimyHostLine connected)
+    {
+        public TimyHostLine Connected { get; } = connected;
+        public Queue<TimyHostLine> Held { get; } = [];
+        public bool Silent { get; set; } // it did not answer in time; it may still
+        public bool Incomplete { get; set; }
+    }
+
+    // Lines held for one Timy: several minutes, also with the running time on. The oldest are left out first.
+    internal const int HeldLines = 4096;
+    private readonly Dictionary<string, UnknownTimy> _unknown = new(StringComparer.OrdinalIgnoreCase);
+    // Flush answers behind held input of a Timy that is still being asked.
+    private readonly List<TimyHostLine> _heldAnswers = [];
+
+    private void WriteBySerialLocked(TimyHostLine line)
+    {
+        if (line.Kind is "S" or "E" or "I" || (line.Kind != "F" && _selection.Accepts(line.Id))) { WriteLocked(line); return; }
+        _unknown.TryGetValue(line.Id, out var timy);
+        switch (line.Kind)
+        {
+            case "C": _unknown[line.Id] = new(line); break;
+            case "T" or "J" when timy is not null && _selection.SelectedId.Length == 0:
+                timy.Held.Enqueue(line);
+                if (timy.Held.Count > HeldLines) { timy.Held.Dequeue(); timy.Incomplete = true; }
+                break;
+            case "N" when timy is not null:
+                var named = timy.Connected with { Serial = line.Text, Incomplete = timy.Incomplete };
+                if (line.Text.Length == 0) { timy.Silent = true; WriteLocked(named); break; }
+                _unknown.Remove(line.Id);
+                WriteLocked(named);
+                if (!_selection.Accepts(line.Id)) { break; }
+                // What is left of a line whose beginning was left out is no whole line.
+                if (timy.Incomplete) { WriteLocked(new("J", line.Id, "", line.ReceivedAt)); }
+                foreach (var held in timy.Held) { WriteLocked(held); }
+                foreach (var other in _unknown.Values) { other.Held.Clear(); other.Incomplete = false; }
+                break;
+            case "D": _unknown.Remove(line.Id); break;
+            case "F":
+                if (line.Text == _flush) { _acknowledged = true; }
+                else if (!_barriers.ContainsKey(line.Text)) { return; }
+                _heldAnswers.Add(line);
+                break;
+        }
+        // An answer waits while a Timy that may be the chosen one is being asked and has sent something before it.
+        if (_heldAnswers.Count == 0 || (_selection.SelectedId.Length == 0 && _unknown.Values.Any(x => !x.Silent && x.Held.Count != 0))) { return; }
+        foreach (var answer in _heldAnswers) { WriteLocked(answer); }
+        _heldAnswers.Clear();
+    }
+
+    private void WriteLocked(TimyHostLine line)
+    {
+        if (_completed) { return; }
+        // Another Timy connecting or disconnecting is only a status notice to this subscriber: it never counts against
+        // the timing-data backlog, and it is left out when the backlog is full.
+        var unrelated = false;
+        switch (line.Kind)
+        {
+            case "C": unrelated = !_selection.Connect(line.Id, line.Serial); break;
+            // The name of the selected Timy is a status notice too.
+            case "N": if (!_selection.Accepts(line.Id)) { return; } unrelated = true; break;
+            case "I": unrelated = true; break;
+            case "D": unrelated = !_selection.Disconnect(line.Id); break;
+            case "T" when !_selection.Accepts(line.Id): return;
+        }
+        if (unrelated)
+        {
+            if (line.Kind == "D" || Volatile.Read(ref _notices) >= NoticeRoom) { return; }
+            Interlocked.Increment(ref _notices);
+            if (!_lines.Writer.TryWrite(line with { Notice = true })) { Interlocked.Decrement(ref _notices); }
+            return;
+        }
+        // The stop answer counts when it arrives, however full this backlog is: the lines before it are all here.
+        // Another subscriber's answer is none of this one's.
+        var answer = line.Kind == "F" && line.Text == _flush;
+        if (line.Kind == "F" && !answer && !_barriers.ContainsKey(line.Text)) { return; }
+        if (answer) { _acknowledged = true; }
+        // Only device lines count against the backlog: a flush answer waiting in the queue never makes the next
+        // impulse look like an overflow.
+        var data = line.Kind != "F";
+        if (!data || Interlocked.Increment(ref _data) <= backlog)
+        {
+            if (_lines.Writer.TryWrite(line)) { return; }
+        }
+        if (data) { Interlocked.Decrement(ref _data); }
+        if (answer) { CompleteLocked(null); return; }
+        _overflowed = true;
+        CompleteLocked(new IOException("Timy USB input is waiting longer than its buffer allows (storage too slow). Receiving starts again; check device memory/backup for impulses of this interruption."));
     }
 
     internal void Complete(Exception? error = null) { lock (_gate) { CompleteLocked(error); } }
