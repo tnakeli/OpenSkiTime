@@ -87,7 +87,7 @@ Seeds, dates and the clock are supplied explicitly, as today's rules require.
 
 ### RaceSession
 
-One object owns the open file and its session generation, which changes on every open. It keeps three selections apart: what the operator is **looking at**, what capture is **armed for** and what Live is **publishing**.
+One object holds the state of the open file and its session generation, which changes on every open and close. It belongs to `SeriesWorkspace`, which owns the file. It keeps three selections apart: what the operator is **looking at**, what capture is **armed for** and what Live is **publishing**. It also holds the series as the application last read or saved it, and the operator name saved with every change.
 
 It publishes `SessionChanged` after each commit and after operational changes such as HOLD, with a rising sequence number and the affected scopes. Events may be merged, but never lose a scope. A view that misses a number reads again. A change by another process has no event, so one connection that stays open watches the file's `data_version`, as automatic backup already does.
 
@@ -95,7 +95,7 @@ What is shown together is read together. Results, PDFs, the timing report and an
 
 ### Locks and long operations
 
-The order is fixed: series gate, timing state gate, store write semaphore, database transaction. No code holding the timing gate calls back into the series gate, and no code holding either one waits for the UI thread.
+The order is fixed: series gate, timing state gate (or the lifecycle gate of the supporting clocks), capture ownership, store write gate, database transaction. `OrderedGate` knows the place of each gate, and in the tests taking one out of order fails at once. No code holding the timing gate calls back into the series gate, and no code holding either one waits for the UI thread.
 
 A change is admitted one at a time, but **admission is released before anything that can wait**: a device message that never ends, storage that needs a retry, an approval, another process or the network. Such work becomes an operation with an ID that can be followed. Stop and Retry stay reachable for every timing role at all times. Today's code already avoids this trap in `AuxiliaryTimingWorkspace.SwitchRunAsync`; a single queue around everything would bring it back.
 
@@ -135,7 +135,7 @@ Unassigned impulses, a wrong DNF or starters who have not started yet do not cha
 
 **Reading a run that is being timed.** Results, Draw and Timing report call `TimingReplay.Restore` without the active sessions, which reports a running capture as interrupted. An agent will ask for results during a run, so one projection service returns the live projection for the active run and replay for the others. It is part of the read-only milestone. Its rankings are marked provisional and are a type of their own, so they cannot be approved or sent. Official results still require a completed, stopped capture.
 
-**What may be changed during capture** stays as it is today:
+**What may be changed during capture** stays as it is today. The event file asks `CapturePermissions`, the only place with these rules, before every write:
 
 | Allowed for the capturing application | Blocked until capture stops |
 |---|---|
@@ -394,10 +394,10 @@ Sharing a pull request changes neither the order nor what "Done when" asks for: 
 | **0a Baseline** | Tag the commit. Record races from the **unchanged** application, with the seeds, times and identities it happened to use, and measure speed ([section 12](#12-proving-that-nothing-broke)) | The recordings can be read and their races calculated again |
 | **0b Rehearsal** | Supply clock, seeds and IDs from outside in a small pull request of its own, checked against 0a. Scenario format, drivers, references | The rehearsal finds every fault planted on purpose |
 | **0c Checks** | Open questions in [section 14](#14-open-questions-tested-first) | Each question has a tested answer |
-| **1a Contracts** | `CommandContext`, one operator identity, `RaceSession`, targets, lock order, capture permission table | The UI works as before on the new session |
-| **1b Audit** | Schema version 6, receipts, change log, every write family | UI changes show origin `Desktop`; a failed audit write rolls back in every family |
-| **2 Read-only control** | Pipe host, catalogue, CLI, `openskitime mcp`, live projections, setting, connection status, packaging, signing. Inventory, generated reference, the CI check and the rules in both `AGENTS.md` files | Claude Code, Claude Desktop and Codex answer questions about an open race, also during a run; reads change nothing; a new button without a command fails CI |
-| **3a Safeguards** | Approvals and card, open-edit handling, shutdown sequence, file rules | Tested with one harmless command from each class that can run, and a refusal from Application only |
+| **1a Contracts** | `RaceSession`, one operator identity, lock order, capture permission table | The UI works as before on the new session |
+| **1b Audit** | `CommandContext` with the origin of a change, schema version 6, receipts, change log, every write family | UI changes show origin `Desktop`; a failed audit write rolls back in every family |
+| **2 Read-only control** | Targets and the `basis` token, pipe host, catalogue, CLI, `openskitime mcp`, live projections, setting, connection status, packaging, signing. Inventory, generated reference, the CI check and the rules in both `AGENTS.md` files | Claude Code, Claude Desktop and Codex answer questions about an open race, also during a run; reads change nothing; a new button without a command fails CI |
+| **3a Safeguards** | `SessionChanged` events, changes made by another process, approvals and card, open-edit handling, shutdown sequence, file rules | Tested with one harmless command from each class that can run, and a refusal from Application only |
 | **3b Preparation** | Series, competitions, competitors, import, categories, race information. Until 5b, an agent cannot create, open or close a series or change the view while Timing is open | An agent prepares an event while the operator edits another row |
 | **4 Start lists** | Draw, next run, moves, bibs, Club blocks | A redraw waits for approval; the same seed gives the same list as before |
 | **5a Capture service** | Move capture orchestration out of the view model, same behaviour | Existing timing tests pass unchanged; device stress test passes on real Timy hardware |
