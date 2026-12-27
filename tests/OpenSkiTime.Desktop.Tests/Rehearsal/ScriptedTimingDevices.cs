@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using OpenSkiTime.Application;
@@ -14,7 +15,8 @@ internal sealed class ScriptedTimingDevices : IDisposable
     public const string TimingA = "A", BClock = "B", HandStart = "hand start", HandFinish = "hand finish";
     private static readonly TimeSpan s_offset = TimeSpan.FromHours(2);
     private readonly Func<TimingConnection, ITimingSource?>? _previous = TimingSourceFactory.TestSource;
-    private readonly Dictionary<string, Source> _open = new(StringComparer.OrdinalIgnoreCase);
+    // The captures open and close their sources on threads of their own.
+    private readonly ConcurrentDictionary<string, Source> _open = new(StringComparer.OrdinalIgnoreCase);
 
     public ScriptedTimingDevices() => TimingSourceFactory.TestSource = connection =>
         connection.Source == TimingSourceType.TimyUsb && connection.UsbId.Contains("REHEARSAL", StringComparison.Ordinal)
@@ -49,7 +51,7 @@ internal sealed class ScriptedTimingDevices : IDisposable
             owner._open[id] = this;
             status("Connected · Timy");
             try { await Task.Delay(Timeout.Infinite, ct); }
-            finally { if (owner._open.GetValueOrDefault(id) == this) { owner._open.Remove(id); } Receive = null; }
+            finally { owner._open.TryRemove(new(id, this)); Receive = null; }
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

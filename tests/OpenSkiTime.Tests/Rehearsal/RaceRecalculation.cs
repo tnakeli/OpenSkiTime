@@ -85,12 +85,18 @@ internal static class RaceRecalculation
     private static IEnumerable<string> CheckTimes(TimingSnapshot timing)
     {
         var observations = timing.Observations.ToDictionary(x => x.Observation.Key, x => x.Observation);
-        var typed = timing.Audit.Where(x => x.After.Kind == DecisionKind.Time).Select(x => x.After.CompetitorId).ToHashSet();
+        // The newest net time decision counts; undoing or clearing one gives the racer the measured time again.
+        var typed = timing.Audit.Where(x => x.After is { Kind: DecisionKind.Time, CompetitorId: not null }).GroupBy(x => x.After.CompetitorId!.Value)
+            .ToDictionary(x => x.Key, x => x.MaxBy(change => change.Id)!.After.Hundredths);
         var finished = timing.Results.Where(x => x.Status == TimingStatus.Finished).ToArray();
         foreach (var x in finished)
         {
             if (x.Rank != 1 + finished.Count(other => other.Hundredths < x.Hundredths)) { yield return $"bib {x.Bib} has rank {x.Rank}"; }
-            if (typed.Contains(x.CompetitorId)) { continue; } // the operator typed a net time
+            if (typed.GetValueOrDefault(x.CompetitorId) is { } entered)
+            {
+                if (entered != x.Hundredths) { yield return $"bib {x.Bib} has {x.Hundredths} hundredths, the operator entered {entered}"; }
+                continue;
+            }
             if (x.StartKey is null || x.FinishKey is null) { yield return $"bib {x.Bib} has a time without a start and a finish"; continue; }
             var start = observations[x.StartKey]; var finish = observations[x.FinishKey];
             var net = (finish.DeviceTicks - start.DeviceTicks) / TicksPerHundredth;

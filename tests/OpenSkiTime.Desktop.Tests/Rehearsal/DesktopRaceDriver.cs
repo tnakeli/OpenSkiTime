@@ -4,6 +4,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
+using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Timing;
 
@@ -43,9 +44,10 @@ internal sealed class DesktopRaceDriver : IAsyncDisposable
     public async Task<RaceStep> PerformAsync(RaceStep step)
     {
         _vm.SetStatus("");
+        var clock = DateTimeOffset.UtcNow;
         await DoAsync(step);
         Dispatcher.UIThread.RunJobs();
-        return step with { Saw = Seen() };
+        return step with { Clock = clock, Saw = Seen() };
     }
 
     private Task DoAsync(RaceStep step) => step switch
@@ -226,9 +228,11 @@ internal sealed class DesktopRaceDriver : IAsyncDisposable
         if (!_vm.IsTimingConnected) { throw new InvalidOperationException("Timing is not received: " + _vm.TimingProblem); }
         if (_vm.TimingStartRole.SourceType == TimingSourceType.TimyUsb)
         {
-            string[] devices = [ScriptedTimingDevices.TimingA, .. _vm.HasBackupClockRoles ? [ScriptedTimingDevices.BClock] : Array.Empty<string>(),
+            string[] others = [.. _vm.HasBackupClockRoles ? [ScriptedTimingDevices.BClock] : Array.Empty<string>(),
                 .. _vm.HandTimingRoles.Select(r => r.Role == TimingRole.HandStart ? ScriptedTimingDevices.HandStart : ScriptedTimingDevices.HandFinish)];
-            await UntilAsync(() => devices.All(_devices.IsOpen), "the timing devices are open");
+            // The B Clock and the hand clocks follow the timing to another run a moment later, while their devices stay open.
+            await UntilAsync(() => _devices.IsOpen(ScriptedTimingDevices.TimingA) && others.All(d => _devices.IsOpen(d)
+                && _workspace.Auxiliary!.State(Role(d)) is { IsActive: true } state && state.ListId == _workspace.Timing!.ListId), "every timing device is received in this run");
         }
     }
 
@@ -280,7 +284,15 @@ internal sealed class DesktopRaceDriver : IAsyncDisposable
     private async Task SavedAsync(DeviceSends x, long expected)
     {
         await UntilAsync(() => Saved(x.Device) >= expected && _workspace.Timing!.Pending == 0, $"{x.Packets.Count} packet(s) of device {x.Device} are saved");
-        // The impulse is assigned right after it is saved, under the same lock as this command.
+        if (x.Device == ScriptedTimingDevices.TimingA)
+        {
+            // An input is saved first and decoded after that. What the event file holds says which impulses must come of it.
+            var timing = _workspace.Timing!;
+            var decoded = TimingReplay.Restore(await _workspace.ReadTimingAsync(timing.ListId!.Value), new AlgeDecoderFactory()).Observations
+                .Where(o => !o.Observation.Key.EndsWith(":interrupted", StringComparison.Ordinal)).Select(o => o.Observation.Key).ToArray();
+            await UntilAsync(() => timing.Snapshot is { } snapshot && decoded.All(snapshot.Observations.Select(o => o.Observation.Key).ToHashSet().Contains), "the input is decoded");
+        }
+        // An impulse is assigned under the same lock in which it was decoded, and this command waits for that lock.
         await _vm.ApplyFollowTimingOrderCommand.ExecuteAsync(null);
         _vm.RefreshTiming();
     }

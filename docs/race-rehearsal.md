@@ -11,7 +11,7 @@ Each race has three files:
 | File | Contents |
 |---|---|
 | `<race>.ost.gz` | The event file as the application saved it, compressed |
-| `<race>.steps.json` | Every step of the operator and every line of the timing devices, and what the operator was told after it |
+| `<race>.steps.json` | Every step of the operator and every line of the timing devices, with the time on the clock of the application and what the operator was told after it |
 | `<race>.outcome.txt` | The outcome as text: start lists with their seeds, a checksum of the original device input, impulses, assignments, corrections, results, penalty and results XML |
 
 Every racer, club and official is invented.
@@ -39,9 +39,10 @@ Every racer, club and official is invented.
 - calculates the race again and compares it with `outcome.txt`, line by line;
 - draws every list again from its saved seed, and makes the second-run order again from the results of the first run;
 - works out net times and ranks from the impulses with a calculation of its own, and compares them with the application;
-- creates the results XML again and compares it with the saved one, apart from the software version.
+- creates the results XML again and compares it with the saved one, apart from the software version;
+- checks that the application still reads the saved results XML byte for byte as it is in the file.
 
-`RaceRecalculation` does the last three for any event file. Its messages name no racer, so it can also be used on copies of real events.
+`RaceRecalculation` does the second, third and fourth for any event file. Its messages name no racer, so it can also be used on copies of real events.
 
 A recording also contains what the application did in situations where another behaviour would be better. It is a record of version 0.7.2, not a requirement. In `interrupted-capture`, for example, the results XML is refused at the end of the race, because a capture that was cut off by a power failure never gets an end time.
 
@@ -81,17 +82,17 @@ Version 0.7.2 on the maintainer's laptop (Windows 11, 16 logical processors):
 
 | Milliseconds from the device | Median | 95 % | Longest |
 |---|---|---|---|
-| Saved, first 100 impulses | 10.9 | 15.5 | 96.3 |
-| Saved, last 100 impulses | 12.2 | 15.4 | 18.9 |
-| Shown with the racer, first 100 impulses | 110.2 | 194.5 | 401.1 |
-| Shown with the racer, last 100 impulses | 107.2 | 190.8 | 202.9 |
+| Saved, first 100 impulses | 11.1 | 18.6 | 97.0 |
+| Saved, last 100 impulses | 12.5 | 15.8 | 22.6 |
+| Shown with the racer, first 100 impulses | 136.5 | 231.8 | 395.4 |
+| Shown with the racer, last 100 impulses | 127.4 | 210.1 | 219.9 |
 
-The Timing view is refreshed ten times a second, which explains most of the time to the screen. The number of racers makes no difference to either.
+Shown means drawn in the list of timestamps, in the row of the racer. The Timing view is refreshed ten times a second, which explains most of that time. The number of racers makes no difference to either.
 
 | Input | Packets | Longest queue | Seconds until saved |
 |---|---|---|---|
 | The memory of the run, printed at 30 records a second | 301 | 1 | 9.9 |
-| Impulses that arrive at once | 500 | 500 | 4.5 |
+| Impulses that arrive at once | 500 | 500 | 5.0 |
 
 A later version must stay within these limits on the same computer:
 

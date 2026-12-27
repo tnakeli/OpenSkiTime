@@ -43,6 +43,9 @@ namespace OpenSkiTime.Tests.Rehearsal;
 [JsonDerivedType(typeof(PowerFailure), "power failure")]
 internal abstract record RaceStep
 {
+    /// <summary>The clock of the application when the step was done.</summary>
+    [JsonPropertyOrder(99), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? Clock { get; init; }
     [JsonPropertyOrder(100), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Saw { get; init; }
 }

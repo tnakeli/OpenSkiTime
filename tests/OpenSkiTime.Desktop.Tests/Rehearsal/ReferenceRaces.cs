@@ -383,7 +383,7 @@ internal static class ReferenceRaces
         var bibs = (await office.StartListAsync("SL", 1)).Plan.Entries.OrderBy(x => x.Position).Select(x => x.Bib).ToArray();
         static long Now() => DateTime.Now.TimeOfDay.Ticks / 1_000 * 1_000;
         // Records of a training session this morning and the ones of this race, in the order the device stored them.
-        var memory = Enumerable.Range(0, 3).Select(i => office.Line("A", i % 2, Now() - TimeSpan.FromHours(3).Ticks + i * TimeSpan.FromSeconds(40).Ticks)).ToList();
+        var memory = Enumerable.Range(0, 3).Select(i => office.Line("A", i % 2, (Now() + TimeSpan.FromHours(21).Ticks + i * TimeSpan.FromSeconds(40).Ticks) % TimeSpan.TicksPerDay)).ToList();
         for (var i = 0; i < 2; i++)
         {
             await office.SendAsync(Now(), [$"      {RaceOffice.Clock(Now())[..10]}  \r"]);

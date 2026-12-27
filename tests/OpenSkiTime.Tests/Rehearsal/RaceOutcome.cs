@@ -156,7 +156,7 @@ internal static partial class RaceOutcome
     }
     private static string Plain(string value) => CompactId().Replace(value.ReplaceLineEndings(" "), "<id>");
     private static string Racer(CompetitorValues x) => $"{x.FederationCode ?? "-"} {x.Surname} {x.FirstName}";
-    private static string Position(int? channel) => channel switch { null => "unknown", 0 => "start", 1 => "finish", _ => "I" + (channel.Value - 1).ToString(CultureInfo.InvariantCulture) };
+    private static string Position(int? channel) => channel switch { null => "unknown", 0 => "start", 1 => "finish", >= 100 => "C" + (channel.Value - 100).ToString(CultureInfo.InvariantCulture) + " without a role", _ => "I" + (channel.Value - 1).ToString(CultureInfo.InvariantCulture) };
     private static string Time(TimingObservation x) => x.DeviceTicks is { } ticks ? TimingTime.FormatTimeOfDay(ticks, x.Precision) : "--:--:--";
     private static string Marks(TimingResult x) => (x.StartManual ? " m(start)" : "") + (x.FinishManual ? " m(finish)" : "") + (x.StartEet ? " e(start)" : "") + (x.FinishEet ? " e(finish)" : "");
 }

@@ -3,7 +3,9 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
 using OpenSkiTime.Domain;
@@ -84,15 +86,25 @@ public sealed class CaptureSpeedMeasurement
         var given = Stopwatch.GetTimestamp();
         await driver.DeliverAsync(RaceOffice.Arrival(at), [line]);
         var time = RaceOffice.Clock(at);
-        // Shown means shown with its racer: the impulse itself can appear one refresh earlier.
-        while (!driver.ViewModel.TimestampRows.Where(x => x.Bib is not null).SelectMany(x => x.Cells).Any(x => x is not null && x.Time.StartsWith(time, StringComparison.Ordinal)))
+        // Shown means drawn in the list of timestamps in the row of its racer: the impulse itself can appear one refresh earlier.
+        while (!IsDrawn(window, time))
         {
             if (Stopwatch.GetElapsedTime(given) > TimeSpan.FromSeconds(30)) { throw new TimeoutException($"The impulse {line.Trim()} of channel {channel} was not shown."); }
             await Task.Delay(1);
         }
-        window.UpdateLayout();
         var screen = Stopwatch.GetElapsedTime(given).TotalMilliseconds;
         return (Stopwatch.GetElapsedTime(given, await saving).TotalMilliseconds, screen);
+    }
+
+    private static bool IsDrawn(MainWindow window, string time)
+    {
+        // The rows are looked up first, because drawing a frame for every look would slow the application down.
+        if (window.DataContext is not MainViewModel vm || !vm.TimestampRows.Any(x => Has(x, time))) { return false; }
+        using var frame = window.CaptureRenderedFrame();
+        return frame is not null && window.GetVisualDescendants().OfType<DataGrid>().Single(x => x.Name == "TimestampsGrid").GetVisualDescendants().OfType<DataGridRow>()
+            .Where(x => x.IsEffectivelyVisible && x.DataContext is TimingTimestampRow row && Has(row, time))
+            .SelectMany(x => x.GetVisualDescendants().OfType<TextBlock>()).Any(x => x.IsEffectivelyVisible && x.Bounds.Width > 0 && x.Text?.StartsWith(time[..11], StringComparison.Ordinal) == true);
+        static bool Has(TimingTimestampRow row, string time) => row.Bib is not null && row.Cells.Any(x => x?.Time.StartsWith(time, StringComparison.Ordinal) == true);
     }
 
     private static async Task<(int Packets, int Deepest, double Seconds)> FloodAsync(DesktopRaceDriver driver, TimingWorkspace timing, long at, string[] lines, TimeSpan interval)
@@ -125,7 +137,9 @@ public sealed class CaptureSpeedMeasurement
         void Row(string name, IEnumerable<double> values)
         {
             var sorted = values.Order().ToArray();
-            text.Append(CultureInfo.InvariantCulture, $"| {name} | {sorted.Length} | {sorted[sorted.Length / 2]:0.0} | {sorted[(int)(sorted.Length * 0.95)]:0.0} | {sorted[^1]:0.0} |\n");
+            var median = (sorted[(sorted.Length - 1) / 2] + sorted[sorted.Length / 2]) / 2;
+            var most = sorted[(sorted.Length * 95 + 99) / 100 - 1]; // at least 95 % took this long or less
+            text.Append(CultureInfo.InvariantCulture, $"| {name} | {sorted.Length} | {median:0.0} | {most:0.0} | {sorted[^1]:0.0} |\n");
         }
         text.Append(CultureInfo.InvariantCulture, $"{RuntimeInformation.OSDescription}, {Environment.ProcessorCount} logical processors, {RuntimeInformation.FrameworkDescription}\n\n");
         text.Append("| Milliseconds from the device | Impulses | Median | 95 % | Longest |\n|---|---|---|---|---|\n");

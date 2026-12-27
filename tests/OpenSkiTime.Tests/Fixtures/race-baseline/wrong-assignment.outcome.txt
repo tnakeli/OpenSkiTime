@@ -25,44 +25,44 @@ COMPETITION SGW | Synthetic Women's Super G | 2026-12-12 | SuperG | Fis | runs 1
     990160 ORAASTO Venla | 2001 CZE Female | Driftwood Racing
     990175 ORAOLAN Pihla | 2001 SLO Female | Highland Edge
   RUN 1 START LIST Female revision 1
-    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 54FEC80B1F81F77F211CA661A7B0D96F | points list 0527
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 0FAD4A64BB5080360C8BFF3BFBC0BA89 | points list 0527
     first group 15, reverse 30, first bib 1, skipped
-      1. bib   1 990175 ORAOLAN Pihla | First group |  | 110.21
-      2. bib   2 990134 NIVELLI Wilma | First group |  | 54.03
-      3. bib   3 990160 ORAASTO Venla | First group |  | 89.58
-      4. bib   4 990106 SALERMA Hilla | First group |  | 14.54
+      1. bib   1 990126 RINASTO Saga | First group |  | 43.51
+      2. bib   2 990101 TUNAVIK Jonna | First group |  | 7.95
+      3. bib   3 990106 SALERMA Hilla | First group |  | 14.54
+      4. bib   4 990160 ORAASTO Venla | First group |  | 89.58
       5. bib   5 990113 TAVULLA Noora | First group |  | 24.72
       6. bib   6 990149 VIRONEN Greta | First group |  | 75.03
-      7. bib   7 990101 TUNAVIK Jonna | First group |  | 7.95
-      8. bib   8 990126 RINASTO Saga | First group |  | 43.51
+      7. bib   7 990175 ORAOLAN Pihla | First group |  | 110.21
+      8. bib   8 990134 NIVELLI Wilma | First group |  | 54.03
   RUN 1 TIMING revision 1 | real timing | complete
-    capture Timy 2/3 · USB | closed | packets 18 sha256 F8353A2B3F9B41B8
-      1 bib   1 ORAOLAN Pihla Finished 0:57.61 | start #1 finish #3
+    capture Timy 2/3 · USB | closed | packets 18 sha256 829EF9A69DF55E6C
+      1 bib   7 ORAOLAN Pihla Finished 0:57.61 | start #14 finish #17
       2 bib   6 VIRONEN Greta Finished 0:58.51 | start #12 finish #15
-      3 bib   2 NIVELLI Wilma Finished 0:59.42 | start #2 finish #5
-      4 bib   4 SALERMA Hilla Finished 0:59.45 | start #6 finish #10
-      5 bib   7 TUNAVIK Jonna Finished 0:59.46 | start #14 finish #17
-      6 bib   5 TAVULLA Noora Finished 0:59.69 | start #9 finish #13
-      7 bib   8 RINASTO Saga Finished 0:59.94 | start #16 finish #18
-      8 bib   3 ORAASTO Venla Finished 1:44.00 | start #4 finish #11
-      #1 start 10:00:00.0134 -> bib 1 | Assigned
-      #2 start 10:00:40.3936 -> bib 2 | Assigned
-      #3 finish 10:00:57.6251 -> bib 1 | Assigned
-      #4 start 10:01:21.4994 -> bib 3 | Assigned
-      #5 finish 10:01:39.8211 -> bib 2 | Assigned
-      #6 start 10:02:00.7570 -> bib 4 | Assigned
+      3 bib   8 NIVELLI Wilma Finished 0:59.42 | start #16 finish #18
+      4 bib   2 TUNAVIK Jonna Finished 0:59.46 | start #2 finish #5
+      5 bib   5 TAVULLA Noora Finished 0:59.69 | start #9 finish #13
+      6 bib   4 ORAASTO Venla Finished 0:59.73 | start #6 finish #10
+      7 bib   1 RINASTO Saga Finished 0:59.94 | start #1 finish #3
+      8 bib   3 SALERMA Hilla Finished 1:44.00 | start #4 finish #11
+      #1 start 10:00:01.7366 -> bib 1 | Assigned
+      #2 start 10:00:41.4752 -> bib 2 | Assigned
+      #3 finish 10:01:01.6833 -> bib 1 | Assigned
+      #4 start 10:01:20.7570 -> bib 3 | Assigned
+      #5 finish 10:01:40.9427 -> bib 2 | Assigned
+      #6 start 10:02:01.4994 -> bib 4 | Assigned
       #7 start 10:02:35.1422 -> nobody | Ignored
       #8 start 10:02:38.1422 -> nobody | Ignored
       #9 start 10:02:41.1422 -> bib 5 | Assigned
-      #10 finish 10:03:00.2131 -> bib 4 | Assigned
-      #11 finish 10:03:05.4994 -> bib 3 | Assigned
+      #10 finish 10:03:01.2356 -> bib 4 | Assigned
+      #11 finish 10:03:04.7570 -> bib 3 | Assigned
       #12 start 10:03:21.1048 -> bib 6 | Assigned
       #13 finish 10:03:40.8350 -> bib 5 | Assigned
-      #14 start 10:04:01.4752 -> bib 7 | Assigned
+      #14 start 10:04:00.0134 -> bib 7 | Assigned
       #15 finish 10:04:19.6187 -> bib 6 | Assigned
-      #16 start 10:04:41.7366 -> bib 8 | Assigned
-      #17 finish 10:05:00.9427 -> bib 7 | Assigned
-      #18 finish 10:05:41.6833 -> bib 8 | Assigned
+      #16 start 10:04:40.3936 -> bib 8 | Assigned
+      #17 finish 10:04:57.6251 -> bib 7 | Assigned
+      #18 finish 10:05:39.8211 -> bib 8 | Assigned
       change 1: Assignment #1 => Assignment #1 to bib 1 | Race Secretary | Race queue: expected bib
       change 2: Assignment #2 => Assignment #2 to bib 2 | Race Secretary | Race queue: expected bib
       change 3: Assignment #3 => Assignment #3 to bib 1 | Race Secretary | Race queue: expected bib
@@ -88,21 +88,21 @@ COMPETITION SGW | Synthetic Women's Super G | 2026-12-12 | SuperG | Fis | runs 1
       change 23: Assignment #17 => Assignment #17 to bib 7 | Race Secretary | Race queue: expected bib
       change 24: Assignment #18 => Assignment #18 to bib 8 | Race Secretary | Race queue: expected bib
   RESULTS
-      1 bib   1 990175 ORAOLAN Pihla | 0:57.61 | — | 0:57.61 |
+      1 bib   7 990175 ORAOLAN Pihla | 0:57.61 | — | 0:57.61 |
       2 bib   6 990149 VIRONEN Greta | 0:58.51 | — | 0:58.51 |
-      3 bib   2 990134 NIVELLI Wilma | 0:59.42 | — | 0:59.42 |
-      4 bib   4 990106 SALERMA Hilla | 0:59.45 | — | 0:59.45 |
-      5 bib   7 990101 TUNAVIK Jonna | 0:59.46 | — | 0:59.46 |
-      6 bib   5 990113 TAVULLA Noora | 0:59.69 | — | 0:59.69 |
-      7 bib   8 990126 RINASTO Saga | 0:59.94 | — | 0:59.94 |
-      8 bib   3 990160 ORAASTO Venla | 1:44.00 | — | 1:44.00 |
-    penalty 8.48 applied 23.00 | A 144.75 B 144.75 C 204.70 | F 1190
-      bib   1 race points 0
-      bib   2 race points 37.39
+      3 bib   8 990134 NIVELLI Wilma | 0:59.42 | — | 0:59.42 |
+      4 bib   2 990101 TUNAVIK Jonna | 0:59.46 | — | 0:59.46 |
+      5 bib   5 990113 TAVULLA Noora | 0:59.69 | — | 0:59.69 |
+      6 bib   4 990160 ORAASTO Venla | 0:59.73 | — | 0:59.73 |
+      7 bib   1 990126 RINASTO Saga | 0:59.94 | — | 0:59.94 |
+      8 bib   3 990106 SALERMA Hilla | 1:44.00 | — | 1:44.00 |
+    penalty -14.72 applied 23.00 | A 144.75 B 144.75 C 436.69 | F 1190
+      bib   1 race points 48.13
+      bib   2 race points 38.21
       bib   3 race points 958.24
-      bib   4 race points 38.01
+      bib   4 race points 43.79
       bib   5 race points 42.96
       bib   6 race points 18.59
-      bib   7 race points 38.21
-      bib   8 race points 48.13
-  RESULTS XML revision 1 | FIN9123.xml | penalty 8.48 applied 23.0 | sha256 F5C2638330F045C0
+      bib   7 race points 0
+      bib   8 race points 37.39
+  RESULTS XML revision 1 | FIN9123.xml | penalty -14.72 applied 23.0 | sha256 4E817811CD31E043

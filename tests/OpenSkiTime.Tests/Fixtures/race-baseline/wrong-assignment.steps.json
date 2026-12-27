@@ -1,7 +1,7 @@
 {
  "name": "wrong-assignment",
  "purpose": "A racer who overtakes another, a false start, impulses on HOLD and undone corrections",
- "recordedWith": "OpenSkiTime 0.7.2+9e56789b492f1c455d22c1858c5a431ab64d91d6",
+ "recordedWith": "OpenSkiTime 0.7.2+c06996e45b427b500dfce6835e3f09fd1cfa9537",
  "steps": [
   {
    "do": "store points list",
@@ -120,6 +120,7 @@
      }
     ]
    },
+   "clock": "2026-12-27T20:15:12.4252338+00:00",
    "saw": []
   },
   {
@@ -133,6 +134,7 @@
     "nation": "FIN",
     "season": "2026/27"
    },
+   "clock": "2026-12-27T20:15:12.427006+00:00",
    "saw": [
     "Event series created and saved."
    ]
@@ -170,6 +172,7 @@
     },
     "courseLengthMeters": 640
    },
+   "clock": "2026-12-27T20:15:12.5586826+00:00",
    "saw": [
     "Competition saved."
    ]
@@ -177,12 +180,14 @@
   {
    "do": "paste entries",
    "table": "Code\tSurname\tFirst name\tYear\tGender\tNation\tClub\tSGW\n990101\tTUNAVIK\tJonna\t2002\tWomen\tSWE\tJuniper Slopes\tX\n990106\tSALERMA\tHilla\t1998\tWomen\tAUT\tCirrus Ski\tX\n990113\tTAVULLA\tNoora\t2005\tWomen\tITA\tJuniper Slopes\tX\n990126\tRINASTO\tSaga\t2004\tWomen\tGER\tAurora Alpine\tX\n990134\tNIVELLI\tWilma\t2007\tWomen\tITA\tDriftwood Racing\tX\n990149\tVIRONEN\tGreta\t2003\tWomen\tUSA\tEmber Peak\tX\n990160\tORAASTO\tVenla\t2001\tWomen\tCZE\tDriftwood Racing\tX\n990175\tORAOLAN\tPihla\t2001\tWomen\tSLO\tHighland Edge\tX\n",
+   "clock": "2026-12-27T20:15:12.5937891+00:00",
    "saw": [
     "Saved 8 new, 0 changed and 0 deleted competitors."
    ]
   },
   {
    "do": "update points",
+   "clock": "2026-12-27T20:15:12.6173351+00:00",
    "saw": [
     "FIS list 0527: 0 competitors updated. Review the highlighted cells, then Save."
    ]
@@ -242,12 +247,14 @@
      }
     }
    ],
+   "clock": "2026-12-27T20:15:12.6173997+00:00",
    "saw": []
   },
   {
    "do": "draw",
    "competition": "SGW",
    "run": 1,
+   "clock": "2026-12-27T20:15:12.6374411+00:00",
    "saw": [
     "Start list saved. Drawn with FIS points list 0527, valid 2026-12-03–2026-12-16."
    ]
@@ -259,12 +266,14 @@
    "bClock": false,
    "handStart": false,
    "handFinish": false,
+   "clock": "2026-12-27T20:15:12.6637173+00:00",
    "saw": []
   },
   {
    "do": "open timing",
    "competition": "SGW",
    "run": 1,
+   "clock": "2026-12-27T20:15:12.6688238+00:00",
    "saw": [
     "Timing is on HOLD. Check the race, then resume each timing position before assigning impulses.",
     "next start -, next finish -, on course",
@@ -275,6 +284,7 @@
    "do": "set input",
    "position": "start",
    "on": true,
+   "clock": "2026-12-27T20:15:12.6860271+00:00",
    "saw": [
     "Start resumed. Incoming impulses can be assigned.",
     "next start 1, next finish -, on course",
@@ -285,6 +295,7 @@
    "do": "set input",
    "position": "finish",
    "on": true,
+   "clock": "2026-12-27T20:15:12.6860814+00:00",
    "saw": [
     "Finish resumed. Incoming impulses can be assigned.",
     "next start 1, next finish -, on course"
@@ -293,10 +304,11 @@
   {
    "do": "device sends",
    "device": "A",
-   "at": "10:00:00.058",
+   "at": "10:00:01.781",
    "packets": [
-    " 0001 C0  10:00:00.0134 00\r"
+    " 0001 C0  10:00:01.7366 00\r"
    ],
+   "clock": "2026-12-27T20:15:12.6906215+00:00",
    "saw": [
     "next start 2, next finish 1, on course 1"
    ]
@@ -304,10 +316,11 @@
   {
    "do": "device sends",
    "device": "A",
-   "at": "10:00:40.438",
+   "at": "10:00:41.520",
    "packets": [
-    " 0002 C0  10:00:40.3936 00\r"
+    " 0002 C0  10:00:41.4752 00\r"
    ],
+   "clock": "2026-12-27T20:15:12.7163281+00:00",
    "saw": [
     "next start 3, next finish 1, on course 1 2"
    ]
@@ -315,10 +328,11 @@
   {
    "do": "device sends",
    "device": "A",
-   "at": "10:00:57.670",
+   "at": "10:01:01.728",
    "packets": [
-    " 0003 C1  10:00:57.6251 00\r"
+    " 0003 C1  10:01:01.6833 00\r"
    ],
+   "clock": "2026-12-27T20:15:12.7391113+00:00",
    "saw": [
     "next start 3, next finish 2, on course 2"
    ]
@@ -326,10 +340,11 @@
   {
    "do": "device sends",
    "device": "A",
-   "at": "10:01:21.544",
+   "at": "10:01:20.802",
    "packets": [
-    " 0004 C0  10:01:21.4994 00\r"
+    " 0004 C0  10:01:20.7570 00\r"
    ],
+   "clock": "2026-12-27T20:15:12.7663185+00:00",
    "saw": [
     "next start 4, next finish 2, on course 2 3"
    ]
@@ -337,10 +352,11 @@
   {
    "do": "device sends",
    "device": "A",
-   "at": "10:01:39.866",
+   "at": "10:01:40.987",
    "packets": [
-    " 0005 C1  10:01:39.8211 00\r"
+    " 0005 C1  10:01:40.9427 00\r"
    ],
+   "clock": "2026-12-27T20:15:12.7851979+00:00",
    "saw": [
     "next start 4, next finish 3, on course 3"
    ]
@@ -348,10 +364,11 @@
   {
    "do": "device sends",
    "device": "A",
-   "at": "10:02:00.802",
+   "at": "10:02:01.544",
    "packets": [
-    " 0006 C0  10:02:00.7570 00\r"
+    " 0006 C0  10:02:01.4994 00\r"
    ],
+   "clock": "2026-12-27T20:15:12.8097007+00:00",
    "saw": [
     "next start 5, next finish 3, on course 3 4"
    ]
@@ -363,6 +380,7 @@
    "packets": [
     " 0007 C0  10:02:35.1422 00\r"
    ],
+   "clock": "2026-12-27T20:15:12.837697+00:00",
    "saw": [
     "next start 6, next finish 3, on course 3 4 5"
    ]
@@ -370,6 +388,7 @@
   {
    "do": "return to start",
    "bib": 5,
+   "clock": "2026-12-27T20:15:13.0240941+00:00",
    "saw": [
     "Bib 5 restarted at start. Previous impulses retained. Next start is ready.",
     "next start 5, next finish 3, on course 3 4"
@@ -379,6 +398,7 @@
    "do": "set input",
    "position": "start",
    "on": false,
+   "clock": "2026-12-27T20:15:13.0402641+00:00",
    "saw": [
     "Start on HOLD. Original impulses are still saved.",
     "next start -, next finish 3, on course 3 4",
@@ -392,6 +412,7 @@
    "packets": [
     " 0008 C0  10:02:38.1422 00\r"
    ],
+   "clock": "2026-12-27T20:15:13.0404362+00:00",
    "saw": [
     "next start -, next finish 3, on course 3 4",
     "HOLD start",
@@ -403,6 +424,7 @@
    "position": "start",
    "time": "10:02:38.1422",
    "reason": "Start wand tested",
+   "clock": "2026-12-27T20:15:13.076437+00:00",
    "saw": [
     "Ignored 1 timestamp. Select an ignored row to undo the change.",
     "next start -, next finish 3, on course 3 4",
@@ -413,6 +435,7 @@
    "do": "set input",
    "position": "start",
    "on": true,
+   "clock": "2026-12-27T20:15:13.101819+00:00",
    "saw": [
     "Start resumed. Incoming impulses can be assigned.",
     "next start 5, next finish 3, on course 3 4"
@@ -425,6 +448,7 @@
    "packets": [
     " 0009 C0  10:02:41.1422 00\r"
    ],
+   "clock": "2026-12-27T20:15:13.1020511+00:00",
    "saw": [
     "next start 6, next finish 3, on course 3 4 5"
    ]
@@ -432,10 +456,11 @@
   {
    "do": "device sends",
    "device": "A",
-   "at": "10:03:00.258",
+   "at": "10:03:01.280",
    "packets": [
-    " 0010 C1  10:03:00.2131 00\r"
+    " 0010 C1  10:03:01.2356 00\r"
    ],
+   "clock": "2026-12-27T20:15:13.125409+00:00",
    "saw": [
     "next start 6, next finish 4, on course 4 5"
    ]
@@ -443,10 +468,11 @@
   {
    "do": "assign time",
    "position": "finish",
-   "time": "10:03:00.2131",
+   "time": "10:03:01.2356",
    "bib": 4,
+   "clock": "2026-12-27T20:15:13.1534559+00:00",
    "saw": [
-    "Finish 10:03:00.2131000 assigned to Bib 4. Original timestamp retained.",
+    "Finish 10:03:01.2356000 assigned to Bib 4. Original timestamp retained.",
     "next start 6, next finish 3, on course 3 5"
    ]
   },
@@ -454,6 +480,7 @@
    "do": "expect next",
    "position": "finish",
    "bib": 3,
+   "clock": "2026-12-27T20:15:13.1625817+00:00",
    "saw": [
     "next start 6, next finish 3, on course 3 5"
    ]
@@ -461,10 +488,11 @@
   {
    "do": "device sends",
    "device": "A",
-   "at": "10:03:05.544",
+   "at": "10:03:04.802",
    "packets": [
-    " 0011 C1  10:03:05.4994 00\r"
+    " 0011 C1  10:03:04.7570 00\r"
    ],
+   "clock": "2026-12-27T20:15:13.1645293+00:00",
    "saw": [
     "next start 6, next finish 5, on course 5"
    ]
@@ -476,6 +504,7 @@
    "packets": [
     " 0012 C0  10:03:21.1048 00\r"
    ],
+   "clock": "2026-12-27T20:15:13.3564101+00:00",
    "saw": [
     "next start 7, next finish 5, on course 5 6"
    ]
@@ -487,6 +516,7 @@
    "packets": [
     " 0013 C1  10:03:40.8350 00\r"
    ],
+   "clock": "2026-12-27T20:15:13.3832459+00:00",
    "saw": [
     "next start 7, next finish 6, on course 6"
    ]
@@ -494,10 +524,11 @@
   {
    "do": "device sends",
    "device": "A",
-   "at": "10:04:01.520",
+   "at": "10:04:00.058",
    "packets": [
-    " 0014 C0  10:04:01.4752 00\r"
+    " 0014 C0  10:04:00.0134 00\r"
    ],
+   "clock": "2026-12-27T20:15:13.4077687+00:00",
    "saw": [
     "next start 8, next finish 6, on course 6 7"
    ]
@@ -509,6 +540,7 @@
    "packets": [
     " 0015 C1  10:04:19.6187 00\r"
    ],
+   "clock": "2026-12-27T20:15:13.4347044+00:00",
    "saw": [
     "next start 8, next finish 7, on course 7"
    ]
@@ -520,12 +552,14 @@
     1
    ],
    "status": "DNF",
+   "clock": "2026-12-27T20:15:13.4679478+00:00",
    "saw": [
     "next start 8, next finish 7, on course 7"
    ]
   },
   {
    "do": "undo last",
+   "clock": "2026-12-27T20:15:13.4806098+00:00",
    "saw": [
     "next start 8, next finish 7, on course 7"
    ]
@@ -536,6 +570,7 @@
     6
    ],
    "status": "Clear",
+   "clock": "2026-12-27T20:15:13.4926918+00:00",
    "saw": [
     "next start 8, next finish 7, on course 7"
    ]
@@ -543,10 +578,11 @@
   {
    "do": "device sends",
    "device": "A",
-   "at": "10:04:41.781",
+   "at": "10:04:40.438",
    "packets": [
-    " 0016 C0  10:04:41.7366 00\r"
+    " 0016 C0  10:04:40.3936 00\r"
    ],
+   "clock": "2026-12-27T20:15:13.5056102+00:00",
    "saw": [
     "next start -, next finish 7, on course 7 8"
    ]
@@ -554,10 +590,11 @@
   {
    "do": "device sends",
    "device": "A",
-   "at": "10:05:00.987",
+   "at": "10:04:57.670",
    "packets": [
-    " 0017 C1  10:05:00.9427 00\r"
+    " 0017 C1  10:04:57.6251 00\r"
    ],
+   "clock": "2026-12-27T20:15:13.5321194+00:00",
    "saw": [
     "next start -, next finish 8, on course 8"
    ]
@@ -565,10 +602,11 @@
   {
    "do": "device sends",
    "device": "A",
-   "at": "10:05:41.728",
+   "at": "10:05:39.866",
    "packets": [
-    " 0018 C1  10:05:41.6833 00\r"
+    " 0018 C1  10:05:39.8211 00\r"
    ],
+   "clock": "2026-12-27T20:15:13.5649922+00:00",
    "saw": [
     "next start -, next finish -, on course"
    ]
@@ -576,6 +614,7 @@
   {
    "do": "save results XML",
    "competition": "SGW",
+   "clock": "2026-12-27T20:15:13.6114739+00:00",
    "saw": [
     "FIS XML revision 1 saved to FIN9123.xml."
    ]

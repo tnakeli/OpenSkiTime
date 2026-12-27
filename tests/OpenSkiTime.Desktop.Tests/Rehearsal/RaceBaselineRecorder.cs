@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Text;
 using Avalonia.Headless.XUnit;
 using Microsoft.Data.Sqlite;
 using Xunit;
@@ -21,6 +20,7 @@ public sealed class RaceBaselineRecorder
     {
         if (Environment.GetEnvironmentVariable(FolderVariable) is not { Length: > 0 } target) { Assert.Skip($"Set {FolderVariable} to record the reference races."); return; }
         var race = ReferenceRaces.All[name];
+        Directory.CreateDirectory(target);
         var folder = Directory.CreateTempSubdirectory("openskitime-record-").FullName;
         try
         {
@@ -44,7 +44,7 @@ public sealed class RaceBaselineRecorder
                 Assert.Empty((await RaceRecalculation.CheckAsync(workspace)).Differences);
                 return await RaceOutcome.ReadAsync(workspace);
             });
-            Assert.DoesNotContain(Environment.UserName, Encoding.UTF8.GetString(file) + outcome, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal([DesktopRaceDriver.Operator], RaceRecording.Operators(file));
             new RaceRecording(name, new(name, race.Purpose, recordedWith, office.Steps), outcome, file).Write(target);
         }
         finally { Directory.Delete(folder, recursive: true); }

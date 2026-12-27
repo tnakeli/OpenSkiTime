@@ -31,66 +31,66 @@ COMPETITION SGW | Synthetic Women's Super G | 2026-12-12 | SuperG | Fis | runs 1
     990174 NIVOLAN Ulla | 1998 FIN Female | Icefall Club
     990191 TAVANDER Cilla | 2006 CZE Female | Icefall Club
   RUN 1 START LIST Female revision 1
-    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed C409213F009294F92DCBAD3F4AE2BE93 | points list 0527
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 2D80CBB52B0D006561A3E44966A8DC72 | points list 0527
     first group 15, reverse 30, first bib 1, skipped
-      1. bib   1 990137 NIVULLA Freja | First group |  | 57.49
-      2. bib   2 990119 MERONEN Tilda | First group |  | 33.38
-      3. bib   3 990130 TAVITTI Aino | First group |  | 48.13
-      4. bib   4 990109 KAROLAN Riina | First group |  | 19.02
-      5. bib   5 990162 NIVITTI Kaisu | First group |  | 92.15
-      6. bib   6 990124 SORAVIK Liisa | First group |  | 40.29
-      7. bib   7 990103 LUMONEN Riina | First group |  | 11.12
-      8. bib   8 990112 HAVULLA Tilda | First group |  | 23.26
-      9. bib   9 990143 PELONEN Zelda | First group |  | 66.25
-     10. bib  10 990106 SALERMA Hilla | First group |  | 14.54
+      1. bib   1 990106 SALERMA Hilla | First group |  | 14.54
+      2. bib   2 990137 NIVULLA Freja | First group |  | 57.49
+      3. bib   3 990103 LUMONEN Riina | First group |  | 11.12
+      4. bib   4 990102 VIRELLI Tilda | First group |  | 9.88
+      5. bib   5 990109 KAROLAN Riina | First group |  | 19.02
+      6. bib   6 990143 PELONEN Zelda | First group |  | 66.25
+      7. bib   7 990130 TAVITTI Aino | First group |  | 48.13
+      8. bib   8 990119 MERONEN Tilda | First group |  | 33.38
+      9. bib   9 990162 NIVITTI Kaisu | First group |  | 92.15
+     10. bib  10 990112 HAVULLA Tilda | First group |  | 23.26
      11. bib  11 990174 NIVOLAN Ulla | First group |  | 108.22
      12. bib  12 990191 TAVANDER Cilla | First group |  | 131.08
-     13. bib  13 990102 VIRELLI Tilda | First group |  | 9.88
-     14. bib  14 990151 ORAERMA Venla | First group |  | 77.45
+     13. bib  13 990151 ORAERMA Venla | First group |  | 77.45
+     14. bib  14 990124 SORAVIK Liisa | First group |  | 40.29
   RUN 1 TIMING revision 1 | real timing | complete
-    capture Timy 2/3 · USB | closed | packets 27 sha256 436266C5D363FA14
-      1 bib   7 LUMONEN Riina Finished 0:52.40 | start #13 finish #14
-      2 bib   2 MERONEN Tilda Finished 0:52.53 | start #3 finish #4
-      3 bib  10 SALERMA Hilla Finished 0:52.78 | start #19 finish #20
-      4 bib   1 NIVULLA Freja Finished 0:52.94 | start #1 finish #2
-      5 bib   6 SORAVIK Liisa Finished 0:53.56 | start #11 finish #12
-      6 bib   9 PELONEN Zelda Finished 0:53.91 | start #17 finish #18
-      7 bib   8 HAVULLA Tilda Finished 0:54.10 | start #15 finish #16
+    capture Timy 2/3 · USB | closed | packets 27 sha256 C6C986AFB252C266
+      1 bib   3 LUMONEN Riina Finished 0:52.40 | start #5 finish #6
+      2 bib   8 MERONEN Tilda Finished 0:52.53 | start #15 finish #16
+      3 bib   1 SALERMA Hilla Finished 0:52.78 | start #1 finish #2
+      4 bib   2 NIVULLA Freja Finished 0:52.94 | start #3 finish #4
+      5 bib  14 SORAVIK Liisa Finished 0:53.56 | start #27 finish #28
+      6 bib   6 PELONEN Zelda Finished 0:53.91 | start #11 finish #12
+      7 bib  10 HAVULLA Tilda Finished 0:54.10 | start #19 finish #20
       8 bib  11 NIVOLAN Ulla Finished 0:54.33 | start #21 finish #22
-      9 bib   5 NIVITTI Kaisu Finished 0:54.48 | start #9 finish #10
-     10 bib   3 TAVITTI Aino Finished 0:54.62 | start #5 finish #6
-     11 bib  14 ORAERMA Venla Finished 0:55.08 | start #27 finish #28
-     12 bib   4 KAROLAN Riina Finished 0:55.19 | start #7 finish #8
+      9 bib   9 NIVITTI Kaisu Finished 0:54.48 | start #17 finish #18
+     10 bib   7 TAVITTI Aino Finished 0:54.62 | start #13 finish #14
+     11 bib  13 ORAERMA Venla Finished 0:55.08 | start #25 finish #26
+     12 bib   5 KAROLAN Riina Finished 0:55.19 | start #9 finish #10
      12 bib  12 TAVANDER Cilla Finished 0:55.19 e(finish) | start #23 finish #24
-     14 bib  13 VIRELLI Tilda Finished 0:55.42 | start #25 finish #26
-      #1 start 10:00:00.9442 -> bib 1 | Assigned
-      #2 finish 10:00:53.8859 -> bib 1 | Assigned
-      #3 start 10:01:00.6578 -> bib 2 | Assigned
-      #4 finish 10:01:53.1882 -> bib 2 | Assigned
-      #5 start 10:02:01.6096 -> bib 3 | Assigned
-      #6 finish 10:02:56.2311 -> bib 3 | Assigned
-      #7 start 10:03:00.0120 -> bib 4 | Assigned
-      #8 finish 10:03:55.2070 -> bib 4 | Assigned
-      #9 start 10:04:00.3726 -> bib 5 | Assigned
-      #10 finish 10:04:54.8555 -> bib 5 | Assigned
-      #11 start 10:05:00.5194 -> bib 6 | Assigned
-      #12 finish 10:05:54.0836 -> bib 6 | Assigned
-      #13 start 10:06:01.9012 -> bib 7 | Assigned
-      #14 finish 10:06:54.3037 -> bib 7 | Assigned
-      #15 start 10:07:01.7992 -> bib 8 | Assigned
-      #16 finish 10:07:55.9001 -> bib 8 | Assigned
-      #17 start 10:08:01.9180 -> bib 9 | Assigned
-      #18 finish 10:08:55.8359 -> bib 9 | Assigned
-      #19 start 10:09:00.4730 -> bib 10 | Assigned
-      #20 finish 10:09:53.2562 -> bib 10 | Assigned
+     14 bib   4 VIRELLI Tilda Finished 0:55.42 | start #7 finish #8
+      #1 start 10:00:00.4730 -> bib 1 | Assigned
+      #2 finish 10:00:53.2562 -> bib 1 | Assigned
+      #3 start 10:01:00.9442 -> bib 2 | Assigned
+      #4 finish 10:01:53.8859 -> bib 2 | Assigned
+      #5 start 10:02:01.9012 -> bib 3 | Assigned
+      #6 finish 10:02:54.3037 -> bib 3 | Assigned
+      #7 start 10:03:01.0690 -> bib 4 | Assigned
+      #8 finish 10:03:56.4894 -> bib 4 | Assigned
+      #9 start 10:04:00.0120 -> bib 5 | Assigned
+      #10 finish 10:04:55.2070 -> bib 5 | Assigned
+      #11 start 10:05:01.9180 -> bib 6 | Assigned
+      #12 finish 10:05:55.8359 -> bib 6 | Assigned
+      #13 start 10:06:01.6096 -> bib 7 | Assigned
+      #14 finish 10:06:56.2311 -> bib 7 | Assigned
+      #15 start 10:07:00.6578 -> bib 8 | Assigned
+      #16 finish 10:07:53.1882 -> bib 8 | Assigned
+      #17 start 10:08:00.3726 -> bib 9 | Assigned
+      #18 finish 10:08:54.8555 -> bib 9 | Assigned
+      #19 start 10:09:01.7992 -> bib 10 | Assigned
+      #20 finish 10:09:55.9001 -> bib 10 | Assigned
       #21 start 10:10:01.7760 -> bib 11 | Assigned
       #22 finish 10:10:56.1083 -> bib 11 | Assigned
       #23 start 10:11:00.0466 -> bib 12 | Assigned
       #24 finish 10:11:55.2430 -> bib 12 | Assigned | typed Eet
-      #25 start 10:12:01.0690 -> bib 13 | Assigned
-      #26 finish 10:12:56.4894 -> bib 13 | Assigned
-      #27 start 10:13:01.4218 -> bib 14 | Assigned
-      #28 finish 10:13:56.5114 -> bib 14 | Assigned
+      #25 start 10:12:01.4218 -> bib 13 | Assigned
+      #26 finish 10:12:56.5114 -> bib 13 | Assigned
+      #27 start 10:13:00.5194 -> bib 14 | Assigned
+      #28 finish 10:13:54.0836 -> bib 14 | Assigned
       change 1: Assignment #1 => Assignment #1 to bib 1 | Race Secretary | Race queue: expected bib
       change 2: Assignment #2 => Assignment #2 to bib 1 | Race Secretary | Race queue: expected bib
       change 3: Assignment #3 => Assignment #3 to bib 2 | Race Secretary | Race queue: expected bib
@@ -120,63 +120,63 @@ COMPETITION SGW | Synthetic Women's Super G | 2026-12-12 | SuperG | Fis | runs 1
       change 27: Assignment #26 => Assignment #26 to bib 13 | Race Secretary | Race queue: expected bib
       change 28: Assignment #27 => Assignment #27 to bib 14 | Race Secretary | Race queue: expected bib
       change 29: Assignment #28 => Assignment #28 to bib 14 | Race Secretary | Race queue: expected bib
-    B capture Timy 2/3 · USB | closed | packets 28 sha256 4AB821CBF5051EF2
-      B start 10:00:00.9562
-      B finish 10:00:53.8984
-      B start 10:01:00.6699
-      B finish 10:01:53.2011
-      B start 10:02:01.6217
-      B finish 10:02:56.2435
-      B start 10:03:00.0241
-      B finish 10:03:55.2196
-      B start 10:04:00.3850
-      B finish 10:04:54.8682
-      B start 10:05:00.5318
-      B finish 10:05:54.0960
-      B start 10:06:01.9131
-      B finish 10:06:54.3166
-      B start 10:07:01.8115
-      B finish 10:07:55.9129
-      B start 10:08:01.9303
-      B finish 10:08:55.8484
-      B start 10:09:00.4853
-      B finish 10:09:53.2687
+    B capture Timy 2/3 · USB | closed | packets 28 sha256 5D0A35D91A08EABC
+      B start 10:00:00.4849
+      B finish 10:00:53.2690
+      B start 10:01:00.9564
+      B finish 10:01:53.8986
+      B start 10:02:01.9130
+      B finish 10:02:54.3165
+      B start 10:03:01.0811
+      B finish 10:03:56.5020
+      B start 10:04:00.0243
+      B finish 10:04:55.2198
+      B start 10:05:01.9304
+      B finish 10:05:55.8485
+      B start 10:06:01.6218
+      B finish 10:06:56.2436
+      B start 10:07:00.6697
+      B finish 10:07:53.2009
+      B start 10:08:00.3844
+      B finish 10:08:54.8683
+      B start 10:09:01.8112
+      B finish 10:09:55.9126
       B start 10:10:01.7881
       B finish 10:10:56.1206
       B start 10:11:00.0585
       B finish 10:11:55.2556
-      B start 10:12:01.0808
-      B finish 10:12:56.5017
-      B start 10:13:01.4338
-      B finish 10:13:56.5242
+      B start 10:12:01.4336
+      B finish 10:12:56.5240
+      B start 10:13:00.5313
+      B finish 10:13:54.0962
   RESULTS
-      1 bib   7 990103 LUMONEN Riina | 0:52.40 | — | 0:52.40 |
-      2 bib   2 990119 MERONEN Tilda | 0:52.53 | — | 0:52.53 |
-      3 bib  10 990106 SALERMA Hilla | 0:52.78 | — | 0:52.78 |
-      4 bib   1 990137 NIVULLA Freja | 0:52.94 | — | 0:52.94 |
-      5 bib   6 990124 SORAVIK Liisa | 0:53.56 | — | 0:53.56 |
-      6 bib   9 990143 PELONEN Zelda | 0:53.91 | — | 0:53.91 |
-      7 bib   8 990112 HAVULLA Tilda | 0:54.10 | — | 0:54.10 |
+      1 bib   3 990103 LUMONEN Riina | 0:52.40 | — | 0:52.40 |
+      2 bib   8 990119 MERONEN Tilda | 0:52.53 | — | 0:52.53 |
+      3 bib   1 990106 SALERMA Hilla | 0:52.78 | — | 0:52.78 |
+      4 bib   2 990137 NIVULLA Freja | 0:52.94 | — | 0:52.94 |
+      5 bib  14 990124 SORAVIK Liisa | 0:53.56 | — | 0:53.56 |
+      6 bib   6 990143 PELONEN Zelda | 0:53.91 | — | 0:53.91 |
+      7 bib  10 990112 HAVULLA Tilda | 0:54.10 | — | 0:54.10 |
       8 bib  11 990174 NIVOLAN Ulla | 0:54.33 | — | 0:54.33 |
-      9 bib   5 990162 NIVITTI Kaisu | 0:54.48 | — | 0:54.48 |
-     10 bib   3 990130 TAVITTI Aino | 0:54.62 | — | 0:54.62 |
-     11 bib  14 990151 ORAERMA Venla | 0:55.08 | — | 0:55.08 |
-     12 bib   4 990109 KAROLAN Riina | 0:55.19 | — | 0:55.19 |
+      9 bib   9 990162 NIVITTI Kaisu | 0:54.48 | — | 0:54.48 |
+     10 bib   7 990130 TAVITTI Aino | 0:54.62 | — | 0:54.62 |
+     11 bib  13 990151 ORAERMA Venla | 0:55.08 | — | 0:55.08 |
+     12 bib   5 990109 KAROLAN Riina | 0:55.19 | — | 0:55.19 |
      12 bib  12 990191 TAVANDER Cilla | 0:55.19 | — | 0:55.19 |
-     14 bib  13 990102 VIRELLI Tilda | 0:55.42 | — | 0:55.42 |
+     14 bib   4 990102 VIRELLI Tilda | 0:55.42 | — | 0:55.42 |
     penalty 12.39 applied 23.00 | A 122.59 B 77.82 C 76.53 | F 1190
-      bib   1 race points 12.26
-      bib   2 race points 2.95
-      bib   3 race points 50.42
-      bib   4 race points 63.36
-      bib   5 race points 47.24
-      bib   6 race points 26.34
-      bib   7 race points 0
-      bib   8 race points 38.61
-      bib   9 race points 34.29
-      bib  10 race points 8.63
+      bib   1 race points 8.63
+      bib   2 race points 12.26
+      bib   3 race points 0
+      bib   4 race points 68.58
+      bib   5 race points 63.36
+      bib   6 race points 34.29
+      bib   7 race points 50.42
+      bib   8 race points 2.95
+      bib   9 race points 47.24
+      bib  10 race points 38.61
       bib  11 race points 43.83
       bib  12 race points 63.36
-      bib  13 race points 68.58
-      bib  14 race points 60.86
-  RESULTS XML revision 1 | FIN9123.xml | penalty 12.39 applied 23.0 | sha256 96C23850BF0BB13C
+      bib  13 race points 60.86
+      bib  14 race points 26.34
+  RESULTS XML revision 1 | FIN9123.xml | penalty 12.39 applied 23.0 | sha256 716BD378BED6EA44
