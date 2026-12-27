@@ -1,10 +1,11 @@
 #Requires -Version 7.0
 [CmdletBinding()]
-param([Parameter(Mandatory)][string] $Installer, [switch] $VerifySignatures)
+param([Parameter(Mandatory)][string] $Installer, [Parameter(Mandatory)][string] $Version, [switch] $VerifySignatures)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or !$env:RUNNER_TEMP) { throw 'Installer acceptance runs only on an ephemeral GitHub Windows runner.' }
 $installerPath = [IO.Path]::GetFullPath($Installer)
 if (!(Test-Path -LiteralPath $installerPath)) { throw 'Installer not found.' }
+& (Join-Path $PSScriptRoot 'Assert-InstallerVersion.ps1') -Installer $installerPath -Version $Version
 $directory = Join-Path $env:RUNNER_TEMP ('OpenSkiTime-installer-test-' + [guid]::NewGuid().ToString('N'))
 function Run-Setup([string] $Executable, [string[]] $Arguments) {
     $process = Start-Process -FilePath $Executable -ArgumentList $Arguments -WindowStyle Hidden -Wait -PassThru
