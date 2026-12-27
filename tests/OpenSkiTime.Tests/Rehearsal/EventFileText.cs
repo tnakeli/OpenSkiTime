@@ -20,7 +20,9 @@ internal sealed partial class EventFileText
     private readonly Dictionary<string, string> _hashes = new(StringComparer.Ordinal);
     private readonly StringBuilder _text = new();
 
-    private EventFileText() { }
+    private readonly Regex _version;
+
+    private EventFileText(string version) => _version = new(@"(?<![\d.])" + Regex.Escape(version) + @"(?![\d.])", RegexOptions.CultureInvariant);
 
     public string Text => _text.ToString();
 
@@ -29,11 +31,12 @@ internal sealed partial class EventFileText
     /// A file of an earlier version of the application. Only the tables and columns that it has are read, so that the two can
     /// be compared.
     /// </param>
-    public static EventFileText Read(byte[] eventFile, byte[]? older = null) => RaceRecording.ReadDatabase(eventFile, connection => Read(connection, older));
+    /// <param name="version">The version of the application that wrote the file, when it is not the present one.</param>
+    public static EventFileText Read(byte[] eventFile, byte[]? older = null, string? version = null) => RaceRecording.ReadDatabase(eventFile, connection => Read(connection, older, version));
 
-    public static EventFileText Read(SqliteConnection connection, byte[]? older = null)
+    public static EventFileText Read(SqliteConnection connection, byte[]? older = null, string? version = null)
     {
-        var result = new EventFileText();
+        var result = new EventFileText(version ?? ProductInfo.Version);
         var known = older is null ? null : RaceRecording.ReadDatabase(older, Columns);
         var tables = Columns(connection).Where(x => known?.ContainsKey(x.Key) != false).OrderBy(x => x.Key, StringComparer.Ordinal)
             .Select(x => (Name: x.Key, Rows: RaceRecording.Rows(connection, $"SELECT * FROM \"{x.Key}\"{Order(connection, x.Key)}")
@@ -127,7 +130,7 @@ internal sealed partial class EventFileText
             if (!_hashes.TryGetValue(x.Value, out var name)) { _hashes[x.Value] = name = string.Create(CultureInfo.InvariantCulture, $"hash-{_hashes.Count + 1}"); }
             return name;
         });
-        return ProgramVersion.Replace(text, "<version>");
+        return _version.Replace(text, "<version>");
     }
 
     private string NewIdentity(Guid value)
@@ -136,7 +139,6 @@ internal sealed partial class EventFileText
         return _identities[value] = string.Create(CultureInfo.InvariantCulture, $"identity-{_identities.Count(x => x.Value.StartsWith("identity-", StringComparison.Ordinal)) + 1}");
     }
 
-    private static readonly Regex ProgramVersion = new(@"(?<![\d.])" + Regex.Escape(ProductInfo.Version) + @"(?![\d.])", RegexOptions.CultureInvariant);
     // Draw seeds are 32 upper-case digits without hyphens, so they are never taken for an identity.
     [GeneratedRegex("(?<![0-9A-Fa-f])(?:[0-9a-f]{32}|[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})(?![0-9A-Fa-f])")] private static partial Regex Identity();
     [GeneratedRegex("(?<![0-9A-Fa-f])(?:[0-9A-F]{64}|[0-9a-f]{64})(?![0-9A-Fa-f])")] private static partial Regex Hash();

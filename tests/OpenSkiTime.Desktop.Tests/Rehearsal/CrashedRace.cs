@@ -28,7 +28,7 @@ internal sealed partial class CrashedRace
     internal sealed record Placing(int Bib, TimingStatus Status, long? Hundredths, int? Rank);
     internal sealed record Assigned(int Channel, string Time, int Bib);
 
-    private const string PlanFile = "plan.json", ProgressFile = "progress.txt", RaceFolder = "race";
+    private const string PlanFile = "plan.json", ProgressFile = "progress.txt", KilledFile = "killed.txt", RaceFolder = "race";
     private readonly RaceRecording _recording;
     private readonly IReadOnlyList<Moment> _moments;
 
@@ -36,6 +36,14 @@ internal sealed partial class CrashedRace
 
     /// <summary>How many times the whole race changes the event file.</summary>
     public int Changes => _moments[^1].Changes;
+
+    /// <summary>The first change of the last step of this kind.</summary>
+    public CrashPlan FirstChangeOfLast<TStep>(bool saved) where TStep : RaceStep
+    {
+        var steps = _recording.Script.Steps;
+        var last = Enumerable.Range(0, steps.Count).Last(i => steps[i] is TStep && _moments[i + 1].Changes > _moments[i].Changes);
+        return new(_recording.Name, _moments[last].Changes + 1, saved);
+    }
 
     /// <summary>Runs the race without an interruption and keeps what the event file held after every step.</summary>
     public static async Task<CrashedRace> PrepareAsync(string name)
@@ -81,7 +89,10 @@ internal sealed partial class CrashedRace
         {
             if (!IsRace(file, race)) { return; }
             if (!saved) { begun++; }
-            if (begun == plan.Change && saved == plan.Saved) { Process.GetCurrentProcess().Kill(); Thread.Sleep(Timeout.Infinite); }
+            if (begun != plan.Change || saved != plan.Saved) { return; }
+            File.WriteAllText(Path.Combine(folder, KilledFile), plan.ToString());
+            Process.GetCurrentProcess().Kill();
+            Thread.Sleep(Timeout.Infinite);
         });
         await using var progress = new StreamWriter(Path.Combine(folder, ProgressFile)) { AutoFlush = true };
         await PerformAsync(RaceRecording.Read(plan.Race), race, async _ => await progress.WriteLineAsync("done"));
@@ -120,9 +131,11 @@ internal sealed partial class CrashedRace
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(2));
-        // A process that ends by itself has printed the summary of its test run.
-        if ((await output).Contains("TEST EXECUTION SUMMARY", StringComparison.Ordinal)) { throw new RaceDiffersException($"The application was not killed.\n{await output}\n{await errors}"); }
+        var late = false;
+        try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(2)); }
+        catch (TimeoutException) { late = true; process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
+        if (late || !File.Exists(Path.Combine(folder, KilledFile)))
+        { throw new RaceDiffersException($"The application {(late ? "was still running after two minutes" : "ended before the planned moment")}.\n{await output}\n{await errors}"); }
     }
 
     private async Task<string> GoOnAsync(string folder, int done)
@@ -166,7 +179,7 @@ internal sealed partial class CrashedRace
             if (step is OpenTiming open) { await DoAsync(open with { Meanwhile = null }); }
             // What had not reached the file is read from the memory of the device and given again.
             if (!Saved(journal, done + 1)) { if (step is DeviceSends) { await ExpectAsync(driver, DoAsync, steps[done - 1]); } await DoAsync(sent); }
-            await AssignAgainAsync(driver, DoAsync, _moments[done + 1], sent.Packets.Sum(x => x.Count(c => c == '\r')));
+            await AssignAgainAsync(driver, DoAsync, _moments[done], _moments[done + 1], sent.Packets.Sum(x => x.Count(c => c == '\r')));
         }
         // The application refuses the results XML of a run whose capture was interrupted.
         else if (step is SaveResultsXml && text.Contains("StoppedAt: null", StringComparison.Ordinal)) { how += ", and its capture has no end"; }
@@ -216,7 +229,7 @@ internal sealed partial class CrashedRace
 
     private static readonly string[] s_devices = [ScriptedTimingDevices.TimingA, ScriptedTimingDevices.BClock, ScriptedTimingDevices.HandStart, ScriptedTimingDevices.HandFinish];
 
-    private string[] Sent(string device, int steps) => _recording.Script.Steps.Take(steps).Select(x => x.Sent()).OfType<DeviceSends>().Where(x => x.Device == device).SelectMany(x => x.Packets).ToArray();
+    private string[] Sent(string device, int steps) => _recording.Script.Steps.Take(steps).Select(x => x.Sent()).OfType<DeviceSends>().Where(x => x.Device == device).SelectMany(x => x.Packets).Select(ScriptedTimingDevices.Envelope).ToArray();
     private bool Saved(IReadOnlyDictionary<string, IReadOnlyList<string>> journal, int steps) => s_devices.All(x => journal[x].Count >= Sent(x, steps).Length);
 
     // Everything the operator saw as saved, then at most the input of the interrupted step, in order and without a gap.
@@ -294,12 +307,15 @@ internal sealed partial class CrashedRace
         await SetAsync("finish", expected.Groups[2].Value, driver.Workspace.Timing!.ArmedFinish);
     }
 
-    // The last input may have been saved without its racer. The operator sees it among the times to review.
-    private static async Task AssignAgainAsync(DesktopRaceDriver driver, Func<RaceStep, Task> doAsync, Moment wanted, int most)
+    // The last input may have been saved without its racer. The operator sees it among the times to review. Earlier times
+    // must still have theirs.
+    private static async Task AssignAgainAsync(DesktopRaceDriver driver, Func<RaceStep, Task> doAsync, Moment before, Moment wanted, int most)
     {
         var now = (await RunsAsync(driver.Workspace)).SelectMany(x => x.Times).ToHashSet();
-        var missing = wanted.Runs.SelectMany(x => x.Times).Where(x => !now.Contains(x)).ToArray();
-        if (missing.Length > most) { throw new RaceDiffersException($"{missing.Length} times have lost their racer: {string.Join(", ", missing.Take(5).Select(x => x.ToString()))}"); }
+        Assigned[] Missing(Moment moment) => moment.Runs.SelectMany(x => x.Times).Where(x => !now.Contains(x)).ToArray();
+        var missing = Missing(wanted);
+        if (Missing(before) is { Length: > 0 } lost || (lost = missing).Length > most)
+        { throw new RaceDiffersException($"{lost.Length} times have lost their racer: {string.Join(", ", lost.Take(5).Select(x => x.ToString()))}"); }
         foreach (var x in missing) { await doAsync(new AssignTime(x.Channel switch { 0 => "start", 1 => "finish", _ => "intermediate:" + Number(x.Channel - 1) }, x.Time, x.Bib)); }
     }
 

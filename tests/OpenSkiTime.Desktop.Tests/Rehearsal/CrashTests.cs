@@ -32,8 +32,9 @@ public sealed class CrashTests
     {
         var race = await CrashedRace.PrepareAsync("wrong-assignment");
         // An impulse saved but not yet given to its racer, a decision that is not saved, and one that is.
-        foreach (var plan in (CrashPlan[])[new("wrong-assignment", race.Changes / 2, true), new("wrong-assignment", race.Changes * 2 / 3, false), new("wrong-assignment", race.Changes - 6, true)])
-        { TestContext.Current.SendDiagnosticMessage($"{plan}: {await race.RunAsync(plan)}"); }
+        Assert.EndsWith("DeviceSends: a part of it was saved", await race.RunAsync(race.FirstChangeOfLast<DeviceSends>(saved: true)), StringComparison.Ordinal);
+        Assert.EndsWith("Classify: nothing of it was saved", await race.RunAsync(race.FirstChangeOfLast<Classify>(saved: false)), StringComparison.Ordinal);
+        Assert.EndsWith("Classify: all of it was saved", await race.RunAsync(race.FirstChangeOfLast<Classify>(saved: true)), StringComparison.Ordinal);
     }
 
     [AvaloniaFact]

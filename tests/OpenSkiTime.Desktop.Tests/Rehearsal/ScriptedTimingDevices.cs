@@ -29,6 +29,13 @@ internal sealed class ScriptedTimingDevices : IDisposable
     /// <summary>Called once, when the application asks for the last input before the capture changes to another run.</summary>
     public Action? BeforeRunChange { get; set; }
 
+    /// <summary>What the USB helper of a Timy gives to the application for one packet of the device.</summary>
+    public static string Envelope(string packet)
+    {
+        var text = Convert.ToBase64String(Encoding.ASCII.GetBytes(packet));
+        return "{\"sdkBytes\":\"" + text + "\",\"sdkTextUtf8\":\"" + text + "\"}";
+    }
+
     /// <summary>Printed records follow each other in about 33 ms, as a Timy sends them.</summary>
     public async Task SendAsync(string device, DateOnly day, string at, IReadOnlyList<string> packets)
     {
@@ -36,11 +43,7 @@ internal sealed class ScriptedTimingDevices : IDisposable
         { throw new InvalidOperationException($"The application is not listening to device {device}."); }
         var received = new DateTimeOffset(day.ToDateTime(TimeOnly.Parse(at, CultureInfo.InvariantCulture)), s_offset);
         for (var i = 0; i < packets.Count; i++)
-        {
-            var text = Convert.ToBase64String(Encoding.ASCII.GetBytes(packets[i]));
-            await receive(new("alge-timy-sdk/v1", "Timy:1", "1", Encoding.UTF8.GetBytes("{\"sdkBytes\":\"" + text + "\",\"sdkTextUtf8\":\"" + text + "\"}"),
-                received.AddMilliseconds(33 * i)));
-        }
+        { await receive(new("alge-timy-sdk/v1", "Timy:1", "1", Encoding.UTF8.GetBytes(Envelope(packets[i])), received.AddMilliseconds(33 * i))); }
     }
 
     private sealed class Source(ScriptedTimingDevices owner, string id) : ITimingSource, IOrderedTimingSource

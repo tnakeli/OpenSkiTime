@@ -238,7 +238,14 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
 
     private async Task OpenTimingAsync(OpenTiming x)
     {
-        if (x.Meanwhile is { } sent) { _devices.BeforeRunChange = () => Dispatcher.UIThread.Post(() => ArriveInNewRun(sent, _workspace.Timing!.ListId), DispatcherPriority.Send); }
+        if (x.Meanwhile is { } sent)
+        {
+            _devices.BeforeRunChange = () =>
+            {
+                var leaving = _workspace.Timing!.ListId;
+                Dispatcher.UIThread.Post(() => ArriveInNewRun(sent, leaving), DispatcherPriority.Send);
+            };
+        }
         await _vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(Competition(x.Competition), x.Run));
         Require("open timing");
         if (_devices.BeforeRunChange is not null) { throw new InvalidOperationException("The capture did not change from one run to another."); }

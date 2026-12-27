@@ -67,7 +67,7 @@ public sealed class RandomRaceTests
                 RandomRace.CheckJournal(file, recording.Script.Steps);
                 // The event files are compared by the tables and columns that the earlier version had.
                 var older = await File.ReadAllBytesAsync(Path.Combine(folder, name, EventFile));
-                var text = RaceReference.Differences(EventFileText.Read(older).Text, EventFileText.Read(file, older).Text);
+                var text = RaceReference.Differences(EventFileText.Read(older, version: recording.Script.Version).Text, EventFileText.Read(file, older).Text);
                 if (text.Length > 0) { throw new RaceDiffersException("The event file is not as before:\n" + text); }
                 var others = now with { Parts = now.Parts.Where(x => x.Key != RaceReference.EventFilePart).ToDictionary() };
                 if (RaceReplay.Differences(others, folder) is { Length: > 0 } differences) { throw new RaceDiffersException(differences); }

@@ -3,10 +3,11 @@
 //
 // Usage: node scripts/plant-faults.mjs [--workers 3] [--only <parts of names, separated by commas>] [--keep]
 //
-// The faults are planted in Git worktrees of the present commit under the temporary directory, never in this working copy.
+// The faults are planted in Git worktrees of the present commit in a new temporary folder, never in this working copy.
+// The rehearsal first runs without a fault, and a fault counts as noticed only when a race failed.
 // Run by hand: every fault needs a build and up to a minute and a half of races.
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -88,26 +89,38 @@ async function check(copy) {
   }
   for (const [project, filters] of layers) {
     const test = await run('dotnet', ['test', '--project', project, '-c', 'Release', '--no-build', '--filter-class', ...filters, '--stop-on-fail', 'on'], copy);
-    if (!test.ok) { return { result: 'noticed', text: test.text }; }
+    if (!test.ok) { return { result: raceFailed(test.text) ? 'noticed' : 'TESTS BROKE', text: test.text }; }
   }
   return { result: 'NOT NOTICED', text: '' };
 }
+
+/** Whether a race failed, and not only the program that runs the races. */
+export const raceFailed = output => /^failed OpenSkiTime\.Tests\.Rehearsal\./m.test(output);
 
 async function main(args) {
   const option = name => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
   const only = option('--only');
   const queue = Object.entries(faults).filter(([name]) => !only || only.split(',').some(x => name.includes(x)));
-  const folder = path.join(tmpdir(), 'openskitime-faults');
+  const folder = mkdtempSync(path.join(tmpdir(), 'openskitime-faults-'));
   const logs = path.join(folder, 'logs');
-  mkdirSync(logs, { recursive: true });
+  mkdirSync(logs);
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   console.log(`${queue.length} faults in ${commit.slice(0, 7)}, one at a time. Logs: ${logs}`);
   const missed = [];
+  let sound = true;
+  // Without this, a rehearsal that always fails would seem to notice everything.
+  const withoutFault = async copy => {
+    const { result, text } = await check(copy);
+    sound = result === 'NOT NOTICED';
+    console.log(sound ? 'ok               without a fault' : `The rehearsal fails without a fault: ${result}\n${text}`);
+  };
+  let control;
   await Promise.all(Array.from({ length: Math.min(Number(option('--workers') ?? 3), queue.length) }, async (_, number) => {
     const copy = path.join(folder, `copy-${number + 1}`);
-    if (!existsSync(copy)) { execFileSync('git', ['worktree', 'add', '-q', '--detach', copy, commit], { cwd: root }); }
-    else { execFileSync('git', ['checkout', '-q', '--force', '--detach', commit], { cwd: copy }); }
+    execFileSync('git', ['worktree', 'add', '-q', '--detach', copy, commit], { cwd: root });
     try {
+      await (control ??= withoutFault(copy));
+      if (!sound) { return; }
       while (queue.length > 0) {
         const [name, edits] = queue.shift();
         const started = Date.now();
@@ -122,6 +135,7 @@ async function main(args) {
       if (!args.includes('--keep')) { execFileSync('git', ['worktree', 'remove', '--force', copy], { cwd: root }); }
     }
   }));
+  if (!sound) { return 1; }
   console.log(missed.length === 0 ? 'The rehearsal noticed every fault.' : `Not noticed: ${missed.length}\n  ${missed.join('\n  ')}`);
   return missed.length === 0 ? 0 : 1;
 }

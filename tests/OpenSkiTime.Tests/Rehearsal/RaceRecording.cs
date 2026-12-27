@@ -11,7 +11,11 @@ using OpenSkiTime.Persistence;
 namespace OpenSkiTime.Tests.Rehearsal;
 
 /// <summary>What was done to run a recorded race, and with which application.</summary>
-internal sealed record RaceScript(string Name, string Purpose, string RecordedWith, IReadOnlyList<RaceStep> Steps);
+internal sealed record RaceScript(string Name, string Purpose, string RecordedWith, IReadOnlyList<RaceStep> Steps)
+{
+    /// <summary>The version of the application that made the recording, as its reports and XML files show it.</summary>
+    [JsonIgnore] public string Version => ProductInfo.FromInformationalVersion(RecordedWith[(RecordedWith.LastIndexOf(' ') + 1)..]);
+}
 
 /// <summary>
 /// A race run with a released application and kept as a reference: the event file it saved, the steps that were done and

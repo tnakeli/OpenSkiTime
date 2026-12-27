@@ -310,7 +310,7 @@ internal sealed class RandomRace
     public static void CheckJournal(byte[] file, IEnumerable<RaceStep> steps)
     {
         var sent = steps.Where(x => x.Sent() is not null && DesktopRaceDriver.Refusal(x)?.StartsWith(DesktopRaceDriver.Refused, StringComparison.Ordinal) != true)
-            .Select(x => x.Sent()!).SelectMany(x => x.Packets.Select(packet => (x.Device, Packet: packet))).ToLookup(x => x.Device, x => x.Packet, StringComparer.Ordinal);
+            .Select(x => x.Sent()!).SelectMany(x => x.Packets.Select(packet => (x.Device, Packet: ScriptedTimingDevices.Envelope(packet)))).ToLookup(x => x.Device, x => x.Packet, StringComparer.Ordinal);
         foreach (var device in (string[])[ScriptedTimingDevices.TimingA, ScriptedTimingDevices.BClock, ScriptedTimingDevices.HandStart, ScriptedTimingDevices.HandFinish])
         {
             var saved = Journal(file, device);
@@ -319,14 +319,14 @@ internal sealed class RandomRace
         }
     }
 
-    /// <summary>The packets of a device in the event file, in the order they were saved.</summary>
+    /// <summary>The packets of a device in the event file, byte for byte, in the order they were saved.</summary>
     public static IReadOnlyList<string> Journal(byte[] file, string device) => RaceRecording.ReadDatabase(file, connection => Journal(connection, device));
 
     public static IReadOnlyList<string> Journal(SqliteConnection connection, string device)
     {
         var rows = device == ScriptedTimingDevices.TimingA ? RaceRecording.Rows(connection, "SELECT Bytes FROM RawTimingPackets ORDER BY rowid")
             : RaceRecording.Rows(connection, $"SELECT p.Bytes FROM AuxiliaryRawPackets p JOIN AuxiliaryCaptures c ON c.Id = p.SessionId WHERE c.Role = '{Role(device)}' ORDER BY p.rowid");
-        return rows.Select(x => JsonDocument.Parse((byte[])x[0].Value!).RootElement.GetProperty("sdkBytes").GetBytesFromBase64()).Select(Encoding.ASCII.GetString).ToArray();
+        return rows.Select(x => Encoding.UTF8.GetString((byte[])x[0].Value!)).ToArray();
     }
 
     private static AuxiliaryTimingRole Role(string device) => device == ScriptedTimingDevices.BClock ? AuxiliaryTimingRole.B
