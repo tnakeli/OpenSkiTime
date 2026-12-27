@@ -1,0 +1,245 @@
+EVENT Synthetic Club Evening | Synthetic Hill | Synthetic Ski Club | 2026-12-12 - 2026-12-12 | FIN | 2026/27
+  category U10: 2017-2018
+  category U12: 2015-2016
+  category U14: 2013-2014
+
+COMPETITION GS | Synthetic Club Race | 2026-12-12 | GiantSlalom | Club | runs 2 | intermediates 0 | codex -
+  ENTRIES 15
+    - HAVULLA Tilda | 2013 FIN Female | Icefall Club
+    - KAROLAN Riina | 2015 FIN Male | Highland Edge
+    - LUMONEN Riina | 2018 FIN Female | Aurora Alpine
+    - MERULLA Ulla | 2015 FIN Female | Juniper Slopes
+    - NIVOLAN Aino | 2018 FIN Female | Ember Peak
+    - ORAOVIK Aino | 2013 FIN Male | Highland Edge
+    - RINANDER Riina | 2014 FIN Female | Icefall Club
+    - SALERMA Hilla | 2016 FIN Male | Cirrus Ski
+    - TAVULLA Noora | 2014 FIN Female | Juniper Slopes
+    - TUNAVIK Ines | 2016 FIN Female | Driftwood Racing
+    - TUNAVIK Jonna | 2018 FIN Male | Juniper Slopes
+    - TUNITTI Saga | 2016 FIN Female | Highland Edge
+    - TUNUNEN Eevi | 2014 FIN Male | Driftwood Racing
+    - VALUNEN Kaisu | 2017 FIN Male | Glacier Line
+    - VIRELLI Tilda | 2017 FIN Female | Aurora Alpine
+  RUN 1 START LIST all revision 1
+    rules OpenSkiTime flexible start order v1 / SHA256-double-draw-v1 | seed per-block seeds | points list none
+    first group 15, reverse 30, first bib 1, skipped
+    block U12 | DrawAll | ReverseStartOrder 30 StartLast | first bib  | seed 175D1FDFE13DE02817D5362BDE58E51A
+    block U10 | DrawAll | ReverseStartOrder 30 StartLast | first bib 21 | seed F3D98D38FB247F12B6DADE25AD40A1AE
+    block U14 | DrawAll | ReverseStartOrder 30 StartLast | first bib 41 | seed B7B6851A0F1EB908177DA303D3FEE504
+      1. bib   1 - TUNAVIK Ines | Drawn | U12 |
+      2. bib   2 - SALERMA Hilla | Drawn | U12 |
+      3. bib   3 - KAROLAN Riina | Drawn | U12 |
+      4. bib   4 - TUNITTI Saga | Drawn | U12 |
+      5. bib   5 - MERULLA Ulla | Drawn | U12 |
+      6. bib  21 - TUNAVIK Jonna | Drawn | U10 |
+      7. bib  22 - VALUNEN Kaisu | Drawn | U10 |
+      8. bib  23 - LUMONEN Riina | Drawn | U10 |
+      9. bib  24 - NIVOLAN Aino | Drawn | U10 |
+     10. bib  25 - VIRELLI Tilda | Drawn | U10 |
+     11. bib  41 - TUNUNEN Eevi | Drawn | U14 |
+     12. bib  42 - ORAOVIK Aino | Drawn | U14 |
+     13. bib  43 - HAVULLA Tilda | Drawn | U14 |
+     14. bib  44 - TAVULLA Noora | Drawn | U14 |
+     15. bib  45 - RINANDER Riina | Drawn | U14 |
+  RUN 1 START LIST all revision 2
+    rules OpenSkiTime flexible start order v1 / SHA256-double-draw-v1 | seed per-block seeds | points list none
+    first group 15, reverse 30, first bib 1, skipped
+    block U12 | DrawAll | ReverseStartOrder 30 StartLast | first bib  | seed 175D1FDFE13DE02817D5362BDE58E51A
+    block U10 | DrawAll | ReverseStartOrder 30 StartLast | first bib 21 | seed 0575856D3F8687B62BB6FA05A27171E1
+    block U14 | DrawAll | ReverseStartOrder 30 StartLast | first bib 41 | seed B7B6851A0F1EB908177DA303D3FEE504
+      1. bib   1 - TUNAVIK Ines | Drawn | U12 |
+      2. bib   2 - SALERMA Hilla | Drawn | U12 |
+      3. bib   3 - KAROLAN Riina | Drawn | U12 |
+      4. bib   4 - TUNITTI Saga | Drawn | U12 |
+      5. bib   5 - MERULLA Ulla | Drawn | U12 |
+      6. bib  21 - LUMONEN Riina | Drawn | U10 |
+      7. bib  22 - NIVOLAN Aino | Drawn | U10 |
+      8. bib  23 - TUNAVIK Jonna | Drawn | U10 |
+      9. bib  24 - VALUNEN Kaisu | Drawn | U10 |
+     10. bib  25 - VIRELLI Tilda | Drawn | U10 |
+     11. bib  41 - TUNUNEN Eevi | Drawn | U14 |
+     12. bib  42 - ORAOVIK Aino | Drawn | U14 |
+     13. bib  43 - HAVULLA Tilda | Drawn | U14 |
+     14. bib  44 - TAVULLA Noora | Drawn | U14 |
+     15. bib  45 - RINANDER Riina | Drawn | U14 |
+  RUN 1 TIMING revision 2 | real timing | complete
+    capture Timy 2/3 · USB | closed | packets 27 sha256 8A81D519D5D286A3
+      1 bib  23 TUNAVIK Jonna Finished 0:41.28 | start #13 finish #16
+      2 bib  24 VALUNEN Kaisu Finished 0:41.32 | start #15 finish #18
+      3 bib   4 TUNITTI Saga Finished 0:41.64 | start #6 finish #9
+      3 bib  42 ORAOVIK Aino Finished 0:41.64 | start #21 finish #24
+      5 bib  43 HAVULLA Tilda Finished 0:41.71 | start #23 finish #25
+      6 bib  22 NIVOLAN Aino Finished 0:41.79 | start #11 finish #14
+      7 bib   3 KAROLAN Riina Finished 0:42.45 | start #4 finish #7
+      8 bib  21 LUMONEN Riina Finished 0:42.52 | start #10 finish #12
+      9 bib   1 TUNAVIK Ines Finished 0:43.18 | start #1 finish #3
+     10 bib  45 RINANDER Riina Finished 0:43.42 | start #26 finish #27
+     11 bib  41 TUNUNEN Eevi Finished 0:43.48 | start #19 finish #22
+     12 bib  25 VIRELLI Tilda Finished 0:43.49 | start #17 finish #20
+     13 bib   2 SALERMA Hilla Finished 0:43.61 | start #2 finish #5
+      - bib   5 MERULLA Ulla DNF  | start #8 finish -
+      - bib  44 TAVULLA Noora DNS  | start - finish -
+      #1 start 10:00:00.8632 -> bib 1 | Assigned
+      #2 start 10:00:30.0458 -> bib 2 | Assigned
+      #3 finish 10:00:44.0459 -> bib 1 | Assigned
+      #4 start 10:01:01.7802 -> bib 3 | Assigned
+      #5 finish 10:01:13.6651 -> bib 2 | Assigned
+      #6 start 10:01:30.0518 -> bib 4 | Assigned
+      #7 finish 10:01:44.2386 -> bib 3 | Assigned
+      #8 start 10:02:00.9708 -> bib 5 | Assigned
+      #9 finish 10:02:11.7009 -> bib 4 | Assigned
+      #10 start 10:02:31.8992 -> bib 21 | Assigned
+      #11 start 10:03:00.9134 -> bib 22 | Assigned
+      #12 finish 10:03:14.4283 -> bib 21 | Assigned
+      #13 start 10:03:31.9962 -> bib 23 | Assigned
+      #14 finish 10:03:42.7126 -> bib 22 | Assigned
+      #15 start 10:04:00.8290 -> bib 24 | Assigned
+      #16 finish 10:04:13.2834 -> bib 23 | Assigned
+      #17 start 10:04:30.3134 -> bib 25 | Assigned
+      #18 finish 10:04:42.1560 -> bib 24 | Assigned
+      #19 start 10:05:01.2234 -> bib 41 | Assigned
+      #20 finish 10:05:13.8081 -> bib 25 | Assigned
+      #21 start 10:05:30.5020 -> bib 42 | Assigned
+      #22 finish 10:05:44.7092 -> bib 41 | Assigned
+      #23 start 10:06:01.6768 -> bib 43 | Assigned
+      #24 finish 10:06:12.1462 -> bib 42 | Assigned
+      #25 finish 10:06:43.3877 -> bib 43 | Assigned
+      #26 start 10:07:01.3448 -> bib 45 | Assigned
+      #27 finish 10:07:44.7668 -> bib 45 | Assigned
+      change 1: Assignment #1 => Assignment #1 to bib 1 | Race Secretary | Race queue: expected bib
+      change 2: Assignment #2 => Assignment #2 to bib 2 | Race Secretary | Race queue: expected bib
+      change 3: Assignment #3 => Assignment #3 to bib 1 | Race Secretary | Race queue: expected bib
+      change 4: Assignment #4 => Assignment #4 to bib 3 | Race Secretary | Race queue: expected bib
+      change 5: Assignment #5 => Assignment #5 to bib 2 | Race Secretary | Race queue: expected bib
+      change 6: Assignment #6 => Assignment #6 to bib 4 | Race Secretary | Race queue: expected bib
+      change 7: Assignment #7 => Assignment #7 to bib 3 | Race Secretary | Race queue: expected bib
+      change 8: Assignment #8 => Assignment #8 to bib 5 | Race Secretary | Race queue: expected bib
+      change 9: Assignment #9 => Assignment #9 to bib 4 | Race Secretary | Race queue: expected bib
+      change 10: Assignment #10 => Assignment #10 to bib 21 | Race Secretary | Race queue: expected bib
+      change 11: Status racer bib 5 => Status racer bib 5 DNF | Race Secretary | Operator marked DNF
+      change 12: Assignment #11 => Assignment #11 to bib 22 | Race Secretary | Race queue: expected bib
+      change 13: Assignment #12 => Assignment #12 to bib 21 | Race Secretary | Race queue: expected bib
+      change 14: Assignment #13 => Assignment #13 to bib 23 | Race Secretary | Race queue: expected bib
+      change 15: Assignment #14 => Assignment #14 to bib 22 | Race Secretary | Race queue: expected bib
+      change 16: Assignment #15 => Assignment #15 to bib 24 | Race Secretary | Race queue: expected bib
+      change 17: Assignment #16 => Assignment #16 to bib 23 | Race Secretary | Race queue: expected bib
+      change 18: Assignment #17 => Assignment #17 to bib 25 | Race Secretary | Race queue: expected bib
+      change 19: Assignment #18 => Assignment #18 to bib 24 | Race Secretary | Race queue: expected bib
+      change 20: Assignment #19 => Assignment #19 to bib 41 | Race Secretary | Race queue: expected bib
+      change 21: Assignment #20 => Assignment #20 to bib 25 | Race Secretary | Race queue: expected bib
+      change 22: Assignment #21 => Assignment #21 to bib 42 | Race Secretary | Race queue: expected bib
+      change 23: Assignment #22 => Assignment #22 to bib 41 | Race Secretary | Race queue: expected bib
+      change 24: Assignment #23 => Assignment #23 to bib 43 | Race Secretary | Race queue: expected bib
+      change 25: Assignment #24 => Assignment #24 to bib 42 | Race Secretary | Race queue: expected bib
+      change 26: Status racer bib 44 => Status racer bib 44 DNS | Race Secretary | Operator marked DNS
+      change 27: Assignment #25 => Assignment #25 to bib 43 | Race Secretary | Race queue: expected bib
+      change 28: Assignment #26 => Assignment #26 to bib 45 | Race Secretary | Race queue: expected bib
+      change 29: Assignment #27 => Assignment #27 to bib 45 | Race Secretary | Race queue: expected bib
+  RUN 2 START LIST all revision 1
+    rules OpenSkiTime flexible start order v1 / SHA256-double-draw-v1 | seed per-block seeds | points list none
+    first group 15, reverse 30, first bib 1, skipped
+    block U12 | DrawAll | ReverseResults 3 StartLast | first bib  | seed
+    block U10 | DrawAll | SameOrder 30 StartLast | first bib  | seed
+    block U14 | DrawAll | ReverseStartOrder 30 StartLast | first bib  | seed
+      1. bib   1 - TUNAVIK Ines | Reversed results | U12 |
+      2. bib   3 - KAROLAN Riina | Reversed results | U12 |
+      3. bib   4 - TUNITTI Saga | Reversed results | U12 |
+      4. bib   2 - SALERMA Hilla | Result order | U12 |
+      5. bib   5 - MERULLA Ulla | Did not finish | U12 |
+      6. bib  21 - LUMONEN Riina | Same order | U10 |
+      7. bib  22 - NIVOLAN Aino | Same order | U10 |
+      8. bib  23 - TUNAVIK Jonna | Same order | U10 |
+      9. bib  24 - VALUNEN Kaisu | Same order | U10 |
+     10. bib  25 - VIRELLI Tilda | Same order | U10 |
+     11. bib  45 - RINANDER Riina | Reversed start order | U14 |
+     12. bib  43 - HAVULLA Tilda | Reversed start order | U14 |
+     13. bib  42 - ORAOVIK Aino | Reversed start order | U14 |
+     14. bib  41 - TUNUNEN Eevi | Reversed start order | U14 |
+  RUN 2 TIMING revision 1 | real timing | complete
+    capture Timy 2/3 · USB | closed | packets 28 sha256 8B37088D9BE89B89
+      1 bib  23 TUNAVIK Jonna Finished 0:42.03 | start #14 finish #17
+      2 bib   2 SALERMA Hilla Finished 0:42.14 | start #6 finish #9
+      3 bib  22 NIVOLAN Aino Finished 0:42.77 | start #12 finish #15
+      4 bib  42 ORAOVIK Aino Finished 0:42.82 | start #24 finish #27
+      5 bib  43 HAVULLA Tilda Finished 0:43.05 | start #22 finish #25
+      6 bib   4 TUNITTI Saga Finished 0:43.07 | start #4 finish #7
+      7 bib  45 RINANDER Riina Finished 0:43.10 | start #20 finish #23
+      8 bib  25 VIRELLI Tilda Finished 0:43.28 | start #18 finish #21
+      9 bib  24 VALUNEN Kaisu Finished 0:43.46 | start #16 finish #19
+     10 bib   3 KAROLAN Riina Finished 0:43.83 | start #2 finish #5
+     11 bib   5 MERULLA Ulla Finished 0:43.95 | start #8 finish #11
+     12 bib  21 LUMONEN Riina Finished 0:44.01 | start #10 finish #13
+     13 bib  41 TUNUNEN Eevi Finished 0:44.22 | start #26 finish #28
+     14 bib   1 TUNAVIK Ines Finished 0:44.32 | start #1 finish #3
+      #1 start 13:00:00.0194 -> bib 1 | Assigned
+      #2 start 13:00:31.7630 -> bib 3 | Assigned
+      #3 finish 13:00:44.3473 -> bib 1 | Assigned
+      #4 start 13:01:01.9016 -> bib 4 | Assigned
+      #5 finish 13:01:15.5968 -> bib 3 | Assigned
+      #6 start 13:01:31.6192 -> bib 2 | Assigned
+      #7 finish 13:01:44.9801 -> bib 4 | Assigned
+      #8 start 13:02:00.7454 -> bib 5 | Assigned
+      #9 finish 13:02:13.7630 -> bib 2 | Assigned
+      #10 start 13:02:31.5158 -> bib 21 | Assigned
+      #11 finish 13:02:44.6956 -> bib 5 | Assigned
+      #12 start 13:03:01.3672 -> bib 22 | Assigned
+      #13 finish 13:03:15.5282 -> bib 21 | Assigned
+      #14 start 13:03:30.3758 -> bib 23 | Assigned
+      #15 finish 13:03:44.1426 -> bib 22 | Assigned
+      #16 start 13:04:01.6870 -> bib 24 | Assigned
+      #17 finish 13:04:12.4083 -> bib 23 | Assigned
+      #18 start 13:04:30.5294 -> bib 25 | Assigned
+      #19 finish 13:04:45.1536 -> bib 24 | Assigned
+      #20 start 13:05:01.0262 -> bib 45 | Assigned
+      #21 finish 13:05:13.8113 -> bib 25 | Assigned
+      #22 start 13:05:30.6470 -> bib 43 | Assigned
+      #23 finish 13:05:44.1360 -> bib 45 | Assigned
+      #24 start 13:06:00.7932 -> bib 42 | Assigned
+      #25 finish 13:06:13.7056 -> bib 43 | Assigned
+      #26 start 13:06:30.5852 -> bib 41 | Assigned
+      #27 finish 13:06:43.6195 -> bib 42 | Assigned
+      #28 finish 13:07:14.8121 -> bib 41 | Assigned
+      change 1: Assignment #1 => Assignment #1 to bib 1 | Race Secretary | Race queue: expected bib
+      change 2: Assignment #2 => Assignment #2 to bib 3 | Race Secretary | Race queue: expected bib
+      change 3: Assignment #3 => Assignment #3 to bib 1 | Race Secretary | Race queue: expected bib
+      change 4: Assignment #4 => Assignment #4 to bib 4 | Race Secretary | Race queue: expected bib
+      change 5: Assignment #5 => Assignment #5 to bib 3 | Race Secretary | Race queue: expected bib
+      change 6: Assignment #6 => Assignment #6 to bib 2 | Race Secretary | Race queue: expected bib
+      change 7: Assignment #7 => Assignment #7 to bib 4 | Race Secretary | Race queue: expected bib
+      change 8: Assignment #8 => Assignment #8 to bib 5 | Race Secretary | Race queue: expected bib
+      change 9: Assignment #9 => Assignment #9 to bib 2 | Race Secretary | Race queue: expected bib
+      change 10: Assignment #10 => Assignment #10 to bib 21 | Race Secretary | Race queue: expected bib
+      change 11: Assignment #11 => Assignment #11 to bib 5 | Race Secretary | Race queue: expected bib
+      change 12: Assignment #12 => Assignment #12 to bib 22 | Race Secretary | Race queue: expected bib
+      change 13: Assignment #13 => Assignment #13 to bib 21 | Race Secretary | Race queue: expected bib
+      change 14: Assignment #14 => Assignment #14 to bib 23 | Race Secretary | Race queue: expected bib
+      change 15: Assignment #15 => Assignment #15 to bib 22 | Race Secretary | Race queue: expected bib
+      change 16: Assignment #16 => Assignment #16 to bib 24 | Race Secretary | Race queue: expected bib
+      change 17: Assignment #17 => Assignment #17 to bib 23 | Race Secretary | Race queue: expected bib
+      change 18: Assignment #18 => Assignment #18 to bib 25 | Race Secretary | Race queue: expected bib
+      change 19: Assignment #19 => Assignment #19 to bib 24 | Race Secretary | Race queue: expected bib
+      change 20: Assignment #20 => Assignment #20 to bib 45 | Race Secretary | Race queue: expected bib
+      change 21: Assignment #21 => Assignment #21 to bib 25 | Race Secretary | Race queue: expected bib
+      change 22: Assignment #22 => Assignment #22 to bib 43 | Race Secretary | Race queue: expected bib
+      change 23: Assignment #23 => Assignment #23 to bib 45 | Race Secretary | Race queue: expected bib
+      change 24: Assignment #24 => Assignment #24 to bib 42 | Race Secretary | Race queue: expected bib
+      change 25: Assignment #25 => Assignment #25 to bib 43 | Race Secretary | Race queue: expected bib
+      change 26: Assignment #26 => Assignment #26 to bib 41 | Race Secretary | Race queue: expected bib
+      change 27: Assignment #27 => Assignment #27 to bib 42 | Race Secretary | Race queue: expected bib
+      change 28: Assignment #28 => Assignment #28 to bib 41 | Race Secretary | Race queue: expected bib
+  RESULTS
+      1 bib  23 - TUNAVIK Jonna | 0:41.28 | 0:42.03 | 1:23.31 |
+      2 bib  42 - ORAOVIK Aino | 0:41.64 | 0:42.82 | 1:24.46 |
+      3 bib  22 - NIVOLAN Aino | 0:41.79 | 0:42.77 | 1:24.56 |
+      4 bib   4 - TUNITTI Saga | 0:41.64 | 0:43.07 | 1:24.71 |
+      5 bib  43 - HAVULLA Tilda | 0:41.71 | 0:43.05 | 1:24.76 |
+      6 bib  24 - VALUNEN Kaisu | 0:41.32 | 0:43.46 | 1:24.78 |
+      7 bib   2 - SALERMA Hilla | 0:43.61 | 0:42.14 | 1:25.75 |
+      8 bib   3 - KAROLAN Riina | 0:42.45 | 0:43.83 | 1:26.28 |
+      9 bib  45 - RINANDER Riina | 0:43.42 | 0:43.10 | 1:26.52 |
+     10 bib  21 - LUMONEN Riina | 0:42.52 | 0:44.01 | 1:26.53 |
+     11 bib  25 - VIRELLI Tilda | 0:43.49 | 0:43.28 | 1:26.77 |
+     12 bib   1 - TUNAVIK Ines | 0:43.18 | 0:44.32 | 1:27.50 |
+     13 bib  41 - TUNUNEN Eevi | 0:43.48 | 0:44.22 | 1:27.70 |
+      - bib   5 - MERULLA Ulla | — | — | — | DNF run 1
+      - bib  44 - TAVULLA Noora | — | — | — | DNS run 1

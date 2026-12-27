@@ -1,0 +1,238 @@
+EVENT Synthetic Alpine Cup 2026 | Synthetic Fell | Synthetic Ski Club | 2026-12-12 - 2026-12-12 | FIN | 2026/27
+  category N10: 2017-2019 Female
+  category M10: 2017-2019 Male
+  category N12: 2015-2016 Female
+  category M12: 2015-2016 Male
+  category N14: 2013-2014 Female
+  category M14: 2013-2014 Male
+  category N16: 2011-2012 Female
+  category M16: 2011-2012 Male
+  category N18: 2009-2010 Female
+  category M18: 2009-2010 Male
+  category N21: 2006-2008 Female
+  category M21: 2006-2008 Male
+  category NY: 1850-2005 Female
+  category MY: 1850-2005 Male
+
+COMPETITION GSW | Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Fis | runs 2 | intermediates 0 | codex 9123
+  ENTRIES 10
+    990103 LUMONEN Riina | 2003 SWE Female | Aurora Alpine
+    990107 MERULLA Ulla | 2003 CAN Female | Juniper Slopes
+    990114 ORAOVIK Aino | 2003 FRA Female | Highland Edge
+    990115 RINANDER Riina | 2006 SUI Female | Icefall Club
+    990116 KARULLA Eevi | 2006 FIN Female | Boreal SC
+    990125 HAVERMA Wilma | 2001 SWE Female | Frost Valley
+    990132 MERUNEN Eevi | 1999 CAN Female | Aurora Alpine
+    990145 PELUNEN Ulla | 2005 SUI Female | Boreal SC
+    990159 KORERMA Oona | 2003 USA Female | Icefall Club
+    990178 PELERMA Eevi | 2001 SLO Female | Aurora Alpine
+  RUN 1 START LIST Female revision 1
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 7EF8F36614BC18388B38785180848FDE | points list 0527
+    first group 15, reverse 30, first bib 1, skipped
+      1. bib   1 990115 RINANDER Riina | First group |  | 26.18
+      2. bib   2 990178 PELERMA Eevi | First group |  | 114.46
+      3. bib   3 990125 HAVERMA Wilma | First group |  | 41.86
+      4. bib   4 990116 KARULLA Eevi | First group |  | 26.18
+      5. bib   5 990145 PELUNEN Ulla | First group |  | 68.92
+      6. bib   6 990114 ORAOVIK Aino | First group |  | 26.18
+      7. bib   7 990107 MERULLA Ulla | First group |  | 16.45
+      8. bib   8 990103 LUMONEN Riina | First group |  | 11.12
+      9. bib   9 990132 MERUNEN Eevi | First group |  | 51.12
+     10. bib  10 990159 KORERMA Oona | First group |  | 87.87
+  RUN 1 START LIST Female revision 2
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 648F7C7DF6C4B7753C3B5A8E4C125B9E | points list 0527
+    first group 15, reverse 30, first bib 1, skipped
+      1. bib   1 990114 ORAOVIK Aino | First group |  | 26.18
+      2. bib   2 990125 HAVERMA Wilma | First group |  | 41.86
+      3. bib   3 990178 PELERMA Eevi | First group |  | 114.46
+      4. bib   4 990145 PELUNEN Ulla | First group |  | 68.92
+      5. bib   5 990116 KARULLA Eevi | First group |  | 26.18
+      6. bib   6 990132 MERUNEN Eevi | First group |  | 51.12
+      7. bib   7 990107 MERULLA Ulla | First group |  | 16.45
+      8. bib   8 990103 LUMONEN Riina | First group |  | 11.12
+      9. bib   9 990115 RINANDER Riina | First group |  | 26.18
+     10. bib  10 990159 KORERMA Oona | First group |  | 87.87
+  RUN 1 START LIST Female revision 3
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 648F7C7DF6C4B7753C3B5A8E4C125B9E | points list 0527
+    first group 15, reverse 30, first bib 1, skipped
+    change Move 990178 PELERMA Eevi to 9 | first bib  skipped  | Late to the start inspection | Jury decision 1
+      1. bib   1 990114 ORAOVIK Aino | First group |  | 26.18
+      2. bib   2 990125 HAVERMA Wilma | First group |  | 41.86
+      3. bib   4 990145 PELUNEN Ulla | First group |  | 68.92
+      4. bib   5 990116 KARULLA Eevi | First group |  | 26.18
+      5. bib   6 990132 MERUNEN Eevi | First group |  | 51.12
+      6. bib   7 990107 MERULLA Ulla | First group |  | 16.45
+      7. bib   8 990103 LUMONEN Riina | First group |  | 11.12
+      8. bib   9 990115 RINANDER Riina | First group |  | 26.18
+      9. bib   3 990178 PELERMA Eevi | First group |  | 114.46
+     10. bib  10 990159 KORERMA Oona | First group |  | 87.87
+  RUN 1 START LIST Female revision 4
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 648F7C7DF6C4B7753C3B5A8E4C125B9E | points list 0527
+    first group 15, reverse 30, first bib 1, skipped
+    change Move 990178 PELERMA Eevi to 9 | first bib  skipped  | Late to the start inspection | Jury decision 1
+    change AssignBibs  to  | first bib 11 skipped 13,17,18 | Bibs assigned from 11, skipping 13, 17-18 |
+      1. bib  11 990114 ORAOVIK Aino | First group |  | 26.18
+      2. bib  12 990125 HAVERMA Wilma | First group |  | 41.86
+      3. bib  14 990145 PELUNEN Ulla | First group |  | 68.92
+      4. bib  15 990116 KARULLA Eevi | First group |  | 26.18
+      5. bib  16 990132 MERUNEN Eevi | First group |  | 51.12
+      6. bib  19 990107 MERULLA Ulla | First group |  | 16.45
+      7. bib  20 990103 LUMONEN Riina | First group |  | 11.12
+      8. bib  21 990115 RINANDER Riina | First group |  | 26.18
+      9. bib  22 990178 PELERMA Eevi | First group |  | 114.46
+     10. bib  23 990159 KORERMA Oona | First group |  | 87.87
+  RUN 1 TIMING revision 4 | real timing | complete
+    capture Timy 2/3 · USB | closed | packets 20 sha256 39E9919B388025EE
+      1 bib  14 PELUNEN Ulla Finished 0:59.01 | start #7 finish #8
+      2 bib  12 HAVERMA Wilma Finished 0:59.50 | start #3 finish #4
+      3 bib  11 ORAOVIK Aino Finished 0:59.87 | start #1 finish #2
+      4 bib  21 RINANDER Riina Finished 0:59.99 | start #15 finish #16
+      5 bib  19 MERULLA Ulla Finished 1:00.01 | start #11 finish #12
+      6 bib  20 LUMONEN Riina Finished 1:00.49 | start #13 finish #14
+      7 bib  23 KORERMA Oona Finished 1:00.79 | start #19 finish #20
+      8 bib  22 PELERMA Eevi Finished 1:01.27 | start #17 finish #18
+      9 bib  16 MERUNEN Eevi Finished 1:02.13 | start #5 finish #6
+     10 bib  15 KARULLA Eevi Finished 1:02.25 | start #9 finish #10
+      #1 start 10:00:00.7936 -> bib 11 | Assigned
+      #2 finish 10:01:00.6650 -> bib 11 | Assigned
+      #3 start 10:01:40.9752 -> bib 12 | Assigned
+      #4 finish 10:02:40.4825 -> bib 12 | Assigned
+      #5 start 10:03:21.8640 -> bib 16 | Assigned
+      #6 finish 10:04:24.0032 -> bib 16 | Assigned
+      #7 start 10:05:01.9692 -> bib 14 | Assigned
+      #8 finish 10:06:00.9805 -> bib 14 | Assigned
+      #9 start 10:06:40.3676 -> bib 15 | Assigned
+      #10 finish 10:07:42.6246 -> bib 15 | Assigned
+      #11 start 10:08:20.3592 -> bib 19 | Assigned
+      #12 finish 10:09:20.3731 -> bib 19 | Assigned
+      #13 start 10:10:01.3504 -> bib 20 | Assigned
+      #14 finish 10:11:01.8484 -> bib 20 | Assigned
+      #15 start 10:11:41.5438 -> bib 21 | Assigned
+      #16 finish 10:12:41.5397 -> bib 21 | Assigned
+      #17 start 10:13:20.2484 -> bib 22 | Assigned
+      #18 finish 10:14:21.5204 -> bib 22 | Assigned
+      #19 start 10:15:01.0078 -> bib 23 | Assigned
+      #20 finish 10:16:01.7997 -> bib 23 | Assigned
+      change 1: StartOrder => StartOrder order 11,12,16,14,15,19,20,21,22,23 | Race Secretary | Move Bib 16 below Bib 14 at start
+      change 2: Assignment #1 => Assignment #1 to bib 11 | Race Secretary | Race queue: expected bib
+      change 3: Assignment #2 => Assignment #2 to bib 11 | Race Secretary | Race queue: expected bib
+      change 4: Assignment #3 => Assignment #3 to bib 12 | Race Secretary | Race queue: expected bib
+      change 5: Assignment #4 => Assignment #4 to bib 12 | Race Secretary | Race queue: expected bib
+      change 6: Assignment #5 => Assignment #5 to bib 16 | Race Secretary | Race queue: expected bib
+      change 7: Assignment #6 => Assignment #6 to bib 16 | Race Secretary | Race queue: expected bib
+      change 8: Assignment #7 => Assignment #7 to bib 14 | Race Secretary | Race queue: expected bib
+      change 9: Assignment #8 => Assignment #8 to bib 14 | Race Secretary | Race queue: expected bib
+      change 10: Assignment #9 => Assignment #9 to bib 15 | Race Secretary | Race queue: expected bib
+      change 11: Assignment #10 => Assignment #10 to bib 15 | Race Secretary | Race queue: expected bib
+      change 12: Assignment #11 => Assignment #11 to bib 19 | Race Secretary | Race queue: expected bib
+      change 13: Assignment #12 => Assignment #12 to bib 19 | Race Secretary | Race queue: expected bib
+      change 14: Assignment #13 => Assignment #13 to bib 20 | Race Secretary | Race queue: expected bib
+      change 15: Assignment #14 => Assignment #14 to bib 20 | Race Secretary | Race queue: expected bib
+      change 16: Assignment #15 => Assignment #15 to bib 21 | Race Secretary | Race queue: expected bib
+      change 17: Assignment #16 => Assignment #16 to bib 21 | Race Secretary | Race queue: expected bib
+      change 18: Assignment #17 => Assignment #17 to bib 22 | Race Secretary | Race queue: expected bib
+      change 19: Assignment #18 => Assignment #18 to bib 22 | Race Secretary | Race queue: expected bib
+      change 20: Assignment #19 => Assignment #19 to bib 23 | Race Secretary | Race queue: expected bib
+      change 21: Assignment #20 => Assignment #20 to bib 23 | Race Secretary | Race queue: expected bib
+  RUN 2 START LIST Female revision 1
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 648F7C7DF6C4B7753C3B5A8E4C125B9E | points list 0527
+    first group 15, reverse 30, first bib 1, skipped
+      1. bib  15 990116 KARULLA Eevi | Reversed group |  | 26.18
+      2. bib  16 990132 MERUNEN Eevi | Reversed group |  | 51.12
+      3. bib  22 990178 PELERMA Eevi | Reversed group |  | 114.46
+      4. bib  23 990159 KORERMA Oona | Reversed group |  | 87.87
+      5. bib  20 990103 LUMONEN Riina | Reversed group |  | 11.12
+      6. bib  19 990107 MERULLA Ulla | Reversed group |  | 16.45
+      7. bib  21 990115 RINANDER Riina | Reversed group |  | 26.18
+      8. bib  11 990114 ORAOVIK Aino | Reversed group |  | 26.18
+      9. bib  12 990125 HAVERMA Wilma | Reversed group |  | 41.86
+     10. bib  14 990145 PELUNEN Ulla | Reversed group |  | 68.92
+  RUN 2 START LIST Female revision 2
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 648F7C7DF6C4B7753C3B5A8E4C125B9E | points list 0527
+    first group 15, reverse 30, first bib 1, skipped
+    change Move 990132 MERUNEN Eevi to 10 | first bib  skipped  | Equipment check | Jury decision 2
+      1. bib  15 990116 KARULLA Eevi | Reversed group |  | 26.18
+      2. bib  22 990178 PELERMA Eevi | Reversed group |  | 114.46
+      3. bib  23 990159 KORERMA Oona | Reversed group |  | 87.87
+      4. bib  20 990103 LUMONEN Riina | Reversed group |  | 11.12
+      5. bib  19 990107 MERULLA Ulla | Reversed group |  | 16.45
+      6. bib  21 990115 RINANDER Riina | Reversed group |  | 26.18
+      7. bib  11 990114 ORAOVIK Aino | Reversed group |  | 26.18
+      8. bib  12 990125 HAVERMA Wilma | Reversed group |  | 41.86
+      9. bib  14 990145 PELUNEN Ulla | Reversed group |  | 68.92
+     10. bib  16 990132 MERUNEN Eevi | Reversed group |  | 51.12
+  RUN 2 TIMING revision 2 | real timing | complete
+    capture Timy 2/3 · USB | closed | packets 20 sha256 4E38126E3FAFA346
+      1 bib  12 HAVERMA Wilma Finished 0:59.92 | start #14 finish #17
+      2 bib  11 ORAOVIK Aino Finished 0:59.94 | start #12 finish #15
+      3 bib  14 PELUNEN Ulla Finished 1:00.04 | start #16 finish #19
+      4 bib  19 MERULLA Ulla Finished 1:00.78 | start #8 finish #11
+      5 bib  15 KARULLA Eevi Finished 1:01.96 | start #1 finish #3
+      5 bib  22 PELERMA Eevi Finished 1:01.96 | start #2 finish #5
+      7 bib  20 LUMONEN Riina Finished 1:01.98 | start #6 finish #9
+      8 bib  16 MERUNEN Eevi Finished 1:02.01 | start #18 finish #20
+      9 bib  21 RINANDER Riina Finished 1:02.15 | start #10 finish #13
+     10 bib  23 KORERMA Oona Finished 1:03.13 | start #4 finish #7
+      #1 start 13:00:01.8198 -> bib 15 | Assigned
+      #2 start 13:00:50.2438 -> bib 22 | Assigned
+      #3 finish 13:01:03.7874 -> bib 15 | Assigned
+      #4 start 13:01:41.8028 -> bib 23 | Assigned
+      #5 finish 13:01:52.2100 -> bib 22 | Assigned
+      #6 start 13:02:30.1722 -> bib 20 | Assigned
+      #7 finish 13:02:44.9373 -> bib 23 | Assigned
+      #8 start 13:03:21.5522 -> bib 19 | Assigned
+      #9 finish 13:03:32.1534 -> bib 20 | Assigned
+      #10 start 13:04:11.3932 -> bib 21 | Assigned
+      #11 finish 13:04:22.3333 -> bib 19 | Assigned
+      #12 start 13:05:00.3426 -> bib 11 | Assigned
+      #13 finish 13:05:13.5521 -> bib 21 | Assigned
+      #14 start 13:05:51.1386 -> bib 12 | Assigned
+      #15 finish 13:06:00.2869 -> bib 11 | Assigned
+      #16 start 13:06:40.1470 -> bib 14 | Assigned
+      #17 finish 13:06:51.0586 -> bib 12 | Assigned
+      #18 start 13:07:30.1610 -> bib 16 | Assigned
+      #19 finish 13:07:40.1950 -> bib 14 | Assigned
+      #20 finish 13:08:32.1737 -> bib 16 | Assigned
+      change 1: Assignment #1 => Assignment #1 to bib 15 | Race Secretary | Race queue: expected bib
+      change 2: Assignment #2 => Assignment #2 to bib 22 | Race Secretary | Race queue: expected bib
+      change 3: Assignment #3 => Assignment #3 to bib 15 | Race Secretary | Race queue: expected bib
+      change 4: Assignment #4 => Assignment #4 to bib 23 | Race Secretary | Race queue: expected bib
+      change 5: Assignment #5 => Assignment #5 to bib 22 | Race Secretary | Race queue: expected bib
+      change 6: Assignment #6 => Assignment #6 to bib 20 | Race Secretary | Race queue: expected bib
+      change 7: Assignment #7 => Assignment #7 to bib 23 | Race Secretary | Race queue: expected bib
+      change 8: Assignment #8 => Assignment #8 to bib 19 | Race Secretary | Race queue: expected bib
+      change 9: Assignment #9 => Assignment #9 to bib 20 | Race Secretary | Race queue: expected bib
+      change 10: Assignment #10 => Assignment #10 to bib 21 | Race Secretary | Race queue: expected bib
+      change 11: Assignment #11 => Assignment #11 to bib 19 | Race Secretary | Race queue: expected bib
+      change 12: Assignment #12 => Assignment #12 to bib 11 | Race Secretary | Race queue: expected bib
+      change 13: Assignment #13 => Assignment #13 to bib 21 | Race Secretary | Race queue: expected bib
+      change 14: Assignment #14 => Assignment #14 to bib 12 | Race Secretary | Race queue: expected bib
+      change 15: Assignment #15 => Assignment #15 to bib 11 | Race Secretary | Race queue: expected bib
+      change 16: Assignment #16 => Assignment #16 to bib 14 | Race Secretary | Race queue: expected bib
+      change 17: Assignment #17 => Assignment #17 to bib 12 | Race Secretary | Race queue: expected bib
+      change 18: Assignment #18 => Assignment #18 to bib 16 | Race Secretary | Race queue: expected bib
+      change 19: Assignment #19 => Assignment #19 to bib 14 | Race Secretary | Race queue: expected bib
+      change 20: Assignment #20 => Assignment #20 to bib 16 | Race Secretary | Race queue: expected bib
+  RESULTS
+      1 bib  14 990145 PELUNEN Ulla | 0:59.01 | 1:00.04 | 1:59.05 |
+      2 bib  12 990125 HAVERMA Wilma | 0:59.50 | 0:59.92 | 1:59.42 |
+      3 bib  11 990114 ORAOVIK Aino | 0:59.87 | 0:59.94 | 1:59.81 |
+      4 bib  19 990107 MERULLA Ulla | 1:00.01 | 1:00.78 | 2:00.79 |
+      5 bib  21 990115 RINANDER Riina | 0:59.99 | 1:02.15 | 2:02.14 |
+      6 bib  20 990103 LUMONEN Riina | 1:00.49 | 1:01.98 | 2:02.47 |
+      7 bib  22 990178 PELERMA Eevi | 1:01.27 | 1:01.96 | 2:03.23 |
+      8 bib  23 990159 KORERMA Oona | 1:00.79 | 1:03.13 | 2:03.92 |
+      9 bib  16 990132 MERUNEN Eevi | 1:02.13 | 1:02.01 | 2:04.14 |
+     10 bib  15 990116 KARULLA Eevi | 1:02.25 | 1:01.96 | 2:04.21 |
+    penalty 9.20 applied 23.00 | A 106.11 B 106.11 C 120.22 | F 1010
+      bib  11 race points 6.45
+      bib  12 race points 3.14
+      bib  14 race points 0
+      bib  15 race points 43.78
+      bib  16 race points 43.18
+      bib  19 race points 14.76
+      bib  20 race points 29.01
+      bib  21 race points 26.22
+      bib  22 race points 35.46
+      bib  23 race points 41.32
+  RESULTS XML revision 1 | FIN9123.xml | penalty 9.2 applied 23.0 | sha256 D406B648A8260E7C

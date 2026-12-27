@@ -1,0 +1,863 @@
+{
+ "name": "redraw-and-moves",
+ "purpose": "A list drawn again, Jury moves, skipped bibs and a start order changed during timing",
+ "recordedWith": "OpenSkiTime 0.7.2+9e56789b492f1c455d22c1858c5a431ab64d91d6",
+ "steps": [
+  {
+   "do": "store points list",
+   "list": {
+    "number": 5,
+    "season": 2027,
+    "published": "2026-12-01",
+    "validFrom": "2026-12-03",
+    "validTo": "2026-12-16",
+    "category": "FIS",
+    "minimumPenalty": 23,
+    "disciplines": [
+     {
+      "code": "GS",
+      "gender": "W",
+      "fValue": 1010,
+      "maximumPoints": 220
+     }
+    ],
+    "racers": [
+     {
+      "code": "990103",
+      "surname": "LUMONEN",
+      "firstName": "Riina",
+      "birthYear": 2003,
+      "gender": "W",
+      "nation": "SWE",
+      "club": "Aurora Alpine",
+      "points": {
+       "GS": 11.12
+      }
+     },
+     {
+      "code": "990107",
+      "surname": "MERULLA",
+      "firstName": "Ulla",
+      "birthYear": 2003,
+      "gender": "W",
+      "nation": "CAN",
+      "club": "Juniper Slopes",
+      "points": {
+       "GS": 16.45
+      }
+     },
+     {
+      "code": "990114",
+      "surname": "ORAOVIK",
+      "firstName": "Aino",
+      "birthYear": 2003,
+      "gender": "W",
+      "nation": "FRA",
+      "club": "Highland Edge",
+      "points": {
+       "GS": 26.18
+      }
+     },
+     {
+      "code": "990115",
+      "surname": "RINANDER",
+      "firstName": "Riina",
+      "birthYear": 2006,
+      "gender": "W",
+      "nation": "SUI",
+      "club": "Icefall Club",
+      "points": {
+       "GS": 26.18
+      }
+     },
+     {
+      "code": "990116",
+      "surname": "KARULLA",
+      "firstName": "Eevi",
+      "birthYear": 2006,
+      "gender": "W",
+      "nation": "FIN",
+      "club": "Boreal SC",
+      "points": {
+       "GS": 26.18
+      }
+     },
+     {
+      "code": "990125",
+      "surname": "HAVERMA",
+      "firstName": "Wilma",
+      "birthYear": 2001,
+      "gender": "W",
+      "nation": "SWE",
+      "club": "Frost Valley",
+      "points": {
+       "GS": 41.86
+      }
+     },
+     {
+      "code": "990132",
+      "surname": "MERUNEN",
+      "firstName": "Eevi",
+      "birthYear": 1999,
+      "gender": "W",
+      "nation": "CAN",
+      "club": "Aurora Alpine",
+      "points": {
+       "GS": 51.12
+      }
+     },
+     {
+      "code": "990145",
+      "surname": "PELUNEN",
+      "firstName": "Ulla",
+      "birthYear": 2005,
+      "gender": "W",
+      "nation": "SUI",
+      "club": "Boreal SC",
+      "points": {
+       "GS": 68.92
+      }
+     },
+     {
+      "code": "990159",
+      "surname": "KORERMA",
+      "firstName": "Oona",
+      "birthYear": 2003,
+      "gender": "W",
+      "nation": "USA",
+      "club": "Icefall Club",
+      "points": {
+       "GS": 87.87
+      }
+     },
+     {
+      "code": "990178",
+      "surname": "PELERMA",
+      "firstName": "Eevi",
+      "birthYear": 2001,
+      "gender": "W",
+      "nation": "SLO",
+      "club": "Aurora Alpine",
+      "points": {
+       "GS": 114.46
+      }
+     }
+    ]
+   },
+   "saw": []
+  },
+  {
+   "do": "create event",
+   "event": {
+    "name": "Synthetic Alpine Cup 2026",
+    "location": "Synthetic Fell",
+    "organizer": "Synthetic Ski Club",
+    "startDate": "2026-12-12",
+    "endDate": "2026-12-12",
+    "nation": "FIN",
+    "season": "2026/27"
+   },
+   "saw": [
+    "Event series created and saved."
+   ]
+  },
+  {
+   "do": "add competition",
+   "competition": {
+    "name": "Synthetic Women's Giant Slalom",
+    "shortLabel": "GSW",
+    "date": "2026-12-12",
+    "discipline": "GiantSlalom",
+    "raceType": "Fis",
+    "runCount": 2,
+    "intermediateCount": 0,
+    "fisCode": "9123",
+    "courseName": "Synthetic Fell",
+    "startAltitudeMeters": 520,
+    "finishAltitudeMeters": 330,
+    "verticalDropMeters": 190,
+    "homologationNumber": "99999/12/26",
+    "calendar": {
+     "season": 2027,
+     "location": "Synthetic Fell",
+     "nation": "FIN",
+     "category": "FIS",
+     "gender": "W",
+     "technicalDelegate": {
+      "lastName": "SYNTHDELEGATE",
+      "firstName": "Tanja",
+      "nation": "SWE",
+      "number": "9001",
+      "originalName": ""
+     },
+     "source": ""
+    },
+    "courseLengthMeters": 640
+   },
+   "saw": [
+    "Competition saved."
+   ]
+  },
+  {
+   "do": "paste entries",
+   "table": "Code\tSurname\tFirst name\tYear\tGender\tNation\tClub\tGSW\n990103\tLUMONEN\tRiina\t2003\tWomen\tSWE\tAurora Alpine\tX\n990107\tMERULLA\tUlla\t2003\tWomen\tCAN\tJuniper Slopes\tX\n990114\tORAOVIK\tAino\t2003\tWomen\tFRA\tHighland Edge\tX\n990115\tRINANDER\tRiina\t2006\tWomen\tSUI\tIcefall Club\tX\n990116\tKARULLA\tEevi\t2006\tWomen\tFIN\tBoreal SC\tX\n990125\tHAVERMA\tWilma\t2001\tWomen\tSWE\tFrost Valley\tX\n990132\tMERUNEN\tEevi\t1999\tWomen\tCAN\tAurora Alpine\tX\n990145\tPELUNEN\tUlla\t2005\tWomen\tSUI\tBoreal SC\tX\n990159\tKORERMA\tOona\t2003\tWomen\tUSA\tIcefall Club\tX\n990178\tPELERMA\tEevi\t2001\tWomen\tSLO\tAurora Alpine\tX\n",
+   "saw": [
+    "Saved 10 new, 0 changed and 0 deleted competitors."
+   ]
+  },
+  {
+   "do": "update points",
+   "saw": [
+    "FIS list 0527: 0 competitors updated. Review the highlighted cells, then Save."
+   ]
+  },
+  {
+   "do": "set race information",
+   "competition": "GSW",
+   "category": "FIS",
+   "officials": {
+    "ChiefRace": {
+     "firstName": "Synthetic",
+     "lastName": "RACECHIEF",
+     "nation": "FIN",
+     "number": ""
+    },
+    "Referee": {
+     "firstName": "Synthetic",
+     "lastName": "REFEREE",
+     "nation": "FIN",
+     "number": ""
+    },
+    "ChiefCourse": {
+     "firstName": "Synthetic",
+     "lastName": "COURSECHIEF",
+     "nation": "FIN",
+     "number": ""
+    },
+    "StartReferee": {
+     "firstName": "Synthetic",
+     "lastName": "STARTREFEREE",
+     "nation": "FIN",
+     "number": ""
+    },
+    "FinishReferee": {
+     "firstName": "Synthetic",
+     "lastName": "FINISHREFEREE",
+     "nation": "FIN",
+     "number": ""
+    },
+    "ChiefTiming": {
+     "firstName": "Synthetic",
+     "lastName": "TIMINGCHIEF",
+     "nation": "FIN",
+     "number": ""
+    }
+   },
+   "runs": [
+    {
+     "gates": 54,
+     "turningGates": 52,
+     "startTime": "10:00",
+     "setter": {
+      "firstName": "Synthetic",
+      "lastName": "SETTERA",
+      "nation": "FIN",
+      "number": ""
+     }
+    },
+    {
+     "gates": 54,
+     "turningGates": 52,
+     "startTime": "13:00",
+     "setter": {
+      "firstName": "Synthetic",
+      "lastName": "SETTERB",
+      "nation": "FIN",
+      "number": ""
+     }
+    }
+   ],
+   "saw": []
+  },
+  {
+   "do": "draw",
+   "competition": "GSW",
+   "run": 1,
+   "saw": [
+    "Start list saved. Drawn with FIS points list 0527, valid 2026-12-03–2026-12-16."
+   ]
+  },
+  {
+   "do": "draw",
+   "competition": "GSW",
+   "run": 1,
+   "saw": [
+    "Start list saved. Drawn with FIS points list 0527, valid 2026-12-03–2026-12-16."
+   ]
+  },
+  {
+   "do": "move in start list",
+   "competition": "GSW",
+   "run": 1,
+   "bib": 3,
+   "toPosition": 9,
+   "reason": "Late to the start inspection",
+   "juryReference": "Jury decision 1",
+   "saw": [
+    "Start list saved · Bib 3 PELERMA moved from position 3 to 9: Late to the start inspection"
+   ]
+  },
+  {
+   "do": "assign bibs",
+   "competition": "GSW",
+   "firstBib": 11,
+   "skippedBibs": "13, 17-18",
+   "saw": [
+    "Start list saved · Bibs assigned from 11, skipping 13, 17-18"
+   ]
+  },
+  {
+   "do": "choose devices",
+   "training": false,
+   "intermediates": [],
+   "bClock": false,
+   "handStart": false,
+   "handFinish": false,
+   "saw": []
+  },
+  {
+   "do": "open timing",
+   "competition": "GSW",
+   "run": 1,
+   "saw": [
+    "Timing is on HOLD. Check the race, then resume each timing position before assigning impulses.",
+    "next start -, next finish -, on course",
+    "HOLD start finish"
+   ]
+  },
+  {
+   "do": "set input",
+   "position": "start",
+   "on": true,
+   "saw": [
+    "Start resumed. Incoming impulses can be assigned.",
+    "next start 11, next finish -, on course",
+    "HOLD finish"
+   ]
+  },
+  {
+   "do": "set input",
+   "position": "finish",
+   "on": true,
+   "saw": [
+    "Finish resumed. Incoming impulses can be assigned.",
+    "next start 11, next finish -, on course"
+   ]
+  },
+  {
+   "do": "move in queue",
+   "bib": 16,
+   "beforeBib": 14,
+   "saw": [
+    "Bib 16 moved below Bib 14 in the start queue.",
+    "next start 11, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:00:00.838",
+   "packets": [
+    " 0001 C0  10:00:00.7936 00\r"
+   ],
+   "saw": [
+    "next start 12, next finish 11, on course 11"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:01:00.710",
+   "packets": [
+    " 0002 C1  10:01:00.6650 00\r"
+   ],
+   "saw": [
+    "next start 12, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:01:41.020",
+   "packets": [
+    " 0003 C0  10:01:40.9752 00\r"
+   ],
+   "saw": [
+    "next start 16, next finish 12, on course 12"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:02:40.527",
+   "packets": [
+    " 0004 C1  10:02:40.4825 00\r"
+   ],
+   "saw": [
+    "next start 16, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:03:21.909",
+   "packets": [
+    " 0005 C0  10:03:21.8640 00\r"
+   ],
+   "saw": [
+    "next start 14, next finish 16, on course 16"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:04:24.048",
+   "packets": [
+    " 0006 C1  10:04:24.0032 00\r"
+   ],
+   "saw": [
+    "next start 14, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:05:02.014",
+   "packets": [
+    " 0007 C0  10:05:01.9692 00\r"
+   ],
+   "saw": [
+    "next start 15, next finish 14, on course 14"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:06:01.025",
+   "packets": [
+    " 0008 C1  10:06:00.9805 00\r"
+   ],
+   "saw": [
+    "next start 15, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:06:40.412",
+   "packets": [
+    " 0009 C0  10:06:40.3676 00\r"
+   ],
+   "saw": [
+    "next start 19, next finish 15, on course 15"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:07:42.669",
+   "packets": [
+    " 0010 C1  10:07:42.6246 00\r"
+   ],
+   "saw": [
+    "next start 19, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:08:20.404",
+   "packets": [
+    " 0011 C0  10:08:20.3592 00\r"
+   ],
+   "saw": [
+    "next start 20, next finish 19, on course 19"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:09:20.418",
+   "packets": [
+    " 0012 C1  10:09:20.3731 00\r"
+   ],
+   "saw": [
+    "next start 20, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:10:01.395",
+   "packets": [
+    " 0013 C0  10:10:01.3504 00\r"
+   ],
+   "saw": [
+    "next start 21, next finish 20, on course 20"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:11:01.893",
+   "packets": [
+    " 0014 C1  10:11:01.8484 00\r"
+   ],
+   "saw": [
+    "next start 21, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:11:41.588",
+   "packets": [
+    " 0015 C0  10:11:41.5438 00\r"
+   ],
+   "saw": [
+    "next start 22, next finish 21, on course 21"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:12:41.584",
+   "packets": [
+    " 0016 C1  10:12:41.5397 00\r"
+   ],
+   "saw": [
+    "next start 22, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:13:20.293",
+   "packets": [
+    " 0017 C0  10:13:20.2484 00\r"
+   ],
+   "saw": [
+    "next start 23, next finish 22, on course 22"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:14:21.565",
+   "packets": [
+    " 0018 C1  10:14:21.5204 00\r"
+   ],
+   "saw": [
+    "next start 23, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:15:01.052",
+   "packets": [
+    " 0019 C0  10:15:01.0078 00\r"
+   ],
+   "saw": [
+    "next start -, next finish 23, on course 23"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "10:16:01.844",
+   "packets": [
+    " 0020 C1  10:16:01.7997 00\r"
+   ],
+   "saw": [
+    "next start -, next finish -, on course"
+   ]
+  },
+  {
+   "do": "draw",
+   "competition": "GSW",
+   "run": 2,
+   "saw": [
+    "Start list saved."
+   ]
+  },
+  {
+   "do": "move in start list",
+   "competition": "GSW",
+   "run": 2,
+   "bib": 16,
+   "toPosition": 10,
+   "reason": "Equipment check",
+   "juryReference": "Jury decision 2",
+   "saw": [
+    "Start list saved · Bib 16 MERUNEN moved from position 2 to 10: Equipment check"
+   ]
+  },
+  {
+   "do": "open timing",
+   "competition": "GSW",
+   "run": 2,
+   "saw": [
+    "Timing is on HOLD. Check the race, then resume each timing position before assigning impulses.",
+    "next start -, next finish -, on course",
+    "HOLD start finish"
+   ]
+  },
+  {
+   "do": "set input",
+   "position": "start",
+   "on": true,
+   "saw": [
+    "Start resumed. Incoming impulses can be assigned.",
+    "next start 15, next finish -, on course",
+    "HOLD finish"
+   ]
+  },
+  {
+   "do": "set input",
+   "position": "finish",
+   "on": true,
+   "saw": [
+    "Finish resumed. Incoming impulses can be assigned.",
+    "next start 15, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:00:01.864",
+   "packets": [
+    " 0021 C0  13:00:01.8198 00\r"
+   ],
+   "saw": [
+    "next start 22, next finish 15, on course 15"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:00:50.288",
+   "packets": [
+    " 0022 C0  13:00:50.2438 00\r"
+   ],
+   "saw": [
+    "next start 23, next finish 15, on course 15 22"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:01:03.832",
+   "packets": [
+    " 0023 C1  13:01:03.7874 00\r"
+   ],
+   "saw": [
+    "next start 23, next finish 22, on course 22"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:01:41.847",
+   "packets": [
+    " 0024 C0  13:01:41.8028 00\r"
+   ],
+   "saw": [
+    "next start 20, next finish 22, on course 22 23"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:01:52.255",
+   "packets": [
+    " 0025 C1  13:01:52.2100 00\r"
+   ],
+   "saw": [
+    "next start 20, next finish 23, on course 23"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:02:30.217",
+   "packets": [
+    " 0026 C0  13:02:30.1722 00\r"
+   ],
+   "saw": [
+    "next start 19, next finish 23, on course 23 20"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:02:44.982",
+   "packets": [
+    " 0027 C1  13:02:44.9373 00\r"
+   ],
+   "saw": [
+    "next start 19, next finish 20, on course 20"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:03:21.597",
+   "packets": [
+    " 0028 C0  13:03:21.5522 00\r"
+   ],
+   "saw": [
+    "next start 21, next finish 20, on course 20 19"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:03:32.198",
+   "packets": [
+    " 0029 C1  13:03:32.1534 00\r"
+   ],
+   "saw": [
+    "next start 21, next finish 19, on course 19"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:04:11.438",
+   "packets": [
+    " 0030 C0  13:04:11.3932 00\r"
+   ],
+   "saw": [
+    "next start 11, next finish 19, on course 19 21"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:04:22.378",
+   "packets": [
+    " 0031 C1  13:04:22.3333 00\r"
+   ],
+   "saw": [
+    "next start 11, next finish 21, on course 21"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:05:00.387",
+   "packets": [
+    " 0032 C0  13:05:00.3426 00\r"
+   ],
+   "saw": [
+    "next start 12, next finish 21, on course 21 11"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:05:13.597",
+   "packets": [
+    " 0033 C1  13:05:13.5521 00\r"
+   ],
+   "saw": [
+    "next start 12, next finish 11, on course 11"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:05:51.183",
+   "packets": [
+    " 0034 C0  13:05:51.1386 00\r"
+   ],
+   "saw": [
+    "next start 14, next finish 11, on course 11 12"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:06:00.331",
+   "packets": [
+    " 0035 C1  13:06:00.2869 00\r"
+   ],
+   "saw": [
+    "next start 14, next finish 12, on course 12"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:06:40.192",
+   "packets": [
+    " 0036 C0  13:06:40.1470 00\r"
+   ],
+   "saw": [
+    "next start 16, next finish 12, on course 12 14"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:06:51.103",
+   "packets": [
+    " 0037 C1  13:06:51.0586 00\r"
+   ],
+   "saw": [
+    "next start 16, next finish 14, on course 14"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:07:30.206",
+   "packets": [
+    " 0038 C0  13:07:30.1610 00\r"
+   ],
+   "saw": [
+    "next start -, next finish 14, on course 14 16"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:07:40.240",
+   "packets": [
+    " 0039 C1  13:07:40.1950 00\r"
+   ],
+   "saw": [
+    "next start -, next finish 16, on course 16"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "13:08:32.218",
+   "packets": [
+    " 0040 C1  13:08:32.1737 00\r"
+   ],
+   "saw": [
+    "next start -, next finish -, on course"
+   ]
+  },
+  {
+   "do": "save results XML",
+   "competition": "GSW",
+   "saw": [
+    "FIS XML revision 1 saved to FIN9123.xml."
+   ]
+  }
+ ]
+}

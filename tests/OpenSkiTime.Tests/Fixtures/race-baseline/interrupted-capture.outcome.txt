@@ -1,0 +1,100 @@
+EVENT Synthetic Alpine Cup 2026 | Synthetic Fell | Synthetic Ski Club | 2026-12-12 - 2026-12-12 | FIN | 2026/27
+  category N10: 2017-2019 Female
+  category M10: 2017-2019 Male
+  category N12: 2015-2016 Female
+  category M12: 2015-2016 Male
+  category N14: 2013-2014 Female
+  category M14: 2013-2014 Male
+  category N16: 2011-2012 Female
+  category M16: 2011-2012 Male
+  category N18: 2009-2010 Female
+  category M18: 2009-2010 Male
+  category N21: 2006-2008 Female
+  category M21: 2006-2008 Male
+  category NY: 1850-2005 Female
+  category MY: 1850-2005 Male
+
+COMPETITION SGW | Synthetic Women's Super G | 2026-12-12 | SuperG | Fis | runs 1 | intermediates 0 | codex 9123
+  ENTRIES 8
+    990102 VIRELLI Tilda | 2000 CZE Female | Aurora Alpine
+    990107 MERULLA Ulla | 2003 CAN Female | Juniper Slopes
+    990117 ORAOLAN Noora | 1998 AUT Female | Ember Peak
+    990128 TUNASTO Ulla | 2008 FRA Female | Glacier Line
+    990135 TAVASTO Noora | 2000 USA Female | Driftwood Racing
+    990146 KORERMA Wilma | 1998 AUT Female | Icefall Club
+    990158 SALITTI Zelda | 1999 CZE Female | Driftwood Racing
+    990169 TAVERMA Freja | 2004 FRA Female | Juniper Slopes
+  RUN 1 START LIST Female revision 1
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed C0DE366F49738F2B6B6A7AC76BD05419 | points list 0527
+    first group 15, reverse 30, first bib 1, skipped
+      1. bib   1 990128 TUNASTO Ulla | First group |  | 45.75
+      2. bib   2 990158 SALITTI Zelda | First group |  | 86.09
+      3. bib   3 990135 TAVASTO Noora | First group |  | 55.47
+      4. bib   4 990146 KORERMA Wilma | First group |  | 69.80
+      5. bib   5 990169 TAVERMA Freja | First group |  | 102.73
+      6. bib   6 990102 VIRELLI Tilda | First group |  | 9.88
+      7. bib   7 990107 MERULLA Ulla | First group |  | 16.45
+      8. bib   8 990117 ORAOLAN Noora | First group |  | 30.38
+  RUN 1 TIMING revision 1 | real timing | complete
+    capture Timy 2/3 · USB | interrupted | packets 8 sha256 7553406F21CB2687
+    capture Timy 2/3 · USB | closed | packets 7 sha256 029D744F235B7124
+      1 bib   5 TAVERMA Freja Finished 1:00.95 | start #8 finish #12
+      2 bib   7 MERULLA Ulla Finished 1:01.38 | start #13 finish #16
+      3 bib   6 VIRELLI Tilda Finished 1:01.67 | start #11 finish #14
+      4 bib   8 ORAOLAN Noora Finished 1:01.93 | start #15 finish #17
+      5 bib   2 SALITTI Zelda Finished 1:02.95 | start #2 finish #5
+      6 bib   4 KORERMA Wilma Finished 1:03.16 m(finish) | start #6 finish #9
+      7 bib   3 TAVASTO Noora Finished 1:03.32 | start #4 finish #7
+      8 bib   1 TUNASTO Ulla Finished 1:03.68 | start #1 finish #3
+      #1 start 10:00:00.0308 -> bib 1 | Assigned
+      #2 start 10:00:40.7178 -> bib 2 | Assigned
+      #3 finish 10:01:03.7109 -> bib 1 | Assigned
+      #4 start 10:01:20.2568 -> bib 3 | Assigned
+      #5 finish 10:01:43.6730 -> bib 2 | Assigned
+      #6 start 10:02:01.3316 -> bib 4 | Assigned
+      #7 finish 10:02:23.5808 -> bib 3 | Assigned
+      #8 start 10:02:41.7618 -> bib 5 | Assigned
+      #9 finish 10:03:04.50 -> bib 4 | Assigned | typed Hand
+      #10 unknown --:--:-- -> nobody | Review | Invalid: Capture ended unexpectedly. Recover missing impulses from device memory/backup and review before continuing.
+      #11 start 10:03:20.8244 -> bib 6 | Assigned
+      #12 finish 10:03:42.7145 -> bib 5 | Assigned
+      #13 start 10:04:01.5074 -> bib 7 | Assigned
+      #14 finish 10:04:22.4948 -> bib 6 | Assigned
+      #15 start 10:04:40.1520 -> bib 8 | Assigned
+      #16 finish 10:05:02.8950 -> bib 7 | Assigned
+      #17 finish 10:05:42.0919 -> bib 8 | Assigned
+      change 1: Assignment #1 => Assignment #1 to bib 1 | Race Secretary | Race queue: expected bib
+      change 2: Assignment #2 => Assignment #2 to bib 2 | Race Secretary | Race queue: expected bib
+      change 3: Assignment #3 => Assignment #3 to bib 1 | Race Secretary | Race queue: expected bib
+      change 4: Assignment #4 => Assignment #4 to bib 3 | Race Secretary | Race queue: expected bib
+      change 5: Assignment #5 => Assignment #5 to bib 2 | Race Secretary | Race queue: expected bib
+      change 6: Assignment #6 => Assignment #6 to bib 4 | Race Secretary | Race queue: expected bib
+      change 7: Assignment #7 => Assignment #7 to bib 3 | Race Secretary | Race queue: expected bib
+      change 8: Assignment #8 => Assignment #8 to bib 5 | Race Secretary | Race queue: expected bib
+      change 9: ManualTime #9 => ManualTime #9 finish 10:03:04.50 Hand | Race Secretary | Missing impulse entered manually
+      change 10: Assignment #9 => Assignment #9 to bib 4 | Race Secretary | Drag timestamp to Bib 4; displaced timestamps remain unassigned
+      change 11: Assignment #11 => Assignment #11 to bib 6 | Race Secretary | Race queue: expected bib
+      change 12: Assignment #12 => Assignment #12 to bib 5 | Race Secretary | Race queue: expected bib
+      change 13: Assignment #13 => Assignment #13 to bib 7 | Race Secretary | Race queue: expected bib
+      change 14: Assignment #14 => Assignment #14 to bib 6 | Race Secretary | Race queue: expected bib
+      change 15: Assignment #15 => Assignment #15 to bib 8 | Race Secretary | Race queue: expected bib
+      change 16: Assignment #16 => Assignment #16 to bib 7 | Race Secretary | Race queue: expected bib
+      change 17: Assignment #17 => Assignment #17 to bib 8 | Race Secretary | Race queue: expected bib
+  RESULTS
+      1 bib   5 990169 TAVERMA Freja | 1:00.95 | — | 1:00.95 |
+      2 bib   7 990107 MERULLA Ulla | 1:01.38 | — | 1:01.38 |
+      3 bib   6 990102 VIRELLI Tilda | 1:01.67 | — | 1:01.67 |
+      4 bib   8 990117 ORAOLAN Noora | 1:01.93 | — | 1:01.93 |
+      5 bib   2 990158 SALITTI Zelda | 1:02.95 | — | 1:02.95 |
+      6 bib   4 990146 KORERMA Wilma | 1:03.16 | — | 1:03.16 |
+      7 bib   3 990135 TAVASTO Noora | 1:03.32 | — | 1:03.32 |
+      8 bib   1 990128 TUNASTO Ulla | 1:03.68 | — | 1:03.68 |
+    penalty 17.47 applied 23.00 | A 157.93 B 157.93 C 141.16 | F 1190
+      bib   1 race points 53.30
+      bib   2 race points 39.05
+      bib   3 race points 46.27
+      bib   4 race points 43.15
+      bib   5 race points 0
+      bib   6 race points 14.06
+      bib   7 race points 8.40
+      bib   8 race points 19.13

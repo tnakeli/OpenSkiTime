@@ -1,0 +1,222 @@
+{
+ "name": "printed-memory",
+ "purpose": "A Timy prints its memory during the race and one impulse is found in it",
+ "recordedWith": "OpenSkiTime 0.7.2+9e56789b492f1c455d22c1858c5a431ab64d91d6",
+ "steps": [
+  {
+   "do": "create event",
+   "event": {
+    "name": "Synthetic Club Evening",
+    "location": "Synthetic Hill",
+    "organizer": "Synthetic Ski Club",
+    "startDate": "2026-12-27",
+    "endDate": "2026-12-27",
+    "nation": "FIN",
+    "season": "2026/27"
+   },
+   "saw": [
+    "Event series created and saved."
+   ]
+  },
+  {
+   "do": "add competition",
+   "competition": {
+    "name": "Synthetic Club Race",
+    "shortLabel": "SL",
+    "date": "2026-12-27",
+    "discipline": "Slalom",
+    "raceType": "Club",
+    "runCount": 1,
+    "intermediateCount": 0
+   },
+   "saw": [
+    "Competition saved."
+   ]
+  },
+  {
+   "do": "set categories",
+   "categories": [
+    {
+     "label": "U14",
+     "birthYearMin": 2013,
+     "birthYearMax": 2014,
+     "displayOrder": 0
+    }
+   ],
+   "saw": [
+    "Category rule saved."
+   ]
+  },
+  {
+   "do": "paste entries",
+   "table": "Code\tSurname\tFirst name\tYear\tGender\tNation\tClub\tSL\n\tTUNAVIK\tJonna\t2014\tMen\tFIN\tJuniper Slopes\tX\n\tVIRELLI\tTilda\t2013\tWomen\tFIN\tAurora Alpine\tX\n\tLUMONEN\tRiina\t2014\tWomen\tFIN\tAurora Alpine\tX\n\tVALUNEN\tKaisu\t2013\tMen\tFIN\tGlacier Line\tX\n",
+   "saw": [
+    "Saved 4 new, 0 changed and 0 deleted competitors."
+   ]
+  },
+  {
+   "do": "draw",
+   "competition": "SL",
+   "run": 1,
+   "saw": [
+    "Start list saved."
+   ]
+  },
+  {
+   "do": "choose devices",
+   "training": false,
+   "intermediates": [],
+   "bClock": false,
+   "handStart": false,
+   "handFinish": false,
+   "saw": []
+  },
+  {
+   "do": "open timing",
+   "competition": "SL",
+   "run": 1,
+   "saw": [
+    "Timing is on HOLD. Check the race, then resume each timing position before assigning impulses.",
+    "next start -, next finish -, on course",
+    "HOLD start finish"
+   ]
+  },
+  {
+   "do": "set input",
+   "position": "start",
+   "on": true,
+   "saw": [
+    "Start resumed. Incoming impulses can be assigned.",
+    "next start 1, next finish -, on course",
+    "HOLD finish"
+   ]
+  },
+  {
+   "do": "set input",
+   "position": "finish",
+   "on": true,
+   "saw": [
+    "Finish resumed. Incoming impulses can be assigned.",
+    "next start 1, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "22:03:29.518",
+   "packets": [
+    "      22:03:29.4  \r"
+   ],
+   "saw": [
+    "next start 1, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "22:03:30.554",
+   "packets": [
+    "      22:03:30.5  \r"
+   ],
+   "saw": [
+    "next start 1, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "22:03:31.574",
+   "packets": [
+    " 0004 C0  22:03:31.5292 00\r"
+   ],
+   "saw": [
+    "next start 2, next finish 1, on course 1"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "22:03:31.903",
+   "packets": [
+    " 0005 C0  22:03:31.8585 00\r"
+   ],
+   "saw": [
+    "next start 3, next finish 1, on course 1 2"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "22:03:32.236",
+   "packets": [
+    " 0006 C1  22:03:32.1916 00\r"
+   ],
+   "saw": [
+    "next start 3, next finish 2, on course 2"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "22:03:35.399",
+   "packets": [
+    " 0001 C0  19:03:29.4739 00\r",
+    " 0002 C1  19:04:09.4739 00\r",
+    " 0003 C0  19:04:49.4739 00\r",
+    " 0004 C0  22:03:31.5292 00\r",
+    " 0005 C0  22:03:31.8585 00\r",
+    " 0006 C1  22:03:32.1916 00\r",
+    " 0007 C1  22:03:32.5391 00\r",
+    "  ALGE-TIMING\r",
+    "  TIMY V 24C1\r",
+    "  26-12-27  22:03\r"
+   ],
+   "memoryPrintout": true,
+   "saw": [
+    "The device sent its memory (7 records). Stored records are not used as new impulses. 1 impulse of this run had not been received: review in the unassigned impulses. 3 records left out (another run or day, or deleted on the device).",
+    "next start 3, next finish 2, on course 2",
+    "to review 1"
+   ]
+  },
+  {
+   "do": "assign time",
+   "position": "finish",
+   "time": "22:03:32.5391",
+   "bib": 2,
+   "saw": [
+    "Finish 22:03:32.5391000 assigned to Bib 2. Original timestamp retained.",
+    "next start 3, next finish -, on course"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "22:03:35.544",
+   "packets": [
+    " 0008 C0  22:03:35.4990 00\r"
+   ],
+   "saw": [
+    "next start 4, next finish 3, on course 3"
+   ]
+  },
+  {
+   "do": "device sends",
+   "device": "A",
+   "at": "22:03:35.881",
+   "packets": [
+    " 0009 C1  22:03:35.8364 00\r"
+   ],
+   "saw": [
+    "next start 4, next finish -, on course"
+   ]
+  },
+  {
+   "do": "next does not start",
+   "bib": 4,
+   "saw": [
+    "Bib 4: DNS saved with correction history.",
+    "next start -, next finish -, on course"
+   ]
+  }
+ ]
+}

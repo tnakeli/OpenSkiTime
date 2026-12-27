@@ -85,6 +85,8 @@ dotnet build OpenSkiTime.slnx -c Release
 
 The times are from the maintainer's laptop, for one project at a time on a built solution. Test projects run at the same time slow each other down.
 
+The core tests include races recorded with version 0.7.2, which must keep their outcome. [docs/race-rehearsal.md](docs/race-rehearsal.md) describes them.
+
 ### Test shards
 
 CI splits the core tests and the desktop tests between two Windows machines each with a trait. A test or class with `[Trait("Shard", "2")]` runs in the second part and every other test in the first, so a new test needs no trait. When one part becomes clearly slower than the other, move tests between them. Use the durations in the `test-results` artifacts of a `Checks` run, because tests that write to the disk are several times slower in CI than on a developer's computer. To run one part locally:

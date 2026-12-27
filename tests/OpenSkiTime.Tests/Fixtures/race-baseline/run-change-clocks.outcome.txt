@@ -1,0 +1,229 @@
+EVENT Synthetic Alpine Cup 2026 | Synthetic Fell | Synthetic Ski Club | 2026-12-12 - 2026-12-12 | FIN | 2026/27
+  category N10: 2017-2019 Female
+  category M10: 2017-2019 Male
+  category N12: 2015-2016 Female
+  category M12: 2015-2016 Male
+  category N14: 2013-2014 Female
+  category M14: 2013-2014 Male
+  category N16: 2011-2012 Female
+  category M16: 2011-2012 Male
+  category N18: 2009-2010 Female
+  category M18: 2009-2010 Male
+  category N21: 2006-2008 Female
+  category M21: 2006-2008 Male
+  category NY: 1850-2005 Female
+  category MY: 1850-2005 Male
+
+COMPETITION GSW | Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Fis | runs 2 | intermediates 0 | codex 9123
+  ENTRIES 8
+    990101 TUNAVIK Jonna | 2002 SWE Female | Juniper Slopes
+    990108 TUNITTI Saga | 2004 CAN Female | Highland Edge
+    990120 ORAONEN Cilla | 2000 USA Female | Juniper Slopes
+    990129 VIRULLA Eevi | 2004 FIN Female | Glacier Line
+    990140 LUMONEN Maija | 2008 SLO Female | Highland Edge
+    990148 SORULLA Saga | 1999 CAN Female | Frost Valley
+    990167 LUMUNEN Zelda | 1998 FRA Female | Aurora Alpine
+    990182 SALESKI Kaisu | 2008 GER Female | Icefall Club
+  RUN 1 START LIST Female revision 1
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 8C3F2B1E5EF2AC6E55123A25AAB42B31 | points list 0527
+    first group 15, reverse 30, first bib 1, skipped
+      1. bib   1 990129 VIRULLA Eevi | First group |  | 46.99
+      2. bib   2 990148 SORULLA Saga | First group |  | 73.62
+      3. bib   3 990167 LUMUNEN Zelda | First group |  | 99.45
+      4. bib   4 990108 TUNITTI Saga | First group |  | 17.58
+      5. bib   5 990120 ORAONEN Cilla | First group |  | 34.43
+      6. bib   6 990140 LUMONEN Maija | First group |  | 61.17
+      7. bib   7 990101 TUNAVIK Jonna | First group |  | 7.95
+      8. bib   8 990182 SALESKI Kaisu | First group |  | 119.73
+  RUN 1 TIMING revision 1 | real timing | complete
+    capture Timy 2/3 · USB | closed | packets 16 sha256 D59E7ED95A0EAB13
+    capture Timy 2/3 · USB | closed | packets 0
+      1 bib   8 SALESKI Kaisu Finished 1:01.68 | start #15 finish #16
+      2 bib   7 TUNAVIK Jonna Finished 1:01.75 | start #13 finish #14
+      3 bib   4 TUNITTI Saga Finished 1:02.27 | start #7 finish #8
+      4 bib   3 LUMUNEN Zelda Finished 1:02.32 | start #5 finish #6
+      5 bib   5 ORAONEN Cilla Finished 1:02.51 | start #9 finish #10
+      6 bib   2 SORULLA Saga Finished 1:02.66 | start #3 finish #4
+      7 bib   6 LUMONEN Maija Finished 1:02.69 | start #11 finish #12
+      8 bib   1 VIRULLA Eevi Finished 1:03.10 | start #1 finish #2
+      #1 start 10:00:01.6892 -> bib 1 | Assigned
+      #2 finish 10:01:04.7991 -> bib 1 | Assigned
+      #3 start 10:01:11.5734 -> bib 2 | Assigned
+      #4 finish 10:02:14.2386 -> bib 2 | Assigned
+      #5 start 10:02:20.2624 -> bib 3 | Assigned
+      #6 finish 10:03:22.5845 -> bib 3 | Assigned
+      #7 start 10:03:31.5390 -> bib 4 | Assigned
+      #8 finish 10:04:33.8114 -> bib 4 | Assigned
+      #9 start 10:04:41.8602 -> bib 5 | Assigned
+      #10 finish 10:05:44.3717 -> bib 5 | Assigned
+      #11 start 10:05:50.2054 -> bib 6 | Assigned
+      #12 finish 10:06:52.9030 -> bib 6 | Assigned
+      #13 start 10:07:01.8912 -> bib 7 | Assigned
+      #14 finish 10:08:03.6498 -> bib 7 | Assigned
+      #15 start 10:08:11.3450 -> bib 8 | Assigned
+      #16 finish 10:09:13.0253 -> bib 8 | Assigned
+      change 1: Assignment #1 => Assignment #1 to bib 1 | Race Secretary | Race queue: expected bib
+      change 2: Assignment #2 => Assignment #2 to bib 1 | Race Secretary | Race queue: expected bib
+      change 3: Assignment #3 => Assignment #3 to bib 2 | Race Secretary | Race queue: expected bib
+      change 4: Assignment #4 => Assignment #4 to bib 2 | Race Secretary | Race queue: expected bib
+      change 5: Assignment #5 => Assignment #5 to bib 3 | Race Secretary | Race queue: expected bib
+      change 6: Assignment #6 => Assignment #6 to bib 3 | Race Secretary | Race queue: expected bib
+      change 7: Assignment #7 => Assignment #7 to bib 4 | Race Secretary | Race queue: expected bib
+      change 8: Assignment #8 => Assignment #8 to bib 4 | Race Secretary | Race queue: expected bib
+      change 9: Assignment #9 => Assignment #9 to bib 5 | Race Secretary | Race queue: expected bib
+      change 10: Assignment #10 => Assignment #10 to bib 5 | Race Secretary | Race queue: expected bib
+      change 11: Assignment #11 => Assignment #11 to bib 6 | Race Secretary | Race queue: expected bib
+      change 12: Assignment #12 => Assignment #12 to bib 6 | Race Secretary | Race queue: expected bib
+      change 13: Assignment #13 => Assignment #13 to bib 7 | Race Secretary | Race queue: expected bib
+      change 14: Assignment #14 => Assignment #14 to bib 7 | Race Secretary | Race queue: expected bib
+      change 15: Assignment #15 => Assignment #15 to bib 8 | Race Secretary | Race queue: expected bib
+      change 16: Assignment #16 => Assignment #16 to bib 8 | Race Secretary | Race queue: expected bib
+    B capture Timy 2/3 · USB | closed | packets 16 sha256 9D17826D57B4FD28
+    B capture Timy 2/3 · USB | closed | packets 0
+    HandStart capture Timy 2/3 · USB | closed | packets 8 sha256 83B35799714624FB
+    HandStart capture Timy 2/3 · USB | closed | packets 0
+    HandFinish capture Timy 2/3 · USB | closed | packets 8 sha256 BCE68DBC7A45BAAF
+    HandFinish capture Timy 2/3 · USB | closed | packets 0
+      B start 10:00:01.7014
+      B finish 10:01:04.8118
+      B start 10:01:11.5853
+      B finish 10:02:14.2515
+      B start 10:02:20.2744
+      B finish 10:03:22.5974
+      B start 10:03:31.5508
+      B finish 10:04:33.8241
+      B start 10:04:41.8726
+      B finish 10:05:44.3840
+      B start 10:05:50.2178
+      B finish 10:06:52.9159
+      B start 10:07:01.9031
+      B finish 10:08:03.6626
+      B start 10:08:11.3574
+      B finish 10:09:13.0380
+      HandStart start 10:00:01.7900
+      HandStart start 10:01:11.6800
+      HandStart start 10:02:20.3700
+      HandStart start 10:03:31.6400
+      HandStart start 10:04:41.9700
+      HandStart start 10:05:50.3100
+      HandStart start 10:07:02.0000
+      HandStart start 10:08:11.4500
+      HandFinish I100 10:01:04.9000
+      HandFinish I100 10:02:14.3400
+      HandFinish I100 10:03:22.6900
+      HandFinish I100 10:04:33.9200
+      HandFinish I100 10:05:44.4800
+      HandFinish I100 10:06:53.0100
+      HandFinish I100 10:08:03.7500
+      HandFinish I100 10:09:13.1300
+  RUN 2 START LIST Female revision 1
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 8C3F2B1E5EF2AC6E55123A25AAB42B31 | points list 0527
+    first group 15, reverse 30, first bib 1, skipped
+      1. bib   1 990129 VIRULLA Eevi | Reversed group |  | 46.99
+      2. bib   6 990140 LUMONEN Maija | Reversed group |  | 61.17
+      3. bib   2 990148 SORULLA Saga | Reversed group |  | 73.62
+      4. bib   5 990120 ORAONEN Cilla | Reversed group |  | 34.43
+      5. bib   3 990167 LUMUNEN Zelda | Reversed group |  | 99.45
+      6. bib   4 990108 TUNITTI Saga | Reversed group |  | 17.58
+      7. bib   7 990101 TUNAVIK Jonna | Reversed group |  | 7.95
+      8. bib   8 990182 SALESKI Kaisu | Reversed group |  | 119.73
+  RUN 2 TIMING revision 1 | real timing | complete
+    capture Timy 2/3 · USB | closed | packets 0
+    capture Timy 2/3 · USB | closed | packets 16 sha256 33861144730FB1C3
+      1 bib   4 TUNITTI Saga Finished 1:02.11 | start #11 finish #12
+      2 bib   1 VIRULLA Eevi Finished 1:02.33 | start #1 finish #2
+      3 bib   6 LUMONEN Maija Finished 1:02.81 | start #3 finish #4
+      4 bib   7 TUNAVIK Jonna Finished 1:03.95 | start #13 finish #14
+      5 bib   2 SORULLA Saga Finished 1:04.80 | start #5 finish #6
+      6 bib   3 LUMUNEN Zelda Finished 1:04.89 | start #9 finish #10
+      7 bib   5 ORAONEN Cilla Finished 1:05.32 | start #7 finish #8
+      8 bib   8 SALESKI Kaisu Finished 1:05.67 | start #15 finish #16
+      #1 start 13:00:00.2394 -> bib 1 | Assigned
+      #2 finish 13:01:02.5719 -> bib 1 | Assigned
+      #3 start 13:01:11.9840 -> bib 6 | Assigned
+      #4 finish 13:02:14.8005 -> bib 6 | Assigned
+      #5 start 13:02:20.0016 -> bib 2 | Assigned
+      #6 finish 13:03:24.8031 -> bib 2 | Assigned
+      #7 start 13:03:30.6028 -> bib 5 | Assigned
+      #8 finish 13:04:35.9318 -> bib 5 | Assigned
+      #9 start 13:04:40.3790 -> bib 3 | Assigned
+      #10 finish 13:05:45.2716 -> bib 3 | Assigned
+      #11 start 13:05:50.1144 -> bib 4 | Assigned
+      #12 finish 13:06:52.2330 -> bib 4 | Assigned
+      #13 start 13:07:01.2950 -> bib 7 | Assigned
+      #14 finish 13:08:05.2472 -> bib 7 | Assigned
+      #15 start 13:08:10.0148 -> bib 8 | Assigned
+      #16 finish 13:09:15.6890 -> bib 8 | Assigned
+      change 1: Assignment #1 => Assignment #1 to bib 1 | Race Secretary | Race queue: expected bib
+      change 2: Assignment #2 => Assignment #2 to bib 1 | Race Secretary | Race queue: expected bib
+      change 3: Assignment #3 => Assignment #3 to bib 6 | Race Secretary | Race queue: expected bib
+      change 4: Assignment #4 => Assignment #4 to bib 6 | Race Secretary | Race queue: expected bib
+      change 5: Assignment #5 => Assignment #5 to bib 2 | Race Secretary | Race queue: expected bib
+      change 6: Assignment #6 => Assignment #6 to bib 2 | Race Secretary | Race queue: expected bib
+      change 7: Assignment #7 => Assignment #7 to bib 5 | Race Secretary | Race queue: expected bib
+      change 8: Assignment #8 => Assignment #8 to bib 5 | Race Secretary | Race queue: expected bib
+      change 9: Assignment #9 => Assignment #9 to bib 3 | Race Secretary | Race queue: expected bib
+      change 10: Assignment #10 => Assignment #10 to bib 3 | Race Secretary | Race queue: expected bib
+      change 11: Assignment #11 => Assignment #11 to bib 4 | Race Secretary | Race queue: expected bib
+      change 12: Assignment #12 => Assignment #12 to bib 4 | Race Secretary | Race queue: expected bib
+      change 13: Assignment #13 => Assignment #13 to bib 7 | Race Secretary | Race queue: expected bib
+      change 14: Assignment #14 => Assignment #14 to bib 7 | Race Secretary | Race queue: expected bib
+      change 15: Assignment #15 => Assignment #15 to bib 8 | Race Secretary | Race queue: expected bib
+      change 16: Assignment #16 => Assignment #16 to bib 8 | Race Secretary | Race queue: expected bib
+    B capture Timy 2/3 · USB | closed | packets 0
+    B capture Timy 2/3 · USB | closed | packets 16 sha256 EF40FFC1E3AF68A4
+    HandStart capture Timy 2/3 · USB | closed | packets 0
+    HandStart capture Timy 2/3 · USB | closed | packets 8 sha256 64B465A451421850
+    HandFinish capture Timy 2/3 · USB | closed | packets 0
+    HandFinish capture Timy 2/3 · USB | closed | packets 8 sha256 54B4D0E727EA682A
+      B start 13:00:00.2518
+      B finish 13:01:02.5844
+      B start 13:01:11.9959
+      B finish 13:02:14.8128
+      B start 13:02:20.0135
+      B finish 13:03:24.8159
+      B start 13:03:30.6146
+      B finish 13:04:35.9442
+      B start 13:04:40.3910
+      B finish 13:05:45.2839
+      B start 13:05:50.1264
+      B finish 13:06:52.2454
+      B start 13:07:01.3074
+      B finish 13:08:05.2596
+      B start 13:08:10.0266
+      B finish 13:09:15.7015
+      HandStart start 13:00:00.3400
+      HandStart start 13:01:12.0900
+      HandStart start 13:02:20.1100
+      HandStart start 13:03:30.7100
+      HandStart start 13:04:40.4800
+      HandStart start 13:05:50.2200
+      HandStart start 13:07:01.4000
+      HandStart start 13:08:10.1200
+      HandFinish I100 13:01:02.6800
+      HandFinish I100 13:02:14.9100
+      HandFinish I100 13:03:24.9100
+      HandFinish I100 13:04:36.0400
+      HandFinish I100 13:05:45.3800
+      HandFinish I100 13:06:52.3400
+      HandFinish I100 13:08:05.3500
+      HandFinish I100 13:09:15.7900
+  RESULTS
+      1 bib   4 990108 TUNITTI Saga | 1:02.27 | 1:02.11 | 2:04.38 |
+      2 bib   1 990129 VIRULLA Eevi | 1:03.10 | 1:02.33 | 2:05.43 |
+      3 bib   6 990140 LUMONEN Maija | 1:02.69 | 1:02.81 | 2:05.50 |
+      4 bib   7 990101 TUNAVIK Jonna | 1:01.75 | 1:03.95 | 2:05.70 |
+      5 bib   3 990167 LUMUNEN Zelda | 1:02.32 | 1:04.89 | 2:07.21 |
+      6 bib   8 990182 SALESKI Kaisu | 1:01.68 | 1:05.67 | 2:07.35 |
+      7 bib   2 990148 SORULLA Saga | 1:02.66 | 1:04.80 | 2:07.46 |
+      8 bib   5 990120 ORAONEN Cilla | 1:02.51 | 1:05.32 | 2:07.83 |
+    penalty 27.99 applied 27.99 | A 168.12 B 168.12 C 56.35 | F 1010
+      bib   1 race points 8.53
+      bib   2 race points 25.01
+      bib   3 race points 22.98
+      bib   4 race points 0
+      bib   5 race points 28.01
+      bib   6 race points 9.09
+      bib   7 race points 10.72
+      bib   8 race points 24.12
+  RESULTS XML revision 1 | FIN9123.xml | penalty 27.99 applied 27.99 | sha256 6F02756269F7C4B5

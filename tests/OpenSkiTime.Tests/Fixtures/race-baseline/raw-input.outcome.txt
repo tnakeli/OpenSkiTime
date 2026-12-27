@@ -1,0 +1,99 @@
+EVENT Synthetic Alpine Cup 2026 | Synthetic Fell | Synthetic Ski Club | 2026-12-12 - 2026-12-12 | FIN | 2026/27
+  category N10: 2017-2019 Female
+  category M10: 2017-2019 Male
+  category N12: 2015-2016 Female
+  category M12: 2015-2016 Male
+  category N14: 2013-2014 Female
+  category M14: 2013-2014 Male
+  category N16: 2011-2012 Female
+  category M16: 2011-2012 Male
+  category N18: 2009-2010 Female
+  category M18: 2009-2010 Male
+  category N21: 2006-2008 Female
+  category M21: 2006-2008 Male
+  category NY: 1850-2005 Female
+  category MY: 1850-2005 Male
+
+COMPETITION SGW | Synthetic Women's Super G | 2026-12-12 | SuperG | Fis | runs 1 | intermediates 1 | codex 9123
+  ENTRIES 6
+    990101 TUNAVIK Jonna | 2002 SWE Female | Juniper Slopes
+    990105 NIVOLAN Aino | 2002 SLO Female | Ember Peak
+    990111 TUNUNEN Eevi | 1998 CAN Female | Driftwood Racing
+    990121 MEROLAN Wilma | 2001 CZE Female | Highland Edge
+    990136 TAVERMA Briita | 2005 ITA Female | Glacier Line
+    990161 HAVAVIK Zelda | 2001 CZE Female | Frost Valley
+  RUN 1 START LIST Female revision 1
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 143DA43A949991796326F1FFD6B1F0EF | points list 0527
+    first group 15, reverse 30, first bib 1, skipped
+      1. bib   1 990111 TUNUNEN Eevi | First group |  | 21.29
+      2. bib   2 990161 HAVAVIK Zelda | First group |  | 91.02
+      3. bib   3 990121 MEROLAN Wilma | First group |  | 35.63
+      4. bib   4 990105 NIVOLAN Aino | First group |  | 13.67
+      5. bib   5 990101 TUNAVIK Jonna | First group |  | 7.95
+      6. bib   6 990136 TAVERMA Briita | First group |  | 56.42
+  RUN 1 TIMING revision 1 | real timing | complete
+    capture Timy 2/3 · USB | closed | packets 27 sha256 E78B8095D2EB58D9
+      1 bib   5 TUNAVIK Jonna Finished 1:12.46 | start #17 finish #21 I1 0:36.71
+      2 bib   6 TAVERMA Briita Finished 1:13.70 | start #20 finish #23 I1 0:37.12
+      3 bib   4 NIVOLAN Aino Finished 1:13.73 | start #12 finish #18 I1 0:38.00
+      4 bib   1 TUNUNEN Eevi Finished 1:13.89 | start #1 finish #5 I1 0:38.07
+      5 bib   3 MEROLAN Wilma Finished 1:14.84 | start #8 finish #13 I1 0:37.93
+      6 bib   2 HAVAVIK Zelda Finished 1:15.47 | start #3 finish #10 I1 0:38.30
+      #1 start 10:00:00.6376 -> bib 1 | Assigned
+      #2 I1 10:00:38.7107 -> bib 1 | Assigned
+      #3 start 10:00:51.9574 -> bib 2 | Assigned
+      #4 start 10:00:52.1074 -> nobody | Ignored
+      #5 finish 10:01:14.5296 -> bib 1 | Assigned
+      #6 finish 10:01:14.5296 -> nobody | Duplicate of #5
+      #7 I1 10:01:30.2577 -> bib 2 | Assigned
+      #8 start 10:01:40.4974 -> bib 3 | Assigned
+      #9 I106 10:01:43.4974 -> nobody | Review
+      #10 finish 10:02:07.4314 -> bib 2 | Assigned
+      #11 I1 10:02:18.4343 -> bib 3 | Assigned
+      #12 start 10:02:30.3370 -> bib 4 | Assigned
+      #13 finish 10:02:55.3391 -> bib 3 | Assigned
+      #14 unknown --:--:-- -> nobody | Review | Invalid: Unrecognized device line: 00#7 C2  1x:0?:33.1
+      #15 unknown --:--:-- -> nobody | Review | Invalid: Unrecognized device line: C2
+      #16 I1 10:03:08.3403 -> bib 4 | Assigned
+      #17 start 10:03:21.0450 -> bib 5 | Assigned
+      #18 finish 10:03:44.0709 -> bib 4 | Assigned
+      #19 I1 10:03:57.7648 -> bib 5 | Assigned
+      #20 start 10:04:10.5990 -> bib 6 | Assigned
+      #21 finish 10:04:33.5091 -> bib 5 | Assigned
+      #22 I1 10:04:47.7272 -> bib 6 | Assigned
+      #23 finish 10:05:24.3012 -> bib 6 | Assigned
+      #24 finish 10:05:24.8012 -> nobody | Review | DeviceCorrection: c0021 C1  10:05:24.8012 00
+      change 1: Assignment #1 => Assignment #1 to bib 1 | Race Secretary | Race queue: expected bib
+      change 2: Assignment #2 => Assignment #2 to bib 1 | Race Secretary | Race queue: expected bib
+      change 3: Assignment #3 => Assignment #3 to bib 2 | Race Secretary | Race queue: expected bib
+      change 4: Assignment #4 => Assignment #4 to bib 3 | Race Secretary | Race queue: expected bib
+      change 5: Assignment #4 to bib 3 => Assignment #4 ignored | Race Secretary | Restart Bib 3 at start; prior impulses retained
+      change 6: Assignment #5 => Assignment #5 to bib 1 | Race Secretary | Race queue: expected bib
+      change 7: Assignment #7 => Assignment #7 to bib 2 | Race Secretary | Race queue: expected bib
+      change 8: Assignment #8 => Assignment #8 to bib 3 | Race Secretary | Race queue: expected bib
+      change 9: Assignment #10 => Assignment #10 to bib 2 | Race Secretary | Race queue: expected bib
+      change 10: Assignment #11 => Assignment #11 to bib 3 | Race Secretary | Race queue: expected bib
+      change 11: Assignment #12 => Assignment #12 to bib 4 | Race Secretary | Race queue: expected bib
+      change 12: Assignment #13 => Assignment #13 to bib 3 | Race Secretary | Race queue: expected bib
+      change 13: Assignment #16 => Assignment #16 to bib 4 | Race Secretary | Race queue: expected bib
+      change 14: Assignment #17 => Assignment #17 to bib 5 | Race Secretary | Race queue: expected bib
+      change 15: Assignment #18 => Assignment #18 to bib 4 | Race Secretary | Race queue: expected bib
+      change 16: Assignment #19 => Assignment #19 to bib 5 | Race Secretary | Race queue: expected bib
+      change 17: Assignment #20 => Assignment #20 to bib 6 | Race Secretary | Race queue: expected bib
+      change 18: Assignment #21 => Assignment #21 to bib 5 | Race Secretary | Race queue: expected bib
+      change 19: Assignment #22 => Assignment #22 to bib 6 | Race Secretary | Race queue: expected bib
+      change 20: Assignment #23 => Assignment #23 to bib 6 | Race Secretary | Race queue: expected bib
+  RESULTS
+      1 bib   5 990101 TUNAVIK Jonna | 1:12.46 | — | 1:12.46 |
+      2 bib   6 990136 TAVERMA Briita | 1:13.70 | — | 1:13.70 |
+      3 bib   4 990105 NIVOLAN Aino | 1:13.73 | — | 1:13.73 |
+      4 bib   1 990111 TUNUNEN Eevi | 1:13.89 | — | 1:13.89 |
+      5 bib   3 990121 MEROLAN Wilma | 1:14.84 | — | 1:14.84 |
+      6 bib   2 990161 HAVAVIK Zelda | 1:15.47 | — | 1:15.47 |
+    penalty 16.61 applied 23.00 | A 134.96 B 134.96 C 103.79 | F 1190
+      bib   1 race points 23.48
+      bib   2 race points 49.43
+      bib   3 race points 39.09
+      bib   4 race points 20.86
+      bib   5 race points 0
+      bib   6 race points 20.36

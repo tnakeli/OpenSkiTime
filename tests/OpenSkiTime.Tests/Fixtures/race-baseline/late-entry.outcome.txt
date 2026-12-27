@@ -1,0 +1,167 @@
+EVENT Synthetic Alpine Cup 2026 | Synthetic Fell | Synthetic Ski Club | 2026-12-12 - 2026-12-12 | FIN | 2026/27
+  category N10: 2017-2019 Female
+  category M10: 2017-2019 Male
+  category N12: 2015-2016 Female
+  category M12: 2015-2016 Male
+  category N14: 2013-2014 Female
+  category M14: 2013-2014 Male
+  category N16: 2011-2012 Female
+  category M16: 2011-2012 Male
+  category N18: 2009-2010 Female
+  category M18: 2009-2010 Male
+  category N21: 2006-2008 Female
+  category M21: 2006-2008 Male
+  category NY: 1850-2005 Female
+  category MY: 1850-2005 Male
+
+COMPETITION SLW | Synthetic Women's Slalom | 2026-12-12 | Slalom | Fis | runs 2 | intermediates 0 | codex 9123
+  ENTRIES 9
+    990104 VALUNEN Kaisu | 2007 SUI Female | Glacier Line
+    990110 TUNAVIK Ines | 1998 USA Female | Driftwood Racing
+    990118 KAROVIK Noora | 2004 SLO Female | Glacier Line
+    990127 SORASTO Briita | 2007 ITA Female | Highland Edge
+    990139 MERELLI Freja | 2000 SUI Female | Glacier Line
+    990153 LUMULLA Riina | 1999 NOR Female | Juniper Slopes
+    990171 HAVOLAN Kaisu | 2002 CAN Female | Cirrus Ski
+    990189 RINITTI Freja | 2002 SWE Female | Cirrus Ski
+    990999 LATECOMER Synthia | 2004 FIN Female |
+  RUN 1 START LIST Female revision 1
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 80FD028D5E204003F90DE249DDE8061F | points list 0527
+    first group 15, reverse 30, first bib 1, skipped
+    change AddLateEntry 990999 LATECOMER Synthia bib 9 to 9 | first bib  skipped  | Entry was left out by mistake | Jury decision 3
+      1. bib   1 990118 KAROVIK Noora | First group |  | 31.90
+      2. bib   2 990153 LUMULLA Riina | First group |  | 79.81
+      3. bib   3 990189 RINITTI Freja | First group |  | 129.06
+      4. bib   4 990171 HAVOLAN Kaisu | First group |  | 103.67
+      5. bib   5 990139 MERELLI Freja | First group |  | 59.34
+      6. bib   6 990127 SORASTO Briita | First group |  | 44.93
+      7. bib   7 990110 TUNAVIK Ines | First group |  | 20.03
+      8. bib   8 990104 VALUNEN Kaisu | First group |  | 12.20
+      9. bib   9 990999 LATECOMER Synthia | Late entry |  |
+  RUN 1 TIMING revision 1 | real timing | complete
+    capture Timy 2/3 · USB | closed | packets 18 sha256 A8BC4BE94E93CEC3
+      1 bib   6 SORASTO Briita Finished 0:50.11 | start #11 finish #12
+      2 bib   2 LUMULLA Riina Finished 0:50.46 | start #3 finish #4
+      3 bib   8 VALUNEN Kaisu Finished 0:50.88 | start #15 finish #16
+      4 bib   7 TUNAVIK Ines Finished 0:51.90 | start #13 finish #14
+      5 bib   3 RINITTI Freja Finished 0:52.43 | start #5 finish #6
+      6 bib   9 LATECOMER Synthia Finished 0:52.68 | start #17 finish #18
+      7 bib   1 KAROVIK Noora Finished 0:52.74 | start #1 finish #2
+      8 bib   5 MERELLI Freja Finished 0:52.86 | start #9 finish #10
+      9 bib   4 HAVOLAN Kaisu Finished 0:52.99 | start #7 finish #8
+      #1 start 10:00:01.4994 -> bib 1 | Assigned
+      #2 finish 10:00:54.2491 -> bib 1 | Assigned
+      #3 start 10:01:00.4560 -> bib 2 | Assigned
+      #4 finish 10:01:50.9185 -> bib 2 | Assigned
+      #5 start 10:02:00.2550 -> bib 3 | Assigned
+      #6 finish 10:02:52.6879 -> bib 3 | Assigned
+      #7 start 10:03:00.2728 -> bib 4 | Assigned
+      #8 finish 10:03:53.2723 -> bib 4 | Assigned
+      #9 start 10:04:00.7504 -> bib 5 | Assigned
+      #10 finish 10:04:53.6189 -> bib 5 | Assigned
+      #11 start 10:05:00.3038 -> bib 6 | Assigned
+      #12 finish 10:05:50.4209 -> bib 6 | Assigned
+      #13 start 10:06:00.3234 -> bib 7 | Assigned
+      #14 finish 10:06:52.2291 -> bib 7 | Assigned
+      #15 start 10:07:00.6664 -> bib 8 | Assigned
+      #16 finish 10:07:51.5485 -> bib 8 | Assigned
+      #17 start 10:08:01.1560 -> bib 9 | Assigned
+      #18 finish 10:08:53.8378 -> bib 9 | Assigned
+      change 1: Assignment #1 => Assignment #1 to bib 1 | Race Secretary | Race queue: expected bib
+      change 2: Assignment #2 => Assignment #2 to bib 1 | Race Secretary | Race queue: expected bib
+      change 3: Assignment #3 => Assignment #3 to bib 2 | Race Secretary | Race queue: expected bib
+      change 4: Assignment #4 => Assignment #4 to bib 2 | Race Secretary | Race queue: expected bib
+      change 5: Assignment #5 => Assignment #5 to bib 3 | Race Secretary | Race queue: expected bib
+      change 6: Assignment #6 => Assignment #6 to bib 3 | Race Secretary | Race queue: expected bib
+      change 7: Assignment #7 => Assignment #7 to bib 4 | Race Secretary | Race queue: expected bib
+      change 8: Assignment #8 => Assignment #8 to bib 4 | Race Secretary | Race queue: expected bib
+      change 9: Assignment #9 => Assignment #9 to bib 5 | Race Secretary | Race queue: expected bib
+      change 10: Assignment #10 => Assignment #10 to bib 5 | Race Secretary | Race queue: expected bib
+      change 11: Assignment #11 => Assignment #11 to bib 6 | Race Secretary | Race queue: expected bib
+      change 12: Assignment #12 => Assignment #12 to bib 6 | Race Secretary | Race queue: expected bib
+      change 13: Assignment #13 => Assignment #13 to bib 7 | Race Secretary | Race queue: expected bib
+      change 14: Assignment #14 => Assignment #14 to bib 7 | Race Secretary | Race queue: expected bib
+      change 15: Assignment #15 => Assignment #15 to bib 8 | Race Secretary | Race queue: expected bib
+      change 16: Assignment #16 => Assignment #16 to bib 8 | Race Secretary | Race queue: expected bib
+      change 17: Assignment #17 => Assignment #17 to bib 9 | Race Secretary | Race queue: expected bib
+      change 18: Assignment #18 => Assignment #18 to bib 9 | Race Secretary | Race queue: expected bib
+  RUN 2 START LIST Female revision 1
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 80FD028D5E204003F90DE249DDE8061F | points list 0527
+    first group 15, reverse 30, first bib 1, skipped
+      1. bib   4 990171 HAVOLAN Kaisu | Reversed group |  | 103.67
+      2. bib   5 990139 MERELLI Freja | Reversed group |  | 59.34
+      3. bib   1 990118 KAROVIK Noora | Reversed group |  | 31.90
+      4. bib   9 990999 LATECOMER Synthia | Reversed group |  |
+      5. bib   3 990189 RINITTI Freja | Reversed group |  | 129.06
+      6. bib   7 990110 TUNAVIK Ines | Reversed group |  | 20.03
+      7. bib   8 990104 VALUNEN Kaisu | Reversed group |  | 12.20
+      8. bib   2 990153 LUMULLA Riina | Reversed group |  | 79.81
+      9. bib   6 990127 SORASTO Briita | Reversed group |  | 44.93
+  RUN 2 TIMING revision 1 | real timing | complete
+    capture Timy 2/3 · USB | closed | packets 18 sha256 77B327F21430DDC4
+      1 bib   5 MERELLI Freja Finished 0:50.99 | start #3 finish #4
+      2 bib   6 SORASTO Briita Finished 0:51.27 | start #17 finish #18
+      3 bib   3 RINITTI Freja Finished 0:51.64 | start #9 finish #10
+      4 bib   4 HAVOLAN Kaisu Finished 0:51.98 | start #1 finish #2
+      5 bib   7 TUNAVIK Ines Finished 0:52.66 | start #11 finish #12
+      6 bib   2 LUMULLA Riina Finished 0:52.69 | start #15 finish #16
+      7 bib   1 KAROVIK Noora Finished 0:52.85 | start #5 finish #6
+      8 bib   9 LATECOMER Synthia Finished 0:53.10 | start #7 finish #8
+      9 bib   8 VALUNEN Kaisu Finished 0:53.28 | start #13 finish #14
+      #1 start 13:00:01.3366 -> bib 4 | Assigned
+      #2 finish 13:00:53.3235 -> bib 4 | Assigned
+      #3 start 13:01:00.7822 -> bib 5 | Assigned
+      #4 finish 13:01:51.7735 -> bib 5 | Assigned
+      #5 start 13:02:00.6604 -> bib 1 | Assigned
+      #6 finish 13:02:53.5131 -> bib 1 | Assigned
+      #7 start 13:03:00.4086 -> bib 9 | Assigned
+      #8 finish 13:03:53.5135 -> bib 9 | Assigned
+      #9 start 13:04:01.0344 -> bib 3 | Assigned
+      #10 finish 13:04:52.6746 -> bib 3 | Assigned
+      #11 start 13:05:01.5868 -> bib 7 | Assigned
+      #12 finish 13:05:54.2514 -> bib 7 | Assigned
+      #13 start 13:06:01.7750 -> bib 8 | Assigned
+      #14 finish 13:06:55.0617 -> bib 8 | Assigned
+      #15 start 13:07:01.9174 -> bib 2 | Assigned
+      #16 finish 13:07:54.6091 -> bib 2 | Assigned
+      #17 start 13:08:01.0312 -> bib 6 | Assigned
+      #18 finish 13:08:52.3111 -> bib 6 | Assigned
+      change 1: Assignment #1 => Assignment #1 to bib 4 | Race Secretary | Race queue: expected bib
+      change 2: Assignment #2 => Assignment #2 to bib 4 | Race Secretary | Race queue: expected bib
+      change 3: Assignment #3 => Assignment #3 to bib 5 | Race Secretary | Race queue: expected bib
+      change 4: Assignment #4 => Assignment #4 to bib 5 | Race Secretary | Race queue: expected bib
+      change 5: Assignment #5 => Assignment #5 to bib 1 | Race Secretary | Race queue: expected bib
+      change 6: Assignment #6 => Assignment #6 to bib 1 | Race Secretary | Race queue: expected bib
+      change 7: Assignment #7 => Assignment #7 to bib 9 | Race Secretary | Race queue: expected bib
+      change 8: Assignment #8 => Assignment #8 to bib 9 | Race Secretary | Race queue: expected bib
+      change 9: Assignment #9 => Assignment #9 to bib 3 | Race Secretary | Race queue: expected bib
+      change 10: Assignment #10 => Assignment #10 to bib 3 | Race Secretary | Race queue: expected bib
+      change 11: Assignment #11 => Assignment #11 to bib 7 | Race Secretary | Race queue: expected bib
+      change 12: Assignment #12 => Assignment #12 to bib 7 | Race Secretary | Race queue: expected bib
+      change 13: Assignment #13 => Assignment #13 to bib 8 | Race Secretary | Race queue: expected bib
+      change 14: Assignment #14 => Assignment #14 to bib 8 | Race Secretary | Race queue: expected bib
+      change 15: Assignment #15 => Assignment #15 to bib 2 | Race Secretary | Race queue: expected bib
+      change 16: Assignment #16 => Assignment #16 to bib 2 | Race Secretary | Race queue: expected bib
+      change 17: Assignment #17 => Assignment #17 to bib 6 | Race Secretary | Race queue: expected bib
+      change 18: Assignment #18 => Assignment #18 to bib 6 | Race Secretary | Race queue: expected bib
+  RESULTS
+      1 bib   6 990127 SORASTO Briita | 0:50.11 | 0:51.27 | 1:41.38 |
+      2 bib   2 990153 LUMULLA Riina | 0:50.46 | 0:52.69 | 1:43.15 |
+      3 bib   5 990139 MERELLI Freja | 0:52.86 | 0:50.99 | 1:43.85 |
+      4 bib   3 990189 RINITTI Freja | 0:52.43 | 0:51.64 | 1:44.07 |
+      5 bib   8 990104 VALUNEN Kaisu | 0:50.88 | 0:53.28 | 1:44.16 |
+      6 bib   7 990110 TUNAVIK Ines | 0:51.90 | 0:52.66 | 1:44.56 |
+      7 bib   4 990171 HAVOLAN Kaisu | 0:52.99 | 0:51.98 | 1:44.97 |
+      8 bib   1 990118 KAROVIK Noora | 0:52.74 | 0:52.85 | 1:45.59 |
+      9 bib   9 990999 LATECOMER Synthia | 0:52.68 | 0:53.10 | 1:45.78 |
+    penalty 24.58 applied 24.58 | A 168.40 B 168.40 C 91.02 | F 730
+      bib   1 race points 30.31
+      bib   2 race points 12.75
+      bib   3 race points 19.37
+      bib   4 race points 25.85
+      bib   5 race points 17.79
+      bib   6 race points 0
+      bib   7 race points 22.90
+      bib   8 race points 20.02
+      bib   9 race points 31.68
+  RESULTS XML revision 1 | FIN9123.xml | penalty 24.58 applied 24.58 | sha256 C3AC383927AAA1F5

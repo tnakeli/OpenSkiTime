@@ -1,0 +1,72 @@
+EVENT Synthetic Club Evening | Synthetic Hill | Synthetic Ski Club | 2026-12-12 - 2026-12-12 | FIN | 2026/27
+  category U10: 2017-2018
+  category U12: 2015-2016
+  category U14: 2013-2014
+
+COMPETITION SL | Synthetic Club Race | 2026-12-12 | Slalom | Club | runs 1 | intermediates 1 | codex -
+  ENTRIES 6
+    - LUMONEN Riina | 2016 FIN Female | Aurora Alpine
+    - NIVOLAN Aino | 2013 FIN Female | Ember Peak
+    - SALERMA Hilla | 2014 FIN Female | Cirrus Ski
+    - TUNAVIK Jonna | 2016 FIN Male | Juniper Slopes
+    - VALUNEN Kaisu | 2014 FIN Male | Glacier Line
+    - VIRELLI Tilda | 2015 FIN Female | Aurora Alpine
+  RUN 1 START LIST all revision 1
+    rules OpenSkiTime flexible start order v1 / SHA256-double-draw-v1 | seed per-block seeds | points list none
+    first group 15, reverse 30, first bib 1, skipped
+    block U12 | DrawAll | ReverseStartOrder 30 StartLast | first bib  | seed 1C925E06E95989BB0E48100CC178667D
+    block U14 | DrawAll | ReverseStartOrder 30 StartLast | first bib  | seed 7092DA527E3AE34ABA59D5BF42C51B36
+      1. bib   1 - VIRELLI Tilda | Drawn | U12 |
+      2. bib   2 - TUNAVIK Jonna | Drawn | U12 |
+      3. bib   3 - LUMONEN Riina | Drawn | U12 |
+      4. bib   4 - SALERMA Hilla | Drawn | U14 |
+      5. bib   5 - VALUNEN Kaisu | Drawn | U14 |
+      6. bib   6 - NIVOLAN Aino | Drawn | U14 |
+  RUN 1 TIMING revision 1 | training | complete
+    capture Simulator | closed | packets 16 sha256 9125DE955B6EB3F7
+      1 bib   6 NIVOLAN Aino Finished 0:38.75 | start #14 finish #16 I1 0:19.50
+      2 bib   3 LUMONEN Riina Finished 0:39.32 | start #5 finish #7 I1 0:19.77
+      3 bib   2 TUNAVIK Jonna Finished 0:39.53 | start #2 finish #4 I1 0:20.47
+      4 bib   4 SALERMA Hilla Finished 0:39.82 | start #8 finish #10 I1 0:20.14
+      5 bib   5 VALUNEN Kaisu Finished 0:40.57 | start #11 finish #13 I1 0:20.88
+      - bib   1 VIRELLI Tilda DNF  | start #1 finish - I1 —
+      #1 start 10:00:01.9948000 -> bib 1 | Assigned
+      #2 start 10:00:46.8972000 -> bib 2 | Assigned
+      #3 I1 10:01:07.3762000 -> bib 2 | Assigned
+      #4 finish 10:01:26.4351000 -> bib 2 | Assigned
+      #5 start 10:01:30.8084000 -> bib 3 | Assigned
+      #6 I1 10:01:50.5831000 -> bib 3 | Assigned
+      #7 finish 10:02:10.1372000 -> bib 3 | Assigned
+      #8 start 10:02:16.8000000 -> bib 4 | Assigned
+      #9 I1 10:02:36.9477000 -> bib 4 | Assigned
+      #10 finish 10:02:56.6212000 -> bib 4 | Assigned
+      #11 start 10:03:00.0610000 -> bib 5 | Assigned
+      #12 I1 10:03:20.9440000 -> bib 5 | Assigned
+      #13 finish 10:03:40.6370000 -> bib 5 | Assigned
+      #14 start 10:03:45.3896000 -> bib 6 | Assigned
+      #15 I1 10:04:04.8965000 -> bib 6 | Assigned
+      #16 finish 10:04:24.1456000 -> bib 6 | Assigned
+      change 1: Assignment #1 => Assignment #1 to bib 1 | Race Secretary | Race queue: expected bib
+      change 2: Status racer bib 1 => Status racer bib 1 DNF | Race Secretary | Operator marked DNF
+      change 3: Assignment #2 => Assignment #2 to bib 2 | Race Secretary | Race queue: expected bib
+      change 4: Assignment #3 => Assignment #3 to bib 2 | Race Secretary | Race queue: expected bib
+      change 5: Assignment #4 => Assignment #4 to bib 2 | Race Secretary | Race queue: expected bib
+      change 6: Assignment #5 => Assignment #5 to bib 3 | Race Secretary | Race queue: expected bib
+      change 7: Assignment #6 => Assignment #6 to bib 3 | Race Secretary | Race queue: expected bib
+      change 8: Assignment #7 => Assignment #7 to bib 3 | Race Secretary | Race queue: expected bib
+      change 9: Assignment #8 => Assignment #8 to bib 4 | Race Secretary | Race queue: expected bib
+      change 10: Assignment #9 => Assignment #9 to bib 4 | Race Secretary | Race queue: expected bib
+      change 11: Assignment #10 => Assignment #10 to bib 4 | Race Secretary | Race queue: expected bib
+      change 12: Assignment #11 => Assignment #11 to bib 5 | Race Secretary | Race queue: expected bib
+      change 13: Assignment #12 => Assignment #12 to bib 5 | Race Secretary | Race queue: expected bib
+      change 14: Assignment #13 => Assignment #13 to bib 5 | Race Secretary | Race queue: expected bib
+      change 15: Assignment #14 => Assignment #14 to bib 6 | Race Secretary | Race queue: expected bib
+      change 16: Assignment #15 => Assignment #15 to bib 6 | Race Secretary | Race queue: expected bib
+      change 17: Assignment #16 => Assignment #16 to bib 6 | Race Secretary | Race queue: expected bib
+  RESULTS
+      1 bib   6 - NIVOLAN Aino | 0:38.75 | — | 0:38.75 |
+      2 bib   3 - LUMONEN Riina | 0:39.32 | — | 0:39.32 |
+      3 bib   2 - TUNAVIK Jonna | 0:39.53 | — | 0:39.53 |
+      4 bib   4 - SALERMA Hilla | 0:39.82 | — | 0:39.82 |
+      5 bib   5 - VALUNEN Kaisu | 0:40.57 | — | 0:40.57 |
+      - bib   1 - VIRELLI Tilda | — | — | — | DNF run 1

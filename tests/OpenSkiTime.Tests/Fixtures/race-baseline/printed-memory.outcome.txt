@@ -1,0 +1,42 @@
+EVENT Synthetic Club Evening | Synthetic Hill | Synthetic Ski Club | 2026-12-27 - 2026-12-27 | FIN | 2026/27
+  category U14: 2013-2014
+
+COMPETITION SL | Synthetic Club Race | 2026-12-27 | Slalom | Club | runs 1 | intermediates 0 | codex -
+  ENTRIES 4
+    - LUMONEN Riina | 2014 FIN Female | Aurora Alpine
+    - TUNAVIK Jonna | 2014 FIN Male | Juniper Slopes
+    - VALUNEN Kaisu | 2013 FIN Male | Glacier Line
+    - VIRELLI Tilda | 2013 FIN Female | Aurora Alpine
+  RUN 1 START LIST all revision 1
+    rules OpenSkiTime flexible start order v1 / SHA256-double-draw-v1 | seed per-block seeds | points list none
+    first group 15, reverse 30, first bib 1, skipped
+    block U14 | DrawAll | ReverseStartOrder 30 StartLast | first bib  | seed F65CA65069FF08002E1F2EC1774C6B08
+      1. bib   1 - VIRELLI Tilda | Drawn | U14 |
+      2. bib   2 - LUMONEN Riina | Drawn | U14 |
+      3. bib   3 - VALUNEN Kaisu | Drawn | U14 |
+      4. bib   4 - TUNAVIK Jonna | Drawn | U14 |
+  RUN 1 TIMING revision 1 | real timing | complete
+    capture Timy 2/3 · USB | closed | packets 17 sha256 2A0235AF109DC692
+      1 bib   3 VALUNEN Kaisu Finished 0:00.33 | start #6 finish #7
+      2 bib   1 VIRELLI Tilda Finished 0:00.66 | start #1 finish #3
+      3 bib   2 LUMONEN Riina Finished 0:00.68 | start #2 finish #4
+      - bib   4 TUNAVIK Jonna DNS  | start - finish -
+      #1 start 22:03:31.5292 -> bib 1 | Assigned
+      #2 start 22:03:31.8585 -> bib 2 | Assigned
+      #3 finish 22:03:32.1916 -> bib 1 | Assigned
+      #4 finish 22:03:32.5391 -> bib 2 | Assigned | memory Recovered
+      #5 unknown --:--:-- -> nobody | Notice | Information: The device sent its memory (7 records). Stored records are not used as new impulses. 1 impulse of this run had not been received: review in the unassigned impulses. 3 records left out (another run or day, or deleted on the device). | memory Notice
+      #6 start 22:03:35.4990 -> bib 3 | Assigned
+      #7 finish 22:03:35.8364 -> bib 3 | Assigned
+      change 1: Assignment #1 => Assignment #1 to bib 1 | Race Secretary | Race queue: expected bib
+      change 2: Assignment #2 => Assignment #2 to bib 2 | Race Secretary | Race queue: expected bib
+      change 3: Assignment #3 => Assignment #3 to bib 1 | Race Secretary | Race queue: expected bib
+      change 4: Assignment #4 => Assignment #4 to bib 2 | Race Secretary | Drag timestamp to Bib 2; displaced timestamps remain unassigned
+      change 5: Assignment #6 => Assignment #6 to bib 3 | Race Secretary | Race queue: expected bib
+      change 6: Assignment #7 => Assignment #7 to bib 3 | Race Secretary | Race queue: expected bib
+      change 7: Status racer bib 4 => Status racer bib 4 DNS | Race Secretary | Operator marked DNS
+  RESULTS
+      1 bib   3 - VALUNEN Kaisu | 0:00.33 | — | 0:00.33 |
+      2 bib   1 - VIRELLI Tilda | 0:00.66 | — | 0:00.66 |
+      3 bib   2 - LUMONEN Riina | 0:00.68 | — | 0:00.68 |
+      - bib   4 - TUNAVIK Jonna | — | — | — | DNS run 1
