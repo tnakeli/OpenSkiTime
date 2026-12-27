@@ -88,13 +88,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Each part has a small machine of its own and runs its tests one at a time. `minutes` is about twice the normal
+        # Each part has a small machine of its own and runs its tests one at a time. `minutes` is at least twice the normal
         # duration of the tests, so that a stalled test shows early. A test without the trait runs in part 1.
         include:
           - { name: core 1, build: tests/OpenSkiTime.Tests, tests: tests/OpenSkiTime.Tests, filter: --filter-not-trait Shard=2, minutes: 15 }
           - { name: core 2, build: tests/OpenSkiTime.Tests, tests: tests/OpenSkiTime.Tests, filter: --filter-trait Shard=2, minutes: 15 }
-          - { name: desktop 1, build: tests/OpenSkiTime.Desktop.Tests, tests: tests/OpenSkiTime.Desktop.Tests, filter: --filter-not-trait Shard=2, minutes: 15 }
-          - { name: desktop 2, build: tests/OpenSkiTime.Desktop.Tests, tests: tests/OpenSkiTime.Desktop.Tests, filter: --filter-trait Shard=2, minutes: 15 }
+          - { name: desktop 1, build: tests/OpenSkiTime.Desktop.Tests, tests: tests/OpenSkiTime.Desktop.Tests, filter: --filter-not-trait Shard=2, minutes: 10 }
+          - { name: desktop 2, build: tests/OpenSkiTime.Desktop.Tests, tests: tests/OpenSkiTime.Desktop.Tests, filter: --filter-trait Shard=2, minutes: 10 }
           # The shortest part also builds and audits the projects that no test project references.
           - { name: live, build: OpenSkiTime.slnx, tests: tests/OpenSkiTime.LiveTiming.Tests, minutes: 10 }
     steps:
