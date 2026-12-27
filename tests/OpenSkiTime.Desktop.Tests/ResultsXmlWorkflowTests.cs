@@ -132,10 +132,12 @@ public partial class DesktopWorkflowTests
             Assert.Equal("Send to FIS", vm.SendToFisLabel);
             Assert.Equal("FIN0592.xml", vm.ResultsXmlFileName);
             Assert.Empty(await workspace.ReadApprovedResultsAsync(competition));
+            vm.TimingOperator = " ";
 
             await vm.SaveFisXmlCommand.ExecuteAsync(null);
             Assert.False(vm.IsError, vm.StatusMessage);
             var approval = Assert.Single(await workspace.ReadApprovedResultsAsync(competition));
+            Assert.Equal(workspace.Environment.AccountName, approval.ApprovedBy); // no operator name was typed
             Assert.Equal(approval.Xml, await File.ReadAllBytesAsync(xmlPath));
             Assert.Contains("revision 1", vm.ResultsXmlSavedNote);
 

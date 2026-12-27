@@ -27,6 +27,7 @@ public sealed class RedrawConfirmationTests
             await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
 
             Assert.Equal("Draw", vm.DrawActionLabel);
+            vm.TimingOperator = "Race desk";
             await vm.PrepareDrawCommand.ExecuteAsync(null);
             Assert.False(vm.IsError, vm.StatusMessage);
             Assert.Equal(0, dialogs.RedrawAsked + dialogs.BlockAsked);
@@ -50,6 +51,9 @@ public sealed class RedrawConfirmationTests
             Assert.Equal(before.Revision + 1, after.Revision);
             Assert.NotEqual(before.Seeds, after.Seeds);
             Assert.Equal(0, after.Changes); // recorded moves and bib changes are gone
+            // The operator of the timing settings made every one of them: two draws, a move and a bib change.
+            Assert.Equal(["Race desk", "Race desk", "Race desk", "Race desk"],
+                (await workspace.ReadStartListsAsync(vm.Competitions.Single().Id)).Revisions.Select(x => x.Operator));
         }
         finally { Directory.Delete(folder, true); }
     }
