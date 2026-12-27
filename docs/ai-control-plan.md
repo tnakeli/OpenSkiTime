@@ -20,7 +20,7 @@ An operator can run OpenSkiTime with its own user interface or with an AI agent 
 | D8 | While a competitor is on course, an agent can never leave Timing, stop it or change the run. Only the operator can, in the user interface, after the same confirmation question as today. |
 | D9 | Receipt times may come from OpenSkiTime's own reading or from an agent. They need no approval of their own: the operator approves them by approving the send to FIS. |
 | D10 | The CLI, MCP and their documentation always match the application. A pull request that changes what the operator can do changes the command too ([section 6](#keeping-the-cli-mcp-and-documentation-up-to-date)). |
-| D11 | The heavy tests exist only for the refactoring. A pull request runs a small, time-limited set, and once the new architecture has been shown to work, the extra CI load is removed ([section 12](#removing-the-extra-ci-load)). |
+| D11 | The heavy tests exist only for the refactoring. A pull request runs a small, time-limited set, and once the new architecture has been shown to work, which includes 14 consecutive nights without a failure, the extra CI load is removed ([section 12](#removing-the-extra-ci-load)). |
 
 ### Not in scope
 
