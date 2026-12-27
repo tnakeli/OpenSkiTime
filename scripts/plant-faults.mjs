@@ -1,7 +1,7 @@
 // Shows that the race rehearsal can fail: plants one fault at a time in a copy of the source and runs the rehearsal, which
 // must notice every one. A fault that slips through means that a scenario is missing. See docs/race-rehearsal.md.
 //
-// Usage: node scripts/plant-faults.mjs [--workers 3] [--only <part of a name>] [--keep]
+// Usage: node scripts/plant-faults.mjs [--workers 3] [--only <parts of names, separated by commas>] [--keep]
 //
 // The faults are planted in Git worktrees of the present commit under the temporary directory, never in this working copy.
 // Run by hand: every fault needs a build and up to a minute and a half of races.
@@ -96,7 +96,7 @@ async function check(copy) {
 async function main(args) {
   const option = name => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
   const only = option('--only');
-  const queue = Object.entries(faults).filter(([name]) => !only || name.includes(only));
+  const queue = Object.entries(faults).filter(([name]) => !only || only.split(',').some(x => name.includes(x)));
   const folder = path.join(tmpdir(), 'openskitime-faults');
   const logs = path.join(folder, 'logs');
   mkdirSync(logs, { recursive: true });

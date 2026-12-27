@@ -49,10 +49,19 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     {
         _vm.SetStatus("");
         var clock = _environment.Clock.GetUtcNow();
-        await DoAsync(step);
+        string? refused = null;
+        try { await DoAsync(step); }
+        catch (Exception ex) when (ex is DomainValidationException or StepRefusedException) { refused = Refused + ex.Message; }
         Dispatcher.UIThread.RunJobs();
-        return step with { Clock = clock, Saw = Seen() };
+        return step with { Clock = clock, Saw = refused is null ? Seen() : [refused, .. Seen()] };
     }
+
+    /// <summary>Begins what the operator was told when a step could not be done.</summary>
+    public const string Refused = "refused: ", Error = "error: ";
+    public static string? Refusal(RaceStep done) => done.Saw!.FirstOrDefault(x => x.StartsWith(Error, StringComparison.Ordinal) || x.StartsWith(Refused, StringComparison.Ordinal));
+
+    /// <summary>The application does not let the operator do the step now.</summary>
+    private sealed class StepRefusedException(string message) : InvalidOperationException(message);
 
     private Task DoAsync(RaceStep step) => step switch
     {
@@ -231,7 +240,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     {
         await _vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(Competition(x.Competition), x.Run));
         Require("open timing");
-        if (!_vm.IsTimingConnected) { throw new InvalidOperationException("Timing is not received: " + _vm.TimingProblem); }
+        if (!_vm.IsTimingConnected) { throw new StepRefusedException("Timing is not received: " + _vm.TimingProblem); }
         if (_vm.TimingStartRole.SourceType == TimingSourceType.TimyUsb)
         {
             string[] others = [.. _vm.HasBackupClockRoles ? [ScriptedTimingDevices.BClock] : Array.Empty<string>(),
@@ -267,6 +276,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     private async Task SendAsync(DeviceSends x)
     {
         if (_vm.TimingStartRole.SourceType == TimingSourceType.Simulator) { await SimulateAsync(x); return; }
+        if (!_devices.IsOpen(x.Device)) { throw new StepRefusedException($"The application is not listening to device {x.Device}."); }
         var saved = Saved(x.Device); var impulses = _workspace.Timing!.Snapshot?.Observations.Count ?? 0;
         await _devices.SendAsync(x.Device, _vm.TimingCompetition!.Values.Date, x.At, x.Packets);
         await SavedAsync(x, saved + x.Packets.Count, impulses);
@@ -329,7 +339,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
 
     private async Task NextDoesNotStartAsync(int bib)
     {
-        if (_workspace.Timing!.ArmedStart != bib) { throw new InvalidOperationException($"Bib {_workspace.Timing.ArmedStart} is next at the start, not {bib}."); }
+        if (_workspace.Timing!.ArmedStart != bib) { throw new StepRefusedException($"Bib {_workspace.Timing.ArmedStart} is next at the start, not {bib}."); }
         await _vm.NextStartDnsCommand.ExecuteAsync(null);
     }
 
@@ -349,7 +359,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
 
     private async Task EnterTimeAsync(EnterTime x)
     {
-        if (!_vm.BeginManualTimestamp(Channel(x.Position))) { throw new InvalidOperationException(_vm.StatusMessage); }
+        if (!_vm.BeginManualTimestamp(Channel(x.Position))) { throw new StepRefusedException(_vm.StatusMessage); }
         _vm.ManualTimestampText = x.Time;
         await _vm.SaveManualTimestampCommand.ExecuteAsync(null);
     }
@@ -370,7 +380,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         _vm.RefreshTiming();
         var last = _workspace.Timing!.Snapshot!.Observations.Last(o => o.Observation.Channel == 1 && o.State is "Assigned" or "Unassigned");
         if (!TimingTime.FormatTimeOfDay(last.Observation.DeviceTicks).StartsWith(x.Time, StringComparison.Ordinal))
-        { throw new InvalidOperationException($"The last finish is not {x.Time}."); }
+        { throw new StepRefusedException($"The last finish is not {x.Time}."); }
         await _vm.IgnoreLastFinishCommand.ExecuteAsync(null);
     }
 
@@ -382,7 +392,8 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         _vm.ShowTimingClassificationEditor = true;
         await UntilAsync(() => _vm.EetRows.Count > 0 || _vm.HasEetMessage, "the EET table is ready");
         _vm.EetReplacementReason = x.Reason;
-        if (!_vm.CanSaveEet) { throw new InvalidOperationException("The EET cannot be saved: " + _vm.EetMessage); }
+        if (x.BackupTime is { } typed) { _vm.EetBackupText = typed; }
+        if (!_vm.CanSaveEet) { throw new StepRefusedException("The EET cannot be saved: " + _vm.EetMessage); }
         await _vm.SaveEetCommand.ExecuteAsync(null);
         _vm.ShowTimingClassificationEditor = false;
         _vm.TimingResultTab = 0;
@@ -396,7 +407,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         {
             var adding = _vm.ShowLateEntryAsync(owner, fromTiming: true);
             await UntilAsync(() => adding.IsCompleted || owner.OwnedWindows.OfType<LateEntryDialog>().Any(), "the late entry dialog is open");
-            if (adding.IsCompleted) { throw new InvalidOperationException("The late entry dialog did not open: " + _vm.StatusMessage); }
+            if (adding.IsCompleted) { throw new StepRefusedException("The late entry dialog did not open: " + _vm.StatusMessage); }
             var dialog = owner.OwnedWindows.OfType<LateEntryDialog>().Single();
             void Type(string field, string value) => dialog.FindControl<TextBox>(field)!.Text = value;
             Type("LateSurname", x.Surname); Type("LateFirstName", x.FirstName); Type("LateYear", Text(x.BirthYear)); Type("LateCode", x.Code);
@@ -406,7 +417,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
             Dispatcher.UIThread.RunJobs();
             dialog.FindControl<Button>("SaveLateCompetitor")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await UntilAsync(() => adding.IsCompleted || !string.IsNullOrEmpty(dialog.FindControl<TextBlock>("LateError")!.Text), "the late entry is saved");
-            if (!adding.IsCompleted) { throw new InvalidOperationException("Late entry: " + dialog.FindControl<TextBlock>("LateError")!.Text); }
+            if (!adding.IsCompleted) { throw new StepRefusedException("Late entry: " + dialog.FindControl<TextBlock>("LateError")!.Text); }
             await adding;
         }
         finally { owner.Close(); }
@@ -444,7 +455,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     {
         await ShowResultsAsync(x.Competition);
         await _vm.LoadResultsCommand.ExecuteAsync(null);
-        if (!_vm.ResultsReady) { throw new InvalidOperationException("Results are not ready: " + _vm.ResultsRuleSource + " " + _vm.ResultsState); }
+        if (!_vm.ResultsReady) { throw new StepRefusedException("Results are not ready: " + _vm.ResultsRuleSource + " " + _vm.ResultsState); }
         await _vm.SaveFisXmlCommand.ExecuteAsync(null);
     }
 
@@ -558,7 +569,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     private List<string> Seen()
     {
         var seen = new List<string>();
-        if (_vm.StatusMessage.Length > 0) { seen.Add((_vm.IsError ? "error: " : "") + _vm.StatusMessage.Replace(_folder + Path.DirectorySeparatorChar, "", StringComparison.OrdinalIgnoreCase)); }
+        if (_vm.StatusMessage.Length > 0) { seen.Add((_vm.IsError ? Error : "") + _vm.StatusMessage.Replace(_folder + Path.DirectorySeparatorChar, "", StringComparison.OrdinalIgnoreCase)); }
         if (_vm.IsTimingSection && _workspace.Timing is { IsActive: true } timing && timing.Snapshot is { } snapshot)
         {
             seen.Add($"next start {Bib(timing.ArmedStart)}, next finish {Bib(timing.ArmedFinish)}, on course {string.Join(' ', _vm.OnCourseRows.Select(x => x.Bib))}".TrimEnd());
@@ -575,11 +586,20 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     private async Task SelectedAsync(int bib, Func<Task> action)
     {
         _vm.SelectTimingBibs([bib], bib);
-        if (_vm.SelectedTimingRow?.Bib != bib) { throw new InvalidOperationException($"Bib {bib} is not in this run."); }
+        if (_vm.SelectedTimingRow?.Bib != bib) { throw new StepRefusedException($"Bib {bib} is not in this run."); }
         await action();
     }
 
     private CompetitionDetails Competition(string label) => _vm.Competitions.Single(x => x.Values.ShortLabel == label);
+
+    /// <summary>The received and typed times on screen that can be named by their position and time alone.</summary>
+    public IReadOnlyList<(string Position, string Time)> Times()
+    {
+        _vm.RefreshTiming();
+        var cells = _vm.TimestampRows.SelectMany(x => x.Cells).OfType<TimingTimestampCell>().DistinctBy(x => x.Key).ToArray();
+        return cells.Where(x => cells.Count(o => o.Channel == x.Channel && o.Time.StartsWith(x.Time, StringComparison.Ordinal)) == 1)
+            .Select(x => (x.Channel switch { 0 => "start", 1 => "finish", _ => "intermediate:" + Text(x.Channel - 1) }, x.Time)).ToArray();
+    }
 
     private TimingTimestampCell Cell(string position, string time)
     {
@@ -590,7 +610,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
 
     private void Require(string action)
     {
-        if (_vm.IsError) { throw new InvalidOperationException($"{action}: {_vm.StatusMessage}"); }
+        if (_vm.IsError) { throw new StepRefusedException($"{action}: {_vm.StatusMessage}"); }
     }
 
     private async Task UntilAsync(Func<bool> condition, string expectation)

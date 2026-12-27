@@ -100,7 +100,11 @@ internal sealed record IgnoreLastFinish(string Time) : RaceStep;
 internal sealed record ReturnToStart(int Bib) : RaceStep;
 internal sealed record MoveInQueue(int Bib, int BeforeBib) : RaceStep;
 internal sealed record UndoLast : RaceStep;
-internal sealed record ReplaceByEet(int Bib, string Position, string Reason) : RaceStep;
+internal sealed record ReplaceByEet(int Bib, string Position, string Reason) : RaceStep
+{
+    /// <summary>Typed by the operator when the application does not propose a time of the B Clock.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? BackupTime { get; init; }
+}
 internal sealed record AddLateEntry(string Surname, string FirstName, int BirthYear, string Code, string Nation, string Gender,
     string Reason, string JuryReference) : RaceStep;
 internal sealed record SaveResultsXml(string Competition) : RaceStep;

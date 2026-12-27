@@ -1,0 +1,409 @@
+PDF SGW/SGW_2026-12-12_Entries.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category SG pts
+  990161 HAVAVIK Zelda 2001 CZE Frost Valley NY 91.02
+  990142 JALONEN Hilla 2007 SWE Glacier Line N21 64.60
+  990109 KAROLAN Riina 2002 NOR Highland Edge NY 19.02
+  990118 KAROVIK Noora 2004 SLO Glacier Line NY 31.90
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12
+  990153 LUMULLA Riina 1999 NOR Juniper Slopes NY 79.81
+  990131 MERELLI Aino 2003 CZE Highland Edge NY 49.57
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45
+  990105 NIVOLAN Aino 2002 SLO Ember Peak NY 13.67
+  990120 ORAONEN Cilla 2000 USA Juniper Slopes NY 34.43
+  990123 SALUNEN Liisa 2003 CAN Aurora Alpine NY 38.87
+  990127 SORASTO Briita 2007 ITA Highland Edge N21 44.93
+  990136 TAVERMA Briita 2005 ITA Glacier Line NY 56.42
+  990113 TAVULLA Noora 2005 ITA Juniper Slopes NY 24.72
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95
+  990111 TUNUNEN Eevi 1998 CAN Driftwood Racing NY 21.29
+  990147 VALUNEN Noora 2004 NOR Icefall Club NY 71.75
+  Entries: 17
+  OpenSkiTime <version> | 2026-12-27 21:09 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_Entries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Category
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category SG pts
+  N21 (2)
+  990142 JALONEN Hilla 2007 SWE Glacier Line N21 64.60
+  990127 SORASTO Briita 2007 ITA Highland Edge N21 44.93
+  NY (15)
+  990161 HAVAVIK Zelda 2001 CZE Frost Valley NY 91.02
+  990109 KAROLAN Riina 2002 NOR Highland Edge NY 19.02
+  990118 KAROVIK Noora 2004 SLO Glacier Line NY 31.90
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12
+  990153 LUMULLA Riina 1999 NOR Juniper Slopes NY 79.81
+  990131 MERELLI Aino 2003 CZE Highland Edge NY 49.57
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45
+  990105 NIVOLAN Aino 2002 SLO Ember Peak NY 13.67
+  990120 ORAONEN Cilla 2000 USA Juniper Slopes NY 34.43
+  990123 SALUNEN Liisa 2003 CAN Aurora Alpine NY 38.87
+  990136 TAVERMA Briita 2005 ITA Glacier Line NY 56.42
+  990113 TAVULLA Noora 2005 ITA Juniper Slopes NY 24.72
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95
+  990111 TUNUNEN Eevi 1998 CAN Driftwood Racing NY 21.29
+  990147 VALUNEN Noora 2004 NOR Icefall Club NY 71.75
+  Entries: 17
+  OpenSkiTime <version> | 2026-12-27 21:09 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_Entries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Nation
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category SG pts
+  CAN (3)
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45
+  990123 SALUNEN Liisa 2003 CAN Aurora Alpine NY 38.87
+  990111 TUNUNEN Eevi 1998 CAN Driftwood Racing NY 21.29
+  CZE (2)
+  990161 HAVAVIK Zelda 2001 CZE Frost Valley NY 91.02
+  990131 MERELLI Aino 2003 CZE Highland Edge NY 49.57
+  ITA (3)
+  990127 SORASTO Briita 2007 ITA Highland Edge N21 44.93
+  990136 TAVERMA Briita 2005 ITA Glacier Line NY 56.42
+  990113 TAVULLA Noora 2005 ITA Juniper Slopes NY 24.72
+  NOR (3)
+  990109 KAROLAN Riina 2002 NOR Highland Edge NY 19.02
+  990153 LUMULLA Riina 1999 NOR Juniper Slopes NY 79.81
+  990147 VALUNEN Noora 2004 NOR Icefall Club NY 71.75
+  SLO (2)
+  990118 KAROVIK Noora 2004 SLO Glacier Line NY 31.90
+  990105 NIVOLAN Aino 2002 SLO Ember Peak NY 13.67
+  SWE (3)
+  990142 JALONEN Hilla 2007 SWE Glacier Line N21 64.60
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95
+  USA (1)
+  990120 ORAONEN Cilla 2000 USA Juniper Slopes NY 34.43
+  Entries: 17
+  OpenSkiTime <version> | 2026-12-27 21:09 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_Entries_ByPoints.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Points
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Points list: Synthetic FIS points list 5 (0527)
+  Rank Name Year Nation Club SG pts
+  Women (17)
+  1 TUNAVIK Jonna 2002 SWE Juniper Slopes 7.95
+  2 LUMONEN Riina 2003 SWE Aurora Alpine 11.12
+  3 NIVOLAN Aino 2002 SLO Ember Peak 13.67
+  4 MERULLA Ulla 2003 CAN Juniper Slopes 16.45
+  5 KAROLAN Riina 2002 NOR Highland Edge 19.02
+  6 TUNUNEN Eevi 1998 CAN Driftwood Racing 21.29
+  7 TAVULLA Noora 2005 ITA Juniper Slopes 24.72
+  8 KAROVIK Noora 2004 SLO Glacier Line 31.90
+  9 ORAONEN Cilla 2000 USA Juniper Slopes 34.43
+  10 SALUNEN Liisa 2003 CAN Aurora Alpine 38.87
+  11 SORASTO Briita 2007 ITA Highland Edge 44.93
+  12 MERELLI Aino 2003 CZE Highland Edge 49.57
+  13 TAVERMA Briita 2005 ITA Glacier Line 56.42
+  14 JALONEN Hilla 2007 SWE Glacier Line 64.60
+  15 VALUNEN Noora 2004 NOR Icefall Club 71.75
+  16 LUMULLA Riina 1999 NOR Juniper Slopes 79.81
+  17 HAVAVIK Zelda 2001 CZE Frost Valley 91.02
+  Entries: 17
+  OpenSkiTime <version> | 2026-12-27 21:09 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_OfficialResults.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Official Results
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Category: FIS
+  Technical delegate: SYNTHDELEGATE Tanja SWE
+  Chief of race: RACECHIEF Synthetic FIN
+  Referee: REFEREE Synthetic FIN
+  Course chief: COURSECHIEF Synthetic FIN
+  Start referee: STARTREFEREE Synthetic FIN
+  Finish referee: FINISHREFEREE Synthetic FIN
+  Chief of timing: TIMINGCHIEF Synthetic FIN
+  Run 1 | Synthetic Fell | Gates 54 / Turns 52 | Start 10:00 | Homologation 99999/12/26
+  Women
+  Rank Bib Code Name Year Nation Run 1 Run 2 Total Status Race pts
+  1 16 990153 LUMULLA Riina 1999 NOR 0:46.45 — 0:46.45 0.00
+  2 11 990118 KAROVIK Noora 2004 SLO 0:46.54 — 0:46.54 2.31
+  3 8 990123 SALUNEN Liisa 2003 CAN 0:46.55 — 0:46.55 2.56
+  4 9 990127 SORASTO Briita 2007 ITA 0:46.56 — 0:46.56 2.82
+  5 15 990136 TAVERMA Briita 2005 ITA 0:46.60 — 0:46.60 3.84
+  6 6 990131 MERELLI Aino 2003 CZE 0:46.67 — 0:46.67 5.64
+  7 1 990142 JALONEN Hilla 2007 SWE 0:46.69 — 0:46.69 6.15
+  8 12 990109 KAROLAN Riina 2002 NOR 0:46.72 — 0:46.72 6.92
+  9 4 990113 TAVULLA Noora 2005 ITA 0:46.77 — 0:46.77 8.20
+  10 17 990161 HAVAVIK Zelda 2001 CZE 0:47.16 — 0:47.16 18.19
+  11 14 990147 VALUNEN Noora 2004 NOR 0:47.32 — 0:47.32 22.29
+  12 13 990111 TUNUNEN Eevi 1998 CAN 0:47.43 — 0:47.43 25.11
+  13 3 990120 ORAONEN Cilla 2000 USA 0:47.61 — 0:47.61 29.72
+  14 7 990105 NIVOLAN Aino 2002 SLO 0:47.80 — 0:47.80 34.59
+  15 10 990101 TUNAVIK Jonna 2002 SWE 0:47.81 — 0:47.81 34.84
+  16 2 990107 MERULLA Ulla 2003 CAN 0:47.82 — 0:47.82 35.10
+  17 5 990103 LUMONEN Riina 2003 SWE 0:48.11 — 0:48.11 42.53
+  Applied penalty: 23.00
+  FIS XML revision 1 | 2026-12-27 21:07 +00:00
+  Technical delegate signature (manual)
+  OpenSkiTime <version> | 2026-12-27 21:09 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_PenaltyCalculation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Penalty Calculation
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Women | FIS list 0527
+  Top ten classified
+  Rank Bib Name Listed points Race points Selected for A / C
+  1 16 LUMULLA Riina 79.81 0
+  2 11 KAROVIK Noora 31.90 2.31 Yes
+  3 8 SALUNEN Liisa 38.87 2.56 Yes
+  4 9 SORASTO Briita 44.93 2.82 Yes
+  5 15 TAVERMA Briita 56.42 3.84
+  6 6 MERELLI Aino 49.57 5.64
+  7 1 JALONEN Hilla 64.60 6.15
+  8 12 KAROLAN Riina 19.02 6.92 Yes
+  9 4 TAVULLA Noora 24.72 8.20 Yes
+  10 17 HAVAVIK Zelda 91.02 18.19
+  Best five classified among the top ten
+  Bib Name Listed points Used points Race points Note
+  12 KAROLAN Riina 19.02 19.02 6.92
+  4 TAVULLA Noora 24.72 24.72 8.20
+  11 KAROVIK Noora 31.90 31.90 2.31
+  8 SALUNEN Liisa 38.87 38.87 2.56
+  9 SORASTO Briita 44.93 44.93 2.82
+  Best five started
+  Bib Name Listed points Used points Race points Note
+  10 TUNAVIK Jonna 7.95 7.95
+  5 LUMONEN Riina 11.12 11.12
+  7 NIVOLAN Aino 13.67 13.67
+  2 MERULLA Ulla 16.45 16.45
+  12 KAROLAN Riina 19.02 19.02
+  A = 159.44 B = 68.21 C = 22.81
+  Calculated penalty = 20.48
+  Correction Z = 0.00 Adder = 0.00
+  Minimum = 23.00 Maximum = 999.99
+  Applied penalty = 23.00 F = 1190 Points cap = 270.00
+  Double minimum: False
+  Technical delegate signature (manual)
+  OpenSkiTime <version> | 2026-12-27 21:09 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_RefereeReport_Run1.pdf: 1 pages
+ PAGE 1
+  REPORT BY THE REFEREE
+  Run 1
+  Place Country Codex
+  Synthetic Fell FIN 9123
+  Name of the Event Date
+  Synthetic Women's Super G 12.12.2026
+  Category Gender Event
+  FIS Women SG
+  The following competitors have been disqualified according to ICR:
+  No. Name - Surname Nat. Gate Number. Gate Judge Notes
+  Did not start (N°)
+  Not permitted to start (N°)
+  Did not finish (N°)
+  Time published Deadline Date The Referee
+  REFEREE Synthetic FIN
+  INTERNATIONAL
+  SKI AND SNOWBOARD
+  FEDERATION
+PDF SGW/SGW_2026-12-12_StartList_Run1.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Start List - Run 1
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Pos Bib Code Name Year Nation Club SG pts
+  Women (17)
+  1 1 990142 JALONEN Hilla 2007 SWE Glacier Line 64.60
+  2 2 990107 MERULLA Ulla 2003 CAN Juniper Slopes 16.45
+  3 3 990120 ORAONEN Cilla 2000 USA Juniper Slopes 34.43
+  4 4 990113 TAVULLA Noora 2005 ITA Juniper Slopes 24.72
+  5 5 990103 LUMONEN Riina 2003 SWE Aurora Alpine 11.12
+  6 6 990131 MERELLI Aino 2003 CZE Highland Edge 49.57
+  7 7 990105 NIVOLAN Aino 2002 SLO Ember Peak 13.67
+  8 8 990123 SALUNEN Liisa 2003 CAN Aurora Alpine 38.87
+  9 9 990127 SORASTO Briita 2007 ITA Highland Edge 44.93
+  10 10 990101 TUNAVIK Jonna 2002 SWE Juniper Slopes 7.95
+  11 11 990118 KAROVIK Noora 2004 SLO Glacier Line 31.90
+  12 12 990109 KAROLAN Riina 2002 NOR Highland Edge 19.02
+  13 13 990111 TUNUNEN Eevi 1998 CAN Driftwood Racing 21.29
+  14 14 990147 VALUNEN Noora 2004 NOR Icefall Club 71.75
+  15 15 990136 TAVERMA Briita 2005 ITA Glacier Line 56.42
+  16 16 990153 LUMULLA Riina 1999 NOR Juniper Slopes 79.81
+  17 17 990161 HAVAVIK Zelda 2001 CZE Frost Valley 91.02
+  Entries: 17
+  OpenSkiTime <version> | 2026-12-27 21:09 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_TimingReport.pdf: 1 pages
+ PAGE 1
+  Timing & Data Technical Report Alpine
+  To accompany the TD report please transmit immediately only as XML and NOT as PDF or NOT in paper format to FIS.
+  One timing report required for each codex.
+  Location Synthetic Fell Category FIS
+  Season
+  2027
+  Nation FIN Competition Super G
+  Event name Synthetic Women's Super G Gender Women
+  Competition
+  Competition
+  9123
+  Codex
+  Date 12.12.26
+  TIMING DEVICES Brand/Company Model Serial No Homologation No
+  System A Timer (at finish) Synthetic Model 1 SN-1 HOM-1
+  System B Timer (at finish) Synthetic Model 2 SN-2 HOM-2
+  Timer A Start (if used) -
+  Timer B Start (if used) -
+  Start Device Synthetic Model 3 SN-3 HOM-3
+  Finish Cell A Synthetic Model 5 SN-5 HOM-5
+  Finish Cell B Synthetic Model 6 SN-6 HOM-6
+  Photo Finish A -
+  Photo Finish B -
+  TIMING SUPPORT DEVICES Brand/Company Model Specifications
+  Video finish -
+  Software company Software name/version
+  Result software
+  OpenSkiTime OpenSkiTime <version>
+  System A System B Voice connection
+  Connection to start
+  Cable Cable Radio
+  System A System B
+  SYNCHRONIZATION Hand
+  (at finish) (at finish)
+  Syncronization time 08:30:00.0000 08:30:00.0000
+  Syncronization confirmation 08:45:00.0000 08:45:00.0000
+  TIMING 1st Run 2nd Run
+  Time of day (TOD) expressed in precision
+  used for net time calculations equal to the System A System B Hand System A System B Hand
+  precision of the timing device.
+  Start TOD First 10:00:00.4310 10:00:00.4433 10:00:00.4310
+  Finish TOD First 10:00:47.1243 10:00:47.1366 10:00:47.1243
+  Net Time System A / BIB First 0:46.69 1
+  Start TOD Last 10:14:41.2640 10:14:41.2763 10:14:41.2640
+  Finish TOD Last 10:15:28.4337 10:15:28.4460 10:15:28.4337
+  Net Time System A / BIB Last 0:47.16 17
+  Net Time System A / BIB Best 0:46.45 16
+  Were all results from system A? Yes No X
+  Comments run 1 Comments run 2
+  Bib 13: Photocell alignment (time from Manual)
+  Bib 16: Photocell alignment (time from Manual)
+  We certify that the timing and calculations of this event adhered to the FIS rules. Yes X No
+  Technical Delegate Chief of Timing and Calculation Timing Company
+  Name/Nation Tanja SYNTHDELEGATE (SWE) Name/Nation Company
+  TD Number 9001 Telephone Name/Nation TIMEKEEPER Synthetic (FIN)
+  Email Telephone +358 000 000
+  Email timing@example.invalid
+  Signature Signature
+  Created at 2026-12-27 21:09:32 (<version>) page 1 of 1 Timing Report version used OpenSkiTime <version>
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  G
+  Code Name Year Nation Club Category SG pts
+  S
+  Women (17)
+  990161 HAVAVIK Zelda 2001 CZE Frost Valley NY 91.02 X
+  990142 JALONEN Hilla 2007 SWE Glacier Line N21 64.60 X
+  990109 KAROLAN Riina 2002 NOR Highland Edge NY 19.02 X
+  990118 KAROVIK Noora 2004 SLO Glacier Line NY 31.90 X
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12 X
+  990153 LUMULLA Riina 1999 NOR Juniper Slopes NY 79.81 X
+  990131 MERELLI Aino 2003 CZE Highland Edge NY 49.57 X
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45 X
+  990105 NIVOLAN Aino 2002 SLO Ember Peak NY 13.67 X
+  990120 ORAONEN Cilla 2000 USA Juniper Slopes NY 34.43 X
+  990123 SALUNEN Liisa 2003 CAN Aurora Alpine NY 38.87 X
+  990127 SORASTO Briita 2007 ITA Highland Edge N21 44.93 X
+  990136 TAVERMA Briita 2005 ITA Glacier Line NY 56.42 X
+  990113 TAVULLA Noora 2005 ITA Juniper Slopes NY 24.72 X
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95 X
+  990111 TUNUNEN Eevi 1998 CAN Driftwood Racing NY 21.29 X
+  990147 VALUNEN Noora 2004 NOR Icefall Club NY 71.75 X
+  Entries: 17
+  OpenSkiTime <version> | 2026-12-27 21:09 +00:00
+  Page 1 / 1
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries by Category
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  G
+  Code Name Year Nation Club Category SG pts
+  S
+  Women · N21 (2)
+  990142 JALONEN Hilla 2007 SWE Glacier Line N21 64.60 X
+  990127 SORASTO Briita 2007 ITA Highland Edge N21 44.93 X
+  Women · NY (15)
+  990161 HAVAVIK Zelda 2001 CZE Frost Valley NY 91.02 X
+  990109 KAROLAN Riina 2002 NOR Highland Edge NY 19.02 X
+  990118 KAROVIK Noora 2004 SLO Glacier Line NY 31.90 X
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12 X
+  990153 LUMULLA Riina 1999 NOR Juniper Slopes NY 79.81 X
+  990131 MERELLI Aino 2003 CZE Highland Edge NY 49.57 X
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45 X
+  990105 NIVOLAN Aino 2002 SLO Ember Peak NY 13.67 X
+  990120 ORAONEN Cilla 2000 USA Juniper Slopes NY 34.43 X
+  990123 SALUNEN Liisa 2003 CAN Aurora Alpine NY 38.87 X
+  990136 TAVERMA Briita 2005 ITA Glacier Line NY 56.42 X
+  990113 TAVULLA Noora 2005 ITA Juniper Slopes NY 24.72 X
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95 X
+  990111 TUNUNEN Eevi 1998 CAN Driftwood Racing NY 21.29 X
+  990147 VALUNEN Noora 2004 NOR Icefall Club NY 71.75 X
+  Entries: 17
+  OpenSkiTime <version> | 2026-12-27 21:09 +00:00
+  Page 1 / 1
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries by Nation
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  G
+  Code Name Year Nation Club Category SG pts
+  S
+  Women · CAN (3)
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45 X
+  990123 SALUNEN Liisa 2003 CAN Aurora Alpine NY 38.87 X
+  990111 TUNUNEN Eevi 1998 CAN Driftwood Racing NY 21.29 X
+  Women · CZE (2)
+  990161 HAVAVIK Zelda 2001 CZE Frost Valley NY 91.02 X
+  990131 MERELLI Aino 2003 CZE Highland Edge NY 49.57 X
+  Women · ITA (3)
+  990127 SORASTO Briita 2007 ITA Highland Edge N21 44.93 X
+  990136 TAVERMA Briita 2005 ITA Glacier Line NY 56.42 X
+  990113 TAVULLA Noora 2005 ITA Juniper Slopes NY 24.72 X
+  Women · NOR (3)
+  990109 KAROLAN Riina 2002 NOR Highland Edge NY 19.02 X
+  990153 LUMULLA Riina 1999 NOR Juniper Slopes NY 79.81 X
+  990147 VALUNEN Noora 2004 NOR Icefall Club NY 71.75 X
+  Women · SLO (2)
+  990118 KAROVIK Noora 2004 SLO Glacier Line NY 31.90 X
+  990105 NIVOLAN Aino 2002 SLO Ember Peak NY 13.67 X
+  Women · SWE (3)
+  990142 JALONEN Hilla 2007 SWE Glacier Line N21 64.60 X
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12 X
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95 X
+  Women · USA (1)
+  990120 ORAONEN Cilla 2000 USA Juniper Slopes NY 34.43 X
+  Entries: 17
+  OpenSkiTime <version> | 2026-12-27 21:09 +00:00
+  Page 1 / 1

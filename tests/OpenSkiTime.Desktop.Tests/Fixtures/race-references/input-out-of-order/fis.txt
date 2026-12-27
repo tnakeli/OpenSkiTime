@@ -1,0 +1,300 @@
+STEP {"do":"save timing report XML","competition":"SLW"}
+ error: Resolve all A timing and classifications before approving the report.
+ missing: Run 1 · Review · Start · 10:03:36.4538 · Device changed an impulse already received
+STEP {"do":"generate PDFs","competition":"SLW"}
+ 14 report(s) generated; 0 unavailable skipped; 0 failed.
+
+XML FIN9123.xml
+<?xml version="1.0" encoding="utf-8"?>
+<Fisresults>
+  <Raceheader Sector="AL" Gender="W">
+    <Season>2027</Season>
+    <Codex>9123</Codex>
+    <Nation>FIN</Nation>
+    <Discipline>SL</Discipline>
+    <Category>FIS</Category>
+    <Type>Official</Type>
+    <Eventname>Synthetic Women's Slalom</Eventname>
+    <Place>Synthetic Fell</Place>
+    <Racedate>
+      <Day>12</Day>
+      <Month>12</Month>
+      <Year>2026</Year>
+    </Racedate>
+    <Tempunit>C</Tempunit>
+    <Longunit>m</Longunit>
+  </Raceheader>
+  <AL_race>
+    <AL_raceinfo>
+      <Usedfislist>5</Usedfislist>
+      <Appliedpenalty>23.00</Appliedpenalty>
+      <Calculatedpenalty>11.94</Calculatedpenalty>
+      <Fvalue>730</Fvalue>
+      <Jury Function="TechnicalDelegate">
+        <Number>9001</Number>
+        <Lastname>SYNTHDELEGATE</Lastname>
+        <Firstname>Tanja</Firstname>
+        <Nation>SWE</Nation>
+      </Jury>
+      <Jury Function="ChiefRace">
+        <Lastname>RACECHIEF</Lastname>
+        <Firstname>Synthetic</Firstname>
+        <Nation>FIN</Nation>
+      </Jury>
+      <Jury Function="Referee">
+        <Lastname>REFEREE</Lastname>
+        <Firstname>Synthetic</Firstname>
+        <Nation>FIN</Nation>
+      </Jury>
+      <Member Function="ChiefCourse">
+        <Lastname>COURSECHIEF</Lastname>
+        <Firstname>Synthetic</Firstname>
+        <Nation>FIN</Nation>
+      </Member>
+      <Member Function="Startreferee">
+        <Lastname>STARTREFEREE</Lastname>
+        <Firstname>Synthetic</Firstname>
+        <Nation>FIN</Nation>
+      </Member>
+      <Member Function="Finishreferee">
+        <Lastname>FINISHREFEREE</Lastname>
+        <Firstname>Synthetic</Firstname>
+        <Nation>FIN</Nation>
+      </Member>
+      <Member Function="ChiefTiming">
+        <Lastname>TIMINGCHIEF</Lastname>
+        <Firstname>Synthetic</Firstname>
+        <Nation>FIN</Nation>
+      </Member>
+      <Runinfo No="1">
+        <Course>
+          <Name>Synthetic Fell</Name>
+          <Homologation>99999/12/26</Homologation>
+          <Length>640</Length>
+          <Gates>54</Gates>
+          <Turninggates>52</Turninggates>
+          <Startelev>520</Startelev>
+          <Finishelev>330</Finishelev>
+          <Coursesetter>
+            <Lastname>SETTERA</Lastname>
+            <Firstname>Synthetic</Firstname>
+            <Nation>FIN</Nation>
+          </Coursesetter>
+        </Course>
+        <Starttime>10:00</Starttime>
+      </Runinfo>
+      <Runinfo No="2">
+        <Course>
+          <Name>Synthetic Fell</Name>
+          <Homologation>99999/12/26</Homologation>
+          <Length>640</Length>
+          <Gates>54</Gates>
+          <Turninggates>52</Turninggates>
+          <Startelev>520</Startelev>
+          <Finishelev>330</Finishelev>
+          <Coursesetter>
+            <Lastname>SETTERB</Lastname>
+            <Firstname>Synthetic</Firstname>
+            <Nation>FIN</Nation>
+          </Coursesetter>
+        </Course>
+        <Starttime>13:00</Starttime>
+      </Runinfo>
+      <Softwarecompany>OpenSkiTime http://openskiti.me/</Softwarecompany>
+      <Softwarename>OpenSkiTime</Softwarename>
+      <Softwareversion><version></Softwareversion>
+    </AL_raceinfo>
+    <AL_classified>
+      <AL_ranked Status="QLF">
+        <Rank>1</Rank>
+        <Order>1</Order>
+        <Bib>1</Bib>
+        <Competitor>
+          <Fiscode>990112</Fiscode>
+          <Lastname>HAVULLA</Lastname>
+          <Firstname>Tilda</Firstname>
+          <Gender>F</Gender>
+          <Nation>SUI</Nation>
+          <Yearofbirth>2007</Yearofbirth>
+          <Clubname>Icefall Club</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:53:13</Timerun1>
+          <Timerun2>00:53:39</Timerun2>
+          <Totaltime>01:46:52</Totaltime>
+          <Diff>00:00:00</Diff>
+          <Racepoints>0.00</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>2</Rank>
+        <Order>7</Order>
+        <Bib>7</Bib>
+        <Competitor>
+          <Fiscode>990104</Fiscode>
+          <Lastname>VALUNEN</Lastname>
+          <Firstname>Kaisu</Firstname>
+          <Gender>F</Gender>
+          <Nation>SUI</Nation>
+          <Yearofbirth>2007</Yearofbirth>
+          <Clubname>Glacier Line</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:52:79</Timerun1>
+          <Timerun2>00:54:85</Timerun2>
+          <Totaltime>01:47:64</Totaltime>
+          <Diff>00:01:12</Diff>
+          <Racepoints>7.68</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>3</Rank>
+        <Order>3</Order>
+        <Bib>3</Bib>
+        <Competitor>
+          <Fiscode>990117</Fiscode>
+          <Lastname>ORAOLAN</Lastname>
+          <Firstname>Noora</Firstname>
+          <Gender>F</Gender>
+          <Nation>AUT</Nation>
+          <Yearofbirth>1998</Yearofbirth>
+          <Clubname>Ember Peak</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:53:75</Timerun1>
+          <Timerun2>00:54:15</Timerun2>
+          <Totaltime>01:47:90</Totaltime>
+          <Diff>00:01:38</Diff>
+          <Racepoints>9.46</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>4</Rank>
+        <Order>5</Order>
+        <Bib>5</Bib>
+        <Competitor>
+          <Fiscode>990163</Fiscode>
+          <Lastname>VALUNEN</Lastname>
+          <Firstname>Eevi</Firstname>
+          <Gender>F</Gender>
+          <Nation>CZE</Nation>
+          <Yearofbirth>2006</Yearofbirth>
+          <Clubname>Cirrus Ski</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:53:29</Timerun1>
+          <Timerun2>00:54:65</Timerun2>
+          <Totaltime>01:47:94</Totaltime>
+          <Diff>00:01:42</Diff>
+          <Racepoints>9.73</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>5</Rank>
+        <Order>2</Order>
+        <Bib>2</Bib>
+        <Competitor>
+          <Fiscode>990108</Fiscode>
+          <Lastname>TUNITTI</Lastname>
+          <Firstname>Saga</Firstname>
+          <Gender>F</Gender>
+          <Nation>CAN</Nation>
+          <Yearofbirth>2004</Yearofbirth>
+          <Clubname>Highland Edge</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:52:92</Timerun1>
+          <Timerun2>00:55:99</Timerun2>
+          <Totaltime>01:48:91</Totaltime>
+          <Diff>00:02:39</Diff>
+          <Racepoints>16.38</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>6</Rank>
+        <Order>4</Order>
+        <Bib>4</Bib>
+        <Competitor>
+          <Fiscode>990124</Fiscode>
+          <Lastname>SORAVIK</Lastname>
+          <Firstname>Liisa</Firstname>
+          <Gender>F</Gender>
+          <Nation>SUI</Nation>
+          <Yearofbirth>2000</Yearofbirth>
+          <Clubname>Ember Peak</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:53:85</Timerun1>
+          <Timerun2>00:55:11</Timerun2>
+          <Totaltime>01:48:96</Totaltime>
+          <Diff>00:02:44</Diff>
+          <Racepoints>16.72</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>7</Rank>
+        <Order>6</Order>
+        <Bib>6</Bib>
+        <Competitor>
+          <Fiscode>990138</Fiscode>
+          <Lastname>KARAVIK</Lastname>
+          <Firstname>Riina</Firstname>
+          <Gender>F</Gender>
+          <Nation>SLO</Nation>
+          <Yearofbirth>2001</Yearofbirth>
+          <Clubname>Juniper Slopes</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:53:61</Timerun1>
+          <Timerun2>00:56:36</Timerun2>
+          <Totaltime>01:49:97</Totaltime>
+          <Diff>00:03:45</Diff>
+          <Racepoints>23.64</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>8</Rank>
+        <Order>9</Order>
+        <Bib>9</Bib>
+        <Competitor>
+          <Fiscode>990150</Fiscode>
+          <Lastname>NIVULLA</Lastname>
+          <Firstname>Hilla</Firstname>
+          <Gender>F</Gender>
+          <Nation>SUI</Nation>
+          <Yearofbirth>2002</Yearofbirth>
+          <Clubname>Cirrus Ski</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:55:56</Timerun1>
+          <Timerun2>00:55:07</Timerun2>
+          <Totaltime>01:50:63</Totaltime>
+          <Diff>00:04:11</Diff>
+          <Racepoints>28.17</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>9</Rank>
+        <Order>8</Order>
+        <Bib>8</Bib>
+        <Competitor>
+          <Fiscode>990102</Fiscode>
+          <Lastname>VIRELLI</Lastname>
+          <Firstname>Tilda</Firstname>
+          <Gender>F</Gender>
+          <Nation>CZE</Nation>
+          <Yearofbirth>2000</Yearofbirth>
+          <Clubname>Aurora Alpine</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:55:78</Timerun1>
+          <Timerun2>00:55:66</Timerun2>
+          <Totaltime>01:51:44</Totaltime>
+          <Diff>00:04:92</Diff>
+          <Racepoints>33.72</Racepoints>
+        </AL_result>
+      </AL_ranked>
+    </AL_classified>
+    <AL_notclassified />
+  </AL_race>
+</Fisresults>

@@ -24,10 +24,12 @@ internal static class ReferenceRaces
         ["hundred-racers"] = new("Two-run FIS slalom with one hundred racers", HundredRacersAsync),
         ["interrupted-capture"] = new("The computer stops while racers are on the course and the race goes on from the saved file", InterruptedCaptureAsync),
         ["printed-memory"] = new("A Timy prints its memory during the race and one impulse is found in it", PrintedMemoryAsync),
+        ["seventeen-racers"] = new("More racers than the first group, and two lost finish impulses replaced by an EET whose correction is rounded up", SeventeenRacersAsync),
+        ["input-out-of-order"] = new("Impulses that come too late, too early or twice, racers who start in another order, and a run changed while its inputs are on", InputOutOfOrderAsync),
         ["training"] = new("Training with the simulator", TrainingAsync),
     };
 
-    private static Racer[] Women(params int[] ranks)
+    internal static Racer[] Women(params int[] ranks)
     {
         var athletes = new SyntheticRace().Athletes;
         return ranks.Select(x => Racer.From(athletes[x])).ToArray();
@@ -63,7 +65,7 @@ internal static class ReferenceRaces
     }
 
     // The finish impulse is lost and the operator types the time of the hand clock, which has hundredths.
-    private static void HandTimedFinish(RaceOffice office, RehearsedRun run, string key)
+    internal static void HandTimedFinish(RaceOffice office, RehearsedRun run, string key)
     {
         run.Instead[(key, "finish")] = async x =>
         {
@@ -75,7 +77,7 @@ internal static class ReferenceRaces
     }
 
     // The photocell gives a second impulse when nobody finishes. It goes to the next racer on the course until it is ignored.
-    private static void FalseFinish(RaceOffice office, RehearsedRun run, string key)
+    internal static void FalseFinish(RaceOffice office, RehearsedRun run, string key)
         => run.After[(key, "finish")] = async x =>
         {
             var again = x.Finish + TimeSpan.FromMilliseconds(740).Ticks;
@@ -96,7 +98,7 @@ internal static class ReferenceRaces
         await office.DoAsync(new SaveResultsXml("DHW"));
     }
 
-    private static Racer[] ClubRacers(int perClass, params int[] youngest)
+    internal static Racer[] ClubRacers(int perClass, params int[] youngest)
     {
         var names = new SyntheticRace().Athletes;
         return youngest.SelectMany((year, c) => Enumerable.Range(0, perClass).Select(i =>
@@ -106,7 +108,7 @@ internal static class ReferenceRaces
         })).ToArray();
     }
 
-    private static async Task PrepareClubRaceAsync(RaceOffice office, string label, Discipline discipline, int runs, IReadOnlyList<Racer> racers)
+    internal static async Task PrepareClubRaceAsync(RaceOffice office, string label, Discipline discipline, int runs, IReadOnlyList<Racer> racers)
     {
         await office.DoAsync(new CreateEvent(new("Synthetic Club Evening", "Synthetic Hill", "Synthetic Ski Club", RaceOffice.RaceDay, RaceOffice.RaceDay, "FIN", "2026/27")));
         await office.DoAsync(new AddCompetition(new("Synthetic Club Race", label, RaceOffice.RaceDay, discipline, RaceType.Club, runs, 0)));
@@ -250,7 +252,7 @@ internal static class ReferenceRaces
     }
 
     // Every start and finish is also timed by the B Clock (a little later) and by a hand clock with hundredths.
-    private static RehearsedRun WithClocks(RaceOffice office, RehearsedRun run, bool hands = true)
+    internal static RehearsedRun WithClocks(RaceOffice office, RehearsedRun run, bool hands = true)
     {
         run.AlsoAt = async (channel, at) =>
         {
@@ -366,6 +368,81 @@ internal static class ReferenceRaces
         await run.GoAsync();
         // The capture that the power failure cut off never gets an end, and the results of the race cannot be approved.
         await office.DoAsync(new SaveResultsXml("SGW"), refused: true);
+    }
+
+    private static async Task SeventeenRacersAsync(RaceOffice office)
+    {
+        // Nobody has the same points as another, so the first group has exactly fifteen racers.
+        await office.PrepareFisRaceAsync("SGW", "Synthetic Women's Super G", Discipline.SuperG, 1, Women(0, 2, 4, 6, 8, 10, 12, 17, 19, 22, 26, 30, 35, 41, 46, 52, 60));
+        await office.DoAsync(new Draw("SGW", 1));
+        await office.DoAsync(new ChooseDevices(false, [], BClock: true));
+        var order = (await office.StartListAsync("SGW", 1)).Plan.Entries.OrderBy(x => x.Position).ToArray();
+        var run = new RehearsedRun(office, "SGW", 1, 0, 46.3m, 55, 97);
+        // The B Clock is 0.0123 s behind at the finish, and 0.0130 s for the seventh racer. The mean of ten racers is 0.01237 s.
+        const long Behind = 123_000, More = 7_000, Correction = 124_000;
+        var finishes = order.ToDictionary(x => run.Plan(x, x.Position - 1).Finish, x => x.Position);
+        run.AlsoAt = (channel, at) => office.ImpulseAsync(channel, at + Behind + (channel == 1 && finishes[at] == 7 ? More : 0), "B");
+        foreach (var position in (int[])[13, 16])
+        {
+            var key = Racer.KeyOf(order[position - 1].Entrant.Athlete);
+            run.Instead[(key, "finish")] = async x =>
+            {
+                await office.ImpulseAsync(1, x.Finish + Behind, "B");
+                // The B time of the first lost finish has no racer either, so for the second one the operator types the time.
+                await office.DoAsync(new ReplaceByEet(x.Bib, "finish", "Photocell misaligned") { BackupTime = position == 16 ? RaceOffice.Clock(x.Finish + Behind) : null });
+                run.Expected[key] = (TimingStatus.Finished, (x.Finish + Behind - Correction - x.Start) / 100_000);
+            };
+        }
+        await run.GoAsync();
+        await office.DoAsync(new SaveResultsXml("SGW"));
+    }
+
+    private static async Task InputOutOfOrderAsync(RaceOffice office)
+    {
+        await office.PrepareFisRaceAsync("SLW", "Synthetic Women's Slalom", Discipline.Slalom, 2, Women(1, 3, 7, 11, 16, 23, 37, 49, 62));
+        await office.DoAsync(new Draw("SLW", 1));
+        await office.DoAsync(new ChooseDevices(false, [2]));
+        var order = (await office.StartListAsync("SLW", 1)).Plan.Entries.OrderBy(x => x.Position).ToArray();
+        string Key(int position) => Racer.KeyOf(order[position - 1].Entrant.Athlete);
+        var run = new RehearsedRun(office, "SLW", 1, 1, 52.7m, 30, 71);
+        // The seventh racer starts before the sixth, and both are on the course at the same time.
+        run.StartsAs = entries => [.. entries[..5], entries[6], entries[5], .. entries[7..]];
+        run.After[(Key(5), "start")] = async _ => await office.DoAsync(new MoveInQueue(order[6].Bib, order[5].Bib));
+        // Somebody crossed the intermediate a second before the second racer started; the impulse arrives after the start.
+        run.After[(Key(2), "start")] = async x =>
+        {
+            await office.ImpulseAsync(2, x.Start - 10_000_000);
+            await office.DoAsync(new IgnoreTime("intermediate:1", RaceOffice.Clock(x.Start - 10_000_000), "Course worker crossed the light beam"));
+        };
+        // An impulse that is older than the finish before it.
+        run.After[(Key(3), "finish")] = async x =>
+        {
+            await office.ImpulseAsync(1, x.Finish - 20_000_000);
+            await office.DoAsync(new IgnoreTime("finish", RaceOffice.Clock(x.Finish - 20_000_000), "Finish wand tested"));
+        };
+        // The start is on HOLD when the wand is tested. The device sends the same time again with another record number
+        // after the input is on: that is a change of the first record, not a start.
+        run.After[(Key(8), "start")] = async x =>
+        {
+            var tested = x.Start + 50_000_000;
+            await office.DoAsync(new SetInput("start", false));
+            await office.ImpulseAsync(0, tested);
+            await office.DoAsync(new SetInput("start", true));
+            await office.ImpulseAsync(0, tested);
+        };
+        await run.GoAsync();
+
+        await office.DoAsync(new Draw("SLW", 2));
+        await office.DoAsync(new OpenTiming("SLW", 1));
+        await office.InputsOnAsync(1);
+        // Every input goes on HOLD when the run changes. The wand is touched before the operator has put them on.
+        await office.DoAsync(new OpenTiming("SLW", 2));
+        var early = TimeSpan.FromHours(12.9).Ticks;
+        await office.ImpulseAsync(0, early);
+        await office.DoAsync(new IgnoreTime("start", RaceOffice.Clock(early), "Start wand tested"));
+        await office.InputsOnAsync(1);
+        await new RehearsedRun(office, "SLW", 2, 1, 53.3m, 45, 71).GoAsync(open: false);
+        await office.DoAsync(new SaveResultsXml("SLW"));
     }
 
     // The device tells its memory from new impulses by the time of day, so this race happens at the present time.

@@ -29,16 +29,17 @@ internal sealed partial record RaceRecording(string Name, RaceScript Script, str
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, IgnoreReadOnlyProperties = true
     };
 
-    public static IReadOnlyList<string> Names() => Directory.Exists(Folder)
-        ? Directory.GetFiles(Folder, "*" + StepsSuffix).Select(x => Path.GetFileName(x)[..^StepsSuffix.Length]).Order(StringComparer.Ordinal).ToArray() : [];
+    public static IReadOnlyList<string> Names(string? folder = null) => Directory.Exists(folder ?? Folder)
+        ? Directory.GetFiles(folder ?? Folder, "*" + StepsSuffix).Select(x => Path.GetFileName(x)[..^StepsSuffix.Length]).Order(StringComparer.Ordinal).ToArray() : [];
 
-    public static RaceRecording Read(string name)
+    public static RaceRecording Read(string name, string? folder = null)
     {
-        using var packed = new GZipStream(File.OpenRead(Path.Combine(Folder, name + EventFileSuffix)), CompressionMode.Decompress);
+        folder ??= Folder;
+        using var packed = new GZipStream(File.OpenRead(Path.Combine(folder, name + EventFileSuffix)), CompressionMode.Decompress);
         using var file = new MemoryStream();
         packed.CopyTo(file);
-        return new(name, JsonSerializer.Deserialize<RaceScript>(File.ReadAllBytes(Path.Combine(Folder, name + StepsSuffix)), Json)!,
-            File.ReadAllText(Path.Combine(Folder, name + OutcomeSuffix)), file.ToArray());
+        return new(name, JsonSerializer.Deserialize<RaceScript>(File.ReadAllBytes(Path.Combine(folder, name + StepsSuffix)), Json)!,
+            File.ReadAllText(Path.Combine(folder, name + OutcomeSuffix)), file.ToArray());
     }
 
     public void Write(string folder)

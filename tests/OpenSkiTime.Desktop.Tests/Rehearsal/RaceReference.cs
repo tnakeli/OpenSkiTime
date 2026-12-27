@@ -11,6 +11,7 @@ namespace OpenSkiTime.Tests.Rehearsal;
 internal sealed record RaceReference(string Name, IReadOnlyDictionary<string, string> Parts)
 {
     public static string Folder => Path.Combine(AppContext.BaseDirectory, "Fixtures", "race-references");
+    public const string EventFilePart = "event-file";
     private const string Suffix = ".txt";
     private static readonly JsonSerializerOptions s_line = new(RaceRecording.Json) { WriteIndented = false };
 
@@ -40,11 +41,11 @@ internal sealed record RaceReference(string Name, IReadOnlyDictionary<string, st
         { after.Append("\nXML ").Append(Path.GetFileName(path)).Append('\n').Append(File.ReadAllText(path).ReplaceLineEndings("\n").TrimEnd()).Append('\n'); }
         return new(name, new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["event-file"] = file.Text, ["live"] = file.Name(live.Text), ["pdf"] = file.Name(PdfText.Read(folder)), ["fis"] = file.Name(after.ToString())
+            [EventFilePart] = file.Text, ["live"] = file.Name(live.Text), ["pdf"] = file.Name(PdfText.Read(folder)), ["fis"] = file.Name(after.ToString())
         });
     }
 
-    public static string? Read(string name, string part) => PathOf(Folder, name, part) is var path && File.Exists(path) ? File.ReadAllText(path) : null;
+    public static string? Read(string name, string part, string? folder = null) => PathOf(folder ?? Folder, name, part) is var path && File.Exists(path) ? File.ReadAllText(path) : null;
 
     public void Write(string folder)
     {

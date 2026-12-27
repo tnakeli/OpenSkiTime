@@ -24,11 +24,18 @@ internal sealed partial class EventFileText
 
     public string Text => _text.ToString();
 
-    public static EventFileText Read(byte[] eventFile) => RaceRecording.ReadDatabase(eventFile, connection =>
+    /// <param name="eventFile">The event file to read.</param>
+    /// <param name="older">
+    /// A file of an earlier version of the application. Only the tables and columns that it has are read, so that the two can
+    /// be compared.
+    /// </param>
+    public static EventFileText Read(byte[] eventFile, byte[]? older = null) => RaceRecording.ReadDatabase(eventFile, connection =>
     {
         var result = new EventFileText();
-        var tables = RaceRecording.Rows(connection, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-            .Select(x => (string)x[0].Value!).Select(x => (Name: x, Rows: RaceRecording.Rows(connection, $"SELECT * FROM \"{x}\"{Order(connection, x)}").ToArray())).ToArray();
+        var known = older is null ? null : RaceRecording.ReadDatabase(older, Columns);
+        var tables = Columns(connection).Where(x => known?.ContainsKey(x.Key) != false).OrderBy(x => x.Key, StringComparer.Ordinal)
+            .Select(x => (Name: x.Key, Rows: RaceRecording.Rows(connection, $"SELECT * FROM \"{x.Key}\"{Order(connection, x.Key)}")
+                .Select(row => row.Where(value => known?[x.Key].Contains(value.Column) != false).ToArray()).ToArray())).ToArray();
         foreach (var (name, rows) in tables)
         {
             for (var i = 0; i < rows.Length; i++)
@@ -40,6 +47,10 @@ internal sealed partial class EventFileText
         foreach (var (name, rows) in tables) { result.Write(name, rows); }
         return result;
     });
+
+    private static Dictionary<string, HashSet<string>> Columns(SqliteConnection connection)
+        => RaceRecording.Rows(connection, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").Select(x => (string)x[0].Value!).ToArray()
+            .ToDictionary(x => x, x => RaceRecording.Rows(connection, $"PRAGMA table_info(\"{x}\")").Select(row => (string)row.Single(value => value.Column == "name").Value!).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
 
     // The order in which the rows were saved. The B Clock and the hand clocks are opened at the same time, so the order of
     // their captures is a coincidence.
