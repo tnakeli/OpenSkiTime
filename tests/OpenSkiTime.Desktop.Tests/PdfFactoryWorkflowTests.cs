@@ -17,6 +17,7 @@ namespace OpenSkiTime.Tests;
 public partial class DesktopWorkflowTests
 {
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task PdfFactoryNavigatesGeneratesOpensAndRefreshesAfterSourceAndProfileChanges()
     {
         var root = Path.Combine(Path.GetTempPath(), "OpenSkiTime-PdfUI-" + Guid.NewGuid().ToString("N"));
@@ -193,6 +194,7 @@ public partial class DesktopWorkflowTests
         finally { Directory.Delete(root, recursive: true); }
     }
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task PdfFactoryGroupsSeriesAndCompetitionReportsAndRemembersFoldedGroups()
     {
         var root = Path.Combine(Path.GetTempPath(), "OpenSkiTime-PdfGroups-" + Guid.NewGuid().ToString("N"));
@@ -301,6 +303,7 @@ public partial class DesktopWorkflowTests
     }
 
     [Fact]
+    [Trait("Shard", "2")]
     public void UiPreferencesReadOlderFilesAndSkipUnknownGroups()
     {
         var root = Path.Combine(Path.GetTempPath(), "OpenSkiTime-UiPreferences-" + Guid.NewGuid().ToString("N"));
@@ -335,6 +338,7 @@ public partial class DesktopWorkflowTests
     }
 
     [Fact]
+    [Trait("Shard", "2")]
     public async Task UiPreferencesSavesOfTwoWindowsDoNotOverwriteEachOther()
     {
         var root = Path.Combine(Path.GetTempPath(), "OpenSkiTime-UiPreferences-" + Guid.NewGuid().ToString("N"));
@@ -366,6 +370,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task LivePdfSelectionIncludesSeriesReportsAndOnlyTheRequestedCompetition()
     {
         var root = Path.Combine(Path.GetTempPath(), "OpenSkiTime-PdfScope-" + Guid.NewGuid().ToString("N"));
@@ -396,6 +401,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task PdfFactoryWaitsForReportOperationsThenSavesPendingTimingMetadataBeforeGeneration()
     {
         var root = Path.Combine(Path.GetTempPath(), "OpenSkiTime-PdfReportFlush-" + Guid.NewGuid().ToString("N"));
@@ -430,6 +436,7 @@ public partial class DesktopWorkflowTests
         finally { Directory.Delete(root, recursive: true); }
     }
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task OpenRefereeUsesGeneratedFileBesideSeriesOutsideTemporaryDirectory()
     {
         var root = Path.GetFullPath(Path.Combine("artifacts", "pdf-open-tests", Guid.NewGuid().ToString("N")));
@@ -461,6 +468,7 @@ public partial class DesktopWorkflowTests
         finally { Directory.Delete(root, recursive: true); }
     }
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task PrintProfilePreviewRejectsInvalidMarginsAndRecoversAfterReaderFailure()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
@@ -486,6 +494,7 @@ public partial class DesktopWorkflowTests
         Assert.False(workspace.IsOpen);
     }
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task UnsavedPdfFactoryShowsSaveInstructionWithoutThrowing()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());

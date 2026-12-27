@@ -10,6 +10,7 @@ namespace OpenSkiTime.Tests;
 public partial class DesktopWorkflowTests
 {
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task BackupSettingsAndWarningsFollowOnlyTheActiveSeries()
     {
         var root = Path.Combine(Path.GetTempPath(), "openskitime-backup-ui", Guid.NewGuid().ToString("N"));
@@ -113,6 +114,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task BackupFailureAndRecoveryDoNotInterruptDesktopTimingCapture()
     {
         var root = Path.Combine(Path.GetTempPath(), "openskitime-backup-capture", Guid.NewGuid().ToString("N"));
@@ -167,6 +169,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task ResultsApprovalSchedulesAVerifiedBackupWithTheApproval()
     {
         using var handler = new FisHandler(_ => throw new InvalidOperationException("Save to XML never sends."));
@@ -193,6 +196,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task ApprovedTimingReportSchedulesABackupWithTheApproval()
     {
         var fixture = await BuildExtraImpulseFixtureAsync();
