@@ -103,13 +103,18 @@ public sealed class CapturePermissionTests
     private static async Task<bool> MayAsync(ISeriesFileSession file, StartListRevision list, RaceChange change)
     {
         var refused = await Record.ExceptionAsync(() => AskAsync(file, list, change));
-        // Only the Live ledger and the print settings have nothing in them to refuse.
-        Assert.True(refused is not null || change is RaceChange.LiveLedger or RaceChange.PdfSettings, $"{change} was saved.");
-        Assert.True(refused is null or SeriesConflictException or SeriesFileException or DomainValidationException, $"{change}: {refused}");
-        return refused is not SeriesFileException
-            || !(refused.Message.StartsWith("Timing is receiving.", StringComparison.Ordinal)
-                || refused.Message.StartsWith("Another instance is capturing timing", StringComparison.Ordinal)
-                || refused.Message.StartsWith("Timing is being captured in this event file.", StringComparison.Ordinal));
+        if (refused is SeriesFileException && (refused.Message.StartsWith("Timing is receiving.", StringComparison.Ordinal)
+            || refused.Message.StartsWith("Another instance is capturing timing", StringComparison.Ordinal)
+            || refused.Message.StartsWith("Timing is being captured in this event file.", StringComparison.Ordinal)))
+        { return false; }
+        // Only the Live ledger and the print settings have nothing in them to refuse: they are saved.
+        Assert.True(change switch
+        {
+            RaceChange.LiveLedger or RaceChange.PdfSettings => refused is null,
+            RaceChange.Announcement => refused?.Message.StartsWith("That announcement is no longer active.", StringComparison.Ordinal) == true,
+            _ => refused is SeriesConflictException or DomainValidationException
+        }, $"{change}: {refused?.ToString() ?? "it was saved"}");
+        return true;
     }
 
     private static Task AskAsync(ISeriesFileSession file, StartListRevision list, RaceChange change)

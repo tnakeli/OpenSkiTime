@@ -256,6 +256,20 @@ public sealed class SkiAlpProImportTests : IDisposable
     }
 
     [Fact]
+    public async Task AViewFromBeforeTheImportCannotSaveUntilTheFileIsOpenedAgain()
+    {
+        var race = await ReadAsync(SkiAlpProTestEvent.TwoRuns());
+        var (workspace, path) = await SeriesAsync();
+        await using var open = workspace;
+        var known = workspace.Session.Series!;
+        var saved = (await ImportAsync(workspace, race, SkiAlpProScope.Run1Starters)).Series;
+        Assert.Same(known, workspace.Session.Series);
+        await Assert.ThrowsAsync<SeriesConflictException>(() => workspace.ReplaceCategoryRulesAsync([], known.Revision));
+        await workspace.OpenAsync(path);
+        Assert.Equal(saved.Revision, workspace.Session.Series!.Revision);
+    }
+
+    [Fact]
     public async Task TimingCaptureInProgressBlocksTheImport()
     {
         var race = await ReadAsync(SkiAlpProTestEvent.TwoRuns());

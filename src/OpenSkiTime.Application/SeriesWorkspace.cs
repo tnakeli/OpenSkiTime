@@ -94,8 +94,10 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
     public Task<SkiAlpProImportResult> ApplySkiAlpProImportAsync(SkiAlpProCommit commit, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(commit);
-        return ChangeAsync(commit.ExpectedRevision, s => (s as ISkiAlpProImportStore ?? throw new SeriesFileException("Test import is unavailable."))
-            .ApplySkiAlpProImportAsync(commit, ct), ct, x => x.Series);
+        // It replaces so much that the file must be opened again. Until then the known series stays the old one, so that a save
+        // from a view that still shows the data from before the import is a conflict.
+        return WithSessionAsync(s => (s as ISkiAlpProImportStore ?? throw new SeriesFileException("Test import is unavailable."))
+            .ApplySkiAlpProImportAsync(commit, ct), ct);
     }
     public string? FilePath => _session?.FilePath;
 

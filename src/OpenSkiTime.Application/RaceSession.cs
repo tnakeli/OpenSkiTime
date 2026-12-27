@@ -38,16 +38,22 @@ public sealed class RaceSession
     /// <summary>The run the operator is looking at. Opening or closing a file forgets it.</summary>
     public RunSelection? Viewed => Volatile.Read(ref _viewed);
 
-    /// <summary>The run that receives times now, or null when timing is not connected.</summary>
+    /// <summary>
+    /// The run that received times belong to, or null when timing is not started. It stays until timing is stopped, also
+    /// when a device has gone silent or ended.
+    /// </summary>
     public RunSelection? Armed => Timing is { IsActive: true } timing && timing.ReadProjection() is { } projection
         ? new(projection.List.Plan.CompetitionId, projection.List.Plan.RunNumber) : null;
 
     internal TimingWorkspace? Timing { get; set; }
 
-    /// <summary>The competition Live publishes, or null.</summary>
+    /// <summary>
+    /// The competition of the open file that was given to Live, or null. Its channels are started and stopped in the panel.
+    /// </summary>
     public Guid? Published
     {
-        get { lock (_change) { return _published; } }
+        // Live moves on a moment after the file does: a competition of the previous file is not one of this file.
+        get { lock (_change) { return _series?.Competitions.Any(x => x.Id == _published) == true ? _published : null; } }
         set { lock (_change) { _published = value; } }
     }
 
@@ -55,7 +61,7 @@ public sealed class RaceSession
     /// Who is working at this computer, saved with every change. The operator types the name in the timing settings;
     /// until then, and when the field is empty, it is the name of the signed-in Windows user.
     /// </summary>
-    public string Operator => string.IsNullOrWhiteSpace(OperatorText) ? _accountName : OperatorText.Trim();
+    public string Operator => OperatorText is var typed && string.IsNullOrWhiteSpace(typed) ? _accountName : typed.Trim();
 
     /// <summary>The operator name exactly as typed.</summary>
     public string OperatorText

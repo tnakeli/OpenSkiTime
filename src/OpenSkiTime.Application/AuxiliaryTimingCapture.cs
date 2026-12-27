@@ -312,6 +312,7 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
         {
             _writer = Task.Run(async () =>
             {
+                OrderedGate.StartOwnWork();
                 try { await WriteAsync(); }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
@@ -322,6 +323,7 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
             var remaining = sources.Length;
             _producer = Task.WhenAll(Enumerable.Range(0, sources.Length).Select(index => Task.Run(async () =>
             {
+                OrderedGate.StartOwnWork();
                 var endpoint = sessions[index].Capture.Options.Endpoint;
                 try
                 {

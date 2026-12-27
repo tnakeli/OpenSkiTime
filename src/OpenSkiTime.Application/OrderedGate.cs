@@ -22,7 +22,8 @@ public sealed class OrderedGate(GateLevel level) : IDisposable
 {
     public const string CheckOrderSwitch = "OpenSkiTime.CheckLockOrder";
     private static readonly bool s_checked = AppContext.TryGetSwitch(CheckOrderSwitch, out var on) && on;
-    // The gates taken on the way here. Work started while a gate is held inherits the list; a released entry counts no more.
+    // The gates taken on the way here; a released entry counts no more. Work started while a gate is held inherits the list,
+    // which is why a loop that outlives its start calls StartOwnWork.
     private static readonly AsyncLocal<Entry?> s_taken = new();
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private Entry? _holder;
@@ -36,6 +37,12 @@ public sealed class OrderedGate(GateLevel level) : IDisposable
 
     private GateLevel Level => level;
 
+    /// <summary>
+    /// Called first in work that goes on by itself after the code that started it: it holds none of the gates the starter
+    /// held, and may wait for them.
+    /// </summary>
+    public static void StartOwnWork() => s_taken.Value = null;
+
     // Not an async method: what it notes must stay with the caller.
     public Task WaitAsync(CancellationToken ct = default)
     {
@@ -44,7 +51,8 @@ public sealed class OrderedGate(GateLevel level) : IDisposable
         while (taken is { Released: true }) { taken = taken.Before; }
         for (var held = taken; held is not null; held = held.Before)
         {
-            if (!held.Released && held.Gate != this && held.Gate.Level >= level)
+            // The gate itself too: asked for again by the code that holds it, it would never open.
+            if (!held.Released && held.Gate.Level >= level)
             { throw new InvalidOperationException($"Lock order: the {level} gate was asked for while the {held.Gate.Level} gate is held."); }
         }
         var entry = new Entry(this, taken);

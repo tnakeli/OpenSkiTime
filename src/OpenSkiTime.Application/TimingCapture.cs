@@ -513,6 +513,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         var connections = _connections;
         _writer = Task.Run(async () =>
         {
+            OrderedGate.StartOwnWork();
             try { await WriteLoopAsync(sessions, queue); }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -526,6 +527,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         // Each device has its own producer. One device failing or completing never stops the others.
         var producers = Enumerable.Range(0, count).Select(index => Task.Run(async () =>
         {
+            OrderedGate.StartOwnWork();
             var source = _sources[index];
             var endpoint = sessions[index].Options.Endpoint;
             try

@@ -32,7 +32,9 @@ public sealed partial class MainViewModel
     public bool HasLiveTimingError => !string.IsNullOrEmpty(LiveTimingError);
     private readonly SemaphoreSlim _liveControlGate = new(1,1);
     private DispatcherTimer? _liveTimer;
-    private Guid? LiveCompetitionId { get => workspace.Session.Published; set => workspace.Session.Published = value; }
+    // What the panel was given last. It outlives the open file for a moment: the change of it is what moves or stops the channels.
+    private Guid? _livePanelCompetition;
+    private Guid? LiveCompetitionId { get => _livePanelCompetition; set => workspace.Session.Published = _livePanelCompetition = value; }
     private LiveSnapshot? _liveSnapshot;
     private LivePreDraw? _livePreDraw;
     private CompetitionDetails? _preDrawCompetition;

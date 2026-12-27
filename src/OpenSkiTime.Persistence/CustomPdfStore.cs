@@ -119,8 +119,8 @@ internal sealed partial class SqliteSeriesFileSession
         try
         {
             if (!await HasOrphanedCustomDataAsync(ct)) { return; }
-            FileStream lease;
-            try { lease = AcquireIdleWriteLease(); }
+            FileStream? lease;
+            try { lease = EnterChange(RaceChange.CustomPdfContent); }
             catch (SeriesFileException) { return; }
             using (lease)
             {

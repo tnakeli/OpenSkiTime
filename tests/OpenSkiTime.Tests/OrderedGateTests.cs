@@ -44,6 +44,27 @@ public sealed class OrderedGateTests : IDisposable
     }
 
     [Fact]
+    public async Task AGateIsNotTakenAgainByTheCodeThatHoldsIt()
+    {
+        await _series.WaitAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _series.WaitAsync());
+        _series.Release();
+        await _series.WaitAsync(); _series.Release();
+    }
+
+    [Fact]
+    public async Task WorkThatGoesOnByItselfWaitsForTheGateItWasStartedUnder()
+    {
+        await _timing.WaitAsync();
+        await _write.WaitAsync();
+        var work = Task.Run(async () => { OrderedGate.StartOwnWork(); await _timing.WaitAsync(); _timing.Release(); });
+        _write.Release();
+        Assert.False(work.IsCompleted);
+        _timing.Release();
+        await work;
+    }
+
+    [Fact]
     public async Task AGateReleasedOutOfTurnIsForgottenAndTheOthersStillCount()
     {
         await _series.WaitAsync(); await _timing.WaitAsync();

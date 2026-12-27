@@ -114,6 +114,22 @@ public sealed class RaceSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task OnlyACompetitionOfTheOpenFileIsPublished()
+    {
+        await using var workspace = NewWorkspace();
+        var session = workspace.Session;
+        var list = await TimingStorageTests.SeedAsync(workspace, FileFor("first.ost"), 1);
+        session.Published = list.Plan.CompetitionId;
+        await workspace.OpenAsync(FileFor("first.ost"));
+        Assert.Equal(list.Plan.CompetitionId, session.Published);
+
+        await TimingStorageTests.SeedAsync(workspace, FileFor("second.ost"), 1);
+        Assert.Null(session.Published);
+        await workspace.CloseAsync();
+        Assert.Null(session.Published);
+    }
+
+    [Fact]
     public async Task TheOperatorIsTheTypedNameOrTheWindowsUser()
     {
         await using var workspace = NewWorkspace("Timing PC");
