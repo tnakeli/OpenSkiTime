@@ -15,6 +15,7 @@ This version changes the `.ost` series format to version 5. A file opened in it 
 - **The timing report takes the Timy serial numbers from Settings.** The serial number of the Timy chosen for primary timing and for the B Clock is filled in the report equipment (*Timer A*, *Timer B*, and the start timers when the start has a Timy of its own). Check the model and homologation there.
 - **Timing devices in Settings has more room.** Settings are wider, device names are shown whole, the signals fit on one line, and the firmware and baud rate fields have labels. The channel is chosen from a list (C0–C8).
 - **Hand Start and Hand Finish may use the same Timy or MT1** on different channels, for example when testing with the devices at hand. Only a COM port still serves one of them. Hand clocks stay separate from primary timing and the B Clock.
+- **One operator name for everything that is saved.** The operator name in Settings → Timing devices is now saved also with draws, changes to a start list and approved results. Earlier a draw was saved with the name of the Windows user. If the field is empty, the Windows user name is used.
 
 ### Fixed
 

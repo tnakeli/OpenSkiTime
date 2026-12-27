@@ -41,8 +41,6 @@ public sealed partial class MainViewModel
     {
         if (workspace.Timing is not { } timing || timing.ListId != cell.ListId || cell.AssignmentAudit is not { } change)
         { throw new DomainValidationException("Select an ignored timestamp in the current run."); }
-        if (string.IsNullOrWhiteSpace(TimingOperator))
-        { throw new DomainValidationException("Enter the undo operator in Settings → Timing devices, then try again."); }
         await timing.UndoAsync(change.Id, Operator, "Undo timestamp ignore");
         RefreshTiming();
         SetStatus("Timestamp ignore undone. Original observations and audit history retained.");

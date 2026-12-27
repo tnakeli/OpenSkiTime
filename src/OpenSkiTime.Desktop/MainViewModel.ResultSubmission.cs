@@ -147,10 +147,9 @@ public sealed partial class MainViewModel
         var xml = FisResultXml.Create(xmlRace, CurrentSeries.Values, penalty, metadata);
         var competitionId = ResultsCompetition.Id;
         var path = workspace.FilePath;
-        var operatorName = string.IsNullOrWhiteSpace(TimingOperator) ? "Results operator" : TimingOperator;
         var backup = _automaticBackup;
         var saved = await workspace.ApproveResultAsync(new(competitionId, _resultRace.FirstList.Id, _resultRace.SecondList?.Id,
-            _resultFingerprint, CurrentSeries.Revision, operatorName, FisResultXml.FileName(xmlRace, CurrentSeries.Values), xml,
+            _resultFingerprint, CurrentSeries.Revision, Operator, FisResultXml.FileName(xmlRace, CurrentSeries.Values), xml,
             penalty.Calculated, penalty.Applied, information));
         backup?.RequestBoundary();
         if (workspace.FilePath == path && ResultsCompetition?.Id == competitionId)
