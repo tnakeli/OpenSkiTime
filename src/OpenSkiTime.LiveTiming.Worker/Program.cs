@@ -380,11 +380,11 @@ finally
 return 0;
 
 // A waking notice belongs to a running attempt; a stopped publisher never reports one.
-// OpenSkiTime may close the pipe at any moment, also right after a command. Nobody reads the health any more, so the worker ends.
+// OpenSkiTime may close the pipe at any moment, also right after a command. The worker then ends without doing anything more.
 async Task SendHealth()
 {
     try { await writer.WriteLineAsync(JsonSerializer.Serialize(new WorkerOutput(running ? health : health with { Notice = null }, standalone is null ? options?.ResumeSession : standalone.Session), LiveJson.Options)); }
-    catch (IOException) { lifetime.Cancel(); }
+    catch (IOException) { lifetime.Cancel(); throw new OperationCanceledException("OpenSkiTime closed the pipe.", lifetime.Token); }
 }
 static async Task<LivePublicationState> UpdateLedgerAsync(string pipeName, LivePublicationRequest request, CancellationToken ct)
 {
