@@ -2,19 +2,35 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using OpenSkiTime.Application;
 
 namespace OpenSkiTime.Devices;
 
 /// <summary>A Timy that Windows lists as connected over USB. Nothing is opened to find it.</summary>
 /// <param name="InstanceId">Windows device instance ID, for example <c>USB\VID_0C4A&amp;PID_088B\5&amp;D8F94E&amp;0&amp;11</c>.
-/// Timy3 reports no USB serial number, so Windows builds this ID from the USB port: it stays the same while the Timy is
+/// A Timy has no USB serial number, so Windows builds this ID from the USB port: it stays the same while the Timy is
 /// plugged into the same port, and another Timy in that port gets the same ID.</param>
 /// <param name="Name">Device name shown by Windows, for example "Timy3 USB Device".</param>
 /// <param name="Location">Windows location of the port, for example "Port_#0011.Hub_#0001", or empty.</param>
 public sealed record TimyUsbDeviceInfo(string InstanceId, string Name, string Location)
 {
-    /// <summary>Short operator label, for example "Timy3 · port 11, hub 1".</summary>
-    public string Label
+    /// <summary>The serial number the Timy itself reported, or empty when it is not known.</summary>
+    public string Serial { get; init; } = "";
+
+    /// <summary>The serial number printed under the Timy, when the Timy reports it (Timy3, newer Timy2 programs), or empty.</summary>
+    public string PrintedNumber { get; init; } = "";
+
+    /// <summary>The program version the Timy reported, for example "V24.C1", or empty.</summary>
+    public string Firmware { get; init; } = "";
+
+    /// <summary>What a role stores to use this Timy: its serial number, or its USB port while that is not known.</summary>
+    public string Id => Serial.Length == 0 ? InstanceId : TimyUsbIdentity.ForSerial(InstanceId, Serial);
+
+    /// <summary>Short operator label, for example "Timy3 - 567890", or "Timy3 · port 11, hub 1" without a serial number.</summary>
+    public string Label => Serial.Length == 0 ? PortLabel : TimyUsbIdentity.Name(Id, PrintedNumber);
+
+    /// <summary>The Timy by its USB port, for example "Timy3 · port 11, hub 1".</summary>
+    public string PortLabel
     {
         get
         {
@@ -37,8 +53,15 @@ public sealed record SerialPortInfo(string Name, string Description)
 public interface ITimingDeviceCatalog
 {
     IReadOnlyList<SerialPortInfo> SerialPorts();
+    /// <summary>The Timys in the Windows device list, by USB port. Nothing is opened.</summary>
     IReadOnlyList<TimyUsbDeviceInfo> TimyUsbDevices();
+    /// <summary>The same Timys with the serial numbers they report. Each is asked, which takes a moment.</summary>
+    Task<IReadOnlyList<TimyUsbDeviceInfo>> IdentifyTimysAsync(CancellationToken ct) => Task.FromResult(TimyUsbDevices());
 }
+
+/// <summary>What a Timy reports about itself when asked: its serial number (<c>HW_SN</c>), the number printed under it and
+/// its program version, the last two empty when it does not know them.</summary>
+internal sealed record TimyReport(string Serial, string PrintedNumber = "", string Firmware = "");
 
 /// <summary>Serial port names as stored and compared.</summary>
 public static partial class SerialPortNames
@@ -73,7 +96,6 @@ public static partial class TimyUsbIds
         return slash >= 0 && slash < trimmed.Length - 1 ? trimmed[(slash + 1)..] : trimmed;
     }
 
-    /// <summary>The name of a Timy that is not in the Windows device list, for example "Timy 5&amp;D8F94E&amp;0&amp;13".</summary>
     /// <summary>Whether a host data line's text (the SDK capture, base64) leaves its device inside a line: true when text
     /// follows the last line end, false when it ends at one, null when it is padding only or cannot be read.</summary>
     public static bool? EndsInsideLine(string base64Capture)
@@ -111,7 +133,9 @@ public static partial class TimyUsbIds
         catch (Exception ex) when (ex is FormatException or InvalidOperationException or KeyNotFoundException or ArgumentException) { return null; }
     }
 
-    public static string FallbackLabel(string id) => "Timy " + ShortLabel(id);
+    /// <summary>The name of a chosen Timy that is not in the device list: "Timy3 - HW_SN 9A848", or "Timy 5&amp;D8F94E&amp;0&amp;13" for a
+    /// USB port.</summary>
+    public static string FallbackLabel(string id) => TimyUsbIdentity.Name(id);
 
     /// <summary>"Port_#0011.Hub_#0001" as "port 11, hub 1"; another form is returned unchanged.</summary>
     public static string PortLabel(string location)
@@ -168,6 +192,7 @@ public sealed class SystemTimingDeviceCatalog : ITimingDeviceCatalog
     public static string TimyLabel(string id)
     {
         ArgumentNullException.ThrowIfNull(id);
+        if (TimyUsbIdentity.IsSerial(id)) { return TimyUsbIdentity.Name(id); }
         return new SystemTimingDeviceCatalog().TimyUsbDevices().FirstOrDefault(x => string.Equals(x.InstanceId, id, StringComparison.OrdinalIgnoreCase))?.Label
             ?? TimyUsbIds.FallbackLabel(id);
     }
@@ -177,6 +202,28 @@ public sealed class SystemTimingDeviceCatalog : ITimingDeviceCatalog
         if (!OperatingSystem.IsWindows()) { return []; }
         try { return WindowsUsbDevices.Present(TimyUsbIds.VendorPrefix).OrderBy(x => x.Label, StringComparer.OrdinalIgnoreCase).ToArray(); }
         catch (Exception ex) when (ex is Win32Exception or DllNotFoundException or EntryPointNotFoundException) { return []; }
+    }
+
+    // A quiet Timy is asked 1.5 s after it connects and has 3 s to answer, then at most 4 s for the details
+    // (TimyIdentification); starting the helper adds to it.
+    private static readonly TimeSpan s_identification = TimeSpan.FromSeconds(11);
+
+    // Off the calling thread: starting the helper process and reading the Windows device list both take a moment.
+    public Task<IReadOnlyList<TimyUsbDeviceInfo>> IdentifyTimysAsync(CancellationToken ct) => Task.Run(async () =>
+    {
+        var timys = TimyUsbDevices();
+        if (timys.Count == 0 || !Environment.Is64BitProcess) { return timys; }
+        try { return WithReports(timys, await TimyUsbSource.ReadTimysAsync([.. timys.Select(x => x.InstanceId)], s_identification, ct)); }
+        // Without ALGE's library or driver the Timys are still listed by USB port; the connection itself reports the problem.
+        catch (Exception ex) when (ex is IOException or Win32Exception or UnauthorizedAccessException) { return timys; }
+    }, ct);
+
+    // Two Timys reporting one number cannot be told apart by it: they keep their USB ports.
+    internal static IReadOnlyList<TimyUsbDeviceInfo> WithReports(IReadOnlyList<TimyUsbDeviceInfo> timys, IReadOnlyDictionary<string, TimyReport> reports)
+    {
+        var named = timys.Select(x => reports.GetValueOrDefault(x.InstanceId) is { } r
+            ? x with { Serial = r.Serial, PrintedNumber = r.PrintedNumber, Firmware = r.Firmware } : x).ToArray();
+        return named.Select(x => named.Count(y => y.Id == x.Id) > 1 ? x with { Serial = "", PrintedNumber = "" } : x).ToArray();
     }
 }
 

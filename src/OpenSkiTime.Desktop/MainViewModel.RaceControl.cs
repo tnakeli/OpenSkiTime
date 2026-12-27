@@ -56,7 +56,7 @@ public sealed partial class MainViewModel
     public bool CanReturnToStart => SelectedTimingBibs.Count == 1
         && SelectedTimingRow?.Result.Status is TimingStatus.OnCourse or TimingStatus.Finished;
     private ObservationReview? LastFinishObservation => workspace.Timing?.Snapshot?.Observations.LastOrDefault(x =>
-        x.Observation.Channel == 1 && x.State is "Assigned" or "Unassigned");
+        x.Observation.Channel == 1 && (x.State == "Assigned" || x.State == "Unassigned" && x.Observation.Memory is null));
     // Keyboard actions act on what the screen shows. Input processed since the last refresh must not redirect them.
     private ObservationReview? _displayedLastFinish;
     private int? _displayedNextStart;

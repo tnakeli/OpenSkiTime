@@ -83,24 +83,26 @@ public sealed class SeriesMigrationTests : IDisposable
         Assert.Equal("Slalom", Assert.Single((await workspace.OpenAsync(path)).Competitions).Values.Name);
     }
 
-    [Fact]
-    public async Task V3FilesUpgradeToTheJournalMarkVersionUnchangedWithBackup()
+    [Theory]
+    [InlineData(3)] // before the framing marks of the timing journal, which 0.6.5 and earlier do not know
+    [InlineData(4)] // before printouts of the device memory were recognized, which 0.7.2 and earlier time as new impulses
+    public async Task FilesOfAVersionWithTheSameSchemaUpgradeUnchangedWithBackup(int version)
     {
-        var path = await CreateAsync("v3.ost");
+        var path = await CreateAsync("same-schema.ost");
         await using (var setup = new SeriesWorkspace(new SqliteSeriesFileStore()))
         {
             await setup.OpenAsync(path);
         }
         var schema = await SchemaOfAsync(path);
-        await ScalarAsync(path, "PRAGMA user_version = 3;");
+        await ScalarAsync(path, $"PRAGMA user_version = {version};");
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         Assert.Equal("Slalom", Assert.Single((await workspace.OpenAsync(path)).Competitions).Values.Name);
         await workspace.CloseAsync();
-        // Only the version changes: 0.6.5 and earlier, which do not know the timing journal's framing marks, refuse it.
-        Assert.Equal(4L, await ScalarAsync(path, "PRAGMA user_version"));
+        // Only the version changes, so that the earlier releases refuse the file.
+        Assert.Equal(5L, await ScalarAsync(path, "PRAGMA user_version"));
         Assert.Equal(schema, await SchemaOfAsync(path));
         var backup = Assert.Single(Backups());
-        Assert.Equal(3L, await ScalarAsync(backup, "PRAGMA user_version"));
+        Assert.Equal((long)version, await ScalarAsync(backup, "PRAGMA user_version"));
         Assert.Equal("Slalom", await ScalarAsync(backup, "SELECT Name FROM Competitions"));
     }
 

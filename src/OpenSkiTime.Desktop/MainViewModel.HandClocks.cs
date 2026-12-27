@@ -137,10 +137,10 @@ public sealed partial class MainViewModel
                     || workspace.Timing is not { IsActive: true, ListId: { } listId }) { return; }
                 if (auxiliary.State(role).IsActive) { await auxiliary.StopAsync(role); }
                 ValidateAuxiliaryTimingEndpoint(device.Options, role);
-                source = TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword,
+                source = TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, TimyName,
                     () => _handSimulators[role] = new(), live: true);
                 if (generation != _handClockGeneration) { return; }
-                await auxiliary.StartAsync(listId, role, [new TimingSourceInput(source, device.Options)], TimingOperator, live: true);
+                await auxiliary.StartAsync(listId, role, [new TimingSourceInput(source, device.Options with { RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting })], TimingOperator, live: true);
                 source = null; // owned by the auxiliary capture from here on
                 if (generation != _handClockGeneration || workspace.Timing?.IsActive != true) { await auxiliary.StopAsync(role); return; }
                 if (workspace.Timing?.ListId != listId) { QueueLiveHandRunSwitch(auxiliary, role); }

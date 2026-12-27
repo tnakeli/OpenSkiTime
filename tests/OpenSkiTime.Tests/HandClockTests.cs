@@ -54,26 +54,45 @@ public sealed class HandClockTests
     [Theory]
     [InlineData("A")] // the primary Timy
     [InlineData("B")] // the B Clock port
-    [InlineData("Hand")] // the other hand clock
-    public void AHandClockNeedsADeviceOfItsOwn(string sharedWith)
+    public void AHandClockNeedsADeviceSeparateFromAAndB(string sharedWith)
     {
         var mt1 = new TimingConnection(TimingSourceType.Mt1Serial) { Port = "COM7" };
         var configuration = Primary(TimyA)
             .With(new(TimingRole.BackupStart, mt1, 0)).With(new(TimingRole.BackupFinish, mt1, 1))
             .With(new(TimingRole.HandStart, new TimingConnection(TimingSourceType.Mt1Serial) { Port = "COM8" }, 0));
         configuration.Validate();
-        var shared = sharedWith switch
-        {
-            "A" => TimyA,
-            "B" => mt1 with { BaudRate = 9600 },
-            _ => new TimingConnection(TimingSourceType.Mt1Serial) { Port = "com8" }
-        };
+        var shared = sharedWith == "A" ? TimyA : mt1 with { BaudRate = 9600 };
         var invalid = configuration.With(new(TimingRole.HandFinish, shared, 5));
         var error = Assert.Throws<DomainValidationException>(invalid.Validate);
         Assert.Contains("own device", error.Message, StringComparison.Ordinal);
         // A first-connected Timy cannot be told apart from another Timy either.
         Assert.Throws<DomainValidationException>(configuration.With(new(TimingRole.HandFinish, new TimingConnection(TimingSourceType.TimyUsb), 0)).Validate);
         configuration.With(new(TimingRole.HandFinish, new TimingConnection(TimingSourceType.TimyUsb) { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&2" }, 0)).Validate();
+    }
+
+    [Fact]
+    public void TheHandClocksMayBeTwoChannelsOfOneDevice()
+    {
+        var alge = new TimingConnection(TimingSourceType.AlgeResults) { AlgeUsername = "club", AlgeDeviceId = "100000002" };
+        var timy = TimyA with { UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&2" };
+        // Start and Finish on one MT1, both hand clocks on another.
+        var primary = Primary(alge with { AlgeDeviceId = "100000001" });
+        Assert.Equal("100000001/0;100000001/1", Assert.Single(primary.PrimaryCapture(Date)).Options.Endpoint);
+        foreach (var shared in new[] { alge, timy })
+        {
+            var configuration = primary.With(new(TimingRole.HandStart, shared, 0)).With(new(TimingRole.HandFinish, shared, 1));
+            configuration.Validate();
+            var start = configuration.HandCapture(AuxiliaryTimingRole.HandStart, Date).Options;
+            var finish = configuration.HandCapture(AuxiliaryTimingRole.HandFinish, Date).Options;
+            Assert.Equal([(0, 0), (1, 1)], new[] { start, finish }.Select(x => Assert.Single(x.Routes!)).Select(x => (x.Channel, x.Position)));
+            // One press would be a hand start and a hand finish.
+            var error = Assert.Throws<DomainValidationException>(configuration.With(new(TimingRole.HandFinish, shared, 0)).Validate);
+            Assert.Contains("different channels", error.Message, StringComparison.Ordinal);
+        }
+        // A COM port can be opened once.
+        var port = new TimingConnection(TimingSourceType.Mt1Serial) { Port = "COM8" };
+        var serial = primary.With(new(TimingRole.HandStart, port, 0)).With(new(TimingRole.HandFinish, port with { Port = "com8" }, 1));
+        Assert.Contains("COM8", Assert.Throws<DomainValidationException>(serial.Validate).Message, StringComparison.Ordinal);
     }
 
     [Fact]

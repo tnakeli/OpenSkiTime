@@ -25,6 +25,8 @@ public sealed class TimingSignalMonitor : IAsyncDisposable
 
     public IReadOnlyList<CaptureOptions> Options => _inputs.Select(x => x.Options).ToArray();
     public IReadOnlyList<TimingSignal> Signals => _signals.Values.ToArray();
+    /// <summary>The connection status of each input, in the order they were given.</summary>
+    public IReadOnlyList<string> Statuses => _statuses.Select((_, i) => Volatile.Read(ref _statuses[i])).ToArray();
     public string Status => string.Join(" · ", _inputs.Select((x, i) => _inputs.Length == 1 ? Volatile.Read(ref _statuses[i])
         : $"{x.Options.Device}: {Volatile.Read(ref _statuses[i])}"));
 

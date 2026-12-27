@@ -44,7 +44,7 @@ public sealed partial class MainViewModel
     [NotifyPropertyChangedFor(nameof(IsReportDeviceReplay))]
     private string _reportDeviceSource = TimingSourceTypes.TimyUsbLabel;
     private string _reportDeviceUsbId = "";
-    // Chosen from TimyUsbChoices: a list control must not clear it. Windows instance IDs are case-insensitive.
+    // Chosen from TimyUsbChoices: a list control must not clear it. Timy IDs are case-insensitive.
     public string ReportDeviceUsbId
     {
         get => _reportDeviceUsbId;
@@ -243,18 +243,18 @@ public sealed partial class MainViewModel
             await GuardAsync(() =>
             {
                 var (connection, options, role) = BuildReportDeviceRead();
-                if (connection.Source == TimingSourceType.TimyUsb && connection.UsbId.Trim() is { Length: > 0 } usbId && !TimyUsbSelection.IsInstanceId(usbId))
+                if (connection.Source == TimingSourceType.TimyUsb && connection.UsbId.Trim() is { Length: > 0 } usbId && !TimyUsbIdentity.IsPort(usbId) && !TimyUsbIdentity.IsSerial(usbId))
                 { throw new DomainValidationException("This Timy was saved by an earlier OpenSkiTime version as a connection number. Choose the Timy again from the list."); }
                 ValidateReportDeviceEndpoint(options);
                 var remember = ReportDeviceRememberPassword;
                 var source = TimingSourceFactory.Create(connection, options, _timingHttp,
-                    username => new AlgeAccountEditor(username) { Password = password, RememberPassword = remember }.TakePassword());
+                    username => new AlgeAccountEditor(username) { Password = password, RememberPassword = remember }.TakePassword(), TimyName);
                 TimingDeviceRead read;
                 try { read = new TimingDeviceRead(source, role, options); }
                 catch { _ = source.DisposeAsync().AsTask(); throw; }
                 _reportDeviceRead = read; _reportDeviceConnection = connection;
                 read.Start(); started = true;
-                ReportDeviceStatus = $"Reading {connection.SourceLabel} · {connection.Summary} in this dialog only. Press Stop when the device has sent its timestamps.";
+                ReportDeviceStatus = $"Reading {connection.SourceLabel} · {(TimyUsbIdentity.IsSerial(connection.UsbId) ? TimyName(connection.UsbId) : connection.Summary)} in this dialog only. Press Stop when the device has sent its timestamps.";
                 ReportImportStatus = ReportDeviceStatus;
                 _reportDeviceMonitor = MonitorReportDeviceReadAsync(read);
                 return Task.CompletedTask;

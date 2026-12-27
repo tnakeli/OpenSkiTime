@@ -37,6 +37,7 @@ public sealed class AlgeTimySdkDecoder(CaptureSession session, string source, st
     private bool _joined;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     public bool HasPendingInput => _ascii.HasPendingInput;
+    public bool IsReceivingMemory => _ascii.IsReceivingMemory;
 
     public IReadOnlyList<TimingObservation> Feed(RawTimingPacket packet)
     {
@@ -87,15 +88,36 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
     private long _currentClock;
     private int _clockEpoch;
     private bool _oversized;
-    public bool HasPendingInput => _oversized || _line.Any(b => b is not (32 or 9));
+    // Null for sessions recorded before a printed device memory was recognized: they replay as they were recorded. Also for
+    // the simulator and replay files: their operator sets the time, so it may jump by minutes from one impulse to the next.
+    private readonly DeviceMemoryListing? _memory = session.Options is { RecognizesDeviceMemory: true, Simulation: false } ? new() : null;
+    private DateTimeOffset _receivedAt;
+    private bool _listingEnded;
+    // An older Timy that prints can send its time of day in the middle of a record: " 0468 C0  15:13:", "16:18:45.9",
+    // "59.9784 00". This is the first part of such a record, until the line with the rest of it arrives.
+    private (string Text, string Key, long? ContentSequence)? _torn;
+    public bool IsReceivingMemory => _memory?.IsActive == true;
+    public bool HasPendingInput => _oversized || _line.Any(b => b is not (32 or 9)) || _torn is not null || IsReceivingMemory;
 
     [GeneratedRegex(@"^\s*(?<flag>[?mMcCdDinxXtT*])?\s*(?<number>\d{1,5})(?<star>\*)?\s+[cC](?<channel>[0-8])(?<manual>[mM])?\s+(?<time>\d{2}:\d{2}:\d{2}[.:]\d{1,7})(?:\s+\d{2}(?:\s*\d{1,4})?)?\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex ImpulsePattern();
+
+    // The last two lines of a printed memory, after the maker's name: the program version, and the date and time. The maker's
+    // name ends the listing, so a waiting run change can come before them: they are recognized without it.
+    [GeneratedRegex(@"^(?:TIMY\s*\d*\s+V\s*\S+|\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2})$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex MemoryFooter();
+
+    [GeneratedRegex(@"^(?<record>\s*\d{4}\*?\s+C[0-8]M?\s+\d{2}:\d{2}:)(?<clock>\d{2}:\d{2}:\d{2}\.\d)\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex TornRecord();
+
+    [GeneratedRegex(@"^\s*(?<rest>\d{2}\.\d{2,4}\s+\d{2})\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex TornRest();
 
     public IReadOnlyList<TimingObservation> Feed(RawTimingPacket packet)
     {
         ArgumentNullException.ThrowIfNull(packet);
         var result = new List<TimingObservation>();
+        _receivedAt = packet.ReceivedAt;
         for (var offset = 0; offset < packet.Bytes.Length; offset++)
         {
             var b = packet.Bytes[offset];
@@ -111,7 +133,21 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
                 }
                 if (_line.Count > 0 || _oversized)
                 {
-                    result.Add(Parse(Encoding.ASCII.GetString(_line.ToArray()), _oversized));
+                    var line = Encoding.ASCII.GetString(_line.ToArray());
+                    if (_torn is { } torn)
+                    {
+                        if (TornRest().Match(line) is { Success: true } rest) { line = torn.Text + rest.Groups["rest"].Value; _contentSequence = torn.ContentSequence; }
+                        else { result.Add(Incomplete(torn.Text, torn.Key)); }
+                        _torn = null;
+                    }
+                    else if (_memory is not null && !_oversized && TornRecord().Match(line) is { Success: true } record)
+                    {
+                        _torn = (record.Groups["record"].Value, $"{session.Id:N}:{_firstSequence}:{_firstOffset}:torn", _contentSequence);
+                        line = record.Groups["clock"].Value;
+                    }
+                    var observation = Parse(line, _oversized);
+                    if (_listingEnded) { _listingEnded = false; result.Add(ListingEnd()); }
+                    result.Add(observation);
                     _line.Clear(); _oversized = false; _contentSequence = null;
                 }
                 continue;
@@ -125,10 +161,20 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
 
     public IReadOnlyList<TimingObservation> Complete()
     {
-        if (!_oversized && _line.All(b => b is 32 or 9)) { _line.Clear(); _contentSequence = null; _orphan = false; return []; }
+        TimingObservation[] listing = [.. _torn is { } torn ? [Incomplete(torn.Text, torn.Key)] : Array.Empty<TimingObservation>(), .. _memory?.End() == true ? [ListingEnd()] : Array.Empty<TimingObservation>()];
+        _torn = null;
+        if (!_oversized && _line.All(b => b is 32 or 9)) { _line.Clear(); _contentSequence = null; _orphan = false; return listing; }
         var observation = Make(ObservationKind.Invalid, "Incomplete device line at end of stream; original bytes retained.");
         _line.Clear(); _oversized = false; _contentSequence = null; _orphan = false;
-        return [observation];
+        return [.. listing, observation];
+    }
+
+    private TimingObservation Incomplete(string text, string key) => Make(ObservationKind.Invalid, "Incomplete device line; original bytes retained: " + text.Trim()) with { Key = key };
+
+    private TimingObservation ListingEnd()
+    {
+        var end = Make(ObservationKind.Information, "End of the device memory");
+        return end with { Key = end.Key + ":memory", Memory = DeviceMemoryRole.End };
     }
 
     private TimingObservation Parse(string line, bool oversized)
@@ -140,13 +186,21 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
         var text = line.Trim();
         if (TimingTime.TryTimeOfDay(text, out var heartbeat, out _))
         {
-            return AdvanceClock(heartbeat) ? Make(ObservationKind.Information, text) with
+            var running = AdvanceClock(heartbeat);
+            if (_memory is not null) { _listingEnded = _memory.Running(_currentClock, _receivedAt, !running); }
+            return running ? Make(ObservationKind.Information, text) with
                 { DeviceTicks = session.Options.DeviceDate.ToDateTime(TimeOnly.MinValue).Ticks + _currentClock,
                   ClockId = ClockId() }
                 : Make(ObservationKind.Invalid, "Device clock moved backwards/reset: " + text);
         }
-        if (text.StartsWith("TIMY:", StringComparison.Ordinal) || text.StartsWith("NSFV", StringComparison.Ordinal)
+        if (_memory is not null && MemoryFooter().IsMatch(text)) { return Make(ObservationKind.Information, text); }
+        if (_memory is not null && text.StartsWith("ALGE", StringComparison.Ordinal)) { _listingEnded = _memory.End(); }
+        if (text.StartsWith("TIMY:", StringComparison.Ordinal) || text.StartsWith("NSF", StringComparison.Ordinal)
             || text.StartsWith("PROG:", StringComparison.Ordinal) || text.StartsWith("ALGE", StringComparison.Ordinal)
+            // The answers to OpenSkiTime's own questions for the Timy's numbers (NSF above: its program version), a question
+            // as a Timy and a Timy3 echo it, and the answer to one the Timy does not know.
+            || text.StartsWith("HW_SN", StringComparison.Ordinal) || text.StartsWith("DEVNR", StringComparison.Ordinal)
+            || text is "TIMYINIT" or "TIM3INIT" or "NOT"
             || text is "OK" or "?" or "ACK") { return Make(ObservationKind.Information, text); }
         var match = ImpulsePattern().Match(line);
         var timeText = match.Groups["time"].Value;
@@ -157,14 +211,28 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
         var channel = int.Parse(match.Groups["channel"].Value, CultureInfo.InvariantCulture);
         var number = int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture);
         var kind = flag is "c" or "C" or "d" or "D" or "i" or "n" ? ObservationKind.DeviceCorrection : ObservationKind.Impulse;
+        var explicitBib = (flag == "*" || match.Groups["star"].Success) && number > 0 ? (int?)number : null;
+        var normalizedChannel = session.Options.Position(channel) ?? channel + 100;
+        if (_memory?.Paused(_receivedAt) == true) { _listingEnded = true; }
+        if (_memory?.Stored(number, channel, tod, _receivedAt, kind == ObservationKind.DeviceCorrection) is { } stored)
+        {
+            // A record of the device's memory, not a new impulse. It never moves the clock or starts a new clock epoch.
+            return Make(ObservationKind.Information, text) with
+            {
+                Fingerprint = $"{source}:{session.Options.DeviceDate:yyyyMMdd}:{stored.Clock}:{flag}:{number}:{channel}:{_clockEpoch}",
+                Memory = flag is "c" or "C" or "d" or "D" or "i" ? DeviceMemoryRole.WithdrawnRecord : DeviceMemoryRole.Record,
+                Channel = normalizedChannel, PhysicalChannel = channel, Precision = precision,
+                DeviceTicks = session.Options.DeviceDate.ToDateTime(TimeOnly.MinValue).Ticks + stored.Clock, SourceInstantTicks = stored.Instant,
+                SuggestedBib = explicitBib, RecordNumber = explicitBib is null ? number : null, Manual = match.Groups["manual"].Success,
+                ClockId = ClockId()
+            };
+        }
         // A correction line repeats an earlier impulse, often minutes old. It is placed on the device clock but never
         // advances the clock or starts a new clock epoch: that would separate every later finish from its start.
         var clockOk = true;
         if (kind == ObservationKind.DeviceCorrection) { _currentClock = Placed(tod); } else { clockOk = AdvanceClock(tod); }
         var ticks = session.Options.DeviceDate.ToDateTime(TimeOnly.MinValue).Ticks + _currentClock;
         if (!clockOk) { kind = ObservationKind.Invalid; }
-        var explicitBib = (flag == "*" || match.Groups["star"].Success) && number > 0 ? (int?)number : null;
-        var normalizedChannel = session.Options.Position(channel) ?? channel + 100;
         return Make(kind, clockOk ? text : "Device clock moved backwards/reset. Review clock setup: " + text) with
         {
             Fingerprint = $"{source}:{session.Options.DeviceDate:yyyyMMdd}:{_currentClock}:{flag}:{number}:{channel}:{_clockEpoch}",

@@ -2,7 +2,7 @@
  xmlns:local="clr-namespace:OpenSkiTime.Desktop"
  x:Class="OpenSkiTime.Desktop.SettingsView" x:CompileBindings="False">
  <!-- A form view: one page column, so the title, tabs, cards and action bars share both edges. -->
- <local:PageColumn>
+ <local:PageColumn IsWide="True">
  <StackPanel Spacing="8">
   <TextBlock Text="Settings" Classes="sectionTitle"/>
   <TabControl Name="SettingsTabs" Classes="pageTabs" SelectedIndex="{Binding SelectedSettingsTab}">

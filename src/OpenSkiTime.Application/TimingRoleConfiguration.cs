@@ -69,7 +69,7 @@ public static class TimingSourceTypes
     public static IReadOnlyList<TimingSourceType> Primary { get; } =
         [TimingSourceType.TimyUsb, TimingSourceType.Mt1Serial, TimingSourceType.AlgeResults, TimingSourceType.Simulator, TimingSourceType.ReplayFile];
     public static IReadOnlyList<TimingSourceType> Backup => Primary;
-    // A hand clock is one channel of its own device, live while Timing is open. The simulator serves training files.
+    // A hand clock is one channel of a device, live while Timing is open. The simulator serves training files.
     public static IReadOnlyList<TimingSourceType> Hand => Primary;
     public static IReadOnlyList<TimingSourceType> DeviceRead { get; } =
         [TimingSourceType.TimyUsb, TimingSourceType.Mt1Serial, TimingSourceType.AlgeResults, TimingSourceType.ReplayFile];
@@ -83,11 +83,16 @@ public sealed record TimingConnection(TimingSourceType Source)
     public string UsbId { get; init; } = "";
     public string Port { get; init; } = "";
     public int BaudRate { get; init; } = 38400;
-    public string Firmware { get; init; } = "Not queried";
+    /// <summary>The stored text of a firmware version that is not known.</summary>
+    public const string UnknownFirmware = "Not queried";
+    public string Firmware { get; init; } = UnknownFirmware;
     public string AlgeDeviceId { get; init; } = "";
     public string AlgeUsername { get; init; } = "";
     public string ReplayPath { get; init; } = "";
 
+    /// <summary>Whether the device may send its whole memory while it prints. Input of an MT1 can arrive in one piece after a
+    /// break, which must not be taken for that.</summary>
+    [JsonIgnore] public bool SendsMemoryWhenPrinting => Source == TimingSourceType.TimyUsb;
     [JsonIgnore] public string SourceLabel => TimingSourceTypes.Label(Source);
 
     // Identity of the physical connection/stream that one capture source reads. ALGE Results device IDs are per role
@@ -112,7 +117,7 @@ public sealed record TimingConnection(TimingSourceType Source)
 
     [JsonIgnore] public string Summary => Source switch
     {
-        TimingSourceType.TimyUsb => UsbId.Trim().Length == 0 ? "first connected Timy" : "Timy " + UsbId.Trim()[(UsbId.Trim().LastIndexOf('\\') + 1)..],
+        TimingSourceType.TimyUsb => UsbId.Trim().Length == 0 ? "first connected Timy" : TimyUsbIdentity.Name(UsbId),
         TimingSourceType.Mt1Serial => Port.Trim().Length == 0 ? "no COM port" : $"{Port.Trim()} · {BaudRate}",
         TimingSourceType.AlgeResults => AlgeDeviceId.Trim().Length == 0 ? "no device ID" : "device " + AlgeDeviceId.Trim(),
         TimingSourceType.Simulator => "training",
@@ -215,7 +220,7 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
         if (HasHandClock) { ValidateIndependentHandClocks(); }
     }
 
-    // A hand clock is its own device with one channel. Its impulses are stored as auxiliary evidence of the hand role,
+    // A hand clock is one channel of its device. Its impulses are stored as auxiliary evidence of the hand role,
     // routed to the start (Hand Start) or finish (Hand Finish) position so the timing report can match them with A.
     public TimingCaptureSource HandCapture(AuxiliaryTimingRole role, DateOnly deviceDate, DateTimeOffset? fromUtc = null)
     {
@@ -278,8 +283,11 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
         if (timys.Length > 1 && timys.Any(x => x.First().Connection.UsbId.Trim().Length == 0))
         { throw new DomainValidationException($"{group}: with several Timy USB devices, choose the Timy of each connection from the list."); }
         // A connection number saved by an earlier version names no device and would never connect.
-        if (timys.Any(x => x.First().Connection.UsbId.Trim() is { Length: > 0 } id && !id.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase)))
-        { throw new DomainValidationException($"{group}: a Timy saved by an earlier OpenSkiTime version is a connection number, not a USB port. Choose the Timy again from the list."); }
+        if (timys.Any(x => x.First().Connection.UsbId.Trim() is { Length: > 0 } id && !TimyUsbIdentity.IsPort(id) && !TimyUsbIdentity.IsSerial(id)))
+        { throw new DomainValidationException($"{group}: a Timy saved by an earlier OpenSkiTime version is a connection number, not a device. Choose the Timy again from the list."); }
+        // One device read by two connections would record every impulse twice.
+        if (timys.Any(a => timys.Any(b => TimyUsbIdentity.IsAmbiguous(a.First().Connection.UsbId, b.First().Connection.UsbId))))
+        { throw new DomainValidationException($"{group}: {AmbiguousTimys}"); }
         var ports = connections.Where(x => x.First().Connection.Source == TimingSourceType.Mt1Serial)
             .Select(x => x.First().Connection.Port.Trim().ToUpperInvariant()).ToArray();
         if (ports.Distinct().Count() != ports.Length)
@@ -348,6 +356,8 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
         return options;
     }
 
+    private const string AmbiguousTimys = "one Timy is chosen by its serial number and another by its USB port, so they may be the same device. Choose both by serial number from the list.";
+
     // Primary timing and B Clock must be physically independent devices.
     private void ValidateIndependentBackup()
     {
@@ -361,8 +371,9 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
         {
             foreach (var b in backup)
             {
-                if (a.Source == TimingSourceType.TimyUsb && b.Source == TimingSourceType.TimyUsb
-                    && (a.UsbId.Trim().Length == 0 || b.UsbId.Trim().Length == 0 || string.Equals(a.UsbId.Trim(), b.UsbId.Trim(), StringComparison.OrdinalIgnoreCase)))
+                if (a.Source == TimingSourceType.TimyUsb && b.Source == TimingSourceType.TimyUsb && TimyUsbIdentity.IsAmbiguous(a.UsbId, b.UsbId))
+                { throw new DomainValidationException("Primary timing and B Clock: " + AmbiguousTimys); }
+                if (a.Source == TimingSourceType.TimyUsb && b.Source == TimingSourceType.TimyUsb && TimyUsbIdentity.MayBeSame(a.UsbId, b.UsbId))
                 { throw new DomainValidationException("For Timy USB clocks in both primary timing and B Clock, choose a different Timy for each from the list."); }
                 if (a.Source == TimingSourceType.Mt1Serial && b.Source == TimingSourceType.Mt1Serial
                     && string.Equals(a.Port.Trim(), b.Port.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -374,7 +385,8 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
         }
     }
 
-    // Each hand clock is a device of its own: not shared with primary timing, the B Clock or the other hand clock.
+    // Hand times are evidence beside A and B, so a hand clock never shares a device with them. The two hand clocks may be
+    // two channels of one device (one MT1 with two push buttons, or a test with the devices at hand).
     private void ValidateIndependentHandClocks()
     {
         var training = Assignments.Where(x => x.Role.IsPrimary).Select(x => x.Connection.Source)
@@ -385,11 +397,19 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
             // Simulated or replayed hand times belong to training runs only, never beside real A timing in a race file.
             if (hand.Connection.Source is TimingSourceType.Simulator or TimingSourceType.ReplayFile && !training)
             { throw new DomainValidationException($"{hand.Role}: the simulator and replay files are for training only. Use them with a Simulator or Replay file primary timing in a test event file."); }
-            foreach (var other in Assignments.Where(x => x.Role != hand.Role))
+            foreach (var other in Assignments.Where(x => !x.Role.IsHand))
             {
                 if (SharesDevice(hand.Connection, other.Connection))
-                { throw new DomainValidationException($"{hand.Role} needs its own device, separate from {other.Role} (own USB ID, COM port or ALGE Results device ID)."); }
+                { throw new DomainValidationException($"{hand.Role} needs its own device, separate from {other.Role} (own Timy, COM port or ALGE Results device ID)."); }
             }
+        }
+        if (HandStart is { } start && HandFinish is { } finish && SharesDevice(start.Connection, finish.Connection))
+        {
+            // Each hand clock is a capture of its own, and Windows opens a COM port for one of them only.
+            if (start.Connection.Source == TimingSourceType.Mt1Serial)
+            { throw new DomainValidationException($"{start.Role} and {finish.Role} cannot both open {start.Connection.Port.Trim()}: a COM port serves one hand clock. Choose another port, or MT1 · ALGE Results for both."); }
+            if (start.Channel == finish.Channel)
+            { throw new DomainValidationException($"{start.Role} and {finish.Role} must use different channels on the same device."); }
         }
     }
 
@@ -398,8 +418,7 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
         if (a.Source != b.Source) { return false; }
         return a.Source switch
         {
-            TimingSourceType.TimyUsb => a.UsbId.Trim().Length == 0 || b.UsbId.Trim().Length == 0
-                || string.Equals(a.UsbId.Trim(), b.UsbId.Trim(), StringComparison.OrdinalIgnoreCase),
+            TimingSourceType.TimyUsb => TimyUsbIdentity.MayBeSame(a.UsbId, b.UsbId),
             TimingSourceType.Mt1Serial => string.Equals(a.Port.Trim(), b.Port.Trim(), StringComparison.OrdinalIgnoreCase),
             TimingSourceType.AlgeResults => a.AlgeDeviceId.Trim().Length != 0 && a.AlgeDeviceId.Trim() == b.AlgeDeviceId.Trim(),
             // Every simulator role gets a simulator of its own.

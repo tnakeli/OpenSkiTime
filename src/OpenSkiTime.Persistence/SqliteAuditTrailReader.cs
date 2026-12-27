@@ -307,7 +307,7 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
                 var observations = decoder.Feed(packet);
                 foreach (var observation in observations.Where(o => packet.Sequence == sequence || o.PacketSequence == sequence))
                 { text.AppendLine(JsonSerializer.Serialize(observation, s_pretty)); }
-                if (packet.Sequence == sequence && decoder.HasPendingInput)
+                if (packet.Sequence == sequence && decoder.HasPendingInput && !decoder.IsReceivingMemory)
                 { text.AppendLine("Incomplete input at this boundary; a later packet may complete the message."); }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)

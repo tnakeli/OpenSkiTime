@@ -33,7 +33,7 @@ public sealed partial class MainViewModel
         { SetStatus("Choose a start, intermediate or finish column.", error: true); return false; }
         var seed = clicked?.Review.Observation.DeviceTicks
             ?? (timing.IsActive ? timing.LiveDeviceTicks : null)
-            ?? snapshot.Observations.LastOrDefault(x => x.Observation.Kind == ObservationKind.Impulse && x.Observation.DeviceTicks is not null)?.Observation.DeviceTicks;
+            ?? snapshot.Observations.LastOrDefault(x => x.Observation is { Kind: ObservationKind.Impulse, DeviceTicks: not null, Memory: null })?.Observation.DeviceTicks;
         ManualTimestampChannel = channel;
         // Hundredths are the usual hand/backup resolution; the operator may type up to seven decimals.
         ManualTimestampText = seed is { } ticks ? TimingTime.FormatTimeOfDay(ticks)[..11] : "";

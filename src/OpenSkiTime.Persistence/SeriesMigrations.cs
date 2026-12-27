@@ -28,7 +28,10 @@ internal static class SeriesMigrations
          // No schema change: the raw timing journal may now hold framing marks (protocol suffixes +joined and +prior) that
          // an earlier version would read as unknown input and replay differently. The new version keeps those versions
          // from opening a file that may hold them; the upgrade itself changes nothing.
-         new(3, "Timing journal framing marks", "SELECT 1")];
+         new(3, "Timing journal framing marks", "SELECT 1"),
+         // No schema change: a session may now be marked to recognize a printout of the device memory in the journal. An
+         // earlier version ignores the mark and would time the printed records as new impulses.
+         new(4, "Printed device memory in the timing journal", "SELECT 1")];
 
     public static int Current => Baseline + All.Length;
 }

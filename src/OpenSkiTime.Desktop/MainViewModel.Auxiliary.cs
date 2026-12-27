@@ -82,8 +82,8 @@ public sealed partial class MainViewModel
             var inputs = new List<TimingSourceInput>();
             foreach (var device in devices)
             {
-                var created = TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, () => _backupSimulator = new(), live: true);
-                sources.Add(created); inputs.Add(new(created, device.Options));
+                var created = TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, TimyName, () => _backupSimulator = new(), live: true);
+                sources.Add(created); inputs.Add(new(created, device.Options with { RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting }));
             }
             if (generation != _backupClockGeneration) { return; }
             await auxiliary.StartAsync(listId, AuxiliaryTimingRole.B, inputs, TimingOperator, live: true);
@@ -230,7 +230,9 @@ public sealed partial class MainViewModel
         foreach (var other in Enum.GetValues<AuxiliaryTimingRole>().Where(x => x != role))
         {
             var state = auxiliary.State(other);
-            if (state.IsActive && state.AllOptions.Any(active => SameLocalTimingEndpoint(options, active)))
+            // The hand clocks may share a device. Only a COM port cannot be opened twice.
+            var shares = role != AuxiliaryTimingRole.B && other != AuxiliaryTimingRole.B && !IsSerial(options);
+            if (!shares && state.IsActive && state.AllOptions.Any(active => SameLocalTimingEndpoint(options, active)))
             { throw new DomainValidationException($"The selected device is already connected as {other}. Disconnect that role before reusing its device."); }
         }
     }
@@ -244,7 +246,7 @@ public sealed partial class MainViewModel
         {
             var leftId = left.Endpoint.Replace("Timy USB", "", StringComparison.Ordinal).Trim();
             var rightId = right.Endpoint.Replace("Timy USB", "", StringComparison.Ordinal).Trim();
-            return leftId.Length == 0 || rightId.Length == 0 || string.Equals(leftId, rightId, StringComparison.OrdinalIgnoreCase);
+            return TimyUsbIdentity.MayBeSame(leftId, rightId);
         }
         if (left.Device.Contains("ALGE Results", StringComparison.Ordinal) && right.Device.Contains("ALGE Results", StringComparison.Ordinal))
         {
@@ -252,8 +254,8 @@ public sealed partial class MainViewModel
                 : new[] { o.StartDeviceId?.Trim(), o.FinishDeviceId?.Trim() }).Where(x => !string.IsNullOrEmpty(x)).Select(x => x!);
             return Devices(left).Intersect(Devices(right), StringComparer.Ordinal).Any();
         }
-        return left.Device.Contains("serial", StringComparison.OrdinalIgnoreCase)
-            && right.Device.Contains("serial", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(left.Endpoint.Trim(), right.Endpoint.Trim(), StringComparison.OrdinalIgnoreCase);
+        return IsSerial(left) && IsSerial(right) && string.Equals(left.Endpoint.Trim(), right.Endpoint.Trim(), StringComparison.OrdinalIgnoreCase);
     }
+
+    private static bool IsSerial(CaptureOptions options) => options.Device.Contains("serial", StringComparison.OrdinalIgnoreCase);
 }

@@ -22,7 +22,7 @@ public sealed record TimingTimestampCell(Guid ListId, ObservationReview Review, 
         ManualTimeSource.DeviceRecord => "r",
         _ => IsManual ? "m" : ""
     };
-    public string Hint => $"{Position} · {Time}{(IsManual ? " · " + Review.Observation.Message : "")} · {State}. "
+    public string Hint => $"{Position} · {Time}{(IsManual || Review.Observation.Memory is not null ? " · " + Review.Observation.Message : "")} · {State}. "
         + "Drop a competitor here to assign this timestamp. Double-click to enter a missing time manually.";
 }
 
@@ -72,7 +72,8 @@ public sealed record TimingTimestampRow(string Key, int? Bib, string Name, IRead
         foreach (var pulse in input.Where(x => x.Bib is null).Reverse())
         {
             var kind = pulse.Observation.ManualEntry ? "manual time" : "impulse";
-            var label = pulse.Ignored ? "Ignored " + kind : "Unassigned " + kind;
+            var label = (pulse.Ignored ? "Ignored " + kind : "Unassigned " + kind)
+                + (pulse.Observation.Memory == DeviceMemoryRole.Recovered ? " · from device memory" : "");
             rows.Add(new(pulse.Observation.Key, null, label,
                 Cells(c => c == pulse.Observation.Channel ? Cell(pulse) : null).ToArray()) { Prefix = label });
         }

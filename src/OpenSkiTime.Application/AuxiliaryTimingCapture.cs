@@ -40,10 +40,10 @@ public sealed record AuxiliaryTimingData(Guid ListId, IReadOnlyList<AuxiliaryCap
             {
                 var superseded = new List<TimingObservation>();
                 var decoder = decoders.For(factory, session.Capture, packet, superseded);
-                result.AddRange(superseded.Select(x => Wrap(session, x, Windows, prior)));
+                result.AddRange(superseded.Where(x => x.Memory is null).Select(x => Wrap(session, x, Windows, prior)));
                 result.AddRange(TimingReplay.Decode(decoder, packet).Select(x => Wrap(session, x, Windows, prior) with { ReceivedAt = packet.ReceivedAt }));
             }
-            result.AddRange(decoders.Complete().Select(x => Wrap(session, x, Windows, prior)));
+            result.AddRange(decoders.Complete().Where(x => x.Memory is null).Select(x => Wrap(session, x, Windows, prior)));
             if (!session.Capture.CleanStop)
             {
                 result.Add(Wrap(session, new($"{session.Capture.Id:N}:interrupted", session.Capture.Id, 0,
@@ -380,7 +380,8 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                     TimingSignals.Record(_signals, session.Capture.Options, decoded, raw.ReceivedAt);
                     if (!_windowsKnown) { await RefreshWindowsAsync(sessions); }
                     var historyReader = AuxiliaryTimingData.ReadsHistoryAgain(session.Capture.Options);
-                    foreach (var observation in superseded.Select(x => (Observation: x, ReceivedAt: (DateTimeOffset?)null))
+                    // A printed device memory is no supporting-clock evidence; its records stay in the raw input only.
+                    foreach (var observation in superseded.Where(x => x.Memory is null).Select(x => (Observation: x, ReceivedAt: (DateTimeOffset?)null))
                         .Concat(decoded.Select(x => (Observation: x, ReceivedAt: (DateTimeOffset?)raw.ReceivedAt))))
                     {
                         // Input received before a delayed run change is kept for review first (it is then no impulse to hold).
@@ -420,7 +421,7 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                 }
             }
             change?.Completion.TrySetException(new SeriesFileException("The auxiliary source stopped partway through a message; its run was not changed."));
-            foreach (var observation in _decoders.Complete())
+            foreach (var observation in _decoders.Complete().Where(x => x.Memory is null))
             {
                 var index = Array.FindIndex(sessions, x => x.Capture.Id == observation.SessionId);
                 _observations.Add(AuxiliaryTimingData.Wrap(sessions[index], observation, _windows, prior[index]));

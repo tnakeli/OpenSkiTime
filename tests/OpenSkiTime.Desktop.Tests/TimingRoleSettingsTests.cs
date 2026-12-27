@@ -73,7 +73,7 @@ public partial class DesktopWorkflowTests
                 vm.BackupStartWarningMilliseconds = 2; vm.BackupFinishWarningMilliseconds = 20; vm.BackupMissingGraceSeconds = 7;
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 var rows = window.GetVisualDescendants().OfType<ItemsControl>().Single(x => x.Name == "PrimaryTimingRolesList");
-                Assert.Equal(4, rows.GetVisualDescendants().OfType<NumericUpDown>().Count(x => x.IsEffectivelyVisible && x.Maximum == 8));
+                Assert.Equal(4, rows.GetVisualDescendants().OfType<ComboBox>().Count(x => x.IsEffectivelyVisible && x.Name == "RoleChannelPicker"));
                 Assert.True(vm.SaveTimingSettings(), vm.TimingSettingsStatus);
                 Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), x => x.Content is "Save timing settings" or "Connect" or "Set up USB library");
                 CaptureSettingsWindow(window, 1100, 900, "timing-roles-b-clock");

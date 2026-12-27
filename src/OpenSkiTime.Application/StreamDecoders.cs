@@ -11,6 +11,7 @@ internal sealed class StreamDecoders
     private readonly Dictionary<(Guid Session, string Protocol, string Source, string Stream), ITimingDecoder> _decoders = [];
 
     public bool HasPendingInput => _decoders.Values.Any(x => x.HasPendingInput);
+    public bool IsReceivingMemory => _decoders.Values.Any(x => x.IsReceivingMemory);
 
     public ITimingDecoder For(ITimingDecoderFactory factory, CaptureSession session, RawTimingPacket packet, List<TimingObservation> superseded)
     {

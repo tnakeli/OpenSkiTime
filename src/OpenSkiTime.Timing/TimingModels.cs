@@ -59,6 +59,23 @@ public sealed record TimingObservation(string Key, Guid SessionId, long PacketSe
     public long? ContentSequence { get; init; }
     // How the operator-entered time was obtained; null for device input.
     public ManualTimeSource? EntrySource { get; init; }
+    // Set when the device sent this from its memory instead of as a new impulse.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public DeviceMemoryRole? Memory { get; init; }
+}
+
+/// <summary>What an observation means when a device lists its memory (a printout on a Timy also sends every stored record).</summary>
+public enum DeviceMemoryRole
+{
+    /// <summary>A stored record as listed. Never timing by itself.</summary>
+    Record,
+    /// <summary>A stored record that the device marks as deleted or typed by hand.</summary>
+    WithdrawnRecord,
+    /// <summary>The listing ended.</summary>
+    End,
+    /// <summary>An impulse of this run that was not received when it was recorded. Offered to the operator, never assigned automatically.</summary>
+    Recovered,
+    /// <summary>Tells the operator what the listing held. Needs no action.</summary>
+    Notice
 }
 
 public sealed record TimingDecision(DecisionKind Kind, string? ObservationKey = null, Guid? CompetitorId = null,

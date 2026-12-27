@@ -9,7 +9,9 @@ namespace OpenSkiTime.Devices;
 // operator may place another library version in SdkDirectory, which is used first.
 // With retry (live capture), a missing library or a stopped host is reported and tried again until capture stops, so
 // timing starts by itself once the problem is fixed. A device read does not retry.
-public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory = null, bool retry = false, TimeSpan? retryDelay = null) : ITimingSource, IOrderedTimingSource
+// timyName names a Timy chosen by its serial number in status texts; it is called on the receiving thread.
+public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory = null, bool retry = false, TimeSpan? retryDelay = null,
+    Func<string, string>? timyName = null) : ITimingSource, IOrderedTimingSource
 {
     private volatile TimyUsbSubscription? _current;
 
@@ -43,8 +45,9 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
         : this(deviceId, sdkDirectory, retry, retryDelay)
     { _hubs = hubs; _flushTimeout = flushTimeout; _describe = describe ?? TimyUsbIds.FallbackLabel; }
 
-    // Status names a Timy as the Settings list does ("Timy3 · port 13, hub 2"); the journal keeps its instance ID.
-    private string Describe(string id) => (_describe ?? SystemTimingDeviceCatalog.TimyLabel)(id);
+    // Status names a Timy as the Settings list does ("Timy3 - 567890", or "Timy3 · port 13, hub 2" by its USB port). The
+    // journal keeps the identity it was chosen by, or its instance ID for automatic selection.
+    private string Describe(string id) => (_describe ?? (timyName is not null && TimyUsbIdentity.IsSerial(id) ? timyName : SystemTimingDeviceCatalog.TimyLabel))(id);
 
     // ALGE's current library (2026.10.1) and the mixed-mode x64 library it replaced.
     private static readonly string[] s_libraries = ["AlgeTimyUsb.dll", "AlgeTimyUsb.x64.dll"];
@@ -81,23 +84,8 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
     private async Task ReceiveOnceAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
     {
         if (!OperatingSystem.IsWindows() || !Environment.Is64BitProcess) { throw new IOException("Timy USB requires 64-bit Windows. Use the MT1 serial adapter on other platforms."); }
-        // The operator's own library comes first, then the one the installer ships; in each folder the host loads the first
-        // library present, in this order.
-        // The library is resolved and checked only when a helper starts: a source joining a running helper uses its library.
-        string ResolveLibraryFolder()
-        {
-            var folders = sdkDirectory is null ? new[] { SdkDirectory, BundledDirectory } : [sdkDirectory];
-            var library = folders.SelectMany(folder => s_libraries.Select(x => Path.Combine(folder, x))).FirstOrDefault(File.Exists)
-                ?? throw new IOException($"ALGE's USB library is missing. Reinstall OpenSkiTime, or copy AlgeTimyUsb.dll to {folders[0]} (see the installation guide).");
-            if (IsBlockedDownload(library))
-            {
-                throw new IOException($"Windows blocks {Path.GetFileName(library)} because it came from the internet. "
-                    + "Open the file's Properties in the USB library folder and select Unblock (see the installation guide).");
-            }
-            return Path.GetDirectoryName(library)!;
-        }
         TimyUsbSubscription subscription;
-        try { subscription = await (_hubs ?? TimyUsbHubs.Default).JoinAsync(ResolveLibraryFolder, deviceId ?? "", ct); }
+        try { subscription = await (_hubs ?? TimyUsbHubs.Default).JoinAsync(() => ResolveLibraryFolder(sdkDirectory), deviceId ?? "", ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; } // stopped while a previous host was exiting
         await using var joined = subscription;
         lock (_barrierGate) { _current = subscription; }
@@ -111,6 +99,55 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
             throw;
         }
         finally { lock (_barrierGate) { _current = null; } subscription.ReleaseBarriers(); }
+    }
+
+    // The operator's own library comes first, then the one the installer ships; in each folder the host loads the first
+    // library present, in this order.
+    // The library is resolved and checked only when a helper starts: a source joining a running helper uses its library.
+    private static string ResolveLibraryFolder(string? sdkDirectory)
+    {
+        var folders = sdkDirectory is null ? new[] { SdkDirectory, BundledDirectory } : [sdkDirectory];
+        var library = folders.SelectMany(folder => s_libraries.Select(x => Path.Combine(folder, x))).FirstOrDefault(File.Exists)
+            ?? throw new IOException($"ALGE's USB library is missing. Reinstall OpenSkiTime, or copy AlgeTimyUsb.dll to {folders[0]} (see the installation guide).");
+        if (IsBlockedDownload(library))
+        {
+            throw new IOException($"Windows blocks {Path.GetFileName(library)} because it came from the internet. "
+                + "Open the file's Properties in the USB library folder and select Unblock (see the installation guide).");
+        }
+        return Path.GetDirectoryName(library)!;
+    }
+
+    // A serial number choice no Timy has: the subscription only hears which Timys report which number.
+    private const string NoTimy = @"SN\NONE\-";
+
+    /// <summary>What the Timys in these USB ports report about themselves, by instance ID; a Timy that does not answer, or that
+    /// the library cannot open, is left out. Uses the running helper when there is one, so it never disturbs a capture.</summary>
+    internal static async Task<IReadOnlyDictionary<string, TimyReport>> ReadTimysAsync(IReadOnlyCollection<string> ids, TimeSpan timeout, CancellationToken ct,
+        TimyUsbHubs? hubs = null, string? sdkDirectory = null)
+    {
+        var answers = new Dictionary<string, TimyReport>(StringComparer.OrdinalIgnoreCase);
+        // Complete: it did not answer, or has also been asked for the details that follow its serial number.
+        var complete = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(timeout);
+        try
+        {
+            await using var subscription = await (hubs ?? TimyUsbHubs.Default).JoinAsync(() => ResolveLibraryFolder(sdkDirectory), NoTimy, limit.Token);
+            while (!ids.All(complete.Contains) && await subscription.Lines.WaitToReadAsync(limit.Token))
+            {
+                while (subscription.Lines.TryRead(out var line))
+                {
+                    if (line is { Kind: "C", Serial: { } serial })
+                    {
+                        if (serial.Length == 0) { complete.Add(line.Id); } else { complete.Remove(line.Id); answers[line.Id] = new(serial); }
+                    }
+                    else if (line.Kind == "I" && answers.TryGetValue(line.Id, out var answer) && line.Text.Split('\t') is [var number, var firmware])
+                    { answers[line.Id] = answer with { PrintedNumber = TimyUsbIdentity.PrintedNumber(number), Firmware = firmware.Trim() }; complete.Add(line.Id); }
+                }
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+        return answers;
     }
 
     private async Task ReceiveLinesAsync(TimyUsbSubscription subscription, Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
@@ -130,7 +167,7 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
                 switch (line.Kind)
                 {
                     case "T" when selection.Accepts(line.Id):
-                        await receive(new(joinedMidLine ? AlgeDecoderFactory.TimySdkJoinedMidLine : "alge-timy-sdk/v1", "Timy:" + line.Id,
+                        await receive(new(joinedMidLine ? AlgeDecoderFactory.TimySdkJoinedMidLine : "alge-timy-sdk/v1", _source,
                             _stream.ToString(System.Globalization.CultureInfo.InvariantCulture), Convert.FromBase64String(line.Text), line.ReceivedAt)
                             { Monotonic = line.Monotonic });
                         // The joined decoding covers the rest of the line begun before the join and nothing after: once
@@ -146,12 +183,31 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
                     case "S" when line.Id.Length == 0: status(line.Text); break;
                     case "C":
                         if (selection.Accepts(line.Id)) { break; } // replayed to a later subscriber, already counted
-                        if (selection.Connect(line.Id)) { _stream++; joinedMidLine = false; _source = "Timy:" + line.Id; status("Connected · " + Describe(line.Id)); }
-                        else if (selection.SelectedId.Length == 0) { status(Waiting(selection, line.Id)); }
+                        if (selection.Connect(line.Id, line.Serial))
+                        {
+                            _stream++; joinedMidLine = false; _source = "Timy:" + (selection.IsSerialChoice ? selection.RequestedId : line.Id);
+                            status("Connected · " + Describe(selection.IsSerialChoice ? selection.RequestedId : line.Id));
+                            if (line.Incomplete)
+                            {
+                                await receive(new("transport-status", _source, "identification",
+                                    Encoding.UTF8.GetBytes("The Timy reported its serial number late; its earliest input is missing. Recover impulses from device memory/backup."), line.ReceivedAt));
+                            }
+                        }
+                        else if (selection.SelectedId.Length == 0) { status(Waiting(selection, line)); }
+                        else if (selection.IsSameSerial(line.Id, line.Serial))
+                        {
+                            status("Connected · " + Describe(selection.RequestedId) + " · WARNING: another connected Timy reports the same number. Choose each by its USB port in Settings → Timing.");
+                        }
+                        break;
+                    case "N" when selection.Accepts(line.Id) && line.Text.Length != 0 && TimyUsbSelection.IsInstanceId(line.Id):
+                        status("Connected · " + Describe(TimyUsbIdentity.ForSerial(line.Id, line.Text)));
+                        break;
+                    case "I" when selection.Accepts(line.Id) && TimyUsbIdentity.PrintedNumber(line.Text.Split('\t')[0]) is { Length: > 0 } number:
+                        status("Connected · " + TimyUsbIdentity.Name(TimyUsbIdentity.ForSerial(line.Id, number), number));
                         break;
                     case "D" when selection.Disconnect(line.Id):
                         status("Timy disconnected · reconnect USB to resume");
-                        await receive(new("transport-status", "Timy:" + line.Id, "disconnect",
+                        await receive(new("transport-status", _source, "disconnect",
                             Encoding.UTF8.GetBytes("Timy USB disconnected. Recover impulses from device memory/backup; review clock continuity."), line.ReceivedAt));
                         break;
                     case "E": throw new IOException(line.Text);
@@ -169,8 +225,9 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
         throw new IOException("Timy USB host stopped. Check the ALGE driver, USB library and Windows application-control notification.");
     }
 
-    private string Waiting(TimyUsbSelection selection, string detected)
+    private string Waiting(TimyUsbSelection selection, TimyHostLine line)
     {
+        var detected = line.Id;
         if (selection.IsAutomatic) { return Describe(detected) + " detected; waiting for the next connected Timy."; }
         // A library without Windows instance IDs numbers its connections; no chosen Timy can match that.
         if (!TimyUsbSelection.IsInstanceId(detected))
@@ -178,6 +235,13 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
         // A choice saved by an earlier OpenSkiTime (a connection number) is no USB port.
         if (selection.IsLegacyChoice)
         { return "The Timy saved for this role is an old connection number. Choose the Timy again in Settings → Timing."; }
+        if (selection.IsSerialChoice)
+        {
+            return string.IsNullOrEmpty(line.Serial)
+                ? Describe(detected) + " did not report its serial number; waiting for " + Describe(selection.RequestedId)
+                    + ". Open PC Timer on the Timy or reconnect its cable, or choose it by its USB port in Settings → Timing."
+                : Describe(TimyUsbIdentity.ForSerial(detected, line.Serial)) + " detected; waiting for " + Describe(selection.RequestedId) + ".";
+        }
         return Describe(detected) + " detected; waiting for " + Describe(selection.RequestedId)
             + ". Choose the Timy in Settings → Timing if it moved to another USB port.";
     }

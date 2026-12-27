@@ -28,7 +28,10 @@ public sealed partial class MainViewModel
     // The devices that the running chain of B work (_backupClockTask) may still hold. A waits only for its own device.
     private readonly List<CaptureOptions> _backupDevices = [];
     private string _signalMonitorKey = "";
-    private string _signalMonitorProblem = "";
+    // What the monitors read for each role, and why a role's device is not opened. Both are shown in the role's row.
+    private readonly Dictionary<TimingRole, (TimingSignalMonitor Monitor, int Input)> _signalMonitorInputs = [];
+    private readonly Dictionary<TimingRole, string> _signalMonitorProblems = [];
+    private readonly Dictionary<TimingRole, string> _signalMonitorOpenProblems = [];
     private DispatcherTimer? _signalMonitorTimer;
     private DispatcherTimer? _timingSettingsTimer;
     private bool _timingConfigured;
@@ -145,8 +148,8 @@ public sealed partial class MainViewModel
             {
                 foreach (var device in capture)
                 {
-                    inputs.Add(new(TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, () => _simulator = new(), live: true),
-                        device.Options with { ContinuesClock = true, LateReadingsWait = true }));
+                    inputs.Add(new(TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, TimyName, () => _simulator = new(), live: true),
+                        device.Options with { ContinuesClock = true, LateReadingsWait = true, RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting }));
                 }
                 await timing.FollowStartOrderAsync(FollowTimingOrder);
                 await HoldTimingChannelsAsync(timing);
@@ -285,11 +288,13 @@ public sealed partial class MainViewModel
         _timingSettingsChanged = false;
         try
         {
+            // What is known about a Timy belongs to the Timy, not to a role: it is saved also while the roles are incomplete.
+            SaveKnownTimys();
             var configuration = CurrentTimingConfiguration();
             configuration.Validate();
             timingPreferencesStore?.Save(configuration);
             TimingMigrationNotes = "";
-            TimingSettingsStatus = "Timing settings saved on this computer.";
+            TimingSettingsStatus = "Timing settings saved on this computer." + UseTimyNumbersInReport();
             RefreshBackupClockStatus(); RefreshHandClockStatus();
             return true;
         }
@@ -309,62 +314,79 @@ public sealed partial class MainViewModel
         // The B Clock releases its devices on its own, and a capture that is still saving its last input keeps them. Waiting
         // here would also hold up the return to Timing, so look again shortly.
         if (!_backupClockTask.IsCompleted || !_handClockTask.IsCompleted || workspace.Timing?.IsActive == true || workspace.Auxiliary?.IsActive == true) { await StopSignalMonitorAsync(); StartTimingSettingsTimer(); return; }
-        var problem = "";
+        var problems = new Dictionary<TimingRole, string>();
         var sources = new List<TimingCaptureSource>();
         var backup = new List<TimingCaptureSource>();
         var hand = new List<TimingCaptureSource>();
         var date = DateOnly.FromDateTime(DateTime.Today);
-        try
+        // Settings that cannot be used are reported in the rows they concern, and only those devices are not opened.
+        void Add(IEnumerable<TimingRoleEditor> roles, List<TimingCaptureSource> devices, Func<TimingRoleConfiguration, IEnumerable<TimingCaptureSource>> capture)
         {
-            var configuration = CurrentTimingConfiguration();
+            var rows = roles.Select(x => x.Role).ToArray();
+            if (rows.Length == 0) { return; }
+            try { devices.AddRange(capture(CurrentTimingConfiguration())); }
+            catch (DomainValidationException ex) { foreach (var role in rows) { problems[role] = ex.Message; } }
+        }
+        Add(PrimaryTimingRoles, sources, configuration =>
+        {
             new TimingRoleConfiguration(configuration.Assignments.Where(x => x.Role.IsPrimary).ToArray()).Validate();
-            sources.AddRange(configuration.PrimaryCapture(date, DateTimeOffset.UtcNow, "monitor"));
-            // A B Clock that is not independent of primary timing is reported and not opened. Hand clock settings never
-            // keep it from being shown.
-            if (configuration.HasBackupClock)
-            {
-                configuration.WithoutHandClocks().Validate();
-                backup.AddRange(configuration.BackupCapture(date, DateTimeOffset.UtcNow, "monitor"));
-            }
-        }
-        catch (DomainValidationException ex) { problem = ex.Message; }
-        try
+            return configuration.PrimaryCapture(date, DateTimeOffset.UtcNow, "monitor");
+        });
+        // A B Clock that is not independent of primary timing is not opened. Hand clock settings never keep it from being shown.
+        Add(BackupTimingRoles, backup, configuration =>
         {
-            var configuration = CurrentTimingConfiguration();
-            if (configuration.HasHandClock)
-            {
-                // The monitor opens every device at once: a hand clock that shares a device with another role is
-                // reported and not opened.
-                configuration.Validate();
-                hand.AddRange(configuration.HandClocks.Select(x => configuration.HandCapture(HandRole(x.Role), date, DateTimeOffset.UtcNow)));
-            }
-        }
-        catch (DomainValidationException ex) { if (problem.Length == 0) { problem = ex.Message; } }
+            configuration.WithoutHandClocks().Validate();
+            return configuration.BackupCapture(date, DateTimeOffset.UtcNow, "monitor");
+        });
+        // The monitor opens every device at once: a hand clock that shares a device with another role is not opened. As in
+        // Timing, each hand clock is checked on its own, so a wrong setting of one never hides the other.
+        foreach (var role in HandTimingRoles.ToArray())
+        { Add([role], hand, configuration => [HandCapture(configuration, HandRole(role.Role), date, DateTimeOffset.UtcNow)]); }
         // Simulator and replay sources have no device to check.
         sources.RemoveAll(x => x.Options.Simulation);
         backup.RemoveAll(x => x.Options.Simulation);
         hand.RemoveAll(x => x.Options.Simulation);
-        var key = string.Join("\n", sources.Concat(backup).Concat(hand).Select(x => $"{x.Connection.ConnectionKey}|{x.Options.Endpoint}"));
+        // The name is part of the key: a Timy whose printed number was entered is opened again and named by it. So are the
+        // roles, whose rows show the status of the monitor that reads their device.
+        var key = string.Join("\n", sources.Concat(backup).Concat(hand).Select(x => $"{x.Connection.ConnectionKey}|{x.Options.Endpoint}|{TimyName(x.Connection.UsbId)}|{string.Join(",", x.Roles.Select(r => r.Label))}"));
         if ((_signalMonitor is null && _backupSignalMonitor is null && _handSignalMonitor is null) || key != _signalMonitorKey)
         {
             await StopSignalMonitorAsync();
             if (!_backupClockTask.IsCompleted || !_handClockTask.IsCompleted) { StartTimingSettingsTimer(); return; }
+            var unopened = false;
             TimingSignalMonitor? Monitor(List<TimingCaptureSource> devices)
             {
                 var inputs = new List<TimingSourceInput>();
+                var opened = new List<TimingCaptureSource>();
                 foreach (var device in devices)
                 {
-                    try { inputs.Add(new(TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, live: true), device.Options)); }
-                    catch (DomainValidationException ex) { problem = ex.Message; }
+                    try
+                    {
+                        // A printed device memory must not show old times as the latest signal.
+                        inputs.Add(new(TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, TimyName, live: true),
+                            device.Options with { RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting }));
+                        opened.Add(device);
+                    }
+                    catch (DomainValidationException ex)
+                    {
+                        unopened = true;
+                        foreach (var role in device.Roles) { _signalMonitorOpenProblems[role] = ex.Message; }
+                    }
                 }
-                return inputs.Count > 0 ? new(inputs, new AlgeDecoderFactory()) : null;
+                if (inputs.Count == 0) { return null; }
+                var monitor = new TimingSignalMonitor(inputs, new AlgeDecoderFactory());
+                for (var i = 0; i < opened.Count; i++) { foreach (var role in opened[i].Roles) { _signalMonitorInputs[role] = (monitor, i); } }
+                return monitor;
             }
             _signalMonitor = Monitor(sources);
             _backupSignalMonitor = Monitor(backup);
             _handSignalMonitor = Monitor(hand);
-            _signalMonitorKey = problem.Length == 0 ? key : "";
+            // A device that could not be opened (a missing password or file) is tried again at the next look. Settings that
+            // cannot be used change the key once they are corrected, so meanwhile the other devices stay open.
+            _signalMonitorKey = unopened ? "" : key;
         }
-        _signalMonitorProblem = problem;
+        _signalMonitorProblems.Clear();
+        foreach (var (role, text) in _signalMonitorOpenProblems.Concat(problems)) { _signalMonitorProblems[role] = text; }
         _signalMonitorTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => ShowSignalMonitor());
         _signalMonitorTimer.Start();
         ShowSignalMonitor();
@@ -373,17 +395,41 @@ public sealed partial class MainViewModel
     private void ShowSignalMonitor()
     {
         if (!IsTimingDevicesOpen || workspace.Timing?.IsActive == true) { return; }
-        TimingConnection = _signalMonitorProblem.Length > 0 ? "Not receiving · " + _signalMonitorProblem
-            : _signalMonitor is null && _backupSignalMonitor is null && _handSignalMonitor is null ? "No device to check. Simulator and replay input is received in Timing."
-            : string.Join(" · ", new[] { _signalMonitor?.Status, _backupSignalMonitor is { } b ? "B: " + b.Status : null,
-                _handSignalMonitor is { } h ? "Hand: " + h.Status : null }.Where(x => x is not null)) + " · signals are shown here, not recorded";
+        var parts = new[] { Describe("", PrimaryTimingRoles, _signalMonitor), Describe("B: ", BackupTimingRoles, _backupSignalMonitor),
+            Describe("Hand: ", HandTimingRoles, _handSignalMonitor) }.Where(x => x.Length != 0).ToArray();
+        TimingConnection = parts.Length == 0 ? "No device to check. Simulator and replay input is received in Timing."
+            : string.Join(" · ", parts) + (_signalMonitor is null && _backupSignalMonitor is null && _handSignalMonitor is null ? "" : " · signals are shown here, not recorded");
         RefreshTimingRoleSignals();
+
+        // What one group of roles receives, and what keeps some of its devices from being opened.
+        string Describe(string label, IEnumerable<TimingRoleEditor> roles, TimingSignalMonitor? monitor)
+        {
+            var problems = roles.Select(x => _signalMonitorProblems.GetValueOrDefault(x.Role, "")).Where(x => x.Length != 0).Distinct()
+                .Select(x => "Not receiving · " + x);
+            var text = string.Join(" · ", (monitor is null ? [] : new[] { monitor.Status }).Concat(problems));
+            return text.Length == 0 ? "" : label + text;
+        }
     }
+
+    // Why the device of a role is not received: its settings, or the connection of the monitor that reads it.
+    private string SignalProblem(TimingRoleEditor editor)
+    {
+        if (_signalMonitorProblems.TryGetValue(editor.Role, out var problem)) { return "Not receiving · " + problem; }
+        var status = SignalStatus(editor);
+        if (!IsTransportOutage(status)) { return ""; }
+        // One ALGE Results connection reads several devices: a refused one concerns only its own row.
+        return status.StartsWith("Connected", StringComparison.Ordinal)
+            && !status.Contains($"{editor.AlgeDeviceId.Trim()} C{editor.Channel.ToString(CultureInfo.InvariantCulture)} refused", StringComparison.Ordinal) ? "" : status;
+    }
+
+    private string SignalStatus(TimingRoleEditor editor)
+        => _signalMonitorInputs.TryGetValue(editor.Role, out var input) ? input.Monitor.Statuses[input.Input] : "";
 
     private async Task StopSignalMonitorAsync()
     {
         _signalMonitorTimer?.Stop();
         _signalMonitorKey = "";
+        _signalMonitorInputs.Clear(); _signalMonitorProblems.Clear(); _signalMonitorOpenProblems.Clear();
         if (_backupSignalMonitor is { } backup)
         {
             _backupSignalMonitor = null;
