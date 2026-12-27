@@ -70,7 +70,7 @@ public sealed partial class MainViewModel
     // The capture of one hand clock, validated on its own: a wrong setting of the other hand clock or the B Clock never
     // keeps this one from recording. A valid B Clock and a valid other hand clock are included, so a device they will
     // open is refused here already, before any capture starts; devices of live captures are refused again when it opens.
-    private static TimingCaptureSource HandCapture(TimingRoleConfiguration configuration, AuxiliaryTimingRole role, DateOnly date, DateTimeOffset? since)
+    private static TimingCaptureSource HandCapture(TimingRoleConfiguration configuration, AuxiliaryTimingRole role, DateOnly date, DateTimeOffset? since, string? clockGroup = null)
     {
         var own = configuration.ForHandClock(HandTimingRole(role));
         own.Validate();
@@ -83,7 +83,7 @@ public sealed partial class MainViewModel
             && IsValid(configuration.ForHandClock(other) with { Assignments = configuration.ForHandClock(other).Assignments.Concat(own.Assignments.Where(x => x.Role.IsBackup)).ToArray() }))
         { own = own.With(otherHand); }
         own.Validate();
-        return own.HandCapture(role, date, since);
+        return own.HandCapture(role, date, since, clockGroup);
 
         static bool IsValid(TimingRoleConfiguration candidate)
         {
@@ -112,7 +112,7 @@ public sealed partial class MainViewModel
         var devices = new List<(AuxiliaryTimingRole Role, TimingCaptureSource Source)>();
         foreach (var role in configuration.HandClocks.Select(x => HandRole(x.Role)))
         {
-            try { devices.Add((role, HandCapture(configuration, role, date, since))); }
+            try { devices.Add((role, HandCapture(configuration, role, date, since, workspace.Environment.NewId().ToString("N")))); }
             catch (DomainValidationException ex) { _handClockErrors[role] = "settings: " + ex.Message; }
         }
         foreach (var device in devices) { _handClockConnecting.Add(device.Role); }

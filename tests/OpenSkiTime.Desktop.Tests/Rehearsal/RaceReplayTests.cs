@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Headless.XUnit;
 using Xunit;
 
@@ -15,6 +16,8 @@ public sealed class RaceReplayTests
     [MemberData(nameof(Recordings))]
     public async Task ARecordedRaceHasTheSameOutcomeWhenItIsRunAgain(string name)
     {
+        // What the operator is told has dates and numbers in the culture of the computer. Applies to this test only.
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         var recording = RaceRecording.Read(name);
         var recorded = await RecordedEnvironment.ReadAsync(recording);
         var folder = Directory.CreateTempSubdirectory("openskitime-replay-").FullName;

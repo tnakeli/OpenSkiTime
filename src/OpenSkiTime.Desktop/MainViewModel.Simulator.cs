@@ -14,7 +14,6 @@ namespace OpenSkiTime.Desktop;
 // box, and typing a time pauses the clock, so the typed value is used and never overwritten by the running display.
 public sealed partial class MainViewModel
 {
-    private readonly TimeProvider _simulationClock = timeProvider ?? TimeProvider.System;
     private DispatcherTimer? _simulationClockTimer;
     private string _simulationTime = "12:00:00.0000";
     private bool _isSimulationClockRunning = true;
@@ -95,7 +94,7 @@ public sealed partial class MainViewModel
         return ticks;
     }
 
-    private long SimulationClockTicks() => _simulationClock.GetLocalNow().TimeOfDay.Ticks;
+    private long SimulationClockTicks() => Clock.GetLocalNow().TimeOfDay.Ticks;
 
     internal void RefreshSimulationClock()
     {

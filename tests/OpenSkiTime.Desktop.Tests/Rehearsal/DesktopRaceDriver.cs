@@ -242,7 +242,15 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     private async Task LeaveTimingAsync()
     {
         await _vm.ShowCompetitionsCommand.ExecuteAsync(null);
+        await TimingEndsAsync();
+    }
+
+    // The timing itself ends first. The B Clock and the hand clocks save their last input after that, and until then the
+    // event file accepts no results.
+    private async Task TimingEndsAsync()
+    {
         await _vm.TimingListeningTask;
+        await UntilAsync(() => Enum.GetValues<AuxiliaryTimingRole>().All(x => _workspace.Auxiliary?.State(x).IsActive != true), "the B Clock and the hand clocks have ended");
     }
 
     private async Task SetInputAsync(SetInput x)
@@ -296,9 +304,14 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         }
         // For anything else, what the event file holds says which impulses must come of it.
         var decoded = TimingReplay.Restore(await _workspace.ReadTimingAsync(timing.ListId!.Value), new AlgeDecoderFactory()).Observations
-            .Where(o => o.Observation.Kind == ObservationKind.Impulse).Select(o => o.Observation.Key).ToArray();
+            .Select(o => o.Observation).Where(o => !EndsCapture(o)).Select(o => o.Key).ToArray();
         await UntilAsync(() => decoded.All(timing.Snapshot!.Observations.Select(o => o.Observation.Key).ToHashSet().Contains), "the input is decoded");
     }
+
+    // A capture that is read from the file ends there, so a line that is still coming counts as incomplete and the open
+    // capture as interrupted. The capture that goes on has neither.
+    private static bool EndsCapture(TimingObservation o) => o.Kind == ObservationKind.Invalid
+        && (o.Key.EndsWith(":interrupted", StringComparison.Ordinal) || o.Message.StartsWith("Incomplete", StringComparison.Ordinal));
 
     [GeneratedRegex(@"^ \d{4}  ?C\d+ +\d\d:\d\d:\d\d\.\d{4} 00\r$")] private static partial Regex CompleteImpulse();
 
@@ -419,7 +432,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     private async Task ShowResultsAsync(string competition)
     {
         await _vm.ShowResultsCommand.ExecuteAsync(null);
-        await _vm.TimingListeningTask;
+        await TimingEndsAsync();
         if (_vm.ResultsCompetition?.Values.ShortLabel != competition) { _vm.ResultsCompetition = Competition(competition); }
         await UntilAsync(() => _vm.ResultsJury.Count > 0, "race information is shown");
     }
@@ -469,7 +482,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     public async Task CloseAsync()
     {
         await _vm.ShowSeriesCommand.ExecuteAsync(null);
-        await _vm.TimingListeningTask;
+        await TimingEndsAsync();
         await _workspace.CloseAsync();
         await EndAsync();
     }

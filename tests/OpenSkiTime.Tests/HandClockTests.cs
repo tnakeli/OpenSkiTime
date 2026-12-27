@@ -46,6 +46,8 @@ public sealed class HandClockTests
         // ALGE Results has no stream identity: every capture gets a clock group of its own.
         Assert.NotNull(handFinish.ClockGroup);
         Assert.NotEqual(handFinish.ClockGroup, configuration.HandCapture(AuxiliaryTimingRole.HandFinish, Date).Options.ClockGroup);
+        Assert.Equal("given", configuration.HandCapture(AuxiliaryTimingRole.HandFinish, Date, clockGroup: "given").Options.ClockGroup);
+        Assert.Null(configuration.HandCapture(AuxiliaryTimingRole.HandStart, Date, clockGroup: "given").Options.ClockGroup);
         Assert.Throws<DomainValidationException>(configuration.With(new(TimingRole.HandFinish, finish with { AlgeDeviceId = "" }, 1)).Validate);
         Assert.NotNull(handFinish.FromUtc);
         Assert.Throws<DomainValidationException>(() => configuration.HandCapture(AuxiliaryTimingRole.B, Date));
