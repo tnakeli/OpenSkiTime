@@ -810,6 +810,70 @@ public sealed class TimyUsbHubTests : IDisposable
     }
 
     [Fact]
+    public async Task InputAfterAStopOrARunChangeStaysBehindItWhileATimyIsBeingAsked()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        foreach (var stop in new[] { true, false })
+        {
+            var hubs = Hubs();
+            var source = new TimyUsbSource(hubs, SerialB, _library);
+            var second = new TaskCompletionSource();
+            using var a = new Receiver(source, async packet =>
+            { if (Encoding.UTF8.GetString(packet.Bytes).Contains(Convert.ToBase64String(" 0002 C1 10:00:31.0000 00\r"u8), StringComparison.Ordinal)) { await second.Task; } });
+            await a.StartedAsync();
+            var host = _hosts[^1];
+            host.Emit("C", TimyB, "Connected"); host.Emit("T", TimyB, Chunk(" 0001 C0 10:00:00.1234 00\r"));
+            // The next impulse and the Timy's number both come after the answer.
+            host.AnswerFlush = false;
+            host.OnFlush = token =>
+            {
+                host.OnFlush = null; host.AnswerFlush = true;
+                host.Emit("F", "", token); host.Emit("T", TimyB, Chunk(" 0002 C1 10:00:31.0000 00\r")); host.Emit("N", TimyB, "9A848");
+            };
+            if (stop) { await a.StopAsync(); }
+            else { await source.DeliverReceivedAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken); }
+            Assert.Equal([" 0001 C0 10:00:00.1234 00\r"], a.Texts);
+            Assert.DoesNotContain(a.Packets, x => x.Stream == "shutdown");
+            second.SetResult();
+            if (stop) { continue; }
+            await a.UntilAsync(() => a.Texts.Count == 2);
+            await a.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task AHelperThatEndsWhileATimyIsBeingAskedLeavesANoticeOfMissingInput()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        using var a = new Receiver(new TimyUsbSource(hubs, SerialB, _library));
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyB, "Connected"); host.Emit("T", TimyB, Chunk(" 0001 C0 10:00:00.1234 00\r"));
+        host.AnswerFlush = false;
+        host.OnFlush = token => { host.OnFlush = null; host.Emit("F", "", token); host.End(); };
+        await a.StopAsync();
+        Assert.Equal("shutdown", Assert.Single(a.Packets).Stream);
+    }
+
+    [Fact]
+    public async Task ASecondTimyWithTheChosenNumberIsReported()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var hubs = Hubs();
+        using var a = new Receiver(new TimyUsbSource(hubs, SerialB, _library));
+        await a.StartedAsync();
+        var host = Assert.Single(_hosts);
+        const string twin = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&21";
+        host.Emit("C", TimyB, "Connected"); host.Emit("N", TimyB, "9A848"); host.Emit("C", twin, "Connected"); host.Emit("N", twin, "9A848");
+        await a.UntilAsync(() => a.Statuses.Any(x => x.StartsWith("Connected · Timy3 - HW_SN 9A848 · WARNING: another connected Timy reports the same number.", StringComparison.Ordinal)));
+        host.Emit("T", twin, Chunk(" 0009 C0 10:00:00.0000 00\r")); host.Emit("T", TimyB, Chunk(" 0001 C0 10:00:00.1234 00\r"));
+        await a.UntilAsync(() => a.Texts.Count == 1);
+        await a.StopAsync();
+        Assert.Equal([" 0001 C0 10:00:00.1234 00\r"], a.Texts);
+    }
+
+    [Fact]
     public async Task SerialNumbersAreReadThroughTheRunningHelperWithoutDisturbingACapture()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");

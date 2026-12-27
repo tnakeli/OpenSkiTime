@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+This version changes the `.ost` series format to version 5. A file opened in it is upgraded once, after a backup copy is saved next to it, and can no longer be opened in 0.7.2 or earlier.
+
 ### Changed
 
 - **Timys are chosen by serial number.** Settings → Timing lists each Timy by model and serial number (for example *Timy3 - 567890*) instead of its USB port. The number is the one printed under the device: a Timy3 reports it itself. An older Timy does not; it is listed by its internal number (*HW_SN*) until you enter the printed one once in **Serial no.** The chosen Timy is found in any USB port, so moving a cable or a loose one no longer loses the choice. Timys chosen by USB port in an earlier version change to their serial number when Settings → Timing is opened with them connected. A Timy that does not report a number is still listed by its USB port.

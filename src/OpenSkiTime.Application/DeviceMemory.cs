@@ -12,10 +12,14 @@ namespace OpenSkiTime.Application;
 internal sealed class DeviceMemory(IReadOnlyList<RunWindow>? windows = null)
 {
     private static readonly long s_recent = TimeSpan.FromSeconds(60).Ticks;
+    // How far the receive time of an impulse may be from its place on the device's present clock when that clock ran on.
+    private static readonly long s_ranOn = TimeSpan.FromSeconds(1).Ticks;
+    private const string UncertainClock = ":memory";
 
     private sealed class Device
     {
-        public readonly Dictionary<(int Number, int Channel, long TimeOfDay), TimingObservation> Received = [];
+        // With the time each was received; null for one that was found in the memory.
+        public readonly Dictionary<(int Number, int Channel, long TimeOfDay), (TimingObservation Impulse, DateTimeOffset? At)> Received = [];
         public readonly HashSet<(int Channel, long TimeOfDay)> Times = [];
         // The clock of its latest input, as ClockContinuity decided it.
         public string? ClockId;
@@ -27,6 +31,8 @@ internal sealed class DeviceMemory(IReadOnlyList<RunWindow>? windows = null)
         // The latest listed record that this run received: its clock is the clock of the records that follow.
         public TimingObservation? Anchor;
         public long Latest;
+        // A listed record was received just when the present clock says it was recorded: the clock ran on since then.
+        public bool RanOn;
         // Before the first received record: records whose numbers run on without a gap, and records of the last minute.
         public readonly List<TimingObservation> Consecutive = [], Recent = [];
     }
@@ -49,7 +55,7 @@ internal sealed class DeviceMemory(IReadOnlyList<RunWindow>? windows = null)
             if (observation.Memory is null)
             {
                 if (observation is { Kind: ObservationKind.Impulse or ObservationKind.Information, ClockId.Length: > 0 }) { For(key).ClockId = observation.ClockId; }
-                if (observation is { Kind: ObservationKind.Impulse, PhysicalChannel: not null, DeviceTicks: not null }) { Remember(For(key), observation); }
+                if (observation is { Kind: ObservationKind.Impulse, PhysicalChannel: not null, DeviceTicks: not null }) { Remember(For(key), observation, receivedAt); }
                 result.Add(observation);
                 continue;
             }
@@ -69,9 +75,9 @@ internal sealed class DeviceMemory(IReadOnlyList<RunWindow>? windows = null)
     private static int Number(TimingObservation x) => x.RecordNumber ?? x.SuggestedBib ?? 0;
     private static long TimeOfDay(TimingObservation x) => x.DeviceTicks!.Value % TimeSpan.TicksPerDay;
 
-    private static void Remember(Device device, TimingObservation impulse)
+    private static void Remember(Device device, TimingObservation impulse, DateTimeOffset? at)
     {
-        device.Received.TryAdd((Number(impulse), impulse.PhysicalChannel!.Value, TimeOfDay(impulse)), impulse);
+        device.Received.TryAdd((Number(impulse), impulse.PhysicalChannel!.Value, TimeOfDay(impulse)), (impulse, at));
         device.Times.Add((impulse.PhysicalChannel.Value, TimeOfDay(impulse)));
     }
 
@@ -84,10 +90,13 @@ internal sealed class DeviceMemory(IReadOnlyList<RunWindow>? windows = null)
         var ticks = record.DeviceTicks!.Value;
         if (device.Received.TryGetValue((Number(record), record.PhysicalChannel!.Value, TimeOfDay(record)), out var received))
         {
-            // The records right before it belong to the same device session, so also to this run once it had begun.
+            // The records right before it, numbered up to it without a gap, belong to the same device session, so also to this
+            // run once it had begun.
             var began = _sessions.Min().UtcTicks;
+            if (!Continues(device, record)) { device.Consecutive.Clear(); }
             var before = device.Consecutive.Where(x => x.SourceInstantTicks >= began && x.DeviceTicks <= ticks && Belongs(session, x)).ToArray();
-            device.Known++; device.Anchor = received; device.Latest = ticks;
+            device.Known++; device.Anchor = received.Impulse; device.Latest = ticks;
+            device.RanOn |= received.At is { } at && record.SourceInstantTicks is { } instant && Math.Abs(at.UtcTicks - instant) <= s_ranOn;
             device.Consecutive.Clear(); device.Recent.Clear();
             return before;
         }
@@ -99,12 +108,16 @@ internal sealed class DeviceMemory(IReadOnlyList<RunWindow>? windows = null)
             device.Latest = Math.Max(device.Latest, ticks);
             return Belongs(session, record) ? [record] : [];
         }
-        if (device.Consecutive.Count > 0 && Number(record) != Number(device.Consecutive[^1]) + 1) { device.Consecutive.Clear(); }
-        device.Consecutive.Add(record);
+        if (!Continues(device, record)) { device.Consecutive.Clear(); }
+        if (record.RecordNumber is not null) { device.Consecutive.Add(record); }
         if (record.SourceInstantTicks >= device.Began - s_recent && record.SourceInstantTicks <= receivedAt.UtcTicks + s_recent) { device.Recent.Add(record); }
         else { device.Recent.Clear(); }
         return [];
     }
+
+    // Whether the record has the next number after the ones kept. A bib number entered on the device says nothing about that.
+    private static bool Continues(Device device, TimingObservation record)
+        => device.Consecutive.Count == 0 || record.RecordNumber is { } number && number == device.Consecutive[^1].RecordNumber + 1;
 
     // A record made while another run was being timed is that run's, unless a session of this run had begun after it.
     private bool Belongs(CaptureSession session, TimingObservation record)
@@ -122,15 +135,18 @@ internal sealed class DeviceMemory(IReadOnlyList<RunWindow>? windows = null)
             // A time deleted or typed on the device is no impulse, and a channel without a role has no place in the run.
             if (record.Memory == DeviceMemoryRole.WithdrawnRecord || record.Channel is null or >= 100) { continue; }
             var clock = device.Anchor;
+            // The device clock did not verifiably run on since the anchor (it was set, or stood still). Whether this was
+            // recorded before or after that is unknown, so it gets a clock of its own: an elapsed time with it needs review.
+            var uncertain = clock is not null && !device.RanOn && !clock.ClockId.EndsWith(UncertainClock, StringComparison.Ordinal);
             var recovered = record with
             {
                 Kind = ObservationKind.Impulse, Memory = DeviceMemoryRole.Recovered, SourceInstantTicks = null,
                 DeviceTicks = clock is null ? record.DeviceTicks : clock.DeviceTicks + Nearest(TimeOfDay(record) - TimeOfDay(clock)),
-                ClockId = clock?.ClockId ?? device.ClockId ?? record.ClockId,
+                ClockId = uncertain ? clock!.ClockId + UncertainClock : clock?.ClockId ?? device.ClockId ?? record.ClockId,
                 Message = "Not received when the device recorded it, found in its memory: " + record.Message
             };
             device.Offered++;
-            Remember(device, recovered);
+            Remember(device, recovered, null);
             yield return recovered;
         }
     }
@@ -145,7 +161,7 @@ internal sealed class DeviceMemory(IReadOnlyList<RunWindow>? windows = null)
         {
             yield return end with { Memory = DeviceMemoryRole.Notice, Message = Describe(device) };
         }
-        device.Began = null; device.Unplaced = false; device.Records = device.Known = device.Offered = 0; device.Anchor = null; device.Latest = 0;
+        device.Began = null; device.Unplaced = false; device.Records = device.Known = device.Offered = 0; device.Anchor = null; device.Latest = 0; device.RanOn = false;
         device.Consecutive.Clear(); device.Recent.Clear();
     }
 

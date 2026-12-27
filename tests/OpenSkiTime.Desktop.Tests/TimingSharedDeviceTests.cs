@@ -174,6 +174,25 @@ public partial class DesktopWorkflowTests
         }
     });
 
+    [AvaloniaFact]
+    public async Task ARoleAddedToAnOpenDeviceShowsItsProblemToo() => await InTimingListeningRunAsync(async (_, vm, device) =>
+    {
+        using var alge = new BenchAlge { Status = "ALGE Results rate limit · retrying in 90 seconds; history will be recovered" };
+        UseAlgeAccount(vm, vm.TimingStartRole);
+        vm.TimingStartRole.AlgeDeviceId = Mt1Start;
+        vm.ShowTimingDevicesCommand.Execute(null);
+        await vm.TimingListeningTask;
+        await BenchUntilAsync(vm, () => vm.TimingStartRole.SignalProblem == alge.Status);
+        vm.AddTimingIntermediateCommand.Execute(null);
+        var added = vm.PrimaryTimingRoles.Single(x => x.Role.Kind == TimingRoleKind.Intermediate);
+        Assert.Equal(Mt1Start, added.AlgeDeviceId);
+        await BenchUntilAsync(vm, () => added.SignalProblem == alge.Status);
+    });
+
+    [Fact]
+    public void OnlyATimyOverUsbIsReadAsSendingItsMemory()
+        => Assert.Equal([TimingSourceType.TimyUsb], Enum.GetValues<TimingSourceType>().Where(x => new TimingConnection(x).SendsMemoryWhenPrinting));
+
     [Fact]
     public void SameAsStartIncludesTheMt1UntilAnotherIsChosen()
     {
@@ -192,8 +211,11 @@ public partial class DesktopWorkflowTests
         Assert.Equal("100000003", finish.AlgeDeviceId);
         Assert.True(finish.UsesLeaderConnection);
 
-        // A row with an account of its own never takes the device of Start.
-        var split = new TimingRoleEditor(TimingRole.Intermediate(1), start) { UsesLeaderConnection = false, Source = TimingSourceTypes.AlgeResultsLabel, AlgeUsername = "other@example.test" };
+        // A role added later has it from the beginning. A row with an account of its own never takes the device of Start.
+        var split = new TimingRoleEditor(TimingRole.Intermediate(1), start);
+        Assert.Equal(Mt1Start, split.AlgeDeviceId);
+        split.UsesLeaderConnection = false; split.Source = TimingSourceTypes.AlgeResultsLabel; split.AlgeUsername = "other@example.test"; split.AlgeDeviceId = "";
+        start.AlgeDeviceId = Mt1Finish; start.AlgeDeviceId = Mt1Start;
         Assert.Equal("", split.AlgeDeviceId);
         split.UsesLeaderConnection = true;
         Assert.Equal(Mt1Start, split.AlgeDeviceId);

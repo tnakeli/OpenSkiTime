@@ -83,7 +83,7 @@ public sealed partial class MainViewModel
             foreach (var device in devices)
             {
                 var created = TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, TimyName, () => _backupSimulator = new(), live: true);
-                sources.Add(created); inputs.Add(new(created, device.Options with { RecognizesDeviceMemory = true }));
+                sources.Add(created); inputs.Add(new(created, device.Options with { RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting }));
             }
             if (generation != _backupClockGeneration) { return; }
             await auxiliary.StartAsync(listId, AuxiliaryTimingRole.B, inputs, TimingOperator, live: true);

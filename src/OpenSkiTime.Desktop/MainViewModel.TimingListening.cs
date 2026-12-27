@@ -149,7 +149,7 @@ public sealed partial class MainViewModel
                 foreach (var device in capture)
                 {
                     inputs.Add(new(TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, TimyName, () => _simulator = new(), live: true),
-                        device.Options with { ContinuesClock = true, LateReadingsWait = true, RecognizesDeviceMemory = true }));
+                        device.Options with { ContinuesClock = true, LateReadingsWait = true, RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting }));
                 }
                 await timing.FollowStartOrderAsync(FollowTimingOrder);
                 await HoldTimingChannelsAsync(timing);
@@ -346,8 +346,9 @@ public sealed partial class MainViewModel
         sources.RemoveAll(x => x.Options.Simulation);
         backup.RemoveAll(x => x.Options.Simulation);
         hand.RemoveAll(x => x.Options.Simulation);
-        // The name is part of the key: a Timy whose printed number was entered is opened again and named by it.
-        var key = string.Join("\n", sources.Concat(backup).Concat(hand).Select(x => $"{x.Connection.ConnectionKey}|{x.Options.Endpoint}|{TimyName(x.Connection.UsbId)}"));
+        // The name is part of the key: a Timy whose printed number was entered is opened again and named by it. So are the
+        // roles, whose rows show the status of the monitor that reads their device.
+        var key = string.Join("\n", sources.Concat(backup).Concat(hand).Select(x => $"{x.Connection.ConnectionKey}|{x.Options.Endpoint}|{TimyName(x.Connection.UsbId)}|{string.Join(",", x.Roles.Select(r => r.Label))}"));
         if ((_signalMonitor is null && _backupSignalMonitor is null && _handSignalMonitor is null) || key != _signalMonitorKey)
         {
             await StopSignalMonitorAsync();
@@ -361,7 +362,9 @@ public sealed partial class MainViewModel
                 {
                     try
                     {
-                        inputs.Add(new(TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, TimyName, live: true), device.Options));
+                        // A printed device memory must not show old times as the latest signal.
+                        inputs.Add(new(TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, TimyName, live: true),
+                            device.Options with { RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting }));
                         opened.Add(device);
                     }
                     catch (DomainValidationException ex)

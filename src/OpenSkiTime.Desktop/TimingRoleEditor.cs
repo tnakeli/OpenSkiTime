@@ -24,7 +24,7 @@ public sealed partial class TimingRoleEditor : ObservableObject
             .Select(TimingSourceTypes.Label).ToArray();
         _source = Sources[0];
         _usesLeaderConnection = leader is not null;
-        if (leader is not null) { leader.PropertyChanged += OnLeaderChanged; leader.LeaderDeviceChanged += OnLeaderDeviceChanged; }
+        if (leader is not null) { leader.PropertyChanged += OnLeaderChanged; leader.LeaderDeviceChanged += OnLeaderDeviceChanged; TakeLeaderDevice(""); }
     }
 
     /// <summary>The device channels a role can use, C0–C8.</summary>

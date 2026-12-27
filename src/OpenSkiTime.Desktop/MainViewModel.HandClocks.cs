@@ -140,7 +140,7 @@ public sealed partial class MainViewModel
                 source = TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, TimyName,
                     () => _handSimulators[role] = new(), live: true);
                 if (generation != _handClockGeneration) { return; }
-                await auxiliary.StartAsync(listId, role, [new TimingSourceInput(source, device.Options with { RecognizesDeviceMemory = true })], TimingOperator, live: true);
+                await auxiliary.StartAsync(listId, role, [new TimingSourceInput(source, device.Options with { RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting })], TimingOperator, live: true);
                 source = null; // owned by the auxiliary capture from here on
                 if (generation != _handClockGeneration || workspace.Timing?.IsActive != true) { await auxiliary.StopAsync(role); return; }
                 if (workspace.Timing?.ListId != listId) { QueueLiveHandRunSwitch(auxiliary, role); }

@@ -194,6 +194,10 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
                             }
                         }
                         else if (selection.SelectedId.Length == 0) { status(Waiting(selection, line)); }
+                        else if (selection.IsSameSerial(line.Id, line.Serial))
+                        {
+                            status("Connected · " + Describe(selection.RequestedId) + " · WARNING: another connected Timy reports the same number. Choose each by its USB port in Settings → Timing.");
+                        }
                         break;
                     case "N" when selection.Accepts(line.Id) && line.Text.Length != 0 && TimyUsbSelection.IsInstanceId(line.Id):
                         status("Connected · " + Describe(TimyUsbIdentity.ForSerial(line.Id, line.Text)));

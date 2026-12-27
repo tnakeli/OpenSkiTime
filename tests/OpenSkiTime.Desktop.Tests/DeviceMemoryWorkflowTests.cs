@@ -25,10 +25,10 @@ public partial class DesktopWorkflowTests
         await vm.ToggleTimingChannelCommand.ExecuteAsync("finish");
         var bib = vm.TimingRows[0].Bib;
         await TimyRunsAsync(device);
-        var start = $" {bib:0000}* C0 {TimyClock(TimeSpan.FromSeconds(40))} 00\r";
+        var start = $" {bib:0000}* C0 {TimyClock()} 00\r";
         await device.SendAsync(start);
         await BenchUntilAsync(vm, () => vm.TimingRows.Single(x => x.Bib == bib).Status == "On course");
-        var missing = $" {bib:0000}* C1 {TimyClock(TimeSpan.FromSeconds(10))} 00\r";
+        var missing = $" {bib:0000}* C1 {TimyClock()} 00\r";
         await device.SendAsync($" 0007* C1 {TimyClock(TimeSpan.FromHours(3))} 00\r");
         await BenchUntilAsync(vm, () => vm.StatusMessage == MainViewModel.DeviceMemoryMessage);
         foreach (var line in new[] { start, missing, "  ALGE-TIMING\r" }) { await device.SendAsync(line); }

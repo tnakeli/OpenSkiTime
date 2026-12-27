@@ -11,7 +11,7 @@ internal sealed class DeviceMemoryListing
 {
     // A new impulse is sent within a fraction of a second. The computer may hold lines back, but keeps their order.
     private const long Late = 2 * TimeSpan.TicksPerSecond, Ahead = 5 * TimeSpan.TicksPerSecond;
-    // An impulse from a radio link can arrive later. Beyond this no line is a new impulse.
+    // An impulse from a radio link can arrive later: new when its number is the next one. Beyond this no line is a new impulse.
     private const long Far = 60 * TimeSpan.TicksPerSecond;
     // Two time-of-day lines in a row must agree with the time that passed on the computer before the device's clock is relied
     // on: the USB library can first deliver one that it still held from an earlier visit. After that the lines come in
@@ -74,7 +74,9 @@ internal sealed class DeviceMemoryListing
             var onTime = clock >= running.Clock - Late && clock <= now + Ahead;
             var near = clock >= running.Clock - Far && clock <= now + Far;
             if (known && onTime) { return null; } // delivered twice at once: an ordinary duplicate
-            if (onTime || !known && near && (_newest is not { } before || number == before.Number + 1))
+            // Late, and no newer impulse was received over this connection to continue from: it may as well be the first record
+            // of a listing that holds nothing older. The run then offers it instead of timing it.
+            if (onTime || !known && near && _newest is { } before && number == before.Number + 1)
             {
                 _received.Add(key); _newest = (number, clock);
                 return null;

@@ -90,6 +90,9 @@ public sealed record TimingConnection(TimingSourceType Source)
     public string AlgeUsername { get; init; } = "";
     public string ReplayPath { get; init; } = "";
 
+    /// <summary>Whether the device may send its whole memory while it prints. Input of an MT1 can arrive in one piece after a
+    /// break, which must not be taken for that.</summary>
+    [JsonIgnore] public bool SendsMemoryWhenPrinting => Source == TimingSourceType.TimyUsb;
     [JsonIgnore] public string SourceLabel => TimingSourceTypes.Label(Source);
 
     // Identity of the physical connection/stream that one capture source reads. ALGE Results device IDs are per role

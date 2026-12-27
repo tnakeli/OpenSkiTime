@@ -194,7 +194,8 @@ def press_time(group, clocks):
     return min(x[2] - clocks[x[0]] for items in group.values() for x in items)
 
 
-def analyze(captures, since=None, until=None, limit=5 * SECOND):
+def analyze(captures, since=None, until=None, limit=5 * SECOND, roles=()):
+    """The presses of the captures. Every channel of the given roles must deliver, also one that never sent anything."""
     impulses, notices, other, sessions, records = [], [], defaultdict(Counter), [], defaultdict(list)
     for role, key, started, stopped, clean, options, packets in captures:
         found, status, rest, numbered = decode(role, packets)
@@ -205,7 +206,7 @@ def analyze(captures, since=None, until=None, limit=5 * SECOND):
     notices = [x for x in notices if (since is None or x[0] >= since) and (until is None or x[0] <= until)]
     clocks = offsets(impulses, limit)
     groups = presses(impulses, clocks)
-    used = [x for x in CHANNELS if any(x in g for g in groups)]
+    used = [x for x in CHANNELS if x[0] in roles or any(x in g for g in groups)]
     both = sum(1 for g in groups if len({c for _, c in g}) == 2)
     together = len(groups) > 0 and both * 2 >= len(groups)
     rows = []
@@ -348,11 +349,12 @@ def main(argv=None):
     sys.stdout.reconfigure(encoding='utf-8', line_buffering=True)
     now = time.time_ns() // 100
     since, until = (x and instant(x, now) for x in (args.since, args.until))
+    roles = [x for x in args.roles.split(',') if x]
     shown, changed, known, result = 0, time.monotonic(), None, None
     end = time.monotonic() + args.minutes * 60 if args.minutes else None
     while True:
         began = time.monotonic()
-        try: result = analyze(read_file(args.file), since, until, args.max_offset * SECOND)
+        try: result = analyze(read_file(args.file), since, until, args.max_offset * SECOND, roles)
         except sqlite3.OperationalError as error:
             if not args.watch: raise
             result = result or analyze([])  # the application is just closing or opening its connection
@@ -371,7 +373,7 @@ def main(argv=None):
         complete = args.expect and result['used'] and all(sum(len(g.get(x, [])) for _, g, _ in rows) >= args.expect for x in result['used'])
         if complete and settled > args.quiet or settled > args.idle or end and time.monotonic() > end: break
         time.sleep(max(2, 4 * (time.monotonic() - began)))  # a long recording takes longer to read
-    missing_devices = [x for x in args.roles.split(',') if x and not any(x == r for r, _ in result['used'])]
+    missing_devices = [x for x in roles if not any(x == r for _, g, _ in result['rows'] for r, _ in g)]
     lines, passed = summary(result, args.expect, missing_devices, args.interval)
     print('\n' + '\n'.join(lines))
     if args.report: Path(args.report).write_text('\n'.join(['## Presses', '', 'The first impulse of each press is the time; the other cells are differences from it in milliseconds after removing each device\'s constant clock offset.', ''] + table(result) + ['', '## Result', ''] + lines) + '\n', encoding='utf-8')

@@ -34,8 +34,7 @@ public sealed class TimingSignalMonitor : IAsyncDisposable
     {
         var (source, options) = _inputs[index];
         // A transient session only gives the existing decoders their capture context. It is never stored.
-        // A printed device memory must not show old times as the latest signal.
-        var session = new CaptureSession(Guid.NewGuid(), Guid.Empty, options with { RecognizesDeviceMemory = true }, DateTimeOffset.UtcNow, null, CleanStop: true);
+        var session = new CaptureSession(Guid.NewGuid(), Guid.Empty, options, DateTimeOffset.UtcNow, null, CleanStop: true);
         var decoders = new StreamDecoders();
         var sequence = 0L;
         try

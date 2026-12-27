@@ -19,7 +19,7 @@ public sealed class DeviceMemoryTests : IDisposable
     public DeviceMemoryTests() => Directory.CreateDirectory(_root);
     public void Dispose() => Directory.Delete(_root, true);
 
-    private sealed record Line(double Second, string Text);
+    private sealed record Line(double Second, string Text, string? Stream = null);
     private sealed record Part(IEnumerable<Line> Lines, bool Recognizes = true, string Stream = "1");
 
     private static string Clock(double second) => new TimeOnly(12, 0).Add(TimeSpan.FromSeconds(second)).ToString("HH:mm:ss.ffff", CultureInfo.InvariantCulture);
@@ -53,7 +53,7 @@ public sealed class DeviceMemoryTests : IDisposable
         {
             var source = new LineSource();
             await timing.StartAsync(source, Options(part.Recognizes), "Operator");
-            foreach (var line in part.Lines) { await source.SendAsync(line.Text, began.AddSeconds(line.Second), part.Stream); }
+            foreach (var line in part.Lines) { await source.SendAsync(line.Text, began.AddSeconds(line.Second), line.Stream ?? part.Stream); }
             sent += source.Sent;
             await TimingStorageTests.UntilAsync(() => timing.SavedPackets == sent && timing.Pending == 0);
             await timing.StopAsync();
@@ -69,7 +69,7 @@ public sealed class DeviceMemoryTests : IDisposable
         var snapshot = timing.Snapshot!;
         if (after is not null) { await after(timing, snapshot); await SameAfterReplayAsync(); }
         await timing.SelectRunAsync(list.Id);
-        Assert.Equal(snapshot.Observations.Select(x => x.Observation), timing.Snapshot!.Observations.Select(x => x.Observation));
+        Assert.Equal(snapshot.Observations.Select(x => x.Observation), timing.Snapshot!.Observations.Select(x => x.Observation).Where(x => !x.ManualEntry));
         return snapshot;
     }
 
@@ -179,14 +179,16 @@ public sealed class DeviceMemoryTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)] // the printout is made after a reconnect: it still finds the clock of the start
-    public async Task AnImpulseThatWasNotReceivedIsOfferedOnceAndNeverAssignedAutomatically(bool reconnect)
+    [InlineData("")]
+    [InlineData("cable")] // the printout is made after a reconnect: it still finds the clock of the start
+    [InlineData("timing")] // and after Timing was closed and opened
+    public async Task AnImpulseThatWasNotReceivedIsOfferedOnceAndNeverAssignedAutomatically(string interruption)
     {
         // The finish of the second starter (number 4) never arrived.
         Line[] later = [.. Beats(148, 149), .. Printout(149.5, [.. s_yesterday, .. s_today, Record(4, 1, 140)]), .. Beats(155, 156),
             .. Printout(156.5, [.. s_yesterday, .. s_today, Record(4, 1, 140)]), .. Beats(165, 166)];
-        await RunAsync(reconnect ? [new(s_before), new(later, Stream: "2")] : [new([.. s_before, .. later])], async (timing, snapshot) =>
+        await RunAsync(interruption == "timing" ? [new(s_before), new(later, Stream: "2")]
+            : [new([.. s_before, .. later.Select(x => interruption == "cable" ? x with { Stream = "2" } : x)])], async (timing, snapshot) =>
         {
             var offered = Assert.Single(snapshot.Observations, x => x.Observation.Memory == DeviceMemoryRole.Recovered);
             Assert.Equal(("Unassigned", ObservationKind.Impulse, 1), (offered.State, offered.Observation.Kind, offered.Observation.Channel));
@@ -220,6 +222,59 @@ public sealed class DeviceMemoryTests : IDisposable
         Assert.Equal(["Unassigned", "Duplicate"], Impulses(repeated).Select(x => x.State));
         var offered = Assert.Single(Impulses(printed));
         Assert.Equal((DeviceMemoryRole.Recovered, "Unassigned", Clock(1.4)), (offered.Observation.Memory, offered.State, TimingTime.FormatTimeOfDay(offered.Observation.DeviceTicks)[..13]));
+    }
+
+    [Fact]
+    public async Task AfterAReconnectAPrintoutOfRecentRecordsAloneIsNotTimed()
+    {
+        // The memory was cleared just before the race: nothing in the listing is old, and the new connection knows no record.
+        // The finish (number 2) never arrived. It must not become the next impulse of the run by itself.
+        await RunAsync([new([.. Beats(0, 1, 4), Pulse(1, 0, 5), .. Beats(20)]),
+            new([.. Beats(34, 35), .. Printout(36, [Record(1, 0, 5), Record(2, 1, 25)]), .. Beats(41, 42), Pulse(3, 0, 50), .. Beats(51)], Stream: "2")], async (timing, snapshot) =>
+        {
+            var offered = Assert.Single(snapshot.Observations, x => x.State == "Unassigned").Observation;
+            Assert.Equal((DeviceMemoryRole.Recovered, 1), (offered.Memory, offered.Channel));
+            Assert.Equal(2, snapshot.Results.Count(x => x.Status == TimingStatus.OnCourse));
+            Assert.DoesNotContain(snapshot.Results, x => x.Status == TimingStatus.Finished);
+            // A manual time is placed on the clock of the newest impulse, not of the one that was found afterwards.
+            var newest = Impulses(snapshot).Last(x => x.Observation.Memory is null).Observation;
+            var key = await timing.AddManualTimestampAsync(snapshot.ListId, 1, "12:01:30.00", "Operator", "Test");
+            Assert.Equal(newest.Key, TimingEngine.CurrentDecision(new(DecisionKind.ManualTime, key), timing.Snapshot!.Audit).Timestamp!.ReferenceKey);
+        });
+    }
+
+    [Fact]
+    public async Task AFirstImpulseThatArrivesLateIsOfferedInsteadOfTimed()
+    {
+        // Nothing tells it from a printout of one record.
+        var snapshot = await RunAsync([new([.. Beats(0, 1, 20), new(20.5, Record(4, 0, 5)), .. Beats(21, 22)])]);
+        Assert.Equal(("Unassigned", DeviceMemoryRole.Recovered), Impulses(snapshot).Select(x => (x.State, x.Observation.Memory!.Value)).Single());
+    }
+
+    [Fact]
+    public async Task AnElapsedTimeAcrossAResetOfTheDeviceClockNeedsReview()
+    {
+        // Start at 12:00:05. At 12:10 the clock is set back to 12:00:30. The finish at 12:01 by the new clock never arrived.
+        static Line[] Reset(params double[] seconds) => seconds.Select(x => new Line(x + 570.05, Clock(x)[..10] + "  \r")).ToArray();
+        await RunAsync([new([.. Beats(0, 1, 4), Pulse(1, 0, 5), .. Beats(599, 600), .. Reset(31, 32, 68, 69), .. Printout(639.5, [Record(1, 0, 5), Record(2, 1, 60)]), .. Reset(75, 76)])], async (timing, snapshot) =>
+        {
+            var offered = Assert.Single(snapshot.Observations, x => x.Observation.Memory == DeviceMemoryRole.Recovered);
+            var bib = snapshot.Results.Single(x => x.Status == TimingStatus.OnCourse).Bib;
+            await timing.CorrectAsync(new(DecisionKind.Assignment, offered.Observation.Key, Bib: bib), "Operator", "Missing finish");
+            var result = timing.Snapshot!.Results.Single(x => x.Bib == bib);
+            Assert.Equal((TimingStatus.Review, null), (result.Status, result.Hundredths));
+        });
+    }
+
+    [Fact]
+    public async Task OldRecordsRightBeforeTheFirstOneOfTheRunAreNotOffered()
+    {
+        // Yesterday's last record has a time of day within the run, but not the number before today's first one.
+        var numbered = await RunAsync([new([.. Beats(0, 1, 301), Pulse(1, 0, 302), .. Beats(310, 311), .. Printout(311.5, [Old(74, 0, "12:01:05.0000"), Old(75, 1, "12:02:05.0000"), Record(1, 0, 302)]), .. Beats(320)])]);
+        Assert.Equal((1, 0), (Impulses(numbered).Length, numbered.Unresolved));
+        // Bib numbers that follow each other mean nothing: the start order does that too.
+        var bibs = await RunAsync([new([.. Beats(0, 1, 301), new(302.1, Record(3, 0, 302, mark: "*")), .. Beats(310, 311), .. Printout(311.5, [Record(2, 0, 65, mark: "*"), Record(3, 0, 302, mark: "*")]), .. Beats(320)])]);
+        Assert.Equal((1, 0), (Impulses(bibs).Length, bibs.Unresolved));
     }
 
     [Fact]
@@ -377,6 +432,7 @@ public sealed class DeviceMemoryTests : IDisposable
         await SendAsync([Pulse(1, 0, 10), .. Beats(11)]);
         await timing.StopAsync();
         Assert.Single(Impulses(timing.Snapshot!));
+        Assert.Equal(0, timing.Snapshot!.NeedsReview); // the last two lines of the printout came after the change
         Assert.Empty(Impulses(TimingReplay.Restore(await workspace.ReadTimingAsync(first.Id), new AlgeDecoderFactory())));
         // Both runs know when timing system A timed the other one.
         Assert.Equal(new[] { first.Id, second.Id }.Order(), (await workspace.ReadTimingAsync(second.Id)).Windows.Select(x => x.ListId).Order());

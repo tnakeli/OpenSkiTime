@@ -32,8 +32,11 @@ public sealed class TimyUsbSelection(string requestedId)
     }
 
     private bool Matches(string id, string? serial) => IsAutomatic
-        || (IsSerialChoice ? !string.IsNullOrEmpty(serial) && IsInstanceId(id) && Same(_requested, TimyUsbIdentity.ForSerial(id, serial))
-            : !IsLegacyChoice && Same(_requested, id));
+        || (IsSerialChoice ? IsSameSerial(id, serial) : !IsLegacyChoice && Same(_requested, id));
+
+    /// <summary>Whether this Timy reported the chosen serial number.</summary>
+    public bool IsSameSerial(string id, string? serial) => IsSerialChoice && !string.IsNullOrEmpty(serial) && IsInstanceId(id)
+        && Same(_requested, TimyUsbIdentity.ForSerial(id, serial));
 
     public bool Disconnect(string id)
     {

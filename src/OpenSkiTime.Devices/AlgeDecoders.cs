@@ -93,7 +93,6 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
     private readonly DeviceMemoryListing? _memory = session.Options is { RecognizesDeviceMemory: true, Simulation: false } ? new() : null;
     private DateTimeOffset _receivedAt;
     private bool _listingEnded;
-    private int _footer;
     // An older Timy that prints can send its time of day in the middle of a record: " 0468 C0  15:13:", "16:18:45.9",
     // "59.9784 00". This is the first part of such a record, until the line with the rest of it arrives.
     private (string Text, string Key, long? ContentSequence)? _torn;
@@ -103,7 +102,8 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
     [GeneratedRegex(@"^\s*(?<flag>[?mMcCdDinxXtT*])?\s*(?<number>\d{1,5})(?<star>\*)?\s+[cC](?<channel>[0-8])(?<manual>[mM])?\s+(?<time>\d{2}:\d{2}:\d{2}[.:]\d{1,7})(?:\s+\d{2}(?:\s*\d{1,4})?)?\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex ImpulsePattern();
 
-    // The last two lines of a printed memory, after the maker's name: the program version, and the date and time.
+    // The last two lines of a printed memory, after the maker's name: the program version, and the date and time. The maker's
+    // name ends the listing, so a waiting run change can come before them: they are recognized without it.
     [GeneratedRegex(@"^(?:TIMY\s*\d*\s+V\s*\S+|\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2})$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex MemoryFooter();
 
@@ -193,8 +193,8 @@ public sealed partial class AlgeAsciiDecoder(CaptureSession session, string sour
                   ClockId = ClockId() }
                 : Make(ObservationKind.Invalid, "Device clock moved backwards/reset: " + text);
         }
-        if (_memory is not null && text.StartsWith("ALGE", StringComparison.Ordinal)) { _listingEnded = _memory.End(); _footer = _listingEnded ? 2 : 0; }
-        else if (_footer > 0 && MemoryFooter().IsMatch(text)) { _footer--; return Make(ObservationKind.Information, text); }
+        if (_memory is not null && MemoryFooter().IsMatch(text)) { return Make(ObservationKind.Information, text); }
+        if (_memory is not null && text.StartsWith("ALGE", StringComparison.Ordinal)) { _listingEnded = _memory.End(); }
         if (text.StartsWith("TIMY:", StringComparison.Ordinal) || text.StartsWith("NSF", StringComparison.Ordinal)
             || text.StartsWith("PROG:", StringComparison.Ordinal) || text.StartsWith("ALGE", StringComparison.Ordinal)
             // The answers to OpenSkiTime's own questions for the Timy's numbers (NSF above: its program version), a question

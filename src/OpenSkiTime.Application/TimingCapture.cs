@@ -773,6 +773,10 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         AdvanceQueues();
     }
 
+    // What a manual time is placed on when the operator chose nothing else. An impulse found in the device's memory is no
+    // sign of the clock now: it is listed after newer ones and may be of an earlier connection.
+    private TimingObservation? LatestImpulse() => _observations.LastOrDefault(x => x is { Kind: ObservationKind.Impulse, DeviceTicks: not null, ClockId.Length: > 0, Memory: null });
+
     private bool ArrivedLate(TimingObservation observation) => observation.DeviceTicks is { } ticks
         && _snapshot!.Observations.Any(x => x.State == "Assigned" && x.Observation.Channel == observation.Channel
             && x.Observation.ClockId == observation.ClockId && x.Observation.DeviceTicks >= ticks);
@@ -999,7 +1003,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             { throw new DomainValidationException("Enter the time of day as HH:mm:ss.ff with 2–7 decimals (for example 12:03:41.27)."); }
             if (string.IsNullOrWhiteSpace(operatorName) || string.IsNullOrWhiteSpace(reason))
             { throw new DomainValidationException("Enter an operator and a reason for the manual time."); }
-            var reference = _observations.LastOrDefault(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null && x.ClockId.Length > 0);
+            var reference = LatestImpulse();
             var timestamp = reference is { DeviceTicks: { } referenceTicks }
                 ? new ManualTimestamp(channel, TimingTime.PlaceOnClock(referenceTicks, timeOfDayTicks), precision, reference.ClockId, reference.Key)
                 : new ManualTimestamp(channel, _list.Plan.Competition.Date.ToDateTime(TimeOnly.MinValue).Ticks + timeOfDayTicks,
@@ -1072,7 +1076,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             var pairObservation = entry.Eet is { Pairs: [var first, ..] }
                 ? _snapshot.Observations.Single(x => x.Observation.Key == first.AKey).Observation : null;
             var anchor = other ?? pairObservation
-                ?? _observations.LastOrDefault(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null && x.ClockId.Length > 0);
+                ?? LatestImpulse();
             if (entry.Eet is { } calculation && anchor is not null && calculation.Pairs.Any(pair =>
                 _snapshot.Observations.Single(x => x.Observation.Key == pair.AKey).Observation.ClockId != anchor.ClockId))
             { throw new DomainValidationException("The EET reference times come from another device clock than the competitor's other time."); }

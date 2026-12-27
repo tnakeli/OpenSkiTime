@@ -285,7 +285,8 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
     private ChannelReader<TimyHostLine>? _reader;
     private readonly object _gate = new();
     private string? _flush;
-    private bool _acknowledged;
+    private bool _acknowledged; // the stop's answer is in the lines, behind all input before it
+    private bool _answered; // the host answered the stop; its answer may still wait for a Timy that is being asked
     private bool _completed;
     private bool _overflowed;
     // Until the join mark: nothing but general status.
@@ -393,6 +394,7 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
                 // A subscription that failed on its own backlog says nothing about the host.
                 if (_acknowledged || _overflowed) { return; }
                 CompleteLocked(null);
+                if (_answered) { return; } // the host is fine: only the Timy did not name itself in time
             }
             // A host that does not answer serves nobody: the other subscribers fail too, and the next connection starts a new host.
             hub.Abandon(new IOException("The Timy USB helper stopped responding. Receiving starts again; check device memory/backup for impulses of this interruption."));
@@ -414,7 +416,7 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
     private sealed class UnknownTimy(TimyHostLine connected)
     {
         public TimyHostLine Connected { get; } = connected;
-        public Queue<TimyHostLine> Held { get; } = [];
+        public Queue<(long Order, TimyHostLine Line)> Held { get; } = [];
         public bool Silent { get; set; } // it did not answer in time; it may still
         public bool Incomplete { get; set; }
     }
@@ -422,8 +424,10 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
     // Lines held for one Timy: several minutes, also with the running time on. The oldest are left out first.
     internal const int HeldLines = 4096;
     private readonly Dictionary<string, UnknownTimy> _unknown = new(StringComparer.OrdinalIgnoreCase);
-    // Flush answers behind held input of a Timy that is still being asked.
-    private readonly List<TimyHostLine> _heldAnswers = [];
+    // Flush answers behind held input of a Timy that is still being asked. They keep their place among it: input received
+    // after a stop or a run change never comes before its answer.
+    private readonly Queue<(long Order, TimyHostLine Line)> _heldAnswers = [];
+    private long _heldOrder;
 
     private void WriteBySerialLocked(TimyHostLine line)
     {
@@ -433,7 +437,7 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
         {
             case "C": _unknown[line.Id] = new(line); break;
             case "T" or "J" when timy is not null && _selection.SelectedId.Length == 0:
-                timy.Held.Enqueue(line);
+                timy.Held.Enqueue((_heldOrder++, line));
                 if (timy.Held.Count > HeldLines) { timy.Held.Dequeue(); timy.Incomplete = true; }
                 break;
             case "N" when timy is not null:
@@ -444,20 +448,24 @@ internal sealed class TimyUsbSubscription(TimyUsbHub hub, string requestedId, in
                 if (!_selection.Accepts(line.Id)) { break; }
                 // What is left of a line whose beginning was left out is no whole line.
                 if (timy.Incomplete) { WriteLocked(new("J", line.Id, "", line.ReceivedAt)); }
-                foreach (var held in timy.Held) { WriteLocked(held); }
+                foreach (var (order, held) in timy.Held) { ReleaseAnswersLocked(order); WriteLocked(held); }
                 foreach (var other in _unknown.Values) { other.Held.Clear(); other.Incomplete = false; }
                 break;
             case "D": _unknown.Remove(line.Id); break;
             case "F":
-                if (line.Text == _flush) { _acknowledged = true; }
+                if (line.Text == _flush) { _answered = true; }
                 else if (!_barriers.ContainsKey(line.Text)) { return; }
-                _heldAnswers.Add(line);
+                _heldAnswers.Enqueue((_heldOrder++, line));
                 break;
         }
         // An answer waits while a Timy that may be the chosen one is being asked and has sent something before it.
-        if (_heldAnswers.Count == 0 || (_selection.SelectedId.Length == 0 && _unknown.Values.Any(x => !x.Silent && x.Held.Count != 0))) { return; }
-        foreach (var answer in _heldAnswers) { WriteLocked(answer); }
-        _heldAnswers.Clear();
+        var asked = _selection.SelectedId.Length == 0 ? _unknown.Values.Where(x => !x.Silent && x.Held.Count != 0) : [];
+        ReleaseAnswersLocked(asked.Select(x => x.Held.Peek().Order).DefaultIfEmpty(long.MaxValue).Min());
+    }
+
+    private void ReleaseAnswersLocked(long before)
+    {
+        while (_heldAnswers.TryPeek(out var answer) && answer.Order < before) { _heldAnswers.Dequeue(); WriteLocked(answer.Line); }
     }
 
     private void WriteLocked(TimyHostLine line)

@@ -75,8 +75,8 @@ class StressTest(unittest.TestCase):
 
     def run_bench(self, expect, roles=()):
         self.bench.save()
-        result = stress.analyze(stress.read_file(self.bench.path))
-        lines, passed = stress.summary(result, expect, list(roles))
+        result = stress.analyze(stress.read_file(self.bench.path), roles=roles)
+        lines, passed = stress.summary(result, expect, [x for x in roles if not any(x == r for _, g, _ in result['rows'] for r, _ in g)])
         return result, '\n'.join(lines), passed
 
     def press(self, number, channels=(0, 1), b=True, hand=(0, 1), gap=7.3):
@@ -102,6 +102,21 @@ class StressTest(unittest.TestCase):
         self.assertEqual([[('HandFinish', 1)], [('B', 0), ('B', 1)]], [missing for _, _, missing in result['rows'] if missing])
         self.assertIn('missing B C0, B C1', text)
         self.assertIn('FAILED: 2 incomplete presses', text)
+
+    def test_a_channel_that_never_delivers_fails_although_its_device_does(self):
+        for number in range(3): self.press(number, hand=(0,))
+        result, text, passed = self.run_bench(3, roles=('A', 'B', 'HandStart', 'HandFinish'))
+        self.assertFalse(passed)
+        self.assertEqual([[('HandFinish', 1)]] * 3, [missing for _, _, missing in result['rows']])
+        self.assertIn('| Hand 2 C1 | 0 | 3 |', text)
+        self.assertIn('nothing received from Hand 2', text)
+        self.bench = Bench(Path(self.folder.name) / 'one-channel.ost')
+        for number in range(3): self.press(number)
+        self.bench.rows['B'] = self.bench.rows['B'][::2]  # only C0 of B
+        result, text, passed = self.run_bench(3, roles=('A', 'B', 'HandStart', 'HandFinish'))
+        self.assertFalse(passed)
+        self.assertEqual([[('B', 1)]] * 3, [missing for _, _, missing in result['rows']])
+        self.assertIn('| B C1 | 0 | 3 |', text)
 
     def test_start_and_finish_pressed_apart_expect_only_their_own_channel(self):
         for number in range(20): self.press(number, channels=(number % 2,))
