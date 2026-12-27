@@ -1,0 +1,17 @@
+name: Checks of a closed pull request
+# Joins the group of the pull request's Checks run (ci.yml), which cancels it if it is unfinished. After a merge only the
+# master run continues.
+on:
+  pull_request:
+    types: [closed]
+permissions: {}
+concurrency:
+  group: checks-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  stop:
+    name: Stop unfinished checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "Pull request closed."
