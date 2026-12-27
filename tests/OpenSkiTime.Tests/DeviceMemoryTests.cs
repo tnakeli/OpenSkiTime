@@ -13,7 +13,6 @@ namespace OpenSkiTime.Tests;
 
 // Printing the memory of a Timy also sends every stored record, in the same form as a new impulse (issue #289). The device
 // clock shows 12:00:00 at second 0 of every test; a line is received a moment after its time.
-[Trait("Shard", "2")]
 public sealed class DeviceMemoryTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "openskitime-memory", Guid.NewGuid().ToString("N"));

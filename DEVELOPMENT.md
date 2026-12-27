@@ -87,7 +87,7 @@ The times are from the maintainer's laptop, for one project at a time on a built
 
 ### Test shards
 
-CI splits the core tests and the desktop tests between two Windows machines each with a trait. A test or class with `[Trait("Shard", "2")]` runs in the second part and every other test in the first, so a new test needs no trait. When one part becomes clearly slower than the other, move tests between them. To run one part locally:
+CI splits the core tests and the desktop tests between two Windows machines each with a trait. A test or class with `[Trait("Shard", "2")]` runs in the second part and every other test in the first, so a new test needs no trait. When one part becomes clearly slower than the other, move tests between them. Use the durations in the `test-results` artifacts of a `Checks` run, because tests that write to the disk are several times slower in CI than on a developer's computer. To run one part locally:
 
 ```bash
 dotnet test tests/OpenSkiTime.Desktop.Tests -c Release --filter-trait "Shard=2"

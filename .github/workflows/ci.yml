@@ -112,8 +112,9 @@ jobs:
         run: >-
           timeout --kill-after=60s ${{ matrix.minutes }}m
           dotnet test ${{ matrix.tests }} -c Release --no-build --report-xunit-trx --long-running 120 --xunit-diagnostics on ${{ matrix.filter }}
+      # Also after a successful run: the durations of the tests show how to balance the parts.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: ${{ !cancelled() }}
         with:
           name: test-results-${{ matrix.name }}
           path: '**/TestResults/*.trx'
@@ -122,7 +123,9 @@ jobs:
     # The required check. On a draft it has another name, so the required check is missing instead of passed.
     name: ${{ github.event.pull_request.draft && 'Windows tests (draft)' || 'Windows tests' }}
     needs: [scope, windows-tests]
-    if: always()
+    # Nothing waits for a draft's check. Without the second condition, a draft made ready would keep a red mark from its
+    # cancelled run.
+    if: ${{ always() && !(github.event.pull_request.draft && cancelled()) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

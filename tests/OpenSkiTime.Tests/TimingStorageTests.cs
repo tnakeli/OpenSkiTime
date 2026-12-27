@@ -9,6 +9,7 @@ using Xunit;
 
 namespace OpenSkiTime.Tests;
 
+[Trait("Shard", "2")]
 public sealed partial class TimingStorageTests
 {
     [Fact]
