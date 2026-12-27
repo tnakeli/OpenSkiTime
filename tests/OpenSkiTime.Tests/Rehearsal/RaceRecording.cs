@@ -93,10 +93,10 @@ internal sealed partial record RaceRecording(string Name, RaceScript Script, str
         finally { File.Delete(path); }
     }
 
-    public static SeriesWorkspace CreateWorkspace()
+    public static SeriesWorkspace CreateWorkspace(RaceEnvironment? environment = null)
     {
         var decoders = new AlgeDecoderFactory();
-        return new(new SqliteSeriesFileStore(decoders), decoders);
+        return new(new SqliteSeriesFileStore(decoders, environment), decoders, environment);
     }
 
     /// <summary>Works on a copy of an event file, so the file itself is never opened by the application.</summary>

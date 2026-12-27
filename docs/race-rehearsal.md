@@ -46,12 +46,24 @@ Every racer, club and official is invented.
 
 A recording also contains what the application did in situations where another behaviour would be better. It is a record of version 0.7.2, not a requirement. In `interrupted-capture`, for example, the results XML is refused at the end of the race, because a capture that was cut off by a power failure never gets an end time.
 
+## Running the recorded races again
+
+`RaceReplayTests` runs with the desktop tests. It does every recorded step again in the present application, through the same view models. It fails when
+
+- the operator is told something else after a step than in the recording: another message, next racer, racers on the course, input on HOLD or impulses to review;
+- the outcome of the race differs from `outcome.txt`.
+
+The application takes the present time, new identities, draw seeds and the name of the Windows account from `RaceEnvironment`. The test supplies the clock, the seeds and the racer identities of the recording. The draw sorts racers without a FIS code by their identity, so a Club race needs those too. Every other identity is a rising number, and the clock stands still during a step, so a race runs the same way every time.
+
+The timing devices are scripted, but the capture, the event file and the calculations are the real ones.
+
 ## What the recordings do not cover
 
 - **Event files of older versions.** Their upgrade is tested by the tests of `SeriesMigrations`.
 - **Everything outside the event file:** sending results to FIS, live timing, Race Radio, PDFs, printed receipts and backups. They have tests of their own.
 - **The timing report.** The reference and hand clock input that it needs is in the recordings, but no report is made.
 - **Other devices than a Timy on USB:** serial ports, MT1, ALGE Results and replay files. The recordings contain the packets that the USB source gives to the application, not the USB connection.
+- **Several things at the same time.** Each step ends before the next one begins.
 - **The mouse and the keyboard.** The steps use the commands and fields that the views are bound to, without the views.
 
 ## Recording
