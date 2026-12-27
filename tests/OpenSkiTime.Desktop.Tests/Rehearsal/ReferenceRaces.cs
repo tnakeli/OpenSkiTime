@@ -2,6 +2,7 @@ using System.Globalization;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Tests.FullRace;
 using OpenSkiTime.Timing;
+using Xunit;
 
 namespace OpenSkiTime.Tests.Rehearsal;
 
@@ -408,11 +409,14 @@ internal static class ReferenceRaces
         // The seventh racer starts before the sixth, and both are on the course at the same time.
         run.StartsAs = entries => [.. entries[..5], entries[6], entries[5], .. entries[7..]];
         run.After[(Key(5), "start")] = async _ => await office.DoAsync(new MoveInQueue(order[6].Bib, order[5].Bib));
-        // Somebody crossed the intermediate a second before the second racer started; the impulse arrives after the start.
+        // Somebody crossed the intermediate just before the second racer started; the impulse arrives after the start. It is
+        // newer than the impulse of the first racer there, so only the start tells that it is not the second racer's.
         run.After[(Key(2), "start")] = async x =>
         {
-            await office.ImpulseAsync(2, x.Start - 10_000_000);
-            await office.DoAsync(new IgnoreTime("intermediate:1", RaceOffice.Clock(x.Start - 10_000_000), "Course worker crossed the light beam"));
+            var crossed = x.Start - 3_000_000;
+            Assert.True(crossed > run.Plan(order[0], 0).Splits[0], "The first racer must have passed the intermediate already.");
+            await office.ImpulseAsync(2, crossed);
+            await office.DoAsync(new IgnoreTime("intermediate:1", RaceOffice.Clock(crossed), "Course worker crossed the light beam"));
         };
         // An impulse that is older than the finish before it.
         run.After[(Key(3), "finish")] = async x =>
