@@ -34,3 +34,4 @@
 *.pfx   binary
 *.dll   binary
 *.exe   binary
+*.gz    binary

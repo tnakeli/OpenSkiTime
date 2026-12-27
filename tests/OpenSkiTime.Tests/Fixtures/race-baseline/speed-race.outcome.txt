@@ -1,0 +1,190 @@
+EVENT Synthetic Alpine Cup 2026 | Synthetic Fell | Synthetic Ski Club | 2026-12-12 - 2026-12-12 | FIN | 2026/27
+  category N10: 2017-2019 Female
+  category M10: 2017-2019 Male
+  category N12: 2015-2016 Female
+  category M12: 2015-2016 Male
+  category N14: 2013-2014 Female
+  category M14: 2013-2014 Male
+  category N16: 2011-2012 Female
+  category M16: 2011-2012 Male
+  category N18: 2009-2010 Female
+  category M18: 2009-2010 Male
+  category N21: 2006-2008 Female
+  category M21: 2006-2008 Male
+  category NY: 1850-2005 Female
+  category MY: 1850-2005 Male
+
+COMPETITION DHW | Synthetic Women's Downhill | 2026-12-12 | Downhill | Fis | runs 1 | intermediates 3 | codex 9123
+  ENTRIES 12
+    990102 VIRELLI Tilda | 2000 CZE Female | Aurora Alpine
+    990104 VALUNEN Kaisu | 2007 SUI Female | Glacier Line
+    990105 NIVOLAN Aino | 2002 SLO Female | Ember Peak
+    990109 KAROLAN Riina | 2002 NOR Female | Highland Edge
+    990113 TAVULLA Noora | 2005 ITA Female | Juniper Slopes
+    990117 ORAOLAN Noora | 1998 AUT Female | Ember Peak
+    990123 SALUNEN Liisa | 2003 CAN Female | Aurora Alpine
+    990131 MERELLI Aino | 2003 CZE Female | Highland Edge
+    990142 JALONEN Hilla | 2007 SWE Female | Glacier Line
+    990156 VALELLI Cilla | 2004 SWE Female | Glacier Line
+    990164 HAVELLI Ines | 2008 CZE Female | Highland Edge
+    990196 MERITTI Cilla | 2001 SUI Female | Icefall Club
+  RUN 1 START LIST Female revision 1
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed E94B801ABD35F85BCFBD41C78AA3FFDB | points list 0527
+    first group 15, reverse 30, first bib 1, skipped
+      1. bib   1 990113 TAVULLA Noora | First group |  | 24.72
+      2. bib   2 990123 SALUNEN Liisa | First group |  | 38.87
+      3. bib   3 990131 MERELLI Aino | First group |  | 49.57
+      4. bib   4 990164 HAVELLI Ines | First group |  | 94.93
+      5. bib   5 990142 JALONEN Hilla | First group |  | 64.60
+      6. bib   6 990156 VALELLI Cilla | First group |  | 83.99
+      7. bib   7 990117 ORAOLAN Noora | First group |  | 30.38
+      8. bib   8 990105 NIVOLAN Aino | First group |  | 13.67
+      9. bib   9 990104 VALUNEN Kaisu | First group |  | 12.20
+     10. bib  10 990109 KAROLAN Riina | First group |  | 19.02
+     11. bib  11 990102 VIRELLI Tilda | First group |  | 9.88
+     12. bib  12 990196 MERITTI Cilla | No points |  |
+  RUN 1 TIMING revision 1 | real timing | complete
+    capture Timy 2/3 · USB | closed | packets 52 sha256 93D239F9216DE435
+      1 bib   7 ORAOLAN Noora Finished 1:42.86 | start #21 finish #29 I1 0:26.41 I2 0:51.62 I3 1:17.40
+      2 bib   1 TAVULLA Noora Finished 1:43.80 | start #1 finish #7 I1 0:26.90 I2 0:53.20 I3 1:19.84
+      3 bib  11 VIRELLI Tilda Finished 1:44.03 | start #41 finish #49 I1 0:27.35 I2 0:52.33 I3 1:18.11
+      4 bib   5 JALONEN Hilla Finished 1:44.08 | start #13 finish #19 I1 0:26.62 I2 0:53.62 I3 1:20.03
+      5 bib   2 SALUNEN Liisa Finished 1:44.52 | start #4 finish #12 I1 0:27.99 I2 0:53.58 I3 1:19.21
+      5 bib   8 NIVOLAN Aino Finished 1:44.52 | start #26 finish #34 I1 0:27.95 I2 0:52.43 I3 1:19.72
+      7 bib  10 KAROLAN Riina Finished 1:44.66 | start #36 finish #44 I1 0:26.95 I2 0:53.27 I3 1:19.27
+      8 bib   6 VALELLI Cilla Finished 1:46.19 | start #16 finish #24 I1 0:26.97 I2 0:55.08 I3 1:21.29
+      9 bib   9 VALUNEN Kaisu Finished 1:46.82 | start #31 finish #39 I1 0:27.77 I2 0:53.48 I3 1:20.16
+     10 bib  12 MERITTI Cilla Finished 1:47.28 | start #46 finish #52 I1 0:28.05 I2 0:55.51 I3 1:22.01
+      - bib   3 MERELLI Aino DNF  | start #9 finish - I1 0:26.63 I2 — I3 —
+      - bib   4 HAVELLI Ines DNS  | start - finish - I1 — I2 — I3 —
+      #1 start 10:00:01.6510 -> bib 1 | Assigned
+      #2 I1 10:00:28.5596 -> bib 1 | Assigned
+      #3 I2 10:00:54.8544 -> bib 1 | Assigned
+      #4 start 10:01:00.5232 -> bib 2 | Assigned
+      #5 I3 10:01:21.4967 -> bib 1 | Assigned
+      #6 I1 10:01:28.5197 -> bib 2 | Assigned
+      #7 finish 10:01:45.4598 -> bib 1 | Assigned
+      #8 I2 10:01:54.1126 -> bib 2 | Assigned
+      #9 start 10:02:01.5670 -> bib 3 | Assigned
+      #10 I3 10:02:19.7420 -> bib 2 | Assigned
+      #11 I1 10:02:28.2025 -> bib 3 | Assigned
+      #12 finish 10:02:45.0440 -> bib 2 | Assigned
+      #13 start 10:04:01.8554 -> bib 5 | Assigned
+      #14 I1 10:04:28.4828 -> bib 5 | Assigned
+      #15 I2 10:04:55.4843 -> bib 5 | Assigned
+      #16 start 10:05:00.4120 -> bib 6 | Assigned
+      #17 I3 10:05:21.8918 -> bib 5 | Assigned
+      #18 I1 10:05:27.3852 -> bib 6 | Assigned
+      #19 finish 10:05:45.9364 -> bib 5 | Assigned
+      #20 I2 10:05:55.4997 -> bib 6 | Assigned
+      #21 start 10:06:01.8886 -> bib 7 | Assigned
+      #22 I3 10:06:21.7083 -> bib 6 | Assigned
+      #23 I1 10:06:28.3063 -> bib 7 | Assigned
+      #24 finish 10:06:46.6024 -> bib 6 | Assigned
+      #25 I2 10:06:53.5142 -> bib 7 | Assigned
+      #26 start 10:07:00.9496 -> bib 8 | Assigned
+      #27 I3 10:07:19.2887 -> bib 7 | Assigned
+      #28 I1 10:07:28.9024 -> bib 8 | Assigned
+      #29 finish 10:07:44.7528 -> bib 7 | Assigned
+      #30 I2 10:07:53.3890 -> bib 8 | Assigned
+      #31 start 10:08:00.8734 -> bib 9 | Assigned
+      #32 I3 10:08:20.6762 -> bib 8 | Assigned
+      #33 I1 10:08:28.6435 -> bib 9 | Assigned
+      #34 finish 10:08:45.4697 -> bib 8 | Assigned
+      #35 I2 10:08:54.3539 -> bib 9 | Assigned
+      #36 start 10:09:01.9856 -> bib 10 | Assigned
+      #37 I3 10:09:21.0381 -> bib 9 | Assigned
+      #38 I1 10:09:28.9384 -> bib 10 | Assigned
+      #39 finish 10:09:47.6990 -> bib 9 | Assigned
+      #40 I2 10:09:55.2613 -> bib 10 | Assigned
+      #41 start 10:10:01.1186 -> bib 11 | Assigned
+      #42 I3 10:10:21.2605 -> bib 10 | Assigned
+      #43 I1 10:10:28.4740 -> bib 11 | Assigned
+      #44 finish 10:10:46.6456 -> bib 10 | Assigned
+      #45 I2 10:10:53.4511 -> bib 11 | Assigned
+      #46 start 10:11:01.2752 -> bib 12 | Assigned
+      #47 I3 10:11:19.2308 -> bib 11 | Assigned
+      #48 I1 10:11:29.3344 -> bib 12 | Assigned
+      #49 finish 10:11:45.1532 -> bib 11 | Assigned
+      #50 I2 10:11:56.7898 -> bib 12 | Assigned
+      #51 I3 10:12:23.2895 -> bib 12 | Assigned
+      #52 finish 10:12:48.5615 -> bib 12 | Assigned
+      change 1: Assignment #1 => Assignment #1 to bib 1 | Race Secretary | Race queue: expected bib
+      change 2: Assignment #2 => Assignment #2 to bib 1 | Race Secretary | Race queue: expected bib
+      change 3: Assignment #3 => Assignment #3 to bib 1 | Race Secretary | Race queue: expected bib
+      change 4: Assignment #4 => Assignment #4 to bib 2 | Race Secretary | Race queue: expected bib
+      change 5: Assignment #5 => Assignment #5 to bib 1 | Race Secretary | Race queue: expected bib
+      change 6: Assignment #6 => Assignment #6 to bib 2 | Race Secretary | Race queue: expected bib
+      change 7: Assignment #7 => Assignment #7 to bib 1 | Race Secretary | Race queue: expected bib
+      change 8: Assignment #8 => Assignment #8 to bib 2 | Race Secretary | Race queue: expected bib
+      change 9: Assignment #9 => Assignment #9 to bib 3 | Race Secretary | Race queue: expected bib
+      change 10: Assignment #10 => Assignment #10 to bib 2 | Race Secretary | Race queue: expected bib
+      change 11: Assignment #11 => Assignment #11 to bib 3 | Race Secretary | Race queue: expected bib
+      change 12: Assignment #12 => Assignment #12 to bib 2 | Race Secretary | Race queue: expected bib
+      change 13: Status racer bib 4 => Status racer bib 4 DNS | Race Secretary | Operator marked DNS
+      change 14: Status racer bib 3 => Status racer bib 3 DNF | Race Secretary | Operator marked DNF
+      change 15: Assignment #13 => Assignment #13 to bib 5 | Race Secretary | Race queue: expected bib
+      change 16: Assignment #14 => Assignment #14 to bib 5 | Race Secretary | Race queue: expected bib
+      change 17: Assignment #15 => Assignment #15 to bib 5 | Race Secretary | Race queue: expected bib
+      change 18: Assignment #16 => Assignment #16 to bib 6 | Race Secretary | Race queue: expected bib
+      change 19: Assignment #17 => Assignment #17 to bib 5 | Race Secretary | Race queue: expected bib
+      change 20: Assignment #18 => Assignment #18 to bib 6 | Race Secretary | Race queue: expected bib
+      change 21: Assignment #19 => Assignment #19 to bib 5 | Race Secretary | Race queue: expected bib
+      change 22: Assignment #20 => Assignment #20 to bib 6 | Race Secretary | Race queue: expected bib
+      change 23: Assignment #21 => Assignment #21 to bib 7 | Race Secretary | Race queue: expected bib
+      change 24: Assignment #22 => Assignment #22 to bib 6 | Race Secretary | Race queue: expected bib
+      change 25: Assignment #23 => Assignment #23 to bib 7 | Race Secretary | Race queue: expected bib
+      change 26: Assignment #24 => Assignment #24 to bib 6 | Race Secretary | Race queue: expected bib
+      change 27: Assignment #25 => Assignment #25 to bib 7 | Race Secretary | Race queue: expected bib
+      change 28: Assignment #26 => Assignment #26 to bib 8 | Race Secretary | Race queue: expected bib
+      change 29: Assignment #27 => Assignment #27 to bib 7 | Race Secretary | Race queue: expected bib
+      change 30: Assignment #28 => Assignment #28 to bib 8 | Race Secretary | Race queue: expected bib
+      change 31: Assignment #29 => Assignment #29 to bib 7 | Race Secretary | Race queue: expected bib
+      change 32: Assignment #30 => Assignment #30 to bib 8 | Race Secretary | Race queue: expected bib
+      change 33: Assignment #31 => Assignment #31 to bib 9 | Race Secretary | Race queue: expected bib
+      change 34: Assignment #32 => Assignment #32 to bib 8 | Race Secretary | Race queue: expected bib
+      change 35: Assignment #33 => Assignment #33 to bib 9 | Race Secretary | Race queue: expected bib
+      change 36: Assignment #34 => Assignment #34 to bib 8 | Race Secretary | Race queue: expected bib
+      change 37: Assignment #35 => Assignment #35 to bib 9 | Race Secretary | Race queue: expected bib
+      change 38: Assignment #36 => Assignment #36 to bib 10 | Race Secretary | Race queue: expected bib
+      change 39: Assignment #37 => Assignment #37 to bib 9 | Race Secretary | Race queue: expected bib
+      change 40: Assignment #38 => Assignment #38 to bib 10 | Race Secretary | Race queue: expected bib
+      change 41: Assignment #39 => Assignment #39 to bib 9 | Race Secretary | Race queue: expected bib
+      change 42: Assignment #40 => Assignment #40 to bib 10 | Race Secretary | Race queue: expected bib
+      change 43: Assignment #41 => Assignment #41 to bib 11 | Race Secretary | Race queue: expected bib
+      change 44: Assignment #42 => Assignment #42 to bib 10 | Race Secretary | Race queue: expected bib
+      change 45: Assignment #43 => Assignment #43 to bib 11 | Race Secretary | Race queue: expected bib
+      change 46: Assignment #44 => Assignment #44 to bib 10 | Race Secretary | Race queue: expected bib
+      change 47: Assignment #45 => Assignment #45 to bib 11 | Race Secretary | Race queue: expected bib
+      change 48: Assignment #46 => Assignment #46 to bib 12 | Race Secretary | Race queue: expected bib
+      change 49: Assignment #47 => Assignment #47 to bib 11 | Race Secretary | Race queue: expected bib
+      change 50: Assignment #48 => Assignment #48 to bib 12 | Race Secretary | Race queue: expected bib
+      change 51: Assignment #49 => Assignment #49 to bib 11 | Race Secretary | Race queue: expected bib
+      change 52: Assignment #50 => Assignment #50 to bib 12 | Race Secretary | Race queue: expected bib
+      change 53: Assignment #51 => Assignment #51 to bib 12 | Race Secretary | Race queue: expected bib
+      change 54: Assignment #52 => Assignment #52 to bib 12 | Race Secretary | Race queue: expected bib
+  RESULTS
+      1 bib   7 990117 ORAOLAN Noora | 1:42.86 | — | 1:42.86 |
+      2 bib   1 990113 TAVULLA Noora | 1:43.80 | — | 1:43.80 |
+      3 bib  11 990102 VIRELLI Tilda | 1:44.03 | — | 1:44.03 |
+      4 bib   5 990142 JALONEN Hilla | 1:44.08 | — | 1:44.08 |
+      5 bib   2 990123 SALUNEN Liisa | 1:44.52 | — | 1:44.52 |
+      5 bib   8 990105 NIVOLAN Aino | 1:44.52 | — | 1:44.52 |
+      7 bib  10 990109 KAROLAN Riina | 1:44.66 | — | 1:44.66 |
+      8 bib   6 990156 VALELLI Cilla | 1:46.19 | — | 1:46.19 |
+      9 bib   9 990104 VALUNEN Kaisu | 1:46.82 | — | 1:46.82 |
+     10 bib  12 990196 MERITTI Cilla | 1:47.28 | — | 1:47.28 |
+      - bib   3 990131 MERELLI Aino | — | — | — | DNF run 1
+      - bib   4 990164 HAVELLI Ines | — | — | — | DNS run 1
+    penalty 4.32 applied 23.00 | A 79.49 B 79.49 C 115.80 | F 1250
+      bib   1 race points 11.42
+      bib   2 race points 20.17
+      bib   5 race points 14.83
+      bib   6 race points 40.47
+      bib   7 race points 0
+      bib   8 race points 20.17
+      bib   9 race points 48.12
+      bib  10 race points 21.87
+      bib  11 race points 14.22
+      bib  12 race points 53.71
+  RESULTS XML revision 1 | FIN9123.xml | penalty 4.32 applied 23.0 | sha256 5F20D56FDD9D78A3
