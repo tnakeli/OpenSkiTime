@@ -1,6 +1,6 @@
 # AI control plan
 
-Status: proposal, not implemented. Written 2026-12-27 against `master` at `35979c0`. Revised the same day after two independent reviews and further decisions (D8–D10); see [section 16](#16-review-record).
+Status: proposal, not implemented. Written 2026-12-27 against `master` at `35979c0`. Revised the same day after two independent reviews and further decisions (D8–D11); see [section 16](#16-review-record).
 
 ## 1. Goal
 
@@ -20,6 +20,7 @@ An operator can run OpenSkiTime with its own user interface or with an AI agent 
 | D8 | While a competitor is on course, an agent can never leave Timing, stop it or change the run. Only the operator can, in the user interface, after the same confirmation question as today. |
 | D9 | Receipt times may come from OpenSkiTime's own reading or from an agent. They need no approval of their own: the operator approves them by approving the send to FIS. |
 | D10 | The CLI, MCP and their documentation always match the application. A pull request that changes what the operator can do changes the command too ([section 6](#keeping-the-cli-mcp-and-documentation-up-to-date)). |
+| D11 | The heavy tests exist only for the refactoring. A pull request runs a small, time-limited set, and once the new architecture has been shown to work, the extra CI load is removed ([section 12](#removing-the-extra-ci-load)). |
 
 ### Not in scope
 
@@ -398,7 +399,7 @@ Each milestone is one or more pull requests to `master`, with tests green and th
 | **6c PDF Factory** | Profile, custom PDFs, generation | Files are never replaced without approval |
 | **6d Live** | Channels, consent scope, documents, announcements, radio | No path publishes outside the approved scope |
 | **7 AI repository** | Skills, client packages, evals, setup sentence | With OpenSkiTime installed and AI control turned on, Claude Code and Codex are set up from one sentence; Claude Desktop from the package |
-| **8 UI cleanup** | One view model per view | `MainViewModel` holds only navigation |
+| **8 UI cleanup** | One view model per view. Then the extra CI load is removed ([section 12](#removing-the-extra-ci-load)) | `MainViewModel` holds only navigation; `Checks` runs only the permanent tests |
 | **9 Release** | Website, README, privacy, user guide, changelog, tutorial | A new MINOR version is released, then the site is deployed |
 
 Each feature moves in the same way: check that the rehearsal covers it, move the decision into a use case, make the view model call it, register the command, delete the old code. No second path is left behind, and the architecture tests tighten in the same pull request. Moving code and changing behaviour are never in the same pull request.
@@ -432,9 +433,9 @@ flowchart LR
 
 | Layer | What it does | When |
 |---|---|---|
-| **Reference races** | About 12 chosen races: two-run FIS slalom with 100 racers, speed race with intermediates, Club race with blocks, late entry, redraw, missing finish and EET, double and malformed impulses, wrong assignment and undo, printed device memory, run change with B Clock and hand clocks, interrupted capture, files from older versions | Every pull request |
-| **Random races** | A seeded generator builds races and picks legal actions at random. The result of each seed is compared with the baseline, and a failing seed becomes a permanent scenario | Hundreds on every pull request, thousands every night |
-| **Crashes** | The same races with the application killed just before and after commits, acknowledgements and external sends, then reopened | Every night |
+| **Reference races** | About 12 chosen races, one with 100 racers and the others with about 10: two-run FIS slalom, speed race with intermediates, Club race with blocks, late entry, redraw, missing finish and EET, double and malformed impulses, wrong assignment and undo, printed device memory, run change with B Clock and hand clocks, interrupted capture, files from older versions. They run through the view models; two of them also through the CLI and MCP, which call the same use cases | Every pull request that runs the application tests, in at most 2 minutes |
+| **Random races** | A seeded generator builds races and picks legal actions at random. The result of each seed is compared with the baseline, and a failing seed becomes a permanent scenario | Every night, within a fixed time. Also started by hand on the pull requests of milestones 1b, 5a and 5b, before they are merged |
+| **Crashes** | The same races with the application killed just before and after commits, acknowledgements and external sends, then reopened | Every night, and by hand with the random races |
 | **Load** | The device stress test while a backup runs and PDFs are generated; from milestone 2 also with an agent reading and one slow client, from 3b with an agent writing | Milestones 1b to 6d, and before a release |
 | **Re-timing real races** | The maintainer's own `.ost` files are copied and opened in the new version; times, results and XML must match what was saved. The files stay on that computer and never enter Git | Milestones 1b, 5a and 5b, and before a release |
 | **Real devices** | Timy and MT1 on the test bench, then beside the main timing at a race | 5a, 5b and before a release |
@@ -456,6 +457,28 @@ flowchart LR
 **Testing the test.** A rehearsal that cannot fail proves nothing. In milestone 0b, at least 20 faults are planted one at a time, for example rounding instead of truncation, a lost HOLD, a swapped run, a skipped impulse, a missing audit row. The rehearsal must catch every one; a fault that slips through means a missing scenario. This is repeated in 5a.
 
 One command runs the fast layers locally and in CI and prints one line per scenario. If the rehearsal fails, the pull request is not merged.
+
+### Removing the extra CI load
+
+Today's full-race tests run four races of 100 racers and take 217 seconds in CI. Hundreds of races on every pull request would therefore take hours. For that reason the rehearsal has a limit from the start: at most 2 minutes on a pull request. If it grows past that, races are made smaller or moved to the nightly run; the limit is not raised. The nightly run is a workflow of its own, so it never delays a pull request or a release.
+
+Most of the rehearsal proves that moving the code changed nothing. That question ends with the refactoring, so its cost ends too. The removal is the last pull request of milestone 8, when all of these hold:
+
+- Milestones 1a to 6d are merged and no old code path is left.
+- The random races and crash tests have passed on 14 consecutive nights, and the last code moves are included in them.
+- The load test, the re-timing of real races and the device test have passed on the finished architecture.
+- The maintainer has approved the removal.
+
+| Part | After the removal |
+|---|---|
+| Reference races | Stay, because they also protect later changes. Full-race tests that they cover are deleted |
+| Random races | Weekly for a fixed time, or removed. The generator stays and can be started by hand |
+| Crashes | Two or three chosen cases stay in the weekly run |
+| Comparison with the recordings of 0a, planted faults | Removed. The tagged commit stays |
+| Nightly workflow | Removed |
+| Load, real races, real devices | By hand before a release that changes timing, persistence or devices |
+
+A test that found a real fault during the refactoring is never deleted without a smaller test for the same fault. If a later change is as large as this one, the heavy runs can be taken back from Git history.
 
 ### Other checks
 
@@ -514,6 +537,7 @@ Rules that keep this safe:
 | The agent and the operator overwrite each other | Targets, original values in every editor, recorded origin, undo |
 | An agent acts on a wrong assumption during a race | Explicit targets, race-day skill, undo, approval for what cannot be undone |
 | Too many approvals, so they are clicked without reading | Only effects that persist outside or cannot be restored; publishing is approved once per scope |
+| Heavy tests slow down every later change | A 2-minute limit on pull requests, heavy runs only at night or by hand, removal at the end of milestone 8 |
 | The scope grows until nothing ships | Milestone 2 is useful alone, and every later one ships alone |
 | Clients change their plugin formats | Client files are thin and released separately |
 
@@ -555,4 +579,4 @@ Reviewer: Codex `gpt-6.3-astra`, reasoning effort `xhigh`, 2026-12-27, static re
 | M1–M7 | Accepted: sections 3, 4, 6, 8, 12 and 13 |
 | L1–L3 | Accepted: sections 11, 12 and 13 |
 
-The corrections made after the second review have been checked by the author only.
+The corrections made after the second review have been checked by the author only. So has decision D11, which the maintainer made later the same day: lighter tests on pull requests, and removal of the extra CI load after the refactoring.
