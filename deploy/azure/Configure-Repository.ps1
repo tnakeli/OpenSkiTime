@@ -58,8 +58,10 @@ $branch = @{
     conditions=@{ref_name=@{include=@('refs/heads/master');exclude=@()}};
     rules=@(
         @{type='deletion'},@{type='non_fast_forward'},
-        @{type='pull_request';parameters=@{required_approving_review_count=1;dismiss_stale_reviews_on_push=$true;require_code_owner_review=$true;require_last_push_approval=$false;required_review_thread_resolution=$true}},
-        @{type='required_status_checks';parameters=@{strict_required_status_checks_policy=$true;required_status_checks=@(@{context='Secrets'},@{context='Website'},@{context='Windows tests'},@{context='Infrastructure'},@{context='Windows security'},@{context='Container security'})}}
+        @{type='pull_request';parameters=@{required_approving_review_count=1;dismiss_stale_reviews_on_push=$true;require_code_owner_review=$true;require_last_push_approval=$false;required_review_thread_resolution=$true;allowed_merge_methods=@('merge')}},
+        # A branch need not be up to date: master runs every check on the merged result. Merge commits only, so that each
+        # merge gets one complete master run.
+        @{type='required_status_checks';parameters=@{strict_required_status_checks_policy=$false;required_status_checks=@(@{context='Secrets'},@{context='Website'},@{context='Windows tests'},@{context='Infrastructure'},@{context='Windows security'},@{context='Container security'})}}
     )
 }
 $tags = @{

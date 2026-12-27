@@ -8,6 +8,10 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
+    # Groups apply to version updates only; each security update has its own pull request.
+    groups:
+      github-actions:
+        patterns: ["*"]
   - package-ecosystem: nuget
     directory: /
     schedule:
@@ -34,3 +38,6 @@ updates:
         patterns: ["Microsoft.EntityFrameworkCore*", "Microsoft.Extensions.*", "System.*"]
       test-tools:
         patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "coverlet.*"]
+      # The first matching group decides, so this one takes what the others leave.
+      other-packages:
+        patterns: ["*"]
