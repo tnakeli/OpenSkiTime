@@ -1,0 +1,365 @@
+PDF GSW/GSW_2026-12-12_Entries.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category GS pts
+  990140 LUMONEN Maija 2008 SLO Highland Edge N21 61.17
+  990167 LUMUNEN Zelda 1998 FRA Aurora Alpine NY 99.45
+  990120 ORAONEN Cilla 2000 USA Juniper Slopes NY 34.43
+  990182 SALESKI Kaisu 2008 GER Icefall Club N21 119.73
+  990148 SORULLA Saga 1999 CAN Frost Valley NY 73.62
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95
+  990108 TUNITTI Saga 2004 CAN Highland Edge NY 17.58
+  990129 VIRULLA Eevi 2004 FIN Glacier Line NY 46.99
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_Entries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Category
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category GS pts
+  N21 (2)
+  990140 LUMONEN Maija 2008 SLO Highland Edge N21 61.17
+  990182 SALESKI Kaisu 2008 GER Icefall Club N21 119.73
+  NY (6)
+  990167 LUMUNEN Zelda 1998 FRA Aurora Alpine NY 99.45
+  990120 ORAONEN Cilla 2000 USA Juniper Slopes NY 34.43
+  990148 SORULLA Saga 1999 CAN Frost Valley NY 73.62
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95
+  990108 TUNITTI Saga 2004 CAN Highland Edge NY 17.58
+  990129 VIRULLA Eevi 2004 FIN Glacier Line NY 46.99
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_Entries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Nation
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category GS pts
+  CAN (2)
+  990148 SORULLA Saga 1999 CAN Frost Valley NY 73.62
+  990108 TUNITTI Saga 2004 CAN Highland Edge NY 17.58
+  FIN (1)
+  990129 VIRULLA Eevi 2004 FIN Glacier Line NY 46.99
+  FRA (1)
+  990167 LUMUNEN Zelda 1998 FRA Aurora Alpine NY 99.45
+  GER (1)
+  990182 SALESKI Kaisu 2008 GER Icefall Club N21 119.73
+  SLO (1)
+  990140 LUMONEN Maija 2008 SLO Highland Edge N21 61.17
+  SWE (1)
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95
+  USA (1)
+  990120 ORAONEN Cilla 2000 USA Juniper Slopes NY 34.43
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_Entries_ByPoints.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Points
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Points list: Synthetic FIS points list 5 (0527)
+  Rank Name Year Nation Club GS pts
+  Women (8)
+  1 TUNAVIK Jonna 2002 SWE Juniper Slopes 7.95
+  2 TUNITTI Saga 2004 CAN Highland Edge 17.58
+  3 ORAONEN Cilla 2000 USA Juniper Slopes 34.43
+  4 VIRULLA Eevi 2004 FIN Glacier Line 46.99
+  5 LUMONEN Maija 2008 SLO Highland Edge 61.17
+  6 SORULLA Saga 1999 CAN Frost Valley 73.62
+  7 LUMUNEN Zelda 1998 FRA Aurora Alpine 99.45
+  8 SALESKI Kaisu 2008 GER Icefall Club 119.73
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_OfficialResults.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Official Results
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Category: FIS
+  Technical delegate: SYNTHDELEGATE Tanja SWE
+  Chief of race: RACECHIEF Synthetic FIN
+  Referee: REFEREE Synthetic FIN
+  Course chief: COURSECHIEF Synthetic FIN
+  Start referee: STARTREFEREE Synthetic FIN
+  Finish referee: FINISHREFEREE Synthetic FIN
+  Chief of timing: TIMINGCHIEF Synthetic FIN
+  Run 1 | Synthetic Fell | Gates 54 / Turns 52 | Start 10:00 | Homologation 99999/12/26
+  Run 2 | Synthetic Fell | Gates 54 / Turns 52 | Start 13:00 | Homologation 99999/12/26
+  Women
+  Rank Bib Code Name Year Nation Run 1 Run 2 Total Status Race pts
+  1 4 990108 TUNITTI Saga 2004 CAN 1:02.27 1:02.11 2:04.38 0.00
+  2 7 990129 VIRULLA Eevi 2004 FIN 1:03.10 1:02.33 2:05.43 8.53
+  3 6 990140 LUMONEN Maija 2008 SLO 1:02.69 1:02.81 2:05.50 9.09
+  4 5 990101 TUNAVIK Jonna 2002 SWE 1:01.75 1:03.95 2:05.70 10.72
+  5 8 990167 LUMUNEN Zelda 1998 FRA 1:02.32 1:04.89 2:07.21 22.98
+  6 3 990182 SALESKI Kaisu 2008 GER 1:01.68 1:05.67 2:07.35 24.12
+  7 2 990148 SORULLA Saga 1999 CAN 1:02.66 1:04.80 2:07.46 25.01
+  8 1 990120 ORAONEN Cilla 2000 USA 1:02.51 1:05.32 2:07.83 28.01
+  Applied penalty: 27.99
+  FIS XML revision 1 | 2026-12-27 20:15 +00:00
+  Technical delegate signature (manual)
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_PenaltyCalculation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Penalty Calculation
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Women | FIS list 0527
+  Top ten classified
+  Rank Bib Name Listed points Race points Selected for A / C
+  1 4 TUNITTI Saga 17.58 0 Yes
+  2 7 VIRULLA Eevi 46.99 8.53 Yes
+  3 6 LUMONEN Maija 61.17 9.09 Yes
+  4 5 TUNAVIK Jonna 7.95 10.72 Yes
+  5 8 LUMUNEN Zelda 99.45 22.98
+  6 3 SALESKI Kaisu 119.73 24.12
+  7 2 SORULLA Saga 73.62 25.01
+  8 1 ORAONEN Cilla 34.43 28.01 Yes
+  Best five classified among the top ten
+  Bib Name Listed points Used points Race points Note
+  5 TUNAVIK Jonna 7.95 7.95 10.72
+  4 TUNITTI Saga 17.58 17.58 0
+  1 ORAONEN Cilla 34.43 34.43 28.01
+  7 VIRULLA Eevi 46.99 46.99 8.53
+  6 LUMONEN Maija 61.17 61.17 9.09
+  Best five started
+  Bib Name Listed points Used points Race points Note
+  5 TUNAVIK Jonna 7.95 7.95
+  4 TUNITTI Saga 17.58 17.58
+  1 ORAONEN Cilla 34.43 34.43
+  7 VIRULLA Eevi 46.99 46.99
+  6 LUMONEN Maija 61.17 61.17
+  A = 168.12 B = 168.12 C = 56.35
+  Calculated penalty = 27.99
+  Correction Z = 0.00 Adder = 0.00
+  Minimum = 23.00 Maximum = 999.99
+  Applied penalty = 27.99 F = 1010 Points cap = 220.00
+  Double minimum: False
+  Technical delegate signature (manual)
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_RefereeReport_Run1.pdf: 1 pages
+ PAGE 1
+  REPORT BY THE REFEREE
+  Run 1
+  Place Country Codex
+  Synthetic Fell FIN 9123
+  Name of the Event Date
+  Synthetic Women's Giant Slalom 12.12.2026
+  Category Gender Event
+  FIS Women GS
+  The following competitors have been disqualified according to ICR:
+  No. Name - Surname Nat. Gate Number. Gate Judge Notes
+  Did not start (N°)
+  Not permitted to start (N°)
+  Did not finish (N°)
+  Time published Deadline Date The Referee
+  REFEREE Synthetic FIN
+  INTERNATIONAL
+  SKI AND SNOWBOARD
+  FEDERATION
+PDF GSW/GSW_2026-12-12_RefereeReport_Run2.pdf: 1 pages
+ PAGE 1
+  REPORT BY THE REFEREE
+  Run 2
+  Place Country Codex
+  Synthetic Fell FIN 9123
+  Name of the Event Date
+  Synthetic Women's Giant Slalom 12.12.2026
+  Category Gender Event
+  FIS Women GS
+  The following competitors have been disqualified according to ICR:
+  No. Name - Surname Nat. Gate Number. Gate Judge Notes
+  Did not start (N°)
+  Not permitted to start (N°)
+  Did not finish (N°)
+  Time published Deadline Date The Referee
+  REFEREE Synthetic FIN
+  INTERNATIONAL
+  SKI AND SNOWBOARD
+  FEDERATION
+PDF GSW/GSW_2026-12-12_StartList_Run1.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Start List - Run 1
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Pos Bib Code Name Year Nation Club GS pts
+  Women (8)
+  1 1 990120 ORAONEN Cilla 2000 USA Juniper Slopes 34.43
+  2 2 990148 SORULLA Saga 1999 CAN Frost Valley 73.62
+  3 3 990182 SALESKI Kaisu 2008 GER Icefall Club 119.73
+  4 4 990108 TUNITTI Saga 2004 CAN Highland Edge 17.58
+  5 5 990101 TUNAVIK Jonna 2002 SWE Juniper Slopes 7.95
+  6 6 990140 LUMONEN Maija 2008 SLO Highland Edge 61.17
+  7 7 990129 VIRULLA Eevi 2004 FIN Glacier Line 46.99
+  8 8 990167 LUMUNEN Zelda 1998 FRA Aurora Alpine 99.45
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_StartList_Run2.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Start List - Run 2
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Pos Bib Code Name Year Nation Club Gap
+  Women (8)
+  1 7 990129 VIRULLA Eevi 2004 FIN Glacier Line +1.42
+  2 6 990140 LUMONEN Maija 2008 SLO Highland Edge +1.01
+  3 2 990148 SORULLA Saga 1999 CAN Frost Valley +0.98
+  4 1 990120 ORAONEN Cilla 2000 USA Juniper Slopes +0.83
+  5 8 990167 LUMUNEN Zelda 1998 FRA Aurora Alpine +0.64
+  6 4 990108 TUNITTI Saga 2004 CAN Highland Edge +0.59
+  7 5 990101 TUNAVIK Jonna 2002 SWE Juniper Slopes +0.07
+  8 3 990182 SALESKI Kaisu 2008 GER Icefall Club 0.00
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_TimingReport.pdf: 1 pages
+ PAGE 1
+  Timing & Data Technical Report Alpine
+  To accompany the TD report please transmit immediately only as XML and NOT as PDF or NOT in paper format to FIS.
+  One timing report required for each codex.
+  Location Synthetic Fell Category FIS
+  Season
+  2027
+  Nation FIN Competition Giant Slalom
+  Event name Synthetic Women's Giant Gender Women
+  Competition
+  Slalom
+  9123
+  Codex
+  Competition
+  Date 12.12.26
+  TIMING DEVICES Brand/Company Model Serial No Homologation No
+  System A Timer (at finish) Synthetic Model 1 SN-1 HOM-1
+  System B Timer (at finish) Synthetic Model 2 SN-2 HOM-2
+  Timer A Start (if used) -
+  Timer B Start (if used) -
+  Start Device Synthetic Model 3 SN-3 HOM-3
+  Finish Cell A Synthetic Model 5 SN-5 HOM-5
+  Finish Cell B Synthetic Model 6 SN-6 HOM-6
+  Photo Finish A -
+  Photo Finish B -
+  TIMING SUPPORT DEVICES Brand/Company Model Specifications
+  Video finish -
+  Software company Software name/version
+  Result software
+  OpenSkiTime OpenSkiTime <version>
+  System A System B Voice connection
+  Connection to start
+  Cable Cable Radio
+  System A System B
+  SYNCHRONIZATION Hand
+  (at finish) (at finish)
+  Syncronization time 08:30:00.0000 08:30:00.0000
+  Syncronization confirmation 08:45:00.0000 08:45:00.0000
+  TIMING 1st Run 2nd Run
+  Time of day (TOD) expressed in precision
+  used for net time calculations equal to the System A System B Hand System A System B Hand
+  precision of the timing device.
+  Start TOD First 10:00:01.8602 10:00:01.8726 10:00:01.9700 13:00:00.2394 13:00:00.2518 13:00:00.3400
+  Finish TOD First 10:01:04.3717 10:01:04.3840 10:01:04.3717 13:01:02.5719 13:01:02.5844 13:01:02.5719
+  Net Time System A / BIB First 1:02.51 1 1:02.33 7
+  Start TOD Last 10:08:10.2624 10:08:10.2744 10:08:10.3700 13:08:10.0148 13:08:10.0266 13:08:10.1200
+  Finish TOD Last 10:09:12.5845 10:09:12.5974 10:09:12.5845 13:09:15.6890 13:09:15.7015 13:09:15.6890
+  Net Time System A / BIB Last 1:02.32 8 1:05.67 3
+  Net Time System A / BIB Best 1:01.68 3 1:02.11 4
+  Were all results from system A? Yes X No
+  Comments run 1 Comments run 2
+  We certify that the timing and calculations of this event adhered to the FIS rules. Yes X No
+  Technical Delegate Chief of Timing and Calculation Timing Company
+  Name/Nation Tanja SYNTHDELEGATE (SWE) Name/Nation Company
+  TD Number 9001 Telephone Name/Nation TIMEKEEPER Synthetic (FIN)
+  Email Telephone +358 000 000
+  Email timing@example.invalid
+  Signature Signature
+  Created at 2026-12-27 20:17:21 (<version>) page 1 of 1 Timing Report version used OpenSkiTime <version>
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  S
+  Code Name Year Nation Club Category GS pts
+  G
+  Women (8)
+  990140 LUMONEN Maija 2008 SLO Highland Edge N21 61.17 X
+  990167 LUMUNEN Zelda 1998 FRA Aurora Alpine NY 99.45 X
+  990120 ORAONEN Cilla 2000 USA Juniper Slopes NY 34.43 X
+  990182 SALESKI Kaisu 2008 GER Icefall Club N21 119.73 X
+  990148 SORULLA Saga 1999 CAN Frost Valley NY 73.62 X
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95 X
+  990108 TUNITTI Saga 2004 CAN Highland Edge NY 17.58 X
+  990129 VIRULLA Eevi 2004 FIN Glacier Line NY 46.99 X
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries by Category
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  S
+  Code Name Year Nation Club Category GS pts
+  G
+  Women · N21 (2)
+  990140 LUMONEN Maija 2008 SLO Highland Edge N21 61.17 X
+  990182 SALESKI Kaisu 2008 GER Icefall Club N21 119.73 X
+  Women · NY (6)
+  990167 LUMUNEN Zelda 1998 FRA Aurora Alpine NY 99.45 X
+  990120 ORAONEN Cilla 2000 USA Juniper Slopes NY 34.43 X
+  990148 SORULLA Saga 1999 CAN Frost Valley NY 73.62 X
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95 X
+  990108 TUNITTI Saga 2004 CAN Highland Edge NY 17.58 X
+  990129 VIRULLA Eevi 2004 FIN Glacier Line NY 46.99 X
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries by Nation
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  S
+  Code Name Year Nation Club Category GS pts
+  G
+  Women · CAN (2)
+  990148 SORULLA Saga 1999 CAN Frost Valley NY 73.62 X
+  990108 TUNITTI Saga 2004 CAN Highland Edge NY 17.58 X
+  Women · FIN (1)
+  990129 VIRULLA Eevi 2004 FIN Glacier Line NY 46.99 X
+  Women · FRA (1)
+  990167 LUMUNEN Zelda 1998 FRA Aurora Alpine NY 99.45 X
+  Women · GER (1)
+  990182 SALESKI Kaisu 2008 GER Icefall Club N21 119.73 X
+  Women · SLO (1)
+  990140 LUMONEN Maija 2008 SLO Highland Edge N21 61.17 X
+  Women · SWE (1)
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95 X
+  Women · USA (1)
+  990120 ORAONEN Cilla 2000 USA Juniper Slopes NY 34.43 X
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1

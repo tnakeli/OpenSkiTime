@@ -1,0 +1,2 @@
+STEP {"do":"generate PDFs","competition":"SL"}
+ 11 report(s) generated; 0 unavailable skipped; 0 failed.

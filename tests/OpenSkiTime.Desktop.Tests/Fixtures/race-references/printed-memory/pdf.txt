@@ -1,0 +1,223 @@
+PDF SL/SL_2026-12-27_Entries.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Competition Entries
+  Synthetic Club Race | 2026-12-27 | Slalom |
+  Synthetic Hill | FIN | Synthetic Ski Club
+  Name Year Nation Club Category
+  LUMONEN Riina 2014 FIN Aurora Alpine U14
+  TUNAVIK Jonna 2014 FIN Juniper Slopes U14
+  VALUNEN Kaisu 2013 FIN Glacier Line U14
+  VIRELLI Tilda 2013 FIN Aurora Alpine U14
+  Entries: 4
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SL/SL_2026-12-27_Entries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Competition Entries by Category
+  Synthetic Club Race | 2026-12-27 | Slalom |
+  Synthetic Hill | FIN | Synthetic Ski Club
+  Name Year Nation Club Category
+  U14 (4)
+  LUMONEN Riina 2014 FIN Aurora Alpine U14
+  TUNAVIK Jonna 2014 FIN Juniper Slopes U14
+  VALUNEN Kaisu 2013 FIN Glacier Line U14
+  VIRELLI Tilda 2013 FIN Aurora Alpine U14
+  Entries: 4
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SL/SL_2026-12-27_Entries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Competition Entries by Nation
+  Synthetic Club Race | 2026-12-27 | Slalom |
+  Synthetic Hill | FIN | Synthetic Ski Club
+  Name Year Nation Club Category
+  FIN (4)
+  LUMONEN Riina 2014 FIN Aurora Alpine U14
+  TUNAVIK Jonna 2014 FIN Juniper Slopes U14
+  VALUNEN Kaisu 2013 FIN Glacier Line U14
+  VIRELLI Tilda 2013 FIN Aurora Alpine U14
+  Entries: 4
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SL/SL_2026-12-27_Entries_ByPoints.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Competition Entries by Points
+  Synthetic Club Race | 2026-12-27 | Slalom |
+  Synthetic Hill | FIN | Synthetic Ski Club
+  Rank Name Year Nation Club SL pts
+  No FIS points (4)
+  LUMONEN Riina 2014 FIN Aurora Alpine
+  TUNAVIK Jonna 2014 FIN Juniper Slopes
+  VALUNEN Kaisu 2013 FIN Glacier Line
+  VIRELLI Tilda 2013 FIN Aurora Alpine
+  Entries: 4
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SL/SL_2026-12-27_RefereeReport_Run1.pdf: 1 pages
+ PAGE 1
+  REPORT BY THE REFEREE
+  Run 1
+  Place Country Codex
+  Synthetic Hill FIN
+  Name of the Event Date
+  Synthetic Club Race 27.12.2026
+  Category Gender Event
+  Women / Men SL
+  The following competitors have been disqualified according to ICR:
+  No. Name - Surname Nat. Gate Number. Gate Judge Notes
+  Did not start (N°) 4
+  Not permitted to start (N°)
+  Did not finish (N°)
+  Time published Deadline Date The Referee
+  INTERNATIONAL
+  SKI AND SNOWBOARD
+  FEDERATION
+PDF SL/SL_2026-12-27_Results.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Results
+  Synthetic Club Race | 2026-12-27 | Slalom |
+  Synthetic Hill | FIN | Synthetic Ski Club
+  U14
+  Rank Bib Name Year Club Run 1 Time
+  1 3 TUNAVIK Jonna 2014 Juniper Slopes 0:00.31 0:00.31
+  2 2 VALUNEN Kaisu 2013 Glacier Line 0:00.83 0:00.83
+  2 1 LUMONEN Riina 2014 Aurora Alpine 0:00.83 0:00.83
+  Did Not Start - Run 1 (1)
+  Rank Bib Name Year Club Run 1
+  4 VIRELLI Tilda 2013 Aurora Alpine DNS
+  Number of competitors 4, number of nations 1
+  2026-12-27 / Synthetic Hill (FIN) / Synthetic Ski Club
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SL/SL_2026-12-27_StartList_Run1.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Start List - Run 1
+  Synthetic Club Race | 2026-12-27 | Slalom |
+  Synthetic Hill | FIN | Synthetic Ski Club
+  Pos Bib Name Class Year Nation Club
+  U14 (4)
+  1 1 LUMONEN Riina U14 2014 FIN Aurora Alpine
+  2 2 VALUNEN Kaisu U14 2013 FIN Glacier Line
+  3 3 TUNAVIK Jonna U14 2014 FIN Juniper Slopes
+  4 4 VIRELLI Tilda U14 2013 FIN Aurora Alpine
+  Entries: 4
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SL/SL_2026-12-27_TimingReport.pdf: 1 pages
+ PAGE 1
+  Timing & Data Technical Report Alpine
+  To accompany the TD report please transmit immediately only as XML and NOT as PDF or NOT in paper format to FIS.
+  One timing report required for each codex.
+  Location Synthetic Hill Category -
+  Season
+  2027
+  Nation FIN Competition Slalom
+  Event name Synthetic Club Evening Gender
+  Competition
+  Competition
+  Codex
+  Date 27.12.26
+  TIMING DEVICES Brand/Company Model Serial No Homologation No
+  System A Timer (at finish) -
+  System B Timer (at finish) -
+  Timer A Start (if used) -
+  Timer B Start (if used) -
+  Start Device -
+  Finish Cell A -
+  Finish Cell B -
+  Photo Finish A -
+  Photo Finish B -
+  TIMING SUPPORT DEVICES Brand/Company Model Specifications
+  Video finish -
+  Software company Software name/version
+  Result software
+  OpenSkiTime OpenSkiTime <version>
+  System A System B Voice connection
+  Connection to start
+  Cable Cable Radio
+  System A System B
+  SYNCHRONIZATION Hand
+  (at finish) (at finish)
+  Syncronization time
+  Syncronization confirmation
+  TIMING 1st Run 2nd Run
+  Time of day (TOD) expressed in precision
+  used for net time calculations equal to the System A System B Hand System A System B Hand
+  precision of the timing device.
+  Start TOD First
+  Finish TOD First
+  Net Time System A / BIB First
+  Start TOD Last
+  Finish TOD Last
+  Net Time System A / BIB Last
+  Net Time System A / BIB Best
+  Were all results from system A? Yes No
+  Comments run 1 Comments run 2
+  We certify that the timing and calculations of this event adhered to the FIS rules. Yes No
+  Technical Delegate Chief of Timing and Calculation Timing Company
+  Name/Nation Name/Nation Company
+  TD Number Telephone Name/Nation
+  Email Telephone
+  Email
+  Signature Signature
+  Created at 2026-12-27 20:16:12 (<version>) page 1 of 1 Timing Report version used OpenSkiTime <version>
+PDF Synthetic_Club_Evening_2026-12-27_EventSeriesEntries.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Event Series Entries
+  2026-12-27 - 2026-12-27
+  Synthetic Hill | FIN | Synthetic Ski Club
+  L
+  Name Year Nation Club Category
+  S
+  Women (2)
+  LUMONEN Riina 2014 FIN Aurora Alpine U14 X
+  VIRELLI Tilda 2013 FIN Aurora Alpine U14 X
+  Men (2)
+  TUNAVIK Jonna 2014 FIN Juniper Slopes U14 X
+  VALUNEN Kaisu 2013 FIN Glacier Line U14 X
+  Entries: 4
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF Synthetic_Club_Evening_2026-12-27_EventSeriesEntries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Event Series Entries by Category
+  2026-12-27 - 2026-12-27
+  Synthetic Hill | FIN | Synthetic Ski Club
+  L
+  Name Year Nation Club Category
+  S
+  Women · U14 (2)
+  LUMONEN Riina 2014 FIN Aurora Alpine U14 X
+  VIRELLI Tilda 2013 FIN Aurora Alpine U14 X
+  Men · U14 (2)
+  TUNAVIK Jonna 2014 FIN Juniper Slopes U14 X
+  VALUNEN Kaisu 2013 FIN Glacier Line U14 X
+  Entries: 4
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF Synthetic_Club_Evening_2026-12-27_EventSeriesEntries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Event Series Entries by Nation
+  2026-12-27 - 2026-12-27
+  Synthetic Hill | FIN | Synthetic Ski Club
+  L
+  Name Year Nation Club Category
+  S
+  Women · FIN (2)
+  LUMONEN Riina 2014 FIN Aurora Alpine U14 X
+  VIRELLI Tilda 2013 FIN Aurora Alpine U14 X
+  Men · FIN (2)
+  TUNAVIK Jonna 2014 FIN Juniper Slopes U14 X
+  VALUNEN Kaisu 2013 FIN Glacier Line U14 X
+  Entries: 4
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1

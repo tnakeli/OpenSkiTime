@@ -1,0 +1,382 @@
+PDF GS/GS_2026-12-12_Entries.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Competition Entries
+  Synthetic Club Race | 2026-12-12 | GiantSlalom |
+  Synthetic Hill | FIN | Synthetic Ski Club
+  Name Year Nation Club Category
+  HAVULLA Tilda 2013 FIN Icefall Club U14
+  KAROLAN Riina 2015 FIN Highland Edge U12
+  LUMONEN Riina 2018 FIN Aurora Alpine U10
+  MERULLA Ulla 2015 FIN Juniper Slopes U12
+  NIVOLAN Aino 2018 FIN Ember Peak U10
+  ORAOVIK Aino 2013 FIN Highland Edge U14
+  RINANDER Riina 2014 FIN Icefall Club U14
+  SALERMA Hilla 2016 FIN Cirrus Ski U12
+  TAVULLA Noora 2014 FIN Juniper Slopes U14
+  TUNAVIK Ines 2016 FIN Driftwood Racing U12
+  TUNAVIK Jonna 2018 FIN Juniper Slopes U10
+  TUNITTI Saga 2016 FIN Highland Edge U12
+  TUNUNEN Eevi 2014 FIN Driftwood Racing U14
+  VALUNEN Kaisu 2017 FIN Glacier Line U10
+  VIRELLI Tilda 2017 FIN Aurora Alpine U10
+  Entries: 15
+  OpenSkiTime <version> | 2026-12-27 20:15 +00:00
+  Page 1 / 1
+PDF GS/GS_2026-12-12_Entries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Competition Entries by Category
+  Synthetic Club Race | 2026-12-12 | GiantSlalom |
+  Synthetic Hill | FIN | Synthetic Ski Club
+  Name Year Nation Club Category
+  U10 (5)
+  LUMONEN Riina 2018 FIN Aurora Alpine U10
+  NIVOLAN Aino 2018 FIN Ember Peak U10
+  TUNAVIK Jonna 2018 FIN Juniper Slopes U10
+  VALUNEN Kaisu 2017 FIN Glacier Line U10
+  VIRELLI Tilda 2017 FIN Aurora Alpine U10
+  U12 (5)
+  KAROLAN Riina 2015 FIN Highland Edge U12
+  MERULLA Ulla 2015 FIN Juniper Slopes U12
+  SALERMA Hilla 2016 FIN Cirrus Ski U12
+  TUNAVIK Ines 2016 FIN Driftwood Racing U12
+  TUNITTI Saga 2016 FIN Highland Edge U12
+  U14 (5)
+  HAVULLA Tilda 2013 FIN Icefall Club U14
+  ORAOVIK Aino 2013 FIN Highland Edge U14
+  RINANDER Riina 2014 FIN Icefall Club U14
+  TAVULLA Noora 2014 FIN Juniper Slopes U14
+  TUNUNEN Eevi 2014 FIN Driftwood Racing U14
+  Entries: 15
+  OpenSkiTime <version> | 2026-12-27 20:15 +00:00
+  Page 1 / 1
+PDF GS/GS_2026-12-12_Entries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Competition Entries by Nation
+  Synthetic Club Race | 2026-12-12 | GiantSlalom |
+  Synthetic Hill | FIN | Synthetic Ski Club
+  Name Year Nation Club Category
+  FIN (15)
+  HAVULLA Tilda 2013 FIN Icefall Club U14
+  KAROLAN Riina 2015 FIN Highland Edge U12
+  LUMONEN Riina 2018 FIN Aurora Alpine U10
+  MERULLA Ulla 2015 FIN Juniper Slopes U12
+  NIVOLAN Aino 2018 FIN Ember Peak U10
+  ORAOVIK Aino 2013 FIN Highland Edge U14
+  RINANDER Riina 2014 FIN Icefall Club U14
+  SALERMA Hilla 2016 FIN Cirrus Ski U12
+  TAVULLA Noora 2014 FIN Juniper Slopes U14
+  TUNAVIK Ines 2016 FIN Driftwood Racing U12
+  TUNAVIK Jonna 2018 FIN Juniper Slopes U10
+  TUNITTI Saga 2016 FIN Highland Edge U12
+  TUNUNEN Eevi 2014 FIN Driftwood Racing U14
+  VALUNEN Kaisu 2017 FIN Glacier Line U10
+  VIRELLI Tilda 2017 FIN Aurora Alpine U10
+  Entries: 15
+  OpenSkiTime <version> | 2026-12-27 20:15 +00:00
+  Page 1 / 1
+PDF GS/GS_2026-12-12_Entries_ByPoints.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Competition Entries by Points
+  Synthetic Club Race | 2026-12-12 | GiantSlalom |
+  Synthetic Hill | FIN | Synthetic Ski Club
+  Rank Name Year Nation Club GS pts
+  No FIS points (15)
+  HAVULLA Tilda 2013 FIN Icefall Club
+  KAROLAN Riina 2015 FIN Highland Edge
+  LUMONEN Riina 2018 FIN Aurora Alpine
+  MERULLA Ulla 2015 FIN Juniper Slopes
+  NIVOLAN Aino 2018 FIN Ember Peak
+  ORAOVIK Aino 2013 FIN Highland Edge
+  RINANDER Riina 2014 FIN Icefall Club
+  SALERMA Hilla 2016 FIN Cirrus Ski
+  TAVULLA Noora 2014 FIN Juniper Slopes
+  TUNAVIK Ines 2016 FIN Driftwood Racing
+  TUNAVIK Jonna 2018 FIN Juniper Slopes
+  TUNITTI Saga 2016 FIN Highland Edge
+  TUNUNEN Eevi 2014 FIN Driftwood Racing
+  VALUNEN Kaisu 2017 FIN Glacier Line
+  VIRELLI Tilda 2017 FIN Aurora Alpine
+  Entries: 15
+  OpenSkiTime <version> | 2026-12-27 20:15 +00:00
+  Page 1 / 1
+PDF GS/GS_2026-12-12_RefereeReport_Run1.pdf: 1 pages
+ PAGE 1
+  REPORT BY THE REFEREE
+  Run 1
+  Place Country Codex
+  Synthetic Hill FIN
+  Name of the Event Date
+  Synthetic Club Race 12.12.2026
+  Category Gender Event
+  Men / Women GS
+  The following competitors have been disqualified according to ICR:
+  No. Name - Surname Nat. Gate Number. Gate Judge Notes
+  Did not start (N°) 44
+  Not permitted to start (N°)
+  Did not finish (N°) 4
+  Time published Deadline Date The Referee
+  INTERNATIONAL
+  SKI AND SNOWBOARD
+  FEDERATION
+PDF GS/GS_2026-12-12_RefereeReport_Run2.pdf: 1 pages
+ PAGE 1
+  REPORT BY THE REFEREE
+  Run 2
+  Place Country Codex
+  Synthetic Hill FIN
+  Name of the Event Date
+  Synthetic Club Race 12.12.2026
+  Category Gender Event
+  Women / Men GS
+  The following competitors have been disqualified according to ICR:
+  No. Name - Surname Nat. Gate Number. Gate Judge Notes
+  Did not start (N°)
+  Not permitted to start (N°)
+  Did not finish (N°)
+  Time published Deadline Date The Referee
+  INTERNATIONAL
+  SKI AND SNOWBOARD
+  FEDERATION
+PDF GS/GS_2026-12-12_Results.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Results
+  Synthetic Club Race | 2026-12-12 | GiantSlalom |
+  Synthetic Hill | FIN | Synthetic Ski Club
+  U12
+  Rank Bib Name Year Club Run 1 Run 2 Time
+  1 5 TUNITTI Saga 2016 Highland Edge 0:41.64 0:43.07 1:24.71
+  2 1 SALERMA Hilla 2016 Cirrus Ski 0:43.61 0:42.14 1:25.75
+  3 3 KAROLAN Riina 2015 Highland Edge 0:42.45 0:43.83 1:26.28
+  4 2 TUNAVIK Ines 2016 Driftwood Racing 0:43.18 0:44.32 1:27.50
+  Did Not Finish - Run 1 (1)
+  Rank Bib Name Year Club Run 1 Run 2
+  4 MERULLA Ulla 2015 Juniper Slopes DNF 0:43.95
+  U10
+  Rank Bib Name Year Club Run 1 Run 2 Time
+  1 24 TUNAVIK Jonna 2018 Juniper Slopes 0:41.28 0:42.03 1:23.31
+  2 22 NIVOLAN Aino 2018 Ember Peak 0:41.79 0:42.77 1:24.56
+  3 21 VALUNEN Kaisu 2017 Glacier Line 0:41.32 0:43.46 1:24.78
+  4 23 LUMONEN Riina 2018 Aurora Alpine 0:42.52 0:44.01 1:26.53
+  5 25 VIRELLI Tilda 2017 Aurora Alpine 0:43.49 0:43.28 1:26.77
+  U14
+  Rank Bib Name Year Club Run 1 Run 2 Time
+  1 41 ORAOVIK Aino 2013 Highland Edge 0:41.64 0:42.82 1:24.46
+  2 43 HAVULLA Tilda 2013 Icefall Club 0:41.71 0:43.05 1:24.76
+  3 45 RINANDER Riina 2014 Icefall Club 0:43.42 0:43.10 1:26.52
+  4 42 TUNUNEN Eevi 2014 Driftwood Racing 0:43.48 0:44.22 1:27.70
+  Did Not Start - Run 1 (1)
+  Rank Bib Name Year Club Run 1 Run 2
+  44 TAVULLA Noora 2014 Juniper Slopes DNS —
+  Number of competitors 15, number of nations 1
+  2026-12-12 / Synthetic Hill (FIN) / Synthetic Ski Club
+  OpenSkiTime <version> | 2026-12-27 20:15 +00:00
+  Page 1 / 1
+PDF GS/GS_2026-12-12_StartList_Run1.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Start List - Run 1
+  Synthetic Club Race | 2026-12-12 | GiantSlalom |
+  Synthetic Hill | FIN | Synthetic Ski Club
+  Pos Bib Name Class Year Nation Club
+  U12 (5)
+  1 1 SALERMA Hilla U12 2016 FIN Cirrus Ski
+  2 2 TUNAVIK Ines U12 2016 FIN Driftwood Racing
+  3 3 KAROLAN Riina U12 2015 FIN Highland Edge
+  4 4 MERULLA Ulla U12 2015 FIN Juniper Slopes
+  5 5 TUNITTI Saga U12 2016 FIN Highland Edge
+  U10 (5)
+  6 21 VALUNEN Kaisu U10 2017 FIN Glacier Line
+  7 22 NIVOLAN Aino U10 2018 FIN Ember Peak
+  8 23 LUMONEN Riina U10 2018 FIN Aurora Alpine
+  9 24 TUNAVIK Jonna U10 2018 FIN Juniper Slopes
+  10 25 VIRELLI Tilda U10 2017 FIN Aurora Alpine
+  U14 (5)
+  11 41 ORAOVIK Aino U14 2013 FIN Highland Edge
+  12 42 TUNUNEN Eevi U14 2014 FIN Driftwood Racing
+  13 43 HAVULLA Tilda U14 2013 FIN Icefall Club
+  14 44 TAVULLA Noora U14 2014 FIN Juniper Slopes
+  15 45 RINANDER Riina U14 2014 FIN Icefall Club
+  Entries: 15
+  OpenSkiTime <version> | 2026-12-27 20:15 +00:00
+  Page 1 / 1
+PDF GS/GS_2026-12-12_StartList_Run2.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Start List - Run 2
+  Synthetic Club Race | 2026-12-12 | GiantSlalom |
+  Synthetic Hill | FIN | Synthetic Ski Club
+  Pos Bib Name Class Year Nation Club Gap
+  U12 (5)
+  1 2 TUNAVIK Ines U12 2016 FIN Driftwood Racing +1.54
+  2 3 KAROLAN Riina U12 2015 FIN Highland Edge +0.81
+  3 5 TUNITTI Saga U12 2016 FIN Highland Edge 0.00
+  4 1 SALERMA Hilla U12 2016 FIN Cirrus Ski +1.97
+  5 4 MERULLA Ulla U12 2015 FIN Juniper Slopes
+  U10 (5)
+  6 21 VALUNEN Kaisu U10 2017 FIN Glacier Line +0.04
+  7 22 NIVOLAN Aino U10 2018 FIN Ember Peak +0.51
+  8 23 LUMONEN Riina U10 2018 FIN Aurora Alpine +1.24
+  9 24 TUNAVIK Jonna U10 2018 FIN Juniper Slopes 0.00
+  10 25 VIRELLI Tilda U10 2017 FIN Aurora Alpine +2.21
+  U14 (4)
+  11 45 RINANDER Riina U14 2014 FIN Icefall Club +1.78
+  12 43 HAVULLA Tilda U14 2013 FIN Icefall Club +0.07
+  13 42 TUNUNEN Eevi U14 2014 FIN Driftwood Racing +1.84
+  14 41 ORAOVIK Aino U14 2013 FIN Highland Edge 0.00
+  Entries: 14
+  OpenSkiTime <version> | 2026-12-27 20:15 +00:00
+  Page 1 / 1
+PDF GS/GS_2026-12-12_TimingReport.pdf: 1 pages
+ PAGE 1
+  Timing & Data Technical Report Alpine
+  To accompany the TD report please transmit immediately only as XML and NOT as PDF or NOT in paper format to FIS.
+  One timing report required for each codex.
+  Location Synthetic Hill Category -
+  Season
+  2027
+  Nation FIN Competition Giant Slalom
+  Event name Synthetic Club Evening Gender
+  Competition
+  Competition
+  Codex
+  Date 12.12.26
+  TIMING DEVICES Brand/Company Model Serial No Homologation No
+  System A Timer (at finish) -
+  System B Timer (at finish) -
+  Timer A Start (if used) -
+  Timer B Start (if used) -
+  Start Device -
+  Finish Cell A -
+  Finish Cell B -
+  Photo Finish A -
+  Photo Finish B -
+  TIMING SUPPORT DEVICES Brand/Company Model Specifications
+  Video finish -
+  Software company Software name/version
+  Result software
+  OpenSkiTime OpenSkiTime <version>
+  System A System B Voice connection
+  Connection to start
+  Cable Cable Radio
+  System A System B
+  SYNCHRONIZATION Hand
+  (at finish) (at finish)
+  Syncronization time
+  Syncronization confirmation
+  TIMING 1st Run 2nd Run
+  Time of day (TOD) expressed in precision
+  used for net time calculations equal to the System A System B Hand System A System B Hand
+  precision of the timing device.
+  Start TOD First
+  Finish TOD First
+  Net Time System A / BIB First
+  Start TOD Last
+  Finish TOD Last
+  Net Time System A / BIB Last
+  Net Time System A / BIB Best
+  Were all results from system A? Yes No
+  Comments run 1 Comments run 2
+  We certify that the timing and calculations of this event adhered to the FIS rules. Yes No
+  Technical Delegate Chief of Timing and Calculation Timing Company
+  Name/Nation Name/Nation Company
+  TD Number Telephone Name/Nation
+  Email Telephone
+  Email
+  Signature Signature
+  Created at 2026-12-27 20:15:29 (<version>) page 1 of 1 Timing Report version used OpenSkiTime <version>
+PDF Synthetic_Club_Evening_2026-12-12_EventSeriesEntries.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Event Series Entries
+  2026-12-12 - 2026-12-12
+  Synthetic Hill | FIN | Synthetic Ski Club
+  S
+  Name Year Nation Club Category
+  G
+  Women (9)
+  HAVULLA Tilda 2013 FIN Icefall Club U14 X
+  LUMONEN Riina 2018 FIN Aurora Alpine U10 X
+  MERULLA Ulla 2015 FIN Juniper Slopes U12 X
+  NIVOLAN Aino 2018 FIN Ember Peak U10 X
+  RINANDER Riina 2014 FIN Icefall Club U14 X
+  TAVULLA Noora 2014 FIN Juniper Slopes U14 X
+  TUNAVIK Ines 2016 FIN Driftwood Racing U12 X
+  TUNITTI Saga 2016 FIN Highland Edge U12 X
+  VIRELLI Tilda 2017 FIN Aurora Alpine U10 X
+  Men (6)
+  KAROLAN Riina 2015 FIN Highland Edge U12 X
+  ORAOVIK Aino 2013 FIN Highland Edge U14 X
+  SALERMA Hilla 2016 FIN Cirrus Ski U12 X
+  TUNAVIK Jonna 2018 FIN Juniper Slopes U10 X
+  TUNUNEN Eevi 2014 FIN Driftwood Racing U14 X
+  VALUNEN Kaisu 2017 FIN Glacier Line U10 X
+  Entries: 15
+  OpenSkiTime <version> | 2026-12-27 20:15 +00:00
+  Page 1 / 1
+PDF Synthetic_Club_Evening_2026-12-12_EventSeriesEntries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Event Series Entries by Category
+  2026-12-12 - 2026-12-12
+  Synthetic Hill | FIN | Synthetic Ski Club
+  S
+  Name Year Nation Club Category
+  G
+  Women · U10 (3)
+  LUMONEN Riina 2018 FIN Aurora Alpine U10 X
+  NIVOLAN Aino 2018 FIN Ember Peak U10 X
+  VIRELLI Tilda 2017 FIN Aurora Alpine U10 X
+  Women · U12 (3)
+  MERULLA Ulla 2015 FIN Juniper Slopes U12 X
+  TUNAVIK Ines 2016 FIN Driftwood Racing U12 X
+  TUNITTI Saga 2016 FIN Highland Edge U12 X
+  Women · U14 (3)
+  HAVULLA Tilda 2013 FIN Icefall Club U14 X
+  RINANDER Riina 2014 FIN Icefall Club U14 X
+  TAVULLA Noora 2014 FIN Juniper Slopes U14 X
+  Men · U10 (2)
+  TUNAVIK Jonna 2018 FIN Juniper Slopes U10 X
+  VALUNEN Kaisu 2017 FIN Glacier Line U10 X
+  Men · U12 (2)
+  KAROLAN Riina 2015 FIN Highland Edge U12 X
+  SALERMA Hilla 2016 FIN Cirrus Ski U12 X
+  Men · U14 (2)
+  ORAOVIK Aino 2013 FIN Highland Edge U14 X
+  TUNUNEN Eevi 2014 FIN Driftwood Racing U14 X
+  Entries: 15
+  OpenSkiTime <version> | 2026-12-27 20:15 +00:00
+  Page 1 / 1
+PDF Synthetic_Club_Evening_2026-12-12_EventSeriesEntries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Club Evening
+  Event Series Entries by Nation
+  2026-12-12 - 2026-12-12
+  Synthetic Hill | FIN | Synthetic Ski Club
+  S
+  Name Year Nation Club Category
+  G
+  Women · FIN (9)
+  HAVULLA Tilda 2013 FIN Icefall Club U14 X
+  LUMONEN Riina 2018 FIN Aurora Alpine U10 X
+  MERULLA Ulla 2015 FIN Juniper Slopes U12 X
+  NIVOLAN Aino 2018 FIN Ember Peak U10 X
+  RINANDER Riina 2014 FIN Icefall Club U14 X
+  TAVULLA Noora 2014 FIN Juniper Slopes U14 X
+  TUNAVIK Ines 2016 FIN Driftwood Racing U12 X
+  TUNITTI Saga 2016 FIN Highland Edge U12 X
+  VIRELLI Tilda 2017 FIN Aurora Alpine U10 X
+  Men · FIN (6)
+  KAROLAN Riina 2015 FIN Highland Edge U12 X
+  ORAOVIK Aino 2013 FIN Highland Edge U14 X
+  SALERMA Hilla 2016 FIN Cirrus Ski U12 X
+  TUNAVIK Jonna 2018 FIN Juniper Slopes U10 X
+  TUNUNEN Eevi 2014 FIN Driftwood Racing U14 X
+  VALUNEN Kaisu 2017 FIN Glacier Line U10 X
+  Entries: 15
+  OpenSkiTime <version> | 2026-12-27 20:15 +00:00
+  Page 1 / 1

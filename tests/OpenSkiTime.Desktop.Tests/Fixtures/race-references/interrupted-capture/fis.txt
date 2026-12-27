@@ -1,0 +1,6 @@
+STEP {"do":"save timing report XML","competition":"SGW"}
+ error: Resolve all A timing and classifications before approving the report.
+ missing: Run 1 · Timing capture was interrupted; resolve it in Timing.
+ missing: Run 1 · Review · Unmapped · no time · Invalid or unreadable device input
+STEP {"do":"generate PDFs","competition":"SGW"}
+ 12 report(s) generated; 0 unavailable skipped; 0 failed.
