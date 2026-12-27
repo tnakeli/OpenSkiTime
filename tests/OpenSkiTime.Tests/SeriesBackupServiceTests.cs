@@ -11,6 +11,7 @@ namespace OpenSkiTime.Tests;
 
 // The online backup service: a verified standalone snapshot per series, published without replacing anything, with a
 // retention policy that deletes only files it can prove it created.
+[Trait("Shard", "2")]
 public sealed class SeriesBackupServiceTests : IDisposable
 {
     private readonly BackupFolder _folder = new();

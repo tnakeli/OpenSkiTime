@@ -4,39 +4,38 @@ on:
     - cron: '17 6 * * 1'
   workflow_dispatch:
   pull_request:
+    branches: [master]
+    # Without ready_for_review a draft made ready would keep its light checks and never run the tests.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master]
 permissions:
   contents: read
+# A new push cancels the previous run of the same pull request; checks-closed.yml joins the same group. Every other run
+# has a group of its own: each master commit keeps its own complete result, which a release depends on.
 concurrency:
-  group: checks-${{ github.ref }}
-  cancel-in-progress: true
+  group: checks-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   scope:
     name: Change scope
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
-      application: ${{ steps.scope.outputs.application }}
+      tests: ${{ steps.scope.outputs.tests }}
+      installer: ${{ steps.scope.outputs.installer }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The pull request checkout is a merge commit; the script compares it with its first parent.
           fetch-depth: 2
+      # Pull requests skip what their change does not need. Pushes to master, the weekly schedule and manual runs always
+      # verify everything. A job that needs this answer also runs when the answer is missing.
       - id: scope
         env:
           EVENT: ${{ github.event_name }}
-        # Pull requests that change only the website or documentation skip the Windows build and container scan.
-        # Pushes to master, the weekly schedule and manual runs always verify everything.
-        # The pull request checkout is a merge commit, so its first parent is the base branch.
-        run: |
-          application=true
-          if [ "$EVENT" = pull_request ]; then
-            changed=$(git diff --name-only HEAD^1 HEAD)
-            printf '%s\n' "$changed"
-            if [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -qvE '^(website/|docs/|[^/]+\.md$|\.github/workflows/website\.yml$)'; then
-              application=false
-            fi
-          fi
-          echo "application=$application" | tee -a "$GITHUB_OUTPUT"
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: node scripts/ci-scope.mjs
   secrets:
     name: Secrets
     runs-on: ubuntu-latest
@@ -78,13 +77,68 @@ jobs:
       - run: npm ci --ignore-scripts --prefix tests/live-api
       # Runs on every change, also of the website only: the published schema and example readers must fit the server.
       - run: node tests/live-api/verify.mjs --readers=js,dotnet
-  application:
-    name: Windows tests
+      - run: node --test tests/live-api/*.test.mjs
+  windows-tests:
+    name: Tests on Windows (${{ matrix.name }})
     needs: scope
-    # Runs unless the scope job positively identified a website/documentation-only change; a failed scope job still runs it.
-    if: ${{ !cancelled() && needs.scope.outputs.application != 'false' }}
+    # Runs unless the scope job positively said that it is not needed; a failed scope job still runs it.
+    if: ${{ !cancelled() && needs.scope.outputs.tests != 'false' }}
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each part has a small machine of its own and runs its tests one at a time. `minutes` is at least twice the normal
+        # duration of the tests, so that a stalled test shows early. A test without the trait runs in part 1.
+        include:
+          - { name: core 1, build: tests/OpenSkiTime.Tests, tests: tests/OpenSkiTime.Tests, filter: --filter-not-trait Shard=2, minutes: 15 }
+          - { name: core 2, build: tests/OpenSkiTime.Tests, tests: tests/OpenSkiTime.Tests, filter: --filter-trait Shard=2, minutes: 15 }
+          - { name: desktop 1, build: tests/OpenSkiTime.Desktop.Tests, tests: tests/OpenSkiTime.Desktop.Tests, filter: --filter-not-trait Shard=2, minutes: 10 }
+          - { name: desktop 2, build: tests/OpenSkiTime.Desktop.Tests, tests: tests/OpenSkiTime.Desktop.Tests, filter: --filter-trait Shard=2, minutes: 10 }
+          # The shortest part also builds and audits the projects that no test project references.
+          - { name: live, build: OpenSkiTime.slnx, tests: tests/OpenSkiTime.LiveTiming.Tests, minutes: 10 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Audit all NuGet dependencies (including test tools)
+        run: dotnet restore ${{ matrix.build }} -p:SecurityAudit=true
+      - run: dotnet build ${{ matrix.build }} -c Release --no-restore
+      # The time limit ends the test process while the step can still print its output. That output names every test that
+      # has run for over two minutes ("Long Running Test"); the limit of the whole job would lose it.
+      - name: Run tests
+        shell: bash
+        run: >-
+          timeout --kill-after=60s ${{ matrix.minutes }}m
+          dotnet test ${{ matrix.tests }} -c Release --no-build --report-xunit-trx --long-running 120 --xunit-diagnostics on ${{ matrix.filter }}
+      # Also after a successful run: the durations of the tests show how to balance the parts.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: test-results-${{ matrix.name }}
+          path: '**/TestResults/*.trx'
+          retention-days: 7
+  application:
+    # The required check. On a draft it has another name, so the required check is missing instead of passed.
+    name: ${{ github.event.pull_request.draft && 'Windows tests (draft)' || 'Windows tests' }}
+    needs: [scope, windows-tests]
+    # Nothing waits for a draft's check. Without the second condition, a draft made ready would keep a red mark from its
+    # cancelled run.
+    if: ${{ always() && !(github.event.pull_request.draft && cancelled()) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/ci-summary.mjs tests
+  installer:
+    name: Installer check
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.installer != 'false' }}
+    runs-on: windows-2025
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -93,9 +147,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-      - name: Audit all NuGet dependencies (including test tools)
-        run: dotnet restore OpenSkiTime.slnx -p:SecurityAudit=true
-      - run: dotnet test OpenSkiTime.slnx -c Release --report-xunit-trx
       - name: Compile and verify a review installer
         shell: pwsh
         run: |
@@ -112,24 +163,20 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-review-package
+          # A re-run of a failed job replaces the artifact instead of failing on the existing name.
+          overwrite: true
           path: |
             artifacts/windows/*.exe
             artifacts/windows/*.zip
             artifacts/windows/SHA256SUMS.txt
           retention-days: 7
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: test-results
-          path: '**/TestResults/*.trx'
-          retention-days: 7
   linux:
     name: Linux tests
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.application != 'false' }}
+    if: ${{ !cancelled() && needs.scope.outputs.tests != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -137,8 +184,16 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Audit all NuGet dependencies (including test tools)
         run: dotnet restore OpenSkiTime.slnx -p:SecurityAudit=true
+      - run: dotnet build OpenSkiTime.slnx -c Release --no-restore
+      # Names a stalled test like the Windows tests do. On Linux, ending dotnet test would lose the output of the test
+      # programs, so the limit ends those (and the processes they started), and dotnet test then prints what they wrote.
       - name: Run tests (excluding Windows-only, OCR, and headless UI tests)
-        run: dotnet test OpenSkiTime.slnx -c Release --report-xunit-trx --filter-not-class "*TimingReceiptOcrTests" "*TimyUsbTests" "*CredentialStorageTests" "*DesktopWorkflowTests" "*SeriesBackupServiceTests"
+        run: |
+          (sleep 10m && echo 'Time limit reached: stopping the test programs.' && pkill -KILL '^OpenSkiTime\.') &
+          trap "kill $!" EXIT
+          timeout --kill-after=60s 12m \
+            dotnet test OpenSkiTime.slnx -c Release --no-build --report-xunit-trx --long-running 120 --xunit-diagnostics on \
+            --filter-not-class "*TimingReceiptOcrTests" "*TimyUsbTests" "*CredentialStorageTests" "*DesktopWorkflowTests" "*SeriesBackupServiceTests"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -154,10 +209,11 @@ jobs:
           az bicep build --file deploy/azure/main.bicep --stdout > /dev/null
           az bicep build --file deploy/azure/budget.bicep --stdout > /dev/null
           az bicep build --file deploy/live-timing/containerapp.bicep --stdout > /dev/null
-  windows-security:
-    name: Windows security
-    needs: application
-    if: ${{ !cancelled() && needs.application.result == 'success' }}
+  windows-package-scan:
+    name: Windows package scan
+    needs: installer
+    # Without this, GitHub skips the scan also when only the scope job failed, although the installer check then ran.
+    if: ${{ !cancelled() && needs.installer.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -165,10 +221,21 @@ jobs:
       - uses: ./.github/actions/scan-windows
         with:
           artifact: windows-review-package
+  windows-security:
+    name: Windows security
+    needs: [scope, installer, windows-package-scan]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/ci-summary.mjs installer
   container-security:
     name: Container security
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.application != 'false' }}
+    if: ${{ !cancelled() && needs.scope.outputs.tests != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

@@ -24,6 +24,7 @@ public partial class DesktopWorkflowTests
         ["primaryAction", "secondaryAction", "toolbarAction", "dangerAction", "dateAction", "sectionNav", "statusDrop", "activeRace"];
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task EveryMainViewFollowsTheSharedButtonHeaderAndAccentConventions()
     {
         var root = Path.Combine(Path.GetTempPath(), "openskitime-ux-conventions", Guid.NewGuid().ToString("N"));

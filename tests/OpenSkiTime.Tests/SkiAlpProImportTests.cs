@@ -10,6 +10,7 @@ using Xunit;
 namespace OpenSkiTime.Tests;
 
 // Test import of Ski-Alp-Pro events: reading the files, building the import, and replacing a competition in a series file.
+[Trait("Shard", "2")]
 public sealed class SkiAlpProImportTests : IDisposable
 {
     private static readonly DateTimeOffset s_at = new(2026, 11, 24, 20, 0, 0, TimeSpan.FromHours(2));

@@ -56,6 +56,51 @@ The headless Avalonia testing environment on Linux has limitations with complex 
 
 The test projects use xUnit.net v3 on Microsoft.Testing.Platform. The root `global.json` opts `dotnet test` into that platform, so VSTest-only options such as `--logger` are not available. The VSTest `--filter` syntax selects no tests. Use `--filter-method "*Name*"` (wildcards only at the start and end) or `--filter-class`, and exclude classes with `--filter-not-class "*ClassName"`. Filter one test project at a time: a project in which the filter selects no tests fails the run. To write a TRX report, add `--report-xunit-trx`; the reports land in each test project's `bin/<configuration>/<framework>/TestResults` directory.
 
+### Affected tests
+
+CI runs all tests of every change to application code (see [Checks](docs/architecture.md#publication-paths)). Before a pull request, build the solution and run only the tests that the change affects:
+
+```bash
+dotnet build OpenSkiTime.slnx -c Release
+```
+
+| Changed | Run | Time |
+|---|---|---|
+| Documentation, changelog | Nothing | |
+| `website/`, `scripts/*.mjs`, `.github/workflows/` | Website and script tests | seconds |
+| Scripts of the live page (`src/OpenSkiTime.LiveTiming.Server/wwwroot/`) | Website and script tests, live page tests | seconds |
+| `Desktop` | Desktop tests | about 4 min |
+| `LiveTiming.*` | Live timing tests and desktop tests | about 7 min |
+| `Domain`, `Timing`, `Application`, `Persistence`, `Devices`, `TimyUsbHost`, `Recognition`, `Reporting` | Core tests; CI runs the desktop tests | about 3.5 min |
+| A test file | The test projects that compile it. The desktop tests also compile some files of the other two | |
+| Shared build files (`Directory.*.props`, `*.targets`, `global.json`) | Core tests; CI runs the rest | about 3.5 min |
+
+| Tests | Command |
+|---|---|
+| Core | `dotnet test tests/OpenSkiTime.Tests -c Release` |
+| Desktop | `dotnet test tests/OpenSkiTime.Desktop.Tests -c Release` |
+| Live timing | `dotnet test tests/OpenSkiTime.LiveTiming.Tests -c Release` |
+| Website and scripts | `node website/build.mjs && node website/check.mjs && node --test scripts/tests/*.test.mjs website/tests/*.test.mjs` |
+| Live page | `node --test tests/live-api/*.test.mjs` |
+
+The times are from the maintainer's laptop, for one project at a time on a built solution. Test projects run at the same time slow each other down.
+
+### Test shards
+
+CI splits the core tests and the desktop tests between two Windows machines each with a trait. A test or class with `[Trait("Shard", "2")]` runs in the second part and every other test in the first, so a new test needs no trait. When one part becomes clearly slower than the other, move tests between them. Use the durations in the `test-results` artifacts of a `Checks` run, because tests that write to the disk are several times slower in CI than on a developer's computer. To run one part locally:
+
+```bash
+dotnet test tests/OpenSkiTime.Desktop.Tests -c Release --filter-trait "Shard=2"
+```
+
+### A stalled test
+
+CI stops a test run that takes about twice its normal time. The log then names every test that had been running for over two minutes, on lines that contain `Long Running Test`. The same options work locally:
+
+```bash
+dotnet test tests/OpenSkiTime.Desktop.Tests -c Release --long-running 120 --xunit-diagnostics on
+```
+
 ### Running all tests
 
 ```bash

@@ -27,15 +27,18 @@ public sealed class LiveLedgerPipeTests
             series = await workspace.SaveCompetitionAsync(null, new("Synthetic SL", "SL", date, Discipline.Slalom, RaceType.Club, 1, 0), series.Revision);
             var competition = Assert.Single(series.Competitions);
 
+            // A real publisher waits 5 s for the pipe (UpdateLedgerAsync in the worker), so a stalled client must be dropped
+            // well before that. The limits below are longer, because the test may run on a loaded machine.
+            Assert.True(LiveLedgerPipe.IoTimeout <= TimeSpan.FromSeconds(3));
             using var server = new LiveLedgerPipe(workspace, file);
             server.Start();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             using var stalled = ConnectClient(server.Name);
             await stalled.ConnectAsync(5000, timeout.Token);
             await stalled.WriteAsync("{"u8.ToArray(), timeout.Token);
 
             using var publisher = ConnectClient(server.Name);
-            await publisher.ConnectAsync(5000, timeout.Token);
+            await publisher.ConnectAsync(20000, timeout.Token);
             var request = new LivePublicationRequest(competition.Id, Guid.NewGuid(), true, LivePublicationAction.ReservePreDraw);
             using var reply = new StreamReader(publisher, leaveOpen: true);
             var line = JsonSerializer.SerializeToUtf8Bytes(request, LiveJson.Options);

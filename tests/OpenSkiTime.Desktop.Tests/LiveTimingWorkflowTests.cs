@@ -21,6 +21,7 @@ namespace OpenSkiTime.Tests;
 public partial class DesktopWorkflowTests
 {
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task PostDrawFisOnlySessionShowsAnnouncementWarningAndLocalAndCloudReceiveFullText()
     {
         var root = Path.Combine(Path.GetTempPath(), "openskitime-fis-notice-" + Guid.NewGuid().ToString("N"));
@@ -149,6 +150,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaTheory]
+    [Trait("Shard", "2")]
     [InlineData(RaceType.Club)]
     [InlineData(RaceType.Fis)]
     public async Task CompetitionsPublishesBeforeDrawAndClubTimingTransitionsOnTheSameUrl(RaceType raceType)
@@ -282,6 +284,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task LiveTimingUiPublishesLocalAndCloudAndCaptureSurvivesWorkerCrash()
     {
         var root=Path.Combine(Path.GetTempPath(),"openskitime-live-ui-"+Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);

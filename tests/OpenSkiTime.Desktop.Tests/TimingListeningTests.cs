@@ -61,6 +61,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task TimingIsReceivedWhileItsViewIsOpenAndSettingsOnlyShowSignals() => await InTimingListeningRunAsync(async (workspace, vm, device) =>
     {
         // Nothing is chosen yet: the view says so and can be opened again after choosing.
@@ -112,6 +113,7 @@ public partial class DesktopWorkflowTests
     });
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task AWrongDeviceInTimingIsCorrectedInSettingsWithoutAnyConnectStep() => await InTimingListeningRunAsync(async (workspace, vm, device) =>
     {
         // Opened with the simulator by mistake: nothing was received, so the run stays a real one.
@@ -134,6 +136,7 @@ public partial class DesktopWorkflowTests
     });
 
     [AvaloniaTheory]
+    [Trait("Shard", "2")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task TimingStartsAgainAfterStorageTroubleWhileLeavingTheView(bool closing) => await InTimingListeningRunAsync(async (workspace, vm, device) =>
@@ -167,6 +170,7 @@ public partial class DesktopWorkflowTests
     });
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task ASlowBClockNeverDelaysTheReturnToTiming() => await InTimingListeningRunAsync(async (_, vm, device) =>
     {
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -188,6 +192,7 @@ public partial class DesktopWorkflowTests
     });
 
     [AvaloniaTheory]
+    [Trait("Shard", "2")]
     [InlineData(true)] // B was timing and is still closing
     [InlineData(false)] // B was only shown in Timing devices and is still closing
     public async Task ADeviceMovedFromBToAIsOpenedOnceItIsReleased(bool timed) => await InTimingListeningRunAsync(async (workspace, vm, device) =>
@@ -231,6 +236,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task TimingDevicesShowsSignalsAfterTheBClockHasReleasedItsDevice() => await InTimingListeningRunAsync(async (workspace, vm, device) =>
     {
         vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
@@ -249,6 +255,7 @@ public partial class DesktopWorkflowTests
     });
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task SavingRightAfterTheFirstStartWorksInEveryView() => await InTimingListeningRunAsync(async (_, vm, device) =>
     {
         vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
@@ -270,6 +277,7 @@ public partial class DesktopWorkflowTests
     });
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task AChangeByAnotherWindowWhileTimingWasOpenIsStillAConflict() => await InTimingListeningRunAsync(async (workspace, vm, device) =>
     {
         Assert.True(vm.IsTimingSection);
@@ -291,6 +299,7 @@ public partial class DesktopWorkflowTests
     });
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task TheStartListIsOpenAgainWhenAnUnusedTimingViewWasLeftForIt() => await InTimingListeningRunAsync(async (_, vm, device) =>
     {
         vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
@@ -304,6 +313,7 @@ public partial class DesktopWorkflowTests
     });
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task ARunWithTrainingTimesOffersToSetThemAsideForRealTiming() => await InTimingListeningRunAsync(async (workspace, vm, device) =>
     {
         UseSimulatorTiming(vm);

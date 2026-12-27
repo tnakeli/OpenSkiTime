@@ -120,6 +120,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task ResultsXmlIsCreatedWithoutApprovalConfirmedBeforeARealSendAndReusedOnResend()
     {
         using var handler = new FisHandler(call => FisJson(FisAnswer(call.FileName!, "processed", "File successfully saved!", test: false)));
@@ -173,6 +174,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task ChangingTheUploadModeCancelsAPendingRealSendAndAConfirmationNeverBecomesARealSendInTestMode()
     {
         using var handler = new FisHandler(call => FisJson(FisAnswer(call.FileName!, "processed", "File successfully saved!", test: false)));
@@ -192,6 +194,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task ANewAttemptNeverShowsTheSubmissionIdOfAnEarlierOne()
     {
         // A simulated upload is answered; the real upload that follows loses its response.
@@ -216,6 +219,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task TheFisAnswerStaysWithItsRaceAndAPastedSubmissionIdIsShownButNotRemembered()
     {
         var pasted = new Guid("00000000-0000-0000-0000-0000000000f7");
@@ -249,6 +253,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task ChangedCommittedTimingIsNeverSentOrReusedAsCurrent()
     {
         using var handler = new FisHandler(call => FisJson(FisAnswer(call.FileName!, "processed", "File successfully saved!", test: false)));
@@ -279,6 +284,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task ChangedCompetitionDetailsAreNeverSentAsCurrentMetadata()
     {
         using var handler = new FisHandler(call => FisJson(FisAnswer(call.FileName!, "processed", "File successfully saved!", test: false)));
@@ -303,6 +309,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task AStatusAnswerThatChangesFromTestToRealIsNeverShownAsPublishedResults()
     {
         // The test upload is accepted and still processing; the status answer then drops the test flag and reports success.
@@ -323,6 +330,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task AConnectionCutWhileTheAnswerIsReadIsNotReportedAsNothingSent()
     {
         using var handler = new FisHandler(_ => throw new IOException("The response ended prematurely."));
@@ -339,6 +347,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task SimulationTimingIsNeverSentAsOfficialResultsButMayBeSentAsATest()
     {
         using var handler = new FisHandler(call => FisJson(FisAnswer(call.FileName ?? "FIN9991.xml", "processed", "File successfully saved!", test: call.TestMode == "true", codex: "9991")));
@@ -362,6 +371,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task TheModeOfASubmissionSurvivesAnotherRaceAndARejectedAnswer()
     {
         // The test upload completes at once. Later the status answer for the same id claims a real submission: it is rejected.
@@ -392,6 +402,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task ARememberedTestSubmissionIsNeverReportedAsPublishedByTheFirstStatusAnswer()
     {
         // The test upload completes at once; later the status answer for the same id drops the test flag and reports success.
@@ -415,6 +426,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task APastedLookupOnARaceWithoutXmlNeverStaysOnAnotherRace()
     {
         var pasted = new Guid("00000000-0000-0000-0000-0000000000e5");
@@ -436,6 +448,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task ChiefOfTimingIsEnteredWithTheRaceInformationAndWrittenAsAMember()
     {
         using var handler = new FisHandler(call => FisJson(FisAnswer(call.FileName!, "processed", "File successfully saved!", test: false)));
@@ -463,6 +476,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task ARevisionIsReusedOnlyWhileTheRaceInformationSnapshotIsTheSame()
     {
         using var handler = new FisHandler(call => FisJson(FisAnswer(call.FileName!, "processed", "File successfully saved!", test: false)));
@@ -489,6 +503,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaTheory]
+    [Trait("Shard", "2")]
     [InlineData(FisUploadTestScenario.SimulateSuccess, "9991", "processed", "File successfully saved!", true, "Test passed")]
     [InlineData(FisUploadTestScenario.SimulateNoPermission, "9992", "rejected", "Not allowed to upload this file for this race", false, "simulated permission failure")]
     [InlineData(FisUploadTestScenario.ValidateOnly, "0592", "rejected", "Race with codex 0592 not found for AL", false, "reserved codices")]
@@ -525,6 +540,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaTheory]
+    [Trait("Shard", "2")]
     [InlineData(HttpStatusCode.Unauthorized, "{\"message\":\"Unauthenticated.\"}", "FIS did not accept the token", "Settings")]
     [InlineData(HttpStatusCode.Forbidden, "{\"message\":\"Invalid scope(s) provided.\"}", "The token lacks permission", "both scopes")]
     [InlineData(HttpStatusCode.UnprocessableEntity, "{\"message\":\"Invalid\",\"errors\":{\"files.0\":[\"The file name is invalid.\"]}}", "FIS rejected the file", "Fix them")]
@@ -548,6 +564,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task DuplicateUploadPointsToTheExistingSubmissionAndMissingTokenSendsNothing()
     {
         using var duplicate = new FisHandler(call => call.Url.EndsWith("/upload", StringComparison.Ordinal)

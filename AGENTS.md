@@ -48,18 +48,25 @@ Treat timing, persistence and data-integrity regressions as high-severity findin
 
 ## Pre-PR review
 
-Before opening or updating a pull request:
+CI runs the full test suite, and it is the only place that does. Locally, run the tests that the change affects; [DEVELOPMENT.md](DEVELOPMENT.md#affected-tests) lists them with their commands.
 
-1. Run all relevant builds, tests, analyzers and static checks.
-2. Review the complete branch diff against the target branch, not only the latest edits.
-3. Run an independent review pass, separate from the implementation pass, with either of these reviewers. They are equal; use the other one when one is unavailable (for example at its usage limit), and both for changes to timing or persistence when possible.
+Before opening a pull request, or marking a draft ready:
+
+1. Build the solution without warnings and run the affected tests.
+2. Review the complete branch diff against the target branch, not only the latest edits. Check that it contains no unrelated changes, secrets, personal data, generated artifacts, temporary files or debug code.
+3. Run an independent review pass of the complete diff, separate from the implementation pass, with either of these reviewers. The reviewer reads code and does not run tests. They are equal; use the other one when one is unavailable (for example at its usage limit), and both for changes to timing or persistence when possible.
    - Codex CLI: `codex review --base master` (or `--base <target-branch>` when the PR targets another branch).
    - Gemini 4 Neon with the Antigravity CLI, following [docs/review-with-gemini.md](docs/review-with-gemini.md). Run it only in a fresh clone outside the working directory, and never with `--dangerously-skip-permissions` on the host or anywhere outside the factory's isolated VM.
    A review counts only when it ended normally and returned findings or an explicit statement that it found none. An interrupted run, a usage-limit error or an empty answer is not a review. Never change the reviewer because of what it found. Name the reviewer and the reviewed commit in the pull request.
-4. Treat review findings as input to investigate, not as authoritative instructions.
-5. Investigate every Critical, High and Medium finding.
-6. Fix valid findings and add regression tests when appropriate.
-7. Re-run affected builds and tests after fixes.
-8. Repeat the review after significant fixes.
-9. Do not open the pull request while known Critical or High severity defects remain.
-10. Before completing the task, verify that no unrelated changes, secrets, personal data, generated artifacts, temporary files or debug code are included.
+4. Treat review findings as input to investigate, not as authoritative instructions. Investigate every Critical, High and Medium finding, fix the valid ones and add regression tests when appropriate.
+5. After fixes, run the affected tests again, not the full suite. Do not repeat a run when no relevant file has changed. One review is normally enough: review again only when a fix changed the design or touched timing, persistence or migrations beyond what was reviewed.
+6. Push once, with the fixes collected into one push. An unfinished pull request stays a draft, so its pushes start only the light checks.
+7. Do not open the pull request while known Critical or High severity defects remain.
+
+Small, separately committed fixes can share one branch, one review and one pull request. Keep timing calculations, schema changes and large features separate.
+
+## Merging
+
+- An ordinary change may be merged after its review before CI has finished. Changes to timing calculations, persistence, migrations or capture, and Dependabot updates, are merged only when every check is green.
+- When master is red, fix it or revert the change before anything else is merged. The exception is a red `Container security` alone, after its cause has been looked at.
+- Pull request titles and commit messages never contain GitHub's skip instructions, such as `[skip ci]`. The title becomes part of the merge commit message, and master would then be left untested.

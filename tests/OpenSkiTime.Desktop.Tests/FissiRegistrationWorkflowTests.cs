@@ -236,7 +236,8 @@ public partial class DesktopWorkflowTests
         await vm.OpenSeriesCommand.ExecuteAsync(null);
         vm.ShowCompetitorsCommand.Execute(null);
         var update = vm.UpdateFromFissiApiCommand.ExecuteAsync(null);
-        while (site.Requests.Count == 0) { await Task.Delay(10); }
+        using (var requested = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
+        { while (site.Requests.Count == 0) { await Task.Delay(10, requested.Token); } }
         var desk = await workspace.ReadCompetitorDeskAsync();
         var plan = FisStartOrder.FirstRun(men.Id, men.Values, Gender.Male, desk.Competitors.Select((x, i) => new DrawEntrant(x.Id, x.Values, 10 + i)).ToArray(),
             new("1327", s_fissiDate, s_fissiDate), new(), "fissi-draw");

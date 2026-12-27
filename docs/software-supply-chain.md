@@ -1,8 +1,8 @@
 # SBOM, vulnerability and secret checks
 
-Every pull request and master build scans the actual self-contained Windows portable package and a freshly built live server container. Checks also run weekly on Mondays and can be started manually. Jobs have read-only repository permissions and do not use Azure credentials or deployment environments.
+Every master build scans the actual self-contained Windows portable package and a freshly built live server container. Pull requests that change application code scan the container, and those that change the packaging, its dependencies or the workflows also scan the Windows package. Drafts and pull requests that change only documentation, the website or the version scan neither; the master build after the merge does. Checks also run weekly on Mondays and can be started manually. Jobs have read-only repository permissions and do not use Azure credentials or deployment environments.
 
-The production branch rules require `Secrets`, `Windows security` and `Container security` in addition to the existing website, application and infrastructure checks.
+The production branch rules require `Secrets`, `Windows security` and `Container security` in addition to the existing website, application and infrastructure checks. `Windows security` passes only when the installer check and the package scan succeeded, or when the change did not need them.
 
 ## Secret scanning
 

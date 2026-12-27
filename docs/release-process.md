@@ -47,7 +47,7 @@ Add user-visible changes under `## [Unreleased]` in the relevant changelog durin
 ## Application release checklist
 
 1. **Decide the version.** Confirm that the changelog states whether the version changes the `.ost` schema, and that every schema change has an upgrade step and test.
-2. **Rehearse on a clean Windows machine** using a CI build from the release candidate commit (the installer of a previous preview release, or a local `Package-Windows.ps1` build). CI does not cover the desktop GUI, physical timing devices or a Cloud publishing rehearsal against `live.openskiti.me`.
+2. **Rehearse on a clean Windows machine** using a CI build from the release candidate commit: the `windows-review-package` artifact of its `Checks` run on master, which is kept for seven days. For a branch, start one with `gh workflow run ci.yml --ref <branch>`; an ordinary pull request builds no installer. The installer of a previous preview release or a local `Package-Windows.ps1` build also works. CI does not cover the desktop GUI, physical timing devices or a Cloud publishing rehearsal against `live.openskiti.me`.
 3. **Prepare a release pull request** to master:
    - Move `## [Unreleased]` entries into `## [X.Y.Z] - YYYY-MM-DD` (or `X.Y.Z-preview.N`) and keep an empty `## [Unreleased]` heading. Update the link references at the bottom.
    - State the live protocol ("This version uses live protocol N.").

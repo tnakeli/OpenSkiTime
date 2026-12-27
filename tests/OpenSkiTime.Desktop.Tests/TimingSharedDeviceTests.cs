@@ -62,6 +62,7 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task OneMt1ServesStartAndFinishAndAnotherBothHandClocks() => await InTimingListeningRunAsync(async (workspace, vm, _) =>
     {
         using var alge = new BenchAlge();
@@ -127,6 +128,7 @@ public partial class DesktopWorkflowTests
     });
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task EachRowSaysWhyItsOwnDeviceIsNotReceived() => await InTimingListeningRunAsync(async (_, vm, device) =>
     {
         vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
@@ -175,6 +177,7 @@ public partial class DesktopWorkflowTests
     });
 
     [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task ARoleAddedToAnOpenDeviceShowsItsProblemToo() => await InTimingListeningRunAsync(async (_, vm, device) =>
     {
         using var alge = new BenchAlge { Status = "ALGE Results rate limit · retrying in 90 seconds; history will be recovered" };
@@ -190,10 +193,12 @@ public partial class DesktopWorkflowTests
     });
 
     [Fact]
+    [Trait("Shard", "2")]
     public void OnlyATimyOverUsbIsReadAsSendingItsMemory()
         => Assert.Equal([TimingSourceType.TimyUsb], Enum.GetValues<TimingSourceType>().Where(x => new TimingConnection(x).SendsMemoryWhenPrinting));
 
     [Fact]
+    [Trait("Shard", "2")]
     public void SameAsStartIncludesTheMt1UntilAnotherIsChosen()
     {
         var start = new TimingRoleEditor(TimingRole.Start) { Channel = 0 };

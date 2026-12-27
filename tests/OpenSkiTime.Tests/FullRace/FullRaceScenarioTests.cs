@@ -4,6 +4,7 @@ using Xunit;
 
 namespace OpenSkiTime.Tests.FullRace;
 
+[Trait("Shard", "2")]
 public sealed class FullRaceScenarioTests
 {
     private static readonly int[] s_run1Counts = [100, 95, 2, 3, 1];
