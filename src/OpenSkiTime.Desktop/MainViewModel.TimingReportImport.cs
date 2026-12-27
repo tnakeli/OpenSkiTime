@@ -161,9 +161,9 @@ public sealed partial class MainViewModel
                 try { text = await _reportRecognizer.RecognizeAsync(input.Bytes, cancel.Token); }
                 catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
                 { text = new("Recognition failed; review original", []); }
-                sources.Add(new(Guid.NewGuid(), draft.CompetitionId, role, input.FileName,
+                sources.Add(new(workspace.Environment.NewId(), draft.CompetitionId, role, input.FileName,
                     extension == ".png" ? "image/png" : extension is ".jpg" or ".jpeg" ? "image/jpeg" : "image/" + extension.TrimStart('.'),
-                    input.Bytes, string.Join("\n", text.Lines.Select(x => x.Text)), text.Engine, DateTimeOffset.UtcNow) { RunNumber = run });
+                    input.Bytes, string.Join("\n", text.Lines.Select(x => x.Text)), text.Engine, Clock.GetUtcNow()) { RunNumber = run });
             }
             cancel.Token.ThrowIfCancellationRequested();
             if (_reportDraft?.CompetitionId != draft.CompetitionId || file != workspace.FilePath)
@@ -291,7 +291,7 @@ public sealed partial class MainViewModel
             var accepted = current with { Associations = assignments.ToArray(), Reviewed = false, CertifyFis = false,
                 Runs = current.Runs.Select(r => r with { First = Sample(r.Run, r.First), Last = Sample(r.Run, r.Last) }).ToArray() };
             await workspace.ApplyTimingReportImportAsync(accepted, _importSeriesRevision, TimingOperator,
-                "Operator verified " + _reportImportProvenance + ": " + ReportChangeReason, DateTimeOffset.UtcNow);
+                "Operator verified " + _reportImportProvenance + ": " + ReportChangeReason, Clock.GetUtcNow());
             _reportDraft = accepted; _reportSaved = await workspace.ReadTimingReportAsync(current.CompetitionId);
             _current = await workspace.ReadAsync(); await PopulateReportAsync(accepted);
             HasTimingReportEdits = false; ClearReportPreview();

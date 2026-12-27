@@ -22,7 +22,7 @@ public sealed partial class MainViewModel
             .OfType<StartListRevision>().SelectMany(x => x.Plan.Entries).Select(x => x.Bib).ToArray();
         var downstream = lists.Revisions.Any(x => x.Plan.RunNumber > 1 && x.Plan.Gender == list.Plan.Gender);
         var dialog = new LateEntryDialog(list, desk, _fisList, otherBibs, TimingOperator, downstream,
-            request => workspace.AddLateCompetitorAsync(request));
+            request => workspace.AddLateCompetitorAsync(request), Clock);
         var saved = await dialog.ShowDialog<DeskMutationResult<StartListRevision>?>(owner);
         if (saved is null) { return; }
         if (_current is not null) { _current = _current with { Revision = Math.Max(_current.Revision, saved.Revision) }; }

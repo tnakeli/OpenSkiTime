@@ -205,11 +205,12 @@ public static class TimingSignals
 // This object belongs to exactly one series session. Device work never uses the UI synchronization context.
 // One capture may read several device connections. Each has its own session and raw journal; one writer loop
 // commits every packet durably, in arrival order, before decoding and automatic assignment.
-public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory decoders) : IAsyncDisposable
+public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory decoders, RaceEnvironment? environment = null) : IAsyncDisposable
 {
+    private readonly RaceEnvironment _environment = environment ?? RaceEnvironment.System;
     private sealed record CaptureInput(TransportPacket? Packet = null, int Source = 0, RunChange? Change = null);
     private sealed record RunChange(Guid ListId, TaskCompletionSource Completion);
-    private readonly RunningTimingClock _runningClock = new();
+    private readonly RunningTimingClock _runningClock = new((environment ?? RaceEnvironment.System).Clock);
     private readonly SemaphoreSlim _state = new(1, 1);
     private readonly List<TimingObservation> _observations = [];
     private readonly List<TimingAudit> _audit = [];
@@ -494,7 +495,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             input.Options.Validate();
         }
         if (IsActive || _list is null) { throw new DomainValidationException("Choose a saved start list. Timing must have stopped before it starts again."); }
-        var sessions = (await store.BeginCaptureGroupAsync(_list.Id, inputs.Select(x => x.Options).ToArray(), operatorName, DateTimeOffset.UtcNow, ct)).ToArray();
+        var sessions = (await store.BeginCaptureGroupAsync(_list.Id, inputs.Select(x => x.Options).ToArray(), operatorName, _environment.Clock.GetUtcNow(), ct)).ToArray();
         if (sessions.Length != inputs.Count) { throw new SeriesFileException("The timing store did not open a session for every device."); }
         _sessions.AddRange(sessions);
         var count = inputs.Count;
@@ -534,7 +535,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     if (packet.Bytes.Length > 4_000_000) { throw new IOException("Device frame exceeds the capture size limit."); }
                     Interlocked.Increment(ref _pending);
                     // Once delivered, this packet must drain even if the operator stops capture.
-                    await queue.Writer.WriteAsync(new(Packet: packet with { Bytes = packet.Bytes.ToArray(), ReceivedAt = packet.ReceivedAt ?? DateTimeOffset.UtcNow, Monotonic = packet.Monotonic ?? System.Diagnostics.Stopwatch.GetTimestamp() }, Source: index));
+                    await queue.Writer.WriteAsync(new(Packet: packet with { Bytes = packet.Bytes.ToArray(), ReceivedAt = packet.ReceivedAt ?? _environment.Clock.GetUtcNow(), Monotonic = packet.Monotonic ?? System.Diagnostics.Stopwatch.GetTimestamp() }, Source: index));
                 }, text => Volatile.Write(ref connections[index], text), token);
                 if (!token.IsCancellationRequested) { Volatile.Write(ref connections[index], "Source completed"); }
             }
@@ -569,7 +570,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                 // Received while the previous run was still active (the change waited for storage): journalled unchanged in
                 // this run, marked, so no line that begins in it is ever taken as this run's timing.
                 var prior = packet.Monotonic is { } at && at < _runChangedAt && packet.Protocol != TimingReplay.TransportStatus;
-                var raw = new RawTimingPacket(session.Id, ++sequences[input.Source], packet.ReceivedAt ?? DateTimeOffset.UtcNow,
+                var raw = new RawTimingPacket(session.Id, ++sequences[input.Source], packet.ReceivedAt ?? _environment.Clock.GetUtcNow(),
                     prior ? packet.Protocol + TimingProtocols.PriorRunSuffix : packet.Protocol, packet.Source, packet.Stream, packet.Bytes);
                 await RetryDurableAsync(() => store.AppendRawAsync(raw));
                 Interlocked.Increment(ref _saved);
@@ -614,7 +615,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     var previousIds = sessions.Select(x => x.Id).ToArray();
                     var previousOptions = sessions.Select(x => x.Options).ToArray();
                     IReadOnlyList<CaptureSession> switched = [];
-                    var changedAt = DateTimeOffset.UtcNow;
+                    var changedAt = _environment.Clock.GetUtcNow();
                     await RetryDurableAsync(async () => switched = await store.SwitchCaptureGroupAsync(previousIds, change.ListId,
                         previousOptions, previousOptions[0].Operator, changedAt));
                     // The cutoff is when the change took effect: input received while it waited for storage (for example an
@@ -650,7 +651,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         finally { _state.Release(); }
         foreach (var session in sessions)
         {
-            var at = DateTimeOffset.UtcNow;
+            var at = _environment.Clock.GetUtcNow();
             await RetryDurableAsync(() => store.EndCaptureAsync(session.Id, at));
             // Later decisions of the run do not belong to this session any more.
             await _state.WaitAsync();
@@ -871,7 +872,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         }
         if (changes.Count == 0) { return; }
         var saved = await store.AppendTimingAuditBatchAsync(_snapshot.ListId, _snapshot.AuditVersion,
-            changes, operatorName, reason, DateTimeOffset.UtcNow, ct: ct);
+            changes, operatorName, reason, _environment.Clock.GetUtcNow(), ct: ct);
         _audit.AddRange(saved);
         Rebuild();
         foreach (var change in changes) { ReconcileCorrectedQueue(change.Before, change.After); }
@@ -941,7 +942,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             if (changes.Count > 0)
             {
                 var saved = await store.AppendTimingAuditBatchAsync(listId, _snapshot.AuditVersion, changes, operatorName,
-                    $"Restart {(result.IsForerunner ? $"forerunner {result.ForerunnerLetter}" : $"Bib {bib}")} at start; prior impulses retained", DateTimeOffset.UtcNow, ct: ct);
+                    $"Restart {(result.IsForerunner ? $"forerunner {result.ForerunnerLetter}" : $"Bib {bib}")} at start; prior impulses retained", _environment.Clock.GetUtcNow(), ct: ct);
                 _audit.AddRange(saved); Rebuild();
             }
             for (var channel = 1; channel < _expected.Length; channel++)
@@ -978,7 +979,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             changes.Add(new(expectedTarget, decision));
             foreach (var change in changes) { TimingEngine.ValidateDecision(change.After, _snapshot); }
             var saved = await store.AppendTimingAuditBatchAsync(listId, _snapshot.AuditVersion, changes, operatorName,
-                $"Drag timestamp to Bib {bib}; displaced timestamps remain unassigned", DateTimeOffset.UtcNow,
+                $"Drag timestamp to Bib {bib}; displaced timestamps remain unassigned", _environment.Clock.GetUtcNow(),
                 startsRun: target.Observation.Channel == 0, ct: ct);
             _audit.AddRange(saved); Rebuild();
             foreach (var change in changes) { ReconcileCorrectedQueue(change.Before, change.After); }
@@ -1008,7 +1009,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                 ? new ManualTimestamp(channel, TimingTime.PlaceOnClock(referenceTicks, timeOfDayTicks), precision, reference.ClockId, reference.Key)
                 : new ManualTimestamp(channel, _list.Plan.Competition.Date.ToDateTime(TimeOnly.MinValue).Ticks + timeOfDayTicks,
                     precision, $"manual:{listId:N}");
-            var key = ManualTimestamp.KeyPrefix + Guid.NewGuid().ToString("N");
+            var key = ManualTimestamp.KeyPrefix + _environment.NewId().ToString("N");
             await AppendDecisionAsync(new(DecisionKind.ManualTime, key, Timestamp: timestamp), operatorName.Trim(), reason.Trim());
             return key;
         }
@@ -1088,7 +1089,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                 : new ManualTimestamp(entry.Channel, _list.Plan.Competition.Date.ToDateTime(TimeOnly.MinValue).Ticks + timeOfDay,
                     precision, $"manual:{listId:N}"))
                 with { Source = entry.Source, SourceReference = sourceReference, Eet = entry.Eet };
-            var key = ManualTimestamp.KeyPrefix + Guid.NewGuid().ToString("N");
+            var key = ManualTimestamp.KeyPrefix + _environment.NewId().ToString("N");
             var manual = new TimingDecision(DecisionKind.ManualTime, key, Timestamp: timestamp);
             TimingEngine.ValidateDecision(manual, _snapshot);
             // The times the operator saw must still be the ones replaced: a System A impulse that arrived meanwhile is
@@ -1131,7 +1132,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                 if (problem is not null) { throw new DomainValidationException($"Bib {entry.Bib}: {problem} Nothing was saved."); }
             }
             var saved = await store.AppendTimingAuditBatchAsync(listId, _snapshot.AuditVersion, changes, operatorName.Trim(),
-                reason.Trim(), DateTimeOffset.UtcNow, startsRun: entry.Channel == 0, ct: ct);
+                reason.Trim(), _environment.Clock.GetUtcNow(), startsRun: entry.Channel == 0, ct: ct);
             _audit.AddRange(saved); Rebuild();
             foreach (var change in changes) { ReconcileCorrectedQueue(change.Before, change.After); }
             return key;
@@ -1153,7 +1154,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         var startsRun = decision.Kind == DecisionKind.Assignment && decision.Bib is not null
             && _snapshot.Observations.Any(x => x.Observation.Key == decision.ObservationKey && x.Observation.Channel == 0);
         var change = await store.AppendTimingAuditAsync(_snapshot.ListId, _snapshot.AuditVersion, before, decision,
-            operatorName, reason, DateTimeOffset.UtcNow, reversesId, startsRun: startsRun);
+            operatorName, reason, _environment.Clock.GetUtcNow(), reversesId, startsRun: startsRun);
         _audit.Add(change); Rebuild();
     }
 
@@ -1174,7 +1175,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
 
             var current = _snapshot.Observations.ToDictionary(x => x.Observation.Key, StringComparer.Ordinal);
             var history = _audit.ToLookup(x => x.After.ObservationKey, StringComparer.Ordinal);
-            var batchId = Guid.NewGuid();
+            var batchId = _environment.NewId();
             var changes = new List<TimingAuditChange>(targets.Count);
             foreach (var target in targets)
             {
@@ -1188,7 +1189,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                 changes.Add(new(before, after) { BatchId = batchId });
             }
             var saved = await store.AppendTimingAuditBatchAsync(listId, _snapshot.AuditVersion, changes,
-                operatorName, reason, DateTimeOffset.UtcNow, ct: ct);
+                operatorName, reason, _environment.Clock.GetUtcNow(), ct: ct);
             _audit.AddRange(saved);
             Rebuild();
         }
@@ -1204,7 +1205,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             if (action.BatchId is { } batchId && _snapshot is { } snapshot)
             {
                 var batch = _audit.Where(x => x.BatchId == batchId).ToArray();
-                var reversalId = Guid.NewGuid();
+                var reversalId = _environment.NewId();
                 var changes = new List<TimingAuditChange>(batch.Length);
                 foreach (var member in batch)
                 {
@@ -1214,7 +1215,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     changes.Add(new(member.After, member.Before, member.Id) { BatchId = reversalId });
                 }
                 var saved = await store.AppendTimingAuditBatchAsync(snapshot.ListId, snapshot.AuditVersion, changes,
-                    operatorName, reason, DateTimeOffset.UtcNow, ct: ct);
+                    operatorName, reason, _environment.Clock.GetUtcNow(), ct: ct);
                 _audit.AddRange(saved);
                 Rebuild();
                 return;

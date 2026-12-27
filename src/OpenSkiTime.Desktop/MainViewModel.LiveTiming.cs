@@ -117,7 +117,7 @@ public sealed partial class MainViewModel
             DisciplineCode(c.Discipline), c.Date, c.RaceType == RaceType.Fis, c.FisCode ?? "",
             c.Calendar?.Gender switch { "L" or "W" => "L", "M" => "M", _ => "A" }, c.Calendar?.Category ?? "", c.IntermediateCount,
             c.CourseName ?? "", c.RunCount);
-        var state = new LivePreDraw(_liveVersion + 1, competition, entries, DateTimeOffset.UtcNow, publish)
+        var state = new LivePreDraw(_liveVersion + 1, competition, entries, Clock.GetUtcNow(), publish)
         { Announcements = ToLiveAnnouncements(posts) };
         state.Validate();
         EnsureLiveLedger();
@@ -240,14 +240,14 @@ public sealed partial class MainViewModel
                     return source is null ? r : r with { Status = Enum.Parse<TimingStatus>(source.Status.ToString()), Hundredths = source.Hundredths };
                 }).ToArray() };
             }
-            runs.Add(LiveSnapshotMapper.MapRun(list, snapshot, zone, DateTimeOffset.UtcNow));
+            runs.Add(LiveSnapshotMapper.MapRun(list, snapshot, zone, Clock.GetUtcNow()));
         }
         var announcements = await Task.Run(() => workspace.ReadAnnouncementsAsync(race.Id));
         if (TimingCompetition?.Id != race.Id || _timingList?.Id != activeList.Id || _liveDisposed)
         { throw new LiveValidationException("Timing selection changed. Start live timing for the selected race."); }
         var competitors = LiveSnapshotMapper.Competitors(selected);
         var state = new LiveSnapshot(++_liveVersion, LiveCompetitionInfo(race, activeList),
-            competitors, activeList.Plan.RunNumber, LiveSnapshotMapper.WithTotals(runs, competitors), DateTimeOffset.UtcNow)
+            competitors, activeList.Plan.RunNumber, LiveSnapshotMapper.WithTotals(runs, competitors), Clock.GetUtcNow())
         { Announcements = ToLiveAnnouncements(announcements) };
         state.Validate(); _liveSnapshot = state; _liveLists = selected; _liveObservedTiming = current;
         _preDrawCompetition = null; _livePreDraw = null;
@@ -330,12 +330,12 @@ public sealed partial class MainViewModel
                 || _liveSnapshot is null || observed.List.Id != _timingList?.Id) { return; }
             var (list, current) = observed;
             var lists = _liveLists.Where(x => x.Plan.RunNumber != list.Plan.RunNumber).Append(list).ToArray();
-            var run = LiveSnapshotMapper.MapRun(list, current, TimeZoneInfo.FindSystemTimeZoneById(LiveTimeZone), DateTimeOffset.UtcNow);
+            var run = LiveSnapshotMapper.MapRun(list, current, TimeZoneInfo.FindSystemTimeZoneById(LiveTimeZone), Clock.GetUtcNow());
             var liveCompetitors = LiveSnapshotMapper.Competitors(lists);
             var updated = _liveSnapshot with { Version = ++_liveVersion, CurrentRun = TimingRun,
                 Competition = TimingCompetition is { } race ? LiveCompetitionInfo(race, list) : _liveSnapshot.Competition,
                 Competitors = liveCompetitors,
-                Runs = LiveSnapshotMapper.WithTotals(_liveSnapshot.Runs.Where(x => x.Number != run.Number).Append(run), liveCompetitors), UpdatedAt = DateTimeOffset.UtcNow };
+                Runs = LiveSnapshotMapper.WithTotals(_liveSnapshot.Runs.Where(x => x.Number != run.Number).Append(run), liveCompetitors), UpdatedAt = Clock.GetUtcNow() };
             updated.Validate();
             _livePanel.Offer(_liveCompetitionId!.Value, updated);
             _liveSnapshot = updated; _liveLists = lists; _liveObservedTiming = current;

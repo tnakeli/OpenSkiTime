@@ -65,7 +65,7 @@ internal sealed partial class SqliteSeriesFileSession
                 }
                 else
                 {
-                    row = new CompetitorRow { Id = Guid.NewGuid(), SeriesId = series.Id };
+                    row = new CompetitorRow { Id = _environment.NewId(), SeriesId = series.Id };
                     competitors.Add(row.Id, row);
                     db.Competitors.Add(row);
                     created++;

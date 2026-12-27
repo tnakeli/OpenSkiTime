@@ -51,8 +51,10 @@ public interface ISeriesFileSession : IAsyncDisposable
 public sealed class SeriesFileException(string message, Exception? inner = null) : Exception(message, inner);
 public sealed class SeriesConflictException() : Exception("The series changed since it was displayed. Reopen it and review the latest data.");
 
-public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecoderFactory? timingDecoders = null) : IAsyncDisposable
+public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecoderFactory? timingDecoders = null, RaceEnvironment? environment = null) : IAsyncDisposable
 {
+    /// <summary>Where the present time, new identities and draw seeds of the race come from.</summary>
+    public RaceEnvironment Environment { get; } = environment ?? RaceEnvironment.System;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private ISeriesFileSession? _session;
     public TimingWorkspace? Timing { get; private set; }
@@ -175,8 +177,8 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
             }
 
             _session = replacement;
-            if (timingDecoders is not null && replacement is ITimingStore timingStore) { Timing = new(timingStore, timingDecoders); }
-            if (timingDecoders is not null && replacement is IAuxiliaryTimingStore auxiliaryStore) { Auxiliary = new(auxiliaryStore, timingDecoders); }
+            if (timingDecoders is not null && replacement is ITimingStore timingStore) { Timing = new(timingStore, timingDecoders, Environment); }
+            if (timingDecoders is not null && replacement is IAuxiliaryTimingStore auxiliaryStore) { Auxiliary = new(auxiliaryStore, timingDecoders, Environment.Clock); }
             return details;
         }
         catch

@@ -428,7 +428,7 @@ public sealed partial class MainViewModel
             { throw new DomainValidationException("Choose a competitor of this run."); }
             var saved = SavedEet(EetChannel);
             var calculation = saved?.Calculation ?? _eetCalculation ?? throw new DomainValidationException("Calculate the EET first.");
-            var now = DateTimeOffset.Now;
+            var now = Clock.GetLocalNow();
             var status = saved is { Audit: var audit }
                 ? $"Saved to the result {audit.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture)} by {audit.Operator}. History: {audit.Reason}"
                 : $"Calculated by {TimingOperator}; not saved to the result.";

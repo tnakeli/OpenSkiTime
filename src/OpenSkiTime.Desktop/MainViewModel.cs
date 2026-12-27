@@ -21,6 +21,8 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     IAlgeDriverSetup? algeDriverSetup = null, Devices.ITimingDeviceCatalog? deviceCatalog = null) : ObservableObject, IDisposable
 {
     private static readonly string[] s_dateFormats = ["dd.MM.yyyy", "d.M.yyyy"];
+    // The time that is saved or published with a change.
+    internal TimeProvider Clock => timeProvider ?? workspace.Environment.Clock;
     private readonly RecentSeriesStore _recentSeriesStore = recentSeriesStore ?? new();
     private ObservableCollection<string>? _recentFiles;
     public ObservableCollection<string> RecentFiles => _recentFiles ??= new(_recentSeriesStore.Load());

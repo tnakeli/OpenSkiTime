@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -14,10 +15,11 @@ namespace OpenSkiTime.Tests.Rehearsal;
 /// Runs a race through the desktop application: every step uses the commands and fields that the views are bound to. The
 /// application itself is not changed for it.
 /// </summary>
-internal sealed class DesktopRaceDriver : IAsyncDisposable
+internal sealed partial class DesktopRaceDriver : IAsyncDisposable
 {
     public const string Operator = "Race Secretary";
     private static readonly string[] s_databaseFiles = ["", "-wal"];
+    private readonly RaceEnvironment _environment;
     private readonly string _folder;
     private readonly ScriptedTimingDevices _devices = new();
     private readonly Clipboard _clipboard = new();
@@ -28,8 +30,9 @@ internal sealed class DesktopRaceDriver : IAsyncDisposable
     private int _failures;
     private bool _ended;
 
-    public DesktopRaceDriver(string folder)
+    public DesktopRaceDriver(string folder, RaceEnvironment? environment = null)
     {
+        _environment = environment ?? RaceEnvironment.System;
         _folder = folder;
         _file = Path.Combine(folder, "race.ost");
         _points = new FisLocalStore(folder, new NoCredentials());
@@ -44,7 +47,7 @@ internal sealed class DesktopRaceDriver : IAsyncDisposable
     public async Task<RaceStep> PerformAsync(RaceStep step)
     {
         _vm.SetStatus("");
-        var clock = DateTimeOffset.UtcNow;
+        var clock = _environment.Clock.GetUtcNow();
         await DoAsync(step);
         Dispatcher.UIThread.RunJobs();
         return step with { Clock = clock, Saw = Seen() };
@@ -239,7 +242,15 @@ internal sealed class DesktopRaceDriver : IAsyncDisposable
     private async Task LeaveTimingAsync()
     {
         await _vm.ShowCompetitionsCommand.ExecuteAsync(null);
+        await TimingEndsAsync();
+    }
+
+    // The timing itself ends first. The B Clock and the hand clocks save their last input after that, and until then the
+    // event file accepts no results.
+    private async Task TimingEndsAsync()
+    {
         await _vm.TimingListeningTask;
+        await UntilAsync(() => Enum.GetValues<AuxiliaryTimingRole>().All(x => _workspace.Auxiliary?.State(x).IsActive != true), "the B Clock and the hand clocks have ended");
     }
 
     private async Task SetInputAsync(SetInput x)
@@ -253,9 +264,9 @@ internal sealed class DesktopRaceDriver : IAsyncDisposable
     private async Task SendAsync(DeviceSends x)
     {
         if (_vm.TimingStartRole.SourceType == TimingSourceType.Simulator) { await SimulateAsync(x); return; }
-        var saved = Saved(x.Device);
+        var saved = Saved(x.Device); var impulses = _workspace.Timing!.Snapshot?.Observations.Count ?? 0;
         await _devices.SendAsync(x.Device, _vm.TimingCompetition!.Values.Date, x.At, x.Packets);
-        await SavedAsync(x, saved + x.Packets.Count);
+        await SavedAsync(x, saved + x.Packets.Count, impulses);
         if (x.MemoryPrintout) { await UntilAsync(() => !_workspace.Timing!.IsReceivingDeviceMemory, "the printout has ended"); }
     }
 
@@ -264,12 +275,12 @@ internal sealed class DesktopRaceDriver : IAsyncDisposable
     {
         foreach (var packet in x.Packets)
         {
-            var saved = Saved(x.Device);
+            var saved = Saved(x.Device); var impulses = _workspace.Timing!.Snapshot?.Observations.Count ?? 0;
             var channel = packet[packet.IndexOf('C', StringComparison.Ordinal) + 1] - '0';
             _vm.SimulationTime = packet.Split(' ', StringSplitOptions.RemoveEmptyEntries).Single(t => t.Contains(':', StringComparison.Ordinal));
             await _vm.SimulatePulseCommand.ExecuteAsync(channel switch { 0 => "start", 1 => "finish", _ => "intermediate:" + (channel - 1).ToString(CultureInfo.InvariantCulture) });
             Require("simulated impulse");
-            await SavedAsync(x, saved + 1);
+            await SavedAsync(x with { Packets = [packet] }, saved + 1, impulses);
         }
     }
 
@@ -281,17 +292,33 @@ internal sealed class DesktopRaceDriver : IAsyncDisposable
         ScriptedTimingDevices.HandFinish => AuxiliaryTimingRole.HandFinish, _ => throw new ArgumentOutOfRangeException(nameof(device), device, null)
     };
 
-    private async Task SavedAsync(DeviceSends x, long expected)
+    // An input is saved first and decoded after that, so a saved one may not be an impulse of the run yet.
+    private async Task DecodedAsync(DeviceSends x, int impulses)
+    {
+        var timing = _workspace.Timing!;
+        // Every complete line of an impulse gives one, also when it repeats an earlier one.
+        if (x.Packets.All(p => CompleteImpulse().IsMatch(p)))
+        {
+            await UntilAsync(() => timing.Snapshot!.Observations.Count >= impulses + x.Packets.Count, "the impulse is decoded");
+            return;
+        }
+        // For anything else, what the event file holds says which impulses must come of it.
+        var decoded = TimingReplay.Restore(await _workspace.ReadTimingAsync(timing.ListId!.Value), new AlgeDecoderFactory()).Observations
+            .Select(o => o.Observation).Where(o => !EndsCapture(o)).Select(o => o.Key).ToArray();
+        await UntilAsync(() => decoded.All(timing.Snapshot!.Observations.Select(o => o.Observation.Key).ToHashSet().Contains), "the input is decoded");
+    }
+
+    // A capture that is read from the file ends there, so a line that is still coming counts as incomplete and the open
+    // capture as interrupted. The capture that goes on has neither.
+    private static bool EndsCapture(TimingObservation o) => o.Kind == ObservationKind.Invalid
+        && (o.Key.EndsWith(":interrupted", StringComparison.Ordinal) || o.Message.StartsWith("Incomplete", StringComparison.Ordinal));
+
+    [GeneratedRegex(@"^ \d{4}  ?C\d+ +\d\d:\d\d:\d\d\.\d{4} 00\r$")] private static partial Regex CompleteImpulse();
+
+    private async Task SavedAsync(DeviceSends x, long expected, int impulses)
     {
         await UntilAsync(() => Saved(x.Device) >= expected && _workspace.Timing!.Pending == 0, $"{x.Packets.Count} packet(s) of device {x.Device} are saved");
-        if (x.Device == ScriptedTimingDevices.TimingA)
-        {
-            // An input is saved first and decoded after that. What the event file holds says which impulses must come of it.
-            var timing = _workspace.Timing!;
-            var decoded = TimingReplay.Restore(await _workspace.ReadTimingAsync(timing.ListId!.Value), new AlgeDecoderFactory()).Observations
-                .Where(o => !o.Observation.Key.EndsWith(":interrupted", StringComparison.Ordinal)).Select(o => o.Observation.Key).ToArray();
-            await UntilAsync(() => timing.Snapshot is { } snapshot && decoded.All(snapshot.Observations.Select(o => o.Observation.Key).ToHashSet().Contains), "the input is decoded");
-        }
+        if (x.Device == ScriptedTimingDevices.TimingA) { await DecodedAsync(x, impulses); }
         // An impulse is assigned under the same lock in which it was decoded, and this command waits for that lock.
         await _vm.ApplyFollowTimingOrderCommand.ExecuteAsync(null);
         _vm.RefreshTiming();
@@ -405,7 +432,7 @@ internal sealed class DesktopRaceDriver : IAsyncDisposable
     private async Task ShowResultsAsync(string competition)
     {
         await _vm.ShowResultsCommand.ExecuteAsync(null);
-        await _vm.TimingListeningTask;
+        await TimingEndsAsync();
         if (_vm.ResultsCompetition?.Values.ShortLabel != competition) { _vm.ResultsCompetition = Competition(competition); }
         await UntilAsync(() => _vm.ResultsJury.Count > 0, "race information is shown");
     }
@@ -443,7 +470,7 @@ internal sealed class DesktopRaceDriver : IAsyncDisposable
 
     private (SeriesWorkspace, MainViewModel) Start()
     {
-        var workspace = RaceRecording.CreateWorkspace();
+        var workspace = RaceRecording.CreateWorkspace(_environment);
         var vm = new MainViewModel(workspace, new Dialogs(this), _clipboard, _points, recentSeriesStore: new RecentSeriesStore(_folder),
             timingPreferencesStore: new TimingPreferencesStore(_folder)) { TimingOperator = Operator };
         vm.LoadTimingPreferences();
@@ -455,7 +482,7 @@ internal sealed class DesktopRaceDriver : IAsyncDisposable
     public async Task CloseAsync()
     {
         await _vm.ShowSeriesCommand.ExecuteAsync(null);
-        await _vm.TimingListeningTask;
+        await TimingEndsAsync();
         await _workspace.CloseAsync();
         await EndAsync();
     }

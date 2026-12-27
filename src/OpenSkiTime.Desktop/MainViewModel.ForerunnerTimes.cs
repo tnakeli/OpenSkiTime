@@ -17,7 +17,7 @@ public sealed partial class MainViewModel
         if (TimingCompetition is not { } competition || workspace.FilePath is not { } file) { return; }
         try
         {
-            var sheet = await Task.Run(() => ForerunnerTimesSheet.ReadAsync(workspace, competition.Id, new AlgeDecoderFactory(), DateTimeOffset.Now));
+            var sheet = await Task.Run(() => ForerunnerTimesSheet.ReadAsync(workspace, competition.Id, new AlgeDecoderFactory(), Clock.GetLocalNow()));
             if (workspace.FilePath != file) { return; } // another series was opened meanwhile
             if (!sheet.HasTimes) { SetStatus($"{competition.Values.ShortLabel}: no forerunner has a recorded time yet."); return; }
             var path = Path.Combine(Path.GetTempPath(), "OpenSkiTime-ForerunnerTimes-" + Guid.NewGuid().ToString("N") + ".pdf");

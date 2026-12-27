@@ -114,7 +114,7 @@ public sealed partial class MainViewModel
         // same checks of the draft, the timing and the series revision, so a reused revision is never older than the data.
         ApprovedTimingReport approved;
         var request = new ApproveTimingReportRequest(_reportDraft!.CompetitionId, _reportSaved!.Revision,
-            _current!.Revision, TimingOperator, DateTimeOffset.UtcNow, ReportSoftwareVersion);
+            _current!.Revision, TimingOperator, Clock.GetUtcNow(), ReportSoftwareVersion);
         var backup = _automaticBackup;
         try { approved = await workspace.ApproveTimingReportAsync(request); }
         // The event file explains what blocks approval (shared readiness check): show it as the list of blockers, not as one error.
@@ -233,7 +233,7 @@ public sealed partial class MainViewModel
         {
             var series = await workspace.ReadAsync();
             await workspace.SaveTimingReportSubmissionAsync(new(approval.Id, response.Submission.Uuid,
-                (response.Submission.IsTest ? "TEST" : "LIVE") + " · " + response.Submission.Outcome, response.ResponseText, DateTimeOffset.UtcNow), series.Revision);
+                (response.Submission.IsTest ? "TEST" : "LIVE") + " · " + response.Submission.Outcome, response.ResponseText, Clock.GetUtcNow()), series.Revision);
         }
         catch (Exception ex) when (ex is SeriesFileException or SeriesConflictException or DomainValidationException or IOException)
         { SetStatus("FIS answered, but the answer could not be saved in the event file. Keep the submission ID: " + response.Submission.Uuid.ToString("D"), error: true); }

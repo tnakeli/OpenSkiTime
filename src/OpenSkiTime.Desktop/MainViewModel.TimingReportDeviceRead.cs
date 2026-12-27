@@ -250,7 +250,7 @@ public sealed partial class MainViewModel
                 var source = TimingSourceFactory.Create(connection, options, _timingHttp,
                     username => new AlgeAccountEditor(username) { Password = password, RememberPassword = remember }.TakePassword(), TimyName);
                 TimingDeviceRead read;
-                try { read = new TimingDeviceRead(source, role, options); }
+                try { read = new TimingDeviceRead(source, role, options, Clock); }
                 catch { _ = source.DisposeAsync().AsTask(); throw; }
                 _reportDeviceRead = read; _reportDeviceConnection = connection;
                 read.Start(); started = true;

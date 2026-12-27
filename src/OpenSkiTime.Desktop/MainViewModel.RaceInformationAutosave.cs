@@ -91,7 +91,7 @@ public sealed partial class MainViewModel
                     if (workspace.FilePath != key.Item1) { continue; }
                     // For the timing run, the save and timing's forerunner change happen together under the capture
                     // state gate (see SaveTimingForerunnersAsync).
-                    var at = DateTimeOffset.UtcNow;
+                    var at = Clock.GetUtcNow();
                     var revision = TimingCompetition?.Id == key.Item2 && workspace.Timing?.ListId is { } listId
                         && draft.Values.Runs.FirstOrDefault(x => x.Number == TimingRun) is { } runInformation
                         ? await workspace.SaveRaceInformationWithForerunnersAsync(key.Item2, draft.Values, current.Revision, at,

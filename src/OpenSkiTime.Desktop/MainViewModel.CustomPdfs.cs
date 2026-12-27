@@ -107,8 +107,8 @@ public sealed partial class MainViewModel
         await RunCustomPdfAsync(async file =>
         {
             var (name, bytes) = await ReadCustomPdfFileAsync(path);
-            var info = await Task.Run(() => workspace.AddCustomPdfForFileAsync(file, Guid.NewGuid(), title, scope.Scope, scope.CompetitionId,
-                name, bytes, DateTimeOffset.Now));
+            var info = await Task.Run(() => workspace.AddCustomPdfForFileAsync(file, workspace.Environment.NewId(), title, scope.Scope, scope.CompetitionId,
+                name, bytes, Clock.GetLocalNow()));
             CustomPdfTitle = "";
             return $"Added \"{info.Title}\" ({CustomPdfRules.DescribeSize(info.Length)}). Tick Live to share it on the live pages.";
         });
@@ -120,7 +120,7 @@ public sealed partial class MainViewModel
         return RunCustomPdfAsync(async file =>
         {
             var (name, bytes) = await ReadCustomPdfFileAsync(path);
-            var info = await Task.Run(() => workspace.ReplaceCustomPdfForFileAsync(file, row.Info.Id, name, bytes, DateTimeOffset.Now));
+            var info = await Task.Run(() => workspace.ReplaceCustomPdfForFileAsync(file, row.Info.Id, name, bytes, Clock.GetLocalNow()));
             return $"Replaced the PDF of \"{info.Title}\".";
         });
     }
@@ -128,7 +128,7 @@ public sealed partial class MainViewModel
     private Task RenameCustomPdfAsync(string file, CustomPdfRow row)
         => RunCustomPdfAsync(async _ =>
         {
-            var info = await Task.Run(() => workspace.RenameCustomPdfForFileAsync(file, row.Info.Id, row.PendingTitle, DateTimeOffset.Now));
+            var info = await Task.Run(() => workspace.RenameCustomPdfForFileAsync(file, row.Info.Id, row.PendingTitle, Clock.GetLocalNow()));
             return $"Renamed to \"{info.Title}\".";
         }, file);
 

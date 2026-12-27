@@ -44,8 +44,8 @@ public sealed partial class MainViewModel
         EnsureFisListLoaded();
         IReadOnlyList<FisPointsListInfo> known = _fisList is { } list ? [new(list.ListCode, list.Name, list.ValidFrom, list.ValidTo, list.PenaltyRules)] : [];
         var request = new SkiAlpProImportRequest(race, scope, await workspace.ReadAsync(), await workspace.ReadCompetitorDeskAsync(), target, codex, known,
-            string.IsNullOrWhiteSpace(TimingOperator) ? Environment.UserName : TimingOperator, DateTimeOffset.Now);
-        var commit = await Task.Run(() => SkiAlpProImport.Build(request, new Devices.AlgeDecoderFactory(), Guid.NewGuid));
+            string.IsNullOrWhiteSpace(TimingOperator) ? workspace.Environment.AccountName : TimingOperator, Clock.GetLocalNow());
+        var commit = await Task.Run(() => SkiAlpProImport.Build(request, new Devices.AlgeDecoderFactory(), workspace.Environment.NewId));
         var result = await workspace.ApplySkiAlpProImportAsync(commit);
         var label = result.Series.Competitions.First(x => x.Id == commit.CompetitionId).Values.ShortLabel;
         var message = $"Test import saved to {label}: {SkiAlpProImport.ScopeLabel(scope)}, {commit.Athletes.Count} competitors."

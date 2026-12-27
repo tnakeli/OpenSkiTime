@@ -105,7 +105,7 @@ public sealed partial class MainViewModel
             {
                 _liveSnapshot = latest with
                 {
-                    Version = ++_liveVersion, UpdatedAt = DateTimeOffset.UtcNow, Announcements = ToLiveAnnouncements(active)
+                    Version = ++_liveVersion, UpdatedAt = Clock.GetUtcNow(), Announcements = ToLiveAnnouncements(active)
                 };
                 _livePanel?.Offer(id, _liveSnapshot);
             }
@@ -113,7 +113,7 @@ public sealed partial class MainViewModel
             {
                 _livePreDraw = preDraw with
                 {
-                    Version = ++_liveVersion, UpdatedAt = DateTimeOffset.UtcNow, Announcements = ToLiveAnnouncements(active)
+                    Version = ++_liveVersion, UpdatedAt = Clock.GetUtcNow(), Announcements = ToLiveAnnouncements(active)
                 };
                 _livePanel?.OfferPreDraw(id, _livePreDraw, _liveLedger!.Name);
             }

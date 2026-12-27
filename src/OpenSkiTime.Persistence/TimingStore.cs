@@ -138,7 +138,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             if (previousSessionIds.Count > 0 && !_captureSwitches.TryGetValue(switchKey, out attempt))
             {
                 foreach (var previousOwner in previousSessionIds) { RequireCaptureOwner(previousOwner); }
-                attempt = new(listId, options.Select(_ => Guid.NewGuid()).ToArray(), at);
+                attempt = new(listId, options.Select(_ => _environment.NewId()).ToArray(), at);
                 _captureSwitches.Add(switchKey, attempt); newAttempt = true;
             }
             else if (attempt is not null)
@@ -194,7 +194,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
                     var previous = await db.Captures.SingleAsync(x => x.Id == previousId, ct);
                     previous.StoppedAt = startedAt; previous.CleanStop = true;
                 }
-                var rows = options.Select((x, i) => new CaptureRow { Id = attempt?.Next[i] ?? Guid.NewGuid(), ListId = listId,
+                var rows = options.Select((x, i) => new CaptureRow { Id = attempt?.Next[i] ?? _environment.NewId(), ListId = listId,
                     OptionsJson = JsonSerializer.Serialize(x), StartedAt = startedAt }).ToArray();
                 db.Captures.AddRange(rows);
                 return rows.Select(ToCapture).ToArray();
@@ -280,7 +280,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             if (sessions.Any(x => _activeCaptureIds.Contains(x.Id))) { throw new DomainValidationException("Leave the Timing view before setting training times aside."); }
             if (TimingReplay.HasRealInput(await ReadTimingAsync(db, listId, ct), inputDecoders))
             { throw new DomainValidationException("This run has real times or decisions. They cannot be set aside."); }
-            var next = new StartListRow { Id = Guid.NewGuid(), RunId = row.RunId, Revision = row.Revision + 1, CreatedAt = at, ApprovedAt = row.ApprovedAt,
+            var next = new StartListRow { Id = _environment.NewId(), RunId = row.RunId, Revision = row.Revision + 1, CreatedAt = at, ApprovedAt = row.ApprovedAt,
                 Operator = operatorName.Trim(), Reason = $"Real timing: training times set aside with revision {row.Revision}",
                 PlanJson = row.PlanJson, SourceTimingVersion = row.SourceTimingVersion };
             db.StartLists.Add(next);

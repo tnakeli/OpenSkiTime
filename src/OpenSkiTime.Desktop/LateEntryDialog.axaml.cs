@@ -21,6 +21,7 @@ public sealed partial class LateEntryDialog : Window
     private readonly CompetitorDeskDetails _desk = null!;
     private readonly FisPointsList? _fisList;
     private readonly Func<AddLateCompetitor, Task<DeskMutationResult<StartListRevision>>> _save = null!;
+    private readonly TimeProvider _clock = TimeProvider.System;
     private Match? _selected;
     private bool _saving;
     private bool IsFis => _list.Plan.Competition.RaceType == RaceType.Fis;
@@ -29,8 +30,9 @@ public sealed partial class LateEntryDialog : Window
 
     internal LateEntryDialog(StartListRevision list, CompetitorDeskDetails desk, FisPointsList? fisList,
         IReadOnlyList<int> otherBibs, string operatorName, bool downstream,
-        Func<AddLateCompetitor, Task<DeskMutationResult<StartListRevision>>> save) : this()
+        Func<AddLateCompetitor, Task<DeskMutationResult<StartListRevision>>> save, TimeProvider? clock = null) : this()
     {
+        _clock = clock ?? TimeProvider.System;
         _list = list;
         _desk = desk;
         _fisList = fisList;
@@ -184,7 +186,7 @@ public sealed partial class LateEntryDialog : Window
             var (points, info, fromOffline) = ResolvePoints(_selected);
             var result = await _save(new(_list.Id, _desk.Revision, _selected?.Id, athlete,
                 Find<ComboBox>("LateClass").SelectedItem as string ?? "", Number("LateBib", "bib"), Number("LatePosition", "position"),
-                Read("LateOperator"), Read("LateReason"), DateTimeOffset.UtcNow, Read("LateJuryReference"),
+                Read("LateOperator"), Read("LateReason"), _clock.GetUtcNow(), Read("LateJuryReference"),
                 Find<CheckBox>("LateMissingPoints").IsChecked == true, fromOffline ? points : null, fromOffline ? info : null));
             _saving = false;
             Close(result);

@@ -88,15 +88,15 @@ internal sealed partial class SqliteSeriesFileSession : IResultStore
                 var informationRevision = (await db.Set<RaceInformationRow>().Where(x => x.CompetitionId == request.CompetitionId)
                     .MaxAsync(x => (int?)x.Revision, ct) ?? 0) + 1;
                 db.Add(new RaceInformationRow { CompetitionId = request.CompetitionId, Revision = informationRevision,
-                    ValuesJson = JsonSerializer.Serialize(information), SavedAt = DateTimeOffset.UtcNow });
+                    ValuesJson = JsonSerializer.Serialize(information), SavedAt = _environment.Clock.GetUtcNow() });
             }
             var row = new ApprovedResultRow
             {
-                Id = Guid.NewGuid(), CompetitionId = request.CompetitionId,
+                Id = _environment.NewId(), CompetitionId = request.CompetitionId,
                 Revision = (await db.ApprovedResults.Where(x => x.CompetitionId == request.CompetitionId)
                     .MaxAsync(x => (int?)x.Revision, ct) ?? 0) + 1,
                 FirstListId = first.List.Id, SecondListId = second?.List.Id,
-                SourceFingerprint = request.SourceFingerprint, ApprovedAt = DateTimeOffset.UtcNow,
+                SourceFingerprint = request.SourceFingerprint, ApprovedAt = _environment.Clock.GetUtcNow(),
                 ApprovedBy = request.ApprovedBy.Trim(), XmlFileName = request.XmlFileName,
                 Xml = request.Xml, CalculatedPenalty = request.CalculatedPenalty, AppliedPenalty = request.AppliedPenalty,
                 InformationJson = request.Information is null ? null : JsonSerializer.Serialize(request.Information)

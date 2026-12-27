@@ -107,7 +107,7 @@ internal sealed partial class SqliteSeriesFileSession : ISkiAlpProImportStore
         }
     }
 
-    private static async Task SaveImportAsync(SeriesDbContext db, SeriesRow series, SkiAlpProCommit commit, CancellationToken ct)
+    private async Task SaveImportAsync(SeriesDbContext db, SeriesRow series, SkiAlpProCommit commit, CancellationToken ct)
     {
         var race = await db.Competitions.SingleOrDefaultAsync(x => x.Id == commit.CompetitionId && x.SeriesId == series.Id, ct);
         if (commit.IsNewCompetition != race is null) { throw new SeriesConflictException(); }
@@ -165,11 +165,11 @@ internal sealed partial class SqliteSeriesFileSession : ISkiAlpProImportStore
     }
 
     // Saves one run and returns the version of its timing, which the next run's start list is based on.
-    private static async Task<string?> SaveImportedRunAsync(SeriesDbContext db, SkiAlpProCommit commit, SkiAlpProRunCommit run, string? sourceVersion, CancellationToken ct)
+    private async Task<string?> SaveImportedRunAsync(SeriesDbContext db, SkiAlpProCommit commit, SkiAlpProRunCommit run, string? sourceVersion, CancellationToken ct)
     {
         // The same rules as for a drawn list: the recorded draw inputs and changes must reproduce the list exactly.
         await ValidateStartPlanAsync(db, run.Plan, ct);
-        var row = new RunRow { Id = Guid.NewGuid(), CompetitionId = commit.CompetitionId, Gender = RunField(run.Plan.Gender), Number = run.Plan.RunNumber };
+        var row = new RunRow { Id = _environment.NewId(), CompetitionId = commit.CompetitionId, Gender = RunField(run.Plan.Gender), Number = run.Plan.RunNumber };
         db.Runs.Add(row);
         db.StartLists.Add(new StartListRow { Id = run.ListId, RunId = row.Id, Revision = 1, CreatedAt = commit.At, Operator = commit.Operator,
             Reason = commit.Reason, PlanJson = JsonSerializer.Serialize(run.Plan with { Entries = [] }), SourceTimingVersion = sourceVersion,

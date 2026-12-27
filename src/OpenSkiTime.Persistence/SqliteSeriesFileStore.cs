@@ -8,8 +8,10 @@ namespace OpenSkiTime.Persistence;
 
 // The decoders tell device heartbeats from impulses when deciding whether a run has timing input. Without them every
 // device message counts as input.
-public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null) : ISeriesFileStore, ISeriesCopySourceReader
+public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null, RaceEnvironment? environment = null) : ISeriesFileStore, ISeriesCopySourceReader
 {
+    private readonly RaceEnvironment _environment = environment ?? RaceEnvironment.System;
+
     public async Task<ISeriesFileSession> CreateAsync(string filePath, SeriesValues values,
         IReadOnlyList<CompetitionValues>? competitions = null, CancellationToken ct = default)
     {
@@ -36,12 +38,12 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             await using (var db = await NewContextAsync(temporary, SqliteOpenMode.ReadWriteCreate, ct))
             {
                 await CreateSchemaAsync(db, ct);
-                var row = new SeriesRow { Id = Guid.NewGuid(), Revision = 1 };
+                var row = new SeriesRow { Id = _environment.NewId(), Revision = 1 };
                 Assign(row, validated);
                 db.Series.Add(row);
                 foreach (var competition in initialCompetitions)
                 {
-                    var race = new CompetitionRow { Id = Guid.NewGuid(), SeriesId = row.Id };
+                    var race = new CompetitionRow { Id = _environment.NewId(), SeriesId = row.Id };
                     SqliteSeriesFileSession.Assign(race, competition);
                     db.Competitions.Add(race);
                 }
@@ -152,7 +154,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
                 await MigrateAsync(fullPath, version, SeriesMigrations.All, SeriesMigrations.Current, await s_expectedSchemas.Value, ct);
                 await VerifyFormatAsync(fullPath, ct);
             }
-            var session = new SqliteSeriesFileSession(fullPath, decoders);
+            var session = new SqliteSeriesFileSession(fullPath, decoders, _environment);
             await session.ReadAsync(ct);
             return session;
         }
@@ -483,8 +485,11 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         row.Name, row.Location, row.Organizer, row.StartDate, row.EndDate, row.Nation, row.Season);
 }
 
-internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDecoderFactory? inputDecoders = null) : ISeriesFileSession, IInputDecoderConsumer
+internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDecoderFactory? inputDecoders = null, RaceEnvironment? environment = null)
+    : ISeriesFileSession, IInputDecoderConsumer
 {
+    private readonly RaceEnvironment _environment = environment ?? RaceEnvironment.System;
+
     // A store built without decoders is equipped by the workspace that owns the session, before any operation runs.
     public void UseInputDecoders(ITimingDecoderFactory decoders) => inputDecoders ??= decoders;
 
@@ -549,7 +554,7 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
             }
             else
             {
-                row = new CompetitionRow { Id = Guid.NewGuid(), SeriesId = series.Id };
+                row = new CompetitionRow { Id = _environment.NewId(), SeriesId = series.Id };
             }
 
             var shared = new List<(CompetitionRow Row, CompetitionValues Values)>();

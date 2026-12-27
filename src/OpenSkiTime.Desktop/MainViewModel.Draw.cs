@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Security.Cryptography;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -529,15 +528,15 @@ public sealed partial class MainViewModel
                 var entrants = desk.Competitors.Where(x => ids.Contains(x.Id))
                     .Select(x => new DrawEntrant(x.Id, x.Values, desk.FisPointsOf(x.Id)?.For(discipline))).ToArray();
                 plan = FisStartOrder.FirstRun(competition.Id, competition.Values, _drawGender!.Value, entrants,
-                    list.ToSource(), new(FirstDrawGroup, 30, DrawFirstBib, SkippedBibsOrNull()), Convert.ToHexString(RandomNumberGenerator.GetBytes(16)));
+                    list.ToSource(), new(FirstDrawGroup, 30, DrawFirstBib, SkippedBibsOrNull()), workspace.Environment.NewDrawSeed());
             }
             else
             {
                 if (DrawRun != 2 || _sourceRun is null) { throw new DomainValidationException("This profile currently supports Run 2 only."); }
                 plan = ReplayManualMoves(FisStartOrder.SecondRun(_sourceRun, _sourceTiming?.ToRunFinishes() ?? DrawResults.Select(x => x.Read()).ToArray(), DrawReverseCount));
             }
-            await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Environment.UserName,
-                StartListSaveReason(), DateTimeOffset.UtcNow, _sourceTimingVersion));
+            await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, workspace.Environment.AccountName,
+                StartListSaveReason(), Clock.GetUtcNow(), _sourceTimingVersion));
             await LoadDrawAsync();
             SetStatus(DrawRun == 1 && IsDrawFis && DrawPointsListText.Length > 0 ? "Start list saved. " + DrawPointsListText : "Start list saved.");
         });
@@ -589,7 +588,7 @@ public sealed partial class MainViewModel
         var needsJury = DrawRun <= 2;
         if (string.IsNullOrWhiteSpace(DrawMoveReason) || needsJury && (string.IsNullOrWhiteSpace(DrawMoveJuryReference) || string.IsNullOrWhiteSpace(DrawMoveOperator)))
         { SetStatus(needsJury ? "Enter the Jury reference, operator and reason for the move." : "Enter the reason for the move.", error: true); return Task.CompletedTask; }
-        var jury = needsJury ? new JuryDecision(DrawMoveJuryReference, DrawMoveOperator, (timeProvider ?? TimeProvider.System).GetUtcNow()) : null;
+        var jury = needsJury ? new JuryDecision(DrawMoveJuryReference, DrawMoveOperator, Clock.GetUtcNow()) : null;
         return SaveStartListChangeAsync(new(StartListChangeKind.Move, DrawMoveReason, entry.Entrant.CompetitorId, position, Jury: jury),
             $"Bib {entry.Bib} {entry.Entrant.Athlete.Surname} moved from position {entry.Position} to {position}: {DrawMoveReason.Trim()}");
     }
@@ -606,8 +605,8 @@ public sealed partial class MainViewModel
             { throw new DomainValidationException("Create the start list to apply the changed Run 1 results or reversal, or discard them, before editing the start order."); }
             EnsureDeskClean(includeDrawInput: false);
             var plan = change.Kind == StartListChangeKind.Move ? FisStartOrder.ApplyNewMove(revision.Plan, change) : FisStartOrder.Apply(revision.Plan, change);
-            await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Environment.UserName,
-                revisionReason.Length > 200 ? revisionReason[..200] : revisionReason, change.Jury?.At ?? (timeProvider ?? TimeProvider.System).GetUtcNow(), revision.SourceTimingVersion));
+            await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, workspace.Environment.AccountName,
+                revisionReason.Length > 200 ? revisionReason[..200] : revisionReason, change.Jury?.At ?? Clock.GetUtcNow(), revision.SourceTimingVersion));
             if (change.Kind == StartListChangeKind.Move) { DrawMoveToPosition = string.Empty; DrawMoveReason = string.Empty; DrawMoveJuryReference = string.Empty; DrawMoveOperator = string.Empty; }
             await LoadDrawAsync();
             SetStatus($"Start list saved · {revisionReason}");

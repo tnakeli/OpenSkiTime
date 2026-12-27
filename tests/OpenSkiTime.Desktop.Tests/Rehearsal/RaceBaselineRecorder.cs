@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using Avalonia.Headless.XUnit;
 using Microsoft.Data.Sqlite;
@@ -19,6 +20,7 @@ public sealed class RaceBaselineRecorder
     public async Task RecordAReferenceRace(string name)
     {
         if (Environment.GetEnvironmentVariable(FolderVariable) is not { Length: > 0 } target) { Assert.Skip($"Set {FolderVariable} to record the reference races."); return; }
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         var race = ReferenceRaces.All[name];
         Directory.CreateDirectory(target);
         var folder = Directory.CreateTempSubdirectory("openskitime-record-").FullName;

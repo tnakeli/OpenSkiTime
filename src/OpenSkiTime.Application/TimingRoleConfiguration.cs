@@ -222,7 +222,7 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
 
     // A hand clock is one channel of its device. Its impulses are stored as auxiliary evidence of the hand role,
     // routed to the start (Hand Start) or finish (Hand Finish) position so the timing report can match them with A.
-    public TimingCaptureSource HandCapture(AuxiliaryTimingRole role, DateOnly deviceDate, DateTimeOffset? fromUtc = null)
+    public TimingCaptureSource HandCapture(AuxiliaryTimingRole role, DateOnly deviceDate, DateTimeOffset? fromUtc = null, string? clockGroup = null)
     {
         var timingRole = role switch
         {
@@ -236,7 +236,7 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
         { throw new DomainValidationException($"{timingRole}: enter the ALGE Results username and device."); }
         if (assignment.Connection.Source == TimingSourceType.ReplayFile && assignment.Connection.ReplayPath.Trim().Length == 0)
         { throw new DomainValidationException($"{timingRole}: enter the replay file path."); }
-        var source = Capture([assignment], timingRole.Label, deviceDate, fromUtc, clockGroup: null, legacy: _ => false).Single();
+        var source = Capture([assignment], timingRole.Label, deviceDate, fromUtc, clockGroup, legacy: _ => false).Single();
         // A local device keeps a clock identity per received stream, so a replaced or reconnected device is a new clock.
         // ALGE Results has no stream identity: each capture gets a clock group of its own instead of one shared constant.
         var options = assignment.Connection.Source == TimingSourceType.AlgeResults ? source.Options : source.Options with { ClockGroup = null };
