@@ -40,7 +40,9 @@ public partial class DesktopWorkflowTests
                 Assert.True(vm.AdvancedMode); Assert.True(preferences.Load().AdvancedMode);
                 Assert.True(button.IsEffectivelyVisible); Assert.True(button.IsEffectivelyEnabled);
                 var nav = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("sectionNav")).ToArray();
-                Assert.Equal(Array.FindIndex(nav, b => b.Name == "PdfFactoryButton") + 1, Array.IndexOf(nav, button));
+                // PDF Factory, Race setup, then Audit trail.
+                Assert.Equal(Array.FindIndex(nav, b => b.Name == "PdfFactoryButton") + 1, Array.FindIndex(nav, b => b.Name == "RaceSetupButton"));
+                Assert.Equal(Array.FindIndex(nav, b => b.Name == "PdfFactoryButton") + 2, Array.IndexOf(nav, button));
                 foreach (var item in nav.Where(b => b.IsEffectivelyVisible)) { WithinWindowWidth(window, item); }
                 await vm.ShowAuditTrailCommand.ExecuteAsync(null);
                 await vm.RefreshAuditCommand.ExecuteAsync(null);

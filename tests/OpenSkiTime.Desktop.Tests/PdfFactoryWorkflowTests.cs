@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Headless;
@@ -146,8 +147,12 @@ public partial class DesktopWorkflowTests
             Assert.Equal("Generate this report to share it.", entry.LiveStatus);
             Assert.False(File.Exists(entry.OutputPath));
             Assert.Equal(entry.Descriptor.Id, Assert.Single((await workspace.ReadPdfFactoryAsync()).LiveReports));
+            // No report has an Open button yet; the first one must appear in full, inside the visible part of the list.
+            Assert.DoesNotContain(vm.PdfReports, x => x.CanOpen);
             await entry.GenerateCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
             Assert.Equal("Generated", vm.PdfReports[0].Status);
+            AssertOpenButtonIsUsable(grid);
             Assert.True(vm.PdfReports[0].Live);
             vm.PdfReports[0].OpenCommand.Execute(null);
             Assert.Equal(Path.GetFullPath(Path.Combine(root, entry.RelativePath)), Assert.Single(opener.Paths));
@@ -168,8 +173,11 @@ public partial class DesktopWorkflowTests
             Assert.Equal(25, (await workspace.ReadPdfFactoryAsync()).Profile.TopMm);
             Assert.Equal("Outdated", vm.PdfReports[0].Status);
             await vm.GenerateAllPdfsCommand.ExecuteAsync(null);
-            Assert.Contains("10 report(s) generated", vm.PdfSummary, StringComparison.Ordinal);
+            Assert.Contains("7 report(s) generated", vm.PdfSummary, StringComparison.Ordinal);
             Assert.Contains("5 unavailable skipped", vm.PdfSummary, StringComparison.Ordinal);
+            // No run is complete, so Generate All makes no referee report; each can still be generated on its own.
+            Assert.Contains("3 referee report(s) skipped until the run is complete.", vm.PdfSummary, StringComparison.Ordinal);
+            Assert.All(vm.PdfReports.Where(x => x.Descriptor.Type == PdfReportType.RefereeReport), x => { Assert.True(x.CanGenerate); Assert.False(x.CanOpen); });
             Assert.False(vm.IsPdfBusy);
             var qa = Environment.GetEnvironmentVariable("OST_PDF_QA_DIRECTORY");
             if (!string.IsNullOrWhiteSpace(qa))
@@ -488,6 +496,17 @@ public partial class DesktopWorkflowTests
         Assert.Empty(vm.PdfReports);
         await vm.GenerateAllPdfsCommand.ExecuteAsync(null);
         Assert.False(vm.IsPdfBusy);
+    }
+    private static void AssertOpenButtonIsUsable(DataGrid grid)
+    {
+        var open = grid.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Open") && x.IsEffectivelyVisible);
+        var cell = open.GetVisualAncestors().OfType<DataGridCell>().First();
+        var bar = grid.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ScrollBar>().Single(x => x.Name == "PART_VerticalScrollbar");
+        double Right(Visual visual, Visual within) => visual.TranslatePoint(new(visual.Bounds.Width, 0), within)!.Value.X;
+        Assert.True(open.Bounds.Width > 30, "The Open button must have its full width.");
+        Assert.True(Right(open, cell) <= cell.Bounds.Width, $"The Open button ends at {Right(open, cell)} in a cell of {cell.Bounds.Width}.");
+        var visible = grid.Bounds.Width - (bar.IsVisible ? bar.Bounds.Width : 0);
+        Assert.True(Right(open, grid) <= visible, $"The Open button ends at {Right(open, grid)}, outside the visible {visible}.");
     }
     private sealed class RecordingPdfOpener : IPdfOpener
     {

@@ -118,12 +118,8 @@ public sealed partial class MainViewModel
         var backup = _automaticBackup;
         try { approved = await workspace.ApproveTimingReportAsync(request); }
         // The event file explains what blocks approval (shared readiness check): show it as the list of blockers, not as one error.
-        // When extra Unassigned impulses are the only blockers, the operator may confirm them instead (one atomic commit).
         catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Blockers)
-        {
-            if (await ConfirmExtraImpulsesAndApproveAsync(request, ex, fieldErrors) is not { } confirmedApproval) { return null; }
-            approved = confirmedApproval;
-        }
+        { ShowApprovalBlockers(ex.Message, fieldErrors); return null; }
         // The event file found the same missing fields that ReportValidation already lists: the headline stays one sentence.
         catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Fields)
         { if (fieldErrors.Length == 0) { ReportValidation = ex.Message; } return null; }
@@ -287,12 +283,6 @@ public sealed partial class MainViewModel
 
     public async Task<bool> FlushTimingReportAsync()
     {
-        // An unanswered extra-impulse confirmation is declined (nothing committed) so it cannot keep the report busy.
-        if (_extraImpulseDecision is not null)
-        {
-            _extraImpulseDecision.TrySetResult(false);
-            for (var i = 0; i < 100 && IsReportBusy; i++) { await Task.Delay(10); }
-        }
         if (IsReportBusy) { SetStatus("Wait for the timing report operation to finish, or stop image reading / FIS status checking, before closing this file.", true); return false; }
         _reportSaveDelay?.Cancel();
         await _reportSaveTask;

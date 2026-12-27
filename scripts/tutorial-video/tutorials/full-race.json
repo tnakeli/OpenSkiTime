@@ -1,0 +1,172 @@
+{
+  "name": "full-race",
+  "driver": "FullRaceVideoTests",
+  "voice": {
+    "en": "W9YsrfUjc4DOYR4fhg8M",
+    "ko": "0mlAtfsvMzFpppUuNWkV"
+  },
+  "fictional": true,
+  "title": {
+    "en": "A complete FIS slalom",
+    "ko": "FIS 회전 경기의 전 과정"
+  },
+  "say": {
+    "en": {
+      "OpenSkiTime": "Open Ski Time",
+      "openskiti.me": "open ski ti dot me",
+      "FIS": "F I S",
+      "DSQ": "D S Q",
+      "EET": "E E T",
+      "XML": "X M L",
+      "PDF Factory": "P D F Factory",
+      "Prepare Run 2": "Prepare Run two",
+      "3.13": "three point one three",
+      "23.00": "twenty-three"
+    },
+    "ko": {
+      "OpenSkiTime": "오픈 스키 타임",
+      "openskiti.me": "오픈 스키 티 점 미",
+      "FIS": "에프아이에스",
+      "Save": "세이브",
+      "Start lists": "스타트 리스트",
+      "Draw": "드로우",
+      "Timing report": "타이밍 리포트",
+      "Timing": "타이밍",
+      "Times": "타임즈",
+      "Overview": "오버뷰",
+      "DSQ": "디에스큐",
+      "EET": "이이티",
+      "Edit result": "에디트 리절트",
+      "Prepare Run 2": "프리페어 런 투",
+      "Create start list": "크리에이트 스타트 리스트",
+      "Results": "리절츠",
+      "Penalty": "페널티",
+      "PDF Factory": "피디에프 팩토리",
+      "Generate All": "제너레이트 올",
+      "A": "에이",
+      "B": "비",
+      "100명": "백 명",
+      "15명": "열다섯 명",
+      "10명": "열 명",
+      "5명": "다섯 명",
+      "30명": "서른 명",
+      "10위": "십 위",
+      "30위": "삼십 위",
+      "3위": "삼 위",
+      "1차": "일차",
+      "2차": "이차",
+      "100분의 1초": "백분의 일 초",
+      "3.13": "삼 점 일삼",
+      "23.00": "이십삼"
+    }
+  },
+  "steps": [
+    {
+      "id": "intro",
+      "en": "OpenSkiTime is free race timing software for alpine skiing. Here is a complete FIS slalom with one hundred fictional racers, from the entry list to the reports that the technical delegate reviews.",
+      "ko": "OpenSkiTime은 알파인 스키를 위한 무료 계시 프로그램입니다. 가상의 선수 100명이 참가하는 FIS 회전 경기를, 참가 명단부터 기술대표가 검토하는 보고서까지 모두 보여 드립니다."
+    },
+    {
+      "id": "entries",
+      "en": "The race begins with the entry list. Copy it from Excel and {paste}paste it in. New values are highlighted for review, and {save}Save stores them.",
+      "ko": "먼저 참가 선수 명단입니다. 엑셀에서 복사한 명단을 {paste}그대로 붙여 넣습니다. 새로 들어온 값은 색으로 표시되어 바로 검토할 수 있고, {save}Save를 누르면 저장됩니다."
+    },
+    {
+      "id": "draw",
+      "en": "Next, the {lists}start list of {run}run one. {draw}Draw puts the best fifteen, with ties, in random order. The {rest}others start in the order of their FIS points, and racers without points are drawn {last}last.",
+      "ko": "다음은 {lists}Start lists에서 1차 시기의 {run}출발 명단을 만듭니다. {draw}Draw를 누르면 상위 15명과 동점자의 순서를 추첨합니다. {rest}나머지 선수는 FIS 포인트 순서로 출발하고, 포인트가 없는 선수는 {last}마지막 그룹에서 추첨합니다."
+    },
+    {
+      "id": "timing",
+      "en": "Now {timing}Timing. Switch {on}the inputs on, and the first racer {start}starts. The {inter}intermediate time comes in, and the next racer is already {next}on course. At the {finish}finish, the time and the rank appear at once. Times of day are kept at the full precision of the device, and only the {net}net time is cut to hundredths.",
+      "ko": "이제 {timing}Timing 화면입니다. {on}입력을 켜면 첫 선수가 {start}출발합니다. 곧 {inter}중간 기록이 들어오고, 다음 선수도 이미 {next}코스에 있습니다. 선수가 {finish}결승선을 통과하면 기록과 순위가 바로 나타납니다. 통과 시각은 장비의 정밀도 그대로 저장되고, {net}주행 기록만 100분의 1초 단위로 절사합니다."
+    },
+    {
+      "id": "fast",
+      "en": "And {go}now the rest of the field, in fast motion. Every impulse is saved before it is shown, and goes to the right racer in start order. A racer who does not start or finish is marked with one click. System B records every start and finish {done}beside system A.",
+      "ko": "이어서 {go}나머지 선수들을 빠르게 보겠습니다. 모든 신호는 화면에 표시되기 전에 먼저 저장되고, 출발 순서에 따라 해당 선수에게 배정됩니다. 출발하지 않았거나 완주하지 못한 선수는 클릭 한 번으로 처리합니다. 시스템 B도 모든 출발과 결승 시각을 {done}시스템 A와 나란히 기록합니다."
+    },
+    {
+      "id": "missing",
+      "en": "The last racer {start}starts. But at the finish, {miss}system A gives no time. Only system B has it.",
+      "ko": "마지막 선수가 {start}출발합니다. 그런데 결승선에서 {miss}시스템 A의 시각이 들어오지 않았습니다. 시스템 B에만 기록이 남았습니다."
+    },
+    {
+      "id": "eet",
+      "en": "The FIS rules have an answer: the equivalent electronic time, EET. Open {edit}Edit result and the {eet}EET tab. The {refs}ten racers who started before show the difference between B and A. Their {avg}average corrects the B time, and the result is the {eetv}replacement time. Choose the {why}reason, and {save}save.",
+      "ko": "이때는 FIS 규정에 따라 대체 시각인 EET를 계산합니다. {edit}Edit result를 열고 {eet}EET 탭을 선택합니다. 바로 앞에 출발한 {refs}10명의 B와 A의 시각 차이를 구합니다. 그 {avg}평균으로 B의 시각을 보정하면 {eetv}대체 시각이 나옵니다. {why}사유를 선택하고 {save}저장합니다."
+    },
+    {
+      "id": "dsq",
+      "en": "The referee reports a disqualification. Choose the {bib}racer and {dsq}DSQ, and add the {gate}gate and the reason. Every correction is {save}saved with the operator, the time and the old value, so the history stays complete.",
+      "ko": "심판이 실격을 보고했습니다. {bib}선수와 {dsq}DSQ를 선택하고, {gate}기문 번호와 사유를 입력합니다. 모든 수정은 {save}담당자, 수정 시각, 이전 값과 함께 저장되므로 이력이 그대로 남습니다."
+    },
+    {
+      "id": "second",
+      "en": "Then {prepare}Prepare Run 2. The button {create}Create start list reverses the best thirty of run one. Here two racers {tie}share thirtieth place, so both are included.",
+      "ko": "이어서 {prepare}Prepare Run 2를 누릅니다. 그리고 {create}Create start list를 누르면 1차 시기 상위 30명의 순서가 뒤집힙니다. 여기서는 {tie}30위가 두 명이어서 두 선수 모두 포함됩니다."
+    },
+    {
+      "id": "live",
+      "en": "Run two {timing}begins, and spectators {page}follow it live in a browser. They see who is on course, {go}every intermediate time, and the ranking by total time, as it changes. The same page also works in the cloud and {done}on a phone.",
+      "ko": "2차 시기가 {timing}시작되면, 관중은 {page}브라우저에서 경기를 실시간으로 볼 수 있습니다. 코스에 있는 선수와 {go}중간 기록, 그리고 합계 기록 순위가 바로바로 바뀝니다. 같은 화면을 클라우드와 {done}휴대전화에서도 볼 수 있습니다."
+    },
+    {
+      "id": "results",
+      "en": "After the race, {results}Results has the final ranking. Two racers with the {tie}same total time share third place.",
+      "ko": "경기가 끝나면 {results}Results에서 최종 순위를 확인합니다. {tie}합계 기록이 같은 두 선수는 공동 3위입니다."
+    },
+    {
+      "id": "penalty",
+      "en": "The {penalty}penalty calculation is open for review: {a}the best five of the top ten, {b}the best five starters, and {c}the race points. The result is {calc}3.13, which is below the minimum of this category. So the {applied}applied penalty is 23.00.",
+      "ko": "이제 {penalty}Penalty 탭에서 계산 과정을 검토합니다. {a}10위 이내에서 포인트가 가장 좋은 5명, {b}출발 선수 중 가장 좋은 5명, 그리고 {c}레이스 포인트입니다. 계산값은 {calc}3.13으로, 이 대회 등급의 최소 페널티보다 낮습니다. 그래서 {applied}적용 페널티는 23.00입니다."
+    },
+    {
+      "id": "report",
+      "en": "The {report}timing report for FIS is filled from the race. The {times}Times tab has the first and last finisher of each run, from {sysb}systems A and B. In the {overview}Overview, the {repl}replacement time is listed with its reason. The report can be sent {send}straight to FIS.",
+      "ko": "FIS에 제출하는 {report}Timing report도 경기 데이터로 채워집니다. 여기 {times}Times 탭에는 각 시기의 첫 완주자와 마지막 완주자의 시각이 {sysb}A와 B로 나란히 있습니다. 그리고 {overview}Overview에는 {repl}대체 시각과 그 사유가 표시됩니다. 보고서는 {send}바로 FIS로 보낼 수 있습니다."
+    },
+    {
+      "id": "pdf",
+      "en": "Finally, {factory}PDF Factory. With {all}Generate All you get every document of the race in one go: the start lists, the referee reports, {pages}the official results, the penalty calculation and the timing report.",
+      "ko": "마지막으로 {factory}PDF Factory입니다. 여기서 {all}Generate All을 누르면 출발 명단과 심판 보고서, {pages}공식 결과, 페널티 계산서, 계시 보고서까지 모든 문서가 한 번에 만들어집니다."
+    },
+    {
+      "id": "end",
+      "en": "OpenSkiTime is free and open source, and timing works without a network. Download it at openskiti.me.",
+      "ko": "OpenSkiTime은 무료 오픈 소스이며, 인터넷 연결 없이도 계시할 수 있습니다. openskiti.me에서 내려받으세요."
+    }
+  ],
+  "youtube": {
+    "en": {
+      "title": "Free Alpine Ski Race Timing Software: a Complete FIS Slalom | OpenSkiTime",
+      "description": "A complete two-run FIS slalom in OpenSkiTime, the free, open-source timing software for alpine ski racing.\n\nYou see the entry list from Excel, the FIS draw, timing of 100 racers, a missing system A time replaced with the EET calculation, a disqualification with its history, the second run, the live page, the FIS penalty, the FIS timing report and the PDF documents.\n\nAll athletes are fictional and the timing is simulated. The program calculates and documents; the decisions belong to the jury and the technical delegate.\n\nDownload: https://openskiti.me\nSource code: https://github.com/tnakeli/OpenSkiTime",
+      "tags": [
+        "alpine skiing",
+        "ski race timing",
+        "FIS",
+        "slalom",
+        "technical delegate",
+        "EET",
+        "penalty",
+        "timing software",
+        "open source"
+      ]
+    },
+    "ko": {
+      "title": "무료 알파인 스키 계시 프로그램: FIS 회전 경기의 전 과정 | OpenSkiTime",
+      "description": "무료 오픈 소스 알파인 스키 계시 프로그램 OpenSkiTime으로 진행하는 FIS 회전 경기의 전 과정입니다.\n\n엑셀 참가 명단, FIS 추첨, 선수 100명의 계시, 시스템 A의 누락 시각을 대체하는 EET 계산, 이력이 남는 실격 처리, 2차 시기, 실시간 화면, FIS 페널티, FIS 계시 보고서, PDF 문서를 보여 드립니다.\n\n모든 선수는 가상의 인물이며 계시는 시뮬레이션입니다. 프로그램은 계산과 기록을 돕고, 결정은 심판진과 기술대표가 내립니다.\n\n다운로드: https://openskiti.me\n소스 코드: https://github.com/tnakeli/OpenSkiTime",
+      "tags": [
+        "알파인 스키",
+        "스키 계시",
+        "FIS",
+        "회전",
+        "기술대표",
+        "EET",
+        "페널티",
+        "alpine skiing",
+        "ski race timing"
+      ]
+    }
+  }
+}

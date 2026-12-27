@@ -52,20 +52,21 @@ public sealed class FlexDrawWorkflowTests
             Assert.True(vm.IsFlexDraw);
             Assert.Equal(["N10", "M10", "N12"], vm.DrawBlocks.Select(x => x.ClassesText));
             Assert.Equal([4, 4, 4], vm.DrawBlocks.Select(x => x.Starters));
-            // Arrange: the 12-year-olds first, and the two 10-year-old classes drawn as one group.
+            // Arrange: the 12-year-olds first.
             vm.SelectedDrawBlock = vm.DrawBlocks[2];
+            Assert.Equal("Draw #3 again", vm.DrawBlockAgainLabel);
             vm.MoveDrawBlockUpCommand.Execute(null); vm.MoveDrawBlockUpCommand.Execute(null);
-            vm.SelectedDrawBlock = vm.DrawBlocks[1];
-            vm.MergeDrawBlockCommand.Execute(null);
-            Assert.Equal(["N12", "N10 + M10"], vm.DrawBlocks.Select(x => x.ClassesText));
+            Assert.Equal(["N12", "N10", "M10"], vm.DrawBlocks.Select(x => x.ClassesText));
+            Assert.Equal([1, 2, 3], vm.DrawBlocks.Select(x => x.Order));
+            Assert.Equal("Draw #1 again", vm.DrawBlockAgainLabel);
             // First bibs are worked out from the order and the draw settings; a typed first bib moves the blocks after it.
-            Assert.Equal(["1–4", "5–12"], vm.DrawBlocks.Select(x => x.BibRange));
-            Assert.Equal(["1", "5"], vm.DrawBlocks.Select(x => x.AutoFirstBib));
+            Assert.Equal(["1–4", "5–8", "9–12"], vm.DrawBlocks.Select(x => x.BibRange));
+            Assert.Equal(["1", "5", "9"], vm.DrawBlocks.Select(x => x.AutoFirstBib));
             vm.DrawFirstBib = 11; vm.DrawSkippedBibsText = "13";
-            Assert.Equal(["11–15", "16–23"], vm.DrawBlocks.Select(x => x.BibRange));
+            Assert.Equal(["11–15", "16–19", "20–23"], vm.DrawBlocks.Select(x => x.BibRange));
             vm.DrawFirstBib = 1; vm.DrawSkippedBibsText = "";
             vm.DrawBlocks[1].FirstBib = "20";
-            Assert.Equal(["1–4", "20–27"], vm.DrawBlocks.Select(x => x.BibRange));
+            Assert.Equal(["1–4", "20–23", "24–27"], vm.DrawBlocks.Select(x => x.BibRange));
             vm.DrawBlocks[1].FirstBib = "3";
             Assert.True(vm.DrawBlocks[1].BibConflict);
             vm.DrawBlocks[1].FirstBib = "11";
@@ -86,7 +87,7 @@ public sealed class FlexDrawWorkflowTests
             Assert.True(vm.CanPrepareDraw, vm.DrawBlockReason);
             await vm.PrepareDrawCommand.ExecuteAsync(null);
             Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal(runOne.Take(4).Reverse().Concat(runOne.Skip(4).Reverse()), vm.DrawEntries.Select(x => x.Bib));
+            Assert.Equal(runOne.Take(4).Reverse().Concat(runOne.Skip(4).Take(4).Reverse()).Concat(runOne.Skip(8).Reverse()), vm.DrawEntries.Select(x => x.Bib));
             // Run 2 was ordered without results; timing opens for it although Run 1 has no capture.
             await viewWorkspace.MarkRunStartedAsync(vm.DrawRevision!.Id, (await viewWorkspace.ReadAsync()).Revision, "Starter", DateTimeOffset.UtcNow);
             await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 2));
@@ -99,7 +100,7 @@ public sealed class FlexDrawWorkflowTests
             window.UpdateLayout();
             var grid = window.GetVisualDescendants().OfType<DataGrid>().Single(x => x.Name == "DrawSetupGrid");
             Assert.True(grid.IsEffectivelyVisible);
-            Assert.Equal(2, grid.ItemsSource.Cast<object>().Count());
+            Assert.Equal(3, grid.ItemsSource.Cast<object>().Count());
             Assert.Contains(grid.Columns, x => Equals(x.Header, "ORDER BY") && x.IsVisible);
             Assert.DoesNotContain(grid.Columns, x => Equals(x.Header, "FIRST RUN") && x.IsVisible);
             window.Close();

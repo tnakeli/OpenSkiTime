@@ -17,7 +17,7 @@ public partial class DesktopWorkflowTests
     [AvaloniaTheory]
     [InlineData(980, 680)]
     [InlineData(1280, 800)]
-    public async Task EightNavigationStepsAndSettingsRemainReachableAtSupportedWindowSizes(int width, int height)
+    public async Task NineNavigationStepsAndSettingsRemainReachableAtSupportedWindowSizes(int width, int height)
     {
         var root = Path.Combine(Path.GetTempPath(), "openskitime-settings-layout", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -37,7 +37,7 @@ public partial class DesktopWorkflowTests
             vm.AddTimingIntermediateCommand.Execute(null); vm.AddTimingIntermediateCommand.Execute(null);
             vm.TimingIntermediateRoles[1].UsesLeaderConnection = false;
             vm.AddBackupClockCommand.Execute(null);
-            vm.BackupTimingRoles[0].UsbId = "SYNTHETIC-B";
+            vm.BackupTimingRoles[0].UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&SYNTHETIC-B";
             vm.BackupTimingRoles[1].UsesLeaderConnection = false;
             vm.BackupTimingRoles[1].Source = TimingSourceTypes.Mt1SerialLabel;
             vm.TimingOperator = "Synthetic timer";
@@ -47,7 +47,8 @@ public partial class DesktopWorkflowTests
                 var nav = window.GetVisualDescendants().OfType<Button>()
                     .Where(x => x.Classes.Contains("sectionNav") && x.Parent is WrapPanel && x.IsVisible)
                     .ToArray();
-                Assert.Equal(8, nav.Length);
+                Assert.Equal(9, nav.Length);
+                Assert.Contains(nav, x => Equals(x.Content, "Race setup"));
                 Assert.Contains(nav, x => Equals(x.Content, "PDF Factory"));
                 Assert.Contains(nav, x => Equals(x.Content, "Timing report"));
                 foreach (var button in nav) { WithinWindowWidth(window, button); }

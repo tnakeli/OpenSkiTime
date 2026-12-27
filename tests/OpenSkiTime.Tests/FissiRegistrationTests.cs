@@ -36,6 +36,69 @@ public sealed class FissiRegistrationTests
         => FissiRegistrationPlan.Build(series, desk, registrations, s_none, s_none);
 
     [Fact]
+    public void AnAthleteInAMixedRaceGetsTheGenderTheApiGivesForThem()
+    {
+        var race = Competition("MIX", "PS12", "A");
+        var series = Series(race);
+        var plan = Plan(series, Desk(series, []), Registered(race, Person("Testi ESIMERKKI", "100001") with { Gender = "W" },
+            Person("Toinen ESIMERKKI", "100002") with { Gender = "M" }, Person("Kolmas ESIMERKKI", "100003")));
+        Assert.Equal([Gender.Female, Gender.Male, null], plan.Rows.Select(x => x.Values.Gender));
+        // An athlete the API calls a man, registered in a women's race, is uncertain and not added.
+        var women = Competition("W", "PS13", "W");
+        series = Series(women);
+        var conflict = Plan(series, Desk(series, []), Registered(women, Person("Testi ESIMERKKI", "100001") with { Gender = "M" }));
+        Assert.Empty(conflict.Rows);
+        Assert.Contains(conflict.Warnings, x => x.Contains("differs from the gender of a race", StringComparison.Ordinal));
+        // A woman without a code matched by name only to a saved man may be another person: not updated.
+        var mixed = Competition("MIX2", "PS14", "A");
+        series = Series(mixed);
+        var saved = Competitor("ESIMERKKI", "Testi", null, club: "Old Club");
+        var byName = Plan(series, Desk(series, [saved]), Registered(mixed, Person("Testi ESIMERKKI", null, club: "New Club") with { Gender = "W" }));
+        Assert.Empty(byName.Rows);
+        Assert.Contains(byName.Warnings, x => x.Contains("other gender by name only", StringComparison.Ordinal));
+        // A registration left out still claims its competitor: another registration matching it is not certain either.
+        series = Series(women);
+        var known = Competitor("ESIMERKKI", "Testi", "100001", gender: Gender.Female);
+        var claimed = Plan(series, Desk(series, [known]), Registered(women, Person("Uusi NIMI", "100001") with { Gender = "M" },
+            Person("Testi ESIMERKKI", null)));
+        Assert.Empty(claimed.Rows);
+        Assert.Contains(claimed.Warnings, x => x.Contains("another registered athlete matches too", StringComparison.Ordinal));
+        // Two mixed races that give one athlete different genders are told apart from men's and women's races.
+        var otherMixed = Competition("MIX3", "PS15", "A");
+        series = Series(race, otherMixed);
+        var mixedConflict = Plan(series, Desk(series, []), Registered(race, Person("Testi ESIMERKKI", "100001") with { Gender = "W" }),
+            Registered(otherMixed, Person("Testi ESIMERKKI", "100001") with { Gender = "M" }));
+        Assert.Empty(mixedConflict.Rows);
+        Assert.Contains(mixedConflict.Warnings, x => x.Contains("different genders on the site", StringComparison.Ordinal));
+        // A code given to two names claims a saved competitor of either name, whichever race was read first.
+        var first = Competition("SL1", "0507"); var second = Competition("SL2", "0508");
+        series = Series(first, second);
+        var beta = Competitor("BETA", "Testi", "200002");
+        foreach (var (one, two) in new[] { (first, second), (second, first) })
+        {
+            var twoNames = Plan(series, Desk(series, [beta]), Registered(one, Person("Testi ALFA", "100001"), Person("Uusi GAMMA", "200002")),
+                Registered(two, Person("Testi BETA", "100001")));
+            Assert.DoesNotContain(twoNames.Rows, x => x.Values.FederationCode == "200002");
+            Assert.Contains(twoNames.Warnings, x => x.Contains("also registered as", StringComparison.Ordinal));
+            // A new athlete with a name that another code was also given is not certain either.
+            var newNames = Plan(series, Desk(series, []), Registered(one, Person("Testi ALFA", "100001"), Person("Testi BETA", "200002")),
+                Registered(two, Person("Testi BETA", "100001"), Person("Testi BETA", "200002", club: "Other Club"), Person("Testi BETA", "200002", club: "Other Club")));
+            Assert.DoesNotContain(newNames.Rows, x => x.Values.FederationCode == "200002");
+            // A missing birth year may be either year.
+            var noYear = Plan(series, Desk(series, []), Registered(one, Person("Testi ALFA", "100001"), Person("Testi BETA", "200002")),
+                Registered(two, Person("Testi BETA", "100001", year: null)));
+            Assert.DoesNotContain(noYear.Rows, x => x.Values.FederationCode == "200002");
+        }
+        var keptBeta = Plan(series, Desk(series, [beta], (beta, first)), Registered(first, Person("Testi ALFA", "100001")),
+            Registered(second, Person("Testi BETA", "100001")));
+        Assert.Contains(keptBeta.Warnings, x => x.Contains("Kept unchanged: BETA Testi", StringComparison.Ordinal));
+        // The same athlete twice in one race is compared with that race's record, not with another race's.
+        var once = Plan(series, Desk(series, []), Registered(first, Person("Testi ESIMERKKI", "100001")),
+            Registered(second, Person("Testi ESIMERKKI", "100001") with { Gender = "M" }, Person("Testi ESIMERKKI", "100001") with { Gender = "M" }));
+        Assert.Equal([first.Id, second.Id], Assert.Single(once.Rows).Entries.Select(x => x.CompetitionId));
+    }
+
+    [Fact]
     public void NewAthletesAreMergedOverTheCompetitionsTheyAreRegisteredIn()
     {
         var first = Competition("SL1", "0507"); var second = Competition("GS1", "0508", discipline: Discipline.GiantSlalom);
@@ -75,6 +138,21 @@ public sealed class FissiRegistrationTests
         var known = Competitor("ESIMERKKI", "Testi", "100001");
         var plan = Plan(series, Desk(series, [known], (known, race)), Registered(race, Person("Testi ESIMERKKI", "100001")));
         Assert.Empty(plan.Rows); Assert.Empty(plan.Warnings);
+    }
+
+    [Fact]
+    public void ARaceFoundByItsDateAddsEntriesButRemovesNone()
+    {
+        var race = Competition("SL1", null); var series = Series(race);
+        var leaves = Competitor("POISTUVA", "Testi", "100002");
+        var plan = Plan(series, Desk(series, [leaves], (leaves, race)), Registered(race, Person("Testi ESIMERKKI", "100001")) with { FoundByDay = true });
+        var row = Assert.Single(plan.Rows);
+        Assert.Equal("100001", row.Values.FederationCode);
+        Assert.Equal(0, Assert.Single(plan.Races).Removed);
+        Assert.Contains(plan.Warnings, x => x.Contains("found by its date", StringComparison.Ordinal));
+        // Also a race that only adds competitors is named as found by its date.
+        var onlyNew = Plan(series, Desk(series, []), Registered(race, Person("Testi ESIMERKKI", "100001")) with { FoundByDay = true });
+        Assert.Contains(onlyNew.Warnings, x => x.Contains("found by its date", StringComparison.Ordinal));
     }
 
     [Fact]

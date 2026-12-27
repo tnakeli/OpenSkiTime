@@ -1,5 +1,7 @@
 using System.Globalization;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -124,8 +126,46 @@ public partial class DesktopWorkflowTests
         }
     }
 
+    // Every scroll bar in use is shown at its full width beside the content, not as the thin line Fluent shows until it is hovered.
+    private static void AssertScrollBarsAreEasyToFind(Window window, string view)
+    {
+        var size = (double)Avalonia.Application.Current!.FindResource("ScrollBarSize")!;
+        Assert.Equal(16, size);
+        var thumb = ((ISolidColorBrush)Avalonia.Application.Current!.FindResource("ScrollThumbBrush")!).Color;
+        foreach (var bar in window.GetVisualDescendants().OfType<ScrollBar>().Where(x => x.IsEffectivelyVisible && x.Maximum > x.Minimum))
+        {
+            var what = $"{view}: {bar.Orientation} scroll bar in {bar.TemplatedParent?.GetType().Name} {(bar.TemplatedParent as Control)?.Name}";
+            Assert.True(bar.IsExpanded, what + " hides until it is hovered.");
+            Assert.True((bar.Orientation == Orientation.Vertical ? bar.Bounds.Width : bar.Bounds.Height) >= size, what + " is too narrow.");
+            var handle = bar.GetVisualDescendants().OfType<Thumb>().Single();
+            Assert.True((bar.Orientation == Orientation.Vertical ? handle.Bounds.Width : handle.Bounds.Height) >= size, what + " has a narrow thumb.");
+            Assert.True(handle.RenderTransform is null || handle.RenderTransform.Value.IsIdentity, what + " has a scaled-down thumb.");
+            Assert.Equal(thumb, Assert.IsType<ISolidColorBrush>(handle.Background, exactMatch: false).Color);
+        }
+        // The bars take their own space: scrolled to the end, the last column and the last row of a grid lie clear of them.
+        foreach (var grid in window.GetVisualDescendants().OfType<DataGrid>().Where(x => x.IsEffectivelyVisible))
+        {
+            var bars = grid.GetVisualDescendants().OfType<ScrollBar>().Where(x => x.IsEffectivelyVisible && x.Maximum > x.Minimum).ToArray();
+            var across = bars.SingleOrDefault(x => x.Orientation == Orientation.Horizontal);
+            var down = bars.SingleOrDefault(x => x.Orientation == Orientation.Vertical);
+            if (across is not null)
+            {
+                var columns = grid.Columns.Where(x => x.IsVisible).Sum(x => x.ActualWidth);
+                var reach = across.Maximum + grid.Bounds.Width - (down?.Bounds.Width ?? 0);
+                Assert.True(columns <= reach + 2.5, $"{view}: {grid.Name} scrolls to {reach} px of its {columns} px of columns.");
+                // A filling column gives way to the vertical bar instead of making the grid scroll sideways.
+                Assert.False(grid.Columns.Any(x => x.IsVisible && x.Width.IsStar && x.ActualWidth > x.MinWidth + 1), $"{view}: {grid.Name} scrolls sideways although a filling column has room to give.");
+            }
+            var rows = grid.GetVisualDescendants().OfType<DataGridRowsPresenter>().Single();
+            var end = rows.TranslatePoint(new(rows.Bounds.Width, rows.Bounds.Height), grid)!.Value;
+            if (down is not null) { Assert.True(end.X <= down.TranslatePoint(default, grid)!.Value.X + 0.5, $"{view}: {grid.Name} has cells under its vertical bar."); }
+            if (across is not null) { Assert.True(end.Y <= across.TranslatePoint(default, grid)!.Value.Y + 0.5, $"{view}: {grid.Name} has rows under its horizontal bar."); }
+        }
+    }
+
     private static void AssertConventions(Window window, string view)
     {
+        AssertScrollBarsAreEasyToFind(window, view);
         Dispatcher.UIThread.RunJobs();
         // Every visible action button of the views uses one of the shared action styles. Excluded: buttons that belong
         // to a control template (date pickers, spinners) and the compact icon/inline buttons that set their own size.

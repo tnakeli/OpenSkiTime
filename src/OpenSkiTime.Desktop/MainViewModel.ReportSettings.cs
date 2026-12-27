@@ -46,7 +46,7 @@ public sealed partial class MainViewModel
     private void LoadReportDefaultsEditors(TimingReportDefaults d)
     {
         ReportDefaultChief.Load(d.ChiefOfTiming); ReportDefaultTimekeeper.Load(d.Timekeeper);
-        var devices = new[] { d.TimerA, d.TimerB, d.StartDevice, d.StartClock, d.FinishCellsA, d.FinishCellsB, d.TimerStartA ?? new(), d.TimerStartB ?? new() };
+        var devices = ReportDevices(d);
         for (var i = 0; i < devices.Length; i++) { ReportDefaultDevices[i].Load(devices[i]); }
         ReportDefaultConnectionA = d.ConnectionA; ReportDefaultConnectionB = d.ConnectionB; ReportDefaultVoice = d.Voice;
         SelectedReportDefaultDevice ??= ReportDefaultDevices[0];
@@ -57,25 +57,101 @@ public sealed partial class MainViewModel
     {
         try
         {
-            _reportDefaults = _reportDefaultsStore.Save(new() { ChiefOfTiming = ReportDefaultChief.Values,
-                Timekeeper = ReportDefaultTimekeeper.Values, TimerA = ReportDefaultDevices[0].Values,
-                TimerB = ReportDefaultDevices[1].Values, StartDevice = ReportDefaultDevices[2].Values,
-                StartClock = ReportDefaultDevices[3].Values, FinishCellsA = ReportDefaultDevices[4].Values,
-                FinishCellsB = ReportDefaultDevices[5].Values, ConnectionA = ReportDefaultConnectionA,
-                TimerStartA = OptionalReportDevice(ReportDefaultDevices[6].Values),
-                TimerStartB = OptionalReportDevice(ReportDefaultDevices[7].Values),
-                ConnectionB = ReportDefaultConnectionB, Voice = ReportDefaultVoice });
-            LoadReportDefaultsEditors(_reportDefaults);
-            if (_reportDraft is not null)
+            var devices = ReportDefaultDevices.Select(x => x.Values).ToArray();
+            var numbers = ReportTimyNumbers();
+            for (var i = 0; i < s_reportTimerRows.Length; i++)
             {
-                _reportDraft = _reportDraft with { Defaults = _reportDefaults };
-                NotifyReportDefaults(); ReportChanged();
+                var row = s_reportTimerRows[i];
+                if (ReportSerial(row, devices[row], numbers[i], former: numbers[i]) is { } serial) { devices[row] = devices[row] with { Serial = serial }; }
             }
+            UseReportDefaults(_reportDefaultsStore.Save(WithReportDevices(new() { ChiefOfTiming = ReportDefaultChief.Values,
+                Timekeeper = ReportDefaultTimekeeper.Values, ConnectionA = ReportDefaultConnectionA,
+                ConnectionB = ReportDefaultConnectionB, Voice = ReportDefaultVoice }, devices)));
+            LoadReportDefaultsEditors(ReportDefaults);
             ReportDefaultsStatus = "Saved. Timing reports use the equipment and officials from Settings.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DomainValidationException)
         { ReportDefaultsStatus = "Not saved: " + ex.Message; }
     }
+
+    // Report equipment rows that describe a timing device: Timer A and B, and their optional start timers.
+    private static readonly int[] s_reportTimerRows = [0, 1, 6, 7];
+    private string[] _reportTimyNumbers = ["", "", "", ""];
+
+    // The printed number of the Timy behind each of those rows. The timer is the finish device; a start on another Timy is
+    // the start timer. Empty for another source, automatic selection and a Timy whose number is not known.
+    private string[] ReportTimyNumbers()
+    {
+        static string Timy(TimingRoleEditor? role)
+        {
+            var own = role is { UsesLeaderConnection: true, Leader: { } leader } ? leader : role;
+            return own?.SourceType == TimingSourceType.TimyUsb ? own.UsbId.Trim() : "";
+        }
+        string Number(string id) => _knownTimys.GetValueOrDefault(id, s_unknownTimy).Number;
+        string start = Timy(TimingStartRole), finish = Timy(TimingFinishRole);
+        string backupStart = Timy(BackupTimingRoles.FirstOrDefault(x => x.Role == TimingRole.BackupStart)),
+            backupFinish = Timy(BackupTimingRoles.FirstOrDefault(x => x.Role == TimingRole.BackupFinish));
+        return [Number(finish), Number(backupFinish), start == finish ? "" : Number(start), backupStart == backupFinish ? "" : Number(backupStart)];
+    }
+
+    private static bool IsReportDeviceEntered(TimingReportDevice device) => device.Brand.Length + device.Model.Length + device.Homologation.Length != 0;
+
+    // The serial number a timer row should have, or null to keep its own: a Timy newly chosen or numbered replaces it, and
+    // equipment entered without a serial number gets it. An unused start timer row stays empty, so it is not reported.
+    private static string? ReportSerial(int row, TimingReportDevice device, string number, string former)
+        => number.Length == 0 || device.Serial == number ? null
+            : (number != former && (row < 6 || IsReportDeviceEntered(device) || device.Serial.Length != 0)) || (device.Serial.Length == 0 && IsReportDeviceEntered(device)) ? number : null;
+
+    /// <summary>Fills the printed numbers of the chosen Timys in the saved report equipment, once per change, so a number the
+    /// operator enters there stays. Returns what to tell the operator.</summary>
+    private string UseTimyNumbersInReport()
+    {
+        var numbers = ReportTimyNumbers();
+        if (numbers.SequenceEqual(_reportTimyNumbers)) { return ""; }
+        EnsureReportSettingsLoaded();
+        if (_reportDefaults is not { } saved) { return ""; } // unreadable defaults are not replaced
+        var devices = ReportDevices(saved);
+        var before = s_reportTimerRows.Select(x => devices[x]).ToArray();
+        var filled = new List<int>();
+        for (var i = 0; i < s_reportTimerRows.Length; i++)
+        {
+            var row = s_reportTimerRows[i];
+            if (ReportSerial(row, devices[row], numbers[i], _reportTimyNumbers[i]) is not { } serial) { continue; }
+            // A Timy that moves between A and B takes its model and homologation along.
+            devices[row] = before.FirstOrDefault(x => x.Serial == serial) ?? devices[row] with { Serial = serial };
+            filled.Add(row);
+        }
+        if (filled.Count != 0)
+        {
+            try { UseReportDefaults(_reportDefaultsStore.Save(WithReportDevices(saved, devices))); }
+            // The timing settings themselves are saved; the next change tries this again.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DomainValidationException)
+            { return " Timing report equipment was not updated: " + ex.Message; }
+            // Only these rows: other equipment and people may be half edited.
+            foreach (var row in filled) { ReportDefaultDevices[row].Load(devices[row]); }
+        }
+        _reportTimyNumbers = numbers;
+        return filled.Count == 0 ? "" : " Timing report equipment: " + string.Join(", ", filled.Select(x => ReportDefaultDevices[x].Label.Replace(" (optional)", "", StringComparison.Ordinal)
+            + " serial " + devices[x].Serial)) + ". Check its model and homologation in the Timing report tab.";
+    }
+
+    private void UseReportDefaults(TimingReportDefaults defaults)
+    {
+        _reportDefaults = defaults;
+        if (_reportDraft is null) { return; }
+        _reportDraft = _reportDraft with { Defaults = defaults };
+        NotifyReportDefaults(); ReportChanged();
+    }
+
+    // The equipment in the order of ReportDefaultDevices.
+    private static TimingReportDevice[] ReportDevices(TimingReportDefaults d)
+        => [d.TimerA, d.TimerB, d.StartDevice, d.StartClock, d.FinishCellsA, d.FinishCellsB, d.TimerStartA ?? new(), d.TimerStartB ?? new()];
+
+    private static TimingReportDefaults WithReportDevices(TimingReportDefaults defaults, TimingReportDevice[] d) => defaults with
+    {
+        TimerA = d[0], TimerB = d[1], StartDevice = d[2], StartClock = d[3], FinishCellsA = d[4], FinishCellsB = d[5],
+        TimerStartA = OptionalReportDevice(d[6]), TimerStartB = OptionalReportDevice(d[7])
+    };
 
     private static TimingReportDevice? OptionalReportDevice(TimingReportDevice value)
         => value.Brand.Length + value.Model.Length + value.Serial.Length + value.Homologation.Length == 0 ? null : value;

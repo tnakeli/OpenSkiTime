@@ -10,6 +10,12 @@ namespace OpenSkiTime.TimyUsbHost;
 
 // No race rules, database access or credentials. Unchanged SDK byte/text fields go over stdout.
 // The optional vendor library is loaded at runtime; no vendor binaries are distributed in the repository.
+// ALGE's library opens every connected Timy, so a second host process would find none: the application runs one host for
+// all its Timy USB connections. Every event carries its Timy's Windows instance ID; each capture source picks its own Timy.
+// An N line gives the serial number a connected Timy reports when asked, or nothing when it does not answer; for a named
+// Timy an I line follows with the number printed under it and its program version (tab-separated, empty when not known).
+// Input lines: "FLUSH <token>" is answered with an F line once the events received before it are written; any other line
+// or the end of input stops the host.
 internal static class Program
 {
     private static volatile bool s_stopped;
@@ -25,41 +31,58 @@ internal static class Program
             if (args.Length < 1) { throw new ArgumentException("SDK directory required."); }
             var folder = Path.GetFullPath(args[0]);
             Environment.SetEnvironmentVariable("PATH", folder + ";" + Environment.GetEnvironmentVariable("PATH"));
-            var selection = new TimyUsbSelection(args.Length > 1 ? args[1] : "");
             var library = s_libraries.Select(x => Path.Combine(folder, x)).FirstOrDefault(File.Exists)
                 ?? throw new FileNotFoundException("ALGE USB library not found.");
             var assembly = Assembly.LoadFrom(library);
             var type = assembly.GetType("Alge.TimyUsb", throwOnError: true)!;
-            var reader = new Thread(() => { Console.ReadLine(); s_stopped = true; }) { IsBackground = true };
-            reader.Start();
             using (var control = new Control())
             {
                 _ = control.Handle;
+                // The SDK raises its events through this control's message queue. A flush answer is posted to the same
+                // queue, so it follows every event the SDK queued before the request, also one not yet dispatched.
+                var reader = new Thread(() =>
+                {
+                    string line;
+                    while ((line = Console.ReadLine()) != null && line.StartsWith("FLUSH ", StringComparison.Ordinal))
+                    {
+                        var token = line.Substring(6).Trim();
+                        try { control.BeginInvoke(new Action(() => Emit("F", "", token))); }
+                        catch (InvalidOperationException) { break; }
+                    }
+                    s_stopped = true;
+                }) { IsBackground = true };
+                reader.Start();
                 var usb = Activator.CreateInstance(type, control)!;
+                // The SDK's events and the loop below run on this one thread. Sending only queues the question in the SDK,
+                // which writes on a thread of its own: a Timy that does not take it keeps being received.
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var identification = new TimyIdentification(TimySdkEvent.Send, (id, serial) => Emit("N", id, serial),
+                    (id, number, firmware) => Emit("I", id, number + "\t" + firmware));
                 Subscribe(type, usb, "BytesReceived", (_, e) =>
                 {
                     var id = TimySdkEvent.DeviceId(e);
-                    if (selection.Accepts(id))
-                    {
-                        Emit("T", id, Convert.ToBase64String(TimySdkEvent.Capture(e)));
-                    }
+                    Emit("T", id, Stamp() + "\t" + Convert.ToBase64String(TimySdkEvent.Capture(e)));
+                    identification.Received(id, TimySdkEvent.Text(e), clock.ElapsedMilliseconds);
                 });
                 Subscribe(type, usb, "DeviceConnected", (_, e) =>
                 {
                     var id = TimySdkEvent.DeviceId(e);
-                    if (selection.Connect(id)) { Emit("C", id, "Connected"); }
-                    else if (selection.SelectedId.Length != 0)
-                    { Emit("S", id, "Additional Timy detected; receiving only Timy " + selection.SelectedId); }
-                    else { Emit("S", id, "Timy " + id + " detected; waiting for " + selection.WaitingFor + ". Reconnect capture with the current USB ID if needed."); }
+                    Emit("C", id, Stamp() + "\tConnected");
+                    identification.Connected(id, TimySdkEvent.Device(e), clock.ElapsedMilliseconds);
                 });
                 Subscribe(type, usb, "DeviceDisconnected", (_, e) =>
                 {
                     var id = TimySdkEvent.DeviceId(e);
-                    if (selection.Disconnect(id)) { Emit("D", id, "Disconnected"); }
+                    identification.Disconnected(id);
+                    Emit("D", id, Stamp() + "\tDisconnected");
                 });
                 Emit("S", "", "Waiting for Timy USB - check cable and installed ALGE driver");
                 type.GetMethod("Start", Type.EmptyTypes)!.Invoke(usb, null);
-                try { while (!s_stopped) { Application.DoEvents(); Thread.Sleep(5); } }
+                try
+                {
+                    while (!s_stopped) { Application.DoEvents(); identification.Tick(clock.ElapsedMilliseconds); Thread.Sleep(5); }
+                    Application.DoEvents(); // events and flush answers already queued
+                }
                 finally { type.GetMethod("Stop", Type.EmptyTypes)!.Invoke(usb, null); }
             }
             return 0;
@@ -71,6 +94,11 @@ internal static class Program
             return 1;
         }
     }
+
+    // When the SDK raised the event, before the line waits in the output pipe: UTC ticks for the journal, and the
+    // system-wide monotonic counter (QueryPerformanceCounter, shared by every process) for ordering against a run change.
+    private static string Stamp() => DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        + "\t" + System.Diagnostics.Stopwatch.GetTimestamp().ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static void Subscribe(Type type, object instance, string name, Action<object, object> callback)
     {

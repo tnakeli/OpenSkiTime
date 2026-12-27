@@ -17,8 +17,22 @@ public sealed record TimingGridRow(TimingResult Result, long? Total, int? TotalR
     public long? PreviousRunHundredths { get; init; }
     // Rank in the previous run and at each intermediate of this run, within the row's ranking group.
     public int? PreviousRunRank { get; init; }
+    // Gap (hundredths) to the fastest of the row's ranking group: previous run, this run and the combined total.
+    public long? PreviousRunGap { get; init; }
+    public int? RunRank { get; init; }
+    public long? RunGap { get; init; }
+    public long? TotalGap { get; init; }
+    // Hundredths to the athlete before in the start order, from the previous runs' total time (StartGaps).
+    public long? StartGap { get; init; }
+    public string StartGapText => TimingTime.FormatGap(StartGap);
     public IReadOnlyList<int?> IntermediateRanks { get; init; } = [];
-    public string PreviousRunRanked => WithRank(PreviousRunTime, PreviousRunRank);
+    // Gaps are shown only with the Timing details on; the rank is always shown.
+    public bool ShowGaps { get; init; } = true;
+    public string PreviousRunRanked => WithRank(PreviousRunTime, PreviousRunRank, ShowGaps ? PreviousRunGap : null);
+    // The run time with its rank in this run and the gap to the run's fastest, for example "1:02.34 (3, +0.20)".
+    public string RankedRunTime => Result.Status == TimingStatus.Finished ? WithRank(Time + ClockManualMark, RunRank, ShowGaps ? RunGap : null) : Status;
+    // The combined time with the gap to the best total, without a rank (RK already ranks it).
+    public string RankedTotalTime => Total is null ? TotalTime : ShowGaps && TotalGap is > 0 ? $"{TotalTime} ({Gap(TotalGap.Value)})" : TotalTime;
     public IReadOnlyList<string> RankedIntermediates => Result.Splits
         .Select((x, i) => WithRank(x.Time + SplitMark(x), IntermediateRanks.ElementAtOrDefault(i))).ToArray();
     public string Category { get; init; } = "";
@@ -53,8 +67,12 @@ public sealed record TimingGridRow(TimingResult Result, long? Total, int? TotalR
     public string Label => $"{Bib} · {Name}";
     public string SplitTimes => string.Join("  ·  ", Result.Splits.Where(x => x.ObservationKey is not null).Select(x => $"I{x.Number} {x.Time}{SplitMark(x)}"));
     public bool HasSplits => Result.Splits.Any(x => x.ObservationKey is not null);
-    private static string WithRank(string time, int? rank) =>
-        rank is { } value ? string.Create(CultureInfo.InvariantCulture, $"{time} ({value})") : time;
+    private static string WithRank(string time, int? rank, long? gap = null) => rank is not { } value ? time
+        : gap is > 0 ? string.Create(CultureInfo.InvariantCulture, $"{time} ({value}, {Gap(gap.Value)})")
+        : string.Create(CultureInfo.InvariantCulture, $"{time} ({value})");
+    // "+0.20", or "+1:02.34" from one minute on; hundredths as ranked, never rounded.
+    public static string Gap(long hundredths) => "+" + (hundredths >= 6000 ? TimingTime.Format(hundredths)
+        : string.Create(CultureInfo.InvariantCulture, $"{hundredths / 100}.{hundredths % 100:00}"));
 }
 
 /// <summary>
@@ -92,14 +110,17 @@ public sealed partial class MainViewModel
     private readonly HttpClient _timingHttp = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
     private DispatcherTimer? _timingTimer;
     private TimingSnapshot? _shownTiming;
+    private string? _shownMemoryNotice;
+    private long? _memorySince;
     private TimingSnapshot? _previousTiming;
+    // Every run before the open one, the latest first (the same as _previousTiming).
+    private IReadOnlyList<TimingSnapshot> _previousRuns = [];
     private StartListRevision? _timingList;
     private SimulatorTimingSource? _simulator;
     public ObservableCollection<DrawMenuCompetition> TimingMenu { get; } = [];
     public ObservableCollection<TimingGridRow> TimingRows { get; } = [];
     public ObservableCollection<TimingObservationRow> TimingObservations { get; } = [];
     public ObservableCollection<TimingHistoryRow> TimingHistory { get; } = [];
-    public ObservableCollection<string> TimingPorts { get; } = [];
 
     [ObservableProperty] private CompetitionDetails? _timingCompetition;
     [ObservableProperty] private int _timingRun = 1;
@@ -213,6 +234,8 @@ public sealed partial class MainViewModel
     public bool HasTimingAlarm => TimingAlarm.Length > 0;
     public bool HasTimingRun => _timingList is not null;
     public bool ShowTimingTotal => TimingRun > 1 && TimingCompetition?.Values.RunCount == 2;
+    // The GAP column of the at-start grid: the time to the preceding starter, from Run 2 on.
+    public bool ShowStartGap => ShowTimingDetails && TimingRun > 1;
     // The JURY column of the at-start grid appears only while a waiting starter was moved on a recorded Jury decision.
     public bool ShowJuryColumn => AtStartRows.Any(x => x.JuryReference.Length > 0);
     // Totals add the two runs of a two-run race; in a race with more runs each run is ranked on its own.
@@ -254,8 +277,8 @@ public sealed partial class MainViewModel
 
     private void NotifyTiming()
     {
-        foreach (var name in new[] { nameof(IsTimingSimulator), nameof(CanRetryBackupClock), nameof(HasTimingRun), nameof(CanAddTimingCompetitor), nameof(TimingContext),
-            nameof(TimingCaptureLabel), nameof(TimingDeviceHelp), nameof(WindowTitle), nameof(CanPrepareNextTimedRun), nameof(ShowTimingTotal), nameof(PrepareNextRunLabel) }) { OnPropertyChanged(name); }
+        foreach (var name in new[] { nameof(IsTimingSimulator), nameof(CanRetryBackupClock), nameof(CanRetryHandClock), nameof(HasTimingRun), nameof(CanAddTimingCompetitor), nameof(TimingContext),
+            nameof(TimingCaptureLabel), nameof(TimingDeviceHelp), nameof(WindowTitle), nameof(CanPrepareNextTimedRun), nameof(ShowTimingTotal), nameof(ShowStartGap), nameof(PrepareNextRunLabel) }) { OnPropertyChanged(name); }
     }
 
     [RelayCommand]
@@ -286,12 +309,22 @@ public sealed partial class MainViewModel
         await TimingListeningTask;
     }
 
+    internal const string DeviceMemoryWaitMessage = "The timing device is sending its memory (printing). The run changes when the printout has ended.";
+
     // Changing runs while timing is received keeps the device open. A run the running capture cannot continue into (for
     // example one with training times) is still opened; the view then says why nothing is received.
     private async Task SelectTimingRunAsync(TimingWorkspace timing, Guid listId)
     {
-        try { await timing.SelectRunAsync(listId); }
-        catch (Exception ex) when (ex is DomainValidationException or SeriesFileException
+        try
+        {
+            var change = timing.SelectRunAsync(listId);
+            var waits = !change.IsCompleted && timing.IsReceivingDeviceMemory;
+            if (waits) { SetStatus(DeviceMemoryWaitMessage); }
+            await change;
+            if (waits && StatusMessage == DeviceMemoryWaitMessage) { SetStatus(""); }
+        }
+        // Input the source had received but not delivered keeps the run: stopping to change it anyway would lose its place.
+        catch (Exception ex) when (ex is DomainValidationException or SeriesFileException && ex.InnerException is not TimingInputUndeliveredException
             && timing is { IsActive: true, Fault: null, Snapshot: { } snapshot } && RaceFlow.OnCourse(snapshot).Count == 0)
         {
             await StopTimingAsync();
@@ -316,13 +349,15 @@ public sealed partial class MainViewModel
         if (entering && timing.IsActive && timing.ListId is not null && _timingList is not null)
         { await HoldTimingChannelsAsync(timing); }
         var changingRun = timing.ListId != list.Id;
-        var currentCompetition = Competitions.Single(x => x.Id == destination.Competition.Id);
+        // The saved series, not the race list: the intermediate count can change in timing without a list reload.
+        var currentCompetition = (_current?.Competitions ?? Competitions).Single(x => x.Id == destination.Competition.Id);
         if (changingRun || !timing.IsActive) { await SelectTimingRunAsync(timing, list.Id); }
         else if (_timingList?.Plan.Competition.IntermediateCount != currentCompetition.Values.IntermediateCount)
         { await timing.RefreshIntermediateCountAsync(); }
         if (changingRun && timing.IsActive && workspace.Auxiliary is { } auxiliary
             && auxiliary.State(AuxiliaryTimingRole.B) is { IsActive: true, Live: true })
         { QueueLiveBackupRunSwitch(auxiliary, list.Id); }
+        if (changingRun && timing.IsActive) { QueueLiveHandRunSwitches(); }
         if (changingRun)
         {
             TimestampSort = null;
@@ -336,6 +371,18 @@ public sealed partial class MainViewModel
         SetActiveRace(TimingCompetition, destination.Run, WorkspaceSection.Timing);
         _timingList = list with { Plan = list.Plan with { Competition = list.Plan.Competition with
             { IntermediateCount = TimingCompetition.Values.IntermediateCount } } };
+        // Capture that stays open into another run gives that race the configured intermediates, as starting timing does,
+        // so its intermediate impulses are timed rather than ignored.
+        if (timing.IsActive && _timingConfigured)
+        {
+            try
+            {
+                var primary = new TimingRoleConfiguration(PrimaryTimingRoles.Select(x => x.ToAssignment()).ToArray());
+                primary.Validate();
+                await ApplyRaceIntermediatesAsync(timing, primary.Intermediates.Count);
+            }
+            catch (DomainValidationException ex) { SetTimingProblem(ex.Message); }
+        }
         if (!timing.IsActive)
         {
             SelectedTimingRow = null; StartBibText = FinishBibText = "";
@@ -349,23 +396,33 @@ public sealed partial class MainViewModel
                 if (TimingStartRole.ReplayPath.Length == 0) { TimingStartRole.ReplayPath = replayPath; }
             }
         }
-        _previousTiming = null;
-        if (list.Plan.SourceListId is { } previousId)
+        _previousTiming = null; _previousRuns = [];
+        var previousRuns = new List<TimingSnapshot>();
+        var later = list;
+        while (later.Plan.SourceListId is { } previousId)
         {
             var previous = await workspace.ReadTimingAsync(previousId);
-            _previousTiming = TimingReplay.Restore(previous, new AlgeDecoderFactory());
+            var restored = TimingReplay.Restore(previous, new AlgeDecoderFactory());
             // A start list made without results (later runs ordered by start order) has no external results to show.
-            if (!TimingReplay.HasSourceTiming(previous, new AlgeDecoderFactory()) && list.Plan.SourceResults.Count > 0)
+            if (!TimingReplay.HasSourceTiming(previous, new AlgeDecoderFactory()) && later.Plan.SourceResults.Count > 0)
             {
-                // M4/external Run 1 inputs remain the authoritative snapshot behind this start list.
-                _previousTiming = _previousTiming with { Results = _previousTiming.Results.Select(row =>
+                // M4/external inputs remain the authoritative snapshot behind the start list made from them.
+                var inputs = later.Plan.SourceResults;
+                restored = restored with { Results = restored.Results.Select(row =>
                 {
-                    var input = list.Plan.SourceResults.Single(x => x.CompetitorId == row.CompetitorId);
+                    var input = inputs.Single(x => x.CompetitorId == row.CompetitorId);
                     return row with { Status = Enum.Parse<TimingStatus>(input.Status.ToString()), Hundredths = input.Hundredths,
-                        Detail = "External Run 1 result saved with starting order" };
+                        Detail = $"External Run {previous.List.Plan.RunNumber} result saved with starting order" };
                 }).ToArray() };
             }
+            previousRuns.Add(restored);
+            // The start gaps need every run back to Run 1. A damaged link (another race, not the run before) ends the walk.
+            if (previous.List.Plan.RunNumber != later.Plan.RunNumber - 1 || previous.List.Plan.CompetitionId != later.Plan.CompetitionId) { break; }
+            later = previous.List;
         }
+        _previousTiming = previousRuns.FirstOrDefault();
+        _previousRuns = previousRuns.Count == list.Plan.RunNumber - 1 && later.Plan.RunNumber == 1 ? previousRuns : [];
+        _queueSnapshot = null;
         TimingDeviceDate = (timing.LastCaptureOptions?.DeviceDate ?? TimingCompetition.Values.Date).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         await timing.FollowStartOrderAsync(FollowTimingOrder);
         // Reopening the same run keeps an open forerunner draft; another run starts from its saved forerunners.
@@ -376,18 +433,73 @@ public sealed partial class MainViewModel
         if (entering || changingRun)
         { await HoldTimingChannelsAsync(timing); }
         RefreshTiming();
-        RefreshTimingPorts();
+        ListTimingDevices();
         _timingTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => { RefreshTiming(); RetryTimingStart(); });
         _timingTimer.Start();
         NotifyTiming();
         SetStatus("Timing changes save automatically. Original device data and correction history are retained.");
     }
 
-    [RelayCommand]
-    private void RefreshTimingPorts()
+    // The race's intermediate count is not entered anywhere: it is the number of intermediates of the validated primary
+    // timing configuration (Settings > Timing devices), saved to the race in the event file each time timing starts for
+    // one of its runs, before capture opens, so results, reports and the file on another computer use it. A race that
+    // already has timing input keeps its intermediates when fewer are configured, so splits already timed stay in its
+    // results. The race is read with its revision, so a concurrent change is a conflict, never overwritten; a failure
+    // stops timing from starting and the start is retried. Only the saved series snapshot is updated: unsaved editors stay.
+    private string _timingIntermediatesNote = "";
+
+    private async Task ApplyRaceIntermediatesAsync(TimingWorkspace timing, int configured)
     {
-        TimingPorts.Clear();
-        foreach (var port in SerialTimingSource.PortNames()) { TimingPorts.Add(port); }
+        if (TimingCompetition is not { } shown || _timingList is null) { return; }
+        _timingIntermediatesNote = "";
+        var series = await workspace.ReadAsync();
+        var read = series.Revision;
+        var competition = series.Competitions.Single(x => x.Id == shown.Id);
+        var saved = competition.Values.IntermediateCount;
+        if (configured != saved)
+        {
+            if (configured < saved && (await workspace.ReadStartListsAsync(competition.Id)).Revisions.Any(x => x.HasCapture))
+            { _timingIntermediatesNote = $" The race keeps {saved} intermediate(s): it has timing already, and fewer are configured in Settings."; }
+            else
+            {
+                series = await workspace.SaveCompetitionAsync(competition.Id, competition.Values with { IntermediateCount = configured }, series.Revision);
+                competition = series.Competitions.Single(x => x.Id == shown.Id);
+            }
+        }
+        // Only the competition the timing saved is taken over: a change another window made meanwhile stays unseen, so
+        // a later save of this window's series values is still a conflict rather than silently overwriting it.
+        if (_current is { } known && known.Id == series.Id)
+        {
+            var seen = known.Revision == read;
+            _current = known with
+            {
+                Competitions = known.Competitions.Select(x => x.Id == competition.Id ? competition : x).ToArray(),
+                Revision = seen ? series.Revision : known.Revision,
+            };
+            ShowSavedCompetition(competition);
+        }
+        TimingCompetition = competition;
+        var current = competition.Values.IntermediateCount;
+        if (current == _timingList.Plan.Competition.IntermediateCount) { return; }
+        if (timing.ListId == _timingList.Id) { await timing.RefreshIntermediateCountAsync(); }
+        _timingList = _timingList with { Plan = _timingList.Plan with { Competition = _timingList.Plan.Competition with { IntermediateCount = current } } };
+    }
+
+    // The competition lists hold immutable records: Results, the timing report and PDF Factory select from them and
+    // compare with the saved race, so the race timing saved replaces its old record. The competition editor keeps its
+    // fields (a selection change while presenting does not reload them).
+    private void ShowSavedCompetition(CompetitionDetails saved)
+    {
+        var presenting = IsChangingCompetitionPresentation;
+        IsChangingCompetitionPresentation = true;
+        try
+        {
+            var selected = SelectedCompetition?.Id == saved.Id;
+            for (var i = 0; i < Competitions.Count; i++) { if (Competitions[i].Id == saved.Id) { Competitions[i] = saved; } }
+            for (var i = 0; i < FisCompetitions.Count; i++) { if (FisCompetitions[i].Id == saved.Id) { FisCompetitions[i] = saved; } }
+            if (selected) { SelectedCompetition = saved; }
+        }
+        finally { IsChangingCompetitionPresentation = presenting; }
     }
 
     // ALGE Results history is read from when this run's capture first started (so triggers during an interruption are
@@ -408,6 +520,7 @@ public sealed partial class MainViewModel
         if (!await FlushTimingReportAsync()) { return false; }
         await EndTimingListeningAsync();
         await EndBackupClockForCloseAsync();
+        await EndHandClocksForCloseAsync();
         if (workspace.Auxiliary is { IsActive: true } auxiliary)
         {
             var stopped = false;
@@ -585,7 +698,7 @@ public sealed partial class MainViewModel
         var refreshing = IsRefreshingTimingUi;
         IsRefreshingTimingUi = true;
         try { RefreshTimingCore(); }
-        finally { RefreshRunningTimes(); RefreshTimestamps(); RefreshBackupMonitor(); RefreshTimingRoleSignals(); IsRefreshingTimingUi = refreshing; if (!refreshing) { OnPropertyChanged(nameof(IsRefreshingTimingUi)); } }
+        finally { RefreshRunningTimes(); RefreshTimestamps(); RefreshBackupMonitor(); RefreshHandTimes(); RefreshTimingRoleSignals(); IsRefreshingTimingUi = refreshing; if (!refreshing) { OnPropertyChanged(nameof(IsRefreshingTimingUi)); } }
     }
 
     private void RefreshTimingCore()
@@ -608,9 +721,14 @@ public sealed partial class MainViewModel
         ArmedBibs = $"Start {timing?.ArmedStart?.ToString(CultureInfo.InvariantCulture) ?? "—"}  /  Finish {timing?.ArmedFinish?.ToString(CultureInfo.InvariantCulture) ?? "—"}";
         OnPropertyChanged(nameof(TimingCaptureLabel));
         RefreshRaceQueues();
+        ShowDeviceMemoryProgress(timing);
         var snapshot = timing?.Snapshot;
         if (snapshot is null || ReferenceEquals(snapshot, _shownTiming)) { return; }
         var newlyShownRun = _shownTiming?.ListId != snapshot.ListId;
+        // Tell the operator once, when it happens, what a device's printed memory held.
+        var memoryNotice = snapshot.Observations.LastOrDefault(x => x.Observation.Memory == DeviceMemoryRole.Notice)?.Observation;
+        if (memoryNotice is not null && !newlyShownRun && memoryNotice.Key != _shownMemoryNotice) { SetStatus(memoryNotice.Message); }
+        _shownMemoryNotice = memoryNotice?.Key;
         _shownTiming = snapshot;
         var selectedBib = SelectedTimingRow?.Bib;
         var selectedObservation = SelectedTimingObservation?.Key;
@@ -647,6 +765,27 @@ public sealed partial class MainViewModel
         RefreshRaceQueues();
     }
 
+    internal const string DeviceMemoryMessage = "The timing device is sending its memory (printing). Impulses given now can arrive only when the printout ends.";
+
+    // A long printout shows nothing in the grids. Say what is going on; what the listing held is told when it ends.
+    private void ShowDeviceMemoryProgress(TimingWorkspace? timing)
+    {
+        if (timing?.IsReceivingDeviceMemory != true)
+        {
+            if (_memorySince is not null && StatusMessage == DeviceMemoryMessage) { SetStatus(""); }
+            _memorySince = null;
+            return;
+        }
+        // A single record sent again is over within a moment. The message is set once, so it never hides a later one.
+        var now = Environment.TickCount64;
+        _memorySince ??= now;
+        if (_memorySince != long.MaxValue && now - _memorySince > 1500)
+        {
+            _memorySince = long.MaxValue;
+            if (StatusMessage != DeviceMemoryWaitMessage) { SetStatus(DeviceMemoryMessage); }
+        }
+    }
+
     private static string Describe(TimingDecision value) => value.Kind switch
     {
         DecisionKind.Assignment => value.Ignored ? "Ignored" : value.Bib?.ToString(CultureInfo.InvariantCulture) ?? "Unassigned",
@@ -679,6 +818,8 @@ public sealed partial class MainViewModel
             else if (target[i].Total != rows[i].Total || target[i].TotalRank != rows[i].TotalRank
                 || target[i].Category != rows[i].Category || target[i].DisplayRank != rows[i].DisplayRank || target[i].IsLatestFinish != rows[i].IsLatestFinish
                 || target[i].PreviousRunRank != rows[i].PreviousRunRank || !target[i].IntermediateRanks.SequenceEqual(rows[i].IntermediateRanks)
+                || target[i].PreviousRunGap != rows[i].PreviousRunGap || target[i].RunRank != rows[i].RunRank
+                || target[i].RunGap != rows[i].RunGap || target[i].TotalGap != rows[i].TotalGap || target[i].StartGap != rows[i].StartGap || target[i].ShowGaps != rows[i].ShowGaps
                 || !target[i].Result.Splits.SequenceEqual(rows[i].Result.Splits)
                 || target[i].Result != (rows[i].Result with { Splits = target[i].Result.Splits }))
             { target[i] = rows[i]; }
@@ -687,10 +828,10 @@ public sealed partial class MainViewModel
 
     private void ResetTimingUi()
     {
-        ResetBackupMonitor(); ResetBackupClock();
+        ResetBackupMonitor(); ResetBackupClock(); ResetHandClocks();
         ResetReportUi();
         _timingDragWorkspace = Guid.NewGuid(); _timestampSnapshot = null; TimestampSort = null; TimestampRows.Clear();
-        _timingTimer?.Stop(); _timingList = null; _shownTiming = null; _previousTiming = null;
+        _timingTimer?.Stop(); _timingList = null; _shownTiming = null; _previousTiming = null; _previousRuns = [];
         TimingCompetition = null; TimingRows.Clear(); TimingObservations.Clear(); TimingHistory.Clear();
         TimingCheckpoints.Clear(); ShowTimingCorrection = false;
         SelectedTimingRow = null; SelectedTimingObservation = null; SelectedTimingHistory = null;

@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
 
 namespace OpenSkiTime.Desktop;
@@ -57,7 +58,7 @@ public sealed partial class TimingReportDeviceEditor(string label, int category,
     {
         ArgumentNullException.ThrowIfNull(d);
         _loading = true;
-        try { Brand = d.Brand; Model = d.Model; Serial = d.Serial; Homologation = d.Homologation;
+        try { SelectedModel = null; Brand = d.Brand; Model = d.Model; Serial = d.Serial; Homologation = d.Homologation;
             _validUntilSeason = d.ValidUntilSeason; _homologationRetrievedAt = d.HomologationRetrievedAt; }
         finally { _loading = false; }
         OnPropertyChanged(nameof(Validity));
@@ -73,6 +74,10 @@ public sealed partial class TimingReportDeviceEditor(string label, int category,
         OnPropertyChanged(nameof(BrandChoices));
         RefreshModelChoices();
     }
+
+    /// <summary>Empties the row, so optional equipment (a separate start timer) is no longer reported. Saved with the defaults.</summary>
+    [RelayCommand]
+    private void Clear() => Load(new());
 
     /// <summary>Applies a catalogue model: brand, model, homologation and its evidence. The serial number is kept.</summary>
     public void Apply(FisTimingDevice device)

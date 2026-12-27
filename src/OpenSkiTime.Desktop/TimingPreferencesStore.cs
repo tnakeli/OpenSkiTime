@@ -7,6 +7,10 @@ namespace OpenSkiTime.Desktop;
 
 public sealed record TimingPreferencesLoad(TimingRoleConfiguration Configuration, IReadOnlyList<string> MigrationNotes);
 
+/// <summary>What this computer knows about a Timy: the number printed under it, whether the Timy reported that number or the
+/// operator entered it, and the program version it last reported.</summary>
+public sealed record KnownTimy(string Number = "", bool IsNumberRead = false, string Firmware = "");
+
 // Machine preferences only. Secrets stay in Credential Manager, timing data in the event file.
 // Role assignments are stored in timing-roles.json. Former timing-settings.json / auxiliary-settings.json files are read
 // once as a migration source when no role file exists and are left unchanged on disk.
@@ -16,11 +20,18 @@ public sealed class TimingPreferencesStore(string? directory = null)
     private static readonly JsonSerializerOptions s_json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
     private readonly string _directory = directory ?? LocalDataDirectory.Path;
     private string RolePath => Path.Combine(_directory, "timing-roles.json");
+    // The Timys used on this computer, by the serial number each reports (TimyUsbIdentity).
+    private string KnownTimysPath => Path.Combine(_directory, "known-timys.json");
     private string LegacyTimingPath => Path.Combine(_directory, "timing-settings.json");
     private string LegacyAuxiliaryPath => Path.Combine(_directory, "auxiliary-settings.json");
 
     private sealed record Document(int Version, TimingRoleConfigurationDocument Configuration);
-    private sealed record TimingRoleConfigurationDocument(TimingSourceAssignment[] Assignments, BackupClockWarnings BackupWarnings);
+    // BackupWarningDefaults: 2 once the B Clock warnings were saved with the current defaults known (50 ms / 100 ms). A file
+    // without it was saved when 1 ms / 10 ms were the defaults, so those values are taken as defaults and replaced once;
+    // after that, 1 ms / 10 ms saved by the operator stay. Older versions ignore the field.
+    private const int BackupWarningDefaultsVersion = 2;
+    private sealed record TimingRoleConfigurationDocument(TimingSourceAssignment[] Assignments, BackupClockWarnings BackupWarnings,
+        int? BackupWarningDefaults = null);
 
     // Legacy shapes, read only for migration.
     private sealed record LegacyTiming(string Source, string Port, string UsbId, int Baud,
@@ -40,7 +51,10 @@ public sealed class TimingPreferencesStore(string? directory = null)
                 var document = JsonSerializer.Deserialize<Document>(File.ReadAllText(RolePath), s_json);
                 if (document is not { Version: FormatVersion, Configuration: { } c }) { return null; }
                 var configuration = new TimingRoleConfiguration(c.Assignments ?? [])
-                { BackupWarnings = c.BackupWarnings ?? new() };
+                {
+                    BackupWarnings = c.BackupWarningDefaults >= BackupWarningDefaultsVersion ? c.BackupWarnings ?? new()
+                        : c.BackupWarnings?.WithoutFormerDefaults() ?? new()
+                };
                 return new(configuration, []);
             }
             return Migrate();
@@ -52,10 +66,37 @@ public sealed class TimingPreferencesStore(string? directory = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         configuration.Validate();
+        Write(RolePath, new Document(FormatVersion, new(configuration.Assignments.ToArray(), configuration.BackupWarnings, BackupWarningDefaultsVersion)));
+    }
+
+    public IReadOnlyDictionary<string, KnownTimy> LoadKnownTimys()
+    {
+        var timys = new Dictionary<string, KnownTimy>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (!File.Exists(KnownTimysPath)) { return timys; }
+            foreach (var (id, timy) in JsonSerializer.Deserialize<Dictionary<string, KnownTimy?>>(File.ReadAllText(KnownTimysPath)) ?? [])
+            {
+                if (timy is null || !TimyUsbIdentity.IsSerial(id)) { continue; }
+                var number = TimyUsbIdentity.PrintedNumber(timy.Number);
+                timys[id.Trim()] = new(number, timy.IsNumberRead && number.Length != 0, timy.Firmware?.Trim() ?? "");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        return timys;
+    }
+
+    public void SaveKnownTimys(IReadOnlyDictionary<string, KnownTimy> timys)
+    {
+        ArgumentNullException.ThrowIfNull(timys);
+        Write(KnownTimysPath, timys);
+    }
+
+    private void Write<T>(string path, T value)
+    {
         Directory.CreateDirectory(_directory);
-        var document = new Document(FormatVersion, new(configuration.Assignments.ToArray(), configuration.BackupWarnings));
-        var temporary = RolePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { File.WriteAllText(temporary, JsonSerializer.Serialize(document, s_json)); File.Move(temporary, RolePath, overwrite: true); }
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try { File.WriteAllText(temporary, JsonSerializer.Serialize(value, s_json)); File.Move(temporary, path, overwrite: true); }
         finally { if (File.Exists(temporary)) { File.Delete(temporary); } }
     }
 
@@ -86,8 +127,8 @@ public sealed class TimingPreferencesStore(string? directory = null)
         {
             configuration = configuration with
             {
-                BackupWarnings = new(Math.Clamp(auxiliary.BackupStartWarningMilliseconds, 1, 10000),
-                    Math.Clamp(auxiliary.BackupFinishWarningMilliseconds, 1, 10000), Math.Clamp(auxiliary.BackupMissingGraceSeconds, 1, 300))
+                BackupWarnings = new BackupClockWarnings(Math.Clamp(auxiliary.BackupStartWarningMilliseconds, 1, 10000),
+                    Math.Clamp(auxiliary.BackupFinishWarningMilliseconds, 1, 10000), Math.Clamp(auxiliary.BackupMissingGraceSeconds, 1, 300)).WithoutFormerDefaults()
             };
             if (TimingSourceTypes.Parse(auxiliary.Source) is { } backupSource && TimingSourceTypes.DeviceRead.Contains(backupSource))
             {

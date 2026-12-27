@@ -137,7 +137,7 @@ public sealed partial class MainViewModel
         if (committed.Competitions.FirstOrDefault(x => x.Id == ResultsCompetition.Id)?.Values != ResultsCompetition.Values || committed.Values != _current.Values)
         { throw new DomainValidationException("The competition or series details changed since the results were loaded. Press Refresh timing and check the results before sending."); }
         var penalty = CalculateCurrentPenalty();
-        var information = CurrentRaceInformation();
+        var information = CurrentRaceInformation(ResultsCompetition);
         var td = information.Jury.Single(x => x.Function == "TechnicalDelegate").Person;
         var chief = information.Jury.Single(x => x.Function == "ChiefRace").Person;
         var metadata = new FisXmlDetails(information.Category, td, chief,

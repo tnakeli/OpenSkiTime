@@ -221,7 +221,7 @@ public sealed class TieHandlingTests
             var approval = new ApprovedResult(Guid.NewGuid(), competition.Id, 1, list.Id, null, "fingerprint", s_at, "TD",
                 "FIN1234.xml", [1], penalty.Calculated, penalty.Applied);
             var source = new PdfReportSource(Path.Combine(folder, "race.ost"), series, competition, desk, new(new(), []), [],
-                [new FinalReportData(race, penalty, approval, null)], null, null, "version-1");
+                [new FinalReportData(race, penalty, approval, null)], null, null);
             var descriptor = new PdfReportDescriptor("official", PdfReportType.OfficialResults, "Official Results", competition.Id, null,
                 "official.pdf", true, null);
             var path = Path.Combine(folder, descriptor.FileName);

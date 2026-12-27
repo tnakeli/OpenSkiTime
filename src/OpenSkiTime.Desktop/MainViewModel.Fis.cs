@@ -35,6 +35,9 @@ public sealed partial class MainViewModel
     [ObservableProperty] private string _fissiApiKeyInput = string.Empty;
     [ObservableProperty] private string _fissiApiKeyStatus = "Not configured";
     [ObservableProperty] private string _fissiApiKeyWatermark = "regs.fissi.fi API key";
+    [ObservableProperty] private string _fissiYouthApiKeyInput = string.Empty;
+    [ObservableProperty] private string _fissiYouthApiKeyStatus = "Not configured";
+    [ObservableProperty] private string _fissiYouthApiKeyWatermark = "regs-youth.fissi.fi API key";
     [ObservableProperty] private string _fisListDisplay = "No FIS points list downloaded";
     [ObservableProperty] private string _fisListValidityText = string.Empty;
     [ObservableProperty] private string _fisEffectiveDateText = string.Empty;
@@ -64,6 +67,9 @@ public sealed partial class MainViewModel
             var fissiConfigured = _fisStore.HasFissiApiKey();
             FissiApiKeyStatus = fissiConfigured ? "Saved for this Windows user" : "Not configured";
             FissiApiKeyWatermark = fissiConfigured ? "••••••••••••" : "regs.fissi.fi API key";
+            var youthConfigured = _fisStore.HasFissiYouthApiKey();
+            FissiYouthApiKeyStatus = youthConfigured ? "Saved for this Windows user" : "Not configured";
+            FissiYouthApiKeyWatermark = youthConfigured ? "••••••••••••" : "regs-youth.fissi.fi API key";
         }
         catch (Exception ex) when (ex is IOException or PlatformNotSupportedException)
         {
@@ -73,6 +79,8 @@ public sealed partial class MainViewModel
             FisMemberTokenWatermark = "Personal access token";
             FissiApiKeyStatus = "Credential store unavailable";
             FissiApiKeyWatermark = "regs.fissi.fi API key";
+            FissiYouthApiKeyStatus = "Credential store unavailable";
+            FissiYouthApiKeyWatermark = "regs-youth.fissi.fi API key";
             SetStatus(ex.Message, error: true);
         }
     }
@@ -166,6 +174,38 @@ public sealed partial class MainViewModel
             FissiApiKeyInput = string.Empty;
             RefreshFisSettingsStatus();
             SetStatus("regs.fissi.fi API key removed from Windows Credential Manager.");
+        }
+        catch (Exception ex) when (ex is IOException or PlatformNotSupportedException)
+        {
+            SetStatus(ex.Message, error: true);
+        }
+    }
+
+    [RelayCommand]
+    private void SaveFissiYouthApiKey()
+    {
+        try
+        {
+            _fisStore.SaveFissiYouthApiKey(FissiYouthApiKeyInput);
+            FissiYouthApiKeyInput = string.Empty;
+            RefreshFisSettingsStatus();
+            SetStatus("regs-youth.fissi.fi API key saved in Windows Credential Manager.");
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or PlatformNotSupportedException)
+        {
+            SetStatus(ex.Message, error: true);
+        }
+    }
+
+    [RelayCommand]
+    private void RemoveFissiYouthApiKey()
+    {
+        try
+        {
+            _fisStore.RemoveFissiYouthApiKey();
+            FissiYouthApiKeyInput = string.Empty;
+            RefreshFisSettingsStatus();
+            SetStatus("regs-youth.fissi.fi API key removed from Windows Credential Manager.");
         }
         catch (Exception ex) when (ex is IOException or PlatformNotSupportedException)
         {

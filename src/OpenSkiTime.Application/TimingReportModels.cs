@@ -27,6 +27,9 @@ public sealed record TimingReportHeader(int Season = 0, string Codex = "", strin
     string Category = "", string Gender = "", string EventName = "", string Place = "", DateOnly Date = default)
 {
     public int? TimingLevel { get; init; }
+    // True when the level was taken from the race's FIS category and not chosen: it then follows a category change.
+    // Absent in drafts saved before; a level saved then counts as chosen.
+    public bool TimingLevelFromCategory { get; init; }
 }
 public sealed record TimingReportStamp(long Ticks, int Precision, string SourceReference = "", bool Verified = true);
 public sealed record TimingReportBib
@@ -82,19 +85,8 @@ public sealed record SavedTimingReport(Guid CompetitionId, int Revision, TimingR
     DateTimeOffset SavedAt, string Operator, string Reason);
 public sealed record ApprovedTimingReport(Guid Id, Guid CompetitionId, int Revision, int DraftRevision,
     string SourceFingerprint, DateTimeOffset ApprovedAt, string ApprovedBy, string XmlFileName, byte[] Xml);
-// What the operator reviewed and confirmed: exactly these extra Unassigned impulses of the draft revision whose timing had this
-// fingerprint. Operator identity and reason are recorded in every ignore audit row and in the new draft revision.
-public sealed record TimingReportExtraImpulseConfirmation(string Operator, string Reason, string SourceFingerprint,
-    IReadOnlyList<TimingReportIgnoreTarget> Targets);
-// The impulses a confirmation must list, read from committed state together with the draft revision and timing fingerprint they belong to.
-public sealed record TimingReportExtraImpulsePreparation(int DraftRevision, string SourceFingerprint,
-    IReadOnlyList<TimingReportIgnoreTarget> Targets);
 public sealed record ApproveTimingReportRequest(Guid CompetitionId, int DraftRevision, long ExpectedSeriesRevision,
-    string ApprovedBy, DateTimeOffset At, string SoftwareVersion)
-{
-    // Set only after the operator confirmed the extra impulses listed by PrepareExtraImpulseConfirmationAsync.
-    public TimingReportExtraImpulseConfirmation? ExtraImpulses { get; init; }
-}
+    string ApprovedBy, DateTimeOffset At, string SoftwareVersion);
 public sealed record TimingReportSubmission(Guid ApprovalId, Guid Uuid, string Status, string Response, DateTimeOffset At);
 public interface ITimingReportStore
 {
@@ -109,8 +101,6 @@ public interface ITimingReportStore
         CancellationToken ct = default);
     Task<IReadOnlyList<ApprovedTimingReport>> ReadApprovedTimingReportsAsync(Guid competitionId, CancellationToken ct = default);
     Task<ApprovedTimingReport> ApproveTimingReportAsync(ApproveTimingReportRequest request, ITimingDecoderFactory decoders, CancellationToken ct = default);
-    Task<TimingReportExtraImpulsePreparation?> PrepareExtraImpulseConfirmationAsync(Guid competitionId, int draftRevision,
-        ITimingDecoderFactory decoders, CancellationToken ct = default);
     Task<TimingReportSubmission?> ReadTimingReportSubmissionAsync(Guid approvalId, CancellationToken ct = default);
     Task<long> SaveTimingReportSubmissionAsync(TimingReportSubmission submission, long expectedSeriesRevision, CancellationToken ct = default);
 }

@@ -28,9 +28,24 @@
   <Color x:Key="SystemAccentColorLight1">#2563EB</Color>
   <Color x:Key="SystemAccentColorLight2">#60A5FA</Color>
   <Color x:Key="SystemAccentColorLight3">#BFDBFE</Color>
+  <!-- The same always visible, wide scroll bars as the desktop application. -->
+  <SolidColorBrush x:Key="ScrollThumbBrush">#6B7A96</SolidColorBrush>
+  <SolidColorBrush x:Key="ScrollTrackBrush">#E4E9F2</SolidColorBrush>
+  <x:Double x:Key="ScrollBarSize">16</x:Double>
+  <x:Double x:Key="ScrollBarButtonArrowIconFontSize">9</x:Double>
+  <StaticResource x:Key="ScrollBarThumbBackgroundColor" ResourceKey="ScrollThumbBrush" />
+  <StaticResource x:Key="ScrollBarPanningThumbBackground" ResourceKey="ScrollThumbBrush" />
+  <StaticResource x:Key="ScrollBarThumbFillPointerOver" ResourceKey="MutedTextBrush" />
+  <StaticResource x:Key="ScrollBarThumbFillPressed" ResourceKey="NavyBrush" />
+  <StaticResource x:Key="ScrollBarTrackFill" ResourceKey="ScrollTrackBrush" />
+  <StaticResource x:Key="ScrollBarTrackFillPointerOver" ResourceKey="ScrollTrackBrush" />
+  <StaticResource x:Key="ScrollBarTrackStroke" ResourceKey="ScrollTrackBrush" />
+  <StaticResource x:Key="ScrollBarTrackStrokePointerOver" ResourceKey="ScrollTrackBrush" />
+  <StaticResource x:Key="ScrollBarButtonArrowForeground" ResourceKey="MutedTextBrush" />
  </Application.Resources>
  <Application.Styles>
   <FluentTheme />
+  <Style Selector="ScrollViewer, TextBox, ComboBox, ListBox"><Setter Property="ScrollViewer.AllowAutoHide" Value="False" /></Style>
   <Style Selector="Window"><Setter Property="Background" Value="{DynamicResource CanvasBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="FontSize" Value="13" /></Style>
   <Style Selector="Border.card"><Setter Property="Background" Value="{DynamicResource SurfaceBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="4" /><Setter Property="Padding" Value="12,10" /></Style>
   <Style Selector="TextBlock.heading"><Setter Property="FontSize" Value="14" /><Setter Property="FontWeight" Value="SemiBold" /></Style>

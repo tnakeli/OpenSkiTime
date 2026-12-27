@@ -250,25 +250,30 @@ public sealed class LiveControlPanelConnectionTests
                 while (!_stop.IsCancellationRequested)
                 {
                     using var tcp = await _listener.AcceptTcpClientAsync(_stop.Token);
-                    var stream = tcp.GetStream();
-                    using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
-                    var buffer = new char[4096]; var pending = "";
-                    while (await reader.ReadAsync(buffer, _stop.Token) is var count and > 0)
-                    {
-                        pending += new string(buffer, 0, count);
-                        for (var end = pending.IndexOf("</livetiming>", StringComparison.Ordinal); end >= 0; end = pending.IndexOf("</livetiming>", StringComparison.Ordinal))
-                        {
-                            end += "</livetiming>".Length;
-                            var root = System.Xml.Linq.XDocument.Parse(pending[..end]).Root!;
-                            pending = pending[end..];
-                            Codexes.Enqueue((string)root.Attribute("codex")!);
-                            var reply = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><livetiming sequence=\"{(string)root.Attribute("sequence")!}\"></livetiming>";
-                            await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(reply), _stop.Token);
-                        }
-                    }
+                    try { await ServeConnectionAsync(tcp.GetStream()); }
+                    // The channel may reset its connection when it stops or moves to another race; the next one is accepted.
+                    catch (IOException) when (!_stop.IsCancellationRequested) { }
                 }
             }
             catch (Exception ex) when (_stop.IsCancellationRequested && ex is OperationCanceledException or IOException or ObjectDisposedException) { }
+        }
+        private async Task ServeConnectionAsync(System.Net.Sockets.NetworkStream stream)
+        {
+            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+            var buffer = new char[4096]; var pending = "";
+            while (await reader.ReadAsync(buffer, _stop.Token) is var count and > 0)
+            {
+                pending += new string(buffer, 0, count);
+                for (var end = pending.IndexOf("</livetiming>", StringComparison.Ordinal); end >= 0; end = pending.IndexOf("</livetiming>", StringComparison.Ordinal))
+                {
+                    end += "</livetiming>".Length;
+                    var root = System.Xml.Linq.XDocument.Parse(pending[..end]).Root!;
+                    pending = pending[end..];
+                    Codexes.Enqueue((string)root.Attribute("codex")!);
+                    var reply = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><livetiming sequence=\"{(string)root.Attribute("sequence")!}\"></livetiming>";
+                    await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(reply), _stop.Token);
+                }
+            }
         }
         public async ValueTask DisposeAsync()
         {
@@ -326,6 +331,52 @@ public sealed class LiveControlPanelConnectionTests
         await writer.DisposeAsync(); parent.Dispose();
         await connectionTask.WaitAsync(TimeSpan.FromSeconds(5));
         await worker.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task ARaceSwitchKeepsRunningChannelsPublishingTheNewRaceAndOnlyResetStopsThem()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "openskitime-race-switch-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await using var session = new LiveControlSession(new OpenSkiTime.LiveTiming.Client.RadioSettingsStore(Path.Combine(folder, "live-radio.json")));
+            var time = DateTimeOffset.UnixEpoch;
+            LiveSnapshot Race(long version, string name) => new(version, new(name, "Test slope", "SL", new(2026, 10, 3), false, "", "L", "", 0),
+                [new(1, "TEST", "Synthetic", "FIN", "Test club", "")], 1, [new(1, time, [1], [new(1, LiveStatus.Ready, null, null, null, time)])], time);
+            var first = Guid.NewGuid(); var second = Guid.NewGuid();
+            var settings = new LiveConnectionSettings($"http://localhost:{ProcessFixture.Port()}", "http://localhost:5079", "https://livedata.fis-ski.com/al/", "live.fis-ski.com", 1550, "", false, "Europe/Helsinki");
+            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, first, Race(1, "Synthetic Women SL")));
+            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Start, first, Race(1, "Synthetic Women SL"), PublisherKind.Local, settings));
+            await ProcessFixture.Until(() => session.ReadState().Channels[0].Health is { State: PublisherState.Running, PublicUrl: not null });
+
+            // Timing switched to another race: the Local channel is not left stopped but publishes the new race.
+            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, second, Race(2, "Synthetic Men SL")));
+            Assert.Equal(second, session.CompetitionId);
+            Assert.NotEqual(PublisherState.Stopped, session.ReadState().Channels[0].Health.State);
+            await ProcessFixture.Until(() => session.ReadState().Channels[0].Health is { State: PublisherState.Running, PublicUrl: not null });
+            var url = new Uri(session.ReadState().Channels[0].Health.PublicUrl!);
+            using var http = new HttpClient();
+            LiveSnapshot? state = null;
+            await ProcessFixture.Until(() =>
+            {
+                state = http.GetFromJsonAsync<LiveSnapshot>(settings.LocalEndpoint + "/api/sessions/" + url.Segments[^1] + "/state", LiveJson.Options).GetAwaiter().GetResult();
+                return state?.Competition.Name == "Synthetic Men SL";
+            });
+            Assert.Equal("", session.ReadState().Error);
+
+            // A channel the operator stopped stays stopped through a race switch, also one that follows Stop at once, before
+            // the worker has reported Stopped. Closing the series (Reset) stops all.
+            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Stop, second, Channel: PublisherKind.Local));
+            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, first, Race(3, "Synthetic Women SL")));
+            Assert.Equal(PublisherState.Stopped, session.ReadState().Channels[0].Health.State);
+            await Task.Delay(500);
+            Assert.Equal(PublisherState.Stopped, session.ReadState().Channels[0].Health.State);
+            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Start, first, Race(3, "Synthetic Women SL"), PublisherKind.Local, settings));
+            await ProcessFixture.Until(() => session.ReadState().Channels[0].Health.State == PublisherState.Running);
+            await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Reset));
+            Assert.Equal(PublisherState.Stopped, session.ReadState().Channels[0].Health.State);
+        }
+        finally { if (Directory.Exists(folder)) { Directory.Delete(folder, true); } }
     }
 
     [Fact]

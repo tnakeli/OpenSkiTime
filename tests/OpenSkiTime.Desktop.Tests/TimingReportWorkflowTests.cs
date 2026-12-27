@@ -26,7 +26,8 @@ public partial class DesktopWorkflowTests
             var file = Path.Combine(folder, "report.ost");
             var date = new DateOnly(2026, 10, 3);
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            var values = new CompetitionValues("Synthetic downhill", "DH", date, Discipline.Downhill, RaceType.Fis, 1, 0, "9991");
+            var values = new CompetitionValues("Synthetic downhill", "DH", date, Discipline.Downhill, RaceType.Fis, 1, 0, "9991",
+                Calendar: new(2027, "Test slope", "FIN", "NJR", "M"));
             var series = await workspace.CreateAsync(file, new("Synthetic report", "Test slope", "Test club", date, date, "FIN", "2026/27"), [values]);
             var competition = series.Competitions[0];
             var revision = series.Revision;
@@ -60,7 +61,9 @@ public partial class DesktopWorkflowTests
             vm.TimingOperator = "Synthetic operator";
             await vm.SelectReportCompetitionAsync(competition);
             Assert.False(vm.IsError, vm.StatusMessage); Assert.Equal(2, vm.ReportEvidence.Count);
-            vm.ReportLevel = 3;
+            // The FIS category NJR gives timing level 3 without choosing it.
+            Assert.Equal(3, vm.ReportLevel);
+            Assert.Equal(3, vm.ReportLevelChoice!.Level);
             vm.ReportEvidence[0].HandStart = "12:00:00.12";
             Assert.True(await vm.FlushTimingReportAsync(), vm.StatusMessage);
             Assert.False(vm.IsError, vm.StatusMessage);
@@ -216,6 +219,13 @@ public partial class DesktopWorkflowTests
                 Assert.Contains("SYNTHETIC CHIEF", vm.ReportEquipmentSummary, StringComparison.Ordinal);
                 Assert.True(await vm.FlushTimingReportAsync(), vm.StatusMessage);
                 Assert.Equal("SYNTHETIC CHIEF", (await workspace.ReadTimingReportAsync(competition.Id))!.Values.Defaults.ChiefOfTiming.LastName);
+                // A start timer entered by mistake is cleared from its row and leaves the report again.
+                vm.ReportDefaultDevices[6].Brand = "Synthetic"; vm.ReportDefaultDevices[6].Serial = "X1";
+                vm.SaveTimingReportDefaultsCommand.Execute(null);
+                Assert.True(vm.ReportHasStartTimerA);
+                vm.ReportDefaultDevices[6].ClearCommand.Execute(null);
+                vm.SaveTimingReportDefaultsCommand.Execute(null);
+                Assert.Null(vm.ReportDefaults.TimerStartA); Assert.False(vm.ReportHasStartTimerA);
                 vm.ShowTimingReportSettingsCommand.Execute(null);
                 Assert.True(vm.IsSettingsSection); Assert.Equal(2, vm.SelectedSettingsTab);
             }

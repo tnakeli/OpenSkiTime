@@ -90,6 +90,7 @@
   <x:Double x:Key="CompetitorGridMinHeight">180</x:Double>
   <x:Double x:Key="WarningListMaxHeight">120</x:Double>
   <x:Double x:Key="ContentMaxWidth">1240</x:Double>
+  <x:Double x:Key="WideContentMaxWidth">1480</x:Double>
   <x:Double x:Key="SupportDialogWidth">720</x:Double>
   <x:Double x:Key="SupportDialogHeight">520</x:Double>
   <x:Double x:Key="SupportDescriptionHeight">90</x:Double>
@@ -134,6 +135,24 @@
   <Color x:Key="SystemAccentColorLight1">#3B78EA</Color>
   <Color x:Key="SystemAccentColorLight2">#7FA7F2</Color>
   <Color x:Key="SystemAccentColorLight3">#C6D8FA</Color>
+
+  <!-- Scroll bars: always shown at full width (see the AllowAutoHide style in App.axaml), with a thumb at 3:1 or more
+       against its track. Fluent's default is a 2 px line that only widens under the pointer. -->
+  <SolidColorBrush x:Key="ScrollThumbBrush">#6B7A96</SolidColorBrush>
+  <SolidColorBrush x:Key="ScrollTrackBrush">#E4E9F2</SolidColorBrush>
+  <x:Double x:Key="ScrollBarSize">16</x:Double>
+  <x:Double x:Key="ScrollBarButtonArrowIconFontSize">9</x:Double>
+  <StaticResource x:Key="ScrollBarThumbBackgroundColor" ResourceKey="ScrollThumbBrush" />
+  <StaticResource x:Key="ScrollBarPanningThumbBackground" ResourceKey="ScrollThumbBrush" />
+  <StaticResource x:Key="ScrollBarThumbFillPointerOver" ResourceKey="MutedTextBrush" />
+  <StaticResource x:Key="ScrollBarThumbFillPressed" ResourceKey="NavyBrush" />
+  <StaticResource x:Key="ScrollBarTrackFill" ResourceKey="ScrollTrackBrush" />
+  <StaticResource x:Key="ScrollBarTrackFillPointerOver" ResourceKey="ScrollTrackBrush" />
+  <StaticResource x:Key="ScrollBarTrackStroke" ResourceKey="ScrollTrackBrush" />
+  <StaticResource x:Key="ScrollBarTrackStrokePointerOver" ResourceKey="ScrollTrackBrush" />
+  <StaticResource x:Key="ScrollBarButtonArrowForeground" ResourceKey="MutedTextBrush" />
+  <!-- The corner between a grid's two bars, over the rows behind it. -->
+  <StaticResource x:Key="DataGridScrollBarsSeparatorBackground" ResourceKey="ScrollTrackBrush" />
 
   <!-- Expanders read as cards on the canvas: white header and content, soft line, hover tint on the header. -->
   <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="SurfaceBrush" />

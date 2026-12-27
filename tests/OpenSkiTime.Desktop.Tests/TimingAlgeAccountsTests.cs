@@ -1,5 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using OpenSkiTime.Application;
@@ -24,7 +27,7 @@ public partial class DesktopWorkflowTests
             using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
                 fisStore: new FisLocalStore(root, new ReportSettingsCredential()), recentSeriesStore: new(root), timingPreferencesStore: preferences);
             vm.TimingStartRole.Source = TimingSourceTypes.TimyUsbLabel;
-            vm.TimingStartRole.UsbId = "1";
+            vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
             vm.AddTimingIntermediateCommand.Execute(null); vm.AddTimingIntermediateCommand.Execute(null);
             foreach (var (row, user, channel) in new[] { (vm.TimingIntermediateRoles[0], "club-a@example.test", 0), (vm.TimingIntermediateRoles[1], "club-b@example.test", 1) })
             {
@@ -67,5 +70,67 @@ public partial class DesktopWorkflowTests
             finally { window.Close(); }
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    // The saved MT1 is not among the account's devices, so the list shows it as an extra entry. Choosing another device used
+    // to take that entry out of the list during the click, which closed the program.
+    [AvaloniaFact]
+    public async Task ChoosingAnotherMt1InsteadOfOneThatTheAccountDoesNotListKeepsTheListIntact()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "openskitime-alge-unlisted", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
+                fisStore: new FisLocalStore(root, new ReportSettingsCredential()), recentSeriesStore: new(root), timingPreferencesStore: new TimingPreferencesStore(root));
+            var row = vm.TimingStartRole;
+            row.Source = TimingSourceTypes.AlgeResultsLabel;
+            row.AlgeUsername = "club-a@example.test";
+            row.AlgeDeviceId = "100000009";
+            vm.AlgeAccounts[0].Devices.Add(new("100000002", "Start", "MT1"));
+            vm.AlgeAccounts[0].Devices.Add(new("100000001", "Finish", "MT1"));
+            row.Channel = 1; // any role edit refreshes the shared lists
+            Assert.Equal(["100000002", "100000001", "100000009"], row.AlgeDevices.Select(x => x.Id));
+
+            vm.ShowSettingsCommand.Execute(null);
+            var window = new Window { Content = new ScrollViewer { Content = new SettingsView { DataContext = vm } }, Width = 1280, Height = 900 };
+            window.Show();
+            try
+            {
+                SelectTimingSettingsTab(window);
+                foreach (var id in new[] { "100000002", "100000009", "100000001" })
+                {
+                    ChooseInOpenList(window, window.GetVisualDescendants().OfType<ComboBox>().First(x => x.IsEffectivelyVisible && ReferenceEquals(x.ItemsSource, row.AlgeDevices)),
+                        row.AlgeDevices.Single(x => x.Id == id));
+                    Assert.Equal(id, row.AlgeDeviceId);
+                    Assert.Equal(id, window.GetVisualDescendants().OfType<ComboBox>().Where(x => ReferenceEquals(x.ItemsSource, row.AlgeDevices))
+                        .Select(x => (x.SelectedItem as AlgeResultsDevice)?.Id).First());
+                }
+
+                // Another account's devices replace the list; a device of the former account stays only as this row's own choice.
+                row.AlgeUsername = "club-b@example.test";
+                vm.AlgeAccounts[0].Devices.Add(new("100000005", "Split", "MT1"));
+                row.Channel = 2;
+                Assert.Equal(["100000005", "100000001"], row.AlgeDevices.Select(x => x.Id));
+            }
+            finally { window.Close(); }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    // Chooses an entry as the operator does: opens the list and clicks the entry.
+    private static void ChooseInOpenList(Window window, ComboBox list, object entry)
+    {
+        list.BringIntoView(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+        list.IsDropDownOpen = true;
+        window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+        var item = Assert.IsAssignableFrom<Control>(list.ContainerFromItem(entry));
+        var popup = TopLevel.GetTopLevel(item)!;
+        popup.UpdateLayout(); AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        var point = item.TranslatePoint(new Point(item.Bounds.Width / 2, item.Bounds.Height / 2), popup)!.Value;
+        popup.MouseDown(point, MouseButton.Left); popup.MouseUp(point, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+        Assert.False(list.IsDropDownOpen);
     }
 }

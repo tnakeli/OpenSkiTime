@@ -464,6 +464,8 @@ public partial class MainWindow : Window
 
     private void CompetitorsWorkspace_SizeChanged(object? sender, SizeChangedEventArgs e) => BudgetCompetitorPanels();
 
+    private void CopyFrom_Click(object? sender, RoutedEventArgs e) => CopyFromButton.Click(sender, e);
+
     private void CompetitorPanels_SizeChanged(object? sender, SizeChangedEventArgs e) => BudgetCompetitorPanels();
 
     // The optional parts share what the save bar, the row note and the grid's minimum height leave: Undo and the
@@ -518,6 +520,7 @@ public partial class MainWindow : Window
 
     private void OnGridKeyDown(object? sender, KeyEventArgs e)
     {
+        // Grid shortcuts (paste, copy, delete) act only while the competitor grid is shown.
         if (DataContext is not MainViewModel vm || !vm.IsCompetitorsSection
             || this.FindControl<DataGrid>("CompetitorGrid") is not { } grid) { return; }
         if (e.Source is Visual headerSource && headerSource.GetVisualAncestors().OfType<DataGridColumnHeader>().Any()) { return; }

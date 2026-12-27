@@ -657,30 +657,4 @@ public sealed partial class MainViewModel
         });
     }
 
-    [RelayCommand]
-    private async Task ExportDrawAsync()
-    {
-        await GuardAsync(async () =>
-        {
-            if (!CanExportDraw || DrawRevision is not { } revision) { return; }
-            var path = await dialogs.ChooseStartListExportAsync($"{SafeFileName(DrawCompetition!.Values.ShortLabel)}-run{DrawRun}", false);
-            if (path is null) { return; }
-            await ExportFile.WriteTextAsync(path, StartListExchange.ToTsv(revision));
-            SetStatus("Start list exported as TSV.");
-        });
-    }
-
-    [RelayCommand]
-    private async Task PrintDrawAsync()
-    {
-        await GuardAsync(async () =>
-        {
-            if (!CanExportDraw || DrawRevision is not { } revision) { return; }
-            var path = await dialogs.ChooseStartListExportAsync($"{SafeFileName(DrawCompetition!.Values.ShortLabel)}-run{DrawRun}", true);
-            if (path is null) { return; }
-            var display = revision with { Plan = revision.Plan with { Competition = DrawCompetition.Values } };
-            await ExportFile.WriteTextAsync(path, StartListExchange.ToPrintHtml(display));
-            SetStatus($"Print-ready start list saved to {path}. Open it in a browser and print with Ctrl+P.");
-        });
-    }
 }

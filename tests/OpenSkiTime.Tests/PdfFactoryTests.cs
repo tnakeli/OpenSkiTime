@@ -56,6 +56,8 @@ public sealed class PdfFactoryTests
     [InlineData(1234L, "+12.34")]
     [InlineData(5999L, "+59.99")]
     [InlineData(6234L, "+1:02.34")]
+    [InlineData(-45L, "-0.45")]
+    [InlineData(-6234L, "-1:02.34")]
     public void TheGapToTheRunOneLeaderIsShownAsTimeBehind(long hundredths, string expected)
         => Assert.Equal(expected, TimingTime.FormatGap(hundredths));
 
@@ -110,15 +112,54 @@ public sealed class PdfFactoryTests
     {
         var source = MemorySource("saved.ost", 6);
         var byNation = EntryReportBuilder.Build(source, ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.EventSeriesEntriesByNation));
-        Assert.Equal(["FIN", "Nation not supplied", "SWE"], byNation.Select(x => x.Label));
+        Assert.Equal(["Men · FIN", "Men · Nation not supplied", "Men · SWE"], byNation.Select(x => x.Label));
         var byCategory = EntryReportBuilder.Build(source, ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.EventSeriesEntriesByCategory));
-        Assert.Equal(["Senior", "Young"], byCategory.Select(x => x.Label));
+        Assert.Equal(["Men · Senior", "Men · Young"], byCategory.Select(x => x.Label));
         Assert.All(byCategory.SelectMany(x => x.Entries), x => Assert.Equal(CategoryResolver.Resolve(x.Athlete, source.Desk.Categories), x.Category));
         var participants = EntryReportBuilder.Build(source, ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.CompetitionEntries));
         Assert.Equal(3, participants.Sum(x => x.Entries.Count));
         var reverse = source with { Desk = source.Desk with { Competitors = source.Desk.Competitors.Reverse().ToArray() } };
         Assert.Equal(byNation.SelectMany(x => x.Entries).Select(x => x.Id),
             EntryReportBuilder.Build(reverse, ReportCatalog.GetAvailableReports(reverse).Single(x => x.Type == PdfReportType.EventSeriesEntriesByNation)).SelectMany(x => x.Entries).Select(x => x.Id));
+    }
+    [Fact]
+    public void EventSeriesEntriesAreGroupedByGenderWomenFirst()
+    {
+        var source = MemorySource("saved.ost", 6);
+        Gender?[] genders = [Gender.Male, Gender.Female, null, Gender.Female, Gender.Other, Gender.Male];
+        source = source with { Desk = source.Desk with { Competitors = source.Desk.Competitors
+            .Select((x, i) => x with { Values = x.Values with { Gender = genders[i] } }).ToArray() } };
+        var catalog = ReportCatalog.GetAvailableReports(source);
+        var plain = EntryReportBuilder.Build(source, catalog.Single(x => x.Type == PdfReportType.EventSeriesEntries));
+        Assert.Equal(["Women", "Men", "Other", "Gender not supplied"], plain.Select(x => x.Label));
+        Assert.Equal([2, 2, 1, 1], plain.Select(x => x.Entries.Count));
+        var byNation = EntryReportBuilder.Build(source, catalog.Single(x => x.Type == PdfReportType.EventSeriesEntriesByNation));
+        Assert.Equal(["Women · FIN", "Women · SWE", "Men · FIN", "Men · Nation not supplied", "Other · SWE", "Gender not supplied · Nation not supplied"], byNation.Select(x => x.Label));
+        // Competition entries keep their own grouping.
+        Assert.Equal([""], EntryReportBuilder.Build(source, catalog.Single(x => x.Type == PdfReportType.CompetitionEntries)).Select(x => x.Label));
+    }
+    [Theory]
+    [InlineData(RaceType.Fis, false, true)]
+    [InlineData(RaceType.Club, false, false)]
+    [InlineData(RaceType.Club, true, true)]
+    public void CompetitorCodesAreShownInFisReportsAndOnlyOnRequestInOthers(RaceType raceType, bool requested, bool shown)
+    {
+        using var folder = new TestFolder();
+        var source = MemorySource(folder.PathFor("test.ost"), 6);
+        var race = new CompetitionDetails(source.Competition!.Id, Competition with { RaceType = raceType });
+        source = source with { Competition = race, Series = source.Series with { Competitions = [race] },
+            Settings = new(new() { ShowCodesInNonFisReports = requested }, []) };
+        foreach (var type in new[] { PdfReportType.EventSeriesEntries, PdfReportType.CompetitionEntries })
+        {
+            var descriptor = ReportCatalog.GetAvailableReports(source).Single(x => x.Type == type);
+            var data = new PdfReportData(descriptor, source, EntryReportBuilder.Build(source, descriptor), s_at);
+            Assert.Equal(shown, data.ShowCompetitorCodes);
+            var path = folder.PathFor(descriptor.FileName);
+            new QuestPdfRenderer().Render(data, path);
+            using var pdf = PdfDocument.Open(path);
+            var words = pdf.GetPages().SelectMany(x => x.GetWords()).Select(x => x.Text).ToArray();
+            Assert.Equal(shown, words.Contains("Code"));
+        }
     }
     [Fact]
     public async Task EntryReportsShowFisPointsOfTheDisciplinesInTheirScope()
@@ -333,7 +374,10 @@ public sealed class PdfFactoryTests
         AssertPdf(path);
         source = source with { Settings = source.Settings with { Reports = [metadata!] } };
         Assert.Equal(PdfReportStatus.Generated, ReportStatusService.GetStatus(source, descriptor));
+        // A new revision of the series alone changes nothing in the report; a new organizer does.
         source = source with { Series = source.Series with { Revision = source.Series.Revision + 1 } };
+        Assert.Equal(PdfReportStatus.Generated, ReportStatusService.GetStatus(source, descriptor));
+        source = source with { Series = source.Series with { Values = source.Series.Values with { Organizer = "Another club" } } };
         Assert.Equal(PdfReportStatus.Outdated, ReportStatusService.GetStatus(source, descriptor));
         Assert.True(File.Exists(path));
         var previous = await File.ReadAllBytesAsync(path);
@@ -376,7 +420,7 @@ public sealed class PdfFactoryTests
         var outcomes = await new ReportGenerationService(new FailingRenderer(PdfReportType.EventSeriesEntriesByNation))
             .GenerateAllAsync(source, _ => Task.CompletedTask, s_at);
         Assert.Single(outcomes, x => !x.Success);
-        Assert.Equal(8, outcomes.Count(x => x.Success)); // seven entry lists + two referee reports, one failure
+        Assert.Equal(6, outcomes.Count(x => x.Success)); // seven entry lists, one failure; no run is complete for a referee report
         Assert.True(File.Exists(folder.PathFor(ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.CompetitionEntries).RelativePath)));
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(source.FilePath)!, "*.tmp"));
     }
@@ -549,6 +593,8 @@ public sealed class PdfFactoryTests
             var text = string.Join(" ", startList.GetPages().SelectMany(x => x.GetWords()).Select(x => x.Text));
             Assert.Contains("SL pts", text, StringComparison.Ordinal);
             Assert.Contains("10.00", text, StringComparison.Ordinal);
+            // Run 1 prints the positions, and only them, in grey.
+            Assert.Equal(first.Plan.Entries.Select(x => x.Position.ToString(CultureInfo.InvariantCulture)), GreyWords(startList));
         }
         // Run 2 has no points; it shows how far each racer was behind the leader of Run 1 (Run 1 times are 51.00, 52.00, ... by position).
         var secondList = ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.StartList && x.RunNumber == 2);
@@ -565,6 +611,7 @@ public sealed class PdfFactoryTests
             Assert.Contains("Gap", text, StringComparison.Ordinal);
             Assert.DoesNotContain("SL pts", text, StringComparison.Ordinal);
             Assert.Contains("+1.00", text, StringComparison.Ordinal);
+            Assert.Empty(GreyWords(secondPdf));
         }
         Assert.Equal(revision, (await workspace.ReadAsync()).Revision);
         var unchanged = await workspace.ReadTimingAsync(first.Id);
@@ -622,20 +669,27 @@ public sealed class PdfFactoryTests
         await workspace.SaveCompetitionAsync(competition.Id, Competition, (await workspace.ReadAsync()).Revision);
         source = await new PdfReportSourceBuilder(new AlgeDecoderFactory()).BuildAsync(workspace, competition.Id);
         Assert.True(ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.OfficialResults).CanGenerate);
-        // A fresh raw packet does not advance Series.Revision, yet makes timing-dependent PDFs stale.
+        // A malformed packet is kept in the timing but changes no printed value; a corrected time makes the timing-dependent PDFs stale.
         await using var session = await new SqliteSeriesFileStore().OpenAsync(path);
         var store = (ITimingStore)session;
         var capture = await store.BeginCaptureAsync(first.Id, new("Synthetic", "Test", s_date), "Operator", s_at);
         await store.AppendRawAsync(new(capture.Id, 1, s_at, "alge", "Synthetic", "A", Encoding.ASCII.GetBytes("malformed synthetic input")));
         await store.EndCaptureAsync(capture.Id, s_at.AddMinutes(1));
         var changed = await new PdfReportSourceBuilder(new AlgeDecoderFactory()).BuildAsync(workspace, competition.Id);
-        Assert.NotEqual(source.SourceVersion, changed.SourceVersion);
+        Assert.NotEqual(ResultSourceFingerprint.Create(source.Runs[0].Source), ResultSourceFingerprint.Create(changed.Runs[0].Source));
+        var penaltyDescriptor = ReportCatalog.GetAvailableReports(changed).Single(x => x.Type == PdfReportType.PenaltyCalculation);
+        Assert.Equal(PdfReportStatus.Generated, ReportStatusService.GetStatus(changed, penaltyDescriptor));
+        await workspace.Timing!.SelectRunAsync(second.Id);
+        await workspace.Timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: second.Plan.Entries[^1].Entrant.CompetitorId, Hundredths: 6001), "Operator", "Synthetic correction");
+        changed = await new PdfReportSourceBuilder(new AlgeDecoderFactory()).BuildAsync(workspace, competition.Id);
+        Assert.Equal(PdfReportStatus.Outdated, ReportStatusService.GetStatus(changed, penaltyDescriptor));
+        Assert.Equal(PdfReportStatus.Outdated, ReportStatusService.GetStatus(changed, official));
         var timingDescriptor = ReportCatalog.GetAvailableReports(changed).Single(x => x.Type == PdfReportType.TimingReport);
-        Assert.Equal(PdfReportStatus.Outdated, ReportStatusService.GetStatus(changed, timingDescriptor));
-        var generated = await new ReportGenerationService(new QuestPdfRenderer()).GenerateAsync(changed, timingDescriptor, r => workspace.SaveGeneratedPdfAsync(r), s_at.AddHours(1));
+        Assert.Equal(PdfReportStatus.Generated, ReportStatusService.GetStatus(changed, timingDescriptor));
+        var generated = await new ReportGenerationService(new QuestPdfRenderer()).GenerateAsync(changed, penaltyDescriptor, r => workspace.SaveGeneratedPdfAsync(r), s_at.AddHours(1));
         Assert.True(generated.Success);
         changed = await new PdfReportSourceBuilder(new AlgeDecoderFactory()).BuildAsync(workspace, competition.Id);
-        Assert.Equal(PdfReportStatus.Generated, ReportStatusService.GetStatus(changed, timingDescriptor));
+        Assert.Equal(PdfReportStatus.Generated, ReportStatusService.GetStatus(changed, penaltyDescriptor));
     }
     private static async Task CompleteRun(SeriesWorkspace workspace, StartListRevision list, long baseTime)
     {
@@ -862,7 +916,8 @@ public sealed class PdfFactoryTests
             // The whole table, its one header included, is within the margins on every page.
             Assert.InRange(page.Letters.Min(x => x.BoundingBox.Left), marginMm * 72 / 25.4 - 1, page.Width);
             Assert.InRange(page.Letters.Max(x => x.BoundingBox.Right), 0, page.Width - marginMm * 72 / 25.4 + 1);
-            Assert.Single(page.GetWords(), x => x.Text == "Club");
+            // Every page with rows repeats the table header; the closing entry count may stand alone on the last page.
+            if (page.GetWords().Any(x => x.Text.StartsWith("65300", StringComparison.Ordinal))) { Assert.Single(page.GetWords(), x => x.Text == "Club"); }
         });
         foreach (var page in pages)
         {
@@ -886,9 +941,10 @@ public sealed class PdfFactoryTests
         // Broken values used to leave fifteen rows on a page.
         Assert.InRange(pdf.NumberOfPages, 1, 3);
         var page = pdf.GetPage(1);
-        var code = page.GetWords().First(x => x.Text == "6530001").BoundingBox;
+        // Series entries list women first: racer 2 is the first woman.
+        var code = page.GetWords().First(x => x.Text == "6530002").BoundingBox;
         var line = page.GetWords().Where(x => Math.Abs(x.BoundingBox.Bottom - code.Bottom) < 2.5).Select(x => x.Text).ToArray();
-        Assert.Superset(new HashSet<string>(["6530001", "2008", "NOR", "M18", "103.50"]), line.ToHashSet(StringComparer.Ordinal));
+        Assert.Superset(new HashSet<string>(["6530002", "2009", "FIN", "N18", "104.50"]), line.ToHashSet(StringComparer.Ordinal));
         Assert.Equal(4, line.Count(x => x == "X"));
     }
     [Theory]
@@ -990,10 +1046,21 @@ public sealed class PdfFactoryTests
             "TimingReportversionusedOpenSkiTime" + ProductInfo.Version, "page1of1"
         })
         { Assert.Contains(expected, text, StringComparison.Ordinal); }
+        // The form has one System A declaration for all runs: another run's own choice changes nothing once the answer is "No".
+        string Version(params TimingReportRun[] runs) => ReportStatusService.VersionFor(source with { TimingReport = source.TimingReport! with { Values = draft with { Runs = runs } } }, descriptor);
+        var saved = Version(draft.Runs);
+        Assert.Equal(saved, Version(draft.Runs[0] with { AllResultsA = false }, draft.Runs[1]));
+        Assert.NotEqual(saved, Version(draft.Runs[0], draft.Runs[1] with { AllResultsA = true }));
+        Assert.NotEqual(saved, Version(draft.Runs[0], draft.Runs[1] with { MissedA = [new(12, "Finish cell A failure", "Hand")] }));
         // Not every run used system A, so "No" is checked rather than "Yes".
         Assert.Contains("WereallresultsfromsystemA?YesNoX", text, StringComparison.Ordinal);
         Assert.DoesNotContain("SYNTHETICORGANIZERBACKGROUND", text, StringComparison.Ordinal);
     }
+    private static string[] GreyWords(PdfDocument pdf) => pdf.GetPages().SelectMany(x => x.GetWords()).Where(x => x.Letters.All(letter =>
+    {
+        var (r, g, b) = letter.Color.ToRGBValues();
+        return Math.Abs(r * 255 - 0x70) < 1 && Math.Abs(g * 255 - 0x77) < 1 && Math.Abs(b * 255 - 0x7C) < 1;
+    })).Select(x => x.Text).ToArray();
     private static void AssertPdf(string path)
     {
         Assert.True(File.Exists(path));
@@ -1050,7 +1117,7 @@ public sealed class PdfFactoryTests
                 i % 3 == 0 ? null : i % 3 == 1 ? "FIN" : "SWE", "Synthetic club", Gender.Male))).ToArray();
         var desk = new CompetitorDeskDetails(series.Id, 1, entries, entries.Take(count / 2).Select(x => new ParticipationDetails(x.Id, competition.Id, true, null, null)).ToArray(),
             [new(Guid.NewGuid(), new("Senior", 1900, 2005, null, 0)), new(Guid.NewGuid(), new("Young", 2006, 2026, null, 1))]);
-        return new(path, series, competition, desk, new(new(), []), [], [], RaceInformation.Empty(Competition), null, "version-1");
+        return new(path, series, competition, desk, new(new(), []), [], [], RaceInformation.Empty(Competition), null);
     }
     private sealed class FailingRenderer(PdfReportType? failType = null) : IReportPdfRenderer
     {

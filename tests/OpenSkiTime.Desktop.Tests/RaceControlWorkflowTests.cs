@@ -363,9 +363,13 @@ public partial class DesktopWorkflowTests
             await vm.ClassifyTimingCommand.ExecutionTask!;
             Assert.Equal("DNF", vm.TimingRows.Single(x => x.Bib == d).Status);
             Assert.Single(vm.OnCourseRows);
+            // A DNF just set shows above the ranking like a finish, so the operator sees that it was recorded.
+            Assert.Equal(d, vm.LatestFinisherRows[0].Bib);
+            Assert.True(vm.LatestFinisherRows[0].IsLatestFinish);
             vm.SimulationTime = "12:00:30.0000";
             Click(window, "Test finish"); await vm.SimulatePulseCommand.ExecutionTask!;
             await WaitTimingAsync(vm, () => vm.FinishedTimingRows.Count == 1);
+            Assert.Equal([vm.FinishedTimingRows[0].Bib, d], vm.LatestFinisherRows.Select(x => x.Bib));
             Assert.Equal(d, vm.SelectedTimingRow!.Bib); // background queue changes must not retarget quick actions
             Assert.Equal(d, Assert.IsType<TimingGridRow>(view.FindControl<DataGrid>("RankingGrid")!.SelectedItem).Bib);
             view.FindControl<DataGrid>("RunningGrid")!.Focus();
@@ -462,7 +466,7 @@ public partial class DesktopWorkflowTests
             double TimeX(DataGrid grid)
             {
                 var cell = grid.GetVisualDescendants().OfType<TextBlock>()
-                    .FirstOrDefault(x => x.IsEffectivelyVisible && x.Text == latestRow.DisplayTime && x.DataContext is TimingGridRow row && row.Bib == latestRow.Bib);
+                    .FirstOrDefault(x => x.IsEffectivelyVisible && x.Text == latestRow.RankedRunTime && x.DataContext is TimingGridRow row && row.Bib == latestRow.Bib);
                 Assert.True(cell is not null, grid.Name + " shows no time for bib " + latestRow.Bib);
                 return cell.TranslatePoint(new Avalonia.Point(0, 0), window)!.Value.X;
             }
@@ -471,6 +475,8 @@ public partial class DesktopWorkflowTests
             Assert.Equal(TimeX(rankingGrid), TimeX(latestGrid), 1);
             // A ranking wider than its pane (a later run with many intermediates) scrolls sideways; the strip cannot follow
             // that offset, so it hides until the ranking fits again. The ranking still marks the latest finisher.
+            // The club column is shown with the Timing details.
+            vm.ShowTimingDetails = true; Settle();
             var club = rankingGrid.Columns.Single(x => Equals(x.Header, "CLUB")); var clubMin = club.MinWidth;
             club.MinWidth = 900; Settle();
             Assert.True(view.RankingOverflows); Assert.False(latestGrid.IsEffectivelyVisible);
@@ -497,6 +503,10 @@ public partial class DesktopWorkflowTests
             Assert.All(vm.TimingChannelStates, state => Assert.False(state));
             await vm.ToggleTimingChannelCommand.ExecuteAsync("intermediate:1");
             Assert.Single(view.FindControl<DataGrid>("RunningGrid")!.Columns, x => x.Tag is "intermediate" && x.IsVisible);
+            // On course shows the nation (code and flag) like the ranking, before the running time and the intermediates.
+            var onCourseGrid = running;
+            Assert.Equal(["", "BIB", "COMPETITOR", "NAT", "CURRENT", "INTERM 1"], onCourseGrid.Columns.Where(x => x.IsVisible).Select(x => x.Header as string));
+            Assert.IsType<NationColumn>(onCourseGrid.Columns[3]);
             Assert.Single(view.FindControl<DataGrid>("TimestampsGrid")!.Columns, x => x.Tag is "intermediate" && x.IsVisible);
             Assert.Equal(5, vm.FinishedTimingRows.Count); // changing active channels preserves earlier results
             CaptureDraw(window, output, "race-intermediate-removed.png");

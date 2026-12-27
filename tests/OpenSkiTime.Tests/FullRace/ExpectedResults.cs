@@ -68,7 +68,8 @@ internal static class ExpectedResults
         var a = topTen.OrderBy(x => Used(x.Code)).ThenByDescending(RacePoints).ThenBy(x => x.Bib).Take(5).ToArray();
         var b = final.Where(x => starters.Contains(x.Code)).OrderBy(x => Used(x.Code)).ThenBy(x => x.Bib).Take(5).ToArray();
         var calculated = decimal.Round((a.Sum(x => Used(x.Code)) + b.Sum(x => Used(x.Code)) - a.Sum(RacePoints)) / 10m, 2, MidpointRounding.AwayFromZero);
-        var unlisted = a.Count(x => athletes[x.Code].SlalomPoints is not null) < 3 || classified.Count(x => athletes[x.Code].SlalomPoints is null) >= 3;
+        // Points Rules §4.4.4: the double minimum looks only at the five selected classified competitors (A).
+        var unlisted = a.Count(x => athletes[x.Code].SlalomPoints is not null) < 3;
         var floor = unlisted ? Math.Max(minimum, 2 * max) : minimum;
         return (calculated, Math.Min(Math.Max(calculated + adder, floor), Math.Max(maximum, floor)));
     }

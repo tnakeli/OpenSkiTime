@@ -50,11 +50,11 @@ public sealed class TimingReportReadinessTests
     [Fact]
     public void RunsWithoutUsableCaptureAreListedWithBlockersOfTheOtherRuns()
     {
-        var run1 = Snapshot([Result(1, 5, TimingStatus.Finished)], Review("u", "Unassigned", 0, Noon));
+        var run1 = Snapshot([Result(1, 5, TimingStatus.Finished)], Review("u", "Review", 0, Noon, kind: ObservationKind.Invalid));
         var readiness = TimingReportReadiness.Evaluate([(1, run1)],
             [(3, TimingReportCaptureIssue.Interrupted, 4), (2, TimingReportCaptureIssue.NotStarted, 0)]);
         Assert.Equal([1, 2, 3], readiness.Runs.Select(x => x.Run));
-        Assert.Equal(Headline + "\nRun 1 · Unassigned · Start · 12:00:00.0000000 · Not assigned to a competitor"
+        Assert.Equal(Headline + "\nRun 1 · Review · Start · 12:00:00.0000000 · Invalid or unreadable device input"
             + "\nRun 2 · No timing capture was started for this run.\nRun 2 · No starters in the start list.", readiness.Describe().Split("\nRun 3")[0]);
         Assert.EndsWith("\nRun 3 · Timing capture was interrupted; resolve it in Timing.", readiness.Describe(), StringComparison.Ordinal);
         Assert.Equal(TimingReportApprovalFailureKind.Blockers, TimingReportApprovalFailure.KindOf(Assert.Throws<DomainValidationException>(readiness.ThrowIfBlocked)));
@@ -71,17 +71,31 @@ public sealed class TimingReportReadinessTests
     }
 
     [Fact]
-    public void UnassignedObservationReportsRunChannelAndSourcePrecisionTime()
+    public void UnassignedImpulsesAreInformationOnlyAndNeverBlock()
     {
+        // Test pulses or course-crew passages nobody owns: a complete run is ready without ignoring them.
         var snapshot = Snapshot([Result(1, 1, TimingStatus.Finished)],
             Review("u1", "Unassigned", 1, Noon + 41 * TimeSpan.TicksPerSecond + 2_345_000, precision: 4),
             Review("u2", "Unassigned", 0, Noon + TimeSpan.TicksPerSecond + 2_000_000, precision: 2),
             Review("u3", "Unassigned", 3, Noon, precision: 0));
+        Assert.True(TimingReportReadiness.Evaluate([(2, snapshot)]).IsReady);
+        // A starter who misses an impulse still blocks as an incomplete bib, and the unassigned impulse is not listed.
+        var incomplete = Snapshot([Result(1, 1, TimingStatus.OnCourse)], Review("u", "Unassigned", 1, Noon));
+        Assert.Equal(Headline + "\nRun 1 · Incomplete bibs (1): 1", TimingReportReadiness.Evaluate([(1, incomplete)]).Describe());
+    }
+
+    [Fact]
+    public void ReviewObservationReportsRunChannelAndSourcePrecisionTime()
+    {
+        var snapshot = Snapshot([Result(1, 1, TimingStatus.Finished)],
+            Review("u1", "Review", 1, Noon + 41 * TimeSpan.TicksPerSecond + 2_345_000, precision: 4, kind: ObservationKind.Invalid),
+            Review("u2", "Review", 0, Noon + TimeSpan.TicksPerSecond + 2_000_000, precision: 2, kind: ObservationKind.Invalid),
+            Review("u3", "Review", 3, Noon, precision: 0, kind: ObservationKind.Invalid));
         var blockers = TimingReportReadiness.Evaluate([(2, snapshot)]).Runs.Single().Observations;
-        Assert.Equal(["Run 2 · Unassigned · I2 · 12:00:00 · Not assigned to a competitor",
-            "Run 2 · Unassigned · Start · 12:00:01.20 · Not assigned to a competitor",
-            "Run 2 · Unassigned · Finish · 12:00:41.2345 · Not assigned to a competitor"], blockers.Select(x => x.Describe()));
-        Assert.All(blockers, x => Assert.Equal(TimingReportBlockerKind.Unassigned, x.Kind));
+        Assert.Equal(["Run 2 · Review · I2 · 12:00:00 · Invalid or unreadable device input",
+            "Run 2 · Review · Start · 12:00:01.20 · Invalid or unreadable device input",
+            "Run 2 · Review · Finish · 12:00:41.2345 · Invalid or unreadable device input"], blockers.Select(x => x.Describe()));
+        Assert.All(blockers, x => Assert.Equal(TimingReportBlockerKind.Review, x.Kind));
     }
 
     [Fact]
@@ -112,27 +126,27 @@ public sealed class TimingReportReadinessTests
     [Fact]
     public void MultipleRunsListIncompleteBibsSeparatelyFromObservations()
     {
-        var run1 = Snapshot([Result(1, 8, TimingStatus.OnCourse)], Review("x", "Unassigned", 1, Noon));
+        var run1 = Snapshot([Result(1, 8, TimingStatus.OnCourse)], Review("x", "Review", 1, Noon, kind: ObservationKind.Invalid));
         var run2 = Snapshot([Result(1, 8, TimingStatus.Finished)], Review("y", "Review", 0, Noon + 1, kind: ObservationKind.Invalid));
         var lines = TimingReportReadiness.Evaluate([(2, run2), (1, run1)]).Describe().Split('\n');
         Assert.Equal([Headline,
             "Run 1 · Incomplete bibs (1): 8",
-            "Run 1 · Unassigned · Finish · 12:00:00.0000000 · Not assigned to a competitor",
+            "Run 1 · Review · Finish · 12:00:00.0000000 · Invalid or unreadable device input",
             "Run 2 · Review · Start · 12:00:00.0000001 · Invalid or unreadable device input"], lines);
     }
 
     [Fact]
     public void LongListsAreCompleteDeterministicAndKeepLaterRunsReachable()
     {
-        var observations = Enumerable.Range(0, 250).Select(i => Review($"k{i:000}", "Unassigned", 1, Noon + i * TimeSpan.TicksPerSecond, 3)).ToArray();
+        var observations = Enumerable.Range(0, 250).Select(i => Review($"k{i:000}", "Review", 1, Noon + i * TimeSpan.TicksPerSecond, 3, kind: ObservationKind.Invalid)).ToArray();
         var results = new[] { Result(1, 1, TimingStatus.Finished) };
         var run2 = Snapshot([Result(1, 5, TimingStatus.Ready)], []);
         var readiness = TimingReportReadiness.Evaluate([(2, run2), (1, Snapshot(results, observations))]);
         Assert.Equal(250, readiness.Runs[0].Observations.Count);
         var lines = readiness.Describe().Split('\n');
         Assert.Equal(1 + 250 + 1, lines.Length);
-        Assert.Equal("Run 1 · Unassigned · Finish · 12:00:00.000 · Not assigned to a competitor", lines[1]);
-        Assert.Equal("Run 1 · Unassigned · Finish · 12:04:09.000 · Not assigned to a competitor", lines[250]);
+        Assert.Equal("Run 1 · Review · Finish · 12:00:00.000 · Invalid or unreadable device input", lines[1]);
+        Assert.Equal("Run 1 · Review · Finish · 12:04:09.000 · Invalid or unreadable device input", lines[250]);
         Assert.Equal("Run 2 · Incomplete bibs (1): 5", lines[^1]);
         Assert.DoesNotContain(lines, x => x.Contains("more.", StringComparison.Ordinal));
         Assert.Equal(readiness.Describe(), TimingReportReadiness.Evaluate([(1, Snapshot(results, observations.Reverse().ToArray())), (2, run2)]).Describe());

@@ -19,14 +19,15 @@ import subprocess
 import elevenlabs
 
 HERE = Path(__file__).resolve().parent
+LONGEST = {'ko': 40}       # characters of a subtitle line; Korean ones are twice as wide
 TOKEN = re.compile(r'\{(\w+)\}|\[([^|\]]+)\|([^\]]+)\]')
 
 
 def pronounce(text, say):
     """Applies the script's word pronunciations ("say") to text outside [shown|spoken], longest word first."""
     for word in sorted(say, key=len, reverse=True):
-        # Not inside a [shown|spoken] token or a {cue} marker.
-        text = re.sub(rf'(?<![\w|\[{{]){re.escape(word)}(?!\w|[^\[]*\]|\}})', f'[{word}|{say[word]}]', text)
+        # Not inside a [shown|spoken] token or a {cue} marker. A Korean particle is written onto the word it follows.
+        text = re.sub(rf'(?<![\w|\[{{]){re.escape(word)}(?![^\W가-힣]|[^\[]*\]|\}})', f'[{word}|{say[word]}]', text)
     return text
 
 
@@ -51,8 +52,8 @@ def parse(text):
     return spoken + plain, cues, shown
 
 
-def captions(shown, starts, ends):
-    """Subtitle lines: sentences, split at a comma or colon when longer than 84 characters."""
+def captions(shown, starts, ends, longest=84):
+    """Subtitle lines: sentences, split at a comma or colon when longer than `longest` characters."""
     lines, current, first = [], '', None
     def flush(last):
         nonlocal current, first
@@ -66,7 +67,7 @@ def captions(shown, starts, ends):
         current += piece
         last = (shown[i + 1][0] if i + 1 < len(shown) else len(starts)) - 1
         following = shown[i + 1][1] if i + 1 < len(shown) else ' '
-        if following[:1] == ' ' and (piece[-1:] in '.!?' or (piece[-1:] in ',:' and len(current) > 42 and len(full) > 84)):
+        if following[:1] == ' ' and (piece[-1:] in '.!?' or (piece[-1:] in ',:' and len(current) > longest // 2 and len(full) > longest)):
             flush(last)
     flush(len(starts) - 1)
     return lines
@@ -80,17 +81,19 @@ def duration(path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('name')
-    parser.add_argument('--language', required=True, choices=('fi', 'en'))
+    parser.add_argument('--language', required=True, choices=('fi', 'en', 'ko'))
     parser.add_argument('--work', required=True)
     parser.add_argument('--dry-run', action='store_true', help='print what would be spoken, without calling ElevenLabs')
     args = parser.parse_args()
     script = json.loads((HERE / 'tutorials' / f'{args.name}.json').read_text(encoding='utf-8'))
     folder = Path(args.work) / args.name / args.language
     folder.mkdir(parents=True, exist_ok=True)
+    # One voice for every language, or a voice of its own for each.
+    named = script['voice'][args.language] if isinstance(script['voice'], dict) else script['voice']
     voice, timing, paid = None, [], 0
     for step in script['steps']:
         spoken, cues, shown = parse(pronounce(step[args.language], script.get('say', {}).get(args.language, {})))
-        digest = hashlib.sha256(json.dumps([spoken, script['voice'], elevenlabs.MODEL, args.language]).encode()).hexdigest()
+        digest = hashlib.sha256(json.dumps([spoken, named, elevenlabs.MODEL, args.language]).encode()).hexdigest()
         audio, cache = folder / f'{step["id"]}.mp3', folder / f'{step["id"]}.json'
         saved = json.loads(cache.read_text(encoding='utf-8')) if cache.exists() and audio.exists() else {}
         if saved.get('digest') != digest:
@@ -98,14 +101,14 @@ def main():
             print(f'{step["id"]}: {spoken}')
             if args.dry_run:
                 continue
-            voice = voice or elevenlabs.voice_id(script['voice'])
+            voice = voice or elevenlabs.voice_id(named)
             data, starts, ends = elevenlabs.speak(spoken, voice, args.language)
             audio.write_bytes(data)
             saved = {'digest': digest, 'starts': starts, 'ends': ends}
             cache.write_text(json.dumps(saved), encoding='utf-8')
         timing.append({'id': step['id'], 'audio': audio.name, 'seconds': round(duration(audio), 3),
                        'cues': {k: round(saved['starts'][min(v, len(saved['starts']) - 1)], 3) for k, v in cues.items()},
-                       'captions': captions(shown, saved['starts'], saved['ends'])})
+                       'captions': captions(shown, saved['starts'], saved['ends'], LONGEST.get(args.language, 84))})
     print(f'{paid} characters {"would be" if args.dry_run else "were"} spoken.')
     if not args.dry_run:
         (folder / 'timing.json').write_text(json.dumps({'tutorial': args.name, 'language': args.language, 'steps': timing},

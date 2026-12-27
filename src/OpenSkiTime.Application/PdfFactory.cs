@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using OpenSkiTime.Domain;
@@ -17,7 +16,7 @@ public enum PdfReportStatus { NotGenerated, Generated, Outdated }
 public enum PrintPageSize { A4 }
 public sealed record EventPrintProfile(PrintPageSize PageSize = PrintPageSize.A4,
     decimal TopMm = 15, decimal BottomMm = 15, decimal LeftMm = 12, decimal RightMm = 12,
-    string? TemplateName = null, byte[]? TemplatePdf = null)
+    string? TemplateName = null, byte[]? TemplatePdf = null, bool ShowCodesInNonFisReports = false)
 {
     public void Validate()
     {
@@ -128,6 +127,11 @@ public sealed partial class SeriesWorkspace
 public sealed record PdfReportDescriptor(string Id, PdfReportType Type, string DisplayName,
     Guid? CompetitionId, int? RunNumber, string FileName, bool CanGenerate, string? UnavailableReason, string? Folder = null)
 {
+    /// <summary>
+    /// Why Generate All leaves out a report that can still be generated on its own: the referee report of a run that is not
+    /// complete, which is then a form for handwriting.
+    /// </summary>
+    public string? GenerateAllSkipReason { get; init; }
     /// <summary>The file's path below the series file's folder: a competition's files are in a subfolder named after its short name.</summary>
     public string RelativePath => string.IsNullOrEmpty(Folder) ? FileName : Folder + "/" + FileName;
 }
@@ -141,10 +145,31 @@ public sealed record FinalReportData(FisRaceResult Race, FisPenaltyResult? Penal
 }
 public sealed record PdfReportSource(string FilePath, SeriesDetails Series, CompetitionDetails? Competition,
     CompetitorDeskDetails Desk, PdfFactorySettings Settings, IReadOnlyList<RunReportData> Runs,
-    IReadOnlyList<FinalReportData> Finals, RaceInformation? Information, SavedTimingReport? TimingReport,
-    string SourceVersion);
+    IReadOnlyList<FinalReportData> Finals, RaceInformation? Information, SavedTimingReport? TimingReport)
+{
+    /// <summary>
+    /// True when every field of the race (all genders, Men or Women) has a start list for the run, and every starter on it
+    /// is finished or classified in timing.
+    /// </summary>
+    public bool IsRunComplete(int run)
+    {
+        var lists = Runs.Where(x => x.List.Plan.RunNumber == run).ToArray();
+        return lists.Length > 0 && lists.All(x => x.Timing.Complete)
+            && Runs.Where(x => x.List.Plan.RunNumber == 1).All(x => lists.Any(y => y.List.Plan.Gender == x.List.Plan.Gender));
+    }
+}
 public sealed record PdfReportData(PdfReportDescriptor Descriptor, PdfReportSource Source,
-    IReadOnlyList<ReportGroup> Groups, DateTimeOffset GeneratedAt);
+    IReadOnlyList<ReportGroup> Groups, DateTimeOffset GeneratedAt)
+{
+    /// <summary>
+    /// Whether competitor codes (FIS code, national id such as the Finnish Sportti ID) are printed. FIS reports always show
+    /// them; national rules do not require them, so other reports show them only when the print profile asks for it. A
+    /// series report counts as FIS when any competition of the series is a FIS race.
+    /// </summary>
+    public bool ShowCompetitorCodes => Source.Settings.Profile.ShowCodesInNonFisReports
+        || (Descriptor.CompetitionId is { } id ? Source.Series.Competitions.Where(x => x.Id == id) : Source.Series.Competitions)
+            .Any(x => x.Values.RaceType == RaceType.Fis);
+}
 
 public static class ReportFileNameBuilder
 {
@@ -198,7 +223,7 @@ public static class ReportCatalog
     {
         ArgumentNullException.ThrowIfNull(source);
         var result = new List<PdfReportDescriptor>();
-        void Add(PdfReportType type, string name, int? run = null, string? reason = null)
+        void Add(PdfReportType type, string name, int? run = null, string? reason = null, string? skipReason = null)
         {
             var seriesScope = type <= PdfReportType.EventSeriesEntriesByCategory;
             var competition = seriesScope ? null : source.Competition;
@@ -210,7 +235,7 @@ public static class ReportCatalog
             result.Add(new($"{(seriesScope ? source.Series.Id : competition!.Id):N}/{type}/{run ?? 0}", type, name,
                 competition?.Id, run, ReportFileNameBuilder.Build(shortName,
                     competition?.Values.Date ?? source.Series.Values.StartDate, type, run), reason is null, reason,
-                seriesScope ? null : ReportFileNameBuilder.FolderName(shortName)));
+                seriesScope ? null : ReportFileNameBuilder.FolderName(shortName)) { GenerateAllSkipReason = skipReason });
         }
         Add(PdfReportType.EventSeriesEntries, "Event Series Entries");
         Add(PdfReportType.EventSeriesEntriesByNation, "Event Series Entries by Nation");
@@ -225,7 +250,8 @@ public static class ReportCatalog
         {
             Add(PdfReportType.StartList, $"Start List - Run {run}", run,
                 source.Runs.Any(x => x.List.Plan.RunNumber == run && x.List.Plan.Entries.Count > 0) ? null : "Save a start list for this run first.");
-            Add(PdfReportType.RefereeReport, $"Referee Report - Run {run}", run);
+            Add(PdfReportType.RefereeReport, $"Referee Report - Run {run}", run,
+                skipReason: source.IsRunComplete(run) ? null : $"Run {run} is not complete.");
         }
         if (race.Values.RaceType != RaceType.Fis)
         {
@@ -298,6 +324,15 @@ public static class EntryReportBuilder
             PdfReportType.StartList => flexibleList ? x => x.Category : x => GenderLabels.Format(x.Athlete.Gender),
             _ => null
         };
+        // Event series lists are split by gender first (women, men, other, not supplied), then by their own grouping.
+        if (descriptor.Type <= PdfReportType.EventSeriesEntriesByCategory)
+        {
+            static int Rank(Gender? gender) => gender switch { Gender.Female => 0, Gender.Male => 1, Gender.Other => 2, _ => 3 };
+            static string Label(Gender? gender) => gender is null ? "Gender not supplied" : GenderLabels.Format(gender);
+            return entries.GroupBy(x => (Gender: x.Athlete.Gender, Key: group?.Invoke(x) ?? ""))
+                .OrderBy(x => Rank(x.Key.Gender)).ThenBy(x => x.Key.Key, StringComparer.Ordinal)
+                .Select(x => new ReportGroup(x.Key.Key.Length == 0 ? Label(x.Key.Gender) : $"{Label(x.Key.Gender)} · {x.Key.Key}", x.ToArray())).ToArray();
+        }
         if (group is null) { return [new("", entries)]; }
         if (flexibleList)
         {
@@ -441,14 +476,7 @@ public sealed class PdfReportSourceBuilder(ITimingDecoderFactory decoders)
             }
             var after = await workspace.ReadAsync(ct);
             if (after.Revision != series.Revision || workspace.FilePath != path) { continue; }
-            var version = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                RendererVersion, series.Revision, settings.Profile,
-                Timing = runs.Select(x => ResultSourceFingerprint.Create(x.Source)).ToArray(),
-                timingReport, information, Approvals = finals.Select(x => x.Approval is { } a
-                    ? new { a.Id, a.Revision, a.CalculatedPenalty, a.AppliedPenalty } : null).ToArray()
-            })));
-            return new(path, series, competition, desk, settings, runs.ToArray(), finals.ToArray(), information, timingReport, version);
+            return new(path, series, competition, desk, settings, runs.ToArray(), finals.ToArray(), information, timingReport);
         }
         throw new SeriesConflictException();
     }

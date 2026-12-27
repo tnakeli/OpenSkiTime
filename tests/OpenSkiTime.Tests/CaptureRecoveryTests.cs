@@ -129,11 +129,114 @@ public sealed class CaptureRecoveryTests : IDisposable
         Assert.Equal(second.Id, run2.ListId);
         Assert.Equal(TimingStatus.Ready, Assert.Single(run2.Results).Status);
         Assert.All(run2.Observations, x => Assert.Equal("Unassigned", x.State));
-        // Genuine Run 2 input after the change is still assigned automatically.
-        await source.SendAsync("push", Page(Trigger(0, 11, 0, 0)));
+        // A new impulse the source received before the change, still on its way (for example in the Timy USB helper's buffer),
+        // belongs to Run 1 even though its device time is new: it is saved and left for review.
+        await source.SendAsync("push", Page(Trigger(0, 10, 30, 0)), DateTimeOffset.UtcNow.AddSeconds(-30));
         await ProcessedAsync(timing, 3);
+        Assert.All(timing.Snapshot!.Observations, x => Assert.Equal("Unassigned", x.State));
+        Assert.Equal(TimingStatus.Ready, Assert.Single(timing.Snapshot.Results).Status);
+        // Genuine Run 2 input after the change is still assigned automatically.
+        await source.SendAsync("push", Page(Trigger(0, 11, 0, 0)), DateTimeOffset.UtcNow);
+        await ProcessedAsync(timing, 4);
         Assert.Equal(TimingStatus.OnCourse, Assert.Single(timing.Snapshot!.Results).Status);
         await timing.StopAsync();
+    }
+
+    [Fact]
+    public async Task ATimyLineThatBeganBeforeARunChangeBelongsToThePreviousRun()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("timy-run-change.ost"), 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        await timing.FollowStartOrderAsync(true);
+        var source = new ControlledTimySource();
+        await timing.StartAsync(source, new("Timy 2/3 · USB", "Synthetic", TimingRulesTests.Date), "Operator");
+        await source.SendAsync(" 0001 C0 10:00:00.0000 00\r", DateTimeOffset.UtcNow);
+        await ProcessedAsync(timing, 1);
+        await source.SendAsync(" 0002 C1 10:01:00.0000 00\r", DateTimeOffset.UtcNow);
+        await ProcessedAsync(timing, 2);
+        Assert.Equal(6000, Assert.Single(timing.Snapshot!.Results).Hundredths);
+        var started = (await workspace.ReadStartListsAsync(first.Plan.CompetitionId)).Revisions.Single(x => x.Id == first.Id);
+        var plan = FisStartOrder.SecondRun(started, timing.Snapshot.ToRunFinishes());
+        var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision, "Operator", "Run 2",
+            TimingRulesTests.At, TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        var beforeChange = DateTimeOffset.UtcNow.AddSeconds(-1);
+        await timing.SelectRunAsync(second.Id);
+        await timing.ExpectAsync(0, null);
+        await timing.ExpectAsync(1, null);
+        // A start line the helper received before the change, split by USB, its end received after it.
+        // The packet that completes it also begins the first genuine Run 2 start, which is assigned.
+        await source.SendAsync(" 0003 C0 10:30:", beforeChange);
+        await source.SendAsync("00.0000 00\r 0004 C0 11:00:", DateTimeOffset.UtcNow);
+        await ProcessedAsync(timing, 1); // the new run's observations
+        Assert.Equal("Unassigned", Assert.Single(timing.Snapshot!.Observations).State);
+        Assert.Equal(TimingStatus.Ready, Assert.Single(timing.Snapshot.Results).Status);
+        await source.SendAsync("00.0000 00\r", DateTimeOffset.UtcNow);
+        await ProcessedAsync(timing, 2);
+        Assert.Equal(["Unassigned", "Assigned"], timing.Snapshot!.Observations.OrderBy(x => x.Observation.DeviceTicks).Select(x => x.State));
+        Assert.Equal(TimingStatus.OnCourse, Assert.Single(timing.Snapshot.Results).Status);
+        // A heartbeat that was still on its way at the change, ending in USB padding and a framing NUL, does not make the
+        // next line old; nor does a wall clock corrected backwards since the change (the order comes from the monotonic counter).
+        await source.SendAsync("10:59:00.0\r  \0", beforeChange);
+        await source.SendAsync(" 0005 C1 11:01:00.0000 00\r", DateTimeOffset.UtcNow.AddHours(-2), System.Diagnostics.Stopwatch.GetTimestamp());
+        await TimingStorageTests.UntilAsync(() => timing.Snapshot!.Results.Single().Status == TimingStatus.Finished);
+        await timing.StopAsync();
+    }
+
+    [Fact]
+    public async Task InputJoinedMidLineTimesTheSameLiveAndInReplayAcrossARunChange()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("joined.ost"), 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        await timing.FollowStartOrderAsync(true);
+        var source = new ControlledTimySource();
+        await timing.StartAsync(source, new("Timy 2/3 · USB", "Synthetic", TimingRulesTests.Date), "Operator");
+        // As the shared helper's later connection delivers it: the rest of a line begun before the join, then the
+        // stream goes on as plain input from a line end.
+        await source.SendAsync("02.1234 00\r 0001 C0 10:00:00.0000 00\r", DateTimeOffset.UtcNow, protocol: AlgeDecoderFactory.TimySdkJoinedMidLine);
+        await ProcessedAsync(timing, 2);
+        await source.SendAsync(" 0002 C1 10:01:00.0000 00\r", DateTimeOffset.UtcNow);
+        await ProcessedAsync(timing, 3);
+        Assert.Equal(6000, Assert.Single(timing.Snapshot!.Results).Hundredths);
+        var started = (await workspace.ReadStartListsAsync(first.Plan.CompetitionId)).Revisions.Single(x => x.Id == first.Id);
+        var plan = FisStartOrder.SecondRun(started, timing.Snapshot.ToRunFinishes());
+        var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision, "Operator", "Run 2",
+            TimingRulesTests.At, TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        await timing.SelectRunAsync(second.Id);
+        await timing.ExpectAsync(0, null);
+        await timing.ExpectAsync(1, null);
+        // After the run change, the first complete line is a start, not the rest of an earlier line.
+        await source.SendAsync(" 0003 C0 11:00:00.0000 00\r", DateTimeOffset.UtcNow);
+        await ProcessedAsync(timing, 1);
+        Assert.Equal(TimingStatus.OnCourse, Assert.Single(timing.Snapshot!.Results).Status);
+        await timing.StopAsync();
+        // Replay of the journal decodes the same.
+        var replay = TimingReplay.Restore(await workspace.ReadTimingAsync(first.Id), new AlgeDecoderFactory());
+        Assert.Equal(6000, Assert.Single(replay.Results).Hundredths);
+        Assert.Equal(["Invalid", "Impulse", "Impulse"], replay.Observations.Select(x => x.Observation.Kind.ToString()));
+    }
+
+    [Fact]
+    public async Task AClockResetRightAfterAJoinedLineIsDetectedLiveAndInReplay()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("joined-reset.ost"), 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        var source = new ControlledTimySource();
+        await timing.StartAsync(source, new("Timy 2/3 · USB", "Synthetic", TimingRulesTests.Date), "Operator");
+        await source.SendAsync("02.1234 00\r 0001 C0 10:00:00.0000 00\r", DateTimeOffset.UtcNow, protocol: AlgeDecoderFactory.TimySdkJoinedMidLine);
+        await ProcessedAsync(timing, 2);
+        await source.SendAsync(" 0002 C1 09:00:00.0000 00\r", DateTimeOffset.UtcNow); // the device clock was reset
+        await ProcessedAsync(timing, 3);
+        Assert.Contains("clock moved backwards", timing.Snapshot!.Observations[^1].Observation.Message, StringComparison.Ordinal);
+        Assert.Equal(ObservationKind.Invalid, timing.Snapshot.Observations[^1].Observation.Kind);
+        await timing.StopAsync();
+        var replay = TimingReplay.Restore(await workspace.ReadTimingAsync(first.Id), new AlgeDecoderFactory());
+        Assert.Equal([ObservationKind.Invalid, ObservationKind.Impulse, ObservationKind.Invalid], replay.Observations.Select(x => x.Observation.Kind));
     }
 
     [Fact]
@@ -210,20 +313,67 @@ public sealed class CaptureRecoveryTests : IDisposable
         var change = timing.SelectRunAsync(second.Id);
         await TimingStorageTests.UntilAsync(() => timing.Fault is not null);
         Assert.False(change.IsCompleted);
+        // An impulse while the change waits for the operator's retry: Run 1 is still active, so it is not Run 2 input.
+        await source.PulseAsync(0, TimeSpan.FromHours(11).Ticks, 1);
+        await TimingStorageTests.UntilAsync(() => timing.Pending == 1);
         timing.RetryStorage();
         await change.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(second.Id, timing.ListId);
         await timing.ExpectAsync(0, null);
         await source.PulseAsync(0, TimeSpan.FromHours(12).Ticks, 1);
-        await TimingStorageTests.UntilAsync(() => timing.SavedPackets == 1 && timing.Pending == 0);
+        await TimingStorageTests.UntilAsync(() => timing.Pending == 0 && timing.Snapshot!.Observations.Count == 2 && timing.Snapshot.Observations.Any(x => x.State == "Assigned"));
+        var states = timing.Snapshot!.Observations.OrderBy(x => x.Observation.DeviceTicks).Select(x => x.State).ToArray();
         await timing.StopAsync();
         Assert.Null(timing.Fault);
         var run1 = await ((ITimingStore)session).ReadTimingAsync(first.Id);
         var run2 = await ((ITimingStore)session).ReadTimingAsync(second.Id);
         Assert.True(Assert.Single(run1.Sessions).CleanStop);
         Assert.True(Assert.Single(run2.Sessions).CleanStop);
-        Assert.Single(run2.Packets);
+        Assert.Equal(2, run2.Packets.Count);
+        // The impulse that came while Run 1 was still active is journalled in Run 2 unchanged but marked.
+        Assert.EndsWith(TimingProtocols.PriorRunSuffix, run2.Packets.OrderBy(x => x.Sequence).First().Protocol, StringComparison.Ordinal);
+        Assert.DoesNotContain(TimingProtocols.PriorRunSuffix, run2.Packets.OrderBy(x => x.Sequence).Last().Protocol, StringComparison.Ordinal);
         await timing.DisposeAsync();
+        Assert.Equal(["Unassigned", "Assigned"], states);
+    }
+
+    [Fact]
+    public async Task InputBeforeADelayedRunChangeIsNoTimingOfTheNextRun()
+    {
+        var file = PathFor("prior-input.ost");
+        StartListRevision first;
+        await using (var setup = new SeriesWorkspace(new SqliteSeriesFileStore()))
+        {
+            first = await TimingStorageTests.SeedAsync(setup, file, 1);
+            await setup.MarkRunStartedAsync(first.Id, (await setup.ReadAsync()).Revision, "Operator", TimingRulesTests.At);
+        }
+        await using var session = await new SqliteSeriesFileStore().OpenAsync(file);
+        var timing = new TimingWorkspace(new UncertainStore((ITimingStore)session, runChange: true), new AlgeDecoderFactory());
+        await timing.SelectRunAsync(first.Id);
+        var source = new SimulatorTimingSource();
+        await timing.StartAsync(source, SimulatorOptions(), "Operator");
+        var plan = FisStartOrder.SecondRun(first,
+            first.Plan.Entries.Select(x => new RunFinish(x.Entrant.CompetitorId, FinishStatus.Finished, 6000)).ToArray());
+        var second = (await session.SaveStartListAsync(new(plan, (await session.ReadAsync()).Revision, "Operator", "Run 2", TimingRulesTests.At,
+            TimingReplay.InputVersion(await ((ITimingStore)session).ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        var change = timing.SelectRunAsync(second.Id);
+        await TimingStorageTests.UntilAsync(() => timing.Fault is not null);
+        await source.PulseAsync(0, TimeSpan.FromHours(11).Ticks, 1); // Run 1 is still active
+        await TimingStorageTests.UntilAsync(() => timing.Pending == 1);
+        timing.RetryStorage();
+        await change.WaitAsync(TimeSpan.FromSeconds(10));
+        await TimingStorageTests.UntilAsync(() => timing.Pending == 0);
+        await timing.StopAsync();
+        await timing.DisposeAsync();
+        // Run 2 holds that impulse for review only: it is no proof that Run 2 was timed here (imported results stay).
+        var run2 = await ((ITimingStore)session).ReadTimingAsync(second.Id);
+        Assert.Single(run2.Packets, x => x.Protocol != "transport-status");
+        Assert.False(TimingReplay.HasSourceTiming(run2, new AlgeDecoderFactory()));
+        var restored = TimingReplay.Restore(run2, new AlgeDecoderFactory());
+        Assert.Equal("Unassigned", Assert.Single(restored.Observations).State);
+        // The live page still publishes the run's imported results (checked as a real device; simulator input is training).
+        var device = run2 with { Sessions = run2.Sessions.Select(x => x with { Options = x.Options with { Simulation = false } }).ToArray() };
+        Assert.False(TimingReplay.HasInput(device, restored));
     }
 
     [Fact]
@@ -366,14 +516,151 @@ public sealed class CaptureRecoveryTests : IDisposable
         public ValueTask DisposeAsync() { _input.Writer.TryComplete(); return ValueTask.CompletedTask; }
     }
 
-    private sealed class ControlledSource : ITimingSource
+    [Fact]
+    public async Task InputTheHelperAlreadyReceivedIsJournalledInTheRunBeingLeft()
     {
-        private readonly Channel<TransportPacket> _input = Channel.CreateUnbounded<TransportPacket>();
-        public ValueTask SendAsync(string stream, string json)
-            => _input.Writer.WriteAsync(new("alge-results/v1", "101", stream, Encoding.UTF8.GetBytes(json)));
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("buffered-finish.ost"), 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        await timing.FollowStartOrderAsync(true);
+        var source = new BufferingSource();
+        await timing.StartAsync(source, AlgeOptions(), "Operator");
+        await source.SendAsync(Page(Trigger(0, 10, 0, 0)));
+        await ProcessedAsync(timing, 1);
+        await source.SendAsync(Page(Trigger(1, 10, 1, 0)));
+        await ProcessedAsync(timing, 2);
+        var started = (await workspace.ReadStartListsAsync(first.Plan.CompetitionId)).Revisions.Single(x => x.Id == first.Id);
+        var plan = FisStartOrder.SecondRun(started, timing.Snapshot!.ToRunFinishes());
+        var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision, "Operator", "Run 2",
+            TimingRulesTests.At, TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        // An impulse was received while Run 1 was active, but still waits in the helper's buffer when the operator changes runs.
+        source.Receive(Page(Trigger(1, 10, 2, 0)));
+        // The run change first takes what the helper already received: it is journalled in Run 1, not in Run 2.
+        await timing.SelectRunAsync(second.Id);
+        Assert.Equal(second.Id, timing.Snapshot!.ListId);
+        await timing.StopAsync();
+        var run1 = await workspace.ReadTimingAsync(first.Id);
+        Assert.Equal(3, run1.Packets.Count(x => x.Protocol == "alge-results/v1"));
+        Assert.DoesNotContain((await workspace.ReadTimingAsync(second.Id)).Packets, x => x.Protocol == "alge-results/v1");
+    }
+
+    [Fact]
+    public async Task ARunChangeIsNotCarriedOverToACaptureRestartedWhileItWaited()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("restarted.ost"), 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        await timing.FollowStartOrderAsync(true);
+        var source = new BufferingSource { Gate = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        await timing.StartAsync(source, AlgeOptions(), "Operator");
+        await source.SendAsync(Page(Trigger(0, 10, 0, 0)));
+        await ProcessedAsync(timing, 1);
+        await source.SendAsync(Page(Trigger(1, 10, 1, 0)));
+        await ProcessedAsync(timing, 2);
+        var started = (await workspace.ReadStartListsAsync(first.Plan.CompetitionId)).Revisions.Single(x => x.Id == first.Id);
+        var plan = FisStartOrder.SecondRun(started, timing.Snapshot!.ToRunFinishes());
+        var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision, "Operator", "Run 2",
+            TimingRulesTests.At, TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        var change = timing.SelectRunAsync(second.Id);
+        await source.Asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        // Capture is stopped and started again while the change waits for the source it flushed.
+        await timing.StopAsync();
+        await timing.StartAsync(new BufferingSource(), AlgeOptions(), "Operator");
+        source.Gate.SetResult();
+        await Assert.ThrowsAsync<SeriesFileException>(() => change);
+        Assert.Equal(first.Id, timing.Snapshot!.ListId);
+        await timing.StopAsync();
+    }
+
+    [Fact]
+    public async Task ARunChangeRefusedForUndeliveredInputSaysSoAndKeepsTheRun()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("undelivered.ost"), 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        await timing.FollowStartOrderAsync(true);
+        var source = new BufferingSource();
+        await timing.StartAsync(source, AlgeOptions(), "Operator");
+        await source.SendAsync(Page(Trigger(0, 10, 0, 0)));
+        await ProcessedAsync(timing, 1);
+        await source.SendAsync(Page(Trigger(1, 10, 1, 0)));
+        await ProcessedAsync(timing, 2);
+        var started = (await workspace.ReadStartListsAsync(first.Plan.CompetitionId)).Revisions.Single(x => x.Id == first.Id);
+        var plan = FisStartOrder.SecondRun(started, timing.Snapshot!.ToRunFinishes());
+        var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision, "Operator", "Run 2",
+            TimingRulesTests.At, TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        source.Interrupted = true;
+        var refused = await Assert.ThrowsAsync<SeriesFileException>(() => timing.SelectRunAsync(second.Id));
+        // Marked, so the desktop does not stop capture to change the run anyway.
+        Assert.IsType<TimingInputUndeliveredException>(refused.InnerException);
+        Assert.Equal(first.Id, timing.ListId);
+        Assert.True(timing.IsActive);
+        await timing.StopAsync();
+    }
+
+    // Holds received input until asked to deliver it, as the Timy USB helper's buffer can.
+    private sealed class BufferingSource : ITimingSource, IOrderedTimingSource
+    {
+        private readonly Channel<object> _input = Channel.CreateUnbounded<object>();
+        private readonly List<string> _held = [];
+        public void Receive(string json) { lock (_held) { _held.Add(json); } }
+        public ValueTask SendAsync(string json) => _input.Writer.WriteAsync(json);
+        public TaskCompletionSource? Gate { get; set; } // holds a delivery request until released
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool Interrupted { get; set; } // as a Timy whose helper failed before delivering
+        public async Task DeliverReceivedAsync(CancellationToken ct)
+        {
+            Asked.TrySetResult();
+            if (Interrupted) { throw new IOException("Timy USB input was interrupted (synthetic)."); }
+            if (Gate is { } gate) { await gate.Task.WaitAsync(ct); }
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (_held) { foreach (var json in _held) { _input.Writer.TryWrite(json); } _held.Clear(); }
+            if (!_input.Writer.TryWrite(done)) { return; } // stopped: nothing more is coming
+            await done.Task.WaitAsync(ct);
+        }
         public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
         {
             status("Synthetic ALGE Results");
+            await foreach (var item in _input.Reader.ReadAllAsync(ct))
+            {
+                if (item is TaskCompletionSource done) { done.TrySetResult(); continue; }
+                await receive(new("alge-results/v1", "101", "push", Encoding.UTF8.GetBytes((string)item), DateTimeOffset.UtcNow));
+            }
+        }
+        public ValueTask DisposeAsync() { _input.Writer.TryComplete(); return ValueTask.CompletedTask; }
+    }
+
+    private sealed class ControlledSource : ITimingSource
+    {
+        private readonly Channel<TransportPacket> _input = Channel.CreateUnbounded<TransportPacket>();
+        public ValueTask SendAsync(string stream, string json, DateTimeOffset? receivedAt = null)
+            => _input.Writer.WriteAsync(new("alge-results/v1", "101", stream, Encoding.UTF8.GetBytes(json), receivedAt) { Monotonic = MonotonicAt(receivedAt) });
+        public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
+        {
+            status("Synthetic ALGE Results");
+            await foreach (var packet in _input.Reader.ReadAllAsync(ct)) { await receive(packet); }
+        }
+        public ValueTask DisposeAsync() { _input.Writer.TryComplete(); return ValueTask.CompletedTask; }
+    }
+
+    // The monotonic counter reading of a moment given in UTC (now when null), as a source stamps it.
+    private static long? MonotonicAt(DateTimeOffset? at) => at is { } moment
+        ? System.Diagnostics.Stopwatch.GetTimestamp() + (long)((moment - DateTimeOffset.UtcNow).TotalSeconds * System.Diagnostics.Stopwatch.Frequency)
+        : null;
+
+    private sealed class ControlledTimySource : ITimingSource
+    {
+        private readonly Channel<TransportPacket> _input = Channel.CreateUnbounded<TransportPacket>();
+        // monotonic: when it was received on the monotonic counter, by default the same moment as receivedAt.
+        public ValueTask SendAsync(string text, DateTimeOffset receivedAt, long? monotonic = null, string protocol = "alge-timy-sdk/v1")
+            => _input.Writer.WriteAsync(new(protocol, "Timy:Synthetic", "1", OpenSkiTime.TimyUsbHost.TimySdkEvent.Capture(new TimyUsbContractTests.Received { Text = text }), receivedAt)
+            { Monotonic = monotonic ?? MonotonicAt(receivedAt) });
+        public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
+        {
+            status("Synthetic Timy");
             await foreach (var packet in _input.Reader.ReadAllAsync(ct)) { await receive(packet); }
         }
         public ValueTask DisposeAsync() { _input.Writer.TryComplete(); return ValueTask.CompletedTask; }

@@ -31,15 +31,22 @@ public sealed class TimyUsbContractTests
     [Fact]
     public void ExplicitSelectionNeverSilentlySwitchesToAnotherSdkId()
     {
-        var selection = new TimyUsbSelection("2");
-        Assert.False(selection.Connect("1"));
-        Assert.True(selection.Connect("2"));
-        Assert.True(selection.Disconnect("2"));
-        Assert.False(selection.Connect("3"));
-        Assert.False(selection.Accepts("3"));
-        Assert.False(selection.Accepts("2"));
-        Assert.True(selection.Connect("2"));
-        Assert.True(selection.Accepts("2"));
+        const string two = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&2";
+        const string three = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&3";
+        var selection = new TimyUsbSelection(two);
+        Assert.False(selection.Connect(@"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1"));
+        Assert.True(selection.Connect(two));
+        Assert.True(selection.Disconnect(two));
+        Assert.False(selection.Connect(three));
+        Assert.False(selection.Accepts(three));
+        Assert.False(selection.Accepts(two));
+        Assert.True(selection.Connect(two));
+        Assert.True(selection.Accepts(two));
+        // A connection number (an older library or an earlier saved choice) names no device and never connects.
+        var legacy = new TimyUsbSelection("2");
+        Assert.True(legacy.IsLegacyChoice);
+        Assert.False(legacy.Connect("2"));
+        Assert.False(legacy.Accepts("2"));
     }
 
     [Fact]

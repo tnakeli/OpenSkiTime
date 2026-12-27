@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia.Collections;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
@@ -11,6 +12,7 @@ namespace OpenSkiTime.Desktop;
 public sealed partial class MainViewModel
 {
     private TimingSnapshot? _queueSnapshot;
+    private readonly RecentOutcomes _recentOutcomes = new();
     private int? _queueArmedStart;
     private int? _queueArmedFinish;
     public int RaceQueueVersion { get; private set; }
@@ -19,8 +21,8 @@ public sealed partial class MainViewModel
     public ObservableCollection<TimingGridRow> RunningRows { get; } = [];
     public TimingRankingRows RankingRows { get; } = [];
     public DataGridCollectionView RankingView => _rankingView ??= new(RankingRows);
-    // The two most recent finishers (latest first) as ranked rows, shown above the full ranking so a new finish and
-    // its rank stay visible however the ranking is scrolled, sorted or filtered.
+    // The two most recent outcomes (latest first) as ranked rows, shown above the full ranking so a new finish and
+    // its rank, or a DNS, DNF or DSQ just set, stay visible however the ranking is scrolled, sorted or filtered.
     public ObservableCollection<TimingGridRow> LatestFinisherRows { get; } = [];
     public bool HasLatestFinishers => LatestFinisherRows.Count > 0;
     // Classes rank on their own in a Club race. A FIS race is ranked race-wide, whatever category rules the series has.
@@ -54,7 +56,7 @@ public sealed partial class MainViewModel
     public bool CanReturnToStart => SelectedTimingBibs.Count == 1
         && SelectedTimingRow?.Result.Status is TimingStatus.OnCourse or TimingStatus.Finished;
     private ObservationReview? LastFinishObservation => workspace.Timing?.Snapshot?.Observations.LastOrDefault(x =>
-        x.Observation.Channel == 1 && x.State is "Assigned" or "Unassigned");
+        x.Observation.Channel == 1 && (x.State == "Assigned" || x.State == "Unassigned" && x.Observation.Memory is null));
     // Keyboard actions act on what the screen shows. Input processed since the last refresh must not redirect them.
     private ObservationReview? _displayedLastFinish;
     private int? _displayedNextStart;
@@ -136,6 +138,44 @@ public sealed partial class MainViewModel
             : $"{label} resumed. Incoming impulses can be assigned.");
     });
 
+    // Timing details: nation, club and the gaps to the fastest. Off by default to keep the race panes readable; remembered
+    // for this user like the advanced mode.
+    [ObservableProperty] private bool _showTimingDetails;
+
+    // Saved in order off the UI thread: a preferences file held by another window must not stall timing.
+    internal Task TimingDetailsSaving { get; private set; } = Task.CompletedTask;
+
+    partial void OnShowTimingDetailsChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowStartGap));
+        if (!_loadingUiPreferences)
+        {
+            var preferences = _uiPreferences;
+            TimingDetailsSaving = TimingDetailsSaving.ContinueWith(_ =>
+            {
+                try { preferences.SaveTimingDetails(value); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Dispatcher.UIThread.Post(() =>
+                        SetStatus("Timing details could not be remembered. Check local application data permissions.", error: true));
+                }
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
+        // The ranked rows carry their gaps: switch them on the rows already shown, as a refresh, so the grids' selection
+        // changes are not taken for the operator's and the selected competitor stays. Nothing is read again, so the other
+        // panes, their clocks and the latest impulse shown stay as they are.
+        var refreshing = IsRefreshingTimingUi;
+        IsRefreshingTimingUi = true;
+        try
+        {
+            RankingRows.UpdateRows(() => SyncTimingRows(RankingRows, RankingRows.Select(x => x with { ShowGaps = value }).ToArray()));
+            var rankedByBib = RankingRows.GroupBy(x => x.Bib).ToDictionary(x => x.Key, x => x.First());
+            SyncTimingRows(LatestFinisherRows, LatestFinisherRows
+                .Select(x => rankedByBib.GetValueOrDefault(x.Bib) ?? x with { ShowGaps = value }).ToArray());
+        }
+        finally { IsRefreshingTimingUi = refreshing; if (!refreshing) { OnPropertyChanged(nameof(IsRefreshingTimingUi)); } }
+    }
+
     private void RefreshRaceQueues()
     {
         var timing = workspace.Timing;
@@ -143,6 +183,7 @@ public sealed partial class MainViewModel
         if (timing is null || snapshot is null || !HasTimingRun)
         {
             OnCourseRows.Clear(); FinishedTimingRows.Clear(); AtStartRows.Clear(); RunningRows.Clear(); RankingRows.Clear(); LatestFinisherRows.Clear(); _queueSnapshot = null;
+            _recentOutcomes.Reset();
             OnPropertyChanged(nameof(ShowJuryColumn));
             OnPropertyChanged(nameof(HasLatestFinishers));
             _displayedLastFinish = null; _displayedNextStart = null;
@@ -162,17 +203,31 @@ public sealed partial class MainViewModel
                 .ToDictionary(x => x.Key, x => x.Select(FinishedTime).ToArray());
             var splitFields = snapshot.Results.GroupBy(CategoryOf).ToDictionary(x => x.Key, x => x.SelectMany(r => r.Splits)
                 .GroupBy(split => split.Number).ToDictionary(split => split.Key, split => split.Select(y => y.Hundredths).ToArray()));
-            var currentRows = TimingEngine.Combined(snapshot, TotalsPrevious).ToDictionary(x => x.Result.Bib, x =>
+            var runFields = snapshot.Results.GroupBy(CategoryOf).ToDictionary(x => x.Key, x => x.Select(FinishedTime).ToArray());
+            var combined = TimingEngine.Combined(snapshot, TotalsPrevious).ToArray();
+            var bestTotals = combined.Where(x => x.Result.Status == TimingStatus.Finished && x.Total is not null)
+                .GroupBy(x => CategoryOf(x.Result)).ToDictionary(x => x.Key, x => x.Min(r => r.Total!.Value));
+            var startGaps = StartGaps.ToPreceding(snapshot, _previousRuns);
+            static long? Best(long?[]? field) => field?.Where(x => x is not null).DefaultIfEmpty().Min();
+            static long? GapTo(long? time, long? best) => time is { } value && best is { } fastest ? value - fastest : null;
+            var currentRows = combined.ToDictionary(x => x.Result.Bib, x =>
             {
                 var category = CategoryOf(x.Result);
                 var previous = previousResults?.GetValueOrDefault(x.Result.CompetitorId);
+                var previousField = previousFields.GetValueOrDefault(category);
+                var runField = runFields.GetValueOrDefault(category);
                 return new TimingGridRow(x.Result, x.Total, x.Rank)
                 {
                     PreviousRunTime = previous?.Time ?? "",
                     PreviousRunHundredths = FinishedTime(previous),
-                    PreviousRunRank = ResultOrder.Rank(FinishedTime(previous), previousFields.GetValueOrDefault(category) ?? []),
+                    PreviousRunRank = ResultOrder.Rank(FinishedTime(previous), previousField ?? []),
+                    PreviousRunGap = GapTo(FinishedTime(previous), Best(previousField)),
+                    RunRank = ResultOrder.Rank(FinishedTime(x.Result), runField ?? []),
+                    RunGap = GapTo(FinishedTime(x.Result), Best(runField)),
+                    TotalGap = x.Result.Status == TimingStatus.Finished ? GapTo(x.Total, bestTotals.TryGetValue(category, out var best) ? best : null) : null,
+                    StartGap = startGaps.TryGetValue(x.Result.Bib, out var startGap) ? startGap : null,
                     IntermediateRanks = x.Result.Splits.Select(split => ResultOrder.Rank(split.Hundredths,
-                        splitFields[category].GetValueOrDefault(split.Number) ?? [])).ToArray()
+                        splitFields[category].GetValueOrDefault(split.Number) ?? [])).ToArray(),
                 };
             });
             foreach (var forerunner in snapshot.Forerunners) { currentRows[forerunner.Bib] = new TimingGridRow(forerunner, null, null); }
@@ -182,7 +237,9 @@ public sealed partial class MainViewModel
             var finishOrder = snapshot.Observations.Select((x, i) => (x.Observation.Key, i)).ToDictionary(x => x.Key, x => x.i);
             SyncTimingRows(FinishedTimingRows, snapshot.Results.Where(x => x.FinishKey is not null || x.Status == TimingStatus.Finished)
                 .OrderByDescending(x => x.FinishKey is null ? -1 : finishOrder.GetValueOrDefault(x.FinishKey)).Select(Map).ToArray());
-            var latest = FinishedTimingRows.FirstOrDefault(x => x.Result.FinishKey is not null)?.Bib;
+            var recent = _recentOutcomes.Update(snapshot.ListId, snapshot.Results,
+                FinishedTimingRows.Where(x => x.Result.FinishKey is not null).Select(x => x.Bib));
+            var latest = recent.Count > 0 ? recent[0] : (int?)null;
             TimingGridRow Present(TimingGridRow row) => row with
             {
                 IsLatestFinish = row.Bib == latest,
@@ -195,11 +252,13 @@ public sealed partial class MainViewModel
                     .First(y => y.Observation.Key == x.Result.StartKey).Observation.DeviceTicks ?? long.MinValue);
             SyncTimingRows(RunningRows, arrivalOrder.Select(Present).ToArray());
             var ranked = currentRows.Values.Where(x => !x.IsForerunner && x.Result.Status != TimingStatus.Ready && x.Result.Status != TimingStatus.OnCourse)
-                .Where(x => x.Result.Status != TimingStatus.Review || x.Result.FinishKey is not null).Select(Present).ToArray();
+                .Where(x => x.Result.Status != TimingStatus.Review || x.Result.FinishKey is not null).Select(Present)
+                // Only the ranked rows show gaps; the other panes' rows stay as they are when Details changes.
+                .Select(x => x with { ShowGaps = ShowTimingDetails }).ToArray();
             // Forerunners that finished or were classified follow the competitors with their times (to check the timing),
             // never with a rank; they are not part of the results.
             var timedForerunners = snapshot.Forerunners.Where(x => x.Status is not (TimingStatus.Ready or TimingStatus.OnCourse))
-                .Select(x => currentRows[x.Bib] with { Category = HasTimingCategories ? "Forerunners" : "" }).ToArray();
+                .Select(x => currentRows[x.Bib] with { Category = HasTimingCategories ? "Forerunners" : "", ShowGaps = ShowTimingDetails }).ToArray();
             long? RankedTime(TimingGridRow row) => row.Result.Status == TimingStatus.Finished ? ShowTimingTotal ? row.Total : row.Result.Hundredths : null;
             var categoryOrder = _desk?.Categories.GroupBy(x => x.Values.Label).ToDictionary(x => x.Key, x => x.Min(r => r.Values.DisplayOrder)) ?? [];
             if (HasTimingCategories && RankingView.GroupDescriptions.Count == 0)
@@ -208,7 +267,7 @@ public sealed partial class MainViewModel
             // The active class is listed first: the class of the latest finisher, else of the competitor on course. The other
             // classes follow in their category order, so the competitors finishing now are always in view.
             var activeCategory = !HasTimingCategories ? null
-                : FinishedTimingRows.FirstOrDefault(x => x.Result.FinishKey is not null) is { } lastFinisher ? CategoryOf(lastFinisher.Result)
+                : snapshot.Results.FirstOrDefault(x => x.Bib == latest) is { } lastOutcome ? CategoryOf(lastOutcome)
                 : RunningRows.FirstOrDefault()?.Category;
             // Ex aequo competitors share a rank and are listed with the higher bib first (ICR 617.3.3), as in official results.
             RankingRows.UpdateRows(() => SyncTimingRows(RankingRows, ranked.OrderBy(x => activeCategory is not null && x.Category == activeCategory ? 0 : 1)
@@ -217,8 +276,7 @@ public sealed partial class MainViewModel
                 .Select(x => x with { DisplayRank = ResultOrder.Rank(RankedTime(x), ranked.Where(y => y.Category == x.Category).Select(RankedTime)) })
                 .Concat(timedForerunners).ToArray()));
             var rankedByBib = RankingRows.GroupBy(x => x.Bib).ToDictionary(x => x.Key, x => x.First());
-            SyncTimingRows(LatestFinisherRows, FinishedTimingRows.Where(x => x.Result.FinishKey is not null).Take(2)
-                .Select(x => rankedByBib.GetValueOrDefault(x.Bib)).OfType<TimingGridRow>().ToArray());
+            SyncTimingRows(LatestFinisherRows, recent.Select(rankedByBib.GetValueOrDefault).OfType<TimingGridRow>().Take(2).ToArray());
             OnPropertyChanged(nameof(HasLatestFinishers));
             RaceQueueVersion++;
             OnPropertyChanged(nameof(RaceQueueVersion));

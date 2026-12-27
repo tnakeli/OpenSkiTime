@@ -74,6 +74,36 @@ internal static class TimingReportFormDocument
         }));
     }
 
+    /// <summary>
+    /// What the form prints of the saved draft (or of the race without one). The timing behind the draft is not printed:
+    /// new impulses change the form only through the draft.
+    /// </summary>
+    public static object Content(PdfReportData data)
+    {
+        var draft = data.Source.TimingReport?.Values ?? Fallback(data);
+        var h = draft.Header;
+        var d = draft.Defaults;
+        static object Contact(TimingReportPerson p) => new { Name = Person(p, firstNameFirst: false), p.Phone, p.Email };
+        static object Racer(TimingReportBib b) => new
+        {
+            b.Bib, b.NetHundredths,
+            Stamps = new[] { b.AStart, b.AFinish, b.BStart, b.BFinish, b.HandStart, b.HandFinish }.Select(Stamp).ToArray()
+        };
+        return new
+        {
+            Header = new { h.Season, h.Codex, h.Nation, h.Discipline, h.Category, h.Gender, h.EventName, h.Place, h.Date },
+            Devices = DeviceRows(draft).Select(x => x.Device is null ? null : new { x.Device.Brand, x.Device.Model, x.Device.Serial, x.Device.Homologation }).ToArray(),
+            d.ConnectionA, d.ConnectionB, d.Voice,
+            Synchronization = new[] { draft.Sync, draft.HandSync, draft.SyncCheckA, draft.SyncCheckB }.Select(Stamp).ToArray(),
+            Runs = draft.Runs.OrderBy(x => x.Run).Select(x => new
+            { First = Racer(x.First), Last = Racer(x.Last), x.BestBib, x.BestHundredths, Comments = CommentLines(x) }).ToArray(),
+            AllResultsA = AllResultsFromA(draft),
+            draft.CertifyFis,
+            TechnicalDelegate = Person(draft.TechnicalDelegate, firstNameFirst: true), DelegateNumber = draft.TechnicalDelegate.Number,
+            Chief = Contact(d.ChiefOfTiming), d.Timekeeper.Company, Timekeeper = Contact(d.Timekeeper)
+        };
+    }
+
     /// <summary>Unsaved report: the form still shows the race identity, leaving device and timing cells blank.</summary>
     private static TimingReportDraft Fallback(PdfReportData data)
     {
@@ -163,21 +193,26 @@ internal static class TimingReportFormDocument
         });
     }
 
-    private static void Devices(IContainer container, TimingReportDraft draft)
+    private static (string Label, TimingReportDevice? Device)[] DeviceRows(TimingReportDraft draft)
     {
         var d = draft.Defaults;
+        return
+        [
+            ("System A Timer (at finish)", d.TimerA), ("System B Timer (at finish)", d.TimerB),
+            ("Timer A Start (if used)", d.TimerStartA), ("Timer B Start (if used)", d.TimerStartB),
+            ("Start Device", d.StartDevice), ("Finish Cell A", d.FinishCellsA), ("Finish Cell B", d.FinishCellsB),
+            ("Photo Finish A", null), ("Photo Finish B", null)
+        ];
+    }
+
+    private static void Devices(IContainer container, TimingReportDraft draft)
+    {
         Grid(container, table =>
         {
             Label(table.Cell(), "TIMING DEVICES");
             Heading(table.Cell().ColumnSpan(3), "Brand/Company"); Heading(table.Cell().ColumnSpan(2), "Model");
             Heading(table.Cell().ColumnSpan(3), "Serial No"); Heading(table.Cell().ColumnSpan(2), "Homologation No");
-            foreach (var (label, device) in new (string, TimingReportDevice?)[]
-            {
-                ("System A Timer (at finish)", d.TimerA), ("System B Timer (at finish)", d.TimerB),
-                ("Timer A Start (if used)", d.TimerStartA), ("Timer B Start (if used)", d.TimerStartB),
-                ("Start Device", d.StartDevice), ("Finish Cell A", d.FinishCellsA), ("Finish Cell B", d.FinishCellsB),
-                ("Photo Finish A", null), ("Photo Finish B", null)
-            })
+            foreach (var (label, device) in DeviceRows(draft))
             {
                 Label(table.Cell(), label);
                 Value(table.Cell().ColumnSpan(3), device is null ? "-" : Dash(device.Brand));
@@ -271,13 +306,20 @@ internal static class TimingReportFormDocument
         Label(table.Cell(), "No"); Box(table.Cell(), Grey).AlignCenter().Text(yes == false ? "X" : "");
     }
 
+    // One declaration for the whole race.
+    private static bool? AllResultsFromA(TimingReportDraft draft) => draft.Runs.Length == 0 ? null : draft.Runs.All(x => x.AllResultsA);
+
     private static void AllResults(IContainer container, TimingReportDraft draft) => container.Table(table =>
     {
         table.ColumnsDefinition(columns => { foreach (var width in new[] { 232f, 30, 30, 35, 25, 418 }) { columns.RelativeColumn(width); } });
         Label(table.Cell(), "Were all results from system A?");
-        YesNo(table, draft.Runs.Length == 0 ? null : draft.Runs.All(x => x.AllResultsA));
+        YesNo(table, AllResultsFromA(draft));
         Blank(table.Cell());
     });
+
+    // Backup-time replacements are part of the run declaration and stay visible on the paper copy.
+    private static string[] CommentLines(TimingReportRun run) => new[] { run.Comment }
+        .Concat(run.MissedA.Select(m => $"Bib {m.Bib}: {m.Reason} (time from {m.TimeFrom})")).Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
 
     private static void Comments(IContainer container, TimingReportDraft draft) => container.Table(table =>
     {
@@ -289,9 +331,7 @@ internal static class TimingReportFormDocument
             for (var i = first; i < first + 2; i++)
             {
                 var run = i < runs.Length ? runs[i] : null;
-                // Backup-time replacements are part of the run declaration and stay visible on the paper copy.
-                var lines = run is null ? [] : new[] { run.Comment }.Concat(run.MissedA.Select(m => $"Bib {m.Bib}: {m.Reason} (time from {m.TimeFrom})"))
-                    .Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+                var lines = run is null ? [] : CommentLines(run);
                 table.Cell().BorderHorizontal(Line).BorderLeft(i == first ? Line : 0).BorderRight(Line).MinHeight(6).PaddingHorizontal(2).Text(string.Join("\n", lines));
             }
         }

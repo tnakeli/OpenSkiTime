@@ -17,6 +17,7 @@ public static class TimingEngine
         var reviewed = new List<ObservationReview>();
         foreach (var observation in WithManualEntries(observations, audit))
         {
+            if (observation.Memory == DeviceMemoryRole.Notice) { reviewed.Add(new(observation, null, false, null, "Notice")); continue; }
             if (observation.Kind == ObservationKind.Information) { continue; }
             decisions.TryGetValue("a:" + observation.Key, out var decision);
             var duplicate = seen.GetValueOrDefault(observation.Fingerprint);
@@ -92,6 +93,8 @@ public static class TimingEngine
                     { detail = "Includes a device keyboard impulse; verify against backup timing."; }
                     else if (sources.Contains(ManualTimeSource.Eet)) { detail = "Includes an EET replacement time · see history."; }
                     else if (sources.Contains(ManualTimeSource.DeviceRecord)) { detail = "Includes a System A time entered from the device record · see history."; }
+                    else if (starts[0].Memory == DeviceMemoryRole.Recovered || finishes[0].Memory == DeviceMemoryRole.Recovered)
+                    { detail = "Includes a System A time received from the device memory · see history."; }
                 }
             }
             // A saved EET stays valid only while every System A time it was calculated from is still its reference

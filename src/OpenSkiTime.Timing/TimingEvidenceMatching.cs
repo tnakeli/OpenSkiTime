@@ -89,8 +89,8 @@ public static partial class TimingEvidenceMatching
 }
 
 // The 1 ms FIS synchronization rule is a separate common-impulse check, not a race-finish limit.
-public sealed record BackupComparisonPolicy(long StartWarningTicks = TimeSpan.TicksPerMillisecond,
-    long FinishWarningTicks = 10 * TimeSpan.TicksPerMillisecond,
+public sealed record BackupComparisonPolicy(long StartWarningTicks = 50 * TimeSpan.TicksPerMillisecond,
+    long FinishWarningTicks = 100 * TimeSpan.TicksPerMillisecond,
     long PairingToleranceTicks = 2 * TimeSpan.TicksPerSecond,
     long MissingGraceTicks = 5 * TimeSpan.TicksPerSecond)
 {
