@@ -12,7 +12,7 @@ using var pipe = new NamedPipeClientStream(".", args[1], PipeDirection.InOut, Pi
 using var lifetime = new CancellationTokenSource();
 await pipe.ConnectAsync(15000, lifetime.Token);
 using var reader = new StreamReader(pipe, leaveOpen: true);
-await using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
+var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
 using var log = new RadioLog();
 var gate = new SemaphoreSlim(1, 1);
 RadioEngine? engine = null;
@@ -112,6 +112,7 @@ finally
     await Stop();
     foreach (var sink in active.Values) { sink.Dispose(); }
     try { await status; } catch (Exception ex) when (ex is IOException or OperationCanceledException) { }
+    try { await writer.DisposeAsync(); } catch (IOException) { /* The panel closed the pipe first. */ }
     log.Write("Radio worker stopped");
 }
 return 0;
