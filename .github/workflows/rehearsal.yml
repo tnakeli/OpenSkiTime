@@ -1,0 +1,102 @@
+# Random races and races whose application is killed in the middle (docs/race-rehearsal.md). It runs for a fixed time every
+# night and never delays a pull request or a release. To run it on a branch: gh workflow run rehearsal.yml --ref <branch>
+name: Race rehearsal
+on:
+  schedule:
+    - cron: '23 1 * * *'
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Minutes of new random races and of crashes, for each machine
+        type: number
+        default: 20
+permissions:
+  contents: read
+concurrency:
+  group: rehearsal-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  MINUTES: ${{ inputs.minutes || 20 }}
+  # Every night has other seeds, and a run that is started again has the same ones.
+  SEED: ${{ github.run_number }}
+jobs:
+  random:
+    name: Random races (${{ matrix.part }})
+    if: github.repository == 'tnakeli/OpenSkiTime'
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: present
+      # The application before its code was moved. It says how each race must go.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/baseline/ai-control-0b
+          path: baseline
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build tests/OpenSkiTime.Desktop.Tests -c Release
+        working-directory: baseline
+      - run: dotnet build tests/OpenSkiTime.Desktop.Tests -c Release
+        working-directory: present
+      - name: Write random races with the baseline
+        shell: bash
+        working-directory: baseline
+        env:
+          OPENSKITIME_WRITE_RANDOM_RACES: ${{ github.workspace }}/races
+          OPENSKITIME_RANDOM_MINUTES: ${{ env.MINUTES }}
+          PART: ${{ matrix.part }}
+        run: |
+          export OPENSKITIME_RANDOM_SEED=$((SEED * 1000 + (PART - 1) * 500))
+          dotnet test --project tests/OpenSkiTime.Desktop.Tests -c Release --no-build --filter-method "*RandomRaceTests.WriteRandomRaces"
+      - name: Run the same races with the present application
+        if: ${{ !cancelled() }}
+        shell: bash
+        working-directory: present
+        env:
+          OPENSKITIME_REPLAY_RANDOM_RACES: ${{ github.workspace }}/races
+        run: dotnet test --project tests/OpenSkiTime.Desktop.Tests -c Release --no-build --filter-method "*RandomRaceTests.RunWrittenRandomRacesAgain"
+      - name: Races
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: cat races/races.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: random-races-${{ matrix.part }}
+          path: races
+          retention-days: 14
+  crashes:
+    name: Crashes (${{ matrix.part }})
+    if: github.repository == 'tnakeli/OpenSkiTime'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build tests/OpenSkiTime.Desktop.Tests -c Release
+      - name: Kill the application in the middle of races
+        shell: bash
+        env:
+          OPENSKITIME_CRASH_MINUTES: ${{ env.MINUTES }}
+          OPENSKITIME_CRASH_REPORT: ${{ github.workspace }}/crashes.txt
+          PART: ${{ matrix.part }}
+        run: |
+          export OPENSKITIME_CRASH_SEED=$((SEED * 1000 + PART))
+          dotnet test --project tests/OpenSkiTime.Desktop.Tests -c Release --no-build --filter-method "*CrashTests.RacesGoOnAfterCrashesAtRandomMoments"
+      - name: Crashes
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: cat crashes.txt
