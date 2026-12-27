@@ -22,9 +22,17 @@ A release does not repeat the tests. Instead, `scripts/assert-checks.mjs` refuse
 - A tag may be pushed right after the merge: the first gate waits for the master run, at most 60 minutes.
 - The gate is repeated without waiting directly before signing, publishing and deploying, because a job can be re-run days later.
 
-When the gate stops a release, its log names the failed jobs and prints the commands that repeat them or test the tag again. Then re-run the stopped job. If the commit itself is faulty, fix it on master and release a new version; the tag is never moved.
+When the gate stops a release, its log names the failed jobs and prints the commands that repeat them or test the tag again. When `Checks` is green, continue from the stopped job:
 
-A vulnerability scan counts only in the attempt of the workflow that ran it. A publication or deployment that is re-run alone later therefore stops and asks for a new scan.
+| Stopped job | Continue |
+|---|---|
+| `gate` in `Windows release build` | Re-run it. If the unsigned build has expired after one day, re-run all jobs. |
+| `sign` | Re-run it, and submit a signing code with `--run <run-id>`. |
+| `publish` | Re-run the `security` job; `publish` then follows. No new signing code is needed while the signed files are kept (seven days). |
+| `build` in `Live deployment` | Re-run it. |
+| `deploy` | Re-run all jobs. |
+
+`publish` and `deploy` cannot be re-run alone, because a vulnerability scan counts only in the attempt of the workflow that ran it. If the commit itself is faulty, fix it on master and release a new version; the tag is never moved.
 
 ## Versioning
 
@@ -123,7 +131,7 @@ The expected certificate's SHA-1 thumbprint is pinned in `deploy/windows/signing
 5. The job polls all pages of the release commit's comments. It accepts only a comment by the operator's numeric user ID whose header and encrypted payload both name its own request ID, run and attempt and that decrypts with its key. It then deletes the private key. It masks the code in the log and runs ssign. The first ssign call logs in and caches a session of about 20 minutes on the runner; later calls, including Inno Setup's `SignTool`, reuse it.
 6. The script deletes the comment once the signing step has finished and reports the result.
 
-Anyone can read the ciphertext, but only that runner can decrypt it, and the code is single-use. Comments by anyone else, including an account that later takes over the login name, are ignored. A code can be used only by the one request it was encrypted for, and that request names the exact tested artifact by digest. A forged request cannot reach the script, because the key must come from the signing run's own artifact. At worst, someone can obstruct one signing attempt. If a job after signing fails or is stopped, re-run the `security` job: `publish` then follows without a new code while the signed files are kept (seven days). If the code is late or wrong, the step fails: re-run the failed jobs and submit again with `node scripts/release-signing.mjs submit vX.Y.Z --run <run-id>`. Each attempt creates a new key.
+Anyone can read the ciphertext, but only that runner can decrypt it, and the code is single-use. Comments by anyone else, including an account that later takes over the login name, are ignored. A code can be used only by the one request it was encrypted for, and that request names the exact tested artifact by digest. A forged request cannot reach the script, because the key must come from the signing run's own artifact. At worst, someone can obstruct one signing attempt. If the code is late or wrong, the step fails: re-run the failed jobs and submit again with `node scripts/release-signing.mjs submit vX.Y.Z --run <run-id>`. Each attempt creates a new key.
 
 ### Packaging order
 

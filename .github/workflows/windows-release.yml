@@ -70,7 +70,19 @@ jobs:
     needs: [gate, package]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
     steps:
+      # The gate can be re-run alone days after the build, when the build itself is no longer kept.
+      - name: Require the unsigned build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          kept=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=windows-unsigned" --jq '[.artifacts[] | select(.expired | not)] | length')
+          if [ "$kept" -eq 0 ]; then
+            echo "::error::The unsigned build has expired. Re-run all jobs."
+            exit 1
+          fi
       - name: Next step
         run: |
           {

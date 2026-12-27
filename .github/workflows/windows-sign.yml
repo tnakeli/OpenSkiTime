@@ -1,8 +1,8 @@
 name: Windows signing and release
 run-name: Sign and publish ${{ inputs.tag }}
 # Started by the maintainer with `node scripts/release-signing.mjs submit vX.Y.Z` after windows-release.yml has
-# built the tag and found green Checks for its commit. The job asks for a one-time SimplySign code through an encrypted handshake; no
-# long-lived signing secret is stored in GitHub. See docs/release-process.md.
+# built the tag and found green Checks for its commit. The job asks for a one-time SimplySign code through an encrypted
+# handshake; no long-lived signing secret is stored in GitHub. See docs/release-process.md.
 on:
   workflow_dispatch:
     inputs:
@@ -236,7 +236,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
-        run: node source/scripts/assert-checks.mjs app "$(git -C source rev-parse HEAD)" --tag "$RELEASE_TAG" --no-wait
+          SIGNING_SHA: ${{ needs.sign.outputs.sha }}
+        run: |
+          # The files were signed for this commit. A tag that was moved since then must not publish them.
+          if [ "$(git -C source rev-parse HEAD)" != "$SIGNING_SHA" ]; then
+            echo "::error::$RELEASE_TAG no longer points to the signed commit $SIGNING_SHA."
+            exit 1
+          fi
+          node source/scripts/assert-checks.mjs app "$SIGNING_SHA" --tag "$RELEASE_TAG" --no-wait
       - name: Publish immutable release files
         env:
           GH_TOKEN: ${{ github.token }}

@@ -14,7 +14,7 @@ const packaging = [
   /^(deploy\/windows|assets\/icons|\.github|src\/OpenSkiTime\.TimyUsbHost)\//,
   /^(LICENSE|global\.json|Directory\.[^/]+\.props)$/,
   /\.(csproj|targets)$/,
-  /^scripts\/([^/]*Windows[^/]*|[^/]*Alge[^/]*|scan-security\.sh|verify-checksums\.sh|live-smoke\.mjs|ci-[^/]+\.mjs)$/
+  /^scripts\/([^/]*Windows[^/]*|[^/]*Installer[^/]*|[^/]*Alge[^/]*|scan-security\.sh|verify-checksums\.sh|live-smoke\.mjs|ci-[^/]+\.mjs)$/
 ];
 
 const matches = (patterns, file) => patterns.some(pattern => pattern.test(file));
