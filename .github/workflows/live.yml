@@ -17,10 +17,12 @@ jobs:
   build:
     if: github.repository == 'tnakeli/OpenSkiTime'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The gate waits at most 60 minutes for an unfinished Checks run.
+    timeout-minutes: 80
     permissions:
       contents: read
       packages: write
+      actions: read
     outputs:
       image: ${{ steps.image.outputs.image }}
     steps:
@@ -35,11 +37,14 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: node scripts/release-notes.mjs live "${RELEASE_TAG#live-v}"
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '10.0.x'
-      - run: dotnet restore OpenSkiTime.LiveTiming.slnx -p:SecurityAudit=true
-      - run: dotnet test OpenSkiTime.LiveTiming.slnx -c Release
+      # No image is built from a commit that has not passed Checks. The tests are not repeated here.
+      - name: Require green Checks for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=()
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag=(--tag "$GITHUB_REF_NAME"); fi
+          node scripts/assert-checks.mjs live "$(git rev-parse HEAD)" "${tag[@]}"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -64,6 +69,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      attempt: ${{ steps.attempt.outputs.attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-trivy
@@ -78,6 +85,10 @@ jobs:
           path: artifacts/security/container/
           retention-days: 30
           if-no-files-found: error
+      # GitHub keeps this output when only a later job is re-run, so deploy can tell an old scan from a new one.
+      - name: Record the attempt that scanned
+        id: attempt
+        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
   deploy:
     needs: [build, security]
     if: vars.LIVE_DEPLOY_ENABLED == 'true' && (github.event_name == 'push' || inputs.deploy)
@@ -87,11 +98,25 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      actions: read
     steps:
+      - name: Require an image scan from this attempt
+        env:
+          SCAN_ATTEMPT: ${{ needs.security.outputs.attempt }}
+        run: |
+          if [ "$SCAN_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "::error::The image scan is from attempt $SCAN_ATTEMPT, but this is attempt $GITHUB_RUN_ATTEMPT. Re-run all jobs."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
+      # Checked again, because this job can be re-run alone after a newer Checks run has failed.
+      - name: Require green Checks for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/assert-checks.mjs live "$(git rev-parse HEAD)" --no-wait
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_LIVE_CLIENT_ID }}

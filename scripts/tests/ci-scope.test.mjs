@@ -27,7 +27,7 @@ test('packaging inputs need the installer as well', () => {
   for (const file of ['deploy/windows/installer.iss', 'assets/icons/openskitime.ico', 'LICENSE', 'global.json', 'Directory.Packages.props',
     'Directory.Build.props', 'LiveTimingArtifacts.targets', 'src/OpenSkiTime.Desktop/OpenSkiTime.Desktop.csproj', '.github/workflows/ci.yml',
     '.github/actions/scan-windows/action.yml', 'src/OpenSkiTime.TimyUsbHost/Program.cs', 'scripts/Package-Windows.ps1', 'scripts/Test-WindowsInstaller.ps1',
-    'scripts/WindowsSigning.psm1', 'scripts/AlgeComponents.ps1', 'scripts/Get-AlgeComponents.ps1', 'scripts/scan-security.sh',
+    'scripts/WindowsSigning.psm1', 'scripts/Assert-InstallerVersion.ps1', 'scripts/AlgeComponents.ps1', 'scripts/Get-AlgeComponents.ps1', 'scripts/scan-security.sh',
     'scripts/verify-checksums.sh', 'scripts/live-smoke.mjs', 'scripts/ci-scope.mjs']) {
     assert.deepEqual(classify({ files: [file] }), everything, file);
   }
@@ -35,7 +35,7 @@ test('packaging inputs need the installer as well', () => {
 
 test('the packaging scripts named here exist', () => {
   // A renamed script must not silently leave the list.
-  for (const name of ['Package-Windows.ps1', 'Test-WindowsInstaller.ps1', 'Test-WindowsPackage.ps1', 'AlgeComponents.ps1', 'scan-security.sh', 'verify-checksums.sh', 'live-smoke.mjs']) {
+  for (const name of ['Package-Windows.ps1', 'Test-WindowsInstaller.ps1', 'Test-WindowsPackage.ps1', 'Assert-InstallerVersion.ps1', 'AlgeComponents.ps1', 'scan-security.sh', 'verify-checksums.sh', 'live-smoke.mjs']) {
     assert.ok(readFileSync(new URL('../' + name, import.meta.url)).length > 0);
     assert.equal(classify({ files: ['scripts/' + name] }).installer, true, name);
   }

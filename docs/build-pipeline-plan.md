@@ -1,6 +1,6 @@
 # Faster build, test and release pipeline plan
 
-Prepared 2026-12-27. Status: decisions made by the maintainer, reviewed. The checks and rules of phases 1 and 2 are implemented; the release workflows (pull request B) and phases 3 and 4 are not. Durations are *measured* from GitHub Actions runs of December 2026 and one local run on the maintainer's laptop (i7-11850H, 16 threads, 32 GB), unless marked as a *target*. Targets are estimates to be checked in the phase that implements them. The run durations cover the successful first attempts of `Checks` from 1 to 27 December that included the Windows tests: 86 pull request runs and 39 master runs.
+Prepared 2026-12-27. Status: decisions made by the maintainer, reviewed. Phases 1 and 2 are implemented; phases 3 and 4 are not. Durations are *measured* from GitHub Actions runs of December 2026 and one local run on the maintainer's laptop (i7-11850H, 16 threads, 32 GB), unless marked as a *target*. Targets are estimates to be checked in the phase that implements them. The run durations cover the successful first attempts of `Checks` from 1 to 27 December that included the Windows tests: 86 pull request runs and 39 master runs.
 
 ## Goal
 
@@ -243,7 +243,7 @@ After phase 1 alone, a tag pushed right after its merge still waits for a master
 
 ### Implementation order in phase 1
 
-1. **Stalled desktop tests and the capture lease test:** releases will depend on a green run, so fix these first. Make CI name any test that runs unusually long, then find the cause of the stall. If it cannot be found quickly, continue with pull request A but not with B.
+1. **Stalled desktop tests and the capture lease test:** releases will depend on a green run, so fix these first. Make CI name any test that runs unusually long, then find the cause of the stall. One cause on Linux was found and fixed; the cause on Windows was not. The maintainer decided on 2026-12-27 to continue with pull request B anyway: a stall is rare, the log now names the test, and a stalled run only delays a release until `Checks` is run again.
 2. **Pull request A, `ci.yml`:** separate installer job, summary jobs, classification, concurrency groups, the workflow for closed pull requests, `LoadTest` in the solution, the missing live page tests, and the gate script with its tests but without use. The release workflows still run their own tests.
 3. **Pull request B, release workflows:** the gate in all three, then the repeated tests removed. It needs the job names from A.
 4. **Settings and rules:** the "up to date" rule, the allowed merge methods, Dependabot, `AGENTS.md` and `DEVELOPMENT.md`.
@@ -273,6 +273,6 @@ Documents to update with the implementation: `docs/release-process.md`, `docs/so
 | A skipped or cancelled job looks successful | Summary jobs check every result; the release gate accepts only `success` by job name |
 | A packaging fault is found only after the merge | Installer check on every master run, and full acceptance of the signed files before publication |
 | A fault is found only after an early merge | Allowed only for ordinary changes; master always runs everything, and a release needs it green |
-| A release waits because master is red | Intended. The known stalled and unstable tests are fixed before the gate is taken into use. Linux tests also become a condition; today a red Linux run blocks nothing |
+| A release waits because master is red | Intended. A rare stall on Windows is still possible; run `Checks` again and look at the test that the log names. Linux tests also become a condition; today a red Linux run blocks nothing |
 | A failed release build is not fixed in time | As today: GitHub allows re-runs for 30 days and the unsigned build is kept for one day. After that, publish a new patch version |
 | Several merges at once fill the runner queue | Rare; closed pull requests stop their runs. A personal account has a limit on concurrent jobs, which we have not checked. If the queue delays releases, use fewer shards; master runs are never cancelled |
