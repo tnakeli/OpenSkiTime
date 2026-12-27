@@ -11,7 +11,7 @@ using var pipe = new NamedPipeClientStream(".", args[1], PipeDirection.InOut, Pi
 using var lifetime = new CancellationTokenSource();
 await pipe.ConnectAsync(15000, lifetime.Token);
 using var reader = new StreamReader(pipe, leaveOpen: true);
-await using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
+var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
 var commands = Channel.CreateBounded<WorkerInput>(new BoundedChannelOptions(16) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true, SingleWriter = true });
 WorkerInput? latest = null;
 LivePdfSelection? latestDocuments = null;
@@ -375,11 +375,17 @@ finally
     if (localServer is not null) { if (!localServer.HasExited) { localServer.Kill(entireProcessTree: true); } localServer.Dispose(); }
     log.Dispose();
     try { await input; } catch (Exception ex) when (ex is IOException or OperationCanceledException or JsonException or LiveValidationException) { }
+    try { await writer.DisposeAsync(); } catch (IOException) { /* OpenSkiTime closed the pipe first. */ }
 }
 return 0;
 
 // A waking notice belongs to a running attempt; a stopped publisher never reports one.
-Task SendHealth() => writer.WriteLineAsync(JsonSerializer.Serialize(new WorkerOutput(running ? health : health with { Notice = null }, standalone is null ? options?.ResumeSession : standalone.Session), LiveJson.Options));
+// OpenSkiTime may close the pipe at any moment, also right after a command. The worker then ends without doing anything more.
+async Task SendHealth()
+{
+    try { await writer.WriteLineAsync(JsonSerializer.Serialize(new WorkerOutput(running ? health : health with { Notice = null }, standalone is null ? options?.ResumeSession : standalone.Session), LiveJson.Options)); }
+    catch (IOException) { lifetime.Cancel(); throw new OperationCanceledException("OpenSkiTime closed the pipe.", lifetime.Token); }
+}
 static async Task<LivePublicationState> UpdateLedgerAsync(string pipeName, LivePublicationRequest request, CancellationToken ct)
 {
     using var ledger = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
