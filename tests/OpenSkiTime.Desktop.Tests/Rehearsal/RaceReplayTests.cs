@@ -7,6 +7,7 @@ namespace OpenSkiTime.Tests.Rehearsal;
 /// Runs the recorded races again through the desktop application, with the times, draw seeds and racer identities they were
 /// recorded with. The operator must be told the same things after every step, and the race must have the same outcome.
 /// </summary>
+[Trait("Shard", "2")]
 public sealed class RaceReplayTests
 {
     public const string FolderVariable = "OPENSKITIME_WRITE_RACE_REFERENCES";

@@ -16,8 +16,8 @@ public sealed class RandomRaceTests
     private const string EventFile = "event.ost";
 
     [AvaloniaTheory]
-    [InlineData(2)]
-    [InlineData(3)]
+    [InlineData(12)]
+    [InlineData(9)]
     public async Task ARandomRaceFollowsTheRulesAndRunsTheSameWayAgain(int seed)
     {
         var recording = await RandomRace.RunAsync(seed);
