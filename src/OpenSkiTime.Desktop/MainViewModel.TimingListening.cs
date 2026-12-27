@@ -118,7 +118,7 @@ public sealed partial class MainViewModel
             primary.Validate();
             await ApplyRaceIntermediatesAsync(timing, primary.Intermediates.Count);
             var since = AlgeReceiveFrom(timing);
-            var capture = primary.PrimaryCapture(date, since);
+            var capture = primary.PrimaryCapture(date, since, workspace.Environment.NewId().ToString("N"));
             if (timing.HasTrainingInput && !capture.Any(x => x.Options.Simulation))
             {
                 SetTimingProblem("This run has training times. Real timing is not received until they are set aside.", canSetAside: true);
@@ -238,7 +238,7 @@ public sealed partial class MainViewModel
             EnsureDeskClean();
             await TimingListeningTask;
             if (_current is not { } current) { return; }
-            await workspace.SetTrainingAsideAsync(list.Id, current.Revision, TimingOperator, DateTimeOffset.UtcNow);
+            await workspace.SetTrainingAsideAsync(list.Id, current.Revision, TimingOperator, Clock.GetUtcNow());
             _current = current with { Revision = current.Revision + 1 };
             saved = true;
         });

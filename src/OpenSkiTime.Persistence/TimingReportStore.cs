@@ -226,7 +226,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
             var newest = await db.Set<ApprovedTimingReportRow>().AsNoTracking().Where(x => x.CompetitionId == request.CompetitionId)
                 .OrderByDescending(x => x.Revision).FirstOrDefaultAsync(ct);
             if (newest is not null && newest.SourceFingerprint == draft.SourceFingerprint && newest.Xml.AsSpan().SequenceEqual(xml)) { return Approval(newest); }
-            var approved = new ApprovedTimingReportRow { Id = Guid.NewGuid(), CompetitionId = request.CompetitionId,
+            var approved = new ApprovedTimingReportRow { Id = _environment.NewId(), CompetitionId = request.CompetitionId,
                 Revision = (await db.Set<ApprovedTimingReportRow>().Where(x => x.CompetitionId == request.CompetitionId).MaxAsync(x => (int?)x.Revision, ct) ?? 0) + 1,
                 DraftRevision = draftRevision, SourceFingerprint = draft.SourceFingerprint, ApprovedAt = request.At,
                 ApprovedBy = request.ApprovedBy.Trim(), XmlFileName = TimingReportXml.FileName(draft), Xml = xml };

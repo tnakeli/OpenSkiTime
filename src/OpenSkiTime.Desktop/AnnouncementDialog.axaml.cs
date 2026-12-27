@@ -62,7 +62,7 @@ public sealed partial class AnnouncementDialog : Window
         AnnouncementStatus.Text = "";
         try
         {
-            var change = new AnnouncementChange(action, AnnouncementOperator.Text ?? "", DateTimeOffset.UtcNow, text, id);
+            var change = new AnnouncementChange(action, AnnouncementOperator.Text ?? "", _owner.Clock.GetUtcNow(), text, id);
             var active = await _owner.ChangeLiveAnnouncementsAsync(_competitionId, change);
             ActiveAnnouncements.ItemsSource = active;
             if (action == AnnouncementAction.Clear && active.Length > 0)

@@ -65,7 +65,7 @@ internal sealed partial class SqliteSeriesFileSession : ILateEntryStore
                     $"{athlete.Surname} {athlete.FirstName}".Trim(), gender, competition.ShortLabel,
                     CompetitionGenderRule.Required(calendarGender)!.Value) + " Nothing was saved.");
             }
-            var competitorId = competitor?.Id ?? Guid.NewGuid();
+            var competitorId = competitor?.Id ?? _environment.NewId();
 
             var otherLists = await db.StartLists.Where(x => db.Runs.Any(r => r.Id == x.RunId
                 && r.CompetitionId == run.CompetitionId && r.Gender != run.Gender && r.Number == 1)).ToArrayAsync(ct);

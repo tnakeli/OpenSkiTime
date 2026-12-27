@@ -34,7 +34,7 @@ internal sealed partial class SqliteSeriesFileSession
                 if (row is not null && !Values(row).HasSameStartOrderRules(merged)
                     && await db.Runs.AnyAsync(x => x.CompetitionId == row.Id, ct))
                 { throw new DomainValidationException("Calendar changes discipline or date for a competition with start-list history. No fields were changed."); }
-                staged.Add((row ?? new CompetitionRow { Id = Guid.NewGuid(), SeriesId = series.Id }, merged, row is null));
+                staged.Add((row ?? new CompetitionRow { Id = _environment.NewId(), SeriesId = series.Id }, merged, row is null));
             }
             var changedIds = staged.Select(x => x.Row.Id).ToHashSet();
             var labels = existing.Where(x => !changedIds.Contains(x.Id)).Select(x => x.ShortLabel)

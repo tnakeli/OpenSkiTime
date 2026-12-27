@@ -107,7 +107,7 @@ public sealed partial class MainViewModel
         _handClockDate = date; _handClockSince = since;
         _handClockExpected = HandTimingRoles.Count != 0;
         if (!_handClockExpected) { RefreshHandClockStatus(); return; }
-        since ??= DateTimeOffset.UtcNow;
+        since ??= Clock.GetUtcNow();
         var configuration = CurrentTimingConfiguration();
         var devices = new List<(AuxiliaryTimingRole Role, TimingCaptureSource Source)>();
         foreach (var role in configuration.HandClocks.Select(x => HandRole(x.Role)))

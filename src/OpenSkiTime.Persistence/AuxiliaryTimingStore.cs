@@ -83,7 +83,7 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
                     ?? throw new DomainValidationException("Select a saved start list for auxiliary evidence.");
                 if (await db.StartLists.AnyAsync(x => x.RunId == list.RunId && x.Revision > list.Revision, ct))
                 { throw new DomainValidationException("Choose the latest start-list revision for auxiliary capture."); }
-                var row = new AuxiliaryCaptureRow { Id = Guid.NewGuid(), ListId = listId, Role = role, Live = live,
+                var row = new AuxiliaryCaptureRow { Id = _environment.NewId(), ListId = listId, Role = role, Live = live,
                     OptionsJson = JsonSerializer.Serialize(options), StartedAt = at };
                 db.AuxiliaryCaptures.Add(row);
                 return ToAuxiliaryCapture(row);
@@ -134,7 +134,7 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
             if (!_auxiliarySwitches.TryGetValue(sessionId, out var attempt))
             {
                 RequireAuxiliaryOwner(sessionId);
-                attempt = new(Guid.NewGuid(), listId, at);
+                attempt = new(_environment.NewId(), listId, at);
                 _auxiliarySwitches.Add(sessionId, attempt);
                 newAttempt = true;
             }

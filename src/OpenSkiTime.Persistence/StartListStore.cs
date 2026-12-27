@@ -97,11 +97,11 @@ internal sealed partial class SqliteSeriesFileSession
             }
             if (run is null)
             {
-                run = new RunRow { Id = Guid.NewGuid(), CompetitionId = plan.CompetitionId, Gender = field, Number = plan.RunNumber };
+                run = new RunRow { Id = _environment.NewId(), CompetitionId = plan.CompetitionId, Gender = field, Number = plan.RunNumber };
                 db.Runs.Add(run);
             }
             var revision = (await db.StartLists.Where(x => x.RunId == run.Id).MaxAsync(x => (int?)x.Revision, ct) ?? 0) + 1;
-            var list = new StartListRow { Id = Guid.NewGuid(), RunId = run.Id, Revision = revision,
+            var list = new StartListRow { Id = _environment.NewId(), RunId = run.Id, Revision = revision,
                 CreatedAt = request.At, Operator = request.Operator.Trim(), Reason = request.Reason.Trim(),
                 PlanJson = JsonSerializer.Serialize(plan with { Entries = [] }), SourceTimingVersion = request.ExpectedTimingVersion };
             db.StartLists.Add(list);

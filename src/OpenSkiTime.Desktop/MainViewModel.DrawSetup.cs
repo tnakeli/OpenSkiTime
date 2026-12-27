@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Security.Cryptography;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
@@ -280,7 +279,7 @@ public sealed partial class MainViewModel
         finally { _keepDrawSeeds = false; }
     }
 
-    private static string NewDrawSeed() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+    private string NewDrawSeed() => workspace.Environment.NewDrawSeed();
 
     private StartOrderSetup ReadDrawSetup(bool newSeeds)
     {
@@ -324,8 +323,8 @@ public sealed partial class MainViewModel
             else if (setup.UsesResults(DrawRun)) { results = DrawResults.Select(x => x.Read()).ToArray(); }
             plan = ReplayManualMoves(FlexStartOrder.LaterRun(source, results, setup));
         }
-        await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Environment.UserName,
-            StartListSaveReason(), DateTimeOffset.UtcNow, plan.SourceResults.Count > 0 ? _sourceTimingVersion : null));
+        await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, workspace.Environment.AccountName,
+            StartListSaveReason(), Clock.GetUtcNow(), plan.SourceResults.Count > 0 ? _sourceTimingVersion : null));
         await LoadDrawAsync();
         SetStatus("Start list saved.");
     }

@@ -129,7 +129,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] private bool _showAllTimingObservations;
     [ObservableProperty] private bool _showTimingHistory;
     [ObservableProperty] private string _timingDeviceDate = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    [ObservableProperty] private string _timingOperator = Environment.UserName;
+    [ObservableProperty] private string _timingOperator = workspace.Environment.AccountName;
     [ObservableProperty] private string _timingConnection = "Disconnected";
     [ObservableProperty] private string _timingHoldSummary = "";
     [ObservableProperty] private string _timingAlarm = "";
@@ -504,8 +504,8 @@ public sealed partial class MainViewModel
 
     // ALGE Results history is read from when this run's capture first started (so triggers during an interruption are
     // recovered; duplicates are recognized), otherwise from now. This is an absolute instant, not a clock setting.
-    private static DateTimeOffset AlgeReceiveFrom(TimingWorkspace timing) =>
-        timing.LastCaptureGroup.Select(x => x.FromUtc).OfType<DateTimeOffset>().DefaultIfEmpty(DateTimeOffset.UtcNow).Min();
+    private DateTimeOffset AlgeReceiveFrom(TimingWorkspace timing) =>
+        timing.LastCaptureGroup.Select(x => x.FromUtc).OfType<DateTimeOffset>().DefaultIfEmpty(Clock.GetUtcNow()).Min();
 
     public async Task<bool> StopTimingForCloseAsync()
     {

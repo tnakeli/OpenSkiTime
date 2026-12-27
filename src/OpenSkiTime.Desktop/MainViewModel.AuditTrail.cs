@@ -191,7 +191,7 @@ public sealed partial class MainViewModel
             if (query.From > query.Until) { throw new ArgumentException("From must be before Until."); }
             if (IsAuditDiagnostics)
             {
-                var now = (timeProvider ?? TimeProvider.System).GetUtcNow();
+                var now = Clock.GetUtcNow();
                 var logs = await Task.Run(() => SupportDiagnostics.ReadAsync(SupportDiagnostics.WorkerLogDirectory, query.From ?? now.AddHours(-24), query.Until ?? now, cancel.Token));
                 if (generation != _auditGeneration || workspace.FilePath != file) { return; }
                 AuditLogEvents.Clear(); foreach (var item in logs.Events.Where(e => (e.Event + " " + e.Component).Contains(query.Search, StringComparison.OrdinalIgnoreCase))) { AuditLogEvents.Add(item); }
@@ -292,7 +292,7 @@ public sealed partial class MainViewModel
         if (_reviewedBundleFile != workspace.FilePath) { DebugBundleStatus = "The event series changed. Reopen the bundle preview."; return; }
         if (IncludeDebugSeries && !CanIncludeDebugSeries) { DebugBundleStatus = "Disconnect and drain all timing before including the complete series."; return; }
         if (DebugLogWindow is null) { DebugBundleStatus = "Choose a log window before saving."; return; }
-        var until = (timeProvider ?? TimeProvider.System).GetUtcNow();
+        var until = Clock.GetUtcNow();
         var options = new DebugBundleOptions(_reviewedBundleFile, IncludeDebugSeries, until.AddHours(-DebugLogWindow.Hours),
             until, IncludeDebugDescription ? DebugIssueDescription : null, _reviewedBundleId,
             PrimaryTimingRoles.Concat(BackupTimingRoles).Select(r => new SupportTimingRole(r.Role.Kind, r.Role.Index, r.EffectiveSourceType, r.Channel, r.UsesLeaderConnection)).ToArray());

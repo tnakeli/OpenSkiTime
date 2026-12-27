@@ -54,7 +54,7 @@ internal sealed partial class SqliteSeriesFileSession
             }
             else
             {
-                row = new CompetitorRow { Id = Guid.NewGuid(), SeriesId = series.Id };
+                row = new CompetitorRow { Id = _environment.NewId(), SeriesId = series.Id };
                 db.Competitors.Add(row);
             }
 
@@ -133,7 +133,7 @@ internal sealed partial class SqliteSeriesFileSession
             }
             else
             {
-                row = new CategoryRuleRow { Id = Guid.NewGuid(), SeriesId = series.Id };
+                row = new CategoryRuleRow { Id = _environment.NewId(), SeriesId = series.Id };
                 db.CategoryRules.Add(row);
             }
             var key = validated.Label.ToUpperInvariant();
@@ -178,7 +178,7 @@ internal sealed partial class SqliteSeriesFileSession
             {
                 db.CategoryRules.Add(new CategoryRuleRow
                 {
-                    Id = Guid.NewGuid(), SeriesId = series.Id, Label = rule.Label,
+                    Id = _environment.NewId(), SeriesId = series.Id, Label = rule.Label,
                     LabelKey = rule.Label.ToUpperInvariant(), BirthYearMin = rule.BirthYearMin,
                     BirthYearMax = rule.BirthYearMax, Gender = rule.Gender, DisplayOrder = rule.DisplayOrder,
                 });

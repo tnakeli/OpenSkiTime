@@ -76,7 +76,7 @@ public sealed partial class MainViewModel
 
     private async Task StartupUpdateCheckAsync(TimeSpan delay, CancellationToken cancellationToken)
     {
-        try { await Task.Delay(delay, timeProvider ?? TimeProvider.System, cancellationToken); }
+        try { await Task.Delay(delay, Clock, cancellationToken); }
         catch (OperationCanceledException) { return; }
         await CheckForUpdatesAsync();
     }
@@ -115,7 +115,7 @@ public sealed partial class MainViewModel
                 }
             }
             check.Token.ThrowIfCancellationRequested();
-            _lastSuccessfulUpdateCheck = (timeProvider ?? TimeProvider.System).GetLocalNow();
+            _lastSuccessfulUpdateCheck = Clock.GetLocalNow();
             SetUpdateOffer(offered ? manifest : null);
             if (cached && !_installerReady)
             {

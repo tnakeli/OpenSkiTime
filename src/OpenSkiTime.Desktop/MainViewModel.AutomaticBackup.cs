@@ -86,7 +86,7 @@ public sealed partial class MainViewModel
         if (path is not null)
         {
             var settings = GetAutomaticBackupSettings();
-            var clock = timeProvider ?? TimeProvider.System;
+            var clock = Clock;
             AutomaticSeriesBackup? backup = null;
             backup = new AutomaticSeriesBackup(path, settings, newlyCreated, clock, status =>
                 Dispatcher.UIThread.Post(() =>

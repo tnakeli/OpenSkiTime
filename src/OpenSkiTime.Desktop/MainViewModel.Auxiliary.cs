@@ -47,7 +47,7 @@ public sealed partial class MainViewModel
                 // Hand clock settings, valid or not, never keep the B Clock from starting.
                 var candidate = CurrentTimingConfiguration().WithoutHandClocks();
                 candidate.Validate();
-                since ??= DateTimeOffset.UtcNow;
+                since ??= Clock.GetUtcNow();
                 configuration = candidate;
             }
         }
@@ -77,7 +77,7 @@ public sealed partial class MainViewModel
                 || workspace.Timing is not { IsActive: true, ListId: { } listId }) { return; }
             if (auxiliary.State(AuxiliaryTimingRole.B).IsActive) { await auxiliary.StopAsync(AuxiliaryTimingRole.B); }
             // One live auxiliary session per B device connection (B Start and B Finish may be different devices).
-            var devices = configuration.BackupCapture(date, since);
+            var devices = configuration.BackupCapture(date, since, workspace.Environment.NewId().ToString("N"));
             foreach (var device in devices) { ValidateAuxiliaryTimingEndpoint(device.Options, AuxiliaryTimingRole.B); }
             var inputs = new List<TimingSourceInput>();
             foreach (var device in devices)

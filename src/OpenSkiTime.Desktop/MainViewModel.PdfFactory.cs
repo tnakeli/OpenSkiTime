@@ -372,12 +372,12 @@ public sealed partial class MainViewModel
                 await Task.Run(() => workspace.SaveGeneratedPdfForFileAsync(source.FilePath, metadata));
             }
             IReadOnlyList<PdfGenerationOutcome> outcomes;
-            if (id is null) { outcomes = await _pdfGenerator.GenerateAllAsync(source, SaveMetadata, DateTimeOffset.Now); }
+            if (id is null) { outcomes = await _pdfGenerator.GenerateAllAsync(source, SaveMetadata, Clock.GetLocalNow()); }
             else
             {
                 var descriptor = ReportCatalog.GetAvailableReports(source).FirstOrDefault(x => x.Id == id);
                 if (descriptor is null) { return; }
-                outcomes = [await _pdfGenerator.GenerateAsync(source, descriptor, SaveMetadata, DateTimeOffset.Now)];
+                outcomes = [await _pdfGenerator.GenerateAsync(source, descriptor, SaveMetadata, Clock.GetLocalNow())];
             }
             InvalidateLivePdfInputs();
             var failures = outcomes.Where(x => !x.Success).ToArray();
