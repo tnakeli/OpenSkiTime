@@ -12,7 +12,7 @@ Gitleaks 8.30.1 is installed like Trivy: a fixed upstream release verified again
 
 ## Vulnerability scanning
 
-Trivy 0.75.0 is downloaded from its upstream release and verified against a checksum pinned in the repository. Changing the scanner requires reviewing both the version and checksum. GitHub Actions remain pinned to commit SHAs and Dependabot proposes updates.
+Trivy 0.75.0 is downloaded from its upstream release and verified against a checksum pinned in the repository. Changing the scanner requires reviewing both the version and checksum. GitHub Actions remain pinned to commit SHAs and Dependabot proposes updates. Dependabot runs parts of the build to resolve NuGet packages, but its network allows only package sources: a build step that downloads anything else must be skipped when `DEPENDABOT` is `true`, or every NuGet update fails with a misleading "private package registry" error.
 
 Each scan produces `sbom.cdx.json` (CycloneDX), `cve.json` (all reported severities), `cve-gate.txt` and `provenance.txt` (source commit, scan target, scanner and database details). CI retains reports for 14 days; live deployment retains reports for 30 days. Reports remain available when the vulnerability gate fails. Empty inventories, database download failures and scanner errors fail the job. There is no vulnerability ignore list. High and critical findings, including those without fixes, block successful checks and publication.
 

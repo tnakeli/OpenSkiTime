@@ -13,8 +13,10 @@
     <Content Include="Licenses/OnnxRuntime-ThirdPartyNotices.txt" Link="licenses/recognition/OnnxRuntime-ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Pinned Apache-2.0 PaddleOCR PP-OCRv4 recognition model (ONNX conversion by RapidOCR):
-       downloaded at build time, never at race time. -->
-  <Target Name="PrepareOfflineRecognitionModel" BeforeTargets="PrepareForBuild">
+       downloaded at build time, never at race time.
+       Dependabot (DEPENDABOT=true) only resolves packages and blocks other hosts. It reports the blocked
+       download as a NuGet authentication failure and stops, so the model is not downloaded there. -->
+  <Target Name="PrepareOfflineRecognitionModel" BeforeTargets="PrepareForBuild" Condition="'$(DEPENDABOT)' != 'true'">
     <MakeDir Directories="$(MSBuildProjectDirectory)/obj/models" />
     <DownloadFile SourceUrl="https://huggingface.co/SWHL/RapidOCR/resolve/1cfba2e90fc938db55889873735088de210cc173/PP-OCRv4/ch_PP-OCRv4_rec_infer.onnx"
                   DestinationFolder="$(MSBuildProjectDirectory)/obj/models" SkipUnchangedFiles="true"
