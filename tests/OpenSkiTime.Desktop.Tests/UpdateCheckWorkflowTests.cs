@@ -253,12 +253,16 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
         listener.Prefixes.Add($"http://127.0.0.1:{port}/");
         listener.Start();
         var seen = new List<(string Path, string? Cookie, string? Agent)>();
+        // HttpListener.Stop does not always complete a GetContextAsync that begins at the same moment (seen on Linux), so
+        // the server loop ends before the listener is stopped.
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var serve = Task.Run(async () =>
         {
-            while (listener.IsListening)
+            while (true)
             {
-                HttpListenerContext context;
-                try { context = await listener.GetContextAsync(); } catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException) { return; }
+                var next = listener.GetContextAsync();
+                if (await Task.WhenAny(next, finished.Task) != next) { return; }
+                var context = await next;
                 var request = context.Request;
                 lock (seen) { seen.Add((request.Url!.PathAndQuery, request.Headers["Cookie"], request.UserAgent)); }
                 if (request.Url.AbsolutePath == "/redirect")
@@ -289,7 +293,7 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
             Assert.Equal(["/redirect", "/latest.json", "/latest.json"], requests.Select(x => x.Path));
             Assert.All(requests, x => { Assert.Null(x.Cookie); Assert.Equal("OpenSkiTime/1.2.3", x.Agent); });
         }
-        finally { listener.Stop(); await serve; }
+        finally { finished.SetResult(); await serve; listener.Stop(); }
     }
 
     private static int FreePort()

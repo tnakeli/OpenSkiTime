@@ -163,7 +163,7 @@ public sealed partial class TimingStorageTests
         Assert.Contains("Another instance is capturing timing", blocked.Message, StringComparison.Ordinal);
         Assert.Empty(await announcements.ReadAnnouncementsAsync(competition, default));
         Assert.Equal("Course hold", Assert.Single(await workspace.ChangeAnnouncementsAsync(competition, post)).Text);
-        await workspace.CreateAsync(folder.PathFor("two.ost"), details.Values);
+        await CreateNextSeriesAsync(workspace, folder, details.Values);
         Assert.Null(workspace.Timing!.ListId);
         Assert.Empty((await workspace.ReadAsync()).Competitions);
         var original = await ((ITimingStore)other).ReadTimingAsync(list.Id);
@@ -173,6 +173,17 @@ public sealed partial class TimingStorageTests
         Assert.Equal("Course hold", Assert.Single(await announcements.ReadAnnouncementsAsync(competition, default)).Text);
         var clear = new AnnouncementChange(AnnouncementAction.ClearAll, "Race desk", TimingRulesTests.At.AddSeconds(1));
         Assert.Empty(await announcements.ChangeAnnouncementsAsync(competition, clear, default));
+    }
+
+    // Every packet is its own durable commit, so a slow disk can need longer than one close attempt waits (15 s). The
+    // workspace then keeps the file open and the operator closes again; the assertions after this check that nothing is lost.
+    private static async Task CreateNextSeriesAsync(SeriesWorkspace workspace, Folder folder, SeriesValues values)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try { await workspace.CreateAsync(folder.PathFor($"next-{attempt}.ost"), values); return; }
+            catch (SeriesFileException ex) when (attempt < 5 && ex.Message.StartsWith("Received times are still being saved", StringComparison.Ordinal)) { }
+        }
     }
 
     [Fact]
