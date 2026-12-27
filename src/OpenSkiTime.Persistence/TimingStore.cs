@@ -14,7 +14,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
     private FileStream? _captureLease;
     // Replaced atomically under _captureOwnership; device writer threads read it without locking.
     private volatile ImmutableHashSet<Guid> _activeCaptureIds = [];
-    private readonly SemaphoreSlim _captureOwnership = new(1, 1);
+    private readonly OrderedGate _captureOwnership = new(GateLevel.CaptureOwnership);
     // A run change keeps its pre-allocated next sessions until the caller has them. A retry after an uncertain commit
     // (saved, then a failure reported) returns that exact boundary instead of stranding the capture.
     private sealed record CaptureSwitch(Guid ListId, Guid[] Next, DateTimeOffset At);
@@ -37,10 +37,14 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
         _captureLease?.Dispose(); _captureLease = null;
     }
 
-    private void RequireIdleCapture()
+    // Every change of the file enters here first (CapturePermissions). The returned lease, when there is one, keeps other
+    // windows from starting a capture until the change is saved.
+    private FileStream? EnterChange(RaceChange change) => CapturePermissions.Rule(change) switch
     {
-        using var lease = AcquireIdleWriteLease();
-    }
+        CaptureRule.Always => null,
+        CaptureRule.CapturingWindow when _captureLease is not null => null,
+        _ => AcquireIdleWriteLease()
+    };
 
     private FileStream AcquireIdleWriteLease()
     {
@@ -266,7 +270,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
     public async Task SetTrainingAsideAsync(Guid listId, long expectedRevision, string operatorName, DateTimeOffset at, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(operatorName)) { throw new DomainValidationException("An operator identity is required."); }
-        await WriteDeskAsync(async (db, _) =>
+        await WriteDeskAsync(RaceChange.TrainingSetAside, async (db, _) =>
         {
             var row = await db.StartLists.AsNoTracking().SingleOrDefaultAsync(x => x.Id == listId, ct)
                 ?? throw new DomainValidationException("Select a saved start list.");
@@ -346,7 +350,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
         IReadOnlyList<TimingAuditChange> edits, string operatorName, string reason, DateTimeOffset at,
         bool startsRun = false, CancellationToken ct = default)
     {
-        using var idleLease = _captureLease is null ? AcquireIdleWriteLease() : null;
+        using var idleLease = EnterChange(RaceChange.TimingDecision);
         ValidateAuditBatch(edits, operatorName, reason);
         var rows = await TimingWriteAsync(db => AddTimingAuditRowsAsync(db, listId, expectedVersion, edits, operatorName, reason, at, startsRun, ct), ct);
         return rows.Select(ToAudit).ToArray();

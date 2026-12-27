@@ -129,13 +129,13 @@ public sealed partial class MainViewModel
         if (!await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
         SwitchSection(WorkspaceSection.PdfFactory);
         if (!IsPdfFactorySection) { return; }
-        await SelectPdfCompetitionAsync(Competitions.FirstOrDefault(x => x.Id == _activeRaceId) ?? Competitions.FirstOrDefault());
+        await SelectPdfCompetitionAsync(Competitions.FirstOrDefault(x => x.Id == ActiveRaceId) ?? Competitions.FirstOrDefault());
     }
     private async Task SelectPdfCompetitionAsync(CompetitionDetails? competition)
     {
         PdfCompetition = competition;
         if (competition is not null)
-        { SetActiveRace(competition, _activeRaceId == competition.Id ? _activeRaceRun : 1, _activeRaceSection); }
+        { SetActiveRace(competition, ActiveRaceId == competition.Id ? ActiveRaceRun : 1, _activeRaceSection); }
         await RefreshPdfFactoryAsync();
     }
     private async Task RefreshPdfFactoryAsync()
@@ -254,7 +254,7 @@ public sealed partial class MainViewModel
             || !panel.State.Channels.Any(x => x.Kind is PublisherKind.Local or PublisherKind.Cloud
                 && (x.Health.State is PublisherState.Starting or PublisherState.Running or PublisherState.Reconnecting
                     || x.Health.State == PublisherState.Stopped && x.Health.PublicUrl is not null))) { return; }
-        var inputs = new LivePdfInputs(file, competition, _current?.Revision, timing, snapshot, _pdfSettingsRevision);
+        var inputs = new LivePdfInputs(file, competition, CurrentSeries?.Revision, timing, snapshot, _pdfSettingsRevision);
         var comparableInputs = _livePdfUsesTiming ? inputs : inputs with { Snapshot = null };
         if (comparableInputs == _preparedPdfInputs) { return; }
         _nextPdfOffer = DateTimeOffset.UtcNow.AddSeconds(5);
@@ -265,7 +265,7 @@ public sealed partial class MainViewModel
     {
         _preparingLivePdfs = true;
         var competition = inputs.Competition;
-        bool IsCurrentWorkspace() => !_liveDisposed && _livePanel == panel && _liveCompetitionId == competition
+        bool IsCurrentWorkspace() => !_liveDisposed && _livePanel == panel && LiveCompetitionId == competition
             && LivePdfCompetition == competition && workspace.FilePath == inputs.File && workspace.Timing == inputs.Timing;
         try
         {
@@ -296,7 +296,7 @@ public sealed partial class MainViewModel
                 }
                 return (AddCustomPdfs(generated, settings, x => staged.GetValueOrDefault(x.Id)), sourceRace is not null);
             });
-            if (!IsCurrentWorkspace() || _pdfSettingsRevision != inputs.SettingsRevision || _current?.Revision != inputs.SeriesRevision) { return; }
+            if (!IsCurrentWorkspace() || _pdfSettingsRevision != inputs.SettingsRevision || CurrentSeries?.Revision != inputs.SeriesRevision) { return; }
             _livePdfUsesTiming = usesTiming;
             _preparedPdfInputs = usesTiming ? inputs : inputs with { Snapshot = null };
             if (_lastPdfOffer?.CompetitionId == competition && _lastPdfOffer.Reports.SequenceEqual(selection.Reports)) { return; }
@@ -316,25 +316,25 @@ public sealed partial class MainViewModel
         var active = panel?.Channels.Where(x => x.Kind is PublisherKind.Local or PublisherKind.Cloud
             && x.Health.State is PublisherState.Starting or PublisherState.Running or PublisherState.Reconnecting).ToArray() ?? [];
         PdfLiveNotice = string.Join(" | ", (panel?.Channels ?? []).Where(x =>
-                x.Kind is PublisherKind.Local or PublisherKind.Cloud && x.Health.PdfCompetitionId == _liveCompetitionId
+                x.Kind is PublisherKind.Local or PublisherKind.Cloud && x.Health.PdfCompetitionId == LiveCompetitionId
                 && x.Health.PdfError is not null && (x.Health.PublicUrl is not null || x.Health.State == PublisherState.Starting))
             .Select(x => x.Kind + " · " + x.Health.PdfError));
         foreach (var row in PdfReports)
         {
             if (!row.Live) { row.LiveStatus = ""; continue; }
             var name = LivePdfName(row.Descriptor);
-            if (active.Length == 0 || (row.Descriptor.CompetitionId is { } race && race != _liveCompetitionId))
+            if (active.Length == 0 || (row.Descriptor.CompetitionId is { } race && race != LiveCompetitionId))
             {
                 row.LiveStatus = row.IsOutdated ? "Outdated. Regenerate to update the live copy."
                     : row.CanOpen ? "Selected for Local / Cloud" : "Generate this report to share it.";
                 continue;
             }
             row.LiveStatus = string.Join(" | ", active.Select(channel => channel.Kind + " · "
-                + (channel.Health.PdfCompetitionId == _liveCompetitionId
+                + (channel.Health.PdfCompetitionId == LiveCompetitionId
                     ? channel.Health.PdfStatus?.FirstOrDefault(x => x.FileName == name)?.Message ?? channel.Health.PdfError ?? "Waiting to publish"
                     : "Waiting to publish")));
         }
-        var offered = _liveCompetitionId is { } live
+        var offered = LiveCompetitionId is { } live
             ? CustomPdfRules.LiveNames(CustomPdfs.Where(x => x.Live && CustomPdfRules.IsOfferedTo(x.Info, live)).Select(x => x.Info), GeneratedLiveNames())
             : new Dictionary<Guid, string>();
         foreach (var row in CustomPdfs)
@@ -343,7 +343,7 @@ public sealed partial class MainViewModel
             if (active.Length == 0 || !offered.TryGetValue(row.Info.Id, out var name))
             { row.LiveStatus = "Selected for Local / Cloud"; continue; }
             row.LiveStatus = string.Join(" | ", active.Select(channel => channel.Kind + " · "
-                + (channel.Health.PdfCompetitionId == _liveCompetitionId
+                + (channel.Health.PdfCompetitionId == LiveCompetitionId
                     ? channel.Health.PdfStatus?.FirstOrDefault(x => x.FileName == name)?.Message ?? channel.Health.PdfError ?? "Waiting to publish"
                     : "Waiting to publish")));
         }

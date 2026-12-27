@@ -110,9 +110,9 @@ public sealed partial class MainViewModel
     private void RefreshResultsXmlInfo()
     {
         OnPropertyChanged(nameof(CanSendToFis)); OnPropertyChanged(nameof(CanSaveFisXml)); OnPropertyChanged(nameof(ResultsXmlReadyText));
-        if (_resultRace is null || _current is null || ResultsCompetition is null) { ResultsXmlFileName = ""; ResultsXmlState = ""; return; }
+        if (_resultRace is null || CurrentSeries is null || ResultsCompetition is null) { ResultsXmlFileName = ""; ResultsXmlState = ""; return; }
         try { ResultsXmlFileName = FisResultXml.FileName(_resultRace with { FirstList = _resultRace.FirstList with
-            { Plan = _resultRace.FirstList.Plan with { Competition = ResultsCompetition.Values } } }, _current.Values); }
+            { Plan = _resultRace.FirstList.Plan with { Competition = ResultsCompetition.Values } } }, CurrentSeries.Values); }
         catch (DomainValidationException ex) { ResultsXmlFileName = ""; ResultsXmlState = ex.Message; return; }
         ResultsXmlState = SelectedResultApproval is { } latest
             ? $"Latest saved revision {latest.Revision} · {latest.ApprovedAt.ToLocalTime():yyyy-MM-dd HH:mm}. A new revision is saved when the results or race information change."
@@ -124,7 +124,7 @@ public sealed partial class MainViewModel
     // so sending twice never adds revisions.
     private async Task<ApprovedResult> EnsureResultsXmlAsync()
     {
-        if (_resultRace is null || _resultFingerprint is null || ResultsCompetition is null || _current is null)
+        if (_resultRace is null || _resultFingerprint is null || ResultsCompetition is null || CurrentSeries is null)
         { throw new DomainValidationException("Reload complete race results first."); }
         if (!await FlushRaceInformationAsync()) { throw new DomainValidationException("Resolve unsaved race information before creating the XML."); }
         if (_resultsRuleProfile is null || _reviewedPenalty is null)
@@ -134,7 +134,7 @@ public sealed partial class MainViewModel
         if (await CommittedResultFingerprintAsync(ResultsCompetition.Id, ResultsCompetition.Values.RunCount) != _resultFingerprint)
         { throw new DomainValidationException("Timing or start-list data changed since the results were loaded. Press Refresh timing and check the results before sending."); }
         var committed = await workspace.ReadAsync();
-        if (committed.Competitions.FirstOrDefault(x => x.Id == ResultsCompetition.Id)?.Values != ResultsCompetition.Values || committed.Values != _current.Values)
+        if (committed.Competitions.FirstOrDefault(x => x.Id == ResultsCompetition.Id)?.Values != ResultsCompetition.Values || committed.Values != CurrentSeries.Values)
         { throw new DomainValidationException("The competition or series details changed since the results were loaded. Press Refresh timing and check the results before sending."); }
         var penalty = CalculateCurrentPenalty();
         var information = CurrentRaceInformation(ResultsCompetition);
@@ -144,18 +144,14 @@ public sealed partial class MainViewModel
             information.Runs.Select(x => new FisRunXmlDetails(x.Gates ?? 0, x.TurningGates ?? 0, x.StartTime, x.CourseSetter)).ToArray(), information);
         var xmlRace = _resultRace with { FirstList = _resultRace.FirstList with
         { Plan = _resultRace.FirstList.Plan with { Competition = ResultsCompetition.Values } } };
-        var xml = FisResultXml.Create(xmlRace, _current.Values, penalty, metadata);
+        var xml = FisResultXml.Create(xmlRace, CurrentSeries.Values, penalty, metadata);
         var competitionId = ResultsCompetition.Id;
         var path = workspace.FilePath;
-        var expectedRevision = _current.Revision;
-        var operatorName = string.IsNullOrWhiteSpace(TimingOperator) ? "Results operator" : TimingOperator;
         var backup = _automaticBackup;
         var saved = await workspace.ApproveResultAsync(new(competitionId, _resultRace.FirstList.Id, _resultRace.SecondList?.Id,
-            _resultFingerprint, _current.Revision, operatorName, FisResultXml.FileName(xmlRace, _current.Values), xml,
+            _resultFingerprint, CurrentSeries.Revision, Operator, FisResultXml.FileName(xmlRace, CurrentSeries.Values), xml,
             penalty.Calculated, penalty.Applied, information));
         backup?.RequestBoundary();
-        if (workspace.FilePath == path && _current is not null)
-        { _current = _current with { Revision = Math.Max(_current.Revision, expectedRevision + 1) }; }
         if (workspace.FilePath == path && ResultsCompetition?.Id == competitionId)
         {
             // The event file decides in one transaction whether this XML is a new revision or the latest one again.

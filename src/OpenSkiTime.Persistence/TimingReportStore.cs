@@ -73,13 +73,13 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         if (submission.ApprovalId == Guid.Empty || submission.Uuid == Guid.Empty || string.IsNullOrWhiteSpace(submission.Status)
             || submission.Response.Length > 1_000_000 || submission.Status.Length > 20_000)
         { throw new DomainValidationException("The timing report submission status is invalid."); }
-        var result = await WriteDeskAsync(async (db, series) =>
+        var result = await WriteDeskAsync(RaceChange.TimingReport, async (db, series) =>
         {
             if (!await db.Set<ApprovedTimingReportRow>().AnyAsync(x => x.Id == submission.ApprovalId, ct))
             { throw new DomainValidationException("The approved timing report no longer exists."); }
             db.Add(new TimingReportSubmissionRow { ApprovalId = submission.ApprovalId, Uuid = submission.Uuid,
                 Status = submission.Status, Response = submission.Response, At = submission.At }); return 0;
-        }, expectedSeriesRevision, ct, allowCaptureOwner: true);
+        }, expectedSeriesRevision, ct);
         return result.Revision;
     }
     public async Task<SavedTimingReport?> ReadTimingReportAsync(Guid competitionId, CancellationToken ct = default)
@@ -104,14 +104,14 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         // Capture one immutable representation before awaiting; callers cannot mutate array contents mid-commit.
         var json = JsonSerializer.Serialize(draft);
         if (json.Length > 2_000_000) { throw new DomainValidationException("Timing report data is too large."); }
-        var saved = await WriteDeskAsync(async (db, series) =>
+        var saved = await WriteDeskAsync(RaceChange.TimingReport, async (db, series) =>
         {
             if (!await db.Competitions.AnyAsync(x => x.Id == draft.CompetitionId, ct)) { throw new DomainValidationException("Choose an existing competition."); }
             var revision = (await db.Set<TimingReportRow>().Where(x => x.CompetitionId == draft.CompetitionId).MaxAsync(x => (int?)x.Revision, ct) ?? 0) + 1;
             db.Add(new TimingReportRow { CompetitionId = draft.CompetitionId, Revision = revision, ValuesJson = json,
                 SavedAt = at, Operator = operatorName.Trim(), Reason = reason.Trim() });
             return revision;
-        }, expectedSeriesRevision, ct, allowCaptureOwner: true);
+        }, expectedSeriesRevision, ct);
         return saved.Revision;
     }
     public async Task<IReadOnlyList<TimingReportImage>> ReadTimingReportImagesAsync(Guid competitionId, CancellationToken ct = default)
@@ -137,12 +137,12 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         await _captureOwnership.WaitAsync(ct);
         try
         {
-            var saved = await WriteDeskAsync(async (db, series) =>
+            var saved = await WriteDeskAsync(RaceChange.TimingReport, async (db, series) =>
             {
                 var ids = rows.Select(x => x.CompetitionId).Distinct().ToArray();
                 if (await db.Competitions.CountAsync(x => ids.Contains(x.Id), ct) != ids.Length) { throw new DomainValidationException("An image competition no longer exists."); }
                 db.AddRange(rows); return rows.Length;
-            }, expectedSeriesRevision, ct, allowCaptureOwner: true);
+            }, expectedSeriesRevision, ct);
             return saved.Revision;
         }
         finally { _captureOwnership.Release(); }
@@ -206,7 +206,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         await _captureOwnership.WaitAsync(ct);
         try
         {
-        var saved = await WriteDeskAsync(async (db, series) =>
+        var saved = await WriteDeskAsync(RaceChange.TimingReport, async (db, series) =>
         {
             var state = await LoadReportTimingAsync(db, request.CompetitionId, request.DraftRevision, ct);
             var row = state.Row; var draft = state.Draft; var sources = state.Sources;
@@ -231,7 +231,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
                 DraftRevision = draftRevision, SourceFingerprint = draft.SourceFingerprint, ApprovedAt = request.At,
                 ApprovedBy = request.ApprovedBy.Trim(), XmlFileName = TimingReportXml.FileName(draft), Xml = xml };
             db.Add(approved); return Approval(approved);
-        }, request.ExpectedSeriesRevision, ct, allowCaptureOwner: true);
+        }, request.ExpectedSeriesRevision, ct);
         return saved.Value;
         }
         finally { _captureOwnership.Release(); }

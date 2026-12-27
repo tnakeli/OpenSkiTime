@@ -360,7 +360,7 @@ public sealed partial class MainViewModel
                 : _drawGender is null ? MixedEntriesReason(competition, entrants)
                 : string.Empty;
             if (!IsRunAvailable(desk, DrawRun)) { _settingDraw = true; DrawRun = 1; _settingDraw = false; }
-            if (_current is not null) { _current = _current with { Revision = competitors.Revision }; }
+            workspace.Session.AdoptRevision(competitors.Revision);
             var fieldRevisions = desk.Revisions.Where(x => !flex || x.Plan.Gender == fieldGender).ToArray();
             var lists = fieldRevisions.Where(x => x.Plan.RunNumber == DrawRun).OrderByDescending(x => x.Revision).ToArray();
             var first = fieldRevisions.Where(x => x.Plan.RunNumber == 1)
@@ -535,7 +535,7 @@ public sealed partial class MainViewModel
                 if (DrawRun != 2 || _sourceRun is null) { throw new DomainValidationException("This profile currently supports Run 2 only."); }
                 plan = ReplayManualMoves(FisStartOrder.SecondRun(_sourceRun, _sourceTiming?.ToRunFinishes() ?? DrawResults.Select(x => x.Read()).ToArray(), DrawReverseCount));
             }
-            await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, workspace.Environment.AccountName,
+            await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Operator,
                 StartListSaveReason(), Clock.GetUtcNow(), _sourceTimingVersion));
             await LoadDrawAsync();
             SetStatus(DrawRun == 1 && IsDrawFis && DrawPointsListText.Length > 0 ? "Start list saved. " + DrawPointsListText : "Start list saved.");
@@ -605,7 +605,7 @@ public sealed partial class MainViewModel
             { throw new DomainValidationException("Create the start list to apply the changed Run 1 results or reversal, or discard them, before editing the start order."); }
             EnsureDeskClean(includeDrawInput: false);
             var plan = change.Kind == StartListChangeKind.Move ? FisStartOrder.ApplyNewMove(revision.Plan, change) : FisStartOrder.Apply(revision.Plan, change);
-            await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, workspace.Environment.AccountName,
+            await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Operator,
                 revisionReason.Length > 200 ? revisionReason[..200] : revisionReason, change.Jury?.At ?? Clock.GetUtcNow(), revision.SourceTimingVersion));
             if (change.Kind == StartListChangeKind.Move) { DrawMoveToPosition = string.Empty; DrawMoveReason = string.Empty; DrawMoveJuryReference = string.Empty; DrawMoveOperator = string.Empty; }
             await LoadDrawAsync();

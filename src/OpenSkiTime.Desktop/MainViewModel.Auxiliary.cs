@@ -86,7 +86,7 @@ public sealed partial class MainViewModel
                 sources.Add(created); inputs.Add(new(created, device.Options with { RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting }));
             }
             if (generation != _backupClockGeneration) { return; }
-            await auxiliary.StartAsync(listId, AuxiliaryTimingRole.B, inputs, TimingOperator, live: true);
+            await auxiliary.StartAsync(listId, AuxiliaryTimingRole.B, inputs, Operator, live: true);
             sources.Clear(); // owned by the auxiliary capture from here on
             if (generation != _backupClockGeneration || workspace.Timing?.IsActive != true)
             { await auxiliary.StopAsync(AuxiliaryTimingRole.B); return; }

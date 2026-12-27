@@ -129,7 +129,18 @@ public sealed partial class MainViewModel
     [ObservableProperty] private bool _showAllTimingObservations;
     [ObservableProperty] private bool _showTimingHistory;
     [ObservableProperty] private string _timingDeviceDate = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    [ObservableProperty] private string _timingOperator = workspace.Environment.AccountName;
+    // The operator name as typed (Settings > Timing devices, classification dialog). Everything saved carries Operator.
+    public string TimingOperator
+    {
+        get => workspace.Session.OperatorText;
+        set
+        {
+            if (workspace.Session.OperatorText == value) { return; }
+            workspace.Session.OperatorText = value;
+            OnPropertyChanged();
+        }
+    }
+    internal string Operator => workspace.Session.Operator;
     [ObservableProperty] private string _timingConnection = "Disconnected";
     [ObservableProperty] private string _timingHoldSummary = "";
     [ObservableProperty] private string _timingAlarm = "";
@@ -350,7 +361,7 @@ public sealed partial class MainViewModel
         { await HoldTimingChannelsAsync(timing); }
         var changingRun = timing.ListId != list.Id;
         // The saved series, not the race list: the intermediate count can change in timing without a list reload.
-        var currentCompetition = (_current?.Competitions ?? Competitions).Single(x => x.Id == destination.Competition.Id);
+        var currentCompetition = (CurrentSeries?.Competitions ?? Competitions).Single(x => x.Id == destination.Competition.Id);
         if (changingRun || !timing.IsActive) { await SelectTimingRunAsync(timing, list.Id); }
         else if (_timingList?.Plan.Competition.IntermediateCount != currentCompetition.Values.IntermediateCount)
         { await timing.RefreshIntermediateCountAsync(); }
@@ -453,7 +464,6 @@ public sealed partial class MainViewModel
         if (TimingCompetition is not { } shown || _timingList is null) { return; }
         _timingIntermediatesNote = "";
         var series = await workspace.ReadAsync();
-        var read = series.Revision;
         var competition = series.Competitions.Single(x => x.Id == shown.Id);
         var saved = competition.Values.IntermediateCount;
         if (configured != saved)
@@ -468,14 +478,9 @@ public sealed partial class MainViewModel
         }
         // Only the competition the timing saved is taken over: a change another window made meanwhile stays unseen, so
         // a later save of this window's series values is still a conflict rather than silently overwriting it.
-        if (_current is { } known && known.Id == series.Id)
+        if (CurrentSeries?.Id == series.Id)
         {
-            var seen = known.Revision == read;
-            _current = known with
-            {
-                Competitions = known.Competitions.Select(x => x.Id == competition.Id ? competition : x).ToArray(),
-                Revision = seen ? series.Revision : known.Revision,
-            };
+            workspace.Session.AdoptCompetition(competition);
             ShowSavedCompetition(competition);
         }
         TimingCompetition = competition;
@@ -588,7 +593,7 @@ public sealed partial class MainViewModel
             var bib = action == "assign" ? ReadBib(ObservationBibText) : null;
             var reason = TimingReason.Trim();
             if (reason.Length == 0 && selected.State == "Unassigned" && action == "assign") { reason = "Bib identified by operator"; }
-            await timing.CorrectAsync(new(DecisionKind.Assignment, selected.Key, Bib: bib, Ignored: action == "ignore"), TimingOperator, reason);
+            await timing.CorrectAsync(new(DecisionKind.Assignment, selected.Key, Bib: bib, Ignored: action == "ignore"), Operator, reason);
             RefreshTiming();
         });
     }
@@ -617,7 +622,7 @@ public sealed partial class MainViewModel
         var reason = string.IsNullOrWhiteSpace(TimingReason)
             ? classification is null ? "Operator cleared classification" : "Operator marked " + status
             : TimingReason;
-        await timing.CorrectStatusesAsync(bibs, classification, TimingOperator, reason);
+        await timing.CorrectStatusesAsync(bibs, classification, Operator, reason);
         RefreshTiming();
     }
 
@@ -649,7 +654,7 @@ public sealed partial class MainViewModel
             var reason = string.IsNullOrWhiteSpace(TimingReason)
                 ? status is null ? "Operator cleared classification" : "Operator reviewed " + status
                 : TimingReason.Trim();
-            await timing.CorrectStatusesAsync([row.Bib], status, TimingOperator, reason, disqualification: dsq);
+            await timing.CorrectStatusesAsync([row.Bib], status, Operator, reason, disqualification: dsq);
             RefreshTiming();
             SetStatus($"Bib {row.Bib}: classification saved with correction history.");
         });
@@ -662,7 +667,7 @@ public sealed partial class MainViewModel
         {
             if (SelectedTimingRow is not { } row || workspace.Timing is not { } timing) { return; }
             long? time = string.IsNullOrWhiteSpace(CorrectedTimeText) ? null : RunResultInput.ParseTime(CorrectedTimeText);
-            await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: row.Result.CompetitorId, Hundredths: time), TimingOperator, TimingReason);
+            await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: row.Result.CompetitorId, Hundredths: time), Operator, TimingReason);
             RefreshTiming();
         });
     }
@@ -673,7 +678,7 @@ public sealed partial class MainViewModel
         await GuardAsync(async () =>
         {
             if (SelectedTimingHistory is not { } change || workspace.Timing is not { } timing) { return; }
-            await timing.UndoAsync(change.Id, TimingOperator, string.IsNullOrWhiteSpace(TimingReason) ? "Undo selected change" : TimingReason);
+            await timing.UndoAsync(change.Id, Operator, string.IsNullOrWhiteSpace(TimingReason) ? "Undo selected change" : TimingReason);
             RefreshTiming();
         });
     }

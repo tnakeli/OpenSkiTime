@@ -1,0 +1,6 @@
+<Project>
+  <ItemGroup>
+    <!-- Taking the gates of an open event file in the wrong order fails at once in every test (OrderedGate). -->
+    <RuntimeHostConfigurationOption Include="OpenSkiTime.CheckLockOrder" Value="true" />
+  </ItemGroup>
+</Project>

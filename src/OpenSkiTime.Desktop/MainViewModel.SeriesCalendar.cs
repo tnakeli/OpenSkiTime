@@ -28,7 +28,7 @@ public sealed partial class MainViewModel
     partial void OnSelectedSeriesCalendarEventChanged(FisCalendarEvent? value)
     {
         SeriesCalendarCompetitions.Clear();
-        _calendarPreviewRevision = _current?.Revision;
+        _calendarPreviewRevision = CurrentSeries?.Revision;
         var races = value?.Competitions ?? [];
         var existing = IsCreatingNew ? [] : Competitions.Select(x => x.Values).ToArray();
         // The save rejects an ambiguous match; the preview then shows the races as supplied.
@@ -103,7 +103,7 @@ public sealed partial class MainViewModel
     private async Task UseSeriesCalendarEventAsync()
     {
         if (IsSeriesCalendarBusy || SelectedSeriesCalendarEvent is not { } selected) { return; }
-        if (_calendarPreviewRevision != _current?.Revision)
+        if (_calendarPreviewRevision != CurrentSeries?.Revision)
         { SetStatus("The series changed after the calendar preview. Select the event again and review the updated preview.", true); return; }
         var preview = SeriesCalendarCompetitions.ToArray();
         IsSeriesCalendarBusy = true;
@@ -117,11 +117,11 @@ public sealed partial class MainViewModel
                 if (IsDrawBusy || workspace.Timing?.IsActive == true)
                 { throw new DomainValidationException("Finish drawing and leave the Timing view before importing the calendar."); }
                 if (!await FlushRaceInformationAsync()) { return; }
-                var revision = _current?.Revision;
+                var revision = CurrentSeries?.Revision;
                 SeriesCalendarStatus = "Checking selected competition codices…";
                 await new FisRaceInformationClient(_informationHttp).ValidateCalendarEventAsync(selected, _fisStore.ReadApiKey() ?? "");
                 if (generation != _calendarBrowseGeneration || path != workspace.FilePath || creating != IsCreatingNew
-                    || revision != _current?.Revision || SelectedSeriesCalendarEvent != selected)
+                    || revision != CurrentSeries?.Revision || SelectedSeriesCalendarEvent != selected)
                 { SeriesCalendarStatus = "The series or selection changed. Review the event again before importing."; return; }
                 var values = new SeriesValues(!IsCreatingNew && !selected.HasEventName ? Name : selected.Name,
                     string.IsNullOrWhiteSpace(selected.Location) ? Location : selected.Location,
@@ -140,7 +140,7 @@ public sealed partial class MainViewModel
                 }
                 else
                 {
-                    var details = await workspace.ApplyCalendarAsync(values, preview, _current!.Revision);
+                    var details = await workspace.ApplyCalendarAsync(values, preview, CurrentSeries!.Revision);
                     Apply(details);
                     InvalidateCompetitionInformation(details.Competitions.Select(x => x.Id));
                     if (_editingCompetitionId is { } id) { SelectedCompetition = Competitions.FirstOrDefault(x => x.Id == id); }

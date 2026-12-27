@@ -35,9 +35,9 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(HasCompetitionHomologations));
         CompetitionHomologationStatus = "";
         var date = values?.Date ?? AsDate(CompetitionDateText, "Competition date");
-        CompetitionSeason = (c?.Season ?? FisSeason.FromSeries(_current?.Values.Season ?? Season, date)).ToString(CultureInfo.InvariantCulture);
-        CompetitionLocation = c?.Location ?? _current?.Values.Location ?? "";
-        CompetitionNation = c?.Nation ?? _current?.Values.Nation ?? "";
+        CompetitionSeason = (c?.Season ?? FisSeason.FromSeries(CurrentSeries?.Values.Season ?? Season, date)).ToString(CultureInfo.InvariantCulture);
+        CompetitionLocation = c?.Location ?? CurrentSeries?.Values.Location ?? "";
+        CompetitionNation = c?.Nation ?? CurrentSeries?.Values.Nation ?? "";
         CompetitionCalendarCategory = c?.Category ?? ""; CompetitionGender = CompetitionGenderLabels.Format(c?.Gender);
         CompetitionTdLastName = c?.TechnicalDelegate?.LastName ?? "";
         CompetitionTdFirstName = c?.TechnicalDelegate?.FirstName ?? "";

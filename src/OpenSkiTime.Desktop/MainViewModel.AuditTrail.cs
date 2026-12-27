@@ -260,7 +260,7 @@ public sealed partial class MainViewModel
 
     [RelayCommand] private void ReviewDebugBundle()
     {
-        _reviewedBundleFile = workspace.FilePath; _reviewedBundleId = _current?.Id; IncludeDebugSeries = false; IncludeDebugDescription = false;
+        _reviewedBundleFile = workspace.FilePath; _reviewedBundleId = CurrentSeries?.Id; IncludeDebugSeries = false; IncludeDebugDescription = false;
         DebugBundleStatus = ""; SavedDebugBundlePath = null; IsDebugBundleReviewOpen = true;
         OnPropertyChanged(nameof(CanIncludeDebugSeries)); OnPropertyChanged(nameof(DebugBundlePreview));
     }

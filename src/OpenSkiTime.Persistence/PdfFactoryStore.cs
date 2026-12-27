@@ -69,6 +69,7 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
     private async Task SavePdfSettingAsync(string id, string json, CancellationToken ct, string? requiredKey = null, string? expectedSha256 = null)
     {
         CheckOpen();
+        using var lease = EnterChange(RaceChange.PdfSettings);
         try
         {
             await using var connection = await OpenPdfConnectionAsync(SqliteOpenMode.ReadWrite, ct);

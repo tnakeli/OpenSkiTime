@@ -10,7 +10,7 @@ internal sealed partial class SqliteSeriesFileSession : ILateEntryStore
 {
     public Task<DeskMutationResult<StartListRevision>> AddLateCompetitorAsync(AddLateCompetitor request, LateEntryTimingState? timing,
         CancellationToken ct = default)
-        => WriteDeskAsync(async (db, series) =>
+        => WriteDeskAsync(RaceChange.LateEntry, async (db, series) =>
         {
             var row = await db.StartLists.SingleOrDefaultAsync(x => x.Id == request.ListId, ct)
                 ?? throw new DomainValidationException("Select a saved Run 1 start list.");
@@ -163,7 +163,7 @@ internal sealed partial class SqliteSeriesFileSession : ILateEntryStore
                     existingList is null ? [incomingList!] : [], ct);
             }
             return list with { Plan = updated, HasCapture = hasCapture };
-        }, request.ExpectedRevision, ct, allowCaptureOwner: true);
+        }, request.ExpectedRevision, ct);
 
     private static bool HasStartEvidence(TimingResult result, IReadOnlyList<TimingAudit> audit)
         => result.Status is TimingStatus.OnCourse or TimingStatus.Finished or TimingStatus.DNF or TimingStatus.DSQ or TimingStatus.Review

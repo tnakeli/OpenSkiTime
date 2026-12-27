@@ -61,7 +61,7 @@ internal sealed partial class SqliteSeriesFileSession
     }
 
     public Task<CustomPdfInfo> RenameCustomPdfAsync(Guid id, string title, DateTimeOffset at, CancellationToken ct = default)
-        => InPdfTransactionAsync(async (connection, transaction) =>
+        => ChangePdfSettingsAsync(async (connection, transaction) =>
         {
             var info = await RequireInfoAsync(connection, transaction, id, ct);
             var updated = info with { Title = title, UpdatedAt = at };
@@ -98,7 +98,7 @@ internal sealed partial class SqliteSeriesFileSession
     /// </summary>
     public async Task RemoveCustomPdfAsync(Guid id, CancellationToken ct = default)
     {
-        await InPdfTransactionAsync<bool>(async (connection, transaction) =>
+        await ChangePdfSettingsAsync(async (connection, transaction) =>
         {
             var info = await RequireInfoAsync(connection, transaction, id, ct);
             await DeleteRowAsync(connection, transaction, info.ReportId, ct);
@@ -119,8 +119,8 @@ internal sealed partial class SqliteSeriesFileSession
         try
         {
             if (!await HasOrphanedCustomDataAsync(ct)) { return; }
-            FileStream lease;
-            try { lease = AcquireIdleWriteLease(); }
+            FileStream? lease;
+            try { lease = EnterChange(RaceChange.CustomPdfContent); }
             catch (SeriesFileException) { return; }
             using (lease)
             {
@@ -241,8 +241,8 @@ internal sealed partial class SqliteSeriesFileSession
     /// </summary>
     private async Task<T> InBulkPdfTransactionAsync<T>(Func<SqliteConnection, SqliteTransaction, Task<T>> action, CancellationToken ct)
     {
-        FileStream lease;
-        try { lease = AcquireIdleWriteLease(); }
+        FileStream? lease;
+        try { lease = EnterChange(RaceChange.CustomPdfContent); }
         catch (SeriesFileException ex)
         { throw new SeriesFileException("Timing is being captured in this event file. Add or replace the custom PDF after leaving the Timing view; renaming, removing and the Live selection stay available.", ex); }
         using (lease)
@@ -253,6 +253,12 @@ internal sealed partial class SqliteSeriesFileSession
                 return await action(connection, transaction);
             }, ct);
         }
+    }
+
+    private async Task<T> ChangePdfSettingsAsync<T>(Func<SqliteConnection, SqliteTransaction, Task<T>> action, CancellationToken ct)
+    {
+        using var lease = EnterChange(RaceChange.PdfSettings);
+        return await InPdfTransactionAsync(action, ct);
     }
 
     private async Task<T> InPdfTransactionAsync<T>(Func<SqliteConnection, SqliteTransaction, Task<T>> action, CancellationToken ct)

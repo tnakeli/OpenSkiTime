@@ -19,11 +19,14 @@ public sealed partial class SeriesWorkspace
 {
     public Task<DeskMutationResult<StartListRevision>> AddLateCompetitorAsync(AddLateCompetitor request,
         CancellationToken ct = default)
-        => WithSessionAsync(async session =>
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ChangeAsync(request.ExpectedRevision, async session =>
         {
             var lateEntries = session as ILateEntryStore ?? throw new SeriesFileException("Late entry storage is unavailable.");
             return Timing is { } timing
                 ? await timing.AddLateCompetitorAsync(request.ListId, (snapshot, token) => lateEntries.AddLateCompetitorAsync(request, snapshot, token), ct)
                 : await lateEntries.AddLateCompetitorAsync(request, null, ct);
         }, ct);
+    }
 }

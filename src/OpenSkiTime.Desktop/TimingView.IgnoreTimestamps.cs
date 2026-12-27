@@ -60,7 +60,7 @@ public sealed partial class TimingView
         }
 
         var commit = vm.PrepareTimestampIgnore(cells);
-        var dialog = new IgnoreTimestampsDialog(cells, vm.TimingOperator);
+        var dialog = new IgnoreTimestampsDialog(cells, vm.Operator);
         TimestampIgnoreDialog = dialog;
         try
         {

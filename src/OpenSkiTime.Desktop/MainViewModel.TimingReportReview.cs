@@ -101,12 +101,12 @@ public sealed partial class MainViewModel
         if ((await workspace.ReadTimingReportAsync(_reportDraft.CompetitionId))?.Revision != _reportSaved?.Revision)
         { throw new DomainValidationException("The saved report changed. Reopen the report before sending it."); }
         var persistedSeries = await workspace.ReadAsync();
-        if (persistedSeries.Competitions.FirstOrDefault(x => x.Id == _reportDraft.CompetitionId)?.Values != ReportCompetition?.Values || persistedSeries.Values != _current?.Values)
+        if (persistedSeries.Competitions.FirstOrDefault(x => x.Id == _reportDraft.CompetitionId)?.Values != ReportCompetition?.Values || persistedSeries.Values != CurrentSeries?.Values)
         { throw new DomainValidationException("The competition or series details changed since the report was opened. Reopen the report before sending it."); }
         var current = ReadReportDraft();
         var unchanged = _reportSaved is not null && !HasTimingReportEdits
             && System.Text.Json.JsonSerializer.Serialize(current) == System.Text.Json.JsonSerializer.Serialize(_reportSaved.Values);
-        if (unchanged) { ReportValidation = string.Join("\n", TimingReportXml.Validate(current)); _current = await workspace.ReadAsync(); }
+        if (unchanged) { ReportValidation = string.Join("\n", TimingReportXml.Validate(current)); await workspace.ReloadAsync(); }
         else { await SaveReportCoreAsync(); }
         // Missing fields do not hide what blocks the timing: the event file reports readiness before it checks the fields.
         var fieldErrors = ReportValidation;
@@ -114,7 +114,7 @@ public sealed partial class MainViewModel
         // same checks of the draft, the timing and the series revision, so a reused revision is never older than the data.
         ApprovedTimingReport approved;
         var request = new ApproveTimingReportRequest(_reportDraft!.CompetitionId, _reportSaved!.Revision,
-            _current!.Revision, TimingOperator, Clock.GetUtcNow(), ReportSoftwareVersion);
+            CurrentSeries!.Revision, Operator, Clock.GetUtcNow(), ReportSoftwareVersion);
         var backup = _automaticBackup;
         try { approved = await workspace.ApproveTimingReportAsync(request); }
         // The event file explains what blocks approval (shared readiness check): show it as the list of blockers, not as one error.
@@ -128,7 +128,7 @@ public sealed partial class MainViewModel
         backup?.RequestBoundary();
         if (ReportApprovals.All(x => x.Id != approved.Id)) { ReportApprovals.Insert(0, approved); }
         SelectedReportApproval = ReportApprovals.First(x => x.Id == approved.Id);
-        _current = await workspace.ReadAsync();
+        await workspace.ReloadAsync();
         return approved;
     }
 

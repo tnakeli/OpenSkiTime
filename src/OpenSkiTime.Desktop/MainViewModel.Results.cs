@@ -59,7 +59,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(WindowTitle));
         if (IsResultsSection && !_selectingResultsCompetition)
         {
-            if (value is not null) { SetActiveRace(value, _activeRaceId == value.Id ? _activeRaceRun : 1, _activeRaceSection); }
+            if (value is not null) { SetActiveRace(value, ActiveRaceId == value.Id ? ActiveRaceRun : 1, _activeRaceSection); }
             _ = LoadResultsAsync();
         }
         else if (value is not null && !workspace.IsOpen)
@@ -79,7 +79,7 @@ public sealed partial class MainViewModel
         finally { _selectingResultsCompetition = false; }
         if (competition is not null)
         {
-            SetActiveRace(competition, _activeRaceId == competition.Id ? _activeRaceRun : 1, _activeRaceSection);
+            SetActiveRace(competition, ActiveRaceId == competition.Id ? ActiveRaceRun : 1, _activeRaceSection);
         }
         await LoadResultsAsync();
     }
@@ -127,9 +127,9 @@ public sealed partial class MainViewModel
         ResultsState = "Loading timing and approved revisions…";
         await GuardAsync(async () =>
         {
-            _current = await workspace.ReadAsync();
+            var series = await workspace.ReloadAsync();
             if (load != _resultsLoad) { return; }
-            var currentCompetition = _current.Competitions.FirstOrDefault(x => x.Id == competition.Id);
+            var currentCompetition = series.Competitions.FirstOrDefault(x => x.Id == competition.Id);
             if (currentCompetition is null || currentCompetition.Values != competition.Values)
             {
                 ResultsState = "Competition details changed. Reopen Results to review the current race.";

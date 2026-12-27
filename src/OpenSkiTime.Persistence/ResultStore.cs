@@ -50,7 +50,7 @@ internal sealed partial class SqliteSeriesFileSession : IResultStore
             { throw new DomainValidationException("The FIS XML does not match the approved penalty and result structure."); }
         }
         catch (System.Xml.XmlException ex) { throw new DomainValidationException("The generated FIS XML is invalid: " + ex.Message); }
-        var result = await WriteDeskAsync(async (db, series) =>
+        var result = await WriteDeskAsync(RaceChange.ResultApproval, async (db, series) =>
         {
             var competition = await db.Competitions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.CompetitionId, ct)
                 ?? throw new DomainValidationException("The competition no longer exists.");

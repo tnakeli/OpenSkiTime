@@ -117,12 +117,12 @@ public sealed partial class MainViewModel
         SwitchSection(WorkspaceSection.TimingReport);
         if (!IsTimingReportSection) { return; }
         await TimingListeningTask; // capture of the view just left has ended
-        var race = Competitions.FirstOrDefault(x => x.Id == _activeRaceId) ?? Competitions.FirstOrDefault();
+        var race = Competitions.FirstOrDefault(x => x.Id == ActiveRaceId) ?? Competitions.FirstOrDefault();
         if (race is null) { ReportStatus = "Add a competition in Competitions first."; return; }
         if (!await FlushTimingReportAsync()) { return; }
         ReportCompetition = race;
         await LoadTimingReportAsync();
-        SetActiveRace(race, _activeRaceId == race.Id && _activeRaceRun > 0 ? _activeRaceRun : 1, _activeRaceSection);
+        SetActiveRace(race, ActiveRaceId == race.Id && ActiveRaceRun > 0 ? ActiveRaceRun : 1, _activeRaceSection);
     }
 
     public async Task SelectReportCompetitionAsync(CompetitionDetails competition)
@@ -130,7 +130,7 @@ public sealed partial class MainViewModel
         ArgumentNullException.ThrowIfNull(competition);
         if (!await FlushTimingReportAsync()) { return; }
         ReportCompetition = competition;
-        SetActiveRace(competition, _activeRaceId == competition.Id ? _activeRaceRun : 1, _activeRaceSection);
+        SetActiveRace(competition, ActiveRaceId == competition.Id ? ActiveRaceRun : 1, _activeRaceSection);
         await LoadTimingReportAsync();
     }
 
@@ -181,7 +181,7 @@ public sealed partial class MainViewModel
             _reportFile = file; _reportSaved = saved; _reportDraft = draft;
             await PopulateReportAsync(draft, autoFill: true);
             var importRun = sameReport && (previousImportRun is null || ReportRuns.Any(x => x.Run == previousImportRun)) ? previousImportRun
-                : sources.Any(x => x.List.Plan.RunNumber == _activeRaceRun) ? _activeRaceRun : sources.FirstOrDefault()?.List.Plan.RunNumber;
+                : sources.Any(x => x.List.Plan.RunNumber == ActiveRaceRun) ? ActiveRaceRun : sources.FirstOrDefault()?.List.Plan.RunNumber;
             _reportRefreshingImportChoices = true;
             try
             {
@@ -199,7 +199,7 @@ public sealed partial class MainViewModel
             HasTimingReportEdits = false;
             ReportStatus = sources.Count == 0 ? "No saved start list yet. Equipment and synchronization can be prepared now."
                 : stale && saved is not null ? "" : "Current competition timing data. Changes are saved automatically.";
-            _current = await workspace.ReadAsync();
+            await workspace.ReloadAsync();
             UpdateReportPreviewValidity();
             NotifyReportDefaults(); OnPropertyChanged(nameof(ReportIdentity)); RefreshReportXmlInfo();
         });
@@ -373,7 +373,7 @@ public sealed partial class MainViewModel
             { throw new DomainValidationException("The saved report changed. Reopen the report before editing it further."); }
             try
             {
-                await workspace.SaveTimingReportAsync(draft, current.Revision, TimingOperator, ReportChangeReason, Clock.GetUtcNow());
+                await workspace.SaveTimingReportAsync(draft, current.Revision, Operator, ReportChangeReason, Clock.GetUtcNow());
                 break;
             }
             // Another local editor can commit unrelated series metadata while we read.
@@ -382,7 +382,7 @@ public sealed partial class MainViewModel
         }
         _reportSaved = await workspace.ReadTimingReportAsync(draft.CompetitionId);
         if (generation == _reportEditGeneration) { _reportDraft = draft; HasTimingReportEdits = false; }
-        _current = await workspace.ReadAsync();
+        await workspace.ReloadAsync();
         ReportValidation = string.Join("\n", TimingReportXml.Validate(draft));
         if (!HasTimingReportEdits) { ReportStatus = "All changes saved."; SetStatus(ReportStatus); }
         }

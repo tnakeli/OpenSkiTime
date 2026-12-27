@@ -456,7 +456,7 @@ public sealed partial class MainViewModel
             await GuardAsync(async () =>
             {
                 await TimingListeningTask; // timing of the view just left has ended before this saves
-                var series = _current ?? throw new SeriesFileException("Open an event series first.");
+                var series = CurrentSeries ?? throw new SeriesFileException("Open an event series first.");
                 var unapproved = _allCompetitorRows.Where(x => x.NeedsApproval && !x.WarningApproved).ToArray();
                 if (unapproved.Length > 0) { throw new DomainValidationException(RevealUnconfirmedMatch(unapproved)); }
                 var changedRows = _allCompetitorRows.Where(x => x.HasPendingChanges && !x.IsPendingDelete).ToArray();
@@ -475,7 +475,6 @@ public sealed partial class MainViewModel
                 var deletes = _allCompetitorRows.Where(x => x.IsPendingDelete && x.Id is not null)
                     .Select(x => x.Id!.Value).ToArray();
                 var result = await workspace.ApplyDeskBatchAsync(new DeskBatch(series.Id, series.Revision, rows, deletes, lists));
-                _current = series with { Revision = result.Revision };
                 await LoadCompetitorDeskAsync();
                 ImportWarnings.Clear();
                 SetStatus($"Saved {result.Created} new, {result.Updated} changed and {result.Deleted} deleted competitors.");
@@ -524,7 +523,7 @@ public sealed partial class MainViewModel
         {
             EnsureDeskClean();
             await TimingListeningTask; // timing of the view just left has ended before this saves
-            var series = _current ?? throw new SeriesFileException("Open an event series first.");
+            var series = CurrentSeries ?? throw new SeriesFileException("Open an event series first.");
             if (!int.TryParse(CategoryMinYearText, NumberStyles.None, CultureInfo.InvariantCulture, out var min)
                 || !int.TryParse(CategoryMaxYearText, NumberStyles.None, CultureInfo.InvariantCulture, out var max)
                 || !int.TryParse(CategoryOrderText, NumberStyles.None, CultureInfo.InvariantCulture, out var order))
@@ -533,7 +532,6 @@ public sealed partial class MainViewModel
             }
             var values = new CategoryRuleValues(CategoryLabel, min, max, ParseCategoryGender(CategoryGenderText), order);
             var result = await workspace.SaveCategoryRuleAsync(SelectedCategoryRule?.Id, values, series.Revision);
-            _current = series with { Revision = result.Revision };
             await LoadCompetitorDeskAsync();
             SelectedCategoryRule = CategoryRules.First(x => x.Id == result.Value.Id);
             SetStatus("Category rule saved.");
@@ -548,9 +546,8 @@ public sealed partial class MainViewModel
         {
             EnsureDeskClean();
             await TimingListeningTask; // timing of the view just left has ended before this saves
-            if (_current is not { } series) { return; }
-            var revision = await workspace.RemoveCategoryRuleAsync(selected.Id, series.Revision);
-            _current = series with { Revision = revision };
+            if (CurrentSeries is not { } series) { return; }
+            await workspace.RemoveCategoryRuleAsync(selected.Id, series.Revision);
             await LoadCompetitorDeskAsync();
             NewCategoryRule();
             SetStatus("Category rule removed.");
@@ -574,10 +571,9 @@ public sealed partial class MainViewModel
         {
             EnsureDeskClean();
             await TimingListeningTask; // timing of the view just left has ended before this saves
-            var series = _current ?? throw new SeriesFileException("Open an event series first.");
+            var series = CurrentSeries ?? throw new SeriesFileException("Open an event series first.");
             var rules = await _categoryRulePresetStore.LoadAsync();
-            var revision = await workspace.ReplaceCategoryRulesAsync(rules, series.Revision);
-            _current = series with { Revision = revision };
+            await workspace.ReplaceCategoryRulesAsync(rules, series.Revision);
             await LoadCompetitorDeskAsync();
             NewCategoryRule();
             SetStatus($"Loaded {rules.Count} saved category rules into this event series. Categories updated.");
@@ -591,10 +587,9 @@ public sealed partial class MainViewModel
         {
             EnsureDeskClean();
             await TimingListeningTask; // timing of the view just left has ended before this saves
-            var series = _current ?? throw new SeriesFileException("Open an event series first.");
+            var series = CurrentSeries ?? throw new SeriesFileException("Open an event series first.");
             var rules = DefaultCategories.ForSeason(FisSeason.FromSeries(series.Values.Season, series.Values.StartDate));
-            var revision = await workspace.ReplaceCategoryRulesAsync(rules, series.Revision);
-            _current = series with { Revision = revision };
+            await workspace.ReplaceCategoryRulesAsync(rules, series.Revision);
             await LoadCompetitorDeskAsync();
             NewCategoryRule();
             SetStatus($"Loaded the {rules.Count} default classes of season {series.Values.Season} (N/M 10–21 and general). Categories updated.");
