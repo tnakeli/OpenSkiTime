@@ -493,7 +493,7 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
     // A store built without decoders is equipped by the workspace that owns the session, before any operation runs.
     public void UseInputDecoders(ITimingDecoderFactory decoders) => inputDecoders ??= decoders;
 
-    private readonly SemaphoreSlim _write = new(1, 1);
+    private readonly OrderedGate _write = new(GateLevel.StoreWrite);
     private bool _disposed;
     public string FilePath { get; } = filePath;
 

@@ -170,7 +170,7 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<AuxiliaryTimingRole, Capture> _captures = new();
-    private readonly SemaphoreSlim _lifecycle = new(1, 1);
+    private readonly OrderedGate _lifecycle = new(GateLevel.Timing);
     public bool IsActive => _captures.Values.Any(x => x.IsActive);
     public AuxiliaryCaptureState State(AuxiliaryTimingRole role) => _captures.TryGetValue(role, out var capture)
         ? capture.State : new(role, null, false, false, "Disconnected", null, 0, 0, []);

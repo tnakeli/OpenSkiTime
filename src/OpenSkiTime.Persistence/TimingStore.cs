@@ -14,7 +14,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
     private FileStream? _captureLease;
     // Replaced atomically under _captureOwnership; device writer threads read it without locking.
     private volatile ImmutableHashSet<Guid> _activeCaptureIds = [];
-    private readonly SemaphoreSlim _captureOwnership = new(1, 1);
+    private readonly OrderedGate _captureOwnership = new(GateLevel.CaptureOwnership);
     // A run change keeps its pre-allocated next sessions until the caller has them. A retry after an uncertain commit
     // (saved, then a failure reported) returns that exact boundary instead of stranding the capture.
     private sealed record CaptureSwitch(Guid ListId, Guid[] Next, DateTimeOffset At);

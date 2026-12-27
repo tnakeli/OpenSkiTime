@@ -55,7 +55,7 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
 {
     /// <summary>Where the present time, new identities and draw seeds of the race come from.</summary>
     public RaceEnvironment Environment { get; } = environment ?? RaceEnvironment.System;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly OrderedGate _gate = new(GateLevel.Series);
     private ISeriesFileSession? _session;
     public TimingWorkspace? Timing { get; private set; }
     public AuxiliaryTimingWorkspace? Auxiliary { get; private set; }
