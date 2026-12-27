@@ -39,6 +39,8 @@ namespace OpenSkiTime.Tests.Rehearsal;
 [JsonDerivedType(typeof(ReplaceByEet), "replace by EET")]
 [JsonDerivedType(typeof(AddLateEntry), "add late entry")]
 [JsonDerivedType(typeof(SaveResultsXml), "save results XML")]
+[JsonDerivedType(typeof(SaveTimingReportXml), "save timing report XML")]
+[JsonDerivedType(typeof(GeneratePdfs), "generate PDFs")]
 [JsonDerivedType(typeof(ReopenEvent), "reopen event")]
 [JsonDerivedType(typeof(PowerFailure), "power failure")]
 internal abstract record RaceStep
@@ -102,6 +104,13 @@ internal sealed record ReplaceByEet(int Bib, string Position, string Reason) : R
 internal sealed record AddLateEntry(string Surname, string FirstName, int BirthYear, string Code, string Nation, string Gender,
     string Reason, string JuryReference) : RaceStep;
 internal sealed record SaveResultsXml(string Competition) : RaceStep;
+/// <summary>
+/// Fills in the timing report with the invented equipment of the rehearsal and saves its XML. A backup or hand time that no
+/// device gave is typed as the time of System A.
+/// </summary>
+internal sealed record SaveTimingReportXml(string Competition) : RaceStep;
+/// <summary>Every PDF of the competition and of the event that can be generated.</summary>
+internal sealed record GeneratePdfs(string Competition) : RaceStep;
 internal sealed record ReopenEvent : RaceStep;
 /// <summary>The computer stops while timing is received; the event file is opened again as it was on the disk.</summary>
 internal sealed record PowerFailure : RaceStep;

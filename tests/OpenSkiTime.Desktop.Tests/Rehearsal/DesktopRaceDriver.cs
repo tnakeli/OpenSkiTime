@@ -7,6 +7,7 @@ using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
+using OpenSkiTime.LiveTiming;
 using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Tests.Rehearsal;
@@ -86,6 +87,8 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         ReplaceByEet x => ReplaceByEetAsync(x),
         AddLateEntry x => AddLateEntryAsync(x),
         SaveResultsXml x => SaveResultsXmlAsync(x),
+        SaveTimingReportXml x => SaveTimingReportXmlAsync(x),
+        GeneratePdfs x => GeneratePdfsAsync(x),
         ReopenEvent => ReopenAsync(),
         PowerFailure => PowerFailureAsync(),
         _ => throw new NotSupportedException($"The desktop driver cannot do {step.GetType().Name}.")
@@ -445,6 +448,55 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         await _vm.SaveFisXmlCommand.ExecuteAsync(null);
     }
 
+    private async Task SaveTimingReportXmlAsync(SaveTimingReportXml x)
+    {
+        EnterReportEquipment();
+        await _vm.ShowTimingReportCommand.ExecuteAsync(null);
+        await TimingEndsAsync();
+        Require("open the timing report");
+        if (_vm.ReportCompetition?.Values.ShortLabel != x.Competition) { await _vm.SelectReportCompetitionAsync(Competition(x.Competition)); }
+        _vm.ReportLevel ??= 3;
+        _vm.ReportSync = "08:30:00.0000"; _vm.ReportHandSync = "08:30:00.0000"; _vm.ReportCheckA = "08:45:00.0000"; _vm.ReportCheckB = "08:45:00.0000";
+        foreach (var row in _vm.ReportRuns.SelectMany(run => new[] { run.First, run.Last }).OfType<TimingReportEvidenceRow>().Distinct())
+        {
+            if (row.BStart.Length == 0) { row.BStart = row.AStart; }
+            if (row.BFinish.Length == 0) { row.BFinish = row.AFinish; }
+            if (row.HandStart.Length == 0) { row.HandStart = row.AStart; }
+            if (row.HandFinish.Length == 0) { row.HandFinish = row.AFinish; }
+        }
+        foreach (var row in _vm.ReportMissed) { row.Reason = "Photocell alignment"; row.TimeFrom = "Manual"; }
+        _vm.ReportReviewed = true; _vm.ReportCertified = true;
+        await _vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
+    }
+
+    private void EnterReportEquipment()
+    {
+        _vm.EnsureReportSettingsLoaded();
+        foreach (var (device, i) in _vm.ReportDefaultDevices.Take(6).Select((device, i) => (device, i + 1)))
+        { device.Brand = "Synthetic"; device.Model = "Model " + Text(i); device.Serial = "SN-" + Text(i); device.Homologation = "HOM-" + Text(i); }
+        var person = _vm.ReportDefaultTimekeeper;
+        person.FirstName = "Synthetic"; person.LastName = "TIMEKEEPER"; person.Nation = "FIN"; person.Email = "timing@example.invalid"; person.Phone = "+358 000 000";
+        _vm.SaveTimingReportDefaultsCommand.Execute(null);
+        if (!_vm.ReportDefaultsStatus.StartsWith("Saved", StringComparison.Ordinal)) { throw new InvalidOperationException(_vm.ReportDefaultsStatus); }
+    }
+
+    private async Task GeneratePdfsAsync(GeneratePdfs x)
+    {
+        await _vm.ShowPdfFactoryCommand.ExecuteAsync(null);
+        await TimingEndsAsync();
+        if (_vm.PdfCompetition?.Values.ShortLabel != x.Competition) { throw new InvalidOperationException($"The PDF Factory shows {_vm.PdfCompetition?.Values.ShortLabel}, not {x.Competition}."); }
+        await _vm.GenerateAllPdfsCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>What live timing would publish now, or null when no run is timed.</summary>
+    public async Task<LiveSnapshot?> LiveAsync()
+    {
+        if (!_vm.IsTimingSection || _workspace.Timing is not { IsActive: true }) { return null; }
+        _vm.LiveTimeZone = "Europe/Helsinki";
+        await _vm.BuildLiveSnapshotAsync();
+        return _vm.PublishedLiveSnapshot;
+    }
+
     private async Task ReopenAsync()
     {
         await CloseAsync();
@@ -472,7 +524,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     {
         var workspace = RaceRecording.CreateWorkspace(_environment);
         var vm = new MainViewModel(workspace, new Dialogs(this), _clipboard, _points, recentSeriesStore: new RecentSeriesStore(_folder),
-            timingPreferencesStore: new TimingPreferencesStore(_folder)) { TimingOperator = Operator };
+            timingPreferencesStore: new TimingPreferencesStore(_folder), reportDefaultsStore: new TimingReportDefaultsStore(_folder)) { TimingOperator = Operator };
         vm.LoadTimingPreferences();
         _ended = false;
         return (workspace, vm);
@@ -515,6 +567,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
             if (snapshot.Unresolved > 0) { seen.Add($"to review {snapshot.Unresolved}"); }
             if (_vm.TimingAlarm.Length > 0) { seen.Add("alarm: " + _vm.TimingAlarm); }
         }
+        if (_vm.IsTimingReportSection) { seen.AddRange(_vm.ReportValidation.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(x => "missing: " + x)); }
         return seen;
         static string Bib(int? bib) => bib is { } value ? Text(value) : "-";
     }

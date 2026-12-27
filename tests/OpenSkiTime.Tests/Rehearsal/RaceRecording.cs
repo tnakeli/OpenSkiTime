@@ -72,7 +72,7 @@ internal sealed partial record RaceRecording(string Name, RaceScript Script, str
     [GeneratedRegex("(Operator|By)$")] private static partial Regex OperatorColumn();
     [GeneratedRegex("\"[A-Za-z]*(?:Operator|By)\":\"([^\"]*)\"")] private static partial Regex OperatorInJson();
 
-    private static IEnumerable<(string Column, object? Value)[]> Rows(SqliteConnection connection, string sql)
+    public static IEnumerable<(string Column, object? Value)[]> Rows(SqliteConnection connection, string sql)
     {
         using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -80,7 +80,7 @@ internal sealed partial record RaceRecording(string Name, RaceScript Script, str
         while (reader.Read()) { yield return Enumerable.Range(0, reader.FieldCount).Select(i => (reader.GetName(i), reader.IsDBNull(i) ? null : reader.GetValue(i))).ToArray(); }
     }
 
-    private static T ReadDatabase<T>(byte[] eventFile, Func<SqliteConnection, T> read)
+    public static T ReadDatabase<T>(byte[] eventFile, Func<SqliteConnection, T> read)
     {
         var path = Path.Combine(Path.GetTempPath(), "openskitime-recording-" + Guid.NewGuid().ToString("N") + ".ost");
         try
