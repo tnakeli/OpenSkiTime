@@ -379,7 +379,15 @@ The site must stay accurate: racing works offline without AI, a cloud AI agent n
 
 ## 11. Order of work
 
-Each milestone is one or more pull requests to `master`, with tests green and the application usable after every merge. A command is not listed in the catalogue before the safeguards it needs exist.
+Small milestones share a pull request to `master`, with tests green and the application usable after every merge. A command is not listed in the catalogue before the safeguards it needs exist.
+
+| Pull request | Milestones |
+|---|---|
+| Together | The rest of 0b with 0c; 3a, 3b and 4; 6a and 6b; 6c and 6d |
+| One each | 1a, 1b, 2, 5a, 5b, 7, 8 and 9 |
+| Later | Removing the extra CI load, also after the release |
+
+Sharing a pull request changes neither the order nor what "Done when" asks for: the safeguards of 3a are finished before the commands of 3b.
 
 | Milestone | Content | Done when |
 |---|---|---|
@@ -399,12 +407,12 @@ Each milestone is one or more pull requests to `master`, with tests green and th
 | **6c PDF Factory** | Profile, custom PDFs, generation | Files are never replaced without approval |
 | **6d Live** | Channels, consent scope, documents, announcements, radio | No path publishes outside the approved scope |
 | **7 AI repository** | Skills, client packages, evals, setup sentence | With OpenSkiTime installed and AI control turned on, Claude Code and Codex are set up from one sentence; Claude Desktop from the package |
-| **8 UI cleanup** | One view model per view. Then the extra CI load is removed ([section 12](#removing-the-extra-ci-load)) | `MainViewModel` holds only navigation; `Checks` runs only the permanent tests |
+| **8 UI cleanup** | One view model per view | `MainViewModel` holds only navigation |
 | **9 Release** | Website, README, privacy, user guide, changelog, tutorial | A new MINOR version is released, then the site is deployed |
 
-Each feature moves in the same way: check that the rehearsal covers it, move the decision into a use case, make the view model call it, register the command, delete the old code. No second path is left behind, and the architecture tests tighten in the same pull request. Moving code and changing behaviour are never in the same pull request.
+Each feature moves in the same way: check that the rehearsal covers it, move the decision into a use case, make the view model call it, register the command, delete the old code. No second path is left behind, and the architecture tests tighten in the same pull request. Moving code and changing behaviour are never in the same commit.
 
-Milestones 1b, 5a and 5b change persistence and timing. They are reviewed by both reviewers.
+Milestones 1b, 5a and 5b change persistence and timing. They are reviewed by both reviewers. One reviewer is enough for the others.
 
 ## 12. Proving that nothing broke
 
@@ -462,7 +470,7 @@ One command runs the fast layers locally and in CI and prints one line per scena
 
 Today's full-race tests run four races of 100 racers and take 217 seconds in CI. Hundreds of races on every pull request would therefore take hours. For that reason the rehearsal has a limit from the start: at most 2 minutes on a pull request. If it grows past that, races are made smaller or moved to the nightly run; the limit is not raised. The nightly run is a workflow of its own, so it never delays a pull request or a release.
 
-Most of the rehearsal proves that moving the code changed nothing. That question ends with the refactoring, so its cost ends too. The removal is the last pull request of milestone 8, when all of these hold:
+Most of the rehearsal proves that moving the code changed nothing. That question ends with the refactoring, so its cost ends too. The removal is a pull request of its own and the release does not wait for it. It is made when all of these hold:
 
 - Milestones 1a to 6d are merged and no old code path is left.
 - The random races and crash tests have passed on 14 consecutive nights, and the last code moves are included in them.
@@ -537,7 +545,7 @@ Rules that keep this safe:
 | The agent and the operator overwrite each other | Targets, original values in every editor, recorded origin, undo |
 | An agent acts on a wrong assumption during a race | Explicit targets, race-day skill, undo, approval for what cannot be undone |
 | Too many approvals, so they are clicked without reading | Only effects that persist outside or cannot be restored; publishing is approved once per scope |
-| Heavy tests slow down every later change | A 2-minute limit on pull requests, heavy runs only at night or by hand, removal at the end of milestone 8 |
+| Heavy tests slow down every later change | A 2-minute limit on pull requests, heavy runs only at night or by hand, removal in a pull request of its own when the conditions in section 12 hold |
 | The scope grows until nothing ships | Milestone 2 is useful alone, and every later one ships alone |
 | Clients change their plugin formats | Client files are thin and released separately |
 
