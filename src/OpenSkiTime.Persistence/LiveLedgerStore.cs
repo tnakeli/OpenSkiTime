@@ -23,7 +23,7 @@ internal sealed partial class SqliteSeriesFileSession : ILiveLedgerStore
         if (request.SessionId == Guid.Empty || request.CompetitionId == Guid.Empty || !Enum.IsDefined(request.Action))
         { throw new SeriesFileException("Invalid live publishing ledger request."); }
 
-        using var idleLease = _captureLease is null ? AcquireIdleWriteLease() : null;
+        using var idleLease = EnterChange(RaceChange.LiveLedger);
         return await TimingWriteAsync(async db =>
         {
             // Credentials issued before v3 live outside SQLite. On first contact a resumed ID with no row is conservatively

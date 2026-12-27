@@ -12,7 +12,7 @@ internal sealed partial class SqliteSeriesFileSession
         ArgumentNullException.ThrowIfNull(commit);
         CheckOpen();
         // Registration changes wait for timing capture to drain, as every single-row desk change does.
-        using var idleLease = AcquireIdleWriteLease();
+        using var idleLease = EnterChange(RaceChange.EntryImport);
         await _write.WaitAsync(ct);
         try
         {

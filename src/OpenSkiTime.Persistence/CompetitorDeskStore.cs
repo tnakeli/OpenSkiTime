@@ -34,7 +34,7 @@ internal sealed partial class SqliteSeriesFileSession
 
     public Task<DeskMutationResult<CompetitorDetails>> SaveDeskRowAsync(Guid? id, CompetitorValues values,
         Guid? competitionId, bool participates, int? importedBib, long expectedRevision, CancellationToken ct = default)
-        => WriteDeskAsync(async (db, series) =>
+        => WriteDeskAsync(RaceChange.Competitors, async (db, series) =>
         {
             var validated = values.Validated(series.EndDate.Year);
             if (importedBib is <= 0 or > 99999)
@@ -110,7 +110,7 @@ internal sealed partial class SqliteSeriesFileSession
 
     public async Task<long> RemoveCompetitorAsync(Guid id, long expectedRevision, CancellationToken ct = default)
     {
-        var result = await WriteDeskAsync(async (db, series) =>
+        var result = await WriteDeskAsync(RaceChange.Competitors, async (db, series) =>
         {
             var row = await db.Competitors.SingleOrDefaultAsync(x => x.Id == id && x.SeriesId == series.Id, ct)
                 ?? throw new SeriesFileException("The competitor no longer exists in this event series.");
@@ -122,7 +122,7 @@ internal sealed partial class SqliteSeriesFileSession
 
     public Task<DeskMutationResult<CategoryRuleDetails>> SaveCategoryRuleAsync(Guid? id, CategoryRuleValues values,
         long expectedRevision, CancellationToken ct = default)
-        => WriteDeskAsync(async (db, series) =>
+        => WriteDeskAsync(RaceChange.CategoryRules, async (db, series) =>
         {
             var validated = values.Validated(series.EndDate.Year);
             CategoryRuleRow row;
@@ -152,7 +152,7 @@ internal sealed partial class SqliteSeriesFileSession
 
     public async Task<long> RemoveCategoryRuleAsync(Guid id, long expectedRevision, CancellationToken ct = default)
     {
-        var result = await WriteDeskAsync(async (db, series) =>
+        var result = await WriteDeskAsync(RaceChange.CategoryRules, async (db, series) =>
         {
             var row = await db.CategoryRules.SingleOrDefaultAsync(x => x.Id == id && x.SeriesId == series.Id, ct)
                 ?? throw new SeriesFileException("The category rule no longer exists in this event series.");
@@ -166,7 +166,7 @@ internal sealed partial class SqliteSeriesFileSession
         long expectedRevision, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        var result = await WriteDeskAsync(async (db, series) =>
+        var result = await WriteDeskAsync(RaceChange.CategoryRules, async (db, series) =>
         {
             var validated = rules.Select(x => x.Validated(series.EndDate.Year)).ToArray();
             if (validated.Select(x => x.Label).Distinct(StringComparer.OrdinalIgnoreCase).Count() != validated.Length)
@@ -188,11 +188,11 @@ internal sealed partial class SqliteSeriesFileSession
         return result.Revision;
     }
 
-    private async Task<DeskMutationResult<T>> WriteDeskAsync<T>(
-        Func<SeriesDbContext, SeriesRow, Task<T>> change, long expectedRevision, CancellationToken ct, bool allowCaptureOwner = false)
+    private async Task<DeskMutationResult<T>> WriteDeskAsync<T>(RaceChange kind,
+        Func<SeriesDbContext, SeriesRow, Task<T>> change, long expectedRevision, CancellationToken ct)
     {
         CheckOpen();
-        using var idleLease = allowCaptureOwner && _captureLease is not null ? null : AcquireIdleWriteLease();
+        using var idleLease = EnterChange(kind);
         await _write.WaitAsync(ct);
         try
         {

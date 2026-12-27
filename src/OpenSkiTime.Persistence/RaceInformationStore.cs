@@ -40,7 +40,7 @@ internal sealed partial class SqliteSeriesFileSession : IRaceInformationStore
         DateTimeOffset at, bool shareJuryToAllRaces, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(values);
-        var result = await WriteDeskAsync(async (db, series) =>
+        var result = await WriteDeskAsync(RaceChange.RaceInformation, async (db, series) =>
         {
             var competition = await db.Competitions.SingleOrDefaultAsync(x => x.Id == competitionId, ct)
                 ?? throw new DomainValidationException("The competition no longer exists.");
@@ -69,7 +69,7 @@ internal sealed partial class SqliteSeriesFileSession : IRaceInformationStore
                 }
             }
             return await AddRaceInformationAsync(db, competitionId, values, at, ct);
-        }, expectedSeriesRevision, ct, allowCaptureOwner: true);
+        }, expectedSeriesRevision, ct);
         return result.Revision;
     }
 

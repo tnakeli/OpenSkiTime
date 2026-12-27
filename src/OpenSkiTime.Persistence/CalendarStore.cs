@@ -15,7 +15,7 @@ internal sealed partial class SqliteSeriesFileSession
             || imported.Where(x => x.FisCode is not null).GroupBy(x => (x.Calendar!.Season, x.FisCode)).Any(x => x.Count() != 1)
             || imported.Where(x => x.Calendar!.RaceId is not null).GroupBy(x => (x.Calendar!.Season, x.Calendar.RaceId)).Any(x => x.Count() != 1))
         { throw new DomainValidationException("Select a calendar event with unique FIS competitions."); }
-        return WriteAsync(async db =>
+        return WriteAsync(RaceChange.Calendar, async db =>
         {
             var series = await LoadForWriteAsync(db, expectedRevision, ct);
             var existing = await db.Competitions.Where(x => x.SeriesId == series.Id).ToListAsync(ct);

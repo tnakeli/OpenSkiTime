@@ -45,7 +45,7 @@ internal sealed partial class SqliteSeriesFileSession
     {
         ArgumentNullException.ThrowIfNull(request);
         var plan = request.Plan;
-        await WriteDeskAsync(async (db, _) =>
+        await WriteDeskAsync(RaceChange.StartList, async (db, _) =>
         {
             if (string.IsNullOrWhiteSpace(request.Operator) || string.IsNullOrWhiteSpace(request.Reason))
             { throw new DomainValidationException("Enter the operator and reason for this start-list revision."); }
@@ -111,13 +111,13 @@ internal sealed partial class SqliteSeriesFileSession
                     Bib = entry.Bib, CompetitorId = entry.Entrant.CompetitorId, EntryJson = JsonSerializer.Serialize(entry) });
             }
             return true;
-        }, request.ExpectedRevision, ct, allowCaptureOwner: true);
+        }, request.ExpectedRevision, ct);
         return await ReadStartListsAsync(plan.CompetitionId, ct);
     }
 
     public async Task<StartListDesk> MarkRunStartedAsync(Guid listId, long expectedRevision, string operatorName, DateTimeOffset at, CancellationToken ct = default)
     {
-        var result = await WriteDeskAsync(async (db, _) =>
+        var result = await WriteDeskAsync(RaceChange.RunStart, async (db, _) =>
         {
             if (string.IsNullOrWhiteSpace(operatorName)) { throw new DomainValidationException("Enter the operator before marking the run started."); }
             var row = await db.StartLists.SingleOrDefaultAsync(x => x.Id == listId, ct)

@@ -71,7 +71,7 @@ internal sealed partial class SqliteSeriesFileSession : IAnnouncementStore
             }))
         { throw new SeriesFileException("Enter an operator and a valid announcement of up to 250 characters without control characters."); }
 
-        using var idleLease = _captureLease is null ? AcquireIdleWriteLease() : null;
+        using var idleLease = EnterChange(RaceChange.Announcement);
         return await TimingWriteAsync(async db =>
         {
             if (!await db.Competitions.AnyAsync(race => race.Id == competitionId, ct))

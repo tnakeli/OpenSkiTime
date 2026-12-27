@@ -67,7 +67,7 @@ internal sealed partial class SqliteSeriesFileSession : ISkiAlpProImportStore
             || x.Session is { } s && (s.ListId != x.ListId || !s.Options.Simulation || x.Packets.Any(p => p.SessionId != s.Id))))
         { throw new DomainValidationException("The import holds start lists or timing of another run."); }
         // Nobody may be timing while a competition is replaced.
-        using var idleLease = AcquireIdleWriteLease();
+        using var idleLease = EnterChange(RaceChange.SkiAlpProImport);
         await _write.WaitAsync(ct);
         string? backup = null;
         var keepBackup = false;

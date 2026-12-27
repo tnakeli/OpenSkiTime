@@ -517,7 +517,7 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
     }
 
     public Task<SeriesDetails> SaveSeriesAsync(SeriesValues values, long expectedRevision, CancellationToken ct = default)
-        => WriteAsync(async db =>
+        => WriteAsync(RaceChange.SeriesDetails, async db =>
         {
             var row = await LoadForWriteAsync(db, expectedRevision, ct);
             SqliteSeriesFileStore.Assign(row, values.Validated());
@@ -533,7 +533,7 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
 
     public Task<SeriesDetails> SaveCompetitionAsync(Guid? id, CompetitionValues values, long expectedRevision,
         bool saveCourseToSameDisciplineRaces, bool saveTdToAllRaces, CancellationToken ct = default)
-        => WriteAsync(async db =>
+        => WriteAsync(RaceChange.CompetitionSettings, async db =>
         {
             var validated = values.Validated();
             var series = await LoadForWriteAsync(db, expectedRevision, ct);
@@ -590,10 +590,10 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
             Assign(row, validated);
             foreach (var (other, updated) in shared) { Assign(other, updated); }
             series.Revision++;
-        }, ct, allowCaptureOwner: true);
+        }, ct);
 
     public Task<SeriesDetails> RemoveCompetitionAsync(Guid id, long expectedRevision, CancellationToken ct = default)
-        => WriteAsync(async db =>
+        => WriteAsync(RaceChange.CompetitionRemoval, async db =>
         {
             var series = await LoadForWriteAsync(db, expectedRevision, ct);
             var competition = await db.Competitions.SingleOrDefaultAsync(x => x.Id == id && x.SeriesId == series.Id, ct)
@@ -610,10 +610,10 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
             series.Revision++;
         }, ct);
 
-    private async Task<SeriesDetails> WriteAsync(Func<SeriesDbContext, Task> change, CancellationToken ct, bool allowCaptureOwner = false)
+    private async Task<SeriesDetails> WriteAsync(RaceChange kind, Func<SeriesDbContext, Task> change, CancellationToken ct)
     {
         CheckOpen();
-        using var idleLease = allowCaptureOwner && _captureLease is not null ? null : AcquireIdleWriteLease();
+        using var idleLease = EnterChange(kind);
         await _write.WaitAsync(ct);
         try
         {
