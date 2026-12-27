@@ -7,8 +7,8 @@
     <AvaloniaVersion>12.2.2</AvaloniaVersion>
     <AvaloniaDataGridVersion>12.1.2</AvaloniaDataGridVersion>
     <CommunityToolkitMvvmVersion>8.4.2</CommunityToolkitMvvmVersion>
-    <EfCoreVersion>10.0.15</EfCoreVersion>
-    <ExtensionsVersion>10.0.15</ExtensionsVersion>
+    <EfCoreVersion>10.0.16</EfCoreVersion>
+    <ExtensionsVersion>10.0.16</ExtensionsVersion>
     <!-- Avalonia.Headless.XUnit 12.1 is built against xunit.v3 3.2.2 and fails test discovery on xunit.v3 4.x. -->
     <XunitVersion>3.2.2</XunitVersion>
     <XunitRunnerVersion>4.0.1</XunitRunnerVersion>
@@ -43,7 +43,7 @@
     <PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.15" />
     <PackageVersion Include="Tmds.DBus.Protocol" Version="0.95.2" />
-    <PackageVersion Include="System.IO.Ports" Version="10.0.15" />
+    <PackageVersion Include="System.IO.Ports" Version="10.0.16" />
     <PackageVersion Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" />
 
     <!-- DI / Logging -->
