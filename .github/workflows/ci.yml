@@ -205,6 +205,8 @@ jobs:
   windows-package-scan:
     name: Windows package scan
     needs: installer
+    # Without this, GitHub skips the scan also when only the scope job failed, although the installer check then ran.
+    if: ${{ !cancelled() && needs.installer.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

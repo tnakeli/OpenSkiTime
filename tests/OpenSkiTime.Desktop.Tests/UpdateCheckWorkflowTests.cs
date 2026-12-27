@@ -261,7 +261,12 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
             while (true)
             {
                 var next = listener.GetContextAsync();
-                if (await Task.WhenAny(next, finished.Task) != next) { return; }
+                if (await Task.WhenAny(next, finished.Task) != next)
+                {
+                    // Stopping the listener may fail this last wait; nobody else looks at the error.
+                    _ = next.ContinueWith(task => task.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                    return;
+                }
                 var context = await next;
                 var request = context.Request;
                 lock (seen) { seen.Add((request.Url!.PathAndQuery, request.Headers["Cookie"], request.UserAgent)); }

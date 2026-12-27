@@ -9,7 +9,7 @@ namespace OpenSkiTime.Desktop;
 internal sealed class LiveLedgerPipe(SeriesWorkspace workspace, string filePath) : IDisposable
 {
     private const int MaxRequestLength = 4 * 1024 * 1024;
-    private static readonly TimeSpan IoTimeout = TimeSpan.FromSeconds(3);
+    internal static readonly TimeSpan IoTimeout = TimeSpan.FromSeconds(3);
     private readonly CancellationTokenSource _stop = new();
     public string Name { get; } = "OpenSkiTime-live-ledger-" + Guid.NewGuid().ToString("N");
 
