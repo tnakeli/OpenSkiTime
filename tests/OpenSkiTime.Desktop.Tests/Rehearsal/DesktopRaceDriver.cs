@@ -238,8 +238,10 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
 
     private async Task OpenTimingAsync(OpenTiming x)
     {
+        if (x.Meanwhile is { } sent) { _devices.BeforeRunChange = () => Dispatcher.UIThread.Post(() => ArriveInNewRun(sent, _workspace.Timing!.ListId), DispatcherPriority.Send); }
         await _vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(Competition(x.Competition), x.Run));
         Require("open timing");
+        if (_devices.BeforeRunChange is not null) { throw new InvalidOperationException("The capture did not change from one run to another."); }
         if (!_vm.IsTimingConnected) { throw new StepRefusedException("Timing is not received: " + _vm.TimingProblem); }
         if (_vm.TimingStartRole.SourceType == TimingSourceType.TimyUsb)
         {
@@ -249,6 +251,18 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
             await UntilAsync(() => _devices.IsOpen(ScriptedTimingDevices.TimingA) && others.All(d => _devices.IsOpen(d)
                 && _workspace.Auxiliary!.State(Role(d)) is { IsActive: true } state && state.ListId == _workspace.Timing!.ListId), "every timing device is received in this run");
         }
+    }
+
+    // Runs in the thread that the view needs, so the view goes on only after the capture has handled the impulse.
+    private void ArriveInNewRun(DeviceSends sent, Guid? leaving)
+    {
+        var timing = _workspace.Timing!;
+        void Wait(Func<bool> condition, string expectation)
+        { if (!SpinWait.SpinUntil(condition, TimeSpan.FromSeconds(30))) { throw new TimeoutException($"Waited 30 s until {expectation}."); } }
+        Wait(() => timing.ListId != leaving, "the capture has changed to the other run");
+        var saved = Saved(sent.Device);
+        _ = _devices.SendAsync(sent.Device, _vm.TimingCompetition!.Values.Date, sent.At, sent.Packets);
+        Wait(() => Saved(sent.Device) >= saved + sent.Packets.Count && timing.Snapshot!.Observations.Count >= sent.Packets.Count, "the impulse is handled");
     }
 
     private async Task LeaveTimingAsync()
@@ -513,6 +527,13 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         await CloseAsync();
         (_workspace, _vm) = Start();
         await _vm.OpenSeriesCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>Opens the event file that is already in the folder, after another process has worked with it.</summary>
+    public async Task OpenAsync()
+    {
+        await _vm.OpenSeriesCommand.ExecuteAsync(null);
+        Require("open the event file");
     }
 
     private async Task PowerFailureAsync()

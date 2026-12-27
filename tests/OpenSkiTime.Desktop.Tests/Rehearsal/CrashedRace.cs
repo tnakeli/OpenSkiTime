@@ -1,0 +1,302 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
+using OpenSkiTime.Application;
+using OpenSkiTime.Devices;
+using OpenSkiTime.Timing;
+
+namespace OpenSkiTime.Tests.Rehearsal;
+
+/// <summary>Where the application is killed: just before or just after the change with this number is saved.</summary>
+internal sealed record CrashPlan(string Race, int Change, bool Saved)
+{
+    public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{Race}, {(Saved ? "after" : "before")} change {Change}");
+}
+
+/// <summary>
+/// Runs a recorded race in a process of its own that is killed in the middle, opens the event file again and lets the race
+/// go on to its end. Nothing that was saved may be missing, nothing may be half done or done twice, and the race must have
+/// the same results as the one that was not interrupted. See docs/race-rehearsal.md.
+/// </summary>
+internal sealed partial class CrashedRace
+{
+    /// <summary>What the event file held after a step.</summary>
+    internal sealed record Moment(int Changes, string Text, IReadOnlyList<RunState> Runs);
+    internal sealed record RunState(string Competition, int Run, int Revision, IReadOnlyList<Placing> Results, IReadOnlyList<Assigned> Times);
+    internal sealed record Placing(int Bib, TimingStatus Status, long? Hundredths, int? Rank);
+    internal sealed record Assigned(int Channel, string Time, int Bib);
+
+    private const string PlanFile = "plan.json", ProgressFile = "progress.txt", RaceFolder = "race";
+    private readonly RaceRecording _recording;
+    private readonly IReadOnlyList<Moment> _moments;
+
+    private CrashedRace(RaceRecording recording, IReadOnlyList<Moment> moments) => (_recording, _moments) = (recording, moments);
+
+    /// <summary>How many times the whole race changes the event file.</summary>
+    public int Changes => _moments[^1].Changes;
+
+    /// <summary>Runs the race without an interruption and keeps what the event file held after every step.</summary>
+    public static async Task<CrashedRace> PrepareAsync(string name)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        var recording = RaceRecording.Read(name);
+        var folder = Directory.CreateTempSubdirectory("openskitime-whole-").FullName;
+        try
+        {
+            var changes = 0;
+            SqliteCommits.Watch((file, saved) => { if (saved && IsRace(file, folder)) { Interlocked.Increment(ref changes); } });
+            var moments = new List<Moment> { new(0, "", []) };
+            await PerformAsync(recording, folder, async driver => moments.Add(new(Volatile.Read(ref changes), Text(driver.EventFile), await RunsAsync(driver.Workspace))));
+            return new(recording, moments);
+        }
+        finally { SqliteCommits.Watch(null); Directory.Delete(folder, recursive: true); }
+    }
+
+    private static bool IsRace(string file, string folder) => file.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && file.EndsWith(".ost", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task PerformAsync(RaceRecording recording, string folder, Func<DesktopRaceDriver, Task> afterStep)
+    {
+        var recorded = await RecordedEnvironment.ReadAsync(recording);
+        await using var driver = new DesktopRaceDriver(folder, recorded.Environment);
+        foreach (var step in recording.Script.Steps)
+        {
+            await recorded.BeforeAsync(step, driver.Workspace);
+            await driver.PerformAsync(step);
+            await afterStep(driver);
+        }
+    }
+
+    // ---- The process that is killed
+
+    /// <summary>Runs in the process that is killed. Every finished step is written down before the next one begins.</summary>
+    public static async Task RunUntilKilledAsync(string folder)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        var plan = JsonSerializer.Deserialize<CrashPlan>(await File.ReadAllTextAsync(Path.Combine(folder, PlanFile)))!;
+        var race = Path.Combine(folder, RaceFolder);
+        var begun = 0;
+        SqliteCommits.Watch((file, saved) =>
+        {
+            if (!IsRace(file, race)) { return; }
+            if (!saved) { begun++; }
+            if (begun == plan.Change && saved == plan.Saved) { Process.GetCurrentProcess().Kill(); Thread.Sleep(Timeout.Infinite); }
+        });
+        await using var progress = new StreamWriter(Path.Combine(folder, ProgressFile)) { AutoFlush = true };
+        await PerformAsync(RaceRecording.Read(plan.Race), race, async _ => await progress.WriteLineAsync("done"));
+    }
+
+    // ---- The one that goes on
+
+    /// <summary>Returns which step was interrupted. Throws when something is lost, half done or done twice.</summary>
+    public async Task<string> RunAsync(CrashPlan plan)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        var folder = Directory.CreateTempSubdirectory("openskitime-crash-").FullName;
+        var race = Path.Combine(folder, RaceFolder);
+        Directory.CreateDirectory(race);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder, PlanFile), JsonSerializer.Serialize(plan));
+            await KillAsync(folder);
+            var done = (await File.ReadAllLinesAsync(Path.Combine(folder, ProgressFile))).Length;
+            if (done == _recording.Script.Steps.Count) { throw new RaceDiffersException("The race ended before the change came."); }
+            var interrupted = _recording.Script.Steps[done];
+            try { return $"step {done + 1} {Name(interrupted)}: {await GoOnAsync(race, done)}"; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { throw new RaceDiffersException($"{plan}, in step {done + 1} {interrupted with { Saw = null }}\n{ex.Message}", ex); }
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    private static async Task KillAsync(string folder)
+    {
+        var assembly = typeof(CrashedRace).Assembly.Location;
+        var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? Path.ChangeExtension(assembly, ".exe") : Path.ChangeExtension(assembly, null))
+        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        start.ArgumentList.Add("-method");
+        start.ArgumentList.Add($"{typeof(CrashTests).FullName}.{nameof(CrashTests.RunUntilKilled)}");
+        start.Environment[CrashTests.FolderVariable] = folder;
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var errors = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(2));
+        // A process that ends by itself has printed the summary of its test run.
+        if ((await output).Contains("TEST EXECUTION SUMMARY", StringComparison.Ordinal)) { throw new RaceDiffersException($"The application was not killed.\n{await output}\n{await errors}"); }
+    }
+
+    private async Task<string> GoOnAsync(string folder, int done)
+    {
+        var steps = _recording.Script.Steps;
+        var step = steps[done];
+        var file = Path.Combine(folder, "race.ost");
+        if (step is CreateEvent) { return await CreatedOrNotAsync(folder, file); }
+
+        var (text, journal) = Recovered(file, Path.Combine(folder, "copy"));
+        CheckJournal(journal, done);
+        var before = text == _moments[done].Text;
+        var after = text == _moments[done + 1].Text;
+        if (IsDecision(step) && !before && !after) { throw new RaceDiffersException("The step was left half done:\n" + RaceReference.Differences(_moments[done].Text, text)); }
+
+        var recorded = await RecordedEnvironment.ReadAsync(_recording, mark: 0x06);
+        recorded.Now = step.Clock!.Value;
+        await using var driver = new DesktopRaceDriver(folder, recorded.Environment);
+        await driver.OpenAsync();
+        async Task DoAsync(RaceStep x)
+        {
+            await recorded.BeforeAsync(x with { Clock = x.Clock ?? step.Clock }, driver.Workspace);
+            var result = await driver.PerformAsync(x);
+            if (DesktopRaceDriver.Refusal(result) is { } refused) { throw new RaceDiffersException($"{Name(x)} after the interruption: {refused}"); }
+        }
+
+        var how = before ? "nothing of it was saved" : after ? "all of it was saved" : "a part of it was saved";
+        var wasTiming = done > 0 && IsTiming(steps[done - 1]);
+        if (wasTiming && !Leaves(step))
+        {
+            await DoAsync(steps.Take(done).OfType<OpenTiming>().Last() with { Clock = null });
+            if (!driver.Workspace.Timing!.Snapshot!.Observations.Any(x => x.Observation.Key.EndsWith(":interrupted", StringComparison.Ordinal)))
+            { throw new RaceDiffersException("The operator is not told that the capture was interrupted."); }
+            await PutInputsOnAsync(driver, DoAsync, steps[done - 1]);
+        }
+        if (step is DeviceSends sent)
+        {
+            // What had not reached the file is read from the memory of the device and given again.
+            if (!Saved(journal, done + 1)) { await ExpectAsync(driver, DoAsync, steps[done - 1]); await DoAsync(sent); }
+            await AssignAgainAsync(driver, DoAsync, _moments[done + 1], sent.Packets.Count);
+        }
+        else if (!after || step is OpenTiming or SetInput or ExpectNext or ChooseDevices)
+        {
+            if (wasTiming && !Leaves(step)) { await ExpectAsync(driver, DoAsync, steps[done - 1]); }
+            await DoAsync(step);
+        }
+        if (IsTiming(step)) { await ExpectAsync(driver, DoAsync, step); }
+
+        foreach (var x in steps.Skip(done + 1))
+        {
+            // The application refuses the results XML of a run whose capture was interrupted.
+            if (x is SaveResultsXml) { continue; }
+            await DoAsync(x);
+        }
+        await driver.CloseAsync();
+        await CheckEndAsync(file);
+        return how;
+    }
+
+    // An event that was being created either is not there or can be opened.
+    private static async Task<string> CreatedOrNotAsync(string folder, string file)
+    {
+        if (!File.Exists(file)) { return "there is no event file"; }
+        await using var driver = new DesktopRaceDriver(folder);
+        await driver.OpenAsync();
+        await driver.CloseAsync();
+        return "the event file can be opened";
+    }
+
+    // ---- What the event file must hold
+
+    // Reads a copy: the application opens the file as the crash left it.
+    private static (string Text, IReadOnlyDictionary<string, IReadOnlyList<string>> Journal) Recovered(string file, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var copy = Path.Combine(folder, "race.ost");
+        foreach (var suffix in (string[])["", "-wal"]) { if (File.Exists(file + suffix)) { File.Copy(file + suffix, copy + suffix, overwrite: true); } }
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = copy, Pooling = false }.ConnectionString);
+        connection.Open();
+        if (RaceRecording.Rows(connection, "PRAGMA integrity_check").Single()[0].Value is not "ok") { throw new RaceDiffersException("The event file is damaged."); }
+        if (RaceRecording.Rows(connection, "PRAGMA foreign_key_check").Any()) { throw new RaceDiffersException("A row of the event file belongs to nothing."); }
+        return (EventFileText.Read(connection).Text, s_devices.ToDictionary(x => x, x => RandomRace.Journal(connection, x)));
+    }
+
+    private static readonly string[] s_devices = [ScriptedTimingDevices.TimingA, ScriptedTimingDevices.BClock, ScriptedTimingDevices.HandStart, ScriptedTimingDevices.HandFinish];
+
+    private string[] Sent(string device, int steps) => _recording.Script.Steps.Take(steps).Select(x => x.Sent).OfType<DeviceSends>().Where(x => x.Device == device).SelectMany(x => x.Packets).ToArray();
+    private bool Saved(IReadOnlyDictionary<string, IReadOnlyList<string>> journal, int steps) => s_devices.All(x => journal[x].Count >= Sent(x, steps).Length);
+
+    // Everything the operator saw as saved, then at most the input of the interrupted step, in order and without a gap.
+    private void CheckJournal(IReadOnlyDictionary<string, IReadOnlyList<string>> journal, int done)
+    {
+        if (_recording.Script.Steps.OfType<ChooseDevices>().Any(x => x.Training)) { return; }
+        foreach (var device in s_devices)
+        {
+            var saved = journal[device]; var before = Sent(device, done); var possible = Sent(device, done + 1);
+            if (saved.Count < before.Length) { throw new RaceDiffersException($"{before.Length - saved.Count} packets of device {device} that were saved are missing."); }
+            if (!possible.Take(saved.Count).SequenceEqual(saved, StringComparer.Ordinal)) { throw new RaceDiffersException($"The packets of device {device} are not the ones that it sent."); }
+        }
+    }
+
+    private async Task CheckEndAsync(string file)
+    {
+        var bytes = await File.ReadAllBytesAsync(file);
+        var runs = await RaceRecording.WithCopyAsync(bytes, async workspace =>
+        {
+            if ((await RaceRecalculation.CheckAsync(workspace)).Differences is { Count: > 0 } wrong) { throw new RaceDiffersException("Calculated again:\n" + string.Join("\n", wrong)); }
+            return await RunsAsync(workspace);
+        });
+        string Lines(IEnumerable<RunState> states) => string.Join('\n', states.SelectMany(x => x.Results.Select(r => $"{x.Competition} run {x.Run} list {x.Revision} {r}").Concat(x.Times.Select(t => $"{x.Competition} run {x.Run} list {x.Revision} {t}"))));
+        if (RaceReference.Differences(Lines(_moments[^1].Runs), Lines(runs)) is { Length: > 0 } differences) { throw new RaceDiffersException("The race has other results than without the interruption:\n" + differences); }
+    }
+
+    private static async Task<IReadOnlyList<RunState>> RunsAsync(SeriesWorkspace workspace)
+    {
+        var result = new List<RunState>();
+        if (!workspace.IsOpen) { return result; }
+        foreach (var competition in (await workspace.ReadAsync()).Competitions)
+        {
+            foreach (var list in (await workspace.ReadStartListsAsync(competition.Id)).Revisions.OrderBy(x => x.Plan.RunNumber).ThenBy(x => x.Revision))
+            {
+                var timing = TimingReplay.Restore(await workspace.ReadTimingAsync(list.Id), new AlgeDecoderFactory());
+                result.Add(new(competition.Values.ShortLabel, list.Plan.RunNumber, list.Revision, timing.Results.OrderBy(x => x.Bib).Select(x => new Placing(x.Bib, x.Status, x.Hundredths, x.Rank)).ToArray(),
+                    timing.Observations.Where(x => x is { State: "Assigned", Bib: not null, Observation: { Channel: not null, DeviceTicks: not null } })
+                        .Select(x => new Assigned(x.Observation.Channel!.Value, TimingTime.FormatTimeOfDay(x.Observation.DeviceTicks), x.Bib!.Value)).OrderBy(x => x.Time, StringComparer.Ordinal).ThenBy(x => x.Channel).ToArray()));
+            }
+        }
+        return result;
+    }
+
+    private static string Text(string file)
+    {
+        if (!File.Exists(file)) { return ""; }
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ConnectionString);
+        connection.Open();
+        return EventFileText.Read(connection).Text;
+    }
+
+    // ---- What the operator does after the interruption
+
+    private static bool IsTiming(RaceStep done) => done.Saw!.Any(x => x.StartsWith("next start ", StringComparison.Ordinal));
+    private static bool Leaves(RaceStep x) => x is OpenTiming or LeaveTiming or ReopenEvent or PowerFailure or SaveResultsXml or Draw or ArrangeBlocks or DrawBlockAgain or MoveInStartList or AssignBibs;
+    // One decision of the operator is saved as a whole or not at all.
+    private static bool IsDecision(RaceStep x) => x is Classify or Disqualify or AssignTime or EnterTime or IgnoreTime or IgnoreLastFinish or ReturnToStart or MoveInQueue
+        or NextDoesNotStart or UndoLast or ReplaceByEet or AddLateEntry or Draw or DrawBlockAgain or MoveInStartList or AssignBibs or PasteEntries or UpdatePoints or AddCompetition;
+
+    private static async Task PutInputsOnAsync(DesktopRaceDriver driver, Func<RaceStep, Task> doAsync, RaceStep last)
+    {
+        var held = last.Saw!.FirstOrDefault(x => x.StartsWith("HOLD ", StringComparison.Ordinal))?.Split(' ')[1..] ?? [];
+        var intermediates = driver.ViewModel.TimingCheckpoints.Count;
+        foreach (var (shown, position) in (IEnumerable<(string, string)>)[("start", "start"), ("finish", "finish"), .. Enumerable.Range(1, intermediates).Select(i => ("I" + Number(i), "intermediate:" + Number(i)))])
+        { if (!held.Contains(shown)) { await doAsync(new SetInput(position, true)); } }
+    }
+
+    // The expected racers start again from the start list. The operator corrects them when the course says otherwise.
+    private static async Task ExpectAsync(DesktopRaceDriver driver, Func<RaceStep, Task> doAsync, RaceStep last)
+    {
+        var expected = Expected().Match(last.Saw!.Single(x => x.StartsWith("next start ", StringComparison.Ordinal)));
+        async Task SetAsync(string position, string bib, int? now)
+        { if (bib != "-" && bib != (now is { } x ? Number(x) : "-")) { await doAsync(new ExpectNext(position, int.Parse(bib, CultureInfo.InvariantCulture))); } }
+        await SetAsync("start", expected.Groups[1].Value, driver.Workspace.Timing!.ArmedStart);
+        await SetAsync("finish", expected.Groups[2].Value, driver.Workspace.Timing!.ArmedFinish);
+    }
+
+    // The last input may have been saved without its racer. The operator sees it among the times to review.
+    private static async Task AssignAgainAsync(DesktopRaceDriver driver, Func<RaceStep, Task> doAsync, Moment wanted, int most)
+    {
+        var now = (await RunsAsync(driver.Workspace)).SelectMany(x => x.Times).ToHashSet();
+        var missing = wanted.Runs.SelectMany(x => x.Times).Where(x => !now.Contains(x)).ToArray();
+        if (missing.Length > most) { throw new RaceDiffersException($"{missing.Length} times have lost their racer: {string.Join(", ", missing.Take(5).Select(x => x.ToString()))}"); }
+        foreach (var x in missing) { await doAsync(new AssignTime(x.Channel switch { 0 => "start", 1 => "finish", _ => "intermediate:" + Number(x.Channel - 1) }, x.Time, x.Bib)); }
+    }
+
+    private static string Name(RaceStep step) => step.GetType().Name;
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+    [GeneratedRegex(@"^next start (\S+), next finish (\S+),")] private static partial Regex Expected();
+}

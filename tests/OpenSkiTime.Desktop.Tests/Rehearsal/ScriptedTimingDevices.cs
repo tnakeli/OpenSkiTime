@@ -26,6 +26,8 @@ internal sealed class ScriptedTimingDevices : IDisposable
 
     public static string UsbId(string device) => $@"USB\VID_0C4A&PID_088B\REHEARSAL-{device.Replace(' ', '-').ToUpperInvariant()}";
     public bool IsOpen(string device) => _open.ContainsKey(UsbId(device));
+    /// <summary>Called once, when the application asks for the last input before the capture changes to another run.</summary>
+    public Action? BeforeRunChange { get; set; }
 
     /// <summary>Printed records follow each other in about 33 ms, as a Timy sends them.</summary>
     public async Task SendAsync(string device, DateOnly day, string at, IReadOnlyList<string> packets)
@@ -41,8 +43,15 @@ internal sealed class ScriptedTimingDevices : IDisposable
         }
     }
 
-    private sealed class Source(ScriptedTimingDevices owner, string id) : ITimingSource
+    private sealed class Source(ScriptedTimingDevices owner, string id) : ITimingSource, IOrderedTimingSource
     {
+        // Everything that was sent has been given to the application already.
+        public Task DeliverReceivedAsync(CancellationToken ct)
+        {
+            if (id == UsbId(TimingA)) { var before = owner.BeforeRunChange; owner.BeforeRunChange = null; before?.Invoke(); }
+            return Task.CompletedTask;
+        }
+
         public Func<TransportPacket, ValueTask>? Receive { get; private set; }
 
         public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)

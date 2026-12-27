@@ -29,7 +29,9 @@ internal sealed partial class EventFileText
     /// A file of an earlier version of the application. Only the tables and columns that it has are read, so that the two can
     /// be compared.
     /// </param>
-    public static EventFileText Read(byte[] eventFile, byte[]? older = null) => RaceRecording.ReadDatabase(eventFile, connection =>
+    public static EventFileText Read(byte[] eventFile, byte[]? older = null) => RaceRecording.ReadDatabase(eventFile, connection => Read(connection, older));
+
+    public static EventFileText Read(SqliteConnection connection, byte[]? older = null)
     {
         var result = new EventFileText();
         var known = older is null ? null : RaceRecording.ReadDatabase(older, Columns);
@@ -46,7 +48,7 @@ internal sealed partial class EventFileText
         }
         foreach (var (name, rows) in tables) { result.Write(name, rows); }
         return result;
-    });
+    }
 
     private static Dictionary<string, HashSet<string>> Columns(SqliteConnection connection)
         => RaceRecording.Rows(connection, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").Select(x => (string)x[0].Value!).ToArray()

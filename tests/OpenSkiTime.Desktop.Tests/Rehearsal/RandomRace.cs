@@ -309,8 +309,8 @@ internal sealed class RandomRace
     /// <summary>Everything that the devices sent and the application took is in the event file, unchanged and in order.</summary>
     public static void CheckJournal(byte[] file, IEnumerable<RaceStep> steps)
     {
-        var sent = steps.OfType<DeviceSends>().Where(x => DesktopRaceDriver.Refusal(x)?.StartsWith(DesktopRaceDriver.Refused, StringComparison.Ordinal) != true)
-            .SelectMany(x => x.Packets.Select(packet => (x.Device, Packet: packet))).ToLookup(x => x.Device, x => x.Packet, StringComparer.Ordinal);
+        var sent = steps.Where(x => x.Sent is not null && DesktopRaceDriver.Refusal(x)?.StartsWith(DesktopRaceDriver.Refused, StringComparison.Ordinal) != true)
+            .Select(x => x.Sent!).SelectMany(x => x.Packets.Select(packet => (x.Device, Packet: packet))).ToLookup(x => x.Device, x => x.Packet, StringComparer.Ordinal);
         foreach (var device in (string[])[ScriptedTimingDevices.TimingA, ScriptedTimingDevices.BClock, ScriptedTimingDevices.HandStart, ScriptedTimingDevices.HandFinish])
         {
             var saved = Journal(file, device);
@@ -320,12 +320,14 @@ internal sealed class RandomRace
     }
 
     /// <summary>The packets of a device in the event file, in the order they were saved.</summary>
-    public static IReadOnlyList<string> Journal(byte[] file, string device) => RaceRecording.ReadDatabase(file, connection =>
+    public static IReadOnlyList<string> Journal(byte[] file, string device) => RaceRecording.ReadDatabase(file, connection => Journal(connection, device));
+
+    public static IReadOnlyList<string> Journal(SqliteConnection connection, string device)
     {
         var rows = device == ScriptedTimingDevices.TimingA ? RaceRecording.Rows(connection, "SELECT Bytes FROM RawTimingPackets ORDER BY rowid")
             : RaceRecording.Rows(connection, $"SELECT p.Bytes FROM AuxiliaryRawPackets p JOIN AuxiliaryCaptures c ON c.Id = p.SessionId WHERE c.Role = '{Role(device)}' ORDER BY p.rowid");
         return rows.Select(x => JsonDocument.Parse((byte[])x[0].Value!).RootElement.GetProperty("sdkBytes").GetBytesFromBase64()).Select(Encoding.ASCII.GetString).ToArray();
-    });
+    }
 
     private static AuxiliaryTimingRole Role(string device) => device == ScriptedTimingDevices.BClock ? AuxiliaryTimingRole.B
         : device == ScriptedTimingDevices.HandStart ? AuxiliaryTimingRole.HandStart : AuxiliaryTimingRole.HandFinish;

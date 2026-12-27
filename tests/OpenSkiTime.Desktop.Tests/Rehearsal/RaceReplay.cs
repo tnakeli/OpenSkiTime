@@ -73,4 +73,4 @@ internal static class RaceReplay
     }
 }
 
-internal sealed class RaceDiffersException(string message) : Exception(message);
+internal sealed class RaceDiffersException(string message, Exception? inner = null) : Exception(message, inner);

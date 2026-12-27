@@ -1,6 +1,6 @@
 STEP {"do":"save timing report XML","competition":"SLW"}
  error: Resolve all A timing and classifications before approving the report.
- missing: Run 1 · Review · Start · 10:03:36.4538 · Device changed an impulse already received
+ missing: Run 1 · Review · Start · 10:03:35.1568 · Device changed an impulse already received
 STEP {"do":"generate PDFs","competition":"SLW"}
  14 report(s) generated; 0 unavailable skipped; 0 failed.
 
@@ -107,8 +107,8 @@ XML FIN9123.xml
     <AL_classified>
       <AL_ranked Status="QLF">
         <Rank>1</Rank>
-        <Order>1</Order>
-        <Bib>1</Bib>
+        <Order>8</Order>
+        <Bib>8</Bib>
         <Competitor>
           <Fiscode>990112</Fiscode>
           <Lastname>HAVULLA</Lastname>
@@ -128,8 +128,8 @@ XML FIN9123.xml
       </AL_ranked>
       <AL_ranked Status="QLF">
         <Rank>2</Rank>
-        <Order>7</Order>
-        <Bib>7</Bib>
+        <Order>3</Order>
+        <Bib>3</Bib>
         <Competitor>
           <Fiscode>990104</Fiscode>
           <Lastname>VALUNEN</Lastname>
@@ -149,8 +149,8 @@ XML FIN9123.xml
       </AL_ranked>
       <AL_ranked Status="QLF">
         <Rank>3</Rank>
-        <Order>3</Order>
-        <Bib>3</Bib>
+        <Order>9</Order>
+        <Bib>9</Bib>
         <Competitor>
           <Fiscode>990117</Fiscode>
           <Lastname>ORAOLAN</Lastname>
@@ -170,8 +170,8 @@ XML FIN9123.xml
       </AL_ranked>
       <AL_ranked Status="QLF">
         <Rank>4</Rank>
-        <Order>5</Order>
-        <Bib>5</Bib>
+        <Order>7</Order>
+        <Bib>7</Bib>
         <Competitor>
           <Fiscode>990163</Fiscode>
           <Lastname>VALUNEN</Lastname>
@@ -212,8 +212,8 @@ XML FIN9123.xml
       </AL_ranked>
       <AL_ranked Status="QLF">
         <Rank>6</Rank>
-        <Order>4</Order>
-        <Bib>4</Bib>
+        <Order>5</Order>
+        <Bib>5</Bib>
         <Competitor>
           <Fiscode>990124</Fiscode>
           <Lastname>SORAVIK</Lastname>
@@ -233,8 +233,8 @@ XML FIN9123.xml
       </AL_ranked>
       <AL_ranked Status="QLF">
         <Rank>7</Rank>
-        <Order>6</Order>
-        <Bib>6</Bib>
+        <Order>4</Order>
+        <Bib>4</Bib>
         <Competitor>
           <Fiscode>990138</Fiscode>
           <Lastname>KARAVIK</Lastname>
@@ -254,8 +254,8 @@ XML FIN9123.xml
       </AL_ranked>
       <AL_ranked Status="QLF">
         <Rank>8</Rank>
-        <Order>9</Order>
-        <Bib>9</Bib>
+        <Order>6</Order>
+        <Bib>6</Bib>
         <Competitor>
           <Fiscode>990150</Fiscode>
           <Lastname>NIVULLA</Lastname>
@@ -275,8 +275,8 @@ XML FIN9123.xml
       </AL_ranked>
       <AL_ranked Status="QLF">
         <Rank>9</Rank>
-        <Order>8</Order>
-        <Bib>8</Bib>
+        <Order>1</Order>
+        <Bib>1</Bib>
         <Competitor>
           <Fiscode>990102</Fiscode>
           <Lastname>VIRELLI</Lastname>

@@ -435,10 +435,9 @@ internal static class ReferenceRaces
         await office.DoAsync(new Draw("SLW", 2));
         await office.DoAsync(new OpenTiming("SLW", 1));
         await office.InputsOnAsync(1);
-        // Every input goes on HOLD when the run changes. The wand is touched before the operator has put them on.
-        await office.DoAsync(new OpenTiming("SLW", 2));
+        // Every input goes on HOLD when the run changes. The wand is touched at that very moment.
         var early = TimeSpan.FromHours(12.9).Ticks;
-        await office.ImpulseAsync(0, early);
+        await office.DoAsync(new OpenTiming("SLW", 2) { Meanwhile = new("A", RaceOffice.Arrival(early), [office.Line("A", 0, early)]) });
         await office.DoAsync(new IgnoreTime("start", RaceOffice.Clock(early), "Start wand tested"));
         await office.InputsOnAsync(1);
         await new RehearsedRun(office, "SLW", 2, 1, 53.3m, 45, 71).GoAsync(open: false);

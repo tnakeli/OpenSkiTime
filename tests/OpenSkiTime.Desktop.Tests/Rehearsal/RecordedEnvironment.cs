@@ -28,6 +28,7 @@ internal sealed class RecordedEnvironment
     }
 
     public RaceEnvironment Environment { get; }
+    public DateTimeOffset Now { set => _clock.Now = value; }
 
     /// <param name="recording">The race that is run again.</param>
     /// <param name="mark">Another one gives other identities, for a race that goes on in an event file that already has some.</param>

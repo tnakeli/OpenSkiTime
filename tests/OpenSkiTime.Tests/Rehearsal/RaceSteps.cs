@@ -50,6 +50,9 @@ internal abstract record RaceStep
     public DateTimeOffset? Clock { get; init; }
     [JsonPropertyOrder(100), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Saw { get; init; }
+
+    /// <summary>What the timing devices send during the step.</summary>
+    [JsonIgnore] public DeviceSends? Sent => this as DeviceSends ?? (this as OpenTiming)?.Meanwhile;
 }
 
 internal sealed record CreateEvent(SeriesValues Event) : RaceStep;
@@ -74,7 +77,11 @@ internal sealed record AssignBibs(string Competition, int FirstBib, string Skipp
 
 /// <summary>Timy: real timing input. Simulator: training. Channels of intermediates; the start is C0 and the finish C1.</summary>
 internal sealed record ChooseDevices(bool Training, IReadOnlyList<int> Intermediates, bool BClock = false, bool HandStart = false, bool HandFinish = false) : RaceStep;
-internal sealed record OpenTiming(string Competition, int Run) : RaceStep;
+internal sealed record OpenTiming(string Competition, int Run) : RaceStep
+{
+    /// <summary>Arrives when a running capture has just changed to this run, before the view shows it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public DeviceSends? Meanwhile { get; init; }
+}
 internal sealed record LeaveTiming : RaceStep;
 /// <summary>Input of a timing position ("start", "finish", "intermediate:1") on, or on HOLD.</summary>
 internal sealed record SetInput(string Position, bool On) : RaceStep;
