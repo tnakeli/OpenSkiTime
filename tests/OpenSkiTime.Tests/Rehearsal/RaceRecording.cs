@@ -11,7 +11,11 @@ using OpenSkiTime.Persistence;
 namespace OpenSkiTime.Tests.Rehearsal;
 
 /// <summary>What was done to run a recorded race, and with which application.</summary>
-internal sealed record RaceScript(string Name, string Purpose, string RecordedWith, IReadOnlyList<RaceStep> Steps);
+internal sealed record RaceScript(string Name, string Purpose, string RecordedWith, IReadOnlyList<RaceStep> Steps)
+{
+    /// <summary>The version of the application that made the recording, as its reports and XML files show it.</summary>
+    [JsonIgnore] public string Version => ProductInfo.FromInformationalVersion(RecordedWith[(RecordedWith.LastIndexOf(' ') + 1)..]);
+}
 
 /// <summary>
 /// A race run with a released application and kept as a reference: the event file it saved, the steps that were done and
@@ -29,16 +33,17 @@ internal sealed partial record RaceRecording(string Name, RaceScript Script, str
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, IgnoreReadOnlyProperties = true
     };
 
-    public static IReadOnlyList<string> Names() => Directory.Exists(Folder)
-        ? Directory.GetFiles(Folder, "*" + StepsSuffix).Select(x => Path.GetFileName(x)[..^StepsSuffix.Length]).Order(StringComparer.Ordinal).ToArray() : [];
+    public static IReadOnlyList<string> Names(string? folder = null) => Directory.Exists(folder ?? Folder)
+        ? Directory.GetFiles(folder ?? Folder, "*" + StepsSuffix).Select(x => Path.GetFileName(x)[..^StepsSuffix.Length]).Order(StringComparer.Ordinal).ToArray() : [];
 
-    public static RaceRecording Read(string name)
+    public static RaceRecording Read(string name, string? folder = null)
     {
-        using var packed = new GZipStream(File.OpenRead(Path.Combine(Folder, name + EventFileSuffix)), CompressionMode.Decompress);
+        folder ??= Folder;
+        using var packed = new GZipStream(File.OpenRead(Path.Combine(folder, name + EventFileSuffix)), CompressionMode.Decompress);
         using var file = new MemoryStream();
         packed.CopyTo(file);
-        return new(name, JsonSerializer.Deserialize<RaceScript>(File.ReadAllBytes(Path.Combine(Folder, name + StepsSuffix)), Json)!,
-            File.ReadAllText(Path.Combine(Folder, name + OutcomeSuffix)), file.ToArray());
+        return new(name, JsonSerializer.Deserialize<RaceScript>(File.ReadAllBytes(Path.Combine(folder, name + StepsSuffix)), Json)!,
+            File.ReadAllText(Path.Combine(folder, name + OutcomeSuffix)), file.ToArray());
     }
 
     public void Write(string folder)
@@ -72,7 +77,7 @@ internal sealed partial record RaceRecording(string Name, RaceScript Script, str
     [GeneratedRegex("(Operator|By)$")] private static partial Regex OperatorColumn();
     [GeneratedRegex("\"[A-Za-z]*(?:Operator|By)\":\"([^\"]*)\"")] private static partial Regex OperatorInJson();
 
-    private static IEnumerable<(string Column, object? Value)[]> Rows(SqliteConnection connection, string sql)
+    public static IEnumerable<(string Column, object? Value)[]> Rows(SqliteConnection connection, string sql)
     {
         using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -80,7 +85,7 @@ internal sealed partial record RaceRecording(string Name, RaceScript Script, str
         while (reader.Read()) { yield return Enumerable.Range(0, reader.FieldCount).Select(i => (reader.GetName(i), reader.IsDBNull(i) ? null : reader.GetValue(i))).ToArray(); }
     }
 
-    private static T ReadDatabase<T>(byte[] eventFile, Func<SqliteConnection, T> read)
+    public static T ReadDatabase<T>(byte[] eventFile, Func<SqliteConnection, T> read)
     {
         var path = Path.Combine(Path.GetTempPath(), "openskitime-recording-" + Guid.NewGuid().ToString("N") + ".ost");
         try

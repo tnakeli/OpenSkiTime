@@ -1,0 +1,3049 @@
+TABLE ApprovedResults: 1 rows
+ ROW 1
+  Id: ApprovedResults-1
+  CompetitionId: Competitions-1
+  Revision: 1
+  FirstListId: StartLists-1
+  SecondListId: StartLists-2
+  SourceFingerprint: hash-1
+  ApprovedAt: 2026-12-27 20:15:21.2063482+00:00
+  ApprovedBy: Race Secretary
+  XmlFileName: FIN9123.xml
+  Xml: 
+   <?xml version="1.0" encoding="utf-8"?>
+   <Fisresults>
+     <Raceheader Sector="AL" Gender="W">
+       <Season>2027</Season>
+       <Codex>9123</Codex>
+       <Nation>FIN</Nation>
+       <Discipline>GS</Discipline>
+       <Category>FIS</Category>
+       <Type>Official</Type>
+       <Eventname>Synthetic Women's Giant Slalom</Eventname>
+       <Place>Synthetic Fell</Place>
+       <Racedate>
+         <Day>12</Day>
+         <Month>12</Month>
+         <Year>2026</Year>
+       </Racedate>
+       <Tempunit>C</Tempunit>
+       <Longunit>m</Longunit>
+     </Raceheader>
+     <AL_race>
+       <AL_raceinfo>
+         <Usedfislist>5</Usedfislist>
+         <Appliedpenalty>27.99</Appliedpenalty>
+         <Calculatedpenalty>27.99</Calculatedpenalty>
+         <Fvalue>1010</Fvalue>
+         <Jury Function="TechnicalDelegate">
+           <Number>9001</Number>
+           <Lastname>SYNTHDELEGATE</Lastname>
+           <Firstname>Tanja</Firstname>
+           <Nation>SWE</Nation>
+         </Jury>
+         <Jury Function="ChiefRace">
+           <Lastname>RACECHIEF</Lastname>
+           <Firstname>Synthetic</Firstname>
+           <Nation>FIN</Nation>
+         </Jury>
+         <Jury Function="Referee">
+           <Lastname>REFEREE</Lastname>
+           <Firstname>Synthetic</Firstname>
+           <Nation>FIN</Nation>
+         </Jury>
+         <Member Function="ChiefCourse">
+           <Lastname>COURSECHIEF</Lastname>
+           <Firstname>Synthetic</Firstname>
+           <Nation>FIN</Nation>
+         </Member>
+         <Member Function="Startreferee">
+           <Lastname>STARTREFEREE</Lastname>
+           <Firstname>Synthetic</Firstname>
+           <Nation>FIN</Nation>
+         </Member>
+         <Member Function="Finishreferee">
+           <Lastname>FINISHREFEREE</Lastname>
+           <Firstname>Synthetic</Firstname>
+           <Nation>FIN</Nation>
+         </Member>
+         <Member Function="ChiefTiming">
+           <Lastname>TIMINGCHIEF</Lastname>
+           <Firstname>Synthetic</Firstname>
+           <Nation>FIN</Nation>
+         </Member>
+         <Runinfo No="1">
+           <Course>
+             <Name>Synthetic Fell</Name>
+             <Homologation>99999/12/26</Homologation>
+             <Length>640</Length>
+             <Gates>54</Gates>
+             <Turninggates>52</Turninggates>
+             <Startelev>520</Startelev>
+             <Finishelev>330</Finishelev>
+             <Coursesetter>
+               <Lastname>SETTERA</Lastname>
+               <Firstname>Synthetic</Firstname>
+               <Nation>FIN</Nation>
+             </Coursesetter>
+           </Course>
+           <Starttime>10:00</Starttime>
+         </Runinfo>
+         <Runinfo No="2">
+           <Course>
+             <Name>Synthetic Fell</Name>
+             <Homologation>99999/12/26</Homologation>
+             <Length>640</Length>
+             <Gates>54</Gates>
+             <Turninggates>52</Turninggates>
+             <Startelev>520</Startelev>
+             <Finishelev>330</Finishelev>
+             <Coursesetter>
+               <Lastname>SETTERB</Lastname>
+               <Firstname>Synthetic</Firstname>
+               <Nation>FIN</Nation>
+             </Coursesetter>
+           </Course>
+           <Starttime>13:00</Starttime>
+         </Runinfo>
+         <Softwarecompany>OpenSkiTime http://openskiti.me/</Softwarecompany>
+         <Softwarename>OpenSkiTime</Softwarename>
+         <Softwareversion><version></Softwareversion>
+       </AL_raceinfo>
+       <AL_classified>
+         <AL_ranked Status="QLF">
+           <Rank>1</Rank>
+           <Order>4</Order>
+           <Bib>4</Bib>
+           <Competitor>
+             <Fiscode>990108</Fiscode>
+             <Lastname>TUNITTI</Lastname>
+             <Firstname>Saga</Firstname>
+             <Gender>F</Gender>
+             <Nation>CAN</Nation>
+             <Yearofbirth>2004</Yearofbirth>
+             <Clubname>Highland Edge</Clubname>
+           </Competitor>
+           <AL_result>
+             <Timerun1>01:02:27</Timerun1>
+             <Timerun2>01:02:11</Timerun2>
+             <Totaltime>02:04:38</Totaltime>
+             <Diff>00:00:00</Diff>
+             <Racepoints>0.00</Racepoints>
+           </AL_result>
+         </AL_ranked>
+         <AL_ranked Status="QLF">
+           <Rank>2</Rank>
+           <Order>7</Order>
+           <Bib>7</Bib>
+           <Competitor>
+             <Fiscode>990129</Fiscode>
+             <Lastname>VIRULLA</Lastname>
+             <Firstname>Eevi</Firstname>
+             <Gender>F</Gender>
+             <Nation>FIN</Nation>
+             <Yearofbirth>2004</Yearofbirth>
+             <Clubname>Glacier Line</Clubname>
+           </Competitor>
+           <AL_result>
+             <Timerun1>01:03:10</Timerun1>
+             <Timerun2>01:02:33</Timerun2>
+             <Totaltime>02:05:43</Totaltime>
+             <Diff>00:01:05</Diff>
+             <Racepoints>8.53</Racepoints>
+           </AL_result>
+         </AL_ranked>
+         <AL_ranked Status="QLF">
+           <Rank>3</Rank>
+           <Order>6</Order>
+           <Bib>6</Bib>
+           <Competitor>
+             <Fiscode>990140</Fiscode>
+             <Lastname>LUMONEN</Lastname>
+             <Firstname>Maija</Firstname>
+             <Gender>F</Gender>
+             <Nation>SLO</Nation>
+             <Yearofbirth>2008</Yearofbirth>
+             <Clubname>Highland Edge</Clubname>
+           </Competitor>
+           <AL_result>
+             <Timerun1>01:02:69</Timerun1>
+             <Timerun2>01:02:81</Timerun2>
+             <Totaltime>02:05:50</Totaltime>
+             <Diff>00:01:12</Diff>
+             <Racepoints>9.09</Racepoints>
+           </AL_result>
+         </AL_ranked>
+         <AL_ranked Status="QLF">
+           <Rank>4</Rank>
+           <Order>5</Order>
+           <Bib>5</Bib>
+           <Competitor>
+             <Fiscode>990101</Fiscode>
+             <Lastname>TUNAVIK</Lastname>
+             <Firstname>Jonna</Firstname>
+             <Gender>F</Gender>
+             <Nation>SWE</Nation>
+             <Yearofbirth>2002</Yearofbirth>
+             <Clubname>Juniper Slopes</Clubname>
+           </Competitor>
+           <AL_result>
+             <Timerun1>01:01:75</Timerun1>
+             <Timerun2>01:03:95</Timerun2>
+             <Totaltime>02:05:70</Totaltime>
+             <Diff>00:01:32</Diff>
+             <Racepoints>10.72</Racepoints>
+           </AL_result>
+         </AL_ranked>
+         <AL_ranked Status="QLF">
+           <Rank>5</Rank>
+           <Order>8</Order>
+           <Bib>8</Bib>
+           <Competitor>
+             <Fiscode>990167</Fiscode>
+             <Lastname>LUMUNEN</Lastname>
+             <Firstname>Zelda</Firstname>
+             <Gender>F</Gender>
+             <Nation>FRA</Nation>
+             <Yearofbirth>1998</Yearofbirth>
+             <Clubname>Aurora Alpine</Clubname>
+           </Competitor>
+           <AL_result>
+             <Timerun1>01:02:32</Timerun1>
+             <Timerun2>01:04:89</Timerun2>
+             <Totaltime>02:07:21</Totaltime>
+             <Diff>00:02:83</Diff>
+             <Racepoints>22.98</Racepoints>
+           </AL_result>
+         </AL_ranked>
+         <AL_ranked Status="QLF">
+           <Rank>6</Rank>
+           <Order>3</Order>
+           <Bib>3</Bib>
+           <Competitor>
+             <Fiscode>990182</Fiscode>
+             <Lastname>SALESKI</Lastname>
+             <Firstname>Kaisu</Firstname>
+             <Gender>F</Gender>
+             <Nation>GER</Nation>
+             <Yearofbirth>2008</Yearofbirth>
+             <Clubname>Icefall Club</Clubname>
+           </Competitor>
+           <AL_result>
+             <Timerun1>01:01:68</Timerun1>
+             <Timerun2>01:05:67</Timerun2>
+             <Totaltime>02:07:35</Totaltime>
+             <Diff>00:02:97</Diff>
+             <Racepoints>24.12</Racepoints>
+           </AL_result>
+         </AL_ranked>
+         <AL_ranked Status="QLF">
+           <Rank>7</Rank>
+           <Order>2</Order>
+           <Bib>2</Bib>
+           <Competitor>
+             <Fiscode>990148</Fiscode>
+             <Lastname>SORULLA</Lastname>
+             <Firstname>Saga</Firstname>
+             <Gender>F</Gender>
+             <Nation>CAN</Nation>
+             <Yearofbirth>1999</Yearofbirth>
+             <Clubname>Frost Valley</Clubname>
+           </Competitor>
+           <AL_result>
+             <Timerun1>01:02:66</Timerun1>
+             <Timerun2>01:04:80</Timerun2>
+             <Totaltime>02:07:46</Totaltime>
+             <Diff>00:03:08</Diff>
+             <Racepoints>25.01</Racepoints>
+           </AL_result>
+         </AL_ranked>
+         <AL_ranked Status="QLF">
+           <Rank>8</Rank>
+           <Order>1</Order>
+           <Bib>1</Bib>
+           <Competitor>
+             <Fiscode>990120</Fiscode>
+             <Lastname>ORAONEN</Lastname>
+             <Firstname>Cilla</Firstname>
+             <Gender>F</Gender>
+             <Nation>USA</Nation>
+             <Yearofbirth>2000</Yearofbirth>
+             <Clubname>Juniper Slopes</Clubname>
+           </Competitor>
+           <AL_result>
+             <Timerun1>01:02:51</Timerun1>
+             <Timerun2>01:05:32</Timerun2>
+             <Totaltime>02:07:83</Totaltime>
+             <Diff>00:03:45</Diff>
+             <Racepoints>28.01</Racepoints>
+           </AL_result>
+         </AL_ranked>
+       </AL_classified>
+       <AL_notclassified />
+     </AL_race>
+   </Fisresults>
+  CalculatedPenalty: 27.99
+  AppliedPenalty: 27.99
+  InformationJson: 
+   
+    Category: FIS
+    Jury: 
+     - {"Function":"TechnicalDelegate","Person":{"FirstName":"Tanja","LastName":"SYNTHDELEGATE","Nation":"SWE","Number":"9001"}}
+     - {"Function":"ChiefRace","Person":{"FirstName":"Synthetic","LastName":"RACECHIEF","Nation":"FIN","Number":""}}
+     - {"Function":"Referee","Person":{"FirstName":"Synthetic","LastName":"REFEREE","Nation":"FIN","Number":""}}
+     - {"Function":"ChiefCourse","Person":{"FirstName":"Synthetic","LastName":"COURSECHIEF","Nation":"FIN","Number":""}}
+     - {"Function":"StartReferee","Person":{"FirstName":"Synthetic","LastName":"STARTREFEREE","Nation":"FIN","Number":""}}
+     - {"Function":"FinishReferee","Person":{"FirstName":"Synthetic","LastName":"FINISHREFEREE","Nation":"FIN","Number":""}}
+     - {"Function":"ChiefTiming","Person":{"FirstName":"Synthetic","LastName":"TIMINGCHIEF","Nation":"FIN","Number":""}}
+    Runs: 
+     - 
+      Number: 1
+      CourseSetter: {"FirstName":"Synthetic","LastName":"SETTERA","Nation":"FIN","Number":""}
+      Gates: 54
+      TurningGates: 52
+      StartTime: 10:00
+      Course: Synthetic Fell
+      StartAltitude: 520
+      FinishAltitude: 330
+      Drop: 190
+      Length: 640
+      Homologation: 99999/12/26
+      Forerunners: []
+      Weather: {"Conditions":"","Snow":"","StartTemperature":null,"FinishTemperature":null,"Source":"","UnlocatedTemperature":null}
+     - 
+      Number: 2
+      CourseSetter: {"FirstName":"Synthetic","LastName":"SETTERB","Nation":"FIN","Number":""}
+      Gates: 54
+      TurningGates: 52
+      StartTime: 13:00
+      Course: Synthetic Fell
+      StartAltitude: 520
+      FinishAltitude: 330
+      Drop: 190
+      Length: 640
+      Homologation: 99999/12/26
+      Forerunners: []
+      Weather: {"Conditions":"","Snow":"","StartTemperature":null,"FinishTemperature":null,"Source":"","UnlocatedTemperature":null}
+    Source: 
+    CourseDefaults: {"Course":"Synthetic Fell","StartAltitude":520,"FinishAltitude":330,"Drop":190,"Length":640,"Homologation":"99999/12/26"}
+TABLE ApprovedTimingReports: 1 rows
+ ROW 1
+  Id: ApprovedTimingReports-1
+  CompetitionId: Competitions-1
+  Revision: 1
+  DraftRevision: 1
+  SourceFingerprint: hash-2
+  ApprovedAt: 2026-12-27 20:16:21.2063482+00:00
+  ApprovedBy: Race Secretary
+  XmlFileName: FIN9123.xml
+  Xml: 
+   <?xml version="1.0" encoding="utf-8"?>
+   <Fisresults>
+     <XMLversion>1.17</XMLversion>
+     <Raceheader Sector="AL" Gender="W">
+       <Season>2027</Season>
+       <Codex>9123</Codex>
+       <Nation>FIN</Nation>
+       <Discipline>GS</Discipline>
+       <Category>FIS</Category>
+       <Type>TR</Type>
+       <Eventname>Synthetic Women's Giant Slalom</Eventname>
+       <Place>Synthetic Fell</Place>
+       <Racedate>
+         <Day>12</Day>
+         <Month>12</Month>
+         <Year>2026</Year>
+       </Racedate>
+     </Raceheader>
+     <AL_race>
+       <Jury Function="TECHNICALDELEGATE">
+         <Number>9001</Number>
+         <Lastname>SYNTHDELEGATE</Lastname>
+         <Firstname>Tanja</Firstname>
+         <Nation>SWE</Nation>
+       </Jury>
+     </AL_race>
+     <AL_timingreport>
+       <Timekeeper>
+         <Lastname>TIMEKEEPER</Lastname>
+         <Firstname>Synthetic</Firstname>
+         <Nation>FIN</Nation>
+         <Email>timing@example.invalid</Email>
+         <Phonenbr>+358 000 000</Phonenbr>
+       </Timekeeper>
+       <Devices>
+         <Timer System="A" used="yes">
+           <Brand>Synthetic</Brand>
+           <Model>Model 1</Model>
+           <Serial>SN-1</Serial>
+           <Homologation>HOM-1</Homologation>
+         </Timer>
+         <Timer System="B" used="yes">
+           <Brand>Synthetic</Brand>
+           <Model>Model 2</Model>
+           <Serial>SN-2</Serial>
+           <Homologation>HOM-2</Homologation>
+         </Timer>
+         <Startdevice Type="10">
+           <Brand>Synthetic</Brand>
+           <Model>Model 3</Model>
+           <Serial>SN-3</Serial>
+           <Homologation>HOM-3</Homologation>
+         </Startdevice>
+         <Startclock>
+           <Brand>Synthetic</Brand>
+           <Model>Model 4</Model>
+           <Serial>SN-4</Serial>
+           <Homologation>HOM-4</Homologation>
+         </Startclock>
+         <Finishcells System="A">
+           <Brand>Synthetic</Brand>
+           <Model>Model 5</Model>
+           <Serial>SN-5</Serial>
+           <Homologation>HOM-5</Homologation>
+         </Finishcells>
+         <Finishcells System="B">
+           <Brand>Synthetic</Brand>
+           <Model>Model 6</Model>
+           <Serial>SN-6</Serial>
+           <Homologation>HOM-6</Homologation>
+         </Finishcells>
+         <Software>
+           <Brand>OpenSkiTime</Brand>
+           <Version><version></Version>
+         </Software>
+       </Devices>
+       <Connections>
+         <Mode System="A">Cable</Mode>
+         <Mode System="B">Cable</Mode>
+         <Voice>Radio</Voice>
+       </Connections>
+       <Timing Runs="2">
+         <Synchronisation>
+           <Sync>08:30:00.0000</Sync>
+           <Handsync>08:30:00.0000</Handsync>
+           <Synccheck System="A">08:45:00.0000</Synccheck>
+           <Synccheck System="B">08:45:00.0000</Synccheck>
+         </Synchronisation>
+         <Times Run="1">
+           <Bibfirst no="1">
+             <Start System="A">10:00:01.8602</Start>
+             <Start System="B">10:00:01.8726</Start>
+             <Start System="Hand">10:00:01.9700</Start>
+             <Finish System="A">10:01:04.3717</Finish>
+             <Finish System="B">10:01:04.3840</Finish>
+             <Finish System="Hand">10:01:04.3717</Finish>
+             <Net>1:02.51</Net>
+           </Bibfirst>
+           <Biblast no="8">
+             <Start System="A">10:08:10.2624</Start>
+             <Start System="B">10:08:10.2744</Start>
+             <Start System="Hand">10:08:10.3700</Start>
+             <Finish System="A">10:09:12.5845</Finish>
+             <Finish System="B">10:09:12.5974</Finish>
+             <Finish System="Hand">10:09:12.5845</Finish>
+             <Net>1:02.32</Net>
+           </Biblast>
+           <BestA>
+             <Bib>3</Bib>
+             <Time>1:01.68</Time>
+           </BestA>
+           <Allresults SystemA="yes" />
+         </Times>
+         <Times Run="2">
+           <Bibfirst no="7">
+             <Start System="A">13:00:00.2394</Start>
+             <Start System="B">13:00:00.2518</Start>
+             <Start System="Hand">13:00:00.3400</Start>
+             <Finish System="A">13:01:02.5719</Finish>
+             <Finish System="B">13:01:02.5844</Finish>
+             <Finish System="Hand">13:01:02.5719</Finish>
+             <Net>1:02.33</Net>
+           </Bibfirst>
+           <Biblast no="3">
+             <Start System="A">13:08:10.0148</Start>
+             <Start System="B">13:08:10.0266</Start>
+             <Start System="Hand">13:08:10.1200</Start>
+             <Finish System="A">13:09:15.6890</Finish>
+             <Finish System="B">13:09:15.7015</Finish>
+             <Finish System="Hand">13:09:15.6890</Finish>
+             <Net>1:05.67</Net>
+           </Biblast>
+           <BestA>
+             <Bib>4</Bib>
+             <Time>1:02.11</Time>
+           </BestA>
+           <Allresults SystemA="yes" />
+         </Times>
+         <Delayedstartdoor>no</Delayedstartdoor>
+         <CertifyFIS>yes</CertifyFIS>
+       </Timing>
+     </AL_timingreport>
+   </Fisresults>
+TABLE AuxiliaryCaptures: 12 rows
+ ROW 1
+  Id: AuxiliaryCaptures-1
+  ListId: StartLists-1
+  Role: B
+  Live: 1
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-B
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: null
+    ClockGroup: null
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:17.7504012+00:00
+  StoppedAt: 2026-12-27 20:15:19.3369934+00:00
+  CleanStop: 1
+ ROW 2
+  Id: AuxiliaryCaptures-2
+  ListId: StartLists-1
+  Role: HandFinish
+  Live: 1
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-HAND-FINISH
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: [{"Channel":0,"Position":1,"DeviceId":null}]
+    ClockGroup: null
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:17.7504012+00:00
+  StoppedAt: 2026-12-27 20:15:19.3369934+00:00
+  CleanStop: 1
+ ROW 3
+  Id: AuxiliaryCaptures-3
+  ListId: StartLists-1
+  Role: HandStart
+  Live: 1
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-HAND-START
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: [{"Channel":0,"Position":0,"DeviceId":null}]
+    ClockGroup: null
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:17.7504012+00:00
+  StoppedAt: 2026-12-27 20:15:19.3369934+00:00
+  CleanStop: 1
+ ROW 4
+  Id: AuxiliaryCaptures-4
+  ListId: StartLists-2
+  Role: B
+  Live: 1
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-B
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: null
+    ClockGroup: null
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:19.4166873+00:00
+  StoppedAt: 2026-12-27 20:15:19.469699+00:00
+  CleanStop: 1
+ ROW 5
+  Id: AuxiliaryCaptures-5
+  ListId: StartLists-2
+  Role: HandFinish
+  Live: 1
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-HAND-FINISH
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: [{"Channel":0,"Position":1,"DeviceId":null}]
+    ClockGroup: null
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:19.4166873+00:00
+  StoppedAt: 2026-12-27 20:15:19.469699+00:00
+  CleanStop: 1
+ ROW 6
+  Id: AuxiliaryCaptures-6
+  ListId: StartLists-2
+  Role: HandStart
+  Live: 1
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-HAND-START
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: [{"Channel":0,"Position":0,"DeviceId":null}]
+    ClockGroup: null
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:19.4166873+00:00
+  StoppedAt: 2026-12-27 20:15:19.469699+00:00
+  CleanStop: 1
+ ROW 7
+  Id: AuxiliaryCaptures-7
+  ListId: StartLists-1
+  Role: B
+  Live: 1
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-B
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: null
+    ClockGroup: null
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:19.469699+00:00
+  StoppedAt: 2026-12-27 20:15:19.5400043+00:00
+  CleanStop: 1
+ ROW 8
+  Id: AuxiliaryCaptures-8
+  ListId: StartLists-1
+  Role: HandFinish
+  Live: 1
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-HAND-FINISH
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: [{"Channel":0,"Position":1,"DeviceId":null}]
+    ClockGroup: null
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:19.469699+00:00
+  StoppedAt: 2026-12-27 20:15:19.5400043+00:00
+  CleanStop: 1
+ ROW 9
+  Id: AuxiliaryCaptures-9
+  ListId: StartLists-1
+  Role: HandStart
+  Live: 1
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-HAND-START
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: [{"Channel":0,"Position":0,"DeviceId":null}]
+    ClockGroup: null
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:19.469699+00:00
+  StoppedAt: 2026-12-27 20:15:19.5400043+00:00
+  CleanStop: 1
+ ROW 10
+  Id: AuxiliaryCaptures-10
+  ListId: StartLists-2
+  Role: B
+  Live: 1
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-B
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: null
+    ClockGroup: null
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:19.5400043+00:00
+  StoppedAt: 2026-12-27 20:15:21.2063482+00:00
+  CleanStop: 1
+ ROW 11
+  Id: AuxiliaryCaptures-11
+  ListId: StartLists-2
+  Role: HandFinish
+  Live: 1
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-HAND-FINISH
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: [{"Channel":0,"Position":1,"DeviceId":null}]
+    ClockGroup: null
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:19.5400043+00:00
+  StoppedAt: 2026-12-27 20:15:21.2063482+00:00
+  CleanStop: 1
+ ROW 12
+  Id: AuxiliaryCaptures-12
+  ListId: StartLists-2
+  Role: HandStart
+  Live: 1
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-HAND-START
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: [{"Channel":0,"Position":0,"DeviceId":null}]
+    ClockGroup: null
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:19.5400043+00:00
+  StoppedAt: 2026-12-27 20:15:21.2063482+00:00
+  CleanStop: 1
+TABLE AuxiliaryRawPackets: 64 rows
+ ROW 1
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 1
+  ReceivedAt: 2026-12-12 10:00:01.917+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDEgQzAgIDEwOjAwOjAxLjg3MjYgMDAN","sdkTextUtf8":"IDAwMDEgQzAgIDEwOjAwOjAxLjg3MjYgMDAN"}"
+ ROW 2
+  SessionId: AuxiliaryCaptures-3
+  Sequence: 1
+  ReceivedAt: 2026-12-12 10:00:02.015+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDEgQzAgIDEwOjAwOjAxLjk3MDAgMDAN","sdkTextUtf8":"IDAwMDEgQzAgIDEwOjAwOjAxLjk3MDAgMDAN"}"
+ ROW 3
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 2
+  ReceivedAt: 2026-12-12 10:01:04.429+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDIgQzEgIDEwOjAxOjA0LjM4NDAgMDAN","sdkTextUtf8":"IDAwMDIgQzEgIDEwOjAxOjA0LjM4NDAgMDAN"}"
+ ROW 4
+  SessionId: AuxiliaryCaptures-2
+  Sequence: 1
+  ReceivedAt: 2026-12-12 10:01:04.525+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDEgQzEgIDEwOjAxOjA0LjQ4MDAgMDAN","sdkTextUtf8":"IDAwMDEgQzEgIDEwOjAxOjA0LjQ4MDAgMDAN"}"
+ ROW 5
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 3
+  ReceivedAt: 2026-12-12 10:01:11.63+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDMgQzAgIDEwOjAxOjExLjU4NTMgMDAN","sdkTextUtf8":"IDAwMDMgQzAgIDEwOjAxOjExLjU4NTMgMDAN"}"
+ ROW 6
+  SessionId: AuxiliaryCaptures-3
+  Sequence: 2
+  ReceivedAt: 2026-12-12 10:01:11.725+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDIgQzAgIDEwOjAxOjExLjY4MDAgMDAN","sdkTextUtf8":"IDAwMDIgQzAgIDEwOjAxOjExLjY4MDAgMDAN"}"
+ ROW 7
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 4
+  ReceivedAt: 2026-12-12 10:02:14.296+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDQgQzEgIDEwOjAyOjE0LjI1MTUgMDAN","sdkTextUtf8":"IDAwMDQgQzEgIDEwOjAyOjE0LjI1MTUgMDAN"}"
+ ROW 8
+  SessionId: AuxiliaryCaptures-2
+  Sequence: 2
+  ReceivedAt: 2026-12-12 10:02:14.385+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDIgQzEgIDEwOjAyOjE0LjM0MDAgMDAN","sdkTextUtf8":"IDAwMDIgQzEgIDEwOjAyOjE0LjM0MDAgMDAN"}"
+ ROW 9
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 5
+  ReceivedAt: 2026-12-12 10:02:21.402+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDUgQzAgIDEwOjAyOjIxLjM1NzQgMDAN","sdkTextUtf8":"IDAwMDUgQzAgIDEwOjAyOjIxLjM1NzQgMDAN"}"
+ ROW 10
+  SessionId: AuxiliaryCaptures-3
+  Sequence: 3
+  ReceivedAt: 2026-12-12 10:02:21.495+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDMgQzAgIDEwOjAyOjIxLjQ1MDAgMDAN","sdkTextUtf8":"IDAwMDMgQzAgIDEwOjAyOjIxLjQ1MDAgMDAN"}"
+ ROW 11
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 6
+  ReceivedAt: 2026-12-12 10:03:23.083+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDYgQzEgIDEwOjAzOjIzLjAzODAgMDAN","sdkTextUtf8":"IDAwMDYgQzEgIDEwOjAzOjIzLjAzODAgMDAN"}"
+ ROW 12
+  SessionId: AuxiliaryCaptures-2
+  Sequence: 3
+  ReceivedAt: 2026-12-12 10:03:23.175+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDMgQzEgIDEwOjAzOjIzLjEzMDAgMDAN","sdkTextUtf8":"IDAwMDMgQzEgIDEwOjAzOjIzLjEzMDAgMDAN"}"
+ ROW 13
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 7
+  ReceivedAt: 2026-12-12 10:03:31.595+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDcgQzAgIDEwOjAzOjMxLjU1MDggMDAN","sdkTextUtf8":"IDAwMDcgQzAgIDEwOjAzOjMxLjU1MDggMDAN"}"
+ ROW 14
+  SessionId: AuxiliaryCaptures-3
+  Sequence: 4
+  ReceivedAt: 2026-12-12 10:03:31.685+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDQgQzAgIDEwOjAzOjMxLjY0MDAgMDAN","sdkTextUtf8":"IDAwMDQgQzAgIDEwOjAzOjMxLjY0MDAgMDAN"}"
+ ROW 15
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 8
+  ReceivedAt: 2026-12-12 10:04:33.869+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDggQzEgIDEwOjA0OjMzLjgyNDEgMDAN","sdkTextUtf8":"IDAwMDggQzEgIDEwOjA0OjMzLjgyNDEgMDAN"}"
+ ROW 16
+  SessionId: AuxiliaryCaptures-2
+  Sequence: 4
+  ReceivedAt: 2026-12-12 10:04:33.965+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDQgQzEgIDEwOjA0OjMzLjkyMDAgMDAN","sdkTextUtf8":"IDAwMDQgQzEgIDEwOjA0OjMzLjkyMDAgMDAN"}"
+ ROW 17
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 9
+  ReceivedAt: 2026-12-12 10:04:41.948+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDkgQzAgIDEwOjA0OjQxLjkwMzEgMDAN","sdkTextUtf8":"IDAwMDkgQzAgIDEwOjA0OjQxLjkwMzEgMDAN"}"
+ ROW 18
+  SessionId: AuxiliaryCaptures-3
+  Sequence: 5
+  ReceivedAt: 2026-12-12 10:04:42.045+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDUgQzAgIDEwOjA0OjQyLjAwMDAgMDAN","sdkTextUtf8":"IDAwMDUgQzAgIDEwOjA0OjQyLjAwMDAgMDAN"}"
+ ROW 19
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 10
+  ReceivedAt: 2026-12-12 10:05:43.707+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTAgQzEgIDEwOjA1OjQzLjY2MjYgMDAN","sdkTextUtf8":"IDAwMTAgQzEgIDEwOjA1OjQzLjY2MjYgMDAN"}"
+ ROW 20
+  SessionId: AuxiliaryCaptures-2
+  Sequence: 5
+  ReceivedAt: 2026-12-12 10:05:43.795+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDUgQzEgIDEwOjA1OjQzLjc1MDAgMDAN","sdkTextUtf8":"IDAwMDUgQzEgIDEwOjA1OjQzLjc1MDAgMDAN"}"
+ ROW 21
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 11
+  ReceivedAt: 2026-12-12 10:05:50.262+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTEgQzAgIDEwOjA1OjUwLjIxNzggMDAN","sdkTextUtf8":"IDAwMTEgQzAgIDEwOjA1OjUwLjIxNzggMDAN"}"
+ ROW 22
+  SessionId: AuxiliaryCaptures-3
+  Sequence: 6
+  ReceivedAt: 2026-12-12 10:05:50.355+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDYgQzAgIDEwOjA1OjUwLjMxMDAgMDAN","sdkTextUtf8":"IDAwMDYgQzAgIDEwOjA1OjUwLjMxMDAgMDAN"}"
+ ROW 23
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 12
+  ReceivedAt: 2026-12-12 10:06:52.96+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTIgQzEgIDEwOjA2OjUyLjkxNTkgMDAN","sdkTextUtf8":"IDAwMTIgQzEgIDEwOjA2OjUyLjkxNTkgMDAN"}"
+ ROW 24
+  SessionId: AuxiliaryCaptures-2
+  Sequence: 6
+  ReceivedAt: 2026-12-12 10:06:53.055+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDYgQzEgIDEwOjA2OjUzLjAxMDAgMDAN","sdkTextUtf8":"IDAwMDYgQzEgIDEwOjA2OjUzLjAxMDAgMDAN"}"
+ ROW 25
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 13
+  ReceivedAt: 2026-12-12 10:07:01.746+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTMgQzAgIDEwOjA3OjAxLjcwMTQgMDAN","sdkTextUtf8":"IDAwMTMgQzAgIDEwOjA3OjAxLjcwMTQgMDAN"}"
+ ROW 26
+  SessionId: AuxiliaryCaptures-3
+  Sequence: 7
+  ReceivedAt: 2026-12-12 10:07:01.835+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDcgQzAgIDEwOjA3OjAxLjc5MDAgMDAN","sdkTextUtf8":"IDAwMDcgQzAgIDEwOjA3OjAxLjc5MDAgMDAN"}"
+ ROW 27
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 14
+  ReceivedAt: 2026-12-12 10:08:04.856+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTQgQzEgIDEwOjA4OjA0LjgxMTggMDAN","sdkTextUtf8":"IDAwMTQgQzEgIDEwOjA4OjA0LjgxMTggMDAN"}"
+ ROW 28
+  SessionId: AuxiliaryCaptures-2
+  Sequence: 7
+  ReceivedAt: 2026-12-12 10:08:04.945+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDcgQzEgIDEwOjA4OjA0LjkwMDAgMDAN","sdkTextUtf8":"IDAwMDcgQzEgIDEwOjA4OjA0LjkwMDAgMDAN"}"
+ ROW 29
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 15
+  ReceivedAt: 2026-12-12 10:08:10.319+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTUgQzAgIDEwOjA4OjEwLjI3NDQgMDAN","sdkTextUtf8":"IDAwMTUgQzAgIDEwOjA4OjEwLjI3NDQgMDAN"}"
+ ROW 30
+  SessionId: AuxiliaryCaptures-3
+  Sequence: 8
+  ReceivedAt: 2026-12-12 10:08:10.415+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDggQzAgIDEwOjA4OjEwLjM3MDAgMDAN","sdkTextUtf8":"IDAwMDggQzAgIDEwOjA4OjEwLjM3MDAgMDAN"}"
+ ROW 31
+  SessionId: AuxiliaryCaptures-1
+  Sequence: 16
+  ReceivedAt: 2026-12-12 10:09:12.642+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTYgQzEgIDEwOjA5OjEyLjU5NzQgMDAN","sdkTextUtf8":"IDAwMTYgQzEgIDEwOjA5OjEyLjU5NzQgMDAN"}"
+ ROW 32
+  SessionId: AuxiliaryCaptures-2
+  Sequence: 8
+  ReceivedAt: 2026-12-12 10:09:12.735+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDggQzEgIDEwOjA5OjEyLjY5MDAgMDAN","sdkTextUtf8":"IDAwMDggQzEgIDEwOjA5OjEyLjY5MDAgMDAN"}"
+ ROW 33
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 1
+  ReceivedAt: 2026-12-12 13:00:00.296+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTcgQzAgIDEzOjAwOjAwLjI1MTggMDAN","sdkTextUtf8":"IDAwMTcgQzAgIDEzOjAwOjAwLjI1MTggMDAN"}"
+ ROW 34
+  SessionId: AuxiliaryCaptures-12
+  Sequence: 1
+  ReceivedAt: 2026-12-12 13:00:00.385+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDkgQzAgIDEzOjAwOjAwLjM0MDAgMDAN","sdkTextUtf8":"IDAwMDkgQzAgIDEzOjAwOjAwLjM0MDAgMDAN"}"
+ ROW 35
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 2
+  ReceivedAt: 2026-12-12 13:01:02.629+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTggQzEgIDEzOjAxOjAyLjU4NDQgMDAN","sdkTextUtf8":"IDAwMTggQzEgIDEzOjAxOjAyLjU4NDQgMDAN"}"
+ ROW 36
+  SessionId: AuxiliaryCaptures-11
+  Sequence: 1
+  ReceivedAt: 2026-12-12 13:01:02.725+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDkgQzEgIDEzOjAxOjAyLjY4MDAgMDAN","sdkTextUtf8":"IDAwMDkgQzEgIDEzOjAxOjAyLjY4MDAgMDAN"}"
+ ROW 37
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 3
+  ReceivedAt: 2026-12-12 13:01:12.04+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTkgQzAgIDEzOjAxOjExLjk5NTkgMDAN","sdkTextUtf8":"IDAwMTkgQzAgIDEzOjAxOjExLjk5NTkgMDAN"}"
+ ROW 38
+  SessionId: AuxiliaryCaptures-12
+  Sequence: 2
+  ReceivedAt: 2026-12-12 13:01:12.135+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTAgQzAgIDEzOjAxOjEyLjA5MDAgMDAN","sdkTextUtf8":"IDAwMTAgQzAgIDEzOjAxOjEyLjA5MDAgMDAN"}"
+ ROW 39
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 4
+  ReceivedAt: 2026-12-12 13:02:14.857+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjAgQzEgIDEzOjAyOjE0LjgxMjggMDAN","sdkTextUtf8":"IDAwMjAgQzEgIDEzOjAyOjE0LjgxMjggMDAN"}"
+ ROW 40
+  SessionId: AuxiliaryCaptures-11
+  Sequence: 2
+  ReceivedAt: 2026-12-12 13:02:14.955+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTAgQzEgIDEzOjAyOjE0LjkxMDAgMDAN","sdkTextUtf8":"IDAwMTAgQzEgIDEzOjAyOjE0LjkxMDAgMDAN"}"
+ ROW 41
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 5
+  ReceivedAt: 2026-12-12 13:02:20.058+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjEgQzAgIDEzOjAyOjIwLjAxMzUgMDAN","sdkTextUtf8":"IDAwMjEgQzAgIDEzOjAyOjIwLjAxMzUgMDAN"}"
+ ROW 42
+  SessionId: AuxiliaryCaptures-12
+  Sequence: 3
+  ReceivedAt: 2026-12-12 13:02:20.155+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTEgQzAgIDEzOjAyOjIwLjExMDAgMDAN","sdkTextUtf8":"IDAwMTEgQzAgIDEzOjAyOjIwLjExMDAgMDAN"}"
+ ROW 43
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 6
+  ReceivedAt: 2026-12-12 13:03:24.86+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjIgQzEgIDEzOjAzOjI0LjgxNTkgMDAN","sdkTextUtf8":"IDAwMjIgQzEgIDEzOjAzOjI0LjgxNTkgMDAN"}"
+ ROW 44
+  SessionId: AuxiliaryCaptures-11
+  Sequence: 3
+  ReceivedAt: 2026-12-12 13:03:24.955+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTEgQzEgIDEzOjAzOjI0LjkxMDAgMDAN","sdkTextUtf8":"IDAwMTEgQzEgIDEzOjAzOjI0LjkxMDAgMDAN"}"
+ ROW 45
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 7
+  ReceivedAt: 2026-12-12 13:03:30.659+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjMgQzAgIDEzOjAzOjMwLjYxNDYgMDAN","sdkTextUtf8":"IDAwMjMgQzAgIDEzOjAzOjMwLjYxNDYgMDAN"}"
+ ROW 46
+  SessionId: AuxiliaryCaptures-12
+  Sequence: 4
+  ReceivedAt: 2026-12-12 13:03:30.755+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTIgQzAgIDEzOjAzOjMwLjcxMDAgMDAN","sdkTextUtf8":"IDAwMTIgQzAgIDEzOjAzOjMwLjcxMDAgMDAN"}"
+ ROW 47
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 8
+  ReceivedAt: 2026-12-12 13:04:35.989+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjQgQzEgIDEzOjA0OjM1Ljk0NDIgMDAN","sdkTextUtf8":"IDAwMjQgQzEgIDEzOjA0OjM1Ljk0NDIgMDAN"}"
+ ROW 48
+  SessionId: AuxiliaryCaptures-11
+  Sequence: 4
+  ReceivedAt: 2026-12-12 13:04:36.085+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTIgQzEgIDEzOjA0OjM2LjA0MDAgMDAN","sdkTextUtf8":"IDAwMTIgQzEgIDEzOjA0OjM2LjA0MDAgMDAN"}"
+ ROW 49
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 9
+  ReceivedAt: 2026-12-12 13:04:40.436+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjUgQzAgIDEzOjA0OjQwLjM5MTAgMDAN","sdkTextUtf8":"IDAwMjUgQzAgIDEzOjA0OjQwLjM5MTAgMDAN"}"
+ ROW 50
+  SessionId: AuxiliaryCaptures-12
+  Sequence: 5
+  ReceivedAt: 2026-12-12 13:04:40.525+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTMgQzAgIDEzOjA0OjQwLjQ4MDAgMDAN","sdkTextUtf8":"IDAwMTMgQzAgIDEzOjA0OjQwLjQ4MDAgMDAN"}"
+ ROW 51
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 10
+  ReceivedAt: 2026-12-12 13:05:45.328+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjYgQzEgIDEzOjA1OjQ1LjI4MzkgMDAN","sdkTextUtf8":"IDAwMjYgQzEgIDEzOjA1OjQ1LjI4MzkgMDAN"}"
+ ROW 52
+  SessionId: AuxiliaryCaptures-11
+  Sequence: 5
+  ReceivedAt: 2026-12-12 13:05:45.425+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTMgQzEgIDEzOjA1OjQ1LjM4MDAgMDAN","sdkTextUtf8":"IDAwMTMgQzEgIDEzOjA1OjQ1LjM4MDAgMDAN"}"
+ ROW 53
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 11
+  ReceivedAt: 2026-12-12 13:05:50.171+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjcgQzAgIDEzOjA1OjUwLjEyNjQgMDAN","sdkTextUtf8":"IDAwMjcgQzAgIDEzOjA1OjUwLjEyNjQgMDAN"}"
+ ROW 54
+  SessionId: AuxiliaryCaptures-12
+  Sequence: 6
+  ReceivedAt: 2026-12-12 13:05:50.265+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTQgQzAgIDEzOjA1OjUwLjIyMDAgMDAN","sdkTextUtf8":"IDAwMTQgQzAgIDEzOjA1OjUwLjIyMDAgMDAN"}"
+ ROW 55
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 12
+  ReceivedAt: 2026-12-12 13:06:52.29+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjggQzEgIDEzOjA2OjUyLjI0NTQgMDAN","sdkTextUtf8":"IDAwMjggQzEgIDEzOjA2OjUyLjI0NTQgMDAN"}"
+ ROW 56
+  SessionId: AuxiliaryCaptures-11
+  Sequence: 6
+  ReceivedAt: 2026-12-12 13:06:52.385+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTQgQzEgIDEzOjA2OjUyLjM0MDAgMDAN","sdkTextUtf8":"IDAwMTQgQzEgIDEzOjA2OjUyLjM0MDAgMDAN"}"
+ ROW 57
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 13
+  ReceivedAt: 2026-12-12 13:07:01.352+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjkgQzAgIDEzOjA3OjAxLjMwNzQgMDAN","sdkTextUtf8":"IDAwMjkgQzAgIDEzOjA3OjAxLjMwNzQgMDAN"}"
+ ROW 58
+  SessionId: AuxiliaryCaptures-12
+  Sequence: 7
+  ReceivedAt: 2026-12-12 13:07:01.445+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTUgQzAgIDEzOjA3OjAxLjQwMDAgMDAN","sdkTextUtf8":"IDAwMTUgQzAgIDEzOjA3OjAxLjQwMDAgMDAN"}"
+ ROW 59
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 14
+  ReceivedAt: 2026-12-12 13:08:05.304+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMzAgQzEgIDEzOjA4OjA1LjI1OTYgMDAN","sdkTextUtf8":"IDAwMzAgQzEgIDEzOjA4OjA1LjI1OTYgMDAN"}"
+ ROW 60
+  SessionId: AuxiliaryCaptures-11
+  Sequence: 7
+  ReceivedAt: 2026-12-12 13:08:05.395+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTUgQzEgIDEzOjA4OjA1LjM1MDAgMDAN","sdkTextUtf8":"IDAwMTUgQzEgIDEzOjA4OjA1LjM1MDAgMDAN"}"
+ ROW 61
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 15
+  ReceivedAt: 2026-12-12 13:08:10.071+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMzEgQzAgIDEzOjA4OjEwLjAyNjYgMDAN","sdkTextUtf8":"IDAwMzEgQzAgIDEzOjA4OjEwLjAyNjYgMDAN"}"
+ ROW 62
+  SessionId: AuxiliaryCaptures-12
+  Sequence: 8
+  ReceivedAt: 2026-12-12 13:08:10.165+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTYgQzAgIDEzOjA4OjEwLjEyMDAgMDAN","sdkTextUtf8":"IDAwMTYgQzAgIDEzOjA4OjEwLjEyMDAgMDAN"}"
+ ROW 63
+  SessionId: AuxiliaryCaptures-10
+  Sequence: 16
+  ReceivedAt: 2026-12-12 13:09:15.746+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMzIgQzEgIDEzOjA5OjE1LjcwMTUgMDAN","sdkTextUtf8":"IDAwMzIgQzEgIDEzOjA5OjE1LjcwMTUgMDAN"}"
+ ROW 64
+  SessionId: AuxiliaryCaptures-11
+  Sequence: 8
+  ReceivedAt: 2026-12-12 13:09:15.835+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTYgQzEgIDEzOjA5OjE1Ljc5MDAgMDAN","sdkTextUtf8":"IDAwMTYgQzEgIDEzOjA5OjE1Ljc5MDAgMDAN"}"
+TABLE CategoryRules: 14 rows
+ ROW 1
+  Id: CategoryRules-1
+  SeriesId: Series-1
+  Label: N10
+  LabelKey: N10
+  BirthYearMin: 2017
+  BirthYearMax: 2019
+  Gender: Female
+  DisplayOrder: 0
+ ROW 2
+  Id: CategoryRules-2
+  SeriesId: Series-1
+  Label: M10
+  LabelKey: M10
+  BirthYearMin: 2017
+  BirthYearMax: 2019
+  Gender: Male
+  DisplayOrder: 1
+ ROW 3
+  Id: CategoryRules-3
+  SeriesId: Series-1
+  Label: N12
+  LabelKey: N12
+  BirthYearMin: 2015
+  BirthYearMax: 2016
+  Gender: Female
+  DisplayOrder: 2
+ ROW 4
+  Id: CategoryRules-4
+  SeriesId: Series-1
+  Label: M12
+  LabelKey: M12
+  BirthYearMin: 2015
+  BirthYearMax: 2016
+  Gender: Male
+  DisplayOrder: 3
+ ROW 5
+  Id: CategoryRules-5
+  SeriesId: Series-1
+  Label: N14
+  LabelKey: N14
+  BirthYearMin: 2013
+  BirthYearMax: 2014
+  Gender: Female
+  DisplayOrder: 4
+ ROW 6
+  Id: CategoryRules-6
+  SeriesId: Series-1
+  Label: M14
+  LabelKey: M14
+  BirthYearMin: 2013
+  BirthYearMax: 2014
+  Gender: Male
+  DisplayOrder: 5
+ ROW 7
+  Id: CategoryRules-7
+  SeriesId: Series-1
+  Label: N16
+  LabelKey: N16
+  BirthYearMin: 2011
+  BirthYearMax: 2012
+  Gender: Female
+  DisplayOrder: 6
+ ROW 8
+  Id: CategoryRules-8
+  SeriesId: Series-1
+  Label: M16
+  LabelKey: M16
+  BirthYearMin: 2011
+  BirthYearMax: 2012
+  Gender: Male
+  DisplayOrder: 7
+ ROW 9
+  Id: CategoryRules-9
+  SeriesId: Series-1
+  Label: N18
+  LabelKey: N18
+  BirthYearMin: 2009
+  BirthYearMax: 2010
+  Gender: Female
+  DisplayOrder: 8
+ ROW 10
+  Id: CategoryRules-10
+  SeriesId: Series-1
+  Label: M18
+  LabelKey: M18
+  BirthYearMin: 2009
+  BirthYearMax: 2010
+  Gender: Male
+  DisplayOrder: 9
+ ROW 11
+  Id: CategoryRules-11
+  SeriesId: Series-1
+  Label: N21
+  LabelKey: N21
+  BirthYearMin: 2006
+  BirthYearMax: 2008
+  Gender: Female
+  DisplayOrder: 10
+ ROW 12
+  Id: CategoryRules-12
+  SeriesId: Series-1
+  Label: M21
+  LabelKey: M21
+  BirthYearMin: 2006
+  BirthYearMax: 2008
+  Gender: Male
+  DisplayOrder: 11
+ ROW 13
+  Id: CategoryRules-13
+  SeriesId: Series-1
+  Label: NY
+  LabelKey: NY
+  BirthYearMin: 1850
+  BirthYearMax: 2005
+  Gender: Female
+  DisplayOrder: 12
+ ROW 14
+  Id: CategoryRules-14
+  SeriesId: Series-1
+  Label: MY
+  LabelKey: MY
+  BirthYearMin: 1850
+  BirthYearMax: 2005
+  Gender: Male
+  DisplayOrder: 13
+TABLE CompetitionAnnouncementClears: 0 rows
+TABLE CompetitionAnnouncements: 0 rows
+TABLE Competitions: 1 rows
+ ROW 1
+  Id: Competitions-1
+  SeriesId: Series-1
+  Name: Synthetic Women's Giant Slalom
+  ShortLabel: GSW
+  ShortLabelKey: GSW
+  Date: 2026-12-12
+  Discipline: GiantSlalom
+  RaceType: Fis
+  RunCount: 2
+  IntermediateCount: 0
+  FisCode: 9123
+  CourseName: Synthetic Fell
+  StartAltitudeMeters: 520
+  FinishAltitudeMeters: 330
+  VerticalDropMeters: 190
+  HomologationNumber: 99999/12/26
+  CalendarJson: 
+   
+    Season: 2027
+    Location: Synthetic Fell
+    Nation: FIN
+    Category: FIS
+    Gender: W
+    TechnicalDelegate: {"LastName":"SYNTHDELEGATE","FirstName":"Tanja","Nation":"SWE","Number":"9001","OriginalName":""}
+    Source: 
+    RaceId: null
+  CourseLengthMeters: 640
+TABLE CompetitorFisPoints: 8 rows
+ ROW 1
+  CompetitorId: Competitors-4
+  Json: {"ListCode":"0527","Dh":null,"Sg":null,"Sl":null,"Gs":7.95,"Ac":null,"All":null}
+ ROW 2
+  CompetitorId: Competitors-8
+  Json: {"ListCode":"0527","Dh":null,"Sg":null,"Sl":null,"Gs":17.58,"Ac":null,"All":null}
+ ROW 3
+  CompetitorId: Competitors-6
+  Json: {"ListCode":"0527","Dh":null,"Sg":null,"Sl":null,"Gs":34.43,"Ac":null,"All":null}
+ ROW 4
+  CompetitorId: Competitors-5
+  Json: {"ListCode":"0527","Dh":null,"Sg":null,"Sl":null,"Gs":46.99,"Ac":null,"All":null}
+ ROW 5
+  CompetitorId: Competitors-3
+  Json: {"ListCode":"0527","Dh":null,"Sg":null,"Sl":null,"Gs":61.17,"Ac":null,"All":null}
+ ROW 6
+  CompetitorId: Competitors-7
+  Json: {"ListCode":"0527","Dh":null,"Sg":null,"Sl":null,"Gs":73.62,"Ac":null,"All":null}
+ ROW 7
+  CompetitorId: Competitors-1
+  Json: {"ListCode":"0527","Dh":null,"Sg":null,"Sl":null,"Gs":99.45,"Ac":null,"All":null}
+ ROW 8
+  CompetitorId: Competitors-2
+  Json: {"ListCode":"0527","Dh":null,"Sg":null,"Sl":null,"Gs":119.73,"Ac":null,"All":null}
+TABLE Competitors: 8 rows
+ ROW 1
+  Id: Competitors-1
+  SeriesId: Series-1
+  Surname: LUMUNEN
+  FirstName: Zelda
+  BirthYear: 1998
+  FederationCode: 990167
+  FederationCodeKey: 990167
+  Nation: FRA
+  Club: Aurora Alpine
+  Gender: Female
+ ROW 2
+  Id: Competitors-2
+  SeriesId: Series-1
+  Surname: SALESKI
+  FirstName: Kaisu
+  BirthYear: 2008
+  FederationCode: 990182
+  FederationCodeKey: 990182
+  Nation: GER
+  Club: Icefall Club
+  Gender: Female
+ ROW 3
+  Id: Competitors-3
+  SeriesId: Series-1
+  Surname: LUMONEN
+  FirstName: Maija
+  BirthYear: 2008
+  FederationCode: 990140
+  FederationCodeKey: 990140
+  Nation: SLO
+  Club: Highland Edge
+  Gender: Female
+ ROW 4
+  Id: Competitors-4
+  SeriesId: Series-1
+  Surname: TUNAVIK
+  FirstName: Jonna
+  BirthYear: 2002
+  FederationCode: 990101
+  FederationCodeKey: 990101
+  Nation: SWE
+  Club: Juniper Slopes
+  Gender: Female
+ ROW 5
+  Id: Competitors-5
+  SeriesId: Series-1
+  Surname: VIRULLA
+  FirstName: Eevi
+  BirthYear: 2004
+  FederationCode: 990129
+  FederationCodeKey: 990129
+  Nation: FIN
+  Club: Glacier Line
+  Gender: Female
+ ROW 6
+  Id: Competitors-6
+  SeriesId: Series-1
+  Surname: ORAONEN
+  FirstName: Cilla
+  BirthYear: 2000
+  FederationCode: 990120
+  FederationCodeKey: 990120
+  Nation: USA
+  Club: Juniper Slopes
+  Gender: Female
+ ROW 7
+  Id: Competitors-7
+  SeriesId: Series-1
+  Surname: SORULLA
+  FirstName: Saga
+  BirthYear: 1999
+  FederationCode: 990148
+  FederationCodeKey: 990148
+  Nation: CAN
+  Club: Frost Valley
+  Gender: Female
+ ROW 8
+  Id: Competitors-8
+  SeriesId: Series-1
+  Surname: TUNITTI
+  FirstName: Saga
+  BirthYear: 2004
+  FederationCode: 990108
+  FederationCodeKey: 990108
+  Nation: CAN
+  Club: Highland Edge
+  Gender: Female
+TABLE FisPointsLists: 1 rows
+ ROW 1
+  Code: 0527
+  Json: 
+   
+    Code: 0527
+    Name: Synthetic FIS points list 5
+    ValidFrom: 2026-12-03
+    ValidTo: 2026-12-16
+    PenaltyRules: 
+     Season: 2027
+     Categories: [{"Category":"FIS","RaceLevel":3,"Minimum":23.00,"Maximum":999.99}]
+     Disciplines: [{"Discipline":"GS","Gender":0,"FValue":1010,"MaximumPoints":220,"Correction":0.00,"Adders":[0,0,0,0,0]}]
+     IsSupportedSeason: true
+     UnsupportedSeasonMessage: The penalty calculation rules for season 2026/27 have not been reviewed (supported: 2025/26, 2026/27).
+TABLE ImportReceipts: 0 rows
+TABLE LivePublicationLedger: 0 rows
+TABLE Participations: 8 rows
+ ROW 1
+  CompetitorId: Competitors-1
+  CompetitionId: Competitions-1
+  SeriesId: Series-1
+  Participates: 1
+  ImportedBib: null
+  StartOrder: null
+ ROW 2
+  CompetitorId: Competitors-2
+  CompetitionId: Competitions-1
+  SeriesId: Series-1
+  Participates: 1
+  ImportedBib: null
+  StartOrder: null
+ ROW 3
+  CompetitorId: Competitors-3
+  CompetitionId: Competitions-1
+  SeriesId: Series-1
+  Participates: 1
+  ImportedBib: null
+  StartOrder: null
+ ROW 4
+  CompetitorId: Competitors-4
+  CompetitionId: Competitions-1
+  SeriesId: Series-1
+  Participates: 1
+  ImportedBib: null
+  StartOrder: null
+ ROW 5
+  CompetitorId: Competitors-5
+  CompetitionId: Competitions-1
+  SeriesId: Series-1
+  Participates: 1
+  ImportedBib: null
+  StartOrder: null
+ ROW 6
+  CompetitorId: Competitors-6
+  CompetitionId: Competitions-1
+  SeriesId: Series-1
+  Participates: 1
+  ImportedBib: null
+  StartOrder: null
+ ROW 7
+  CompetitorId: Competitors-7
+  CompetitionId: Competitions-1
+  SeriesId: Series-1
+  Participates: 1
+  ImportedBib: null
+  StartOrder: null
+ ROW 8
+  CompetitorId: Competitors-8
+  CompetitionId: Competitions-1
+  SeriesId: Series-1
+  Participates: 1
+  ImportedBib: null
+  StartOrder: null
+TABLE PdfFactory: 14 rows
+ ROW 1
+  Id: report/Series-1/EventSeriesEntries/0
+  Json: 
+   
+    ReportId: Series-1/EventSeriesEntries/0
+    FileName: Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries.pdf
+    GeneratedAt: 2026-12-27T20:17:21.2063482+00:00
+    SourceVersion: hash-3
+    PdfHash: <bytes>
+ ROW 2
+  Id: report/Series-1/EventSeriesEntriesByNation/0
+  Json: 
+   
+    ReportId: Series-1/EventSeriesEntriesByNation/0
+    FileName: Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByNation.pdf
+    GeneratedAt: 2026-12-27T20:17:21.2063482+00:00
+    SourceVersion: hash-4
+    PdfHash: <bytes>
+ ROW 3
+  Id: report/Series-1/EventSeriesEntriesByCategory/0
+  Json: 
+   
+    ReportId: Series-1/EventSeriesEntriesByCategory/0
+    FileName: Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByCategory.pdf
+    GeneratedAt: 2026-12-27T20:17:21.2063482+00:00
+    SourceVersion: hash-5
+    PdfHash: <bytes>
+ ROW 4
+  Id: report/Competitions-1/CompetitionEntries/0
+  Json: 
+   
+    ReportId: Competitions-1/CompetitionEntries/0
+    FileName: GSW/GSW_2026-12-12_Entries.pdf
+    GeneratedAt: 2026-12-27T20:17:21.2063482+00:00
+    SourceVersion: hash-6
+    PdfHash: <bytes>
+ ROW 5
+  Id: report/Competitions-1/CompetitionEntriesByNation/0
+  Json: 
+   
+    ReportId: Competitions-1/CompetitionEntriesByNation/0
+    FileName: GSW/GSW_2026-12-12_Entries_ByNation.pdf
+    GeneratedAt: 2026-12-27T20:17:21.2063482+00:00
+    SourceVersion: hash-7
+    PdfHash: <bytes>
+ ROW 6
+  Id: report/Competitions-1/CompetitionEntriesByCategory/0
+  Json: 
+   
+    ReportId: Competitions-1/CompetitionEntriesByCategory/0
+    FileName: GSW/GSW_2026-12-12_Entries_ByCategory.pdf
+    GeneratedAt: 2026-12-27T20:17:21.2063482+00:00
+    SourceVersion: hash-8
+    PdfHash: <bytes>
+ ROW 7
+  Id: report/Competitions-1/CompetitionEntriesByPoints/0
+  Json: 
+   
+    ReportId: Competitions-1/CompetitionEntriesByPoints/0
+    FileName: GSW/GSW_2026-12-12_Entries_ByPoints.pdf
+    GeneratedAt: 2026-12-27T20:17:21.2063482+00:00
+    SourceVersion: hash-9
+    PdfHash: <bytes>
+ ROW 8
+  Id: report/Competitions-1/StartList/1
+  Json: 
+   
+    ReportId: Competitions-1/StartList/1
+    FileName: GSW/GSW_2026-12-12_StartList_Run1.pdf
+    GeneratedAt: 2026-12-27T20:17:21.2063482+00:00
+    SourceVersion: hash-10
+    PdfHash: <bytes>
+ ROW 9
+  Id: report/Competitions-1/RefereeReport/1
+  Json: 
+   
+    ReportId: Competitions-1/RefereeReport/1
+    FileName: GSW/GSW_2026-12-12_RefereeReport_Run1.pdf
+    GeneratedAt: 2026-12-27T20:17:21.2063482+00:00
+    SourceVersion: hash-11
+    PdfHash: <bytes>
+ ROW 10
+  Id: report/Competitions-1/StartList/2
+  Json: 
+   
+    ReportId: Competitions-1/StartList/2
+    FileName: GSW/GSW_2026-12-12_StartList_Run2.pdf
+    GeneratedAt: 2026-12-27T20:17:21.2063482+00:00
+    SourceVersion: hash-12
+    PdfHash: <bytes>
+ ROW 11
+  Id: report/Competitions-1/RefereeReport/2
+  Json: 
+   
+    ReportId: Competitions-1/RefereeReport/2
+    FileName: GSW/GSW_2026-12-12_RefereeReport_Run2.pdf
+    GeneratedAt: 2026-12-27T20:17:21.2063482+00:00
+    SourceVersion: hash-13
+    PdfHash: <bytes>
+ ROW 12
+  Id: report/Competitions-1/PenaltyCalculation/0
+  Json: 
+   
+    ReportId: Competitions-1/PenaltyCalculation/0
+    FileName: GSW/GSW_2026-12-12_PenaltyCalculation.pdf
+    GeneratedAt: 2026-12-27T20:17:21.2063482+00:00
+    SourceVersion: hash-14
+    PdfHash: <bytes>
+ ROW 13
+  Id: report/Competitions-1/OfficialResults/0
+  Json: 
+   
+    ReportId: Competitions-1/OfficialResults/0
+    FileName: GSW/GSW_2026-12-12_OfficialResults.pdf
+    GeneratedAt: 2026-12-27T20:17:21.2063482+00:00
+    SourceVersion: hash-15
+    PdfHash: <bytes>
+ ROW 14
+  Id: report/Competitions-1/TimingReport/0
+  Json: 
+   
+    ReportId: Competitions-1/TimingReport/0
+    FileName: GSW/GSW_2026-12-12_TimingReport.pdf
+    GeneratedAt: 2026-12-27T20:17:21.2063482+00:00
+    SourceVersion: hash-16
+    PdfHash: <bytes>
+TABLE RaceInformation: 2 rows
+ ROW 1
+  CompetitionId: Competitions-1
+  Revision: 1
+  ValuesJson: 
+   
+    Category: FIS
+    Jury: 
+     - {"Function":"TechnicalDelegate","Person":{"FirstName":"Tanja","LastName":"SYNTHDELEGATE","Nation":"SWE","Number":"9001"}}
+     - {"Function":"ChiefRace","Person":{"FirstName":"Synthetic","LastName":"RACECHIEF","Nation":"FIN","Number":""}}
+     - {"Function":"Referee","Person":{"FirstName":"Synthetic","LastName":"REFEREE","Nation":"FIN","Number":""}}
+     - {"Function":"ChiefCourse","Person":{"FirstName":"Synthetic","LastName":"COURSECHIEF","Nation":"FIN","Number":""}}
+     - {"Function":"StartReferee","Person":{"FirstName":"Synthetic","LastName":"STARTREFEREE","Nation":"FIN","Number":""}}
+     - {"Function":"FinishReferee","Person":{"FirstName":"Synthetic","LastName":"FINISHREFEREE","Nation":"FIN","Number":""}}
+     - {"Function":"ChiefTiming","Person":{"FirstName":"Synthetic","LastName":"TIMINGCHIEF","Nation":"FIN","Number":""}}
+    Runs: 
+     - 
+      Number: 1
+      CourseSetter: {"FirstName":"Synthetic","LastName":"SETTERA","Nation":"FIN","Number":""}
+      Gates: 54
+      TurningGates: 52
+      StartTime: 10:00
+      Course: Synthetic Fell
+      StartAltitude: 520
+      FinishAltitude: 330
+      Drop: 190
+      Length: 640
+      Homologation: 99999/12/26
+      Forerunners: []
+      Weather: {"Conditions":"","Snow":"","StartTemperature":null,"FinishTemperature":null,"Source":"","UnlocatedTemperature":null}
+     - 
+      Number: 2
+      CourseSetter: {"FirstName":"Synthetic","LastName":"SETTERB","Nation":"FIN","Number":""}
+      Gates: 54
+      TurningGates: 52
+      StartTime: 13:00
+      Course: Synthetic Fell
+      StartAltitude: 520
+      FinishAltitude: 330
+      Drop: 190
+      Length: 640
+      Homologation: 99999/12/26
+      Forerunners: []
+      Weather: {"Conditions":"","Snow":"","StartTemperature":null,"FinishTemperature":null,"Source":"","UnlocatedTemperature":null}
+    Source: 
+    CourseDefaults: {"Course":"Synthetic Fell","StartAltitude":520,"FinishAltitude":330,"Drop":190,"Length":640,"Homologation":"99999/12/26"}
+  SavedAt: 2026-12-27 20:15:17.7007966+00:00
+ ROW 2
+  CompetitionId: Competitions-1
+  Revision: 2
+  ValuesJson: 
+   
+    Category: FIS
+    Jury: 
+     - {"Function":"TechnicalDelegate","Person":{"FirstName":"Tanja","LastName":"SYNTHDELEGATE","Nation":"SWE","Number":"9001"}}
+     - {"Function":"ChiefRace","Person":{"FirstName":"Synthetic","LastName":"RACECHIEF","Nation":"FIN","Number":""}}
+     - {"Function":"Referee","Person":{"FirstName":"Synthetic","LastName":"REFEREE","Nation":"FIN","Number":""}}
+     - {"Function":"ChiefCourse","Person":{"FirstName":"Synthetic","LastName":"COURSECHIEF","Nation":"FIN","Number":""}}
+     - {"Function":"StartReferee","Person":{"FirstName":"Synthetic","LastName":"STARTREFEREE","Nation":"FIN","Number":""}}
+     - {"Function":"FinishReferee","Person":{"FirstName":"Synthetic","LastName":"FINISHREFEREE","Nation":"FIN","Number":""}}
+     - {"Function":"ChiefTiming","Person":{"FirstName":"Synthetic","LastName":"TIMINGCHIEF","Nation":"FIN","Number":""}}
+    Runs: 
+     - 
+      Number: 1
+      CourseSetter: {"FirstName":"Synthetic","LastName":"SETTERA","Nation":"FIN","Number":""}
+      Gates: 54
+      TurningGates: 52
+      StartTime: 10:00
+      Course: Synthetic Fell
+      StartAltitude: 520
+      FinishAltitude: 330
+      Drop: 190
+      Length: 640
+      Homologation: 99999/12/26
+      Forerunners: []
+      Weather: {"Conditions":"","Snow":"","StartTemperature":null,"FinishTemperature":null,"Source":"","UnlocatedTemperature":null}
+     - 
+      Number: 2
+      CourseSetter: {"FirstName":"Synthetic","LastName":"SETTERB","Nation":"FIN","Number":""}
+      Gates: 54
+      TurningGates: 52
+      StartTime: 13:00
+      Course: Synthetic Fell
+      StartAltitude: 520
+      FinishAltitude: 330
+      Drop: 190
+      Length: 640
+      Homologation: 99999/12/26
+      Forerunners: []
+      Weather: {"Conditions":"","Snow":"","StartTemperature":null,"FinishTemperature":null,"Source":"","UnlocatedTemperature":null}
+    Source: 
+    CourseDefaults: {"Course":"Synthetic Fell","StartAltitude":520,"FinishAltitude":330,"Drop":190,"Length":640,"Homologation":"99999/12/26"}
+  SavedAt: 2026-12-27 20:15:21.2063482+00:00
+TABLE RawTimingPackets: 32 rows
+ ROW 1
+  SessionId: TimingCaptures-1
+  Sequence: 1
+  ReceivedAt: 2026-12-12 10:00:01.905+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDEgQzAgIDEwOjAwOjAxLjg2MDIgMDAN","sdkTextUtf8":"IDAwMDEgQzAgIDEwOjAwOjAxLjg2MDIgMDAN"}"
+ ROW 2
+  SessionId: TimingCaptures-1
+  Sequence: 2
+  ReceivedAt: 2026-12-12 10:01:04.416+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDIgQzEgIDEwOjAxOjA0LjM3MTcgMDAN","sdkTextUtf8":"IDAwMDIgQzEgIDEwOjAxOjA0LjM3MTcgMDAN"}"
+ ROW 3
+  SessionId: TimingCaptures-1
+  Sequence: 3
+  ReceivedAt: 2026-12-12 10:01:11.618+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDMgQzAgIDEwOjAxOjExLjU3MzQgMDAN","sdkTextUtf8":"IDAwMDMgQzAgIDEwOjAxOjExLjU3MzQgMDAN"}"
+ ROW 4
+  SessionId: TimingCaptures-1
+  Sequence: 4
+  ReceivedAt: 2026-12-12 10:02:14.283+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDQgQzEgIDEwOjAyOjE0LjIzODYgMDAN","sdkTextUtf8":"IDAwMDQgQzEgIDEwOjAyOjE0LjIzODYgMDAN"}"
+ ROW 5
+  SessionId: TimingCaptures-1
+  Sequence: 5
+  ReceivedAt: 2026-12-12 10:02:21.39+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDUgQzAgIDEwOjAyOjIxLjM0NTAgMDAN","sdkTextUtf8":"IDAwMDUgQzAgIDEwOjAyOjIxLjM0NTAgMDAN"}"
+ ROW 6
+  SessionId: TimingCaptures-1
+  Sequence: 6
+  ReceivedAt: 2026-12-12 10:03:23.07+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDYgQzEgIDEwOjAzOjIzLjAyNTMgMDAN","sdkTextUtf8":"IDAwMDYgQzEgIDEwOjAzOjIzLjAyNTMgMDAN"}"
+ ROW 7
+  SessionId: TimingCaptures-1
+  Sequence: 7
+  ReceivedAt: 2026-12-12 10:03:31.584+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDcgQzAgIDEwOjAzOjMxLjUzOTAgMDAN","sdkTextUtf8":"IDAwMDcgQzAgIDEwOjAzOjMxLjUzOTAgMDAN"}"
+ ROW 8
+  SessionId: TimingCaptures-1
+  Sequence: 8
+  ReceivedAt: 2026-12-12 10:04:33.856+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDggQzEgIDEwOjA0OjMzLjgxMTQgMDAN","sdkTextUtf8":"IDAwMDggQzEgIDEwOjA0OjMzLjgxMTQgMDAN"}"
+ ROW 9
+  SessionId: TimingCaptures-1
+  Sequence: 9
+  ReceivedAt: 2026-12-12 10:04:41.936+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMDkgQzAgIDEwOjA0OjQxLjg5MTIgMDAN","sdkTextUtf8":"IDAwMDkgQzAgIDEwOjA0OjQxLjg5MTIgMDAN"}"
+ ROW 10
+  SessionId: TimingCaptures-1
+  Sequence: 10
+  ReceivedAt: 2026-12-12 10:05:43.694+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTAgQzEgIDEwOjA1OjQzLjY0OTggMDAN","sdkTextUtf8":"IDAwMTAgQzEgIDEwOjA1OjQzLjY0OTggMDAN"}"
+ ROW 11
+  SessionId: TimingCaptures-1
+  Sequence: 11
+  ReceivedAt: 2026-12-12 10:05:50.25+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTEgQzAgIDEwOjA1OjUwLjIwNTQgMDAN","sdkTextUtf8":"IDAwMTEgQzAgIDEwOjA1OjUwLjIwNTQgMDAN"}"
+ ROW 12
+  SessionId: TimingCaptures-1
+  Sequence: 12
+  ReceivedAt: 2026-12-12 10:06:52.948+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTIgQzEgIDEwOjA2OjUyLjkwMzAgMDAN","sdkTextUtf8":"IDAwMTIgQzEgIDEwOjA2OjUyLjkwMzAgMDAN"}"
+ ROW 13
+  SessionId: TimingCaptures-1
+  Sequence: 13
+  ReceivedAt: 2026-12-12 10:07:01.734+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTMgQzAgIDEwOjA3OjAxLjY4OTIgMDAN","sdkTextUtf8":"IDAwMTMgQzAgIDEwOjA3OjAxLjY4OTIgMDAN"}"
+ ROW 14
+  SessionId: TimingCaptures-1
+  Sequence: 14
+  ReceivedAt: 2026-12-12 10:08:04.844+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTQgQzEgIDEwOjA4OjA0Ljc5OTEgMDAN","sdkTextUtf8":"IDAwMTQgQzEgIDEwOjA4OjA0Ljc5OTEgMDAN"}"
+ ROW 15
+  SessionId: TimingCaptures-1
+  Sequence: 15
+  ReceivedAt: 2026-12-12 10:08:10.307+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTUgQzAgIDEwOjA4OjEwLjI2MjQgMDAN","sdkTextUtf8":"IDAwMTUgQzAgIDEwOjA4OjEwLjI2MjQgMDAN"}"
+ ROW 16
+  SessionId: TimingCaptures-1
+  Sequence: 16
+  ReceivedAt: 2026-12-12 10:09:12.629+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTYgQzEgIDEwOjA5OjEyLjU4NDUgMDAN","sdkTextUtf8":"IDAwMTYgQzEgIDEwOjA5OjEyLjU4NDUgMDAN"}"
+ ROW 17
+  SessionId: TimingCaptures-4
+  Sequence: 1
+  ReceivedAt: 2026-12-12 13:00:00.284+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTcgQzAgIDEzOjAwOjAwLjIzOTQgMDAN","sdkTextUtf8":"IDAwMTcgQzAgIDEzOjAwOjAwLjIzOTQgMDAN"}"
+ ROW 18
+  SessionId: TimingCaptures-4
+  Sequence: 2
+  ReceivedAt: 2026-12-12 13:01:02.616+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTggQzEgIDEzOjAxOjAyLjU3MTkgMDAN","sdkTextUtf8":"IDAwMTggQzEgIDEzOjAxOjAyLjU3MTkgMDAN"}"
+ ROW 19
+  SessionId: TimingCaptures-4
+  Sequence: 3
+  ReceivedAt: 2026-12-12 13:01:12.029+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMTkgQzAgIDEzOjAxOjExLjk4NDAgMDAN","sdkTextUtf8":"IDAwMTkgQzAgIDEzOjAxOjExLjk4NDAgMDAN"}"
+ ROW 20
+  SessionId: TimingCaptures-4
+  Sequence: 4
+  ReceivedAt: 2026-12-12 13:02:14.845+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjAgQzEgIDEzOjAyOjE0LjgwMDUgMDAN","sdkTextUtf8":"IDAwMjAgQzEgIDEzOjAyOjE0LjgwMDUgMDAN"}"
+ ROW 21
+  SessionId: TimingCaptures-4
+  Sequence: 5
+  ReceivedAt: 2026-12-12 13:02:20.046+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjEgQzAgIDEzOjAyOjIwLjAwMTYgMDAN","sdkTextUtf8":"IDAwMjEgQzAgIDEzOjAyOjIwLjAwMTYgMDAN"}"
+ ROW 22
+  SessionId: TimingCaptures-4
+  Sequence: 6
+  ReceivedAt: 2026-12-12 13:03:24.848+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjIgQzEgIDEzOjAzOjI0LjgwMzEgMDAN","sdkTextUtf8":"IDAwMjIgQzEgIDEzOjAzOjI0LjgwMzEgMDAN"}"
+ ROW 23
+  SessionId: TimingCaptures-4
+  Sequence: 7
+  ReceivedAt: 2026-12-12 13:03:30.647+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjMgQzAgIDEzOjAzOjMwLjYwMjggMDAN","sdkTextUtf8":"IDAwMjMgQzAgIDEzOjAzOjMwLjYwMjggMDAN"}"
+ ROW 24
+  SessionId: TimingCaptures-4
+  Sequence: 8
+  ReceivedAt: 2026-12-12 13:04:35.976+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjQgQzEgIDEzOjA0OjM1LjkzMTggMDAN","sdkTextUtf8":"IDAwMjQgQzEgIDEzOjA0OjM1LjkzMTggMDAN"}"
+ ROW 25
+  SessionId: TimingCaptures-4
+  Sequence: 9
+  ReceivedAt: 2026-12-12 13:04:40.424+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjUgQzAgIDEzOjA0OjQwLjM3OTAgMDAN","sdkTextUtf8":"IDAwMjUgQzAgIDEzOjA0OjQwLjM3OTAgMDAN"}"
+ ROW 26
+  SessionId: TimingCaptures-4
+  Sequence: 10
+  ReceivedAt: 2026-12-12 13:05:45.316+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjYgQzEgIDEzOjA1OjQ1LjI3MTYgMDAN","sdkTextUtf8":"IDAwMjYgQzEgIDEzOjA1OjQ1LjI3MTYgMDAN"}"
+ ROW 27
+  SessionId: TimingCaptures-4
+  Sequence: 11
+  ReceivedAt: 2026-12-12 13:05:50.159+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjcgQzAgIDEzOjA1OjUwLjExNDQgMDAN","sdkTextUtf8":"IDAwMjcgQzAgIDEzOjA1OjUwLjExNDQgMDAN"}"
+ ROW 28
+  SessionId: TimingCaptures-4
+  Sequence: 12
+  ReceivedAt: 2026-12-12 13:06:52.278+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjggQzEgIDEzOjA2OjUyLjIzMzAgMDAN","sdkTextUtf8":"IDAwMjggQzEgIDEzOjA2OjUyLjIzMzAgMDAN"}"
+ ROW 29
+  SessionId: TimingCaptures-4
+  Sequence: 13
+  ReceivedAt: 2026-12-12 13:07:01.34+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMjkgQzAgIDEzOjA3OjAxLjI5NTAgMDAN","sdkTextUtf8":"IDAwMjkgQzAgIDEzOjA3OjAxLjI5NTAgMDAN"}"
+ ROW 30
+  SessionId: TimingCaptures-4
+  Sequence: 14
+  ReceivedAt: 2026-12-12 13:08:05.292+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMzAgQzEgIDEzOjA4OjA1LjI0NzIgMDAN","sdkTextUtf8":"IDAwMzAgQzEgIDEzOjA4OjA1LjI0NzIgMDAN"}"
+ ROW 31
+  SessionId: TimingCaptures-4
+  Sequence: 15
+  ReceivedAt: 2026-12-12 13:08:10.059+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMzEgQzAgIDEzOjA4OjEwLjAxNDggMDAN","sdkTextUtf8":"IDAwMzEgQzAgIDEzOjA4OjEwLjAxNDggMDAN"}"
+ ROW 32
+  SessionId: TimingCaptures-4
+  Sequence: 16
+  ReceivedAt: 2026-12-12 13:09:15.734+02:00
+  Protocol: alge-timy-sdk/v1
+  Source: Timy:1
+  Stream: 1
+  Bytes: "{"sdkBytes":"IDAwMzIgQzEgIDEzOjA5OjE1LjY4OTAgMDAN","sdkTextUtf8":"IDAwMzIgQzEgIDEzOjA5OjE1LjY4OTAgMDAN"}"
+TABLE Runs: 2 rows
+ ROW 1
+  Id: Runs-1
+  CompetitionId: Competitions-1
+  Gender: Female
+  Number: 1
+ ROW 2
+  Id: Runs-2
+  CompetitionId: Competitions-1
+  Gender: Female
+  Number: 2
+TABLE Series: 1 rows
+ ROW 1
+  SingleRow: 1
+  FormatId: OpenSkiTime.Development/6
+  Id: Series-1
+  Name: Synthetic Alpine Cup 2026
+  Location: Synthetic Fell
+  Organizer: Synthetic Ski Club
+  StartDate: 2026-12-12
+  EndDate: 2026-12-12
+  Nation: FIN
+  Season: 2026/27
+  Revision: 10
+TABLE StartListEntries: 16 rows
+ ROW 1
+  ListId: StartLists-1
+  Position: 1
+  Bib: 1
+  CompetitorId: Competitors-6
+  EntryJson: 
+   
+    Position: 1
+    Bib: 1
+    Entrant: 
+     CompetitorId: Competitors-6
+     Athlete: {"Surname":"ORAONEN","FirstName":"Cilla","BirthYear":2000,"FederationCode":"990120","Nation":"USA","Club":"Juniper Slopes","Gender":0}
+     Points: 34.43
+     Class: 
+    Group: First group
+ ROW 2
+  ListId: StartLists-1
+  Position: 2
+  Bib: 2
+  CompetitorId: Competitors-7
+  EntryJson: 
+   
+    Position: 2
+    Bib: 2
+    Entrant: 
+     CompetitorId: Competitors-7
+     Athlete: {"Surname":"SORULLA","FirstName":"Saga","BirthYear":1999,"FederationCode":"990148","Nation":"CAN","Club":"Frost Valley","Gender":0}
+     Points: 73.62
+     Class: 
+    Group: First group
+ ROW 3
+  ListId: StartLists-1
+  Position: 3
+  Bib: 3
+  CompetitorId: Competitors-2
+  EntryJson: 
+   
+    Position: 3
+    Bib: 3
+    Entrant: 
+     CompetitorId: Competitors-2
+     Athlete: {"Surname":"SALESKI","FirstName":"Kaisu","BirthYear":2008,"FederationCode":"990182","Nation":"GER","Club":"Icefall Club","Gender":0}
+     Points: 119.73
+     Class: 
+    Group: First group
+ ROW 4
+  ListId: StartLists-1
+  Position: 4
+  Bib: 4
+  CompetitorId: Competitors-8
+  EntryJson: 
+   
+    Position: 4
+    Bib: 4
+    Entrant: 
+     CompetitorId: Competitors-8
+     Athlete: {"Surname":"TUNITTI","FirstName":"Saga","BirthYear":2004,"FederationCode":"990108","Nation":"CAN","Club":"Highland Edge","Gender":0}
+     Points: 17.58
+     Class: 
+    Group: First group
+ ROW 5
+  ListId: StartLists-1
+  Position: 5
+  Bib: 5
+  CompetitorId: Competitors-4
+  EntryJson: 
+   
+    Position: 5
+    Bib: 5
+    Entrant: 
+     CompetitorId: Competitors-4
+     Athlete: {"Surname":"TUNAVIK","FirstName":"Jonna","BirthYear":2002,"FederationCode":"990101","Nation":"SWE","Club":"Juniper Slopes","Gender":0}
+     Points: 7.95
+     Class: 
+    Group: First group
+ ROW 6
+  ListId: StartLists-1
+  Position: 6
+  Bib: 6
+  CompetitorId: Competitors-3
+  EntryJson: 
+   
+    Position: 6
+    Bib: 6
+    Entrant: 
+     CompetitorId: Competitors-3
+     Athlete: {"Surname":"LUMONEN","FirstName":"Maija","BirthYear":2008,"FederationCode":"990140","Nation":"SLO","Club":"Highland Edge","Gender":0}
+     Points: 61.17
+     Class: 
+    Group: First group
+ ROW 7
+  ListId: StartLists-1
+  Position: 7
+  Bib: 7
+  CompetitorId: Competitors-5
+  EntryJson: 
+   
+    Position: 7
+    Bib: 7
+    Entrant: 
+     CompetitorId: Competitors-5
+     Athlete: {"Surname":"VIRULLA","FirstName":"Eevi","BirthYear":2004,"FederationCode":"990129","Nation":"FIN","Club":"Glacier Line","Gender":0}
+     Points: 46.99
+     Class: 
+    Group: First group
+ ROW 8
+  ListId: StartLists-1
+  Position: 8
+  Bib: 8
+  CompetitorId: Competitors-1
+  EntryJson: 
+   
+    Position: 8
+    Bib: 8
+    Entrant: 
+     CompetitorId: Competitors-1
+     Athlete: {"Surname":"LUMUNEN","FirstName":"Zelda","BirthYear":1998,"FederationCode":"990167","Nation":"FRA","Club":"Aurora Alpine","Gender":0}
+     Points: 99.45
+     Class: 
+    Group: First group
+ ROW 9
+  ListId: StartLists-2
+  Position: 1
+  Bib: 7
+  CompetitorId: Competitors-5
+  EntryJson: 
+   
+    Position: 1
+    Bib: 7
+    Entrant: 
+     CompetitorId: Competitors-5
+     Athlete: {"Surname":"VIRULLA","FirstName":"Eevi","BirthYear":2004,"FederationCode":"990129","Nation":"FIN","Club":"Glacier Line","Gender":0}
+     Points: 46.99
+     Class: 
+    Group: Reversed group
+ ROW 10
+  ListId: StartLists-2
+  Position: 2
+  Bib: 6
+  CompetitorId: Competitors-3
+  EntryJson: 
+   
+    Position: 2
+    Bib: 6
+    Entrant: 
+     CompetitorId: Competitors-3
+     Athlete: {"Surname":"LUMONEN","FirstName":"Maija","BirthYear":2008,"FederationCode":"990140","Nation":"SLO","Club":"Highland Edge","Gender":0}
+     Points: 61.17
+     Class: 
+    Group: Reversed group
+ ROW 11
+  ListId: StartLists-2
+  Position: 3
+  Bib: 2
+  CompetitorId: Competitors-7
+  EntryJson: 
+   
+    Position: 3
+    Bib: 2
+    Entrant: 
+     CompetitorId: Competitors-7
+     Athlete: {"Surname":"SORULLA","FirstName":"Saga","BirthYear":1999,"FederationCode":"990148","Nation":"CAN","Club":"Frost Valley","Gender":0}
+     Points: 73.62
+     Class: 
+    Group: Reversed group
+ ROW 12
+  ListId: StartLists-2
+  Position: 4
+  Bib: 1
+  CompetitorId: Competitors-6
+  EntryJson: 
+   
+    Position: 4
+    Bib: 1
+    Entrant: 
+     CompetitorId: Competitors-6
+     Athlete: {"Surname":"ORAONEN","FirstName":"Cilla","BirthYear":2000,"FederationCode":"990120","Nation":"USA","Club":"Juniper Slopes","Gender":0}
+     Points: 34.43
+     Class: 
+    Group: Reversed group
+ ROW 13
+  ListId: StartLists-2
+  Position: 5
+  Bib: 8
+  CompetitorId: Competitors-1
+  EntryJson: 
+   
+    Position: 5
+    Bib: 8
+    Entrant: 
+     CompetitorId: Competitors-1
+     Athlete: {"Surname":"LUMUNEN","FirstName":"Zelda","BirthYear":1998,"FederationCode":"990167","Nation":"FRA","Club":"Aurora Alpine","Gender":0}
+     Points: 99.45
+     Class: 
+    Group: Reversed group
+ ROW 14
+  ListId: StartLists-2
+  Position: 6
+  Bib: 4
+  CompetitorId: Competitors-8
+  EntryJson: 
+   
+    Position: 6
+    Bib: 4
+    Entrant: 
+     CompetitorId: Competitors-8
+     Athlete: {"Surname":"TUNITTI","FirstName":"Saga","BirthYear":2004,"FederationCode":"990108","Nation":"CAN","Club":"Highland Edge","Gender":0}
+     Points: 17.58
+     Class: 
+    Group: Reversed group
+ ROW 15
+  ListId: StartLists-2
+  Position: 7
+  Bib: 5
+  CompetitorId: Competitors-4
+  EntryJson: 
+   
+    Position: 7
+    Bib: 5
+    Entrant: 
+     CompetitorId: Competitors-4
+     Athlete: {"Surname":"TUNAVIK","FirstName":"Jonna","BirthYear":2002,"FederationCode":"990101","Nation":"SWE","Club":"Juniper Slopes","Gender":0}
+     Points: 7.95
+     Class: 
+    Group: Reversed group
+ ROW 16
+  ListId: StartLists-2
+  Position: 8
+  Bib: 3
+  CompetitorId: Competitors-2
+  EntryJson: 
+   
+    Position: 8
+    Bib: 3
+    Entrant: 
+     CompetitorId: Competitors-2
+     Athlete: {"Surname":"SALESKI","FirstName":"Kaisu","BirthYear":2008,"FederationCode":"990182","Nation":"GER","Club":"Icefall Club","Gender":0}
+     Points: 119.73
+     Class: 
+    Group: Reversed group
+TABLE StartLists: 2 rows
+ ROW 1
+  Id: StartLists-1
+  RunId: Runs-1
+  Revision: 1
+  CreatedAt: 2026-12-27 20:15:17.7206069+00:00
+  ApprovedAt: null
+  StartedAt: 2026-12-27 20:15:17.8170418+00:00
+  StartedBy: Race Secretary
+  SourceTimingVersion: null
+  Operator: Race Secretary
+  Reason: Draw
+  PlanJson: 
+   
+    CompetitionId: Competitions-1
+    Competition: 
+     Name: Synthetic Women's Giant Slalom
+     ShortLabel: GSW
+     Date: 2026-12-12
+     Discipline: 1
+     RaceType: 2
+     RunCount: 2
+     IntermediateCount: 0
+     FisCode: 9123
+     CourseName: Synthetic Fell
+     StartAltitudeMeters: 520
+     FinishAltitudeMeters: 330
+     VerticalDropMeters: 190
+     HomologationNumber: 99999/12/26
+     Calendar: 
+      Season: 2027
+      Location: Synthetic Fell
+      Nation: FIN
+      Category: FIS
+      Gender: W
+      TechnicalDelegate: {"LastName":"SYNTHDELEGATE","FirstName":"Tanja","Nation":"SWE","Number":"9001","OriginalName":""}
+      Source: 
+      RaceId: null
+     CourseLengthMeters: 640
+    Gender: 0
+    RunNumber: 1
+    RuleVersion: FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1
+    Seed: 4EEC871FADCE425229C23E1ACC91846A
+    Options: {"FirstGroup":15,"ReverseCount":30,"FirstBib":1,"SkippedBibs":null}
+    PointsList: 
+     Code: 0527
+     ValidFrom: 2026-12-03
+     ValidTo: 2026-12-16
+     PenaltyRules: 
+      Season: 2027
+      Categories: [{"Category":"FIS","RaceLevel":3,"Minimum":23.00,"Maximum":999.99}]
+      Disciplines: [{"Discipline":"GS","Gender":0,"FValue":1010,"MaximumPoints":220,"Correction":0.00,"Adders":[0,0,0,0,0]}]
+      IsSupportedSeason: true
+      UnsupportedSeasonMessage: The penalty calculation rules for season 2026/27 have not been reviewed (supported: 2025/26, 2026/27).
+     IsNone: false
+    SourceListId: null
+    SourceResults: []
+    Entries: []
+    Changes: null
+    Setup: null
+ ROW 2
+  Id: StartLists-2
+  RunId: Runs-2
+  Revision: 1
+  CreatedAt: 2026-12-27 20:15:19.3369934+00:00
+  ApprovedAt: null
+  StartedAt: 2026-12-27 20:15:19.7592898+00:00
+  StartedBy: Race Secretary
+  SourceTimingVersion: results/v2:audit=16
+  Operator: Race Secretary
+  Reason: Run 2 start order
+  PlanJson: 
+   
+    CompetitionId: Competitions-1
+    Competition: 
+     Name: Synthetic Women's Giant Slalom
+     ShortLabel: GSW
+     Date: 2026-12-12
+     Discipline: 1
+     RaceType: 2
+     RunCount: 2
+     IntermediateCount: 0
+     FisCode: 9123
+     CourseName: Synthetic Fell
+     StartAltitudeMeters: 520
+     FinishAltitudeMeters: 330
+     VerticalDropMeters: 190
+     HomologationNumber: 99999/12/26
+     Calendar: 
+      Season: 2027
+      Location: Synthetic Fell
+      Nation: FIN
+      Category: FIS
+      Gender: W
+      TechnicalDelegate: {"LastName":"SYNTHDELEGATE","FirstName":"Tanja","Nation":"SWE","Number":"9001","OriginalName":""}
+      Source: 
+      RaceId: null
+     CourseLengthMeters: 640
+    Gender: 0
+    RunNumber: 2
+    RuleVersion: FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1
+    Seed: 4EEC871FADCE425229C23E1ACC91846A
+    Options: {"FirstGroup":15,"ReverseCount":30,"FirstBib":1,"SkippedBibs":null}
+    PointsList: 
+     Code: 0527
+     ValidFrom: 2026-12-03
+     ValidTo: 2026-12-16
+     PenaltyRules: 
+      Season: 2027
+      Categories: [{"Category":"FIS","RaceLevel":3,"Minimum":23.00,"Maximum":999.99}]
+      Disciplines: [{"Discipline":"GS","Gender":0,"FValue":1010,"MaximumPoints":220,"Correction":0.00,"Adders":[0,0,0,0,0]}]
+      IsSupportedSeason: true
+      UnsupportedSeasonMessage: The penalty calculation rules for season 2026/27 have not been reviewed (supported: 2025/26, 2026/27).
+     IsNone: false
+    SourceListId: StartLists-1
+    SourceResults: 
+     - {"CompetitorId":"Competitors-6","Status":0,"Hundredths":6251}
+     - {"CompetitorId":"Competitors-7","Status":0,"Hundredths":6266}
+     - {"CompetitorId":"Competitors-2","Status":0,"Hundredths":6168}
+     - {"CompetitorId":"Competitors-8","Status":0,"Hundredths":6227}
+     - {"CompetitorId":"Competitors-4","Status":0,"Hundredths":6175}
+     - {"CompetitorId":"Competitors-3","Status":0,"Hundredths":6269}
+     - {"CompetitorId":"Competitors-5","Status":0,"Hundredths":6310}
+     - {"CompetitorId":"Competitors-1","Status":0,"Hundredths":6232}
+    Entries: []
+    Changes: null
+    Setup: null
+TABLE TimingAudit: 32 rows
+ ROW 1
+  Id: 1
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:17.8170418+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:1:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:1:0","CompetitorId":null,"Bib":1,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 2
+  Id: 2
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:17.8965572+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:2:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:2:0","CompetitorId":null,"Bib":1,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 3
+  Id: 3
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:17.9592105+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:3:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:3:0","CompetitorId":null,"Bib":2,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 4
+  Id: 4
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:18.1934492+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:4:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:4:0","CompetitorId":null,"Bib":2,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 5
+  Id: 5
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:18.2428046+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:5:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:5:0","CompetitorId":null,"Bib":3,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 6
+  Id: 6
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:18.3087984+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:6:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:6:0","CompetitorId":null,"Bib":3,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 7
+  Id: 7
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:18.3587228+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:7:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:7:0","CompetitorId":null,"Bib":4,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 8
+  Id: 8
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:18.4095695+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:8:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:8:0","CompetitorId":null,"Bib":4,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 9
+  Id: 9
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:18.4759185+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:9:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:9:0","CompetitorId":null,"Bib":5,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 10
+  Id: 10
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:18.5431157+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:10:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:10:0","CompetitorId":null,"Bib":5,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 11
+  Id: 11
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:18.7723483+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:11:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:11:0","CompetitorId":null,"Bib":6,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 12
+  Id: 12
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:18.842933+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:12:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:12:0","CompetitorId":null,"Bib":6,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 13
+  Id: 13
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:18.9081179+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:13:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:13:0","CompetitorId":null,"Bib":7,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 14
+  Id: 14
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:18.9576964+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:14:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:14:0","CompetitorId":null,"Bib":7,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 15
+  Id: 15
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:19.1786562+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:15:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:15:0","CompetitorId":null,"Bib":8,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 16
+  Id: 16
+  ListId: StartLists-1
+  At: 2026-12-27 20:15:19.2410061+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:16:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-1:16:0","CompetitorId":null,"Bib":8,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 17
+  Id: 17
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:19.7592898+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:1:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:1:0","CompetitorId":null,"Bib":7,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 18
+  Id: 18
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:19.8241578+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:2:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:2:0","CompetitorId":null,"Bib":7,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 19
+  Id: 19
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:20.0419373+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:3:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:3:0","CompetitorId":null,"Bib":6,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 20
+  Id: 20
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:20.107476+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:4:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:4:0","CompetitorId":null,"Bib":6,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 21
+  Id: 21
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:20.1907069+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:5:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:5:0","CompetitorId":null,"Bib":2,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 22
+  Id: 22
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:20.2575875+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:6:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:6:0","CompetitorId":null,"Bib":2,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 23
+  Id: 23
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:20.3231552+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:7:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:7:0","CompetitorId":null,"Bib":1,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 24
+  Id: 24
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:20.4074761+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:8:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:8:0","CompetitorId":null,"Bib":1,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 25
+  Id: 25
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:20.6420424+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:9:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:9:0","CompetitorId":null,"Bib":8,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 26
+  Id: 26
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:20.7057473+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:10:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:10:0","CompetitorId":null,"Bib":8,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 27
+  Id: 27
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:20.7734522+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:11:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:11:0","CompetitorId":null,"Bib":4,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 28
+  Id: 28
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:20.840775+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:12:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:12:0","CompetitorId":null,"Bib":4,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 29
+  Id: 29
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:20.9055137+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:13:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:13:0","CompetitorId":null,"Bib":5,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 30
+  Id: 30
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:20.9736718+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:14:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:14:0","CompetitorId":null,"Bib":5,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 31
+  Id: 31
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:21.0402137+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:15:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:15:0","CompetitorId":null,"Bib":3,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+ ROW 32
+  Id: 32
+  ListId: StartLists-2
+  At: 2026-12-27 20:15:21.1071035+00:00
+  Operator: Race Secretary
+  Reason: Race queue: expected bib
+  BeforeJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:16:0","CompetitorId":null,"Bib":null,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  AfterJson: {"Kind":0,"ObservationKey":"TimingCaptures-4:16:0","CompetitorId":null,"Bib":3,"Ignored":false,"Status":null,"Hundredths":null,"StartOrder":null,"Disqualification":null}
+  ReversesId: null
+TABLE TimingCaptures: 4 rows
+ ROW 1
+  Id: TimingCaptures-1
+  ListId: StartLists-1
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-A
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: null
+    ClockGroup: null
+    ContinuesClock: true
+    LateReadingsWait: true
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:17.7504012+00:00
+  StoppedAt: 2026-12-27 20:15:19.3369934+00:00
+  CleanStop: 1
+ ROW 2
+  Id: TimingCaptures-2
+  ListId: StartLists-2
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-A
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: null
+    ClockGroup: null
+    ContinuesClock: true
+    LateReadingsWait: true
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:19.4166873+00:00
+  StoppedAt: 2026-12-27 20:15:19.469699+00:00
+  CleanStop: 1
+ ROW 3
+  Id: TimingCaptures-3
+  ListId: StartLists-1
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-A
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: null
+    ClockGroup: null
+    ContinuesClock: true
+    LateReadingsWait: true
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:19.469699+00:00
+  StoppedAt: 2026-12-27 20:15:19.5400043+00:00
+  CleanStop: 1
+ ROW 4
+  Id: TimingCaptures-4
+  ListId: StartLists-2
+  OptionsJson: 
+   
+    Device: Timy 2/3 · USB
+    Endpoint: Timy USB USB\VID_0C4A&PID_088B\REHEARSAL-A
+    DeviceDate: 2026-12-12
+    StartChannel: 0
+    FinishChannel: 1
+    Simulation: false
+    Firmware: Not queried
+    StartDeviceId: null
+    FinishDeviceId: null
+    FromUtc: null
+    CalculationVersion: alpine-net-hundredths/v1
+    Operator: Race Secretary
+    BaudRate: 38400
+    IntermediateChannels: []
+    Routes: null
+    ClockGroup: null
+    ContinuesClock: true
+    LateReadingsWait: true
+    RecognizesDeviceMemory: true
+  StartedAt: 2026-12-27 20:15:19.5400043+00:00
+  StoppedAt: 2026-12-27 20:15:21.2063482+00:00
+  CleanStop: 1
+TABLE TimingReportImages: 0 rows
+TABLE TimingReportSubmissions: 0 rows
+TABLE TimingReports: 1 rows
+ ROW 1
+  CompetitionId: Competitions-1
+  Revision: 1
+  ValuesJson: 
+   
+    CompetitionId: Competitions-1
+    Header: 
+     Season: 2027
+     Codex: 9123
+     Nation: FIN
+     Discipline: GS
+     Category: FIS
+     Gender: W
+     EventName: Synthetic Women's Giant Slalom
+     Place: Synthetic Fell
+     Date: 2026-12-12
+     TimingLevel: 3
+     TimingLevelFromCategory: true
+    TechnicalDelegate: {"FirstName":"Tanja","LastName":"SYNTHDELEGATE","Nation":"SWE","Email":"","Phone":"","Number":"9001","Company":""}
+    Defaults: 
+     TimerA: {"Brand":"Synthetic","Model":"Model 1","Serial":"SN-1","Homologation":"HOM-1","ValidUntilSeason":null,"HomologationRetrievedAt":null}
+     TimerB: {"Brand":"Synthetic","Model":"Model 2","Serial":"SN-2","Homologation":"HOM-2","ValidUntilSeason":null,"HomologationRetrievedAt":null}
+     TimerStartA: null
+     TimerStartB: null
+     StartDevice: {"Brand":"Synthetic","Model":"Model 3","Serial":"SN-3","Homologation":"HOM-3","ValidUntilSeason":null,"HomologationRetrievedAt":null}
+     StartClock: {"Brand":"Synthetic","Model":"Model 4","Serial":"SN-4","Homologation":"HOM-4","ValidUntilSeason":null,"HomologationRetrievedAt":null}
+     FinishCellsA: {"Brand":"Synthetic","Model":"Model 5","Serial":"SN-5","Homologation":"HOM-5","ValidUntilSeason":null,"HomologationRetrievedAt":null}
+     FinishCellsB: {"Brand":"Synthetic","Model":"Model 6","Serial":"SN-6","Homologation":"HOM-6","ValidUntilSeason":null,"HomologationRetrievedAt":null}
+     ChiefOfTiming: {"FirstName":"","LastName":"","Nation":"","Email":"","Phone":"","Number":"","Company":""}
+     Timekeeper: {"FirstName":"Synthetic","LastName":"TIMEKEEPER","Nation":"FIN","Email":"timing@example.invalid","Phone":"\u002B358 000 000","Number":"","Company":""}
+     ConnectionA: Cable
+     ConnectionB: Cable
+     Voice: Radio
+    Sync: {"Ticks":639326610000000000,"Precision":4,"SourceReference":"manual","Verified":true}
+    HandSync: {"Ticks":639326610000000000,"Precision":4,"SourceReference":"manual","Verified":true}
+    SyncCheckA: {"Ticks":639326619000000000,"Precision":4,"SourceReference":"manual","Verified":true}
+    SyncCheckB: {"Ticks":639326619000000000,"Precision":4,"SourceReference":"manual","Verified":true}
+    SyncCheckAStart: null
+    SyncCheckBStart: null
+    Runs: 
+     - 
+      Run: 1
+      First: 
+       Bib: 1
+       AStart: {"Ticks":639326664018602000,"Precision":4,"SourceReference":"TimingCaptures-1:1:0","Verified":true}
+       AFinish: {"Ticks":639326664643717000,"Precision":4,"SourceReference":"TimingCaptures-1:2:0","Verified":true}
+       BStart: {"Ticks":639326664018726000,"Precision":4,"SourceReference":"AuxiliaryCaptures-1:1:0","Verified":true}
+       BFinish: {"Ticks":639326664643840000,"Precision":4,"SourceReference":"AuxiliaryCaptures-1:2:0","Verified":true}
+       HandStart: {"Ticks":639326664019700000,"Precision":4,"SourceReference":"AuxiliaryCaptures-3:1:0","Verified":true}
+       HandFinish: {"Ticks":639326664643717000,"Precision":4,"SourceReference":"manual","Verified":true}
+       NetHundredths: 6251
+      Last: 
+       Bib: 8
+       AStart: {"Ticks":639326668902624000,"Precision":4,"SourceReference":"TimingCaptures-1:15:0","Verified":true}
+       AFinish: {"Ticks":639326669525845000,"Precision":4,"SourceReference":"TimingCaptures-1:16:0","Verified":true}
+       BStart: {"Ticks":639326668902744000,"Precision":4,"SourceReference":"AuxiliaryCaptures-1:15:0","Verified":true}
+       BFinish: {"Ticks":639326669525974000,"Precision":4,"SourceReference":"AuxiliaryCaptures-1:16:0","Verified":true}
+       HandStart: {"Ticks":639326668903700000,"Precision":4,"SourceReference":"AuxiliaryCaptures-3:8:0","Verified":true}
+       HandFinish: {"Ticks":639326669525845000,"Precision":4,"SourceReference":"manual","Verified":true}
+       NetHundredths: 6232
+      BestBib: 3
+      BestHundredths: 6168
+      AllResultsA: true
+      MissedA: []
+      Comment: 
+     - 
+      Run: 2
+      First: 
+       Bib: 7
+       AStart: {"Ticks":639326772002394000,"Precision":4,"SourceReference":"TimingCaptures-4:1:0","Verified":true}
+       AFinish: {"Ticks":639326772625719000,"Precision":4,"SourceReference":"TimingCaptures-4:2:0","Verified":true}
+       BStart: {"Ticks":639326772002518000,"Precision":4,"SourceReference":"AuxiliaryCaptures-10:1:0","Verified":true}
+       BFinish: {"Ticks":639326772625844000,"Precision":4,"SourceReference":"AuxiliaryCaptures-10:2:0","Verified":true}
+       HandStart: {"Ticks":639326772003400000,"Precision":4,"SourceReference":"AuxiliaryCaptures-12:1:0","Verified":true}
+       HandFinish: {"Ticks":639326772625719000,"Precision":4,"SourceReference":"manual","Verified":true}
+       NetHundredths: 6233
+      Last: 
+       Bib: 3
+       AStart: {"Ticks":639326776900148000,"Precision":4,"SourceReference":"TimingCaptures-4:15:0","Verified":true}
+       AFinish: {"Ticks":639326777556890000,"Precision":4,"SourceReference":"TimingCaptures-4:16:0","Verified":true}
+       BStart: {"Ticks":639326776900266000,"Precision":4,"SourceReference":"AuxiliaryCaptures-10:15:0","Verified":true}
+       BFinish: {"Ticks":639326777557015000,"Precision":4,"SourceReference":"AuxiliaryCaptures-10:16:0","Verified":true}
+       HandStart: {"Ticks":639326776901200000,"Precision":4,"SourceReference":"AuxiliaryCaptures-12:8:0","Verified":true}
+       HandFinish: {"Ticks":639326777556890000,"Precision":4,"SourceReference":"manual","Verified":true}
+       NetHundredths: 6567
+      BestBib: 4
+      BestHundredths: 6211
+      AllResultsA: true
+      MissedA: []
+      Comment: 
+    CertifyFis: true
+    Reviewed: true
+    SourceFingerprint: hash-2
+    Associations: 
+     - {"Run":1,"Bib":1,"Channel":0,"Role":0,"Stamp":{"Ticks":639326664018726000,"Precision":4,"SourceReference":"AuxiliaryCaptures-1:1:0","Verified":true}}
+     - {"Run":1,"Bib":1,"Channel":1,"Role":0,"Stamp":{"Ticks":639326664643840000,"Precision":4,"SourceReference":"AuxiliaryCaptures-1:2:0","Verified":true}}
+     - {"Run":1,"Bib":1,"Channel":0,"Role":1,"Stamp":{"Ticks":639326664019700000,"Precision":4,"SourceReference":"AuxiliaryCaptures-3:1:0","Verified":true}}
+     - {"Run":1,"Bib":1,"Channel":1,"Role":2,"Stamp":{"Ticks":639326664643717000,"Precision":4,"SourceReference":"manual","Verified":true}}
+     - {"Run":1,"Bib":8,"Channel":0,"Role":0,"Stamp":{"Ticks":639326668902744000,"Precision":4,"SourceReference":"AuxiliaryCaptures-1:15:0","Verified":true}}
+     - {"Run":1,"Bib":8,"Channel":1,"Role":0,"Stamp":{"Ticks":639326669525974000,"Precision":4,"SourceReference":"AuxiliaryCaptures-1:16:0","Verified":true}}
+     - {"Run":1,"Bib":8,"Channel":0,"Role":1,"Stamp":{"Ticks":639326668903700000,"Precision":4,"SourceReference":"AuxiliaryCaptures-3:8:0","Verified":true}}
+     - {"Run":1,"Bib":8,"Channel":1,"Role":2,"Stamp":{"Ticks":639326669525845000,"Precision":4,"SourceReference":"manual","Verified":true}}
+     - {"Run":2,"Bib":7,"Channel":0,"Role":0,"Stamp":{"Ticks":639326772002518000,"Precision":4,"SourceReference":"AuxiliaryCaptures-10:1:0","Verified":true}}
+     - {"Run":2,"Bib":7,"Channel":1,"Role":0,"Stamp":{"Ticks":639326772625844000,"Precision":4,"SourceReference":"AuxiliaryCaptures-10:2:0","Verified":true}}
+     - {"Run":2,"Bib":7,"Channel":0,"Role":1,"Stamp":{"Ticks":639326772003400000,"Precision":4,"SourceReference":"AuxiliaryCaptures-12:1:0","Verified":true}}
+     - {"Run":2,"Bib":7,"Channel":1,"Role":2,"Stamp":{"Ticks":639326772625719000,"Precision":4,"SourceReference":"manual","Verified":true}}
+     - {"Run":2,"Bib":3,"Channel":0,"Role":0,"Stamp":{"Ticks":639326776900266000,"Precision":4,"SourceReference":"AuxiliaryCaptures-10:15:0","Verified":true}}
+     - {"Run":2,"Bib":3,"Channel":1,"Role":0,"Stamp":{"Ticks":639326777557015000,"Precision":4,"SourceReference":"AuxiliaryCaptures-10:16:0","Verified":true}}
+     - {"Run":2,"Bib":3,"Channel":0,"Role":1,"Stamp":{"Ticks":639326776901200000,"Precision":4,"SourceReference":"AuxiliaryCaptures-12:8:0","Verified":true}}
+     - {"Run":2,"Bib":3,"Channel":1,"Role":2,"Stamp":{"Ticks":639326777556890000,"Precision":4,"SourceReference":"manual","Verified":true}}
+  SavedAt: 2026-12-27 20:16:21.2063482+00:00
+  Operator: Race Secretary
+  Reason: Report preparation

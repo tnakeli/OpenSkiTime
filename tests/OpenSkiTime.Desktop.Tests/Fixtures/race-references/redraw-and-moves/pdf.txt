@@ -1,0 +1,387 @@
+PDF GSW/GSW_2026-12-12_Entries.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category GS pts
+  990125 HAVERMA Wilma 2001 SWE Frost Valley NY 41.86
+  990116 KARULLA Eevi 2006 FIN Boreal SC N21 26.18
+  990159 KORERMA Oona 2003 USA Icefall Club NY 87.87
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45
+  990132 MERUNEN Eevi 1999 CAN Aurora Alpine NY 51.12
+  990114 ORAOVIK Aino 2003 FRA Highland Edge NY 26.18
+  990178 PELERMA Eevi 2001 SLO Aurora Alpine NY 114.46
+  990145 PELUNEN Ulla 2005 SUI Boreal SC NY 68.92
+  990115 RINANDER Riina 2006 SUI Icefall Club N21 26.18
+  Entries: 10
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_Entries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Category
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category GS pts
+  N21 (2)
+  990116 KARULLA Eevi 2006 FIN Boreal SC N21 26.18
+  990115 RINANDER Riina 2006 SUI Icefall Club N21 26.18
+  NY (8)
+  990125 HAVERMA Wilma 2001 SWE Frost Valley NY 41.86
+  990159 KORERMA Oona 2003 USA Icefall Club NY 87.87
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45
+  990132 MERUNEN Eevi 1999 CAN Aurora Alpine NY 51.12
+  990114 ORAOVIK Aino 2003 FRA Highland Edge NY 26.18
+  990178 PELERMA Eevi 2001 SLO Aurora Alpine NY 114.46
+  990145 PELUNEN Ulla 2005 SUI Boreal SC NY 68.92
+  Entries: 10
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_Entries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Nation
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category GS pts
+  CAN (2)
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45
+  990132 MERUNEN Eevi 1999 CAN Aurora Alpine NY 51.12
+  FIN (1)
+  990116 KARULLA Eevi 2006 FIN Boreal SC N21 26.18
+  FRA (1)
+  990114 ORAOVIK Aino 2003 FRA Highland Edge NY 26.18
+  SLO (1)
+  990178 PELERMA Eevi 2001 SLO Aurora Alpine NY 114.46
+  SUI (2)
+  990145 PELUNEN Ulla 2005 SUI Boreal SC NY 68.92
+  990115 RINANDER Riina 2006 SUI Icefall Club N21 26.18
+  SWE (2)
+  990125 HAVERMA Wilma 2001 SWE Frost Valley NY 41.86
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12
+  USA (1)
+  990159 KORERMA Oona 2003 USA Icefall Club NY 87.87
+  Entries: 10
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_Entries_ByPoints.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Points
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Points list: Synthetic FIS points list 5 (0527)
+  Rank Name Year Nation Club GS pts
+  Women (10)
+  1 LUMONEN Riina 2003 SWE Aurora Alpine 11.12
+  2 MERULLA Ulla 2003 CAN Juniper Slopes 16.45
+  3 KARULLA Eevi 2006 FIN Boreal SC 26.18
+  3 ORAOVIK Aino 2003 FRA Highland Edge 26.18
+  3 RINANDER Riina 2006 SUI Icefall Club 26.18
+  6 HAVERMA Wilma 2001 SWE Frost Valley 41.86
+  7 MERUNEN Eevi 1999 CAN Aurora Alpine 51.12
+  8 PELUNEN Ulla 2005 SUI Boreal SC 68.92
+  9 KORERMA Oona 2003 USA Icefall Club 87.87
+  10 PELERMA Eevi 2001 SLO Aurora Alpine 114.46
+  Entries: 10
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_OfficialResults.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Official Results
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Category: FIS
+  Technical delegate: SYNTHDELEGATE Tanja SWE
+  Chief of race: RACECHIEF Synthetic FIN
+  Referee: REFEREE Synthetic FIN
+  Course chief: COURSECHIEF Synthetic FIN
+  Start referee: STARTREFEREE Synthetic FIN
+  Finish referee: FINISHREFEREE Synthetic FIN
+  Chief of timing: TIMINGCHIEF Synthetic FIN
+  Run 1 | Synthetic Fell | Gates 54 / Turns 52 | Start 10:00 | Homologation 99999/12/26
+  Run 2 | Synthetic Fell | Gates 54 / Turns 52 | Start 13:00 | Homologation 99999/12/26
+  Women
+  Rank Bib Code Name Year Nation Run 1 Run 2 Total Status Race pts
+  1 22 990145 PELUNEN Ulla 2005 SUI 0:59.01 1:00.04 1:59.05 0.00
+  2 23 990125 HAVERMA Wilma 2001 SWE 0:59.50 0:59.92 1:59.42 3.14
+  3 20 990114 ORAOVIK Aino 2003 FRA 0:59.87 0:59.94 1:59.81 6.45
+  4 14 990107 MERULLA Ulla 2003 CAN 1:00.01 1:00.78 2:00.79 14.76
+  5 11 990115 RINANDER Riina 2006 SUI 0:59.99 1:02.15 2:02.14 26.22
+  6 15 990103 LUMONEN Riina 2003 SWE 1:00.49 1:01.98 2:02.47 29.01
+  7 21 990178 PELERMA Eevi 2001 SLO 1:01.27 1:01.96 2:03.23 35.46
+  8 19 990159 KORERMA Oona 2003 USA 1:00.79 1:03.13 2:03.92 41.32
+  9 12 990132 MERUNEN Eevi 1999 CAN 1:02.13 1:02.01 2:04.14 43.18
+  10 16 990116 KARULLA Eevi 2006 FIN 1:02.25 1:01.96 2:04.21 43.78
+  Applied penalty: 23.00
+  FIS XML revision 1 | 2026-12-27 20:14 +00:00
+  Technical delegate signature (manual)
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_PenaltyCalculation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Penalty Calculation
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Women | FIS list 0527
+  Top ten classified
+  Rank Bib Name Listed points Race points Selected for A / C
+  1 22 PELUNEN Ulla 68.92 0
+  2 23 HAVERMA Wilma 41.86 3.14
+  3 20 ORAOVIK Aino 26.18 6.45 Yes
+  4 14 MERULLA Ulla 16.45 14.76 Yes
+  5 11 RINANDER Riina 26.18 26.22 Yes
+  6 15 LUMONEN Riina 11.12 29.01 Yes
+  7 21 PELERMA Eevi 114.46 35.46
+  8 19 KORERMA Oona 87.87 41.32
+  9 12 MERUNEN Eevi 51.12 43.18
+  10 16 KARULLA Eevi 26.18 43.78 Yes
+  Best five classified among the top ten
+  Bib Name Listed points Used points Race points Note
+  15 LUMONEN Riina 11.12 11.12 29.01
+  14 MERULLA Ulla 16.45 16.45 14.76
+  16 KARULLA Eevi 26.18 26.18 43.78
+  11 RINANDER Riina 26.18 26.18 26.22
+  20 ORAOVIK Aino 26.18 26.18 6.45
+  Best five started
+  Bib Name Listed points Used points Race points Note
+  15 LUMONEN Riina 11.12 11.12
+  14 MERULLA Ulla 16.45 16.45
+  11 RINANDER Riina 26.18 26.18
+  16 KARULLA Eevi 26.18 26.18
+  20 ORAOVIK Aino 26.18 26.18
+  A = 106.11 B = 106.11 C = 120.22
+  Calculated penalty = 9.20
+  Correction Z = 0.00 Adder = 0.00
+  Minimum = 23.00 Maximum = 999.99
+  Applied penalty = 23.00 F = 1010 Points cap = 220.00
+  Double minimum: False
+  Technical delegate signature (manual)
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_RefereeReport_Run1.pdf: 1 pages
+ PAGE 1
+  REPORT BY THE REFEREE
+  Run 1
+  Place Country Codex
+  Synthetic Fell FIN 9123
+  Name of the Event Date
+  Synthetic Women's Giant Slalom 12.12.2026
+  Category Gender Event
+  FIS Women GS
+  The following competitors have been disqualified according to ICR:
+  No. Name - Surname Nat. Gate Number. Gate Judge Notes
+  Did not start (N°)
+  Not permitted to start (N°)
+  Did not finish (N°)
+  Time published Deadline Date The Referee
+  REFEREE Synthetic FIN
+  INTERNATIONAL
+  SKI AND SNOWBOARD
+  FEDERATION
+PDF GSW/GSW_2026-12-12_RefereeReport_Run2.pdf: 1 pages
+ PAGE 1
+  REPORT BY THE REFEREE
+  Run 2
+  Place Country Codex
+  Synthetic Fell FIN 9123
+  Name of the Event Date
+  Synthetic Women's Giant Slalom 12.12.2026
+  Category Gender Event
+  FIS Women GS
+  The following competitors have been disqualified according to ICR:
+  No. Name - Surname Nat. Gate Number. Gate Judge Notes
+  Did not start (N°)
+  Not permitted to start (N°)
+  Did not finish (N°)
+  Time published Deadline Date The Referee
+  REFEREE Synthetic FIN
+  INTERNATIONAL
+  SKI AND SNOWBOARD
+  FEDERATION
+PDF GSW/GSW_2026-12-12_StartList_Run1.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Start List - Run 1
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Pos Bib Code Name Year Nation Club GS pts
+  Women (10)
+  1 11 990115 RINANDER Riina 2006 SUI Icefall Club 26.18
+  2 12 990132 MERUNEN Eevi 1999 CAN Aurora Alpine 51.12
+  3 14 990107 MERULLA Ulla 2003 CAN Juniper Slopes 16.45
+  4 15 990103 LUMONEN Riina 2003 SWE Aurora Alpine 11.12
+  5 16 990116 KARULLA Eevi 2006 FIN Boreal SC 26.18
+  6 19 990159 KORERMA Oona 2003 USA Icefall Club 87.87
+  7 20 990114 ORAOVIK Aino 2003 FRA Highland Edge 26.18
+  8 21 990178 PELERMA Eevi 2001 SLO Aurora Alpine 114.46
+  9 22 990145 PELUNEN Ulla 2005 SUI Boreal SC 68.92
+  10 23 990125 HAVERMA Wilma 2001 SWE Frost Valley 41.86
+  Entries: 10
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_StartList_Run2.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Start List - Run 2
+  Synthetic Women's Giant Slalom | 2026-12-12 | GiantSlalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Pos Bib Code Name Year Nation Club Gap
+  Women (10)
+  1 16 990116 KARULLA Eevi 2006 FIN Boreal SC +3.24
+  2 21 990178 PELERMA Eevi 2001 SLO Aurora Alpine +2.26
+  3 19 990159 KORERMA Oona 2003 USA Icefall Club +1.78
+  4 15 990103 LUMONEN Riina 2003 SWE Aurora Alpine +1.48
+  5 14 990107 MERULLA Ulla 2003 CAN Juniper Slopes +1.00
+  6 11 990115 RINANDER Riina 2006 SUI Icefall Club +0.98
+  7 20 990114 ORAOVIK Aino 2003 FRA Highland Edge +0.86
+  8 23 990125 HAVERMA Wilma 2001 SWE Frost Valley +0.49
+  9 22 990145 PELUNEN Ulla 2005 SUI Boreal SC 0.00
+  10 12 990132 MERUNEN Eevi 1999 CAN Aurora Alpine +3.12
+  Entries: 10
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF GSW/GSW_2026-12-12_TimingReport.pdf: 1 pages
+ PAGE 1
+  Timing & Data Technical Report Alpine
+  To accompany the TD report please transmit immediately only as XML and NOT as PDF or NOT in paper format to FIS.
+  One timing report required for each codex.
+  Location Synthetic Fell Category FIS
+  Season
+  2027
+  Nation FIN Competition Giant Slalom
+  Event name Synthetic Women's Giant Gender Women
+  Competition
+  Slalom
+  9123
+  Codex
+  Competition
+  Date 12.12.26
+  TIMING DEVICES Brand/Company Model Serial No Homologation No
+  System A Timer (at finish) Synthetic Model 1 SN-1 HOM-1
+  System B Timer (at finish) Synthetic Model 2 SN-2 HOM-2
+  Timer A Start (if used) -
+  Timer B Start (if used) -
+  Start Device Synthetic Model 3 SN-3 HOM-3
+  Finish Cell A Synthetic Model 5 SN-5 HOM-5
+  Finish Cell B Synthetic Model 6 SN-6 HOM-6
+  Photo Finish A -
+  Photo Finish B -
+  TIMING SUPPORT DEVICES Brand/Company Model Specifications
+  Video finish -
+  Software company Software name/version
+  Result software
+  OpenSkiTime OpenSkiTime <version>
+  System A System B Voice connection
+  Connection to start
+  Cable Cable Radio
+  System A System B
+  SYNCHRONIZATION Hand
+  (at finish) (at finish)
+  Syncronization time 08:30:00.0000 08:30:00.0000
+  Syncronization confirmation 08:45:00.0000 08:45:00.0000
+  TIMING 1st Run 2nd Run
+  Time of day (TOD) expressed in precision
+  used for net time calculations equal to the System A System B Hand System A System B Hand
+  precision of the timing device.
+  Start TOD First 10:00:01.5438 10:00:01.5438 10:00:01.5438 13:00:01.8198 13:00:01.8198 13:00:01.8198
+  Finish TOD First 10:01:01.5397 10:01:01.5397 10:01:01.5397 13:01:03.7874 13:01:03.7874 13:01:03.7874
+  Net Time System A / BIB First 0:59.99 11 1:01.96 16
+  Start TOD Last 10:15:00.9752 10:15:00.9752 10:15:00.9752 13:07:30.1610 13:07:30.1610 13:07:30.1610
+  Finish TOD Last 10:16:00.4825 10:16:00.4825 10:16:00.4825 13:08:32.1737 13:08:32.1737 13:08:32.1737
+  Net Time System A / BIB Last 0:59.50 23 1:02.01 12
+  Net Time System A / BIB Best 0:59.01 22 0:59.92 23
+  Were all results from system A? Yes X No
+  Comments run 1 Comments run 2
+  We certify that the timing and calculations of this event adhered to the FIS rules. Yes X No
+  Technical Delegate Chief of Timing and Calculation Timing Company
+  Name/Nation Tanja SYNTHDELEGATE (SWE) Name/Nation Company
+  TD Number 9001 Telephone Name/Nation TIMEKEEPER Synthetic (FIN)
+  Email Telephone +358 000 000
+  Email timing@example.invalid
+  Signature Signature
+  Created at 2026-12-27 20:16:22 (<version>) page 1 of 1 Timing Report version used OpenSkiTime <version>
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  S
+  Code Name Year Nation Club Category GS pts
+  G
+  Women (10)
+  990125 HAVERMA Wilma 2001 SWE Frost Valley NY 41.86 X
+  990116 KARULLA Eevi 2006 FIN Boreal SC N21 26.18 X
+  990159 KORERMA Oona 2003 USA Icefall Club NY 87.87 X
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12 X
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45 X
+  990132 MERUNEN Eevi 1999 CAN Aurora Alpine NY 51.12 X
+  990114 ORAOVIK Aino 2003 FRA Highland Edge NY 26.18 X
+  990178 PELERMA Eevi 2001 SLO Aurora Alpine NY 114.46 X
+  990145 PELUNEN Ulla 2005 SUI Boreal SC NY 68.92 X
+  990115 RINANDER Riina 2006 SUI Icefall Club N21 26.18 X
+  Entries: 10
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries by Category
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  S
+  Code Name Year Nation Club Category GS pts
+  G
+  Women · N21 (2)
+  990116 KARULLA Eevi 2006 FIN Boreal SC N21 26.18 X
+  990115 RINANDER Riina 2006 SUI Icefall Club N21 26.18 X
+  Women · NY (8)
+  990125 HAVERMA Wilma 2001 SWE Frost Valley NY 41.86 X
+  990159 KORERMA Oona 2003 USA Icefall Club NY 87.87 X
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12 X
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45 X
+  990132 MERUNEN Eevi 1999 CAN Aurora Alpine NY 51.12 X
+  990114 ORAOVIK Aino 2003 FRA Highland Edge NY 26.18 X
+  990178 PELERMA Eevi 2001 SLO Aurora Alpine NY 114.46 X
+  990145 PELUNEN Ulla 2005 SUI Boreal SC NY 68.92 X
+  Entries: 10
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries by Nation
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  S
+  Code Name Year Nation Club Category GS pts
+  G
+  Women · CAN (2)
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45 X
+  990132 MERUNEN Eevi 1999 CAN Aurora Alpine NY 51.12 X
+  Women · FIN (1)
+  990116 KARULLA Eevi 2006 FIN Boreal SC N21 26.18 X
+  Women · FRA (1)
+  990114 ORAOVIK Aino 2003 FRA Highland Edge NY 26.18 X
+  Women · SLO (1)
+  990178 PELERMA Eevi 2001 SLO Aurora Alpine NY 114.46 X
+  Women · SUI (2)
+  990145 PELUNEN Ulla 2005 SUI Boreal SC NY 68.92 X
+  990115 RINANDER Riina 2006 SUI Icefall Club N21 26.18 X
+  Women · SWE (2)
+  990125 HAVERMA Wilma 2001 SWE Frost Valley NY 41.86 X
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12 X
+  Women · USA (1)
+  990159 KORERMA Oona 2003 USA Icefall Club NY 87.87 X
+  Entries: 10
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1

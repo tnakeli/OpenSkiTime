@@ -1,0 +1,321 @@
+PDF SGW/SGW_2026-12-12_Entries.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category SG pts
+  990146 KORERMA Wilma 1998 AUT Icefall Club NY 69.80
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45
+  990117 ORAOLAN Noora 1998 AUT Ember Peak NY 30.38
+  990158 SALITTI Zelda 1999 CZE Driftwood Racing NY 86.09
+  990135 TAVASTO Noora 2000 USA Driftwood Racing NY 55.47
+  990169 TAVERMA Freja 2004 FRA Juniper Slopes NY 102.73
+  990128 TUNASTO Ulla 2008 FRA Glacier Line N21 45.75
+  990102 VIRELLI Tilda 2000 CZE Aurora Alpine NY 9.88
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_Entries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Category
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category SG pts
+  N21 (1)
+  990128 TUNASTO Ulla 2008 FRA Glacier Line N21 45.75
+  NY (7)
+  990146 KORERMA Wilma 1998 AUT Icefall Club NY 69.80
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45
+  990117 ORAOLAN Noora 1998 AUT Ember Peak NY 30.38
+  990158 SALITTI Zelda 1999 CZE Driftwood Racing NY 86.09
+  990135 TAVASTO Noora 2000 USA Driftwood Racing NY 55.47
+  990169 TAVERMA Freja 2004 FRA Juniper Slopes NY 102.73
+  990102 VIRELLI Tilda 2000 CZE Aurora Alpine NY 9.88
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_Entries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Nation
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category SG pts
+  AUT (2)
+  990146 KORERMA Wilma 1998 AUT Icefall Club NY 69.80
+  990117 ORAOLAN Noora 1998 AUT Ember Peak NY 30.38
+  CAN (1)
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45
+  CZE (2)
+  990158 SALITTI Zelda 1999 CZE Driftwood Racing NY 86.09
+  990102 VIRELLI Tilda 2000 CZE Aurora Alpine NY 9.88
+  FRA (2)
+  990169 TAVERMA Freja 2004 FRA Juniper Slopes NY 102.73
+  990128 TUNASTO Ulla 2008 FRA Glacier Line N21 45.75
+  USA (1)
+  990135 TAVASTO Noora 2000 USA Driftwood Racing NY 55.47
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_Entries_ByPoints.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Points
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Points list: Synthetic FIS points list 5 (0527)
+  Rank Name Year Nation Club SG pts
+  Women (8)
+  1 VIRELLI Tilda 2000 CZE Aurora Alpine 9.88
+  2 MERULLA Ulla 2003 CAN Juniper Slopes 16.45
+  3 ORAOLAN Noora 1998 AUT Ember Peak 30.38
+  4 TUNASTO Ulla 2008 FRA Glacier Line 45.75
+  5 TAVASTO Noora 2000 USA Driftwood Racing 55.47
+  6 KORERMA Wilma 1998 AUT Icefall Club 69.80
+  7 SALITTI Zelda 1999 CZE Driftwood Racing 86.09
+  8 TAVERMA Freja 2004 FRA Juniper Slopes 102.73
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_OfficialResults.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Official Results
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Category: FIS
+  Technical delegate: SYNTHDELEGATE Tanja SWE
+  Chief of race: RACECHIEF Synthetic FIN
+  Referee: REFEREE Synthetic FIN
+  Course chief: COURSECHIEF Synthetic FIN
+  Start referee: STARTREFEREE Synthetic FIN
+  Finish referee: FINISHREFEREE Synthetic FIN
+  Chief of timing: TIMINGCHIEF Synthetic FIN
+  Run 1 | Synthetic Fell | Gates 54 / Turns 52 | Start 10:00 | Homologation 99999/12/26
+  Women
+  DRAFT - NOT APPROVED. Current timing results; the technical delegate has not approved them for the current race information and penalty.
+  Rank Bib Code Name Year Nation Run 1 Run 2 Total Status Race pts
+  1 7 990169 TAVERMA Freja 2004 FRA 1:00.95 — 1:00.95 0.00
+  2 3 990107 MERULLA Ulla 2003 CAN 1:01.38 — 1:01.38 8.40
+  3 6 990102 VIRELLI Tilda 2000 CZE 1:01.67 — 1:01.67 14.06
+  4 8 990117 ORAOLAN Noora 1998 AUT 1:01.93 — 1:01.93 19.13
+  5 2 990158 SALITTI Zelda 1999 CZE 1:02.95 — 1:02.95 39.05
+  6 5 990146 KORERMA Wilma 1998 AUT 1:03.17 — 1:03.17 43.34
+  7 1 990135 TAVASTO Noora 2000 USA 1:03.32 — 1:03.32 46.27
+  8 4 990128 TUNASTO Ulla 2008 FRA 1:03.67 — 1:03.67 53.11
+  Calculated penalty (not approved): 23.00
+  Technical delegate signature (manual)
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_PenaltyCalculation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Penalty Calculation
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Women | FIS list 0527
+  Top ten classified
+  Rank Bib Name Listed points Race points Selected for A / C
+  1 7 TAVERMA Freja 102.73 0
+  2 3 MERULLA Ulla 16.45 8.40 Yes
+  3 6 VIRELLI Tilda 9.88 14.06 Yes
+  4 8 ORAOLAN Noora 30.38 19.13 Yes
+  5 2 SALITTI Zelda 86.09 39.05
+  6 5 KORERMA Wilma 69.80 43.34
+  7 1 TAVASTO Noora 55.47 46.27 Yes
+  8 4 TUNASTO Ulla 45.75 53.11 Yes
+  Best five classified among the top ten
+  Bib Name Listed points Used points Race points Note
+  6 VIRELLI Tilda 9.88 9.88 14.06
+  3 MERULLA Ulla 16.45 16.45 8.40
+  8 ORAOLAN Noora 30.38 30.38 19.13
+  4 TUNASTO Ulla 45.75 45.75 53.11
+  1 TAVASTO Noora 55.47 55.47 46.27
+  Best five started
+  Bib Name Listed points Used points Race points Note
+  6 VIRELLI Tilda 9.88 9.88
+  3 MERULLA Ulla 16.45 16.45
+  8 ORAOLAN Noora 30.38 30.38
+  4 TUNASTO Ulla 45.75 45.75
+  1 TAVASTO Noora 55.47 55.47
+  A = 157.93 B = 157.93 C = 140.97
+  Calculated penalty = 17.49
+  Correction Z = 0.00 Adder = 0.00
+  Minimum = 23.00 Maximum = 999.99
+  Applied penalty = 23.00 F = 1190 Points cap = 270.00
+  Double minimum: False
+  Technical delegate signature (manual)
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_RefereeReport_Run1.pdf: 1 pages
+ PAGE 1
+  REPORT BY THE REFEREE
+  Run 1
+  Place Country Codex
+  Synthetic Fell FIN 9123
+  Name of the Event Date
+  Synthetic Women's Super G 12.12.2026
+  Category Gender Event
+  FIS Women SG
+  The following competitors have been disqualified according to ICR:
+  No. Name - Surname Nat. Gate Number. Gate Judge Notes
+  Did not start (N°)
+  Not permitted to start (N°)
+  Did not finish (N°)
+  Time published Deadline Date The Referee
+  REFEREE Synthetic FIN
+  INTERNATIONAL
+  SKI AND SNOWBOARD
+  FEDERATION
+PDF SGW/SGW_2026-12-12_StartList_Run1.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Start List - Run 1
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Pos Bib Code Name Year Nation Club SG pts
+  Women (8)
+  1 1 990135 TAVASTO Noora 2000 USA Driftwood Racing 55.47
+  2 2 990158 SALITTI Zelda 1999 CZE Driftwood Racing 86.09
+  3 3 990107 MERULLA Ulla 2003 CAN Juniper Slopes 16.45
+  4 4 990128 TUNASTO Ulla 2008 FRA Glacier Line 45.75
+  5 5 990146 KORERMA Wilma 1998 AUT Icefall Club 69.80
+  6 6 990102 VIRELLI Tilda 2000 CZE Aurora Alpine 9.88
+  7 7 990169 TAVERMA Freja 2004 FRA Juniper Slopes 102.73
+  8 8 990117 ORAOLAN Noora 1998 AUT Ember Peak 30.38
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_TimingReport.pdf: 1 pages
+ PAGE 1
+  Timing & Data Technical Report Alpine
+  To accompany the TD report please transmit immediately only as XML and NOT as PDF or NOT in paper format to FIS.
+  One timing report required for each codex.
+  Location Synthetic Fell Category FIS
+  Season
+  2027
+  Nation FIN Competition Super G
+  Event name Synthetic Women's Super G Gender Women
+  Competition
+  Competition
+  9123
+  Codex
+  Date 12.12.26
+  TIMING DEVICES Brand/Company Model Serial No Homologation No
+  System A Timer (at finish) Synthetic Model 1 SN-1 HOM-1
+  System B Timer (at finish) Synthetic Model 2 SN-2 HOM-2
+  Timer A Start (if used) -
+  Timer B Start (if used) -
+  Start Device Synthetic Model 3 SN-3 HOM-3
+  Finish Cell A Synthetic Model 5 SN-5 HOM-5
+  Finish Cell B Synthetic Model 6 SN-6 HOM-6
+  Photo Finish A -
+  Photo Finish B -
+  TIMING SUPPORT DEVICES Brand/Company Model Specifications
+  Video finish -
+  Software company Software name/version
+  Result software
+  OpenSkiTime OpenSkiTime <version>
+  System A System B Voice connection
+  Connection to start
+  Cable Cable Radio
+  System A System B
+  SYNCHRONIZATION Hand
+  (at finish) (at finish)
+  Syncronization time 08:30:00.0000 08:30:00.0000
+  Syncronization confirmation 08:45:00.0000 08:45:00.0000
+  TIMING 1st Run 2nd Run
+  Time of day (TOD) expressed in precision
+  used for net time calculations equal to the System A System B Hand System A System B Hand
+  precision of the timing device.
+  Start TOD First 10:00:00.2568 10:00:00.2568 10:00:00.2568
+  Finish TOD First 10:01:03.5808 10:01:03.5808 10:01:03.5808
+  Net Time System A / BIB First 1:03.32 1
+  Start TOD Last 10:04:40.1520 10:04:40.1520 10:04:40.1520
+  Finish TOD Last 10:05:42.0919 10:05:42.0919 10:05:42.0919
+  Net Time System A / BIB Last 1:01.93 8
+  Net Time System A / BIB Best 1:00.95 7
+  Were all results from system A? Yes No X
+  Comments run 1 Comments run 2
+  Bib 4: Photocell alignment (time from Manual)
+  We certify that the timing and calculations of this event adhered to the FIS rules. Yes X No
+  Technical Delegate Chief of Timing and Calculation Timing Company
+  Name/Nation Tanja SYNTHDELEGATE (SWE) Name/Nation Company
+  TD Number 9001 Telephone Name/Nation TIMEKEEPER Synthetic (FIN)
+  Email Telephone +358 000 000
+  Email timing@example.invalid
+  Signature Signature
+  Created at 2026-12-27 20:16:30 (<version>) page 1 of 1 Timing Report version used OpenSkiTime <version>
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  G
+  Code Name Year Nation Club Category SG pts
+  S
+  Women (8)
+  990146 KORERMA Wilma 1998 AUT Icefall Club NY 69.80 X
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45 X
+  990117 ORAOLAN Noora 1998 AUT Ember Peak NY 30.38 X
+  990158 SALITTI Zelda 1999 CZE Driftwood Racing NY 86.09 X
+  990135 TAVASTO Noora 2000 USA Driftwood Racing NY 55.47 X
+  990169 TAVERMA Freja 2004 FRA Juniper Slopes NY 102.73 X
+  990128 TUNASTO Ulla 2008 FRA Glacier Line N21 45.75 X
+  990102 VIRELLI Tilda 2000 CZE Aurora Alpine NY 9.88 X
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries by Category
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  G
+  Code Name Year Nation Club Category SG pts
+  S
+  Women · N21 (1)
+  990128 TUNASTO Ulla 2008 FRA Glacier Line N21 45.75 X
+  Women · NY (7)
+  990146 KORERMA Wilma 1998 AUT Icefall Club NY 69.80 X
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45 X
+  990117 ORAOLAN Noora 1998 AUT Ember Peak NY 30.38 X
+  990158 SALITTI Zelda 1999 CZE Driftwood Racing NY 86.09 X
+  990135 TAVASTO Noora 2000 USA Driftwood Racing NY 55.47 X
+  990169 TAVERMA Freja 2004 FRA Juniper Slopes NY 102.73 X
+  990102 VIRELLI Tilda 2000 CZE Aurora Alpine NY 9.88 X
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries by Nation
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  G
+  Code Name Year Nation Club Category SG pts
+  S
+  Women · AUT (2)
+  990146 KORERMA Wilma 1998 AUT Icefall Club NY 69.80 X
+  990117 ORAOLAN Noora 1998 AUT Ember Peak NY 30.38 X
+  Women · CAN (1)
+  990107 MERULLA Ulla 2003 CAN Juniper Slopes NY 16.45 X
+  Women · CZE (2)
+  990158 SALITTI Zelda 1999 CZE Driftwood Racing NY 86.09 X
+  990102 VIRELLI Tilda 2000 CZE Aurora Alpine NY 9.88 X
+  Women · FRA (2)
+  990169 TAVERMA Freja 2004 FRA Juniper Slopes NY 102.73 X
+  990128 TUNASTO Ulla 2008 FRA Glacier Line N21 45.75 X
+  Women · USA (1)
+  990135 TAVASTO Noora 2000 USA Driftwood Racing NY 55.47 X
+  Entries: 8
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1

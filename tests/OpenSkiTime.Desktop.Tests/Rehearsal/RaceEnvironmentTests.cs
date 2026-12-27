@@ -24,7 +24,8 @@ public sealed class RaceEnvironmentTests
             Assert.True(driver.ViewModel.IsSimulationClockRunning);
             await driver.ViewModel.SimulatePulseCommand.ExecuteAsync("start");
             var timing = driver.Workspace.Timing!;
-            for (var i = 0; i < 1000 && timing.LiveDeviceTicks is null; i++) { await Task.Delay(10); }
+            // The running time knows an impulse a moment before it is saved and shown.
+            for (var i = 0; i < 1000 && (timing.LiveDeviceTicks is null || timing.Snapshot!.Observations.Count == 0); i++) { await Task.Delay(10); }
 
             var impulse = Assert.Single(timing.Snapshot!.Observations).Observation;
             var clock = recorded.Environment.Clock.GetLocalNow().TimeOfDay.Ticks;

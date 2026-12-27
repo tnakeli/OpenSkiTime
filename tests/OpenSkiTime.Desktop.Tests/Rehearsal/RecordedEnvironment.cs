@@ -14,22 +14,27 @@ internal sealed class RecordedEnvironment
     private readonly StepClock _clock = new();
     private readonly Queue<string> _seeds = [];
     private readonly Queue<Guid> _racers = [];
+    private readonly byte _mark;
     private readonly object _gate = new();
     private Dictionary<(string Surname, string FirstName), Guid> _recordedRacers = [];
     private Dictionary<(string Competition, int Run, int Revision), StartListPlan> _recordedLists = [];
     private int _number;
 
-    private RecordedEnvironment(RaceRecording recording)
+    private RecordedEnvironment(RaceRecording recording, byte mark)
     {
         _recording = recording;
+        _mark = mark;
         Environment = new(_clock, NewId, NewSeed, DesktopRaceDriver.Operator);
     }
 
     public RaceEnvironment Environment { get; }
+    public DateTimeOffset Now { set => _clock.Now = value; }
 
-    public static async Task<RecordedEnvironment> ReadAsync(RaceRecording recording)
+    /// <param name="recording">The race that is run again.</param>
+    /// <param name="mark">Another one gives other identities, for a race that goes on in an event file that already has some.</param>
+    public static async Task<RecordedEnvironment> ReadAsync(RaceRecording recording, byte mark = 0x05)
     {
-        var result = new RecordedEnvironment(recording);
+        var result = new RecordedEnvironment(recording, mark);
         await RaceRecording.WithCopyAsync(recording.EventFile, async workspace =>
         {
             result._recordedRacers = (await workspace.ReadCompetitorDeskAsync()).Competitors.ToDictionary(x => (x.Values.Surname, x.Values.FirstName), x => x.Id);
@@ -67,7 +72,9 @@ internal sealed class RecordedEnvironment
         { if (_racers.Count > 0) { throw new InvalidOperationException($"{step.GetType().Name} asked for {_racers.Count} racer identities less than when it was recorded."); } }
     }
 
-    private void Racer(string surname, string firstName) { lock (_gate) { _racers.Enqueue(_recordedRacers[(surname, firstName)]); } }
+    // A late racer who was refused in the recording never got an identity.
+    private void Racer(string surname, string firstName)
+    { lock (_gate) { if (_recordedRacers.TryGetValue((surname, firstName), out var racer)) { _racers.Enqueue(racer); } } }
 
     // The next revision of the start list in the recording has the seeds that this step used.
     private async Task SeedsAsync(SeriesWorkspace workspace, string competition, int run, string? onlyBlock)
@@ -93,19 +100,8 @@ internal sealed class RecordedEnvironment
             // Every other identity is only a name. A rising number gives the same ones every time.
             Span<byte> bytes = stackalloc byte[16];
             BinaryPrimitives.WriteInt32BigEndian(bytes[12..], ++_number);
-            bytes[0] = 0x05;
+            bytes[0] = _mark;
             return new(bytes, bigEndian: true);
         }
-    }
-
-    // The clock stands still during a step, so nothing depends on how fast the test runs.
-    private sealed class StepClock : TimeProvider
-    {
-        private long _ticks = DateTimeOffset.UnixEpoch.UtcTicks;
-        public DateTimeOffset Now { set => Volatile.Write(ref _ticks, value.UtcTicks); }
-        public override DateTimeOffset GetUtcNow() => new(Volatile.Read(ref _ticks), TimeSpan.Zero);
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override long GetTimestamp() => Volatile.Read(ref _ticks);
-        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 }

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Avalonia.Headless.XUnit;
 using Xunit;
 
@@ -8,39 +7,19 @@ namespace OpenSkiTime.Tests.Rehearsal;
 /// Runs the recorded races again through the desktop application, with the times, draw seeds and racer identities they were
 /// recorded with. The operator must be told the same things after every step, and the race must have the same outcome.
 /// </summary>
+[Trait("Shard", "2")]
 public sealed class RaceReplayTests
 {
+    public const string FolderVariable = "OPENSKITIME_WRITE_RACE_REFERENCES";
     public static TheoryData<string> Recordings => new(RaceRecording.Names());
 
     [AvaloniaTheory]
     [MemberData(nameof(Recordings))]
     public async Task ARecordedRaceHasTheSameOutcomeWhenItIsRunAgain(string name)
     {
-        // What the operator is told has dates and numbers in the culture of the computer. Applies to this test only.
-        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-        var recording = RaceRecording.Read(name);
-        var recorded = await RecordedEnvironment.ReadAsync(recording);
-        var folder = Directory.CreateTempSubdirectory("openskitime-replay-").FullName;
-        try
-        {
-            await using var driver = new DesktopRaceDriver(folder, recorded.Environment);
-            var number = 0;
-            foreach (var step in recording.Script.Steps)
-            {
-                number++;
-                await recorded.BeforeAsync(step, driver.Workspace);
-                var done = await driver.PerformAsync(step);
-                recorded.After(step);
-                Assert.True(step.Saw!.SequenceEqual(done.Saw!), $"Step {number} {step with { Saw = null }}\nrecorded: {string.Join(" / ", step.Saw!)}\nnow:      {string.Join(" / ", done.Saw!)}");
-            }
-            await driver.CloseAsync();
-            await RaceRecording.WithCopyAsync(await File.ReadAllBytesAsync(driver.EventFile), async workspace =>
-            {
-                Assert.Empty((await RaceRecalculation.CheckAsync(workspace)).Differences);
-                Assert.Equal(recording.Outcome, await RaceOutcome.ReadAsync(workspace));
-                return true;
-            });
-        }
-        finally { Directory.Delete(folder, recursive: true); }
+        var (now, _) = await RaceReplay.RunAsync(RaceRecording.Read(name));
+        // A new reference is a decision of a person: it is written to the given folder and never into the repository.
+        if (Environment.GetEnvironmentVariable(FolderVariable) is { Length: > 0 } target) { now.Write(target); return; }
+        if (RaceReplay.Differences(now) is { Length: > 0 } differences) { Assert.Fail(differences); }
     }
 }

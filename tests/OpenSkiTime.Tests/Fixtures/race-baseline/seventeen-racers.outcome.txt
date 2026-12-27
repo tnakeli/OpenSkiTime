@@ -1,0 +1,216 @@
+EVENT Synthetic Alpine Cup 2026 | Synthetic Fell | Synthetic Ski Club | 2026-12-12 - 2026-12-12 | FIN | 2026/27
+  category N10: 2017-2019 Female
+  category M10: 2017-2019 Male
+  category N12: 2015-2016 Female
+  category M12: 2015-2016 Male
+  category N14: 2013-2014 Female
+  category M14: 2013-2014 Male
+  category N16: 2011-2012 Female
+  category M16: 2011-2012 Male
+  category N18: 2009-2010 Female
+  category M18: 2009-2010 Male
+  category N21: 2006-2008 Female
+  category M21: 2006-2008 Male
+  category NY: 1850-2005 Female
+  category MY: 1850-2005 Male
+
+COMPETITION SGW | Synthetic Women's Super G | 2026-12-12 | SuperG | Fis | runs 1 | intermediates 0 | codex 9123
+  ENTRIES 17
+    990101 TUNAVIK Jonna | 2002 SWE Female | Juniper Slopes
+    990103 LUMONEN Riina | 2003 SWE Female | Aurora Alpine
+    990105 NIVOLAN Aino | 2002 SLO Female | Ember Peak
+    990107 MERULLA Ulla | 2003 CAN Female | Juniper Slopes
+    990109 KAROLAN Riina | 2002 NOR Female | Highland Edge
+    990111 TUNUNEN Eevi | 1998 CAN Female | Driftwood Racing
+    990113 TAVULLA Noora | 2005 ITA Female | Juniper Slopes
+    990118 KAROVIK Noora | 2004 SLO Female | Glacier Line
+    990120 ORAONEN Cilla | 2000 USA Female | Juniper Slopes
+    990123 SALUNEN Liisa | 2003 CAN Female | Aurora Alpine
+    990127 SORASTO Briita | 2007 ITA Female | Highland Edge
+    990131 MERELLI Aino | 2003 CZE Female | Highland Edge
+    990136 TAVERMA Briita | 2005 ITA Female | Glacier Line
+    990142 JALONEN Hilla | 2007 SWE Female | Glacier Line
+    990147 VALUNEN Noora | 2004 NOR Female | Icefall Club
+    990153 LUMULLA Riina | 1999 NOR Female | Juniper Slopes
+    990161 HAVAVIK Zelda | 2001 CZE Female | Frost Valley
+  RUN 1 START LIST Female revision 1
+    rules FIS ICR July 2026 / 621.3, 621.11 / SHA256-double-draw-v1 | seed 9017C73C9BC746C93CE1748D07A0A1C3 | points list 0527
+    first group 15, reverse 30, first bib 1, skipped
+      1. bib   1 990142 JALONEN Hilla | First group |  | 64.60
+      2. bib   2 990107 MERULLA Ulla | First group |  | 16.45
+      3. bib   3 990120 ORAONEN Cilla | First group |  | 34.43
+      4. bib   4 990113 TAVULLA Noora | First group |  | 24.72
+      5. bib   5 990103 LUMONEN Riina | First group |  | 11.12
+      6. bib   6 990131 MERELLI Aino | First group |  | 49.57
+      7. bib   7 990105 NIVOLAN Aino | First group |  | 13.67
+      8. bib   8 990123 SALUNEN Liisa | First group |  | 38.87
+      9. bib   9 990127 SORASTO Briita | First group |  | 44.93
+     10. bib  10 990101 TUNAVIK Jonna | First group |  | 7.95
+     11. bib  11 990118 KAROVIK Noora | First group |  | 31.90
+     12. bib  12 990109 KAROLAN Riina | First group |  | 19.02
+     13. bib  13 990111 TUNUNEN Eevi | First group |  | 21.29
+     14. bib  14 990147 VALUNEN Noora | First group |  | 71.75
+     15. bib  15 990136 TAVERMA Briita | First group |  | 56.42
+     16. bib  16 990153 LUMULLA Riina | Points order |  | 79.81
+     17. bib  17 990161 HAVAVIK Zelda | Points order |  | 91.02
+  RUN 1 TIMING revision 1 | real timing | complete
+    capture Timy 2/3 · USB | closed | packets 32 sha256 0FFCFFF3CB2E9D87
+      1 bib  16 LUMULLA Riina Finished 0:46.45 e(finish) | start #31 finish #32
+      2 bib  11 KAROVIK Noora Finished 0:46.54 | start #21 finish #22
+      3 bib   8 SALUNEN Liisa Finished 0:46.55 | start #15 finish #16
+      4 bib   9 SORASTO Briita Finished 0:46.56 | start #17 finish #18
+      5 bib  15 TAVERMA Briita Finished 0:46.60 | start #29 finish #30
+      6 bib   6 MERELLI Aino Finished 0:46.67 | start #11 finish #12
+      7 bib   1 JALONEN Hilla Finished 0:46.69 | start #1 finish #2
+      8 bib  12 KAROLAN Riina Finished 0:46.72 | start #23 finish #24
+      9 bib   4 TAVULLA Noora Finished 0:46.77 | start #7 finish #8
+     10 bib  17 HAVAVIK Zelda Finished 0:47.16 | start #33 finish #34
+     11 bib  14 VALUNEN Noora Finished 0:47.32 | start #27 finish #28
+     12 bib  13 TUNUNEN Eevi Finished 0:47.43 e(finish) | start #25 finish #26
+     13 bib   3 ORAONEN Cilla Finished 0:47.61 | start #5 finish #6
+     14 bib   7 NIVOLAN Aino Finished 0:47.80 | start #13 finish #14
+     15 bib  10 TUNAVIK Jonna Finished 0:47.81 | start #19 finish #20
+     16 bib   2 MERULLA Ulla Finished 0:47.82 | start #3 finish #4
+     17 bib   5 LUMONEN Riina Finished 0:48.11 | start #9 finish #10
+      #1 start 10:00:00.4310 -> bib 1 | Assigned
+      #2 finish 10:00:47.1243 -> bib 1 | Assigned
+      #3 start 10:00:56.4016 -> bib 2 | Assigned
+      #4 finish 10:01:44.2303 -> bib 2 | Assigned
+      #5 start 10:01:50.7662 -> bib 3 | Assigned
+      #6 finish 10:02:38.3796 -> bib 3 | Assigned
+      #7 start 10:02:45.6186 -> bib 4 | Assigned
+      #8 finish 10:03:32.3925 -> bib 4 | Assigned
+      #9 start 10:03:40.2648 -> bib 5 | Assigned
+      #10 finish 10:04:28.3835 -> bib 5 | Assigned
+      #11 start 10:04:36.8178 -> bib 6 | Assigned
+      #12 finish 10:05:23.4917 -> bib 6 | Assigned
+      #13 start 10:05:30.0940 -> bib 7 | Assigned
+      #14 finish 10:06:17.8977 -> bib 7 | Assigned
+      #15 start 10:06:25.7444 -> bib 8 | Assigned
+      #16 finish 10:07:12.3013 -> bib 8 | Assigned
+      #17 start 10:07:20.8188 -> bib 9 | Assigned
+      #18 finish 10:08:07.3813 -> bib 9 | Assigned
+      #19 start 10:08:15.1220 -> bib 10 | Assigned
+      #20 finish 10:09:02.9401 -> bib 10 | Assigned
+      #21 start 10:09:10.1000 -> bib 11 | Assigned
+      #22 finish 10:09:56.6475 -> bib 11 | Assigned
+      #23 start 10:10:05.7732 -> bib 12 | Assigned
+      #24 finish 10:10:52.4957 -> bib 12 | Assigned
+      #25 start 10:11:00.1950 -> bib 13 | Assigned
+      #26 finish 10:11:47.6294 -> bib 13 | Assigned | typed Eet
+      #27 start 10:11:56.9208 -> bib 14 | Assigned
+      #28 finish 10:12:44.2417 -> bib 14 | Assigned
+      #29 start 10:12:50.6248 -> bib 15 | Assigned
+      #30 finish 10:13:37.2289 -> bib 15 | Assigned
+      #31 start 10:13:45.3202 -> bib 16 | Assigned
+      #32 finish 10:14:31.7795 -> bib 16 | Assigned | typed Eet
+      #33 start 10:14:41.2640 -> bib 17 | Assigned
+      #34 finish 10:15:28.4337 -> bib 17 | Assigned
+      change 1: Assignment #1 => Assignment #1 to bib 1 | Race Secretary | Race queue: expected bib
+      change 2: Assignment #2 => Assignment #2 to bib 1 | Race Secretary | Race queue: expected bib
+      change 3: Assignment #3 => Assignment #3 to bib 2 | Race Secretary | Race queue: expected bib
+      change 4: Assignment #4 => Assignment #4 to bib 2 | Race Secretary | Race queue: expected bib
+      change 5: Assignment #5 => Assignment #5 to bib 3 | Race Secretary | Race queue: expected bib
+      change 6: Assignment #6 => Assignment #6 to bib 3 | Race Secretary | Race queue: expected bib
+      change 7: Assignment #7 => Assignment #7 to bib 4 | Race Secretary | Race queue: expected bib
+      change 8: Assignment #8 => Assignment #8 to bib 4 | Race Secretary | Race queue: expected bib
+      change 9: Assignment #9 => Assignment #9 to bib 5 | Race Secretary | Race queue: expected bib
+      change 10: Assignment #10 => Assignment #10 to bib 5 | Race Secretary | Race queue: expected bib
+      change 11: Assignment #11 => Assignment #11 to bib 6 | Race Secretary | Race queue: expected bib
+      change 12: Assignment #12 => Assignment #12 to bib 6 | Race Secretary | Race queue: expected bib
+      change 13: Assignment #13 => Assignment #13 to bib 7 | Race Secretary | Race queue: expected bib
+      change 14: Assignment #14 => Assignment #14 to bib 7 | Race Secretary | Race queue: expected bib
+      change 15: Assignment #15 => Assignment #15 to bib 8 | Race Secretary | Race queue: expected bib
+      change 16: Assignment #16 => Assignment #16 to bib 8 | Race Secretary | Race queue: expected bib
+      change 17: Assignment #17 => Assignment #17 to bib 9 | Race Secretary | Race queue: expected bib
+      change 18: Assignment #18 => Assignment #18 to bib 9 | Race Secretary | Race queue: expected bib
+      change 19: Assignment #19 => Assignment #19 to bib 10 | Race Secretary | Race queue: expected bib
+      change 20: Assignment #20 => Assignment #20 to bib 10 | Race Secretary | Race queue: expected bib
+      change 21: Assignment #21 => Assignment #21 to bib 11 | Race Secretary | Race queue: expected bib
+      change 22: Assignment #22 => Assignment #22 to bib 11 | Race Secretary | Race queue: expected bib
+      change 23: Assignment #23 => Assignment #23 to bib 12 | Race Secretary | Race queue: expected bib
+      change 24: Assignment #24 => Assignment #24 to bib 12 | Race Secretary | Race queue: expected bib
+      change 25: Assignment #25 => Assignment #25 to bib 13 | Race Secretary | Race queue: expected bib
+      change 26: ManualTime #26 => ManualTime #26 finish 10:11:47.6294 Eet correction 124000 | Race Secretary | EET for missing finish from System B · Photocell misaligned
+      change 27: Assignment #26 => Assignment #26 to bib 13 | Race Secretary | EET for missing finish from System B · Photocell misaligned
+      change 28: Assignment #27 => Assignment #27 to bib 14 | Race Secretary | Race queue: expected bib
+      change 29: Assignment #28 => Assignment #28 to bib 14 | Race Secretary | Race queue: expected bib
+      change 30: Assignment #29 => Assignment #29 to bib 15 | Race Secretary | Race queue: expected bib
+      change 31: Assignment #30 => Assignment #30 to bib 15 | Race Secretary | Race queue: expected bib
+      change 32: Assignment #31 => Assignment #31 to bib 16 | Race Secretary | Race queue: expected bib
+      change 33: ManualTime #32 => ManualTime #32 finish 10:14:31.7795 Eet correction 124000 | Race Secretary | EET for missing finish from System B · Photocell misaligned
+      change 34: Assignment #32 => Assignment #32 to bib 16 | Race Secretary | EET for missing finish from System B · Photocell misaligned
+      change 35: Assignment #33 => Assignment #33 to bib 17 | Race Secretary | Race queue: expected bib
+      change 36: Assignment #34 => Assignment #34 to bib 17 | Race Secretary | Race queue: expected bib
+    B capture Timy 2/3 · USB | closed | packets 34 sha256 09B1220A92405793
+      B start 10:00:00.4433
+      B finish 10:00:47.1366
+      B start 10:00:56.4139
+      B finish 10:01:44.2426
+      B start 10:01:50.7785
+      B finish 10:02:38.3919
+      B start 10:02:45.6309
+      B finish 10:03:32.4048
+      B start 10:03:40.2771
+      B finish 10:04:28.3958
+      B start 10:04:36.8301
+      B finish 10:05:23.5040
+      B start 10:05:30.1063
+      B finish 10:06:17.9107
+      B start 10:06:25.7567
+      B finish 10:07:12.3136
+      B start 10:07:20.8311
+      B finish 10:08:07.3936
+      B start 10:08:15.1343
+      B finish 10:09:02.9524
+      B start 10:09:10.1123
+      B finish 10:09:56.6598
+      B start 10:10:05.7855
+      B finish 10:10:52.5080
+      B start 10:11:00.2073
+      B finish 10:11:47.6418
+      B start 10:11:56.9331
+      B finish 10:12:44.2540
+      B start 10:12:50.6371
+      B finish 10:13:37.2412
+      B start 10:13:45.3325
+      B finish 10:14:31.7919
+      B start 10:14:41.2763
+      B finish 10:15:28.4460
+  RESULTS
+      1 bib  16 990153 LUMULLA Riina | 0:46.45 | — | 0:46.45 |
+      2 bib  11 990118 KAROVIK Noora | 0:46.54 | — | 0:46.54 |
+      3 bib   8 990123 SALUNEN Liisa | 0:46.55 | — | 0:46.55 |
+      4 bib   9 990127 SORASTO Briita | 0:46.56 | — | 0:46.56 |
+      5 bib  15 990136 TAVERMA Briita | 0:46.60 | — | 0:46.60 |
+      6 bib   6 990131 MERELLI Aino | 0:46.67 | — | 0:46.67 |
+      7 bib   1 990142 JALONEN Hilla | 0:46.69 | — | 0:46.69 |
+      8 bib  12 990109 KAROLAN Riina | 0:46.72 | — | 0:46.72 |
+      9 bib   4 990113 TAVULLA Noora | 0:46.77 | — | 0:46.77 |
+     10 bib  17 990161 HAVAVIK Zelda | 0:47.16 | — | 0:47.16 |
+     11 bib  14 990147 VALUNEN Noora | 0:47.32 | — | 0:47.32 |
+     12 bib  13 990111 TUNUNEN Eevi | 0:47.43 | — | 0:47.43 |
+     13 bib   3 990120 ORAONEN Cilla | 0:47.61 | — | 0:47.61 |
+     14 bib   7 990105 NIVOLAN Aino | 0:47.80 | — | 0:47.80 |
+     15 bib  10 990101 TUNAVIK Jonna | 0:47.81 | — | 0:47.81 |
+     16 bib   2 990107 MERULLA Ulla | 0:47.82 | — | 0:47.82 |
+     17 bib   5 990103 LUMONEN Riina | 0:48.11 | — | 0:48.11 |
+    penalty 20.48 applied 23.00 | A 159.44 B 68.21 C 22.81 | F 1190
+      bib   1 race points 6.15
+      bib   2 race points 35.10
+      bib   3 race points 29.72
+      bib   4 race points 8.20
+      bib   5 race points 42.53
+      bib   6 race points 5.64
+      bib   7 race points 34.59
+      bib   8 race points 2.56
+      bib   9 race points 2.82
+      bib  10 race points 34.84
+      bib  11 race points 2.31
+      bib  12 race points 6.92
+      bib  13 race points 25.11
+      bib  14 race points 22.29
+      bib  15 race points 3.84
+      bib  16 race points 0
+      bib  17 race points 18.19
+  RESULTS XML revision 1 | FIN9123.xml | penalty 20.48 applied 23.0 | sha256 1B4F0E46E8E43481

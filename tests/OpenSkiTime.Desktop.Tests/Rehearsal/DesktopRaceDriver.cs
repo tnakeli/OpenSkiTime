@@ -7,6 +7,7 @@ using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
+using OpenSkiTime.LiveTiming;
 using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Tests.Rehearsal;
@@ -48,10 +49,19 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     {
         _vm.SetStatus("");
         var clock = _environment.Clock.GetUtcNow();
-        await DoAsync(step);
+        string? refused = null;
+        try { await DoAsync(step); }
+        catch (Exception ex) when (ex is DomainValidationException or StepRefusedException) { refused = Refused + ex.Message; }
         Dispatcher.UIThread.RunJobs();
-        return step with { Clock = clock, Saw = Seen() };
+        return step with { Clock = clock, Saw = refused is null ? Seen() : [refused, .. Seen()] };
     }
+
+    /// <summary>Begins what the operator was told when a step could not be done.</summary>
+    public const string Refused = "refused: ", Error = "error: ";
+    public static string? Refusal(RaceStep done) => done.Saw!.FirstOrDefault(x => x.StartsWith(Error, StringComparison.Ordinal) || x.StartsWith(Refused, StringComparison.Ordinal));
+
+    /// <summary>The application does not let the operator do the step now.</summary>
+    private sealed class StepRefusedException(string message) : InvalidOperationException(message);
 
     private Task DoAsync(RaceStep step) => step switch
     {
@@ -86,6 +96,8 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         ReplaceByEet x => ReplaceByEetAsync(x),
         AddLateEntry x => AddLateEntryAsync(x),
         SaveResultsXml x => SaveResultsXmlAsync(x),
+        SaveTimingReportXml x => SaveTimingReportXmlAsync(x),
+        GeneratePdfs x => GeneratePdfsAsync(x),
         ReopenEvent => ReopenAsync(),
         PowerFailure => PowerFailureAsync(),
         _ => throw new NotSupportedException($"The desktop driver cannot do {step.GetType().Name}.")
@@ -226,9 +238,18 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
 
     private async Task OpenTimingAsync(OpenTiming x)
     {
+        if (x.Meanwhile is { } sent)
+        {
+            _devices.BeforeRunChange = () =>
+            {
+                var leaving = _workspace.Timing!.ListId;
+                Dispatcher.UIThread.Post(() => ArriveInNewRun(sent, leaving), DispatcherPriority.Send);
+            };
+        }
         await _vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(Competition(x.Competition), x.Run));
         Require("open timing");
-        if (!_vm.IsTimingConnected) { throw new InvalidOperationException("Timing is not received: " + _vm.TimingProblem); }
+        if (_devices.BeforeRunChange is not null) { throw new InvalidOperationException("The capture did not change from one run to another."); }
+        if (!_vm.IsTimingConnected) { throw new StepRefusedException("Timing is not received: " + _vm.TimingProblem); }
         if (_vm.TimingStartRole.SourceType == TimingSourceType.TimyUsb)
         {
             string[] others = [.. _vm.HasBackupClockRoles ? [ScriptedTimingDevices.BClock] : Array.Empty<string>(),
@@ -237,6 +258,19 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
             await UntilAsync(() => _devices.IsOpen(ScriptedTimingDevices.TimingA) && others.All(d => _devices.IsOpen(d)
                 && _workspace.Auxiliary!.State(Role(d)) is { IsActive: true } state && state.ListId == _workspace.Timing!.ListId), "every timing device is received in this run");
         }
+    }
+
+    // Runs in the thread that the view needs, so the view goes on only after the capture has handled the impulse.
+    private void ArriveInNewRun(DeviceSends sent, Guid? leaving)
+    {
+        var timing = _workspace.Timing!;
+        void Wait(Func<bool> condition, string expectation)
+        { if (!SpinWait.SpinUntil(condition, TimeSpan.FromSeconds(30))) { throw new TimeoutException($"Waited 30 s until {expectation}."); } }
+        // What is shown changes last, after the count of saved packets.
+        Wait(() => timing.ReadProjection() is { } shown && shown.List.Id != leaving, "the capture has changed to the other run");
+        var saved = Saved(sent.Device);
+        _ = _devices.SendAsync(sent.Device, _vm.TimingCompetition!.Values.Date, sent.At, sent.Packets);
+        Wait(() => Saved(sent.Device) >= saved + sent.Packets.Count && timing.Snapshot!.Observations.Count >= sent.Packets.Count, "the impulse is handled");
     }
 
     private async Task LeaveTimingAsync()
@@ -264,6 +298,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     private async Task SendAsync(DeviceSends x)
     {
         if (_vm.TimingStartRole.SourceType == TimingSourceType.Simulator) { await SimulateAsync(x); return; }
+        if (!_devices.IsOpen(x.Device)) { throw new StepRefusedException($"The application is not listening to device {x.Device}."); }
         var saved = Saved(x.Device); var impulses = _workspace.Timing!.Snapshot?.Observations.Count ?? 0;
         await _devices.SendAsync(x.Device, _vm.TimingCompetition!.Values.Date, x.At, x.Packets);
         await SavedAsync(x, saved + x.Packets.Count, impulses);
@@ -326,7 +361,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
 
     private async Task NextDoesNotStartAsync(int bib)
     {
-        if (_workspace.Timing!.ArmedStart != bib) { throw new InvalidOperationException($"Bib {_workspace.Timing.ArmedStart} is next at the start, not {bib}."); }
+        if (_workspace.Timing!.ArmedStart != bib) { throw new StepRefusedException($"Bib {_workspace.Timing.ArmedStart} is next at the start, not {bib}."); }
         await _vm.NextStartDnsCommand.ExecuteAsync(null);
     }
 
@@ -346,7 +381,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
 
     private async Task EnterTimeAsync(EnterTime x)
     {
-        if (!_vm.BeginManualTimestamp(Channel(x.Position))) { throw new InvalidOperationException(_vm.StatusMessage); }
+        if (!_vm.BeginManualTimestamp(Channel(x.Position))) { throw new StepRefusedException(_vm.StatusMessage); }
         _vm.ManualTimestampText = x.Time;
         await _vm.SaveManualTimestampCommand.ExecuteAsync(null);
     }
@@ -367,7 +402,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         _vm.RefreshTiming();
         var last = _workspace.Timing!.Snapshot!.Observations.Last(o => o.Observation.Channel == 1 && o.State is "Assigned" or "Unassigned");
         if (!TimingTime.FormatTimeOfDay(last.Observation.DeviceTicks).StartsWith(x.Time, StringComparison.Ordinal))
-        { throw new InvalidOperationException($"The last finish is not {x.Time}."); }
+        { throw new StepRefusedException($"The last finish is not {x.Time}."); }
         await _vm.IgnoreLastFinishCommand.ExecuteAsync(null);
     }
 
@@ -379,7 +414,8 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         _vm.ShowTimingClassificationEditor = true;
         await UntilAsync(() => _vm.EetRows.Count > 0 || _vm.HasEetMessage, "the EET table is ready");
         _vm.EetReplacementReason = x.Reason;
-        if (!_vm.CanSaveEet) { throw new InvalidOperationException("The EET cannot be saved: " + _vm.EetMessage); }
+        if (x.BackupTime is { } typed) { _vm.EetBackupText = typed; }
+        if (!_vm.CanSaveEet) { throw new StepRefusedException("The EET cannot be saved: " + _vm.EetMessage); }
         await _vm.SaveEetCommand.ExecuteAsync(null);
         _vm.ShowTimingClassificationEditor = false;
         _vm.TimingResultTab = 0;
@@ -393,7 +429,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         {
             var adding = _vm.ShowLateEntryAsync(owner, fromTiming: true);
             await UntilAsync(() => adding.IsCompleted || owner.OwnedWindows.OfType<LateEntryDialog>().Any(), "the late entry dialog is open");
-            if (adding.IsCompleted) { throw new InvalidOperationException("The late entry dialog did not open: " + _vm.StatusMessage); }
+            if (adding.IsCompleted) { throw new StepRefusedException("The late entry dialog did not open: " + _vm.StatusMessage); }
             var dialog = owner.OwnedWindows.OfType<LateEntryDialog>().Single();
             void Type(string field, string value) => dialog.FindControl<TextBox>(field)!.Text = value;
             Type("LateSurname", x.Surname); Type("LateFirstName", x.FirstName); Type("LateYear", Text(x.BirthYear)); Type("LateCode", x.Code);
@@ -403,7 +439,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
             Dispatcher.UIThread.RunJobs();
             dialog.FindControl<Button>("SaveLateCompetitor")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await UntilAsync(() => adding.IsCompleted || !string.IsNullOrEmpty(dialog.FindControl<TextBlock>("LateError")!.Text), "the late entry is saved");
-            if (!adding.IsCompleted) { throw new InvalidOperationException("Late entry: " + dialog.FindControl<TextBlock>("LateError")!.Text); }
+            if (!adding.IsCompleted) { throw new StepRefusedException("Late entry: " + dialog.FindControl<TextBlock>("LateError")!.Text); }
             await adding;
         }
         finally { owner.Close(); }
@@ -441,8 +477,57 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     {
         await ShowResultsAsync(x.Competition);
         await _vm.LoadResultsCommand.ExecuteAsync(null);
-        if (!_vm.ResultsReady) { throw new InvalidOperationException("Results are not ready: " + _vm.ResultsRuleSource + " " + _vm.ResultsState); }
+        if (!_vm.ResultsReady) { throw new StepRefusedException("Results are not ready: " + _vm.ResultsRuleSource + " " + _vm.ResultsState); }
         await _vm.SaveFisXmlCommand.ExecuteAsync(null);
+    }
+
+    private async Task SaveTimingReportXmlAsync(SaveTimingReportXml x)
+    {
+        EnterReportEquipment();
+        await _vm.ShowTimingReportCommand.ExecuteAsync(null);
+        await TimingEndsAsync();
+        Require("open the timing report");
+        if (_vm.ReportCompetition?.Values.ShortLabel != x.Competition) { await _vm.SelectReportCompetitionAsync(Competition(x.Competition)); }
+        _vm.ReportLevel ??= 3;
+        _vm.ReportSync = "08:30:00.0000"; _vm.ReportHandSync = "08:30:00.0000"; _vm.ReportCheckA = "08:45:00.0000"; _vm.ReportCheckB = "08:45:00.0000";
+        foreach (var row in _vm.ReportRuns.SelectMany(run => new[] { run.First, run.Last }).OfType<TimingReportEvidenceRow>().Distinct())
+        {
+            if (row.BStart.Length == 0) { row.BStart = row.AStart; }
+            if (row.BFinish.Length == 0) { row.BFinish = row.AFinish; }
+            if (row.HandStart.Length == 0) { row.HandStart = row.AStart; }
+            if (row.HandFinish.Length == 0) { row.HandFinish = row.AFinish; }
+        }
+        foreach (var row in _vm.ReportMissed) { row.Reason = "Photocell alignment"; row.TimeFrom = "Manual"; }
+        _vm.ReportReviewed = true; _vm.ReportCertified = true;
+        await _vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
+    }
+
+    private void EnterReportEquipment()
+    {
+        _vm.EnsureReportSettingsLoaded();
+        foreach (var (device, i) in _vm.ReportDefaultDevices.Take(6).Select((device, i) => (device, i + 1)))
+        { device.Brand = "Synthetic"; device.Model = "Model " + Text(i); device.Serial = "SN-" + Text(i); device.Homologation = "HOM-" + Text(i); }
+        var person = _vm.ReportDefaultTimekeeper;
+        person.FirstName = "Synthetic"; person.LastName = "TIMEKEEPER"; person.Nation = "FIN"; person.Email = "timing@example.invalid"; person.Phone = "+358 000 000";
+        _vm.SaveTimingReportDefaultsCommand.Execute(null);
+        if (!_vm.ReportDefaultsStatus.StartsWith("Saved", StringComparison.Ordinal)) { throw new InvalidOperationException(_vm.ReportDefaultsStatus); }
+    }
+
+    private async Task GeneratePdfsAsync(GeneratePdfs x)
+    {
+        await _vm.ShowPdfFactoryCommand.ExecuteAsync(null);
+        await TimingEndsAsync();
+        if (_vm.PdfCompetition?.Values.ShortLabel != x.Competition) { throw new InvalidOperationException($"The PDF Factory shows {_vm.PdfCompetition?.Values.ShortLabel}, not {x.Competition}."); }
+        await _vm.GenerateAllPdfsCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>What live timing would publish now, or null when no run is timed.</summary>
+    public async Task<LiveSnapshot?> LiveAsync()
+    {
+        if (!_vm.IsTimingSection || _workspace.Timing is not { IsActive: true }) { return null; }
+        _vm.LiveTimeZone = "Europe/Helsinki";
+        await _vm.BuildLiveSnapshotAsync();
+        return _vm.PublishedLiveSnapshot;
     }
 
     private async Task ReopenAsync()
@@ -450,6 +535,13 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         await CloseAsync();
         (_workspace, _vm) = Start();
         await _vm.OpenSeriesCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>Opens the event file that is already in the folder, after another process has worked with it.</summary>
+    public async Task OpenAsync()
+    {
+        await _vm.OpenSeriesCommand.ExecuteAsync(null);
+        Require("open the event file");
     }
 
     private async Task PowerFailureAsync()
@@ -472,7 +564,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     {
         var workspace = RaceRecording.CreateWorkspace(_environment);
         var vm = new MainViewModel(workspace, new Dialogs(this), _clipboard, _points, recentSeriesStore: new RecentSeriesStore(_folder),
-            timingPreferencesStore: new TimingPreferencesStore(_folder)) { TimingOperator = Operator };
+            timingPreferencesStore: new TimingPreferencesStore(_folder), reportDefaultsStore: new TimingReportDefaultsStore(_folder)) { TimingOperator = Operator };
         vm.LoadTimingPreferences();
         _ended = false;
         return (workspace, vm);
@@ -506,7 +598,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     private List<string> Seen()
     {
         var seen = new List<string>();
-        if (_vm.StatusMessage.Length > 0) { seen.Add((_vm.IsError ? "error: " : "") + _vm.StatusMessage.Replace(_folder + Path.DirectorySeparatorChar, "", StringComparison.OrdinalIgnoreCase)); }
+        if (_vm.StatusMessage.Length > 0) { seen.Add((_vm.IsError ? Error : "") + _vm.StatusMessage.Replace(_folder + Path.DirectorySeparatorChar, "", StringComparison.OrdinalIgnoreCase)); }
         if (_vm.IsTimingSection && _workspace.Timing is { IsActive: true } timing && timing.Snapshot is { } snapshot)
         {
             seen.Add($"next start {Bib(timing.ArmedStart)}, next finish {Bib(timing.ArmedFinish)}, on course {string.Join(' ', _vm.OnCourseRows.Select(x => x.Bib))}".TrimEnd());
@@ -515,6 +607,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
             if (snapshot.Unresolved > 0) { seen.Add($"to review {snapshot.Unresolved}"); }
             if (_vm.TimingAlarm.Length > 0) { seen.Add("alarm: " + _vm.TimingAlarm); }
         }
+        if (_vm.IsTimingReportSection) { seen.AddRange(_vm.ReportValidation.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(x => "missing: " + x)); }
         return seen;
         static string Bib(int? bib) => bib is { } value ? Text(value) : "-";
     }
@@ -522,11 +615,20 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     private async Task SelectedAsync(int bib, Func<Task> action)
     {
         _vm.SelectTimingBibs([bib], bib);
-        if (_vm.SelectedTimingRow?.Bib != bib) { throw new InvalidOperationException($"Bib {bib} is not in this run."); }
+        if (_vm.SelectedTimingRow?.Bib != bib) { throw new StepRefusedException($"Bib {bib} is not in this run."); }
         await action();
     }
 
     private CompetitionDetails Competition(string label) => _vm.Competitions.Single(x => x.Values.ShortLabel == label);
+
+    /// <summary>The received and typed times on screen that can be named by their position and time alone.</summary>
+    public IReadOnlyList<(string Position, string Time)> Times()
+    {
+        _vm.RefreshTiming();
+        var cells = _vm.TimestampRows.SelectMany(x => x.Cells).OfType<TimingTimestampCell>().DistinctBy(x => x.Key).ToArray();
+        return cells.Where(x => cells.Count(o => o.Channel == x.Channel && o.Time.StartsWith(x.Time, StringComparison.Ordinal)) == 1)
+            .Select(x => (x.Channel switch { 0 => "start", 1 => "finish", _ => "intermediate:" + Text(x.Channel - 1) }, x.Time)).ToArray();
+    }
 
     private TimingTimestampCell Cell(string position, string time)
     {
@@ -537,7 +639,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
 
     private void Require(string action)
     {
-        if (_vm.IsError) { throw new InvalidOperationException($"{action}: {_vm.StatusMessage}"); }
+        if (_vm.IsError) { throw new StepRefusedException($"{action}: {_vm.StatusMessage}"); }
     }
 
     private async Task UntilAsync(Func<bool> condition, string expectation)

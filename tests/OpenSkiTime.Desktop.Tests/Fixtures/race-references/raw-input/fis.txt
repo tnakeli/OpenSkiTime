@@ -1,0 +1,8 @@
+STEP {"do":"save timing report XML","competition":"SGW"}
+ error: Resolve all A timing and classifications before approving the report.
+ missing: Run 1 · Review · Unmapped (C7) · 10:00:03.4974 · Channel is not mapped to a timing position
+ missing: Run 1 · Review · Finish · 10:03:44.8012 · Device changed an impulse already received
+ missing: Run 1 · Review · Unmapped · no time · Invalid or unreadable device input
+ missing: Run 1 · Review · Unmapped · no time · Invalid or unreadable device input
+STEP {"do":"generate PDFs","competition":"SGW"}
+ 12 report(s) generated; 0 unavailable skipped; 0 failed.

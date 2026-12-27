@@ -18,11 +18,13 @@
     <Compile Include="../OpenSkiTime.Tests/FullRace/SyntheticRace.cs" Link="FullRace/SyntheticRace.cs" />
     <Compile Include="../OpenSkiTime.Tests/FullRace/ExpectedResults.cs" Link="FullRace/ExpectedResults.cs" />
     <Compile Include="../OpenSkiTime.Tests/FullRace/FullRaceScenario.cs" Link="FullRace/FullRaceScenario.cs" />
+    <Compile Include="../OpenSkiTime.Tests/Rehearsal/EventFileText.cs" Link="Rehearsal/EventFileText.cs" />
     <Compile Include="../OpenSkiTime.Tests/Rehearsal/RaceOutcome.cs" Link="Rehearsal/RaceOutcome.cs" />
     <Compile Include="../OpenSkiTime.Tests/Rehearsal/RaceRecalculation.cs" Link="Rehearsal/RaceRecalculation.cs" />
     <Compile Include="../OpenSkiTime.Tests/Rehearsal/RaceRecording.cs" Link="Rehearsal/RaceRecording.cs" />
     <Compile Include="../OpenSkiTime.Tests/Rehearsal/RaceSteps.cs" Link="Rehearsal/RaceSteps.cs" />
     <Compile Include="../OpenSkiTime.Tests/Rehearsal/SyntheticPointsList.cs" Link="Rehearsal/SyntheticPointsList.cs" />
+    <Content Include="Fixtures/race-references/**" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../OpenSkiTime.Tests/Fixtures/race-baseline/*" Link="Fixtures/race-baseline/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../OpenSkiTime.Tests/FisResultXmlSpec.cs" Link="FisResultXmlSpec.cs" />
     <Compile Include="../OpenSkiTime.Tests/FissiTestApi.cs" Link="FissiTestApi.cs" />

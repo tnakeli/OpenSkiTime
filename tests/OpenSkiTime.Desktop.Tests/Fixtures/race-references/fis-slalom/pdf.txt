@@ -1,0 +1,421 @@
+PDF SLW/SLW_2026-12-12_Entries.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries
+  Synthetic Women's Slalom | 2026-12-12 | Slalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category SL pts
+  990122 KORANDER Briita 2005 NOR Icefall Club NY 37.27
+  990194 KORASTO Ylva 2008 CAN Driftwood Racing N21
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12
+  990139 MERELLI Freja 2000 SUI Glacier Line NY 59.34
+  990134 NIVELLI Wilma 2007 ITA Driftwood Racing N21 54.03
+  990151 ORAERMA Venla 2005 USA Driftwood Racing NY 77.45
+  990114 ORAOVIK Aino 2003 FRA Highland Edge NY 26.18
+  990115 RINANDER Riina 2006 SUI Icefall Club N21 26.18
+  990106 SALERMA Hilla 1998 AUT Cirrus Ski NY 14.54
+  990158 SALITTI Zelda 1999 CZE Driftwood Racing NY 86.09
+  990110 TUNAVIK Ines 1998 USA Driftwood Racing NY 20.03
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95
+  990165 VIRULLA Cilla 2006 NOR Juniper Slopes N21 96.19
+  Entries: 13
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF SLW/SLW_2026-12-12_Entries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Category
+  Synthetic Women's Slalom | 2026-12-12 | Slalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category SL pts
+  N21 (4)
+  990194 KORASTO Ylva 2008 CAN Driftwood Racing N21
+  990134 NIVELLI Wilma 2007 ITA Driftwood Racing N21 54.03
+  990115 RINANDER Riina 2006 SUI Icefall Club N21 26.18
+  990165 VIRULLA Cilla 2006 NOR Juniper Slopes N21 96.19
+  NY (9)
+  990122 KORANDER Briita 2005 NOR Icefall Club NY 37.27
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12
+  990139 MERELLI Freja 2000 SUI Glacier Line NY 59.34
+  990151 ORAERMA Venla 2005 USA Driftwood Racing NY 77.45
+  990114 ORAOVIK Aino 2003 FRA Highland Edge NY 26.18
+  990106 SALERMA Hilla 1998 AUT Cirrus Ski NY 14.54
+  990158 SALITTI Zelda 1999 CZE Driftwood Racing NY 86.09
+  990110 TUNAVIK Ines 1998 USA Driftwood Racing NY 20.03
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95
+  Entries: 13
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF SLW/SLW_2026-12-12_Entries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Nation
+  Synthetic Women's Slalom | 2026-12-12 | Slalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category SL pts
+  AUT (1)
+  990106 SALERMA Hilla 1998 AUT Cirrus Ski NY 14.54
+  CAN (1)
+  990194 KORASTO Ylva 2008 CAN Driftwood Racing N21
+  CZE (1)
+  990158 SALITTI Zelda 1999 CZE Driftwood Racing NY 86.09
+  FRA (1)
+  990114 ORAOVIK Aino 2003 FRA Highland Edge NY 26.18
+  ITA (1)
+  990134 NIVELLI Wilma 2007 ITA Driftwood Racing N21 54.03
+  NOR (2)
+  990122 KORANDER Briita 2005 NOR Icefall Club NY 37.27
+  990165 VIRULLA Cilla 2006 NOR Juniper Slopes N21 96.19
+  SUI (2)
+  990139 MERELLI Freja 2000 SUI Glacier Line NY 59.34
+  990115 RINANDER Riina 2006 SUI Icefall Club N21 26.18
+  SWE (2)
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95
+  USA (2)
+  990151 ORAERMA Venla 2005 USA Driftwood Racing NY 77.45
+  990110 TUNAVIK Ines 1998 USA Driftwood Racing NY 20.03
+  Entries: 13
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF SLW/SLW_2026-12-12_Entries_ByPoints.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Points
+  Synthetic Women's Slalom | 2026-12-12 | Slalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Points list: Synthetic FIS points list 5 (0527)
+  Rank Name Year Nation Club SL pts
+  Women (12)
+  1 TUNAVIK Jonna 2002 SWE Juniper Slopes 7.95
+  2 LUMONEN Riina 2003 SWE Aurora Alpine 11.12
+  3 SALERMA Hilla 1998 AUT Cirrus Ski 14.54
+  4 TUNAVIK Ines 1998 USA Driftwood Racing 20.03
+  5 ORAOVIK Aino 2003 FRA Highland Edge 26.18
+  5 RINANDER Riina 2006 SUI Icefall Club 26.18
+  7 KORANDER Briita 2005 NOR Icefall Club 37.27
+  8 NIVELLI Wilma 2007 ITA Driftwood Racing 54.03
+  9 MERELLI Freja 2000 SUI Glacier Line 59.34
+  10 ORAERMA Venla 2005 USA Driftwood Racing 77.45
+  11 SALITTI Zelda 1999 CZE Driftwood Racing 86.09
+  12 VIRULLA Cilla 2006 NOR Juniper Slopes 96.19
+  Women - No FIS points (1)
+  KORASTO Ylva 2008 CAN Driftwood Racing
+  Entries: 13
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF SLW/SLW_2026-12-12_OfficialResults.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Official Results
+  Synthetic Women's Slalom | 2026-12-12 | Slalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Category: FIS
+  Technical delegate: SYNTHDELEGATE Tanja SWE
+  Chief of race: RACECHIEF Synthetic FIN
+  Referee: REFEREE Synthetic FIN
+  Course chief: COURSECHIEF Synthetic FIN
+  Start referee: STARTREFEREE Synthetic FIN
+  Finish referee: FINISHREFEREE Synthetic FIN
+  Chief of timing: TIMINGCHIEF Synthetic FIN
+  Run 1 | Synthetic Fell | Gates 54 / Turns 52 | Start 10:00 | Homologation 99999/12/26
+  Run 2 | Synthetic Fell | Gates 54 / Turns 52 | Start 13:00 | Homologation 99999/12/26
+  Women
+  Rank Bib Code Name Year Nation Run 1 Run 2 Total Status Race pts
+  1 8 990151 ORAERMA Venla 2005 USA 0:48.54 0:50.16 1:38.70 0.00
+  2 3 990139 MERELLI Freja 2000 SUI 0:49.25 0:49.95 1:39.20 3.70
+  3 1 990103 LUMONEN Riina 2003 SWE 0:49.89 0:50.56 1:40.45 12.94
+  4 5 990115 RINANDER Riina 2006 SUI 0:50.82 0:50.00 1:40.82 15.68
+  5 2 990122 KORANDER Briita 2005 NOR 0:51.10 0:50.34 1:41.44 20.27
+  6 4 990101 TUNAVIK Jonna 2002 SWE 0:50.93 0:50.73 1:41.66 21.89
+  7 13 990194 KORASTO Ylva 2008 CAN 0:50.17 0:51.77 1:41.94 23.96
+  8 11 990114 ORAOVIK Aino 2003 FRA 0:50.93 0:51.18 1:42.11 25.22
+  7 990134 NIVELLI Wilma 2007 ITA — — — DSQ R1
+  9 990110 TUNAVIK Ines 1998 USA — — — DNF R1
+  12 990158 SALITTI Zelda 1999 CZE — — — DNS R1
+  6 990165 VIRULLA Cilla 2006 NOR 0:51.34 — — DSQ R2
+  10 990106 SALERMA Hilla 1998 AUT 0:50.85 — — DNF R2
+  Applied penalty: 23.00
+  FIS XML revision 1 | 2026-12-27 20:15 +00:00
+  Technical delegate signature (manual)
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF SLW/SLW_2026-12-12_PenaltyCalculation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Penalty Calculation
+  Synthetic Women's Slalom | 2026-12-12 | Slalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Women | FIS list 0527
+  Top ten classified
+  Rank Bib Name Listed points Race points Selected for A / C
+  1 8 ORAERMA Venla 77.45 0
+  2 3 MERELLI Freja 59.34 3.70
+  3 1 LUMONEN Riina 11.12 12.94 Yes
+  4 5 RINANDER Riina 26.18 15.68 Yes
+  5 2 KORANDER Briita 37.27 20.27 Yes
+  6 4 TUNAVIK Jonna 7.95 21.89 Yes
+  7 13 KORASTO Ylva 23.96
+  8 11 ORAOVIK Aino 26.18 25.22 Yes
+  Best five classified among the top ten
+  Bib Name Listed points Used points Race points Note
+  4 TUNAVIK Jonna 7.95 7.95 21.89
+  1 LUMONEN Riina 11.12 11.12 12.94
+  11 ORAOVIK Aino 26.18 26.18 25.22
+  5 RINANDER Riina 26.18 26.18 15.68
+  2 KORANDER Briita 37.27 37.27 20.27
+  Best five started
+  Bib Name Listed points Used points Race points Note
+  4 TUNAVIK Jonna 7.95 7.95
+  1 LUMONEN Riina 11.12 11.12
+  10 SALERMA Hilla 14.54 14.54
+  9 TUNAVIK Ines 20.03 20.03
+  5 RINANDER Riina 26.18 26.18
+  A = 108.70 B = 79.82 C = 96.00
+  Calculated penalty = 9.25
+  Correction Z = 0.00 Adder = 0.00
+  Minimum = 23.00 Maximum = 999.99
+  Applied penalty = 23.00 F = 730 Points cap = 165.00
+  Double minimum: False
+  Technical delegate signature (manual)
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF SLW/SLW_2026-12-12_RefereeReport_Run1.pdf: 1 pages
+ PAGE 1
+  REPORT BY THE REFEREE
+  Run 1
+  Place Country Codex
+  Synthetic Fell FIN 9123
+  Name of the Event Date
+  Synthetic Women's Slalom 12.12.2026
+  Category Gender Event
+  FIS Women SL
+  The following competitors have been disqualified according to ICR:
+  No. Name - Surname Nat. Gate Number. Gate Judge Notes
+  7 ITA
+  NIVELLI Wilma 27 Synthetic Judge Straddled gate 27
+  Did not start (N°) 12
+  Not permitted to start (N°)
+  Did not finish (N°) 9
+  Time published Deadline Date The Referee
+  REFEREE Synthetic FIN
+  INTERNATIONAL
+  SKI AND SNOWBOARD
+  FEDERATION
+PDF SLW/SLW_2026-12-12_RefereeReport_Run2.pdf: 1 pages
+ PAGE 1
+  REPORT BY THE REFEREE
+  Run 2
+  Place Country Codex
+  Synthetic Fell FIN 9123
+  Name of the Event Date
+  Synthetic Women's Slalom 12.12.2026
+  Category Gender Event
+  FIS Women SL
+  The following competitors have been disqualified according to ICR:
+  No. Name - Surname Nat. Gate Number. Gate Judge Notes
+  6 NOR
+  VIRULLA Cilla 41 Synthetic Judge Missed gate 41
+  Did not start (N°)
+  Not permitted to start (N°)
+  Did not finish (N°) 10
+  Time published Deadline Date The Referee
+  REFEREE Synthetic FIN
+  INTERNATIONAL
+  SKI AND SNOWBOARD
+  FEDERATION
+PDF SLW/SLW_2026-12-12_StartList_Run1.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Start List - Run 1
+  Synthetic Women's Slalom | 2026-12-12 | Slalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Pos Bib Code Name Year Nation Club SL pts
+  Women (13)
+  1 1 990103 LUMONEN Riina 2003 SWE Aurora Alpine 11.12
+  2 2 990122 KORANDER Briita 2005 NOR Icefall Club 37.27
+  3 3 990139 MERELLI Freja 2000 SUI Glacier Line 59.34
+  4 4 990101 TUNAVIK Jonna 2002 SWE Juniper Slopes 7.95
+  5 5 990115 RINANDER Riina 2006 SUI Icefall Club 26.18
+  6 6 990165 VIRULLA Cilla 2006 NOR Juniper Slopes 96.19
+  7 7 990134 NIVELLI Wilma 2007 ITA Driftwood Racing 54.03
+  8 8 990151 ORAERMA Venla 2005 USA Driftwood Racing 77.45
+  9 9 990110 TUNAVIK Ines 1998 USA Driftwood Racing 20.03
+  10 10 990106 SALERMA Hilla 1998 AUT Cirrus Ski 14.54
+  11 11 990114 ORAOVIK Aino 2003 FRA Highland Edge 26.18
+  12 12 990158 SALITTI Zelda 1999 CZE Driftwood Racing 86.09
+  13 13 990194 KORASTO Ylva 2008 CAN Driftwood Racing
+  Entries: 13
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF SLW/SLW_2026-12-12_StartList_Run2.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Start List - Run 2
+  Synthetic Women's Slalom | 2026-12-12 | Slalom | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Pos Bib Code Name Year Nation Club Gap
+  Women (10)
+  1 6 990165 VIRULLA Cilla 2006 NOR Juniper Slopes +2.80
+  2 2 990122 KORANDER Briita 2005 NOR Icefall Club +2.56
+  3 4 990101 TUNAVIK Jonna 2002 SWE Juniper Slopes +2.39
+  4 11 990114 ORAOVIK Aino 2003 FRA Highland Edge +2.39
+  5 10 990106 SALERMA Hilla 1998 AUT Cirrus Ski +2.31
+  6 5 990115 RINANDER Riina 2006 SUI Icefall Club +2.28
+  7 13 990194 KORASTO Ylva 2008 CAN Driftwood Racing +1.63
+  8 1 990103 LUMONEN Riina 2003 SWE Aurora Alpine +1.35
+  9 3 990139 MERELLI Freja 2000 SUI Glacier Line +0.71
+  10 8 990151 ORAERMA Venla 2005 USA Driftwood Racing 0.00
+  Entries: 10
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF SLW/SLW_2026-12-12_TimingReport.pdf: 1 pages
+ PAGE 1
+  Timing & Data Technical Report Alpine
+  To accompany the TD report please transmit immediately only as XML and NOT as PDF or NOT in paper format to FIS.
+  One timing report required for each codex.
+  Location Synthetic Fell Category FIS
+  Season
+  2027
+  Nation FIN Competition Slalom
+  Event name Synthetic Women's Slalom Gender Women
+  Competition
+  Competition
+  9123
+  Codex
+  Date 12.12.26
+  TIMING DEVICES Brand/Company Model Serial No Homologation No
+  System A Timer (at finish) Synthetic Model 1 SN-1 HOM-1
+  System B Timer (at finish) Synthetic Model 2 SN-2 HOM-2
+  Timer A Start (if used) -
+  Timer B Start (if used) -
+  Start Device Synthetic Model 3 SN-3 HOM-3
+  Finish Cell A Synthetic Model 5 SN-5 HOM-5
+  Finish Cell B Synthetic Model 6 SN-6 HOM-6
+  Photo Finish A -
+  Photo Finish B -
+  TIMING SUPPORT DEVICES Brand/Company Model Specifications
+  Video finish -
+  Software company Software name/version
+  Result software
+  OpenSkiTime OpenSkiTime <version>
+  System A System B Voice connection
+  Connection to start
+  Cable Cable Radio
+  System A System B
+  SYNCHRONIZATION Hand
+  (at finish) (at finish)
+  Syncronization time 08:30:00.0000 08:30:00.0000
+  Syncronization confirmation 08:45:00.0000 08:45:00.0000
+  TIMING 1st Run 2nd Run
+  Time of day (TOD) expressed in precision
+  used for net time calculations equal to the System A System B Hand System A System B Hand
+  precision of the timing device.
+  Start TOD First 10:00:00.7064 10:00:00.7064 10:00:00.7064 13:00:00.9320 13:00:00.9320 13:00:00.9320
+  Finish TOD First 10:00:50.6002 10:00:50.6002 10:00:50.6002 13:00:52.3268 13:00:52.3268 13:00:52.3268
+  Net Time System A / BIB First 0:49.89 1 0:51.39 6
+  Start TOD Last 10:09:00.9808 10:09:00.9808 10:09:00.9808 13:06:45.8454 13:06:45.8454 13:06:45.8454
+  Finish TOD Last 10:09:51.1575 10:09:51.1575 10:09:51.1575 13:07:36.0106 13:07:36.0106 13:07:36.0106
+  Net Time System A / BIB Last 0:50.17 13 0:50.16 8
+  Net Time System A / BIB Best 0:48.54 8 0:49.95 3
+  Were all results from system A? Yes No X
+  Comments run 1 Comments run 2
+  Bib 2: Photocell alignment (time from Manual)
+  We certify that the timing and calculations of this event adhered to the FIS rules. Yes X No
+  Technical Delegate Chief of Timing and Calculation Timing Company
+  Name/Nation Tanja SYNTHDELEGATE (SWE) Name/Nation Company
+  TD Number 9001 Telephone Name/Nation TIMEKEEPER Synthetic (FIN)
+  Email Telephone +358 000 000
+  Email timing@example.invalid
+  Signature Signature
+  Created at 2026-12-27 20:17:04 (<version>) page 1 of 1 Timing Report version used OpenSkiTime <version>
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  L
+  Code Name Year Nation Club Category SL pts
+  S
+  Women (13)
+  990122 KORANDER Briita 2005 NOR Icefall Club NY 37.27 X
+  990194 KORASTO Ylva 2008 CAN Driftwood Racing N21 X
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12 X
+  990139 MERELLI Freja 2000 SUI Glacier Line NY 59.34 X
+  990134 NIVELLI Wilma 2007 ITA Driftwood Racing N21 54.03 X
+  990151 ORAERMA Venla 2005 USA Driftwood Racing NY 77.45 X
+  990114 ORAOVIK Aino 2003 FRA Highland Edge NY 26.18 X
+  990115 RINANDER Riina 2006 SUI Icefall Club N21 26.18 X
+  990106 SALERMA Hilla 1998 AUT Cirrus Ski NY 14.54 X
+  990158 SALITTI Zelda 1999 CZE Driftwood Racing NY 86.09 X
+  990110 TUNAVIK Ines 1998 USA Driftwood Racing NY 20.03 X
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95 X
+  990165 VIRULLA Cilla 2006 NOR Juniper Slopes N21 96.19 X
+  Entries: 13
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries by Category
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  L
+  Code Name Year Nation Club Category SL pts
+  S
+  Women · N21 (4)
+  990194 KORASTO Ylva 2008 CAN Driftwood Racing N21 X
+  990134 NIVELLI Wilma 2007 ITA Driftwood Racing N21 54.03 X
+  990115 RINANDER Riina 2006 SUI Icefall Club N21 26.18 X
+  990165 VIRULLA Cilla 2006 NOR Juniper Slopes N21 96.19 X
+  Women · NY (9)
+  990122 KORANDER Briita 2005 NOR Icefall Club NY 37.27 X
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12 X
+  990139 MERELLI Freja 2000 SUI Glacier Line NY 59.34 X
+  990151 ORAERMA Venla 2005 USA Driftwood Racing NY 77.45 X
+  990114 ORAOVIK Aino 2003 FRA Highland Edge NY 26.18 X
+  990106 SALERMA Hilla 1998 AUT Cirrus Ski NY 14.54 X
+  990158 SALITTI Zelda 1999 CZE Driftwood Racing NY 86.09 X
+  990110 TUNAVIK Ines 1998 USA Driftwood Racing NY 20.03 X
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95 X
+  Entries: 13
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries by Nation
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  L
+  Code Name Year Nation Club Category SL pts
+  S
+  Women · AUT (1)
+  990106 SALERMA Hilla 1998 AUT Cirrus Ski NY 14.54 X
+  Women · CAN (1)
+  990194 KORASTO Ylva 2008 CAN Driftwood Racing N21 X
+  Women · CZE (1)
+  990158 SALITTI Zelda 1999 CZE Driftwood Racing NY 86.09 X
+  Women · FRA (1)
+  990114 ORAOVIK Aino 2003 FRA Highland Edge NY 26.18 X
+  Women · ITA (1)
+  990134 NIVELLI Wilma 2007 ITA Driftwood Racing N21 54.03 X
+  Women · NOR (2)
+  990122 KORANDER Briita 2005 NOR Icefall Club NY 37.27 X
+  990165 VIRULLA Cilla 2006 NOR Juniper Slopes N21 96.19 X
+  Women · SUI (2)
+  990139 MERELLI Freja 2000 SUI Glacier Line NY 59.34 X
+  990115 RINANDER Riina 2006 SUI Icefall Club N21 26.18 X
+  Women · SWE (2)
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12 X
+  990101 TUNAVIK Jonna 2002 SWE Juniper Slopes NY 7.95 X
+  Women · USA (2)
+  990151 ORAERMA Venla 2005 USA Driftwood Racing NY 77.45 X
+  990110 TUNAVIK Ines 1998 USA Driftwood Racing NY 20.03 X
+  Entries: 13
+  OpenSkiTime <version> | 2026-12-27 20:17 +00:00
+  Page 1 / 1

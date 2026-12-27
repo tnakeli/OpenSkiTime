@@ -393,7 +393,7 @@ Sharing a pull request changes neither the order nor what "Done when" asks for: 
 |---|---|---|
 | **0a Baseline** | Tag the commit. Record races from the **unchanged** application, with the seeds, times and identities it happened to use, and measure speed ([section 12](#12-proving-that-nothing-broke)) | The recordings can be read and their races calculated again |
 | **0b Rehearsal** | Supply clock, seeds and IDs from outside in a small pull request of its own, checked against 0a. Scenario format, drivers, references | The rehearsal finds every fault planted on purpose |
-| **0c Checks** | Open questions in [section 14](#14-open-questions-to-test-first) | Each question has a tested answer |
+| **0c Checks** | Open questions in [section 14](#14-open-questions-tested-first) | Each question has a tested answer |
 | **1a Contracts** | `CommandContext`, one operator identity, `RaceSession`, targets, lock order, capture permission table | The UI works as before on the new session |
 | **1b Audit** | Schema version 6, receipts, change log, every write family | UI changes show origin `Desktop`; a failed audit write rolls back in every family |
 | **2 Read-only control** | Pipe host, catalogue, CLI, `openskitime mcp`, live projections, setting, connection status, packaging, signing. Inventory, generated reference, the CI check and the rules in both `AGENTS.md` files | Claude Code, Claude Desktop and Codex answer questions about an open race, also during a run; reads change nothing; a new button without a command fails CI |
@@ -521,17 +521,19 @@ Rules that keep this safe:
 - FIS, live and weather services are replaced by local test servers.
 - The CLI does not prove the user interface. Focus, keyboard, layout and drag and drop keep their window tests.
 
-## 14. Open questions to test first
+## 14. Open questions tested first
 
-| Question | Why | If the answer is no |
+Answered on 2026-12-27 with a small MCP server built with this repository's package settings.
+
+| Question | Answer | What follows |
 |---|---|---|
-| Does the MCP C# SDK fit our dependencies? Version 2.5.0 needs `Microsoft.Extensions.*` 11.0.1, and we pin 10.0.15 centrally with transitive pinning | Restore may fail or raise versions for the whole solution | Version override in `Cli` only, or an earlier SDK version |
-| Can an `.mcpb` package start an executable that is already installed? The manifest documentation shows only bundled ones | Claude Desktop setup | A small launcher in the package, or the client's configuration file |
-| Does ordinary chat in the ChatGPT desktop application use local MCP servers, or only its Codex and Work modes? The OpenAI pages read for this plan do not say | What we promise to users | Document the supported modes |
-| Do plugin manifests expand `%LOCALAPPDATA%` on Windows? | A path that works on every computer | Setup writes the absolute path |
-| Can the installer replace `openskitime.exe` while an AI client keeps `openskitime mcp` running, connected or not? | An open chat could block an update | The application asks MCP processes to exit before updating; the installer test covers both cases |
-| How large is a self-contained CLI beside the application? | Download size | Share the runtime folder, or trim |
-| Does Claude Desktop load all tool definitions at once? | Tool budget | None needed: the budget assumes it does |
+| Does the MCP C# SDK fit our dependencies? Version 2.5.0 needs `Microsoft.Extensions.*` 11.0.1, and we pin 10.0.15 centrally with transitive pinning | **Yes**, with the package `ModelContextProtocol.Core`. It needs only abstractions that we do not pin, so restore and build pass and the other projects keep 10.0.15. The server answered `initialize`, `tools/list` and `tools/call` | `Cli` references `ModelContextProtocol.Core` and no override is needed. The larger package `ModelContextProtocol` is not used |
+| Can an `.mcpb` package start an executable that is already installed? The manifest documentation shows only bundled ones | **Yes.** The manifest may use `${HOME}` in the command. The `mcpb` tool 2.1.2 accepts it and gives the right path. Starting it from Claude Desktop itself is not tested | The command is `${HOME}/AppData/Local/Programs/OpenSkiTime/Cli/openskitime.exe`. Somebody who installed to another folder uses the client's configuration file. Milestone 7 tests it in Claude Desktop |
+| Does ordinary chat in the ChatGPT desktop application use local MCP servers, or only its Codex and Work modes? | **Not reliably.** The application accepts a local server in its settings and shares it with Codex, but users report until 2026-12-13 that its tools do not reach a chat ([openai/codex#38162](https://github.com/openai/codex/issues/38162), open). In Codex they work | Codex is the supported way for ChatGPT users. Milestone 7 tests the chat again before anything is promised |
+| Do plugin manifests expand `%LOCALAPPDATA%` on Windows? | **No.** Claude Code 2.1.358 expands `${LOCALAPPDATA}` in the manifest of a plugin and started the server; `%…%` stays as it is. Codex 0.180.0 expands neither and starts only an absolute path | The Claude Code plugin uses `${LOCALAPPDATA}`. For Codex, setup writes the absolute path |
+| Can the installer replace `openskitime.exe` while an AI client keeps `openskitime mcp` running, connected or not? | **Not as it is today.** With the options of the updater, Inno Setup waited 30 seconds for the process and then failed with exit code 5. Forcing it to close works but ends the chat's connection and still takes 30 seconds. When the running file was renamed first, the update took a second and the old process went on | The installer renames a running `openskitime.exe` and deletes the renamed file at the next update. The file must be alone in its folder, so that nothing else is in use. The handshake refuses an older MCP process with a clear message. The installer test covers a running process |
+| How large is a self-contained CLI beside the application? | A trimmed single file is 15 MB and adds 6 MB to the download, now 305 MB. Without trimming it is 72 MB and adds 31 MB | `Cli` is published as a trimmed single file in a folder of its own. JSON goes through source generation, which trimming requires |
+| Does Claude Desktop load all tool definitions at once? | **It may.** There is a setting for loading tools when they are needed, but users report that definitions are still loaded at the start ([anthropics/claude-ai-mcp#401](https://github.com/anthropics/claude-ai-mcp/issues/401)) | The tool budget keeps assuming that it does |
 
 ## 15. Main risks and documentation
 

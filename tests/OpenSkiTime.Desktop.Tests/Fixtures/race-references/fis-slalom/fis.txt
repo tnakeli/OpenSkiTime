@@ -1,0 +1,499 @@
+STEP {"do":"save timing report XML","competition":"SLW"}
+ All changes saved.
+STEP {"do":"generate PDFs","competition":"SLW"}
+ 14 report(s) generated; 0 unavailable skipped; 0 failed.
+
+XML FIN9123-timing-report.xml
+<?xml version="1.0" encoding="utf-8"?>
+<Fisresults>
+  <XMLversion>1.17</XMLversion>
+  <Raceheader Sector="AL" Gender="W">
+    <Season>2027</Season>
+    <Codex>9123</Codex>
+    <Nation>FIN</Nation>
+    <Discipline>SL</Discipline>
+    <Category>FIS</Category>
+    <Type>TR</Type>
+    <Eventname>Synthetic Women's Slalom</Eventname>
+    <Place>Synthetic Fell</Place>
+    <Racedate>
+      <Day>12</Day>
+      <Month>12</Month>
+      <Year>2026</Year>
+    </Racedate>
+  </Raceheader>
+  <AL_race>
+    <Jury Function="TECHNICALDELEGATE">
+      <Number>9001</Number>
+      <Lastname>SYNTHDELEGATE</Lastname>
+      <Firstname>Tanja</Firstname>
+      <Nation>SWE</Nation>
+    </Jury>
+  </AL_race>
+  <AL_timingreport>
+    <Timekeeper>
+      <Lastname>TIMEKEEPER</Lastname>
+      <Firstname>Synthetic</Firstname>
+      <Nation>FIN</Nation>
+      <Email>timing@example.invalid</Email>
+      <Phonenbr>+358 000 000</Phonenbr>
+    </Timekeeper>
+    <Devices>
+      <Timer System="A" used="yes">
+        <Brand>Synthetic</Brand>
+        <Model>Model 1</Model>
+        <Serial>SN-1</Serial>
+        <Homologation>HOM-1</Homologation>
+      </Timer>
+      <Timer System="B" used="yes">
+        <Brand>Synthetic</Brand>
+        <Model>Model 2</Model>
+        <Serial>SN-2</Serial>
+        <Homologation>HOM-2</Homologation>
+      </Timer>
+      <Startdevice Type="10">
+        <Brand>Synthetic</Brand>
+        <Model>Model 3</Model>
+        <Serial>SN-3</Serial>
+        <Homologation>HOM-3</Homologation>
+      </Startdevice>
+      <Startclock>
+        <Brand>Synthetic</Brand>
+        <Model>Model 4</Model>
+        <Serial>SN-4</Serial>
+        <Homologation>HOM-4</Homologation>
+      </Startclock>
+      <Finishcells System="A">
+        <Brand>Synthetic</Brand>
+        <Model>Model 5</Model>
+        <Serial>SN-5</Serial>
+        <Homologation>HOM-5</Homologation>
+      </Finishcells>
+      <Finishcells System="B">
+        <Brand>Synthetic</Brand>
+        <Model>Model 6</Model>
+        <Serial>SN-6</Serial>
+        <Homologation>HOM-6</Homologation>
+      </Finishcells>
+      <Software>
+        <Brand>OpenSkiTime</Brand>
+        <Version><version></Version>
+      </Software>
+    </Devices>
+    <Connections>
+      <Mode System="A">Cable</Mode>
+      <Mode System="B">Cable</Mode>
+      <Voice>Radio</Voice>
+    </Connections>
+    <Timing Runs="2">
+      <Synchronisation>
+        <Sync>08:30:00.0000</Sync>
+        <Handsync>08:30:00.0000</Handsync>
+        <Synccheck System="A">08:45:00.0000</Synccheck>
+        <Synccheck System="B">08:45:00.0000</Synccheck>
+      </Synchronisation>
+      <Times Run="1">
+        <Bibfirst no="1">
+          <Start System="A">10:00:00.7064</Start>
+          <Start System="B">10:00:00.7064</Start>
+          <Start System="Hand">10:00:00.7064</Start>
+          <Finish System="A">10:00:50.6002</Finish>
+          <Finish System="B">10:00:50.6002</Finish>
+          <Finish System="Hand">10:00:50.6002</Finish>
+          <Net>0:49.89</Net>
+        </Bibfirst>
+        <Biblast no="13">
+          <Start System="A">10:09:00.9808</Start>
+          <Start System="B">10:09:00.9808</Start>
+          <Start System="Hand">10:09:00.9808</Start>
+          <Finish System="A">10:09:51.1575</Finish>
+          <Finish System="B">10:09:51.1575</Finish>
+          <Finish System="Hand">10:09:51.1575</Finish>
+          <Net>0:50.17</Net>
+        </Biblast>
+        <BestA>
+          <Bib>8</Bib>
+          <Time>0:48.54</Time>
+        </BestA>
+        <Allresults SystemA="no">
+          <MissedA>
+            <Bib>2</Bib>
+            <Reason>Photocell alignment</Reason>
+            <Timefrom>Manual</Timefrom>
+          </MissedA>
+        </Allresults>
+      </Times>
+      <Times Run="2">
+        <Bibfirst no="6">
+          <Start System="A">13:00:00.9320</Start>
+          <Start System="B">13:00:00.9320</Start>
+          <Start System="Hand">13:00:00.9320</Start>
+          <Finish System="A">13:00:52.3268</Finish>
+          <Finish System="B">13:00:52.3268</Finish>
+          <Finish System="Hand">13:00:52.3268</Finish>
+          <Net>0:51.39</Net>
+        </Bibfirst>
+        <Biblast no="8">
+          <Start System="A">13:06:45.8454</Start>
+          <Start System="B">13:06:45.8454</Start>
+          <Start System="Hand">13:06:45.8454</Start>
+          <Finish System="A">13:07:36.0106</Finish>
+          <Finish System="B">13:07:36.0106</Finish>
+          <Finish System="Hand">13:07:36.0106</Finish>
+          <Net>0:50.16</Net>
+        </Biblast>
+        <BestA>
+          <Bib>3</Bib>
+          <Time>0:49.95</Time>
+        </BestA>
+        <Allresults SystemA="yes" />
+      </Times>
+      <Delayedstartdoor>no</Delayedstartdoor>
+      <CertifyFIS>yes</CertifyFIS>
+    </Timing>
+  </AL_timingreport>
+</Fisresults>
+
+XML FIN9123.xml
+<?xml version="1.0" encoding="utf-8"?>
+<Fisresults>
+  <Raceheader Sector="AL" Gender="W">
+    <Season>2027</Season>
+    <Codex>9123</Codex>
+    <Nation>FIN</Nation>
+    <Discipline>SL</Discipline>
+    <Category>FIS</Category>
+    <Type>Official</Type>
+    <Eventname>Synthetic Women's Slalom</Eventname>
+    <Place>Synthetic Fell</Place>
+    <Racedate>
+      <Day>12</Day>
+      <Month>12</Month>
+      <Year>2026</Year>
+    </Racedate>
+    <Tempunit>C</Tempunit>
+    <Longunit>m</Longunit>
+  </Raceheader>
+  <AL_race>
+    <AL_raceinfo>
+      <Usedfislist>5</Usedfislist>
+      <Appliedpenalty>23.00</Appliedpenalty>
+      <Calculatedpenalty>9.25</Calculatedpenalty>
+      <Fvalue>730</Fvalue>
+      <Jury Function="TechnicalDelegate">
+        <Number>9001</Number>
+        <Lastname>SYNTHDELEGATE</Lastname>
+        <Firstname>Tanja</Firstname>
+        <Nation>SWE</Nation>
+      </Jury>
+      <Jury Function="ChiefRace">
+        <Lastname>RACECHIEF</Lastname>
+        <Firstname>Synthetic</Firstname>
+        <Nation>FIN</Nation>
+      </Jury>
+      <Jury Function="Referee">
+        <Lastname>REFEREE</Lastname>
+        <Firstname>Synthetic</Firstname>
+        <Nation>FIN</Nation>
+      </Jury>
+      <Member Function="ChiefCourse">
+        <Lastname>COURSECHIEF</Lastname>
+        <Firstname>Synthetic</Firstname>
+        <Nation>FIN</Nation>
+      </Member>
+      <Member Function="Startreferee">
+        <Lastname>STARTREFEREE</Lastname>
+        <Firstname>Synthetic</Firstname>
+        <Nation>FIN</Nation>
+      </Member>
+      <Member Function="Finishreferee">
+        <Lastname>FINISHREFEREE</Lastname>
+        <Firstname>Synthetic</Firstname>
+        <Nation>FIN</Nation>
+      </Member>
+      <Member Function="ChiefTiming">
+        <Lastname>TIMINGCHIEF</Lastname>
+        <Firstname>Synthetic</Firstname>
+        <Nation>FIN</Nation>
+      </Member>
+      <Runinfo No="1">
+        <Course>
+          <Name>Synthetic Fell</Name>
+          <Homologation>99999/12/26</Homologation>
+          <Length>640</Length>
+          <Gates>54</Gates>
+          <Turninggates>52</Turninggates>
+          <Startelev>520</Startelev>
+          <Finishelev>330</Finishelev>
+          <Coursesetter>
+            <Lastname>SETTERA</Lastname>
+            <Firstname>Synthetic</Firstname>
+            <Nation>FIN</Nation>
+          </Coursesetter>
+        </Course>
+        <Starttime>10:00</Starttime>
+      </Runinfo>
+      <Runinfo No="2">
+        <Course>
+          <Name>Synthetic Fell</Name>
+          <Homologation>99999/12/26</Homologation>
+          <Length>640</Length>
+          <Gates>54</Gates>
+          <Turninggates>52</Turninggates>
+          <Startelev>520</Startelev>
+          <Finishelev>330</Finishelev>
+          <Coursesetter>
+            <Lastname>SETTERB</Lastname>
+            <Firstname>Synthetic</Firstname>
+            <Nation>FIN</Nation>
+          </Coursesetter>
+        </Course>
+        <Starttime>13:00</Starttime>
+      </Runinfo>
+      <Softwarecompany>OpenSkiTime http://openskiti.me/</Softwarecompany>
+      <Softwarename>OpenSkiTime</Softwarename>
+      <Softwareversion><version></Softwareversion>
+    </AL_raceinfo>
+    <AL_classified>
+      <AL_ranked Status="QLF">
+        <Rank>1</Rank>
+        <Order>8</Order>
+        <Bib>8</Bib>
+        <Competitor>
+          <Fiscode>990151</Fiscode>
+          <Lastname>ORAERMA</Lastname>
+          <Firstname>Venla</Firstname>
+          <Gender>F</Gender>
+          <Nation>USA</Nation>
+          <Yearofbirth>2005</Yearofbirth>
+          <Clubname>Driftwood Racing</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:48:54</Timerun1>
+          <Timerun2>00:50:16</Timerun2>
+          <Totaltime>01:38:70</Totaltime>
+          <Diff>00:00:00</Diff>
+          <Racepoints>0.00</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>2</Rank>
+        <Order>3</Order>
+        <Bib>3</Bib>
+        <Competitor>
+          <Fiscode>990139</Fiscode>
+          <Lastname>MERELLI</Lastname>
+          <Firstname>Freja</Firstname>
+          <Gender>F</Gender>
+          <Nation>SUI</Nation>
+          <Yearofbirth>2000</Yearofbirth>
+          <Clubname>Glacier Line</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:49:25</Timerun1>
+          <Timerun2>00:49:95</Timerun2>
+          <Totaltime>01:39:20</Totaltime>
+          <Diff>00:00:50</Diff>
+          <Racepoints>3.70</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>3</Rank>
+        <Order>1</Order>
+        <Bib>1</Bib>
+        <Competitor>
+          <Fiscode>990103</Fiscode>
+          <Lastname>LUMONEN</Lastname>
+          <Firstname>Riina</Firstname>
+          <Gender>F</Gender>
+          <Nation>SWE</Nation>
+          <Yearofbirth>2003</Yearofbirth>
+          <Clubname>Aurora Alpine</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:49:89</Timerun1>
+          <Timerun2>00:50:56</Timerun2>
+          <Totaltime>01:40:45</Totaltime>
+          <Diff>00:01:75</Diff>
+          <Racepoints>12.94</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>4</Rank>
+        <Order>5</Order>
+        <Bib>5</Bib>
+        <Competitor>
+          <Fiscode>990115</Fiscode>
+          <Lastname>RINANDER</Lastname>
+          <Firstname>Riina</Firstname>
+          <Gender>F</Gender>
+          <Nation>SUI</Nation>
+          <Yearofbirth>2006</Yearofbirth>
+          <Clubname>Icefall Club</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:50:82</Timerun1>
+          <Timerun2>00:50:00</Timerun2>
+          <Totaltime>01:40:82</Totaltime>
+          <Diff>00:02:12</Diff>
+          <Racepoints>15.68</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>5</Rank>
+        <Order>2</Order>
+        <Bib>2</Bib>
+        <Competitor>
+          <Fiscode>990122</Fiscode>
+          <Lastname>KORANDER</Lastname>
+          <Firstname>Briita</Firstname>
+          <Gender>F</Gender>
+          <Nation>NOR</Nation>
+          <Yearofbirth>2005</Yearofbirth>
+          <Clubname>Icefall Club</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:51:10</Timerun1>
+          <Timerun2>00:50:34</Timerun2>
+          <Totaltime>01:41:44</Totaltime>
+          <Diff>00:02:74</Diff>
+          <Racepoints>20.27</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>6</Rank>
+        <Order>4</Order>
+        <Bib>4</Bib>
+        <Competitor>
+          <Fiscode>990101</Fiscode>
+          <Lastname>TUNAVIK</Lastname>
+          <Firstname>Jonna</Firstname>
+          <Gender>F</Gender>
+          <Nation>SWE</Nation>
+          <Yearofbirth>2002</Yearofbirth>
+          <Clubname>Juniper Slopes</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:50:93</Timerun1>
+          <Timerun2>00:50:73</Timerun2>
+          <Totaltime>01:41:66</Totaltime>
+          <Diff>00:02:96</Diff>
+          <Racepoints>21.89</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>7</Rank>
+        <Order>13</Order>
+        <Bib>13</Bib>
+        <Competitor>
+          <Fiscode>990194</Fiscode>
+          <Lastname>KORASTO</Lastname>
+          <Firstname>Ylva</Firstname>
+          <Gender>F</Gender>
+          <Nation>CAN</Nation>
+          <Yearofbirth>2008</Yearofbirth>
+          <Clubname>Driftwood Racing</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:50:17</Timerun1>
+          <Timerun2>00:51:77</Timerun2>
+          <Totaltime>01:41:94</Totaltime>
+          <Diff>00:03:24</Diff>
+          <Racepoints>23.96</Racepoints>
+        </AL_result>
+      </AL_ranked>
+      <AL_ranked Status="QLF">
+        <Rank>8</Rank>
+        <Order>11</Order>
+        <Bib>11</Bib>
+        <Competitor>
+          <Fiscode>990114</Fiscode>
+          <Lastname>ORAOVIK</Lastname>
+          <Firstname>Aino</Firstname>
+          <Gender>F</Gender>
+          <Nation>FRA</Nation>
+          <Yearofbirth>2003</Yearofbirth>
+          <Clubname>Highland Edge</Clubname>
+        </Competitor>
+        <AL_result>
+          <Timerun1>00:50:93</Timerun1>
+          <Timerun2>00:51:18</Timerun2>
+          <Totaltime>01:42:11</Totaltime>
+          <Diff>00:03:41</Diff>
+          <Racepoints>25.22</Racepoints>
+        </AL_result>
+      </AL_ranked>
+    </AL_classified>
+    <AL_notclassified>
+      <AL_notranked Status="DSQ1">
+        <Run>1</Run>
+        <Bib>7</Bib>
+        <Competitor>
+          <Fiscode>990134</Fiscode>
+          <Lastname>NIVELLI</Lastname>
+          <Firstname>Wilma</Firstname>
+          <Gender>F</Gender>
+          <Nation>ITA</Nation>
+          <Yearofbirth>2007</Yearofbirth>
+          <Clubname>Driftwood Racing</Clubname>
+        </Competitor>
+        <Gate>27</Gate>
+        <Reason>Straddled gate 27</Reason>
+      </AL_notranked>
+      <AL_notranked Status="DNF1">
+        <Run>1</Run>
+        <Bib>9</Bib>
+        <Competitor>
+          <Fiscode>990110</Fiscode>
+          <Lastname>TUNAVIK</Lastname>
+          <Firstname>Ines</Firstname>
+          <Gender>F</Gender>
+          <Nation>USA</Nation>
+          <Yearofbirth>1998</Yearofbirth>
+          <Clubname>Driftwood Racing</Clubname>
+        </Competitor>
+      </AL_notranked>
+      <AL_notranked Status="DNS1">
+        <Run>1</Run>
+        <Bib>12</Bib>
+        <Competitor>
+          <Fiscode>990158</Fiscode>
+          <Lastname>SALITTI</Lastname>
+          <Firstname>Zelda</Firstname>
+          <Gender>F</Gender>
+          <Nation>CZE</Nation>
+          <Yearofbirth>1999</Yearofbirth>
+          <Clubname>Driftwood Racing</Clubname>
+        </Competitor>
+      </AL_notranked>
+      <AL_notranked Status="DSQ2">
+        <Run>2</Run>
+        <Bib>6</Bib>
+        <Competitor>
+          <Fiscode>990165</Fiscode>
+          <Lastname>VIRULLA</Lastname>
+          <Firstname>Cilla</Firstname>
+          <Gender>F</Gender>
+          <Nation>NOR</Nation>
+          <Yearofbirth>2006</Yearofbirth>
+          <Clubname>Juniper Slopes</Clubname>
+        </Competitor>
+        <Gate>41</Gate>
+        <Reason>Missed gate 41</Reason>
+      </AL_notranked>
+      <AL_notranked Status="DNF2">
+        <Run>2</Run>
+        <Bib>10</Bib>
+        <Competitor>
+          <Fiscode>990106</Fiscode>
+          <Lastname>SALERMA</Lastname>
+          <Firstname>Hilla</Firstname>
+          <Gender>F</Gender>
+          <Nation>AUT</Nation>
+          <Yearofbirth>1998</Yearofbirth>
+          <Clubname>Cirrus Ski</Clubname>
+        </Competitor>
+      </AL_notranked>
+    </AL_notclassified>
+  </AL_race>
+</Fisresults>

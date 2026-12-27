@@ -1,0 +1,387 @@
+PDF SGW/SGW_2026-12-12_Entries.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category SG pts
+  990112 HAVULLA Tilda 2007 SUI Icefall Club N21 23.26
+  990109 KAROLAN Riina 2002 NOR Highland Edge NY 19.02
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12
+  990119 MERONEN Tilda 2002 SWE Ember Peak NY 33.38
+  990162 NIVITTI Kaisu 2000 NOR Highland Edge NY 92.15
+  990174 NIVOLAN Ulla 1998 FIN Icefall Club NY 108.22
+  990137 NIVULLA Freja 2004 CAN Frost Valley NY 57.49
+  990151 ORAERMA Venla 2005 USA Driftwood Racing NY 77.45
+  990143 PELONEN Zelda 2001 ITA Aurora Alpine NY 66.25
+  990106 SALERMA Hilla 1998 AUT Cirrus Ski NY 14.54
+  990124 SORAVIK Liisa 2000 SUI Ember Peak NY 40.29
+  990191 TAVANDER Cilla 2006 CZE Icefall Club N21 131.08
+  990130 TAVITTI Aino 2007 SLO Frost Valley N21 48.13
+  990102 VIRELLI Tilda 2000 CZE Aurora Alpine NY 9.88
+  Entries: 14
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_Entries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Category
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category SG pts
+  N21 (3)
+  990112 HAVULLA Tilda 2007 SUI Icefall Club N21 23.26
+  990191 TAVANDER Cilla 2006 CZE Icefall Club N21 131.08
+  990130 TAVITTI Aino 2007 SLO Frost Valley N21 48.13
+  NY (11)
+  990109 KAROLAN Riina 2002 NOR Highland Edge NY 19.02
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12
+  990119 MERONEN Tilda 2002 SWE Ember Peak NY 33.38
+  990162 NIVITTI Kaisu 2000 NOR Highland Edge NY 92.15
+  990174 NIVOLAN Ulla 1998 FIN Icefall Club NY 108.22
+  990137 NIVULLA Freja 2004 CAN Frost Valley NY 57.49
+  990151 ORAERMA Venla 2005 USA Driftwood Racing NY 77.45
+  990143 PELONEN Zelda 2001 ITA Aurora Alpine NY 66.25
+  990106 SALERMA Hilla 1998 AUT Cirrus Ski NY 14.54
+  990124 SORAVIK Liisa 2000 SUI Ember Peak NY 40.29
+  990102 VIRELLI Tilda 2000 CZE Aurora Alpine NY 9.88
+  Entries: 14
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_Entries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Nation
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Code Name Year Nation Club Category SG pts
+  AUT (1)
+  990106 SALERMA Hilla 1998 AUT Cirrus Ski NY 14.54
+  CAN (1)
+  990137 NIVULLA Freja 2004 CAN Frost Valley NY 57.49
+  CZE (2)
+  990191 TAVANDER Cilla 2006 CZE Icefall Club N21 131.08
+  990102 VIRELLI Tilda 2000 CZE Aurora Alpine NY 9.88
+  FIN (1)
+  990174 NIVOLAN Ulla 1998 FIN Icefall Club NY 108.22
+  ITA (1)
+  990143 PELONEN Zelda 2001 ITA Aurora Alpine NY 66.25
+  NOR (2)
+  990109 KAROLAN Riina 2002 NOR Highland Edge NY 19.02
+  990162 NIVITTI Kaisu 2000 NOR Highland Edge NY 92.15
+  SLO (1)
+  990130 TAVITTI Aino 2007 SLO Frost Valley N21 48.13
+  SUI (2)
+  990112 HAVULLA Tilda 2007 SUI Icefall Club N21 23.26
+  990124 SORAVIK Liisa 2000 SUI Ember Peak NY 40.29
+  SWE (2)
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12
+  990119 MERONEN Tilda 2002 SWE Ember Peak NY 33.38
+  USA (1)
+  990151 ORAERMA Venla 2005 USA Driftwood Racing NY 77.45
+  Entries: 14
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_Entries_ByPoints.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Competition Entries by Points
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Points list: Synthetic FIS points list 5 (0527)
+  Rank Name Year Nation Club SG pts
+  Women (14)
+  1 VIRELLI Tilda 2000 CZE Aurora Alpine 9.88
+  2 LUMONEN Riina 2003 SWE Aurora Alpine 11.12
+  3 SALERMA Hilla 1998 AUT Cirrus Ski 14.54
+  4 KAROLAN Riina 2002 NOR Highland Edge 19.02
+  5 HAVULLA Tilda 2007 SUI Icefall Club 23.26
+  6 MERONEN Tilda 2002 SWE Ember Peak 33.38
+  7 SORAVIK Liisa 2000 SUI Ember Peak 40.29
+  8 TAVITTI Aino 2007 SLO Frost Valley 48.13
+  9 NIVULLA Freja 2004 CAN Frost Valley 57.49
+  10 PELONEN Zelda 2001 ITA Aurora Alpine 66.25
+  11 ORAERMA Venla 2005 USA Driftwood Racing 77.45
+  12 NIVITTI Kaisu 2000 NOR Highland Edge 92.15
+  13 NIVOLAN Ulla 1998 FIN Icefall Club 108.22
+  14 TAVANDER Cilla 2006 CZE Icefall Club 131.08
+  Entries: 14
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_OfficialResults.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Official Results
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Category: FIS
+  Technical delegate: SYNTHDELEGATE Tanja SWE
+  Chief of race: RACECHIEF Synthetic FIN
+  Referee: REFEREE Synthetic FIN
+  Course chief: COURSECHIEF Synthetic FIN
+  Start referee: STARTREFEREE Synthetic FIN
+  Finish referee: FINISHREFEREE Synthetic FIN
+  Chief of timing: TIMINGCHIEF Synthetic FIN
+  Run 1 | Synthetic Fell | Gates 54 / Turns 52 | Start 10:00 | Homologation 99999/12/26
+  Women
+  Rank Bib Code Name Year Nation Run 1 Run 2 Total Status Race pts
+  1 3 990103 LUMONEN Riina 2003 SWE 0:52.40 — 0:52.40 0.00
+  2 8 990119 MERONEN Tilda 2002 SWE 0:52.53 — 0:52.53 2.95
+  3 1 990106 SALERMA Hilla 1998 AUT 0:52.78 — 0:52.78 8.63
+  4 2 990137 NIVULLA Freja 2004 CAN 0:52.94 — 0:52.94 12.26
+  5 14 990124 SORAVIK Liisa 2000 SUI 0:53.56 — 0:53.56 26.34
+  6 6 990143 PELONEN Zelda 2001 ITA 0:53.91 — 0:53.91 34.29
+  7 10 990112 HAVULLA Tilda 2007 SUI 0:54.10 — 0:54.10 38.61
+  8 11 990174 NIVOLAN Ulla 1998 FIN 0:54.33 — 0:54.33 43.83
+  9 9 990162 NIVITTI Kaisu 2000 NOR 0:54.48 — 0:54.48 47.24
+  10 7 990130 TAVITTI Aino 2007 SLO 0:54.62 — 0:54.62 50.42
+  11 13 990151 ORAERMA Venla 2005 USA 0:55.08 — 0:55.08 60.86
+  12 12 990191 TAVANDER Cilla 2006 CZE 0:55.19 — 0:55.19 63.36
+  12 5 990109 KAROLAN Riina 2002 NOR 0:55.19 — 0:55.19 63.36
+  14 4 990102 VIRELLI Tilda 2000 CZE 0:55.42 — 0:55.42 68.58
+  Applied penalty: 23.00
+  FIS XML revision 1 | 2026-12-27 20:14 +00:00
+  Technical delegate signature (manual)
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_PenaltyCalculation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Penalty Calculation
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Women | FIS list 0527
+  Top ten classified
+  Rank Bib Name Listed points Race points Selected for A / C
+  1 3 LUMONEN Riina 11.12 0 Yes
+  2 8 MERONEN Tilda 33.38 2.95 Yes
+  3 1 SALERMA Hilla 14.54 8.63 Yes
+  4 2 NIVULLA Freja 57.49 12.26
+  5 14 SORAVIK Liisa 40.29 26.34 Yes
+  6 6 PELONEN Zelda 66.25 34.29
+  7 10 HAVULLA Tilda 23.26 38.61 Yes
+  8 11 NIVOLAN Ulla 108.22 43.83
+  9 9 NIVITTI Kaisu 92.15 47.24
+  10 7 TAVITTI Aino 48.13 50.42
+  Best five classified among the top ten
+  Bib Name Listed points Used points Race points Note
+  3 LUMONEN Riina 11.12 11.12 0
+  1 SALERMA Hilla 14.54 14.54 8.63
+  10 HAVULLA Tilda 23.26 23.26 38.61
+  8 MERONEN Tilda 33.38 33.38 2.95
+  14 SORAVIK Liisa 40.29 40.29 26.34
+  Best five started
+  Bib Name Listed points Used points Race points Note
+  4 VIRELLI Tilda 9.88 9.88
+  3 LUMONEN Riina 11.12 11.12
+  1 SALERMA Hilla 14.54 14.54
+  5 KAROLAN Riina 19.02 19.02
+  10 HAVULLA Tilda 23.26 23.26
+  A = 122.59 B = 77.82 C = 76.53
+  Calculated penalty = 12.39
+  Correction Z = 0.00 Adder = 0.00
+  Minimum = 23.00 Maximum = 999.99
+  Applied penalty = 23.00 F = 1190 Points cap = 270.00
+  Double minimum: False
+  Technical delegate signature (manual)
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_RefereeReport_Run1.pdf: 1 pages
+ PAGE 1
+  REPORT BY THE REFEREE
+  Run 1
+  Place Country Codex
+  Synthetic Fell FIN 9123
+  Name of the Event Date
+  Synthetic Women's Super G 12.12.2026
+  Category Gender Event
+  FIS Women SG
+  The following competitors have been disqualified according to ICR:
+  No. Name - Surname Nat. Gate Number. Gate Judge Notes
+  Did not start (N°)
+  Not permitted to start (N°)
+  Did not finish (N°)
+  Time published Deadline Date The Referee
+  REFEREE Synthetic FIN
+  INTERNATIONAL
+  SKI AND SNOWBOARD
+  FEDERATION
+PDF SGW/SGW_2026-12-12_StartList_Run1.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Start List - Run 1
+  Synthetic Women's Super G | 2026-12-12 | SuperG | Women | Codex 9123
+  Synthetic Fell | FIN | Synthetic Ski Club
+  Pos Bib Code Name Year Nation Club SG pts
+  Women (14)
+  1 1 990106 SALERMA Hilla 1998 AUT Cirrus Ski 14.54
+  2 2 990137 NIVULLA Freja 2004 CAN Frost Valley 57.49
+  3 3 990103 LUMONEN Riina 2003 SWE Aurora Alpine 11.12
+  4 4 990102 VIRELLI Tilda 2000 CZE Aurora Alpine 9.88
+  5 5 990109 KAROLAN Riina 2002 NOR Highland Edge 19.02
+  6 6 990143 PELONEN Zelda 2001 ITA Aurora Alpine 66.25
+  7 7 990130 TAVITTI Aino 2007 SLO Frost Valley 48.13
+  8 8 990119 MERONEN Tilda 2002 SWE Ember Peak 33.38
+  9 9 990162 NIVITTI Kaisu 2000 NOR Highland Edge 92.15
+  10 10 990112 HAVULLA Tilda 2007 SUI Icefall Club 23.26
+  11 11 990174 NIVOLAN Ulla 1998 FIN Icefall Club 108.22
+  12 12 990191 TAVANDER Cilla 2006 CZE Icefall Club 131.08
+  13 13 990151 ORAERMA Venla 2005 USA Driftwood Racing 77.45
+  14 14 990124 SORAVIK Liisa 2000 SUI Ember Peak 40.29
+  Entries: 14
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF SGW/SGW_2026-12-12_TimingReport.pdf: 1 pages
+ PAGE 1
+  Timing & Data Technical Report Alpine
+  To accompany the TD report please transmit immediately only as XML and NOT as PDF or NOT in paper format to FIS.
+  One timing report required for each codex.
+  Location Synthetic Fell Category FIS
+  Season
+  2027
+  Nation FIN Competition Super G
+  Event name Synthetic Women's Super G Gender Women
+  Competition
+  Competition
+  9123
+  Codex
+  Date 12.12.26
+  TIMING DEVICES Brand/Company Model Serial No Homologation No
+  System A Timer (at finish) Synthetic Model 1 SN-1 HOM-1
+  System B Timer (at finish) Synthetic Model 2 SN-2 HOM-2
+  Timer A Start (if used) -
+  Timer B Start (if used) -
+  Start Device Synthetic Model 3 SN-3 HOM-3
+  Finish Cell A Synthetic Model 5 SN-5 HOM-5
+  Finish Cell B Synthetic Model 6 SN-6 HOM-6
+  Photo Finish A -
+  Photo Finish B -
+  TIMING SUPPORT DEVICES Brand/Company Model Specifications
+  Video finish -
+  Software company Software name/version
+  Result software
+  OpenSkiTime OpenSkiTime <version>
+  System A System B Voice connection
+  Connection to start
+  Cable Cable Radio
+  System A System B
+  SYNCHRONIZATION Hand
+  (at finish) (at finish)
+  Syncronization time 08:30:00.0000 08:30:00.0000
+  Syncronization confirmation 08:45:00.0000 08:45:00.0000
+  TIMING 1st Run 2nd Run
+  Time of day (TOD) expressed in precision
+  used for net time calculations equal to the System A System B Hand System A System B Hand
+  precision of the timing device.
+  Start TOD First 10:00:00.4730 10:00:00.4849 10:00:00.4730
+  Finish TOD First 10:00:53.2562 10:00:53.2690 10:00:53.2562
+  Net Time System A / BIB First 0:52.78 1
+  Start TOD Last 10:13:00.5194 10:13:00.5313 10:13:00.5194
+  Finish TOD Last 10:13:54.0836 10:13:54.0962 10:13:54.0836
+  Net Time System A / BIB Last 0:53.56 14
+  Net Time System A / BIB Best 0:52.40 3
+  Were all results from system A? Yes No X
+  Comments run 1 Comments run 2
+  Bib 12: Photocell alignment (time from Manual)
+  We certify that the timing and calculations of this event adhered to the FIS rules. Yes X No
+  Technical Delegate Chief of Timing and Calculation Timing Company
+  Name/Nation Tanja SYNTHDELEGATE (SWE) Name/Nation Company
+  TD Number 9001 Telephone Name/Nation TIMEKEEPER Synthetic (FIN)
+  Email Telephone +358 000 000
+  Email timing@example.invalid
+  Signature Signature
+  Created at 2026-12-27 20:16:25 (<version>) page 1 of 1 Timing Report version used OpenSkiTime <version>
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  G
+  Code Name Year Nation Club Category SG pts
+  S
+  Women (14)
+  990112 HAVULLA Tilda 2007 SUI Icefall Club N21 23.26 X
+  990109 KAROLAN Riina 2002 NOR Highland Edge NY 19.02 X
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12 X
+  990119 MERONEN Tilda 2002 SWE Ember Peak NY 33.38 X
+  990162 NIVITTI Kaisu 2000 NOR Highland Edge NY 92.15 X
+  990174 NIVOLAN Ulla 1998 FIN Icefall Club NY 108.22 X
+  990137 NIVULLA Freja 2004 CAN Frost Valley NY 57.49 X
+  990151 ORAERMA Venla 2005 USA Driftwood Racing NY 77.45 X
+  990143 PELONEN Zelda 2001 ITA Aurora Alpine NY 66.25 X
+  990106 SALERMA Hilla 1998 AUT Cirrus Ski NY 14.54 X
+  990124 SORAVIK Liisa 2000 SUI Ember Peak NY 40.29 X
+  990191 TAVANDER Cilla 2006 CZE Icefall Club N21 131.08 X
+  990130 TAVITTI Aino 2007 SLO Frost Valley N21 48.13 X
+  990102 VIRELLI Tilda 2000 CZE Aurora Alpine NY 9.88 X
+  Entries: 14
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByCategory.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries by Category
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  G
+  Code Name Year Nation Club Category SG pts
+  S
+  Women · N21 (3)
+  990112 HAVULLA Tilda 2007 SUI Icefall Club N21 23.26 X
+  990191 TAVANDER Cilla 2006 CZE Icefall Club N21 131.08 X
+  990130 TAVITTI Aino 2007 SLO Frost Valley N21 48.13 X
+  Women · NY (11)
+  990109 KAROLAN Riina 2002 NOR Highland Edge NY 19.02 X
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12 X
+  990119 MERONEN Tilda 2002 SWE Ember Peak NY 33.38 X
+  990162 NIVITTI Kaisu 2000 NOR Highland Edge NY 92.15 X
+  990174 NIVOLAN Ulla 1998 FIN Icefall Club NY 108.22 X
+  990137 NIVULLA Freja 2004 CAN Frost Valley NY 57.49 X
+  990151 ORAERMA Venla 2005 USA Driftwood Racing NY 77.45 X
+  990143 PELONEN Zelda 2001 ITA Aurora Alpine NY 66.25 X
+  990106 SALERMA Hilla 1998 AUT Cirrus Ski NY 14.54 X
+  990124 SORAVIK Liisa 2000 SUI Ember Peak NY 40.29 X
+  990102 VIRELLI Tilda 2000 CZE Aurora Alpine NY 9.88 X
+  Entries: 14
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1
+PDF Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByNation.pdf: 1 pages
+ PAGE 1
+  Synthetic Alpine Cup 2026
+  Event Series Entries by Nation
+  2026-12-12 - 2026-12-12
+  Synthetic Fell | FIN | Synthetic Ski Club
+  W
+  G
+  Code Name Year Nation Club Category SG pts
+  S
+  Women · AUT (1)
+  990106 SALERMA Hilla 1998 AUT Cirrus Ski NY 14.54 X
+  Women · CAN (1)
+  990137 NIVULLA Freja 2004 CAN Frost Valley NY 57.49 X
+  Women · CZE (2)
+  990191 TAVANDER Cilla 2006 CZE Icefall Club N21 131.08 X
+  990102 VIRELLI Tilda 2000 CZE Aurora Alpine NY 9.88 X
+  Women · FIN (1)
+  990174 NIVOLAN Ulla 1998 FIN Icefall Club NY 108.22 X
+  Women · ITA (1)
+  990143 PELONEN Zelda 2001 ITA Aurora Alpine NY 66.25 X
+  Women · NOR (2)
+  990109 KAROLAN Riina 2002 NOR Highland Edge NY 19.02 X
+  990162 NIVITTI Kaisu 2000 NOR Highland Edge NY 92.15 X
+  Women · SLO (1)
+  990130 TAVITTI Aino 2007 SLO Frost Valley N21 48.13 X
+  Women · SUI (2)
+  990112 HAVULLA Tilda 2007 SUI Icefall Club N21 23.26 X
+  990124 SORAVIK Liisa 2000 SUI Ember Peak NY 40.29 X
+  Women · SWE (2)
+  990103 LUMONEN Riina 2003 SWE Aurora Alpine NY 11.12 X
+  990119 MERONEN Tilda 2002 SWE Ember Peak NY 33.38 X
+  Women · USA (1)
+  990151 ORAERMA Venla 2005 USA Driftwood Racing NY 77.45 X
+  Entries: 14
+  OpenSkiTime <version> | 2026-12-27 20:16 +00:00
+  Page 1 / 1

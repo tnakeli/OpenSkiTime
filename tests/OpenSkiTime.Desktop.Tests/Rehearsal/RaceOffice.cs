@@ -25,13 +25,24 @@ internal sealed class RaceOffice(DesktopRaceDriver driver)
 {
     public List<RaceStep> Steps { get; } = [];
     public DesktopRaceDriver Driver => driver;
+    /// <summary>Sets the clock for a step, in a race that does not happen at the present time.</summary>
+    public Action<RaceStep>? BeforeStep { get; init; }
+    /// <summary>The office also tries what the application may refuse.</summary>
+    public bool TriesAnything { get; set; }
 
     public async Task DoAsync(RaceStep step, bool refused = false)
     {
+        var error = await TryAsync(step);
+        if (error is not null != refused && !TriesAnything) { throw new InvalidOperationException($"Step {Steps.Count} {step}: {error ?? "was expected to be refused"}"); }
+    }
+
+    /// <summary>Does a step and returns why the application refused it, or null.</summary>
+    public async Task<string?> TryAsync(RaceStep step)
+    {
+        BeforeStep?.Invoke(step);
         var done = await driver.PerformAsync(step);
         Steps.Add(done);
-        var error = done.Saw!.FirstOrDefault(x => x.StartsWith("error: ", StringComparison.Ordinal));
-        if (error is not null != refused) { throw new InvalidOperationException($"Step {Steps.Count} {step}: {error ?? "was expected to be refused"}"); }
+        return DesktopRaceDriver.Refusal(done);
     }
 
     public static readonly DateOnly RaceDay = new(2026, 12, 12);
@@ -133,6 +144,10 @@ internal sealed class RehearsedRun(RaceOffice office, string competition, int ru
     /// <summary>Results that differ from finish minus start, for example after a time read from a hand clock.</summary>
     public Dictionary<string, (TimingStatus Status, long? Hundredths)> Expected { get; } = [];
     public Func<int, long, Task>? AlsoAt { get; set; }
+    /// <summary>Changes the order in which the racers of the start list start.</summary>
+    public Func<StartListEntry[], StartListEntry[]>? StartsAs { get; set; }
+    /// <summary>What happens on the course does not decide the results, because the office makes changes of its own.</summary>
+    public bool ResultsAreOpen { get; init; }
 
     /// <summary>The second racer gets the same time in hundredths, but not in the ten-thousandths the device sends.</summary>
     public void Tie(string first, string second)
@@ -179,6 +194,7 @@ internal sealed class RehearsedRun(RaceOffice office, string competition, int ru
             var entries = (await office.StartListAsync(competition, run)).Plan.Entries.OrderBy(x => x.Position)
                 .Where(x => !known.Contains(Racer.KeyOf(x.Entrant.Athlete))).ToArray();
             if (entries.Length == 0) { break; }
+            if (StartsAs is not null) { entries = StartsAs(entries); }
             var racers = entries.Select((x, i) => Plan(x, known.Count + i)).ToArray();
             known.UnionWith(racers.Select(x => x.Key));
             foreach (var (at, racer, position) in racers.SelectMany(Events).OrderBy(x => x.At)) { await PassAsync(at, racer, position); }
@@ -214,6 +230,7 @@ internal sealed class RehearsedRun(RaceOffice office, string competition, int ru
     /// <summary>Compares the run with the results worked out from what happened on the course.</summary>
     public async Task CheckAsync()
     {
+        if (ResultsAreOpen) { return; }
         var list = await office.StartListAsync(competition, run);
         var timing = TimingReplay.Restore(await office.Driver.Workspace.ReadTimingAsync(list.Id), new AlgeDecoderFactory());
         var expected = list.Plan.Entries.ToDictionary(x => x.Bib, x =>

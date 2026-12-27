@@ -1,0 +1,210 @@
+STEP 8 at 2026-12-27T20:14:26.392+00:00
+ competition name: "Synthetic Club Race"
+ competition place: "Synthetic Hill"
+ competition discipline: "GS"
+ competition date: "2026-12-12"
+ competition isFis: false
+ competition codex: ""
+ competition gender: "A"
+ competition category: ""
+ competition intermediateCount: 0
+ competition slope: ""
+ competition runCount: 2
+ competitor 1: bib=1 lastName="SALERMA" firstName="Hilla" nation="FIN" club="Cirrus Ski" fisCode="" category="U12"
+ competitor 2: bib=2 lastName="TUNAVIK" firstName="Ines" nation="FIN" club="Driftwood Racing" fisCode="" category="U12"
+ competitor 3: bib=3 lastName="KAROLAN" firstName="Riina" nation="FIN" club="Highland Edge" fisCode="" category="U12"
+ competitor 4: bib=4 lastName="MERULLA" firstName="Ulla" nation="FIN" club="Juniper Slopes" fisCode="" category="U12"
+ competitor 5: bib=5 lastName="TUNITTI" firstName="Saga" nation="FIN" club="Highland Edge" fisCode="" category="U12"
+ competitor 21: bib=21 lastName="VALUNEN" firstName="Kaisu" nation="FIN" club="Glacier Line" fisCode="" category="U10"
+ competitor 22: bib=22 lastName="NIVOLAN" firstName="Aino" nation="FIN" club="Ember Peak" fisCode="" category="U10"
+ competitor 23: bib=23 lastName="LUMONEN" firstName="Riina" nation="FIN" club="Aurora Alpine" fisCode="" category="U10"
+ competitor 24: bib=24 lastName="TUNAVIK" firstName="Jonna" nation="FIN" club="Juniper Slopes" fisCode="" category="U10"
+ competitor 25: bib=25 lastName="VIRELLI" firstName="Tilda" nation="FIN" club="Aurora Alpine" fisCode="" category="U10"
+ competitor 41: bib=41 lastName="ORAOVIK" firstName="Aino" nation="FIN" club="Highland Edge" fisCode="" category="U14"
+ competitor 42: bib=42 lastName="TUNUNEN" firstName="Eevi" nation="FIN" club="Driftwood Racing" fisCode="" category="U14"
+ competitor 43: bib=43 lastName="HAVULLA" firstName="Tilda" nation="FIN" club="Icefall Club" fisCode="" category="U14"
+ competitor 44: bib=44 lastName="TAVULLA" firstName="Noora" nation="FIN" club="Juniper Slopes" fisCode="" category="U14"
+ competitor 45: bib=45 lastName="RINANDER" firstName="Riina" nation="FIN" club="Icefall Club" fisCode="" category="U14"
+ currentRun: 1
+ run 1 number: 1
+ run 1 listCreatedAt: "2026-12-27T20:14:26.3403692\u002B00:00"
+ run 1 startOrder: [1,2,3,4,5,21,22,23,24,25,41,42,43,44,45]
+ run 1 result 1: bib=1 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 2: bib=2 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 3: bib=3 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 4: bib=4 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 5: bib=5 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 21: bib=21 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 22: bib=22 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 23: bib=23 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 24: bib=24 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 25: bib=25 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 41: bib=41 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 42: bib=42 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 43: bib=43 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 44: bib=44 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 45: bib=45 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.3403692\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 1 forerunners: null
+ paused: false
+STEP 11 at 2026-12-27T20:14:26.429+00:00
+ run 1 result 1: bib=1 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T10:00:00.0458\u002B02:00" startedAt="2026-12-12T10:00:00.0458\u002B02:00" startSourceTicks="639326664000458000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 12 at 2026-12-27T20:14:26.463+00:00
+ run 1 result 2: bib=2 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T10:00:30.8632\u002B02:00" startedAt="2026-12-12T10:00:30.8632\u002B02:00" startSourceTicks="639326664308632000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 13 at 2026-12-27T20:14:26.501+00:00
+ run 1 result 1: bib=1 status="Finished" hundredths=4361 rank=1 difference=0 at="2026-12-12T10:00:43.6651\u002B02:00" startedAt="2026-12-12T10:00:00.0458\u002B02:00" startSourceTicks="639326664000458000" finishSourceTicks="639326664436651000" totalHundredths=null totalRank=null totalDifference=null
+STEP 14 at 2026-12-27T20:14:26.550+00:00
+ run 1 result 3: bib=3 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T10:01:01.7802\u002B02:00" startedAt="2026-12-12T10:01:01.7802\u002B02:00" startSourceTicks="639326664617802000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 15 at 2026-12-27T20:14:26.585+00:00
+ run 1 result 1: bib=1 status="Finished" hundredths=4361 rank=2 difference=43 at="2026-12-12T10:00:43.6651\u002B02:00" startedAt="2026-12-12T10:00:00.0458\u002B02:00" startSourceTicks="639326664000458000" finishSourceTicks="639326664436651000" totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 2: bib=2 status="Finished" hundredths=4318 rank=1 difference=0 at="2026-12-12T10:01:14.0459\u002B02:00" startedAt="2026-12-12T10:00:30.8632\u002B02:00" startSourceTicks="639326664308632000" finishSourceTicks="639326664740459000" totalHundredths=null totalRank=null totalDifference=null
+STEP 16 at 2026-12-27T20:14:26.622+00:00
+ run 1 result 4: bib=4 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T10:01:30.9708\u002B02:00" startedAt="2026-12-12T10:01:30.9708\u002B02:00" startSourceTicks="639326664909708000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 17 at 2026-12-27T20:14:26.657+00:00
+ run 1 result 1: bib=1 status="Finished" hundredths=4361 rank=3 difference=116 at="2026-12-12T10:00:43.6651\u002B02:00" startedAt="2026-12-12T10:00:00.0458\u002B02:00" startSourceTicks="639326664000458000" finishSourceTicks="639326664436651000" totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 2: bib=2 status="Finished" hundredths=4318 rank=2 difference=73 at="2026-12-12T10:01:14.0459\u002B02:00" startedAt="2026-12-12T10:00:30.8632\u002B02:00" startSourceTicks="639326664308632000" finishSourceTicks="639326664740459000" totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 3: bib=3 status="Finished" hundredths=4245 rank=1 difference=0 at="2026-12-12T10:01:44.2386\u002B02:00" startedAt="2026-12-12T10:01:01.7802\u002B02:00" startSourceTicks="639326664617802000" finishSourceTicks="639326665042386000" totalHundredths=null totalRank=null totalDifference=null
+STEP 18 at 2026-12-27T20:14:26.690+00:00
+ run 1 result 5: bib=5 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T10:02:00.0518\u002B02:00" startedAt="2026-12-12T10:02:00.0518\u002B02:00" startSourceTicks="639326665200518000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 19 at 2026-12-27T20:14:26.893+00:00
+ run 1 result 4: bib=4 status="DNF" hundredths=null rank=null difference=null at="2026-12-27T20:14:26.8931768\u002B00:00" startedAt="2026-12-12T10:01:30.9708\u002B02:00" startSourceTicks="639326664909708000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 20 at 2026-12-27T20:14:26.904+00:00
+ run 1 result 21: bib=21 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T10:02:30.829\u002B02:00" startedAt="2026-12-12T10:02:30.829\u002B02:00" startSourceTicks="639326665508290000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 21 at 2026-12-27T20:14:26.936+00:00
+ run 1 result 1: bib=1 status="Finished" hundredths=4361 rank=4 difference=197 at="2026-12-12T10:00:43.6651\u002B02:00" startedAt="2026-12-12T10:00:00.0458\u002B02:00" startSourceTicks="639326664000458000" finishSourceTicks="639326664436651000" totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 2: bib=2 status="Finished" hundredths=4318 rank=3 difference=154 at="2026-12-12T10:01:14.0459\u002B02:00" startedAt="2026-12-12T10:00:30.8632\u002B02:00" startSourceTicks="639326664308632000" finishSourceTicks="639326664740459000" totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 3: bib=3 status="Finished" hundredths=4245 rank=2 difference=81 at="2026-12-12T10:01:44.2386\u002B02:00" startedAt="2026-12-12T10:01:01.7802\u002B02:00" startSourceTicks="639326664617802000" finishSourceTicks="639326665042386000" totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 5: bib=5 status="Finished" hundredths=4164 rank=1 difference=0 at="2026-12-12T10:02:41.7009\u002B02:00" startedAt="2026-12-12T10:02:00.0518\u002B02:00" startSourceTicks="639326665200518000" finishSourceTicks="639326665617009000" totalHundredths=null totalRank=null totalDifference=null
+STEP 22 at 2026-12-27T20:14:27.127+00:00
+ run 1 result 22: bib=22 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T10:03:00.9134\u002B02:00" startedAt="2026-12-12T10:03:00.9134\u002B02:00" startSourceTicks="639326665809134000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 23 at 2026-12-27T20:14:27.159+00:00
+ run 1 result 21: bib=21 status="Finished" hundredths=4132 rank=1 difference=0 at="2026-12-12T10:03:12.156\u002B02:00" startedAt="2026-12-12T10:02:30.829\u002B02:00" startSourceTicks="639326665508290000" finishSourceTicks="639326665921560000" totalHundredths=null totalRank=null totalDifference=null
+STEP 24 at 2026-12-27T20:14:27.192+00:00
+ run 1 result 23: bib=23 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T10:03:31.8992\u002B02:00" startedAt="2026-12-12T10:03:31.8992\u002B02:00" startSourceTicks="639326666118992000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 25 at 2026-12-27T20:14:27.222+00:00
+ run 1 result 22: bib=22 status="Finished" hundredths=4179 rank=2 difference=47 at="2026-12-12T10:03:42.7126\u002B02:00" startedAt="2026-12-12T10:03:00.9134\u002B02:00" startSourceTicks="639326665809134000" finishSourceTicks="639326666227126000" totalHundredths=null totalRank=null totalDifference=null
+STEP 26 at 2026-12-27T20:14:27.256+00:00
+ run 1 result 24: bib=24 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T10:04:01.9962\u002B02:00" startedAt="2026-12-12T10:04:01.9962\u002B02:00" startSourceTicks="639326666419962000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 27 at 2026-12-27T20:14:27.303+00:00
+ run 1 result 23: bib=23 status="Finished" hundredths=4252 rank=3 difference=120 at="2026-12-12T10:04:14.4283\u002B02:00" startedAt="2026-12-12T10:03:31.8992\u002B02:00" startSourceTicks="639326666118992000" finishSourceTicks="639326666544283000" totalHundredths=null totalRank=null totalDifference=null
+STEP 28 at 2026-12-27T20:14:27.347+00:00
+ run 1 result 25: bib=25 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T10:04:30.3134\u002B02:00" startedAt="2026-12-12T10:04:30.3134\u002B02:00" startSourceTicks="639326666703134000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 29 at 2026-12-27T20:14:27.389+00:00
+ run 1 result 21: bib=21 status="Finished" hundredths=4132 rank=2 difference=4 at="2026-12-12T10:03:12.156\u002B02:00" startedAt="2026-12-12T10:02:30.829\u002B02:00" startSourceTicks="639326665508290000" finishSourceTicks="639326665921560000" totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 22: bib=22 status="Finished" hundredths=4179 rank=3 difference=51 at="2026-12-12T10:03:42.7126\u002B02:00" startedAt="2026-12-12T10:03:00.9134\u002B02:00" startSourceTicks="639326665809134000" finishSourceTicks="639326666227126000" totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 23: bib=23 status="Finished" hundredths=4252 rank=4 difference=124 at="2026-12-12T10:04:14.4283\u002B02:00" startedAt="2026-12-12T10:03:31.8992\u002B02:00" startSourceTicks="639326666118992000" finishSourceTicks="639326666544283000" totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 24: bib=24 status="Finished" hundredths=4128 rank=1 difference=0 at="2026-12-12T10:04:43.2834\u002B02:00" startedAt="2026-12-12T10:04:01.9962\u002B02:00" startSourceTicks="639326666419962000" finishSourceTicks="639326666832834000" totalHundredths=null totalRank=null totalDifference=null
+STEP 30 at 2026-12-27T20:14:27.428+00:00
+ run 1 result 41: bib=41 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T10:05:00.502\u002B02:00" startedAt="2026-12-12T10:05:00.502\u002B02:00" startSourceTicks="639326667005020000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 31 at 2026-12-27T20:14:27.455+00:00
+ run 1 result 25: bib=25 status="Finished" hundredths=4349 rank=5 difference=221 at="2026-12-12T10:05:13.8081\u002B02:00" startedAt="2026-12-12T10:04:30.3134\u002B02:00" startSourceTicks="639326666703134000" finishSourceTicks="639326667138081000" totalHundredths=null totalRank=null totalDifference=null
+STEP 32 at 2026-12-27T20:14:27.491+00:00
+ run 1 result 42: bib=42 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T10:05:31.2234\u002B02:00" startedAt="2026-12-12T10:05:31.2234\u002B02:00" startSourceTicks="639326667312234000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 33 at 2026-12-27T20:14:27.693+00:00
+ run 1 result 41: bib=41 status="Finished" hundredths=4164 rank=1 difference=0 at="2026-12-12T10:05:42.1462\u002B02:00" startedAt="2026-12-12T10:05:00.502\u002B02:00" startSourceTicks="639326667005020000" finishSourceTicks="639326667421462000" totalHundredths=null totalRank=null totalDifference=null
+STEP 34 at 2026-12-27T20:14:27.720+00:00
+ run 1 result 43: bib=43 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T10:06:01.6768\u002B02:00" startedAt="2026-12-12T10:06:01.6768\u002B02:00" startSourceTicks="639326667616768000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 35 at 2026-12-27T20:14:27.753+00:00
+ run 1 result 42: bib=42 status="Finished" hundredths=4348 rank=2 difference=184 at="2026-12-12T10:06:14.7092\u002B02:00" startedAt="2026-12-12T10:05:31.2234\u002B02:00" startSourceTicks="639326667312234000" finishSourceTicks="639326667747092000" totalHundredths=null totalRank=null totalDifference=null
+STEP 36 at 2026-12-27T20:14:27.944+00:00
+ run 1 result 44: bib=44 status="DNS" hundredths=null rank=null difference=null at="2026-12-27T20:14:27.9443152\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 37 at 2026-12-27T20:14:27.959+00:00
+ run 1 result 42: bib=42 status="Finished" hundredths=4348 rank=3 difference=184 at="2026-12-12T10:06:14.7092\u002B02:00" startedAt="2026-12-12T10:05:31.2234\u002B02:00" startSourceTicks="639326667312234000" finishSourceTicks="639326667747092000" totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 43: bib=43 status="Finished" hundredths=4171 rank=2 difference=7 at="2026-12-12T10:06:43.3877\u002B02:00" startedAt="2026-12-12T10:06:01.6768\u002B02:00" startSourceTicks="639326667616768000" finishSourceTicks="639326668033877000" totalHundredths=null totalRank=null totalDifference=null
+STEP 38 at 2026-12-27T20:14:28.000+00:00
+ run 1 result 45: bib=45 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T10:07:01.3448\u002B02:00" startedAt="2026-12-12T10:07:01.3448\u002B02:00" startSourceTicks="639326668213448000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 39 at 2026-12-27T20:14:28.193+00:00
+ run 1 result 42: bib=42 status="Finished" hundredths=4348 rank=4 difference=184 at="2026-12-12T10:06:14.7092\u002B02:00" startedAt="2026-12-12T10:05:31.2234\u002B02:00" startSourceTicks="639326667312234000" finishSourceTicks="639326667747092000" totalHundredths=null totalRank=null totalDifference=null
+ run 1 result 45: bib=45 status="Finished" hundredths=4342 rank=3 difference=178 at="2026-12-12T10:07:44.7668\u002B02:00" startedAt="2026-12-12T10:07:01.3448\u002B02:00" startSourceTicks="639326668213448000" finishSourceTicks="639326668647668000" totalHundredths=null totalRank=null totalDifference=null
+STEP 41 at 2026-12-27T20:14:28.376+00:00
+ currentRun: 2
+ run 2 number: 2
+ run 2 listCreatedAt: "2026-12-27T20:14:28.2569914\u002B00:00"
+ run 2 startOrder: [2,3,5,1,4,21,22,23,24,25,45,43,42,41]
+ run 2 result 2: bib=2 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:28.2569914\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 2 result 3: bib=3 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:28.2569914\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 2 result 5: bib=5 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:28.2569914\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 2 result 1: bib=1 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:28.2569914\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 2 result 4: bib=4 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:28.2569914\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 2 result 21: bib=21 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:28.2569914\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 2 result 22: bib=22 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:28.2569914\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 2 result 23: bib=23 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:28.2569914\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 2 result 24: bib=24 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:28.2569914\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 2 result 25: bib=25 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:28.2569914\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 2 result 45: bib=45 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:28.2569914\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 2 result 43: bib=43 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:28.2569914\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 2 result 42: bib=42 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:28.2569914\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 2 result 41: bib=41 status="Ready" hundredths=null rank=null difference=null at="2026-12-27T20:14:28.2569914\u002B00:00" startedAt=null startSourceTicks=null finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+ run 2 forerunners: null
+STEP 44 at 2026-12-27T20:14:28.444+00:00
+ run 2 result 2: bib=2 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T13:00:00.0194\u002B02:00" startedAt="2026-12-12T13:00:00.0194\u002B02:00" startSourceTicks="639326772000194000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 45 at 2026-12-27T20:14:28.479+00:00
+ run 2 result 3: bib=3 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T13:00:31.763\u002B02:00" startedAt="2026-12-12T13:00:31.763\u002B02:00" startSourceTicks="639326772317630000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 46 at 2026-12-27T20:14:28.520+00:00
+ run 2 result 2: bib=2 status="Finished" hundredths=4432 rank=1 difference=0 at="2026-12-12T13:00:44.3473\u002B02:00" startedAt="2026-12-12T13:00:00.0194\u002B02:00" startSourceTicks="639326772000194000" finishSourceTicks="639326772443473000" totalHundredths=8750 totalRank=1 totalDifference=0
+STEP 47 at 2026-12-27T20:14:28.551+00:00
+ run 2 result 5: bib=5 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T13:01:01.9016\u002B02:00" startedAt="2026-12-12T13:01:01.9016\u002B02:00" startSourceTicks="639326772619016000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 48 at 2026-12-27T20:14:28.591+00:00
+ run 2 result 2: bib=2 status="Finished" hundredths=4432 rank=2 difference=49 at="2026-12-12T13:00:44.3473\u002B02:00" startedAt="2026-12-12T13:00:00.0194\u002B02:00" startSourceTicks="639326772000194000" finishSourceTicks="639326772443473000" totalHundredths=8750 totalRank=2 totalDifference=122
+ run 2 result 3: bib=3 status="Finished" hundredths=4383 rank=1 difference=0 at="2026-12-12T13:01:15.5968\u002B02:00" startedAt="2026-12-12T13:00:31.763\u002B02:00" startSourceTicks="639326772317630000" finishSourceTicks="639326772755968000" totalHundredths=8628 totalRank=1 totalDifference=0
+STEP 49 at 2026-12-27T20:14:28.630+00:00
+ run 2 result 1: bib=1 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T13:01:31.6192\u002B02:00" startedAt="2026-12-12T13:01:31.6192\u002B02:00" startSourceTicks="639326772916192000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 50 at 2026-12-27T20:14:28.674+00:00
+ run 2 result 2: bib=2 status="Finished" hundredths=4432 rank=3 difference=125 at="2026-12-12T13:00:44.3473\u002B02:00" startedAt="2026-12-12T13:00:00.0194\u002B02:00" startSourceTicks="639326772000194000" finishSourceTicks="639326772443473000" totalHundredths=8750 totalRank=3 totalDifference=279
+ run 2 result 3: bib=3 status="Finished" hundredths=4383 rank=2 difference=76 at="2026-12-12T13:01:15.5968\u002B02:00" startedAt="2026-12-12T13:00:31.763\u002B02:00" startSourceTicks="639326772317630000" finishSourceTicks="639326772755968000" totalHundredths=8628 totalRank=2 totalDifference=157
+ run 2 result 5: bib=5 status="Finished" hundredths=4307 rank=1 difference=0 at="2026-12-12T13:01:44.9801\u002B02:00" startedAt="2026-12-12T13:01:01.9016\u002B02:00" startSourceTicks="639326772619016000" finishSourceTicks="639326773049801000" totalHundredths=8471 totalRank=1 totalDifference=0
+STEP 51 at 2026-12-27T20:14:28.707+00:00
+ run 2 result 4: bib=4 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T13:02:00.7454\u002B02:00" startedAt="2026-12-12T13:02:00.7454\u002B02:00" startSourceTicks="639326773207454000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 52 at 2026-12-27T20:14:28.751+00:00
+ run 2 result 2: bib=2 status="Finished" hundredths=4432 rank=4 difference=218 at="2026-12-12T13:00:44.3473\u002B02:00" startedAt="2026-12-12T13:00:00.0194\u002B02:00" startSourceTicks="639326772000194000" finishSourceTicks="639326772443473000" totalHundredths=8750 totalRank=4 totalDifference=279
+ run 2 result 3: bib=3 status="Finished" hundredths=4383 rank=3 difference=169 at="2026-12-12T13:01:15.5968\u002B02:00" startedAt="2026-12-12T13:00:31.763\u002B02:00" startSourceTicks="639326772317630000" finishSourceTicks="639326772755968000" totalHundredths=8628 totalRank=3 totalDifference=157
+ run 2 result 5: bib=5 status="Finished" hundredths=4307 rank=2 difference=93 at="2026-12-12T13:01:44.9801\u002B02:00" startedAt="2026-12-12T13:01:01.9016\u002B02:00" startSourceTicks="639326772619016000" finishSourceTicks="639326773049801000" totalHundredths=8471 totalRank=1 totalDifference=0
+ run 2 result 1: bib=1 status="Finished" hundredths=4214 rank=1 difference=0 at="2026-12-12T13:02:13.763\u002B02:00" startedAt="2026-12-12T13:01:31.6192\u002B02:00" startSourceTicks="639326772916192000" finishSourceTicks="639326773337630000" totalHundredths=8575 totalRank=2 totalDifference=104
+STEP 53 at 2026-12-27T20:14:28.783+00:00
+ run 2 result 21: bib=21 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T13:02:31.687\u002B02:00" startedAt="2026-12-12T13:02:31.687\u002B02:00" startSourceTicks="639326773516870000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 54 at 2026-12-27T20:14:28.815+00:00
+ run 2 result 2: bib=2 status="Finished" hundredths=4432 rank=5 difference=218 at="2026-12-12T13:00:44.3473\u002B02:00" startedAt="2026-12-12T13:00:00.0194\u002B02:00" startSourceTicks="639326772000194000" finishSourceTicks="639326772443473000" totalHundredths=8750 totalRank=4 totalDifference=279
+ run 2 result 4: bib=4 status="Finished" hundredths=4395 rank=4 difference=181 at="2026-12-12T13:02:44.6956\u002B02:00" startedAt="2026-12-12T13:02:00.7454\u002B02:00" startSourceTicks="639326773207454000" finishSourceTicks="639326773646956000" totalHundredths=null totalRank=null totalDifference=null
+STEP 55 at 2026-12-27T20:14:28.843+00:00
+ run 2 result 22: bib=22 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T13:03:01.3672\u002B02:00" startedAt="2026-12-12T13:03:01.3672\u002B02:00" startSourceTicks="639326773813672000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 56 at 2026-12-27T20:14:28.886+00:00
+ run 2 result 21: bib=21 status="Finished" hundredths=4346 rank=1 difference=0 at="2026-12-12T13:03:15.1536\u002B02:00" startedAt="2026-12-12T13:02:31.687\u002B02:00" startSourceTicks="639326773516870000" finishSourceTicks="639326773951536000" totalHundredths=8478 totalRank=1 totalDifference=0
+STEP 57 at 2026-12-27T20:14:28.936+00:00
+ run 2 result 23: bib=23 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T13:03:31.5158\u002B02:00" startedAt="2026-12-12T13:03:31.5158\u002B02:00" startSourceTicks="639326774115158000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 58 at 2026-12-27T20:14:28.975+00:00
+ run 2 result 21: bib=21 status="Finished" hundredths=4346 rank=2 difference=69 at="2026-12-12T13:03:15.1536\u002B02:00" startedAt="2026-12-12T13:02:31.687\u002B02:00" startSourceTicks="639326773516870000" finishSourceTicks="639326773951536000" totalHundredths=8478 totalRank=2 totalDifference=22
+ run 2 result 22: bib=22 status="Finished" hundredths=4277 rank=1 difference=0 at="2026-12-12T13:03:44.1426\u002B02:00" startedAt="2026-12-12T13:03:01.3672\u002B02:00" startSourceTicks="639326773813672000" finishSourceTicks="639326774241426000" totalHundredths=8456 totalRank=1 totalDifference=0
+STEP 59 at 2026-12-27T20:14:29.018+00:00
+ run 2 result 24: bib=24 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T13:04:00.3758\u002B02:00" startedAt="2026-12-12T13:04:00.3758\u002B02:00" startSourceTicks="639326774403758000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 60 at 2026-12-27T20:14:29.047+00:00
+ run 2 result 23: bib=23 status="Finished" hundredths=4401 rank=3 difference=124 at="2026-12-12T13:04:15.5282\u002B02:00" startedAt="2026-12-12T13:03:31.5158\u002B02:00" startSourceTicks="639326774115158000" finishSourceTicks="639326774555282000" totalHundredths=8653 totalRank=3 totalDifference=197
+STEP 61 at 2026-12-27T20:14:29.085+00:00
+ run 2 result 25: bib=25 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T13:04:30.5294\u002B02:00" startedAt="2026-12-12T13:04:30.5294\u002B02:00" startSourceTicks="639326774705294000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 62 at 2026-12-27T20:14:29.116+00:00
+ run 2 result 21: bib=21 status="Finished" hundredths=4346 rank=3 difference=143 at="2026-12-12T13:03:15.1536\u002B02:00" startedAt="2026-12-12T13:02:31.687\u002B02:00" startSourceTicks="639326773516870000" finishSourceTicks="639326773951536000" totalHundredths=8478 totalRank=3 totalDifference=147
+ run 2 result 22: bib=22 status="Finished" hundredths=4277 rank=2 difference=74 at="2026-12-12T13:03:44.1426\u002B02:00" startedAt="2026-12-12T13:03:01.3672\u002B02:00" startSourceTicks="639326773813672000" finishSourceTicks="639326774241426000" totalHundredths=8456 totalRank=2 totalDifference=125
+ run 2 result 23: bib=23 status="Finished" hundredths=4401 rank=4 difference=198 at="2026-12-12T13:04:15.5282\u002B02:00" startedAt="2026-12-12T13:03:31.5158\u002B02:00" startSourceTicks="639326774115158000" finishSourceTicks="639326774555282000" totalHundredths=8653 totalRank=4 totalDifference=322
+ run 2 result 24: bib=24 status="Finished" hundredths=4203 rank=1 difference=0 at="2026-12-12T13:04:42.4083\u002B02:00" startedAt="2026-12-12T13:04:00.3758\u002B02:00" startSourceTicks="639326774403758000" finishSourceTicks="639326774824083000" totalHundredths=8331 totalRank=1 totalDifference=0
+STEP 63 at 2026-12-27T20:14:29.139+00:00
+ run 2 result 45: bib=45 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T13:05:01.0262\u002B02:00" startedAt="2026-12-12T13:05:01.0262\u002B02:00" startSourceTicks="639326775010262000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 64 at 2026-12-27T20:14:29.179+00:00
+ run 2 result 21: bib=21 status="Finished" hundredths=4346 rank=4 difference=143 at="2026-12-12T13:03:15.1536\u002B02:00" startedAt="2026-12-12T13:02:31.687\u002B02:00" startSourceTicks="639326773516870000" finishSourceTicks="639326773951536000" totalHundredths=8478 totalRank=3 totalDifference=147
+ run 2 result 23: bib=23 status="Finished" hundredths=4401 rank=5 difference=198 at="2026-12-12T13:04:15.5282\u002B02:00" startedAt="2026-12-12T13:03:31.5158\u002B02:00" startSourceTicks="639326774115158000" finishSourceTicks="639326774555282000" totalHundredths=8653 totalRank=4 totalDifference=322
+ run 2 result 25: bib=25 status="Finished" hundredths=4328 rank=3 difference=125 at="2026-12-12T13:05:13.8113\u002B02:00" startedAt="2026-12-12T13:04:30.5294\u002B02:00" startSourceTicks="639326774705294000" finishSourceTicks="639326775138113000" totalHundredths=8677 totalRank=5 totalDifference=346
+STEP 65 at 2026-12-27T20:14:29.377+00:00
+ run 2 result 43: bib=43 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T13:05:30.647\u002B02:00" startedAt="2026-12-12T13:05:30.647\u002B02:00" startSourceTicks="639326775306470000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 66 at 2026-12-27T20:14:29.409+00:00
+ run 2 result 45: bib=45 status="Finished" hundredths=4310 rank=1 difference=0 at="2026-12-12T13:05:44.136\u002B02:00" startedAt="2026-12-12T13:05:01.0262\u002B02:00" startSourceTicks="639326775010262000" finishSourceTicks="639326775441360000" totalHundredths=8652 totalRank=1 totalDifference=0
+STEP 67 at 2026-12-27T20:14:29.433+00:00
+ run 2 result 42: bib=42 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T13:06:00.5852\u002B02:00" startedAt="2026-12-12T13:06:00.5852\u002B02:00" startSourceTicks="639326775605852000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 68 at 2026-12-27T20:14:29.465+00:00
+ run 2 result 45: bib=45 status="Finished" hundredths=4310 rank=2 difference=5 at="2026-12-12T13:05:44.136\u002B02:00" startedAt="2026-12-12T13:05:01.0262\u002B02:00" startSourceTicks="639326775010262000" finishSourceTicks="639326775441360000" totalHundredths=8652 totalRank=2 totalDifference=176
+ run 2 result 43: bib=43 status="Finished" hundredths=4305 rank=1 difference=0 at="2026-12-12T13:06:13.7056\u002B02:00" startedAt="2026-12-12T13:05:30.647\u002B02:00" startSourceTicks="639326775306470000" finishSourceTicks="639326775737056000" totalHundredths=8476 totalRank=1 totalDifference=0
+STEP 69 at 2026-12-27T20:14:29.496+00:00
+ run 2 result 41: bib=41 status="OnCourse" hundredths=null rank=null difference=null at="2026-12-12T13:06:30.7932\u002B02:00" startedAt="2026-12-12T13:06:30.7932\u002B02:00" startSourceTicks="639326775907932000" finishSourceTicks=null totalHundredths=null totalRank=null totalDifference=null
+STEP 70 at 2026-12-27T20:14:29.525+00:00
+ run 2 result 42: bib=42 status="Finished" hundredths=4422 rank=3 difference=117 at="2026-12-12T13:06:44.8121\u002B02:00" startedAt="2026-12-12T13:06:00.5852\u002B02:00" startSourceTicks="639326775605852000" finishSourceTicks="639326776048121000" totalHundredths=8770 totalRank=3 totalDifference=294
+STEP 71 at 2026-12-27T20:14:29.566+00:00
+ run 2 result 45: bib=45 status="Finished" hundredths=4310 rank=3 difference=28 at="2026-12-12T13:05:44.136\u002B02:00" startedAt="2026-12-12T13:05:01.0262\u002B02:00" startSourceTicks="639326775010262000" finishSourceTicks="639326775441360000" totalHundredths=8652 totalRank=3 totalDifference=206
+ run 2 result 43: bib=43 status="Finished" hundredths=4305 rank=2 difference=23 at="2026-12-12T13:06:13.7056\u002B02:00" startedAt="2026-12-12T13:05:30.647\u002B02:00" startSourceTicks="639326775306470000" finishSourceTicks="639326775737056000" totalHundredths=8476 totalRank=2 totalDifference=30
+ run 2 result 42: bib=42 status="Finished" hundredths=4422 rank=4 difference=140 at="2026-12-12T13:06:44.8121\u002B02:00" startedAt="2026-12-12T13:06:00.5852\u002B02:00" startSourceTicks="639326775605852000" finishSourceTicks="639326776048121000" totalHundredths=8770 totalRank=4 totalDifference=324
+ run 2 result 41: bib=41 status="Finished" hundredths=4282 rank=1 difference=0 at="2026-12-12T13:07:13.6195\u002B02:00" startedAt="2026-12-12T13:06:30.7932\u002B02:00" startSourceTicks="639326775907932000" finishSourceTicks="639326776336195000" totalHundredths=8446 totalRank=1 totalDifference=0

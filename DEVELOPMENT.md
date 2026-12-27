@@ -85,7 +85,7 @@ dotnet build OpenSkiTime.slnx -c Release
 
 The times are from the maintainer's laptop, for one project at a time on a built solution. Test projects run at the same time slow each other down.
 
-The core tests include races recorded with version 0.7.2, which must keep their outcome. [docs/race-rehearsal.md](docs/race-rehearsal.md) describes them.
+The core and desktop tests include whole races, which must keep their outcome. After a change to timing, start lists, results, persistence or the views of race control, run only them with `node scripts/rehearse.mjs` (about 1.5 minutes). [docs/race-rehearsal.md](docs/race-rehearsal.md) describes them.
 
 ### Test shards
 

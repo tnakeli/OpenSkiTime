@@ -49,7 +49,7 @@ public sealed class RaceBaselineTests
     [Fact]
     public void EveryReferenceRaceIsRecorded()
     {
-        Assert.Equal(["club-blocks", "fis-slalom", "hundred-racers", "interrupted-capture", "late-entry", "missing-finish-eet",
-            "printed-memory", "raw-input", "redraw-and-moves", "run-change-clocks", "speed-race", "training", "wrong-assignment"], RaceRecording.Names());
+        Assert.Equal(["club-blocks", "fis-slalom", "hundred-racers", "input-out-of-order", "interrupted-capture", "late-entry",
+            "missing-finish-eet", "printed-memory", "raw-input", "redraw-and-moves", "run-change-clocks", "seventeen-racers", "speed-race", "training", "wrong-assignment"], RaceRecording.Names());
     }
 }
