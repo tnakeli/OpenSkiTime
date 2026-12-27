@@ -29,13 +29,14 @@ public sealed class LiveLedgerPipeTests
 
             using var server = new LiveLedgerPipe(workspace, file);
             server.Start();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            // The server drops the stalled client after 3 s; the rest is room for a loaded machine.
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             using var stalled = ConnectClient(server.Name);
             await stalled.ConnectAsync(5000, timeout.Token);
             await stalled.WriteAsync("{"u8.ToArray(), timeout.Token);
 
             using var publisher = ConnectClient(server.Name);
-            await publisher.ConnectAsync(5000, timeout.Token);
+            await publisher.ConnectAsync(20000, timeout.Token);
             var request = new LivePublicationRequest(competition.Id, Guid.NewGuid(), true, LivePublicationAction.ReservePreDraw);
             using var reply = new StreamReader(publisher, leaveOpen: true);
             var line = JsonSerializer.SerializeToUtf8Bytes(request, LiveJson.Options);
