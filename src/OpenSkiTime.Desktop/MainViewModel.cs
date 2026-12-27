@@ -26,10 +26,13 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     private readonly RecentSeriesStore _recentSeriesStore = recentSeriesStore ?? new();
     private ObservableCollection<string>? _recentFiles;
     public ObservableCollection<string> RecentFiles => _recentFiles ??= new(_recentSeriesStore.Load());
-    private SeriesDetails? _current;
+    // The saved series as this application knows it; its revision is what the next save is checked against.
+    private SeriesDetails? CurrentSeries => workspace.Session.Series;
+    // The opening of the file whose series the views show (RaceSession.Generation).
+    private long _shownGeneration;
     private Guid? _editingCompetitionId;
-    private Guid? _activeRaceId;
-    private int _activeRaceRun;
+    private Guid? ActiveRaceId => workspace.Session.Viewed?.CompetitionId;
+    private int ActiveRaceRun => workspace.Session.Viewed?.RunNumber ?? 0;
     private WorkspaceSection _activeRaceSection = WorkspaceSection.Draw;
 
     public ObservableCollection<CompetitionDetails> Competitions { get; } = [];
@@ -84,24 +87,23 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     // Views in the scrolling page; competitors, like the timing and draw views, fill the window instead.
     public bool IsFormSection => !IsCompetitorsSection && !IsDrawSection && !IsTimingSection && !IsResultsSection && !IsTimingReportSection && !IsPdfFactorySection && !IsAuditTrailSection && !IsRaceSetupSection;
     // Title bar heading of the active race: "SL Women / Run 1", only the competition in competition-wide views.
-    public string ActiveRaceLabel => _activeRaceId is { } id && Competitions.FirstOrDefault(c => c.Id == id) is { } race
+    public string ActiveRaceLabel => ActiveRaceId is { } id && Competitions.FirstOrDefault(c => c.Id == id) is { } race
         ? IsResultsSection || IsTimingReportSection || IsPdfFactorySection ? race.Values.ShortLabel
-            : $"{race.Values.ShortLabel} / Run {_activeRaceRun}" : string.Empty;
-    public string ActiveRaceName => _activeRaceId is { } id && Competitions.FirstOrDefault(c => c.Id == id) is { } race
+            : $"{race.Values.ShortLabel} / Run {ActiveRaceRun}" : string.Empty;
+    public string ActiveRaceName => ActiveRaceId is { } id && Competitions.FirstOrDefault(c => c.Id == id) is { } race
         ? race.Values.Name : string.Empty;
     public bool ActiveRaceUsesTiming => IsTimingSection || (!IsDrawSection && _activeRaceSection == WorkspaceSection.Timing);
-    public DrawDestination? ActiveRaceDestination => _activeRaceId is { } id
+    public DrawDestination? ActiveRaceDestination => ActiveRaceId is { } id
         && Competitions.FirstOrDefault(c => c.Id == id) is { } race
-            ? new(race, _activeRaceRun) : null;
+            ? new(race, ActiveRaceRun) : null;
     public bool IsActiveRaceDestination(Guid competitionId, int run, WorkspaceSection section)
-        => _activeRaceId == competitionId && _activeRaceRun == run && _activeRaceSection == section;
+        => ActiveRaceId == competitionId && ActiveRaceRun == run && _activeRaceSection == section;
 
     private void SetActiveRace(CompetitionDetails competition, int run, WorkspaceSection section)
     {
-        if (_activeRaceId is not null && (_activeRaceId != competition.Id || _activeRaceRun != run))
+        if (ActiveRaceId is not null && (ActiveRaceId != competition.Id || ActiveRaceRun != run))
         { _automaticBackup?.RequestBoundary(); }
-        _activeRaceId = competition.Id;
-        _activeRaceRun = run;
+        workspace.Session.View(new(competition.Id, run));
         _activeRaceSection = section;
         OnPropertyChanged(nameof(ActiveRaceLabel));
         OnPropertyChanged(nameof(ActiveRaceName));
@@ -109,8 +111,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
 
     private void ClearActiveRace()
     {
-        _activeRaceId = null;
-        _activeRaceRun = 0;
+        workspace.Session.View(null);
         _activeRaceSection = WorkspaceSection.Draw;
         OnPropertyChanged(nameof(ActiveRaceLabel));
         OnPropertyChanged(nameof(ActiveRaceName));
@@ -132,7 +133,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         SwitchSection(WorkspaceSection.Results);
         if (!IsResultsSection) { return; }
         await TimingListeningTask; // capture of the view just left has ended
-        var selected = FisCompetitions.FirstOrDefault(x => x.Id == _activeRaceId)
+        var selected = FisCompetitions.FirstOrDefault(x => x.Id == ActiveRaceId)
             ?? FisCompetitions.FirstOrDefault();
         await SelectResultsCompetitionAsync(selected);
     }
@@ -263,9 +264,9 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     [RelayCommand]
     private void CancelNewSeries()
     {
-        if (_current is not null)
+        if (CurrentSeries is not null)
         {
-            Apply(_current);
+            Apply(CurrentSeries);
             IsCreatingNew = false;
         }
         else
@@ -383,7 +384,6 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             StopInformationTracking(); _informationKey = null; _informationCompetition = null; _setupCompetitionId = null;
             ClearActiveRace();
             ResetTimingUi();
-            _current = null;
             ClearCustomPdfs();
             _settingDraw = true;
             DrawCompetition = null;
@@ -418,7 +418,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             EnsureDeskClean();
             if (!await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
             await TimingListeningTask; // timing of the view just left has ended before this saves
-            var revision = _current?.Revision ?? throw new SeriesFileException("Open an event series first.");
+            var revision = CurrentSeries?.Revision ?? throw new SeriesFileException("Open an event series first.");
             var details = await workspace.SaveSeriesAsync(DraftSeries(), revision);
             Apply(details);
             SetStatus("Event series saved.");
@@ -431,9 +431,9 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         await GuardAsync(async () =>
         {
             EnsureDeskClean();
-            if (_current is null) { throw new SeriesFileException("Open an event series first."); }
+            if (CurrentSeries is null) { throw new SeriesFileException("Open an event series first."); }
             if (!await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
-            var path = await dialogs.ChooseBackupAsync(SafeFileName(_current.Values.Name));
+            var path = await dialogs.ChooseBackupAsync(SafeFileName(CurrentSeries.Values.Name));
             if (path is null) { return; }
             await workspace.BackupAsync(path);
             SetStatus($"Portable backup saved to {path}");
@@ -474,7 +474,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             await TimingListeningTask; // timing of the view just left has ended before this saves
             var revision = workspace.Timing?.IsActive == true
                 ? (await workspace.ReadAsync()).Revision
-                : _current?.Revision ?? throw new SeriesFileException("Open an event series first.");
+                : CurrentSeries?.Revision ?? throw new SeriesFileException("Open an event series first.");
             var values = DraftCompetition().Validated();
             var details = await workspace.SaveCompetitionAsync(_editingCompetitionId, values, revision, shareCourse, shareTd);
             var id = _editingCompetitionId;
@@ -504,12 +504,12 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         {
             EnsureDeskClean();
             await TimingListeningTask; // timing of the view just left has ended before this saves
-            if (_current is null || _editingCompetitionId is not { } id)
+            if (CurrentSeries is null || _editingCompetitionId is not { } id)
             {
                 throw new SeriesFileException("Select a saved competition first.");
             }
             if (!await dialogs.ConfirmRemoveAsync(CompetitionShortLabel)) { return; }
-            var details = await workspace.RemoveCompetitionAsync(id, _current.Revision);
+            var details = await workspace.RemoveCompetitionAsync(id, CurrentSeries.Revision);
             ForgetRaceInformation(id);
             Apply(details);
             SelectedCompetition = null;
@@ -524,7 +524,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
 
     // The intermediate count is not edited with the competition: it follows the timing configuration (see
     // ApplyRaceIntermediatesAsync), so a draft keeps the saved count of the series, which timing may have changed.
-    private int SavedIntermediateCount() => _current?.Competitions.FirstOrDefault(c => c.Id == _editingCompetitionId)?.Values.IntermediateCount ?? 0;
+    private int SavedIntermediateCount() => CurrentSeries?.Competitions.FirstOrDefault(c => c.Id == _editingCompetitionId)?.Values.IntermediateCount ?? 0;
 
     private CompetitionValues DraftCompetition() => new(
         CompetitionName, CompetitionShortLabel, AsDate(CompetitionDateText, "Competition date"),
@@ -571,8 +571,11 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
 
     private void Apply(SeriesDetails details)
     {
-        if (_current?.Id != details.Id)
+        workspace.Session.Adopt(details);
+        // Another file, or the same one opened again: nothing from before may stay on screen.
+        if (_shownGeneration != workspace.Session.Generation)
         {
+            _shownGeneration = workspace.Session.Generation;
             ResetSeriesCalendar();
             ClearActiveRace();
             _setupCompetitionId = null;
@@ -590,7 +593,6 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             FisEffectiveDateText = string.Empty;
         }
         var deskCompetitionId = DeskCompetition?.Id;
-        _current = details;
         Name = details.Values.Name;
         Location = details.Values.Location;
         Organizer = details.Values.Organizer;

@@ -1,0 +1,125 @@
+using OpenSkiTime.Domain;
+
+namespace OpenSkiTime.Application;
+
+/// <summary>One run of a competition.</summary>
+public sealed record RunSelection(Guid CompetitionId, int RunNumber);
+
+/// <summary>
+/// The state of the open event file that everybody who works with it shares: the views, timing and Live. It belongs to
+/// <see cref="SeriesWorkspace"/>, which owns the open file and keeps the state here in step with what it saves.
+/// Safe to read from any thread; every value is replaced as a whole.
+/// </summary>
+public sealed class RaceSession
+{
+    private readonly object _change = new();
+    private readonly string _accountName;
+    private SeriesDetails? _series;
+    private RunSelection? _viewed;
+    private long _generation;
+    private Guid? _published;
+    private string _operatorText;
+
+    internal RaceSession(string accountName)
+    {
+        _accountName = accountName;
+        _operatorText = accountName;
+    }
+
+    /// <summary>Changes on every open and close, also when the same file is opened again. Zero: nothing was opened yet.</summary>
+    public long Generation => Interlocked.Read(ref _generation);
+
+    /// <summary>
+    /// The series as this application last read or saved it, or null when no file is open. Its revision is the one a save
+    /// is checked against: a change made by another window stays unseen here, so the next save is a conflict.
+    /// </summary>
+    public SeriesDetails? Series => Volatile.Read(ref _series);
+
+    /// <summary>The run the operator is looking at. Opening or closing a file forgets it.</summary>
+    public RunSelection? Viewed => Volatile.Read(ref _viewed);
+
+    /// <summary>The run that receives times now, or null when timing is not connected.</summary>
+    public RunSelection? Armed => Timing is { IsActive: true } timing && timing.ReadProjection() is { } projection
+        ? new(projection.List.Plan.CompetitionId, projection.List.Plan.RunNumber) : null;
+
+    internal TimingWorkspace? Timing { get; set; }
+
+    /// <summary>The competition Live publishes, or null.</summary>
+    public Guid? Published
+    {
+        get { lock (_change) { return _published; } }
+        set { lock (_change) { _published = value; } }
+    }
+
+    /// <summary>
+    /// Who is working at this computer, saved with every change. The operator types the name in the timing settings;
+    /// until then, and when the field is empty, it is the name of the signed-in Windows user.
+    /// </summary>
+    public string Operator => string.IsNullOrWhiteSpace(OperatorText) ? _accountName : OperatorText.Trim();
+
+    /// <summary>The operator name exactly as typed.</summary>
+    public string OperatorText
+    {
+        get => Volatile.Read(ref _operatorText);
+        set => Volatile.Write(ref _operatorText, value ?? string.Empty);
+    }
+
+    public void View(RunSelection? run) => Volatile.Write(ref _viewed, run);
+
+    /// <summary>
+    /// Takes over series data that was just read, with everything another window changed in it. Data older than what is
+    /// already known, which a save can overtake on its way here, changes nothing.
+    /// </summary>
+    public void Adopt(SeriesDetails details)
+    {
+        ArgumentNullException.ThrowIfNull(details);
+        lock (_change)
+        {
+            if (_series is { } known && known.Id == details.Id && known.Revision <= details.Revision) { Volatile.Write(ref _series, details); }
+        }
+    }
+
+    /// <summary>Takes over only the revision, after reading data that belongs to it.</summary>
+    public void AdoptRevision(long revision)
+    {
+        lock (_change)
+        { if (_series is { } known && known.Revision < revision) { Volatile.Write(ref _series, known with { Revision = revision }); } }
+    }
+
+    /// <summary>Takes over one competition; the known revision and the rest of the series stay as they were.</summary>
+    public void AdoptCompetition(CompetitionDetails competition)
+    {
+        ArgumentNullException.ThrowIfNull(competition);
+        lock (_change)
+        {
+            if (_series is { } known)
+            {
+                Volatile.Write(ref _series, known with
+                { Competitions = known.Competitions.Select(x => x.Id == competition.Id ? competition : x).ToArray() });
+            }
+        }
+    }
+
+    internal void Opened(SeriesDetails details)
+    {
+        lock (_change) { _generation++; Volatile.Write(ref _series, details); Volatile.Write(ref _viewed, null); }
+    }
+
+    internal void Closed()
+    {
+        lock (_change) { _generation++; Volatile.Write(ref _series, null); Volatile.Write(ref _viewed, null); }
+    }
+
+    /// <summary>
+    /// A change based on <paramref name="basedOn"/> was saved. The known series moves forward only when it was at that
+    /// revision: otherwise it has not seen what somebody else saved in between.
+    /// </summary>
+    internal void Saved(long basedOn, long revision, SeriesDetails? details = null)
+    {
+        lock (_change)
+        {
+            if (_series is { } known && known.Revision == basedOn)
+            { Volatile.Write(ref _series, details ?? known with { Revision = revision }); }
+        }
+    }
+}

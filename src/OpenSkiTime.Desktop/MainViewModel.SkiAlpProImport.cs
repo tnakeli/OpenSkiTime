@@ -15,7 +15,7 @@ public sealed partial class MainViewModel
         await GuardAsync(async () =>
         {
             if (!AdvancedMode) { throw new DomainValidationException("Enable advanced mode to update from Ski-Alp-Pro."); }
-            if (!IsEditingSeries || _current is null) { throw new DomainValidationException("Open an event series before updating from Ski-Alp-Pro."); }
+            if (!IsEditingSeries || CurrentSeries is null) { throw new DomainValidationException("Open an event series before updating from Ski-Alp-Pro."); }
             await EnsureSkiAlpProReadyAsync();
             if (await dialogs.ChooseSkiAlpProFileAsync() is not { } path) { return; }
             SetStatus("Reading the Ski-Alp-Pro file…");
@@ -44,7 +44,7 @@ public sealed partial class MainViewModel
         EnsureFisListLoaded();
         IReadOnlyList<FisPointsListInfo> known = _fisList is { } list ? [new(list.ListCode, list.Name, list.ValidFrom, list.ValidTo, list.PenaltyRules)] : [];
         var request = new SkiAlpProImportRequest(race, scope, await workspace.ReadAsync(), await workspace.ReadCompetitorDeskAsync(), target, codex, known,
-            string.IsNullOrWhiteSpace(TimingOperator) ? workspace.Environment.AccountName : TimingOperator, Clock.GetLocalNow());
+            Operator, Clock.GetLocalNow());
         var commit = await Task.Run(() => SkiAlpProImport.Build(request, new Devices.AlgeDecoderFactory(), workspace.Environment.NewId));
         var result = await workspace.ApplySkiAlpProImportAsync(commit);
         var label = result.Series.Competitions.First(x => x.Id == commit.CompetitionId).Values.ShortLabel;
@@ -63,7 +63,6 @@ public sealed partial class MainViewModel
     {
         var details = await workspace.OpenAsync(workspace.FilePath!);
         StopInformationTracking(); _informationKey = null; _informationCompetition = null;
-        _current = null;
         ResultsCompetition = null;
         SelectedCompetition = null;
         IsCompetitionEditing = false;

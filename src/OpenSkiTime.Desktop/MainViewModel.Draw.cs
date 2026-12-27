@@ -360,7 +360,7 @@ public sealed partial class MainViewModel
                 : _drawGender is null ? MixedEntriesReason(competition, entrants)
                 : string.Empty;
             if (!IsRunAvailable(desk, DrawRun)) { _settingDraw = true; DrawRun = 1; _settingDraw = false; }
-            if (_current is not null) { _current = _current with { Revision = competitors.Revision }; }
+            workspace.Session.AdoptRevision(competitors.Revision);
             var fieldRevisions = desk.Revisions.Where(x => !flex || x.Plan.Gender == fieldGender).ToArray();
             var lists = fieldRevisions.Where(x => x.Plan.RunNumber == DrawRun).OrderByDescending(x => x.Revision).ToArray();
             var first = fieldRevisions.Where(x => x.Plan.RunNumber == 1)

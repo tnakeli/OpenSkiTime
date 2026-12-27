@@ -51,7 +51,7 @@ public sealed partial class MainViewModel
     {
         var used = TimingForerunners.Select(x => x.Letter.Trim().ToUpperInvariant()).ToHashSet();
         var letter = Enumerable.Range('A', 26).Select(x => ((char)x).ToString()).FirstOrDefault(x => !used.Contains(x)) ?? $"F{TimingForerunners.Count + 1}";
-        var runner = new ForerunnerEditor { Letter = letter, Nation = _current?.Values.Nation ?? "" };
+        var runner = new ForerunnerEditor { Letter = letter, Nation = CurrentSeries?.Values.Nation ?? "" };
         TimingForerunners.Add(runner);
         SelectedTimingForerunner = runner;
         ShowForerunnerEditor = true;
@@ -120,9 +120,8 @@ public sealed partial class MainViewModel
         // The save and the queue change happen together under the capture state gate: no impulse is attributed while
         // the save runs, and timing changes only after it committed (a failed save leaves timing unchanged).
         EnsureSameRun();
-        var revision = await workspace.SaveRaceInformationWithForerunnersAsync(competition.Id, updated, current.Revision,
+        await workspace.SaveRaceInformationWithForerunnersAsync(competition.Id, updated, current.Revision,
             Clock.GetUtcNow(), listId, runners.Select(ToTiming).ToArray());
-        if (_current is not null) { _current = _current with { Revision = Math.Max(_current.Revision, revision) }; }
         // A Results draft queued meanwhile carries these forerunners too, so its later save cannot bring back the old
         // ones; a new generation makes an autosave already writing the older copy save again.
         if (_pendingInformation.TryGetValue((file, competition.Id), out var pending))

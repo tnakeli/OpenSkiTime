@@ -193,7 +193,7 @@ public sealed partial class MainViewModel
             await timing.EnterCompetitorTimeAsync(listId,
                 new(row.Bib, TimeEntryChannel, TimeEntryKind, text, reference,
                     Replacing: _shownTiming is { } shown ? CompetitorTimeEntry.AssignedKeys(shown, row.Bib, TimeEntryChannel) : []),
-                TimingOperator, TimeEntryReason);
+                Operator, TimeEntryReason);
             RefreshTiming();
             OnResultEditorTargetChanged();
             SetStatus($"Bib {row.Bib}: {position.ToLowerInvariant()} {text.Trim()} saved with correction history.");
@@ -389,7 +389,7 @@ public sealed partial class MainViewModel
             {
                 await timing.EnterCompetitorTimeAsync(listId, new(calculation.Bib, calculation.Channel, ManualTimeSource.Eet, Eet: calculation, Replacing: _eetReplacing,
                         ReferenceKeys: _eetPreparation is { } prepared ? CompetitorTimeEntry.EligibleKeys(EetPreparation.Placed(prepared, calculation.ResultTimeOfDay)) : null),
-                    TimingOperator, $"EET for missing {position} from {(calculation.Source == EetBackupSource.SystemB ? "System B" : EetSheetBuilder.SourceLabel(calculation.Source).ToLowerInvariant())} · {calculation.ReplacementReason}");
+                    Operator, $"EET for missing {position} from {(calculation.Source == EetBackupSource.SystemB ? "System B" : EetSheetBuilder.SourceLabel(calculation.Source).ToLowerInvariant())} · {calculation.ReplacementReason}");
             }
             catch (DomainValidationException)
             {
@@ -431,7 +431,7 @@ public sealed partial class MainViewModel
             var now = Clock.GetLocalNow();
             var status = saved is { Audit: var audit }
                 ? $"Saved to the result {audit.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture)} by {audit.Operator}. History: {audit.Reason}"
-                : $"Calculated by {TimingOperator}; not saved to the result.";
+                : $"Calculated by {Operator}; not saved to the result.";
             var prepared = _eetPreparation is { } preparation && preparation.Bib == calculation.Bib && preparation.Channel == calculation.Channel
                 ? EetPreparation.Placed(preparation, calculation.ResultTimeOfDay) : null;
             var notUsable = prepared?.StartOrder.Where(x => x.Unavailable is not null || x.Backup is null)
@@ -454,7 +454,7 @@ public sealed partial class MainViewModel
             var net = PreviewNetTime(calculation.Channel, result, manual: true);
             var sheet = EetSheetBuilder.Build(calculation, startOrder,
                 TimingRows.ToDictionary(x => x.Bib, x => new EetSheetName(x.Surname, x.FirstName)), notUsable,
-                _current?.Values.Name ?? "", race, net.StartsWith("Net ", StringComparison.Ordinal) ? net[4..] : net.Length == 0 ? "-" : net,
+                CurrentSeries?.Values.Name ?? "", race, net.StartsWith("Net ", StringComparison.Ordinal) ? net[4..] : net.Length == 0 ? "-" : net,
                 draft: saved is null, status, now);
             var position = calculation.Channel == 0 ? "Start" : "Finish";
             var name = string.Concat($"EET-{values.ShortLabel}-Run{TimingRun}-Bib{calculation.Bib}-{position}{(saved is null ? "-draft" : "")}.pdf"

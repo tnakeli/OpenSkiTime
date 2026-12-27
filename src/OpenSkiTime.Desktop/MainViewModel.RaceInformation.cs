@@ -79,7 +79,7 @@ public sealed partial class MainViewModel
                     : "All changes saved.";
             }
             _informationKey = key;
-            WeatherLocation = competition.Values.Calendar?.Location ?? _current?.Values.Location ?? "";
+            WeatherLocation = competition.Values.Calendar?.Location ?? CurrentSeries?.Values.Location ?? "";
             TrackInformationEditors();
         }
         _informationCompetition = competition;
@@ -89,7 +89,7 @@ public sealed partial class MainViewModel
         ResultsTechnicalDelegateText = string.IsNullOrWhiteSpace(person.LastName)
             ? "Technical delegate: enter details in Competitions."
             : $"Technical delegate: {person.LastName} {person.FirstName} ({person.Nation}) · TD {person.Number}";
-        ResultsCourseSummary = $"{c.Name} · {c.Date:yyyy-MM-dd} · {c.Discipline} · codex {c.FisCode} · {c.Calendar?.Location ?? _current?.Values.Location}";
+        ResultsCourseSummary = $"{c.Name} · {c.Date:yyyy-MM-dd} · {c.Discipline} · codex {c.FisCode} · {c.Calendar?.Location ?? CurrentSeries?.Values.Location}";
         EnsureFisListLoaded();
         ResultsPointsList = FisListDisplay; ResultsPointsValidity = FisListValidityText;
     }

@@ -19,7 +19,7 @@ public sealed partial class AnnouncementDialog : Window
         _owner = owner;
         _competitionId = competitionId;
         DataContext = owner;
-        AnnouncementOperator.Text = owner.TimingOperator;
+        AnnouncementOperator.Text = owner.Operator;
         ActiveAnnouncements.ItemsSource = active;
         AnnouncementText.TextChanged += (_, _) => UpdateFisWarning();
         Opened += (_, _) =>

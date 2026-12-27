@@ -20,11 +20,11 @@ public sealed partial class MainViewModel
         => CanManageSelectedCompetitionAnnouncements = SelectedCompetition is { } race && HasLiveAnnouncementSession(race.Id);
 
     private bool HasLiveAnnouncementSession(Guid id) => _livePanel?.IsConnected == true
-        && _liveCompetitionId == id && (TimingCompetition?.Id == id && _liveSnapshot is not null || _preDrawCompetition?.Id == id && _livePreDraw is not null)
+        && LiveCompetitionId == id && (TimingCompetition?.Id == id && _liveSnapshot is not null || _preDrawCompetition?.Id == id && _livePreDraw is not null)
         && (HasPostDrawFisAnnouncementSession(id) || LiveChannels.Any(channel => channel.IsStandalone && channel.HasAnnouncementSession));
 
     private bool HasPostDrawFisAnnouncementSession(Guid id) => _livePanel?.IsConnected == true
-        && _liveCompetitionId == id && TimingCompetition?.Id == id && _liveSnapshot is not null
+        && LiveCompetitionId == id && TimingCompetition?.Id == id && _liveSnapshot is not null
         && LiveChannels.Any(channel => channel.IsFis && channel.HasAnnouncementSession);
 
     private void UpdateAnnouncementAvailability()
@@ -33,7 +33,7 @@ public sealed partial class MainViewModel
         ShowAnnouncementsButton = _livePanel?.IsConnected == true;
         HasFisAnnouncementSession = TimingCompetition is { } timing && HasPostDrawFisAnnouncementSession(timing.Id);
         UpdateSelectedCompetitionAnnouncementAvailability();
-        AnnouncementServerNotice = _liveCompetitionId is { } id && HasLiveAnnouncementSession(id)
+        AnnouncementServerNotice = LiveCompetitionId is { } id && HasLiveAnnouncementSession(id)
             ? string.Join("\n", LiveChannels.Where(channel => channel.HasAnnouncementSession && channel.AnnouncementsSupported == false)
                 .Select(channel => $"{channel.Label} server does not support announcements. Update the server to publish them."))
             : "";
@@ -56,7 +56,7 @@ public sealed partial class MainViewModel
     // The panel shows the competition it publishes, whatever is selected in the desktop: before the draw the published
     // competition, after it the competition open in Timing.
     private Guid? PanelAnnouncementCompetition()
-        => _liveCompetitionId is { } id && (_preDrawCompetition?.Id == id || TimingCompetition?.Id == id) && HasLiveAnnouncementSession(id) ? id : null;
+        => LiveCompetitionId is { } id && (_preDrawCompetition?.Id == id || TimingCompetition?.Id == id) && HasLiveAnnouncementSession(id) ? id : null;
 
     [RelayCommand]
     private Task OpenAnnouncementsAsync() => OpenAnnouncementsAsync(() => TimingCompetition?.Id);
@@ -101,7 +101,7 @@ public sealed partial class MainViewModel
             { throw new SeriesFileException("Start live timing for this competition to manage announcements."); }
             var active = await Task.Run(() => workspace.ChangeAnnouncementsAsync(id, change));
             // PollLiveTiming can advance results while the database commits. Offer the newest projection.
-            if (!_liveDisposed && _liveCompetitionId == id && TimingCompetition?.Id == id && _liveSnapshot is { } latest)
+            if (!_liveDisposed && LiveCompetitionId == id && TimingCompetition?.Id == id && _liveSnapshot is { } latest)
             {
                 _liveSnapshot = latest with
                 {
@@ -109,7 +109,7 @@ public sealed partial class MainViewModel
                 };
                 _livePanel?.Offer(id, _liveSnapshot);
             }
-            if (!_liveDisposed && _liveCompetitionId == id && _livePreDraw is { } preDraw)
+            if (!_liveDisposed && LiveCompetitionId == id && _livePreDraw is { } preDraw)
             {
                 _livePreDraw = preDraw with
                 {

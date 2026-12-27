@@ -39,7 +39,7 @@ public sealed partial class MainViewModel
     {
         if (!IsCompetitionEditing) { return false; }
         if (_editingCompetitionId is not { } id) { return true; }
-        if (_current?.Competitions.FirstOrDefault(x => x.Id == id) is not { } saved) { return false; }
+        if (CurrentSeries?.Competitions.FirstOrDefault(x => x.Id == id) is not { } saved) { return false; }
         try { return DraftCompetition().Validated() != saved.Values.Validated(); }
         catch (DomainValidationException) { return true; }
     }
@@ -57,7 +57,7 @@ public sealed partial class MainViewModel
     // The race to show: the one chosen before, else the active race, else the first race of the series.
     private CompetitionDetails? SetupCompetitionToShow()
         => Competitions.FirstOrDefault(x => x.Id == (SetupCompetition?.Id ?? _setupCompetitionId))
-            ?? Competitions.FirstOrDefault(x => x.Id == _activeRaceId) ?? Competitions.FirstOrDefault();
+            ?? Competitions.FirstOrDefault(x => x.Id == ActiveRaceId) ?? Competitions.FirstOrDefault();
 
     // Organization opens for the competition selected in the list beside it.
     partial void OnSelectedCompetitionsTabChanged(int value)

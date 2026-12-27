@@ -21,11 +21,10 @@ public sealed partial class MainViewModel
             .GroupBy(x => x.Plan.Gender).SelectMany(g => new[] { g.MaxBy(x => x.Revision), g.Where(x => x.ApprovedAt is not null).MaxBy(x => x.Revision) })
             .OfType<StartListRevision>().SelectMany(x => x.Plan.Entries).Select(x => x.Bib).ToArray();
         var downstream = lists.Revisions.Any(x => x.Plan.RunNumber > 1 && x.Plan.Gender == list.Plan.Gender);
-        var dialog = new LateEntryDialog(list, desk, _fisList, otherBibs, TimingOperator, downstream,
+        var dialog = new LateEntryDialog(list, desk, _fisList, otherBibs, Operator, downstream,
             request => workspace.AddLateCompetitorAsync(request), Clock);
         var saved = await dialog.ShowDialog<DeskMutationResult<StartListRevision>?>(owner);
         if (saved is null) { return; }
-        if (_current is not null) { _current = _current with { Revision = Math.Max(_current.Revision, saved.Revision) }; }
         if (_timingList?.Id == saved.Value.Id)
         {
             _timingList = saved.Value with { Plan = saved.Value.Plan with

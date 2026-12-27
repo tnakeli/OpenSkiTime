@@ -32,7 +32,7 @@ public sealed partial class MainViewModel
     public bool HasLiveTimingError => !string.IsNullOrEmpty(LiveTimingError);
     private readonly SemaphoreSlim _liveControlGate = new(1,1);
     private DispatcherTimer? _liveTimer;
-    private Guid? _liveCompetitionId;
+    private Guid? LiveCompetitionId { get => workspace.Session.Published; set => workspace.Session.Published = value; }
     private LiveSnapshot? _liveSnapshot;
     private LivePreDraw? _livePreDraw;
     private CompetitionDetails? _preDrawCompetition;
@@ -124,7 +124,7 @@ public sealed partial class MainViewModel
         _liveVersion = state.Version;
         _publishEntries = publish;
         _preDrawCompetition = savedRace;
-        _livePreDraw = state; _liveSnapshot = null; _liveObservedTiming = null; _liveCompetitionId = race.Id;
+        _livePreDraw = state; _liveSnapshot = null; _liveObservedTiming = null; LiveCompetitionId = race.Id;
         if (offer) { _livePanel?.OfferPreDraw(race.Id, state, _liveLedger!.Name); }
         UpdateAnnouncementAvailability();
     }
@@ -156,7 +156,7 @@ public sealed partial class MainViewModel
                         LiveLocalEndpoint = settings.LocalEndpoint; LiveCloudEndpoint = settings.CloudEndpoint;
                         LiveFisHttpsEndpoint = settings.FisHttpsEndpoint; LiveFisTcpHost = settings.FisTcpHost;
                         LiveFisTcpPort = settings.FisTcpPort; LiveFisUseTcp = settings.FisUseTcp; LiveFisPassword = settings.FisPassword;
-                        completion.TrySetResult(new(Guid.Empty, ControlPanelAction.State, _liveCompetitionId, _liveSnapshot, PreDraw: _livePreDraw, LedgerPipe: _liveLedger?.Name));
+                        completion.TrySetResult(new(Guid.Empty, ControlPanelAction.State, LiveCompetitionId, _liveSnapshot, PreDraw: _livePreDraw, LedgerPipe: _liveLedger?.Name));
                     }
                     finally { _liveControlGate.Release(); }
                 }
@@ -169,7 +169,7 @@ public sealed partial class MainViewModel
         var path = Path.Combine(AppContext.BaseDirectory, "LiveTiming", "ControlPanel", "OpenSkiTime.LiveTiming.ControlPanel" + suffix);
         if (!File.Exists(path)) { throw new IOException("Live timing control panel executable missing."); }
         await _livePanel.StartAsync(path, LiveSettings());
-        if (_liveCompetitionId is { } id)
+        if (LiveCompetitionId is { } id)
         {
             if (_liveSnapshot is { } snapshot) { _livePanel.Offer(id, snapshot, _liveLedger?.Name); }
             else if (_livePreDraw is { } preDraw) { _livePanel.OfferPreDraw(id, preDraw, _liveLedger!.Name); }
@@ -182,7 +182,7 @@ public sealed partial class MainViewModel
         if (_preDrawCompetition is { } race) { await BuildPreDrawAsync(race, _publishEntries); }
         else { await BuildLiveSnapshotAsync(); }
         await EnsureLivePanelAsync();
-        var result = await _livePanel!.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Start, _liveCompetitionId, _liveSnapshot, channel.Kind, LiveSettings(), PreDraw: _livePreDraw, LedgerPipe: _liveLedger?.Name));
+        var result = await _livePanel!.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Start, LiveCompetitionId, _liveSnapshot, channel.Kind, LiveSettings(), PreDraw: _livePreDraw, LedgerPipe: _liveLedger?.Name));
         ApplyLivePanelState(result);
     });
     internal Task ControlLiveChannelAsync(LiveTimingChannel channel, string command) => RunLiveControlAsync(async () =>
@@ -199,7 +199,7 @@ public sealed partial class MainViewModel
             "delete" => ControlPanelAction.Delete, "delete-all" => ControlPanelAction.DeleteAll,
             _ => throw new LiveValidationException("Unknown live command.")
         };
-        ApplyLivePanelState(await _livePanel.RequestAsync(new(Guid.NewGuid(), action, _liveCompetitionId, _liveSnapshot, channel.Kind,
+        ApplyLivePanelState(await _livePanel.RequestAsync(new(Guid.NewGuid(), action, LiveCompetitionId, _liveSnapshot, channel.Kind,
             PreDraw: _livePreDraw, LedgerPipe: _liveLedger?.Name)));
     });
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Live timing cannot interrupt authoritative timing capture.")]
@@ -251,13 +251,13 @@ public sealed partial class MainViewModel
         { Announcements = ToLiveAnnouncements(announcements) };
         state.Validate(); _liveSnapshot = state; _liveLists = selected; _liveObservedTiming = current;
         _preDrawCompetition = null; _livePreDraw = null;
-        _liveCompetitionId = race.Id; _livePanel?.Offer(race.Id, state, _liveLedger?.Name);
+        LiveCompetitionId = race.Id; _livePanel?.Offer(race.Id, state, _liveLedger?.Name);
     }
     // Rebuilt on every update: competition settings such as the intermediate count can change while live timing runs.
     private LiveCompetition LiveCompetitionInfo(CompetitionDetails race, StartListRevision activeList)
     {
         var c = race.Values;
-        return new(c.Name, c.Calendar?.Location ?? _current?.Values.Location ?? "", DisciplineCode(c.Discipline),
+        return new(c.Name, c.Calendar?.Location ?? CurrentSeries?.Values.Location ?? "", DisciplineCode(c.Discipline),
             c.Date, c.RaceType == RaceType.Fis, c.FisCode ?? "", activeList.Plan.Gender switch { Gender.Female => "L", Gender.Male => "M", _ => "A" }, c.Calendar?.Category ?? "FIS", c.IntermediateCount, c.CourseName ?? "", c.RunCount);
     }
     private void ApplyLivePanelState(ControlPanelOutput state, bool updateError = true)
@@ -296,9 +296,9 @@ public sealed partial class MainViewModel
                     return;
                 }
             }
-            if (_liveCompetitionId != TimingCompetition?.Id && DateTimeOffset.UtcNow >= _liveSwitchRetryAt)
+            if (LiveCompetitionId != TimingCompetition?.Id && DateTimeOffset.UtcNow >= _liveSwitchRetryAt)
             {
-                _liveCompetitionId = TimingCompetition?.Id; _liveSnapshot = null;
+                LiveCompetitionId = TimingCompetition?.Id; _liveSnapshot = null;
                 _livePanel.ClearSnapshot();
                 _lastPdfOffer = null;
                 _preparedPdfInputs = null;
@@ -315,7 +315,7 @@ public sealed partial class MainViewModel
                             // The new race cannot be published: the previous race's feed must not stay on in its place. The
                             // channels stop and the projection is tried again; the operator starts them for the new race.
                             await _livePanel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Reset));
-                            _liveCompetitionId = null; _liveSwitchRetryAt = DateTimeOffset.UtcNow.AddSeconds(5);
+                            LiveCompetitionId = null; _liveSwitchRetryAt = DateTimeOffset.UtcNow.AddSeconds(5);
                             throw new LiveValidationException("Live timing stopped with the race change: the new race cannot be published yet."
                                 + (ex is LiveValidationException ? " " + ex.Message : "") + " Timing capture continues.");
                         }
@@ -325,7 +325,7 @@ public sealed partial class MainViewModel
                 return;
             }
             var projection = workspace.Timing?.ReadProjection();
-            if (_liveCompetitionId is { } competition) { OfferLivePdfsWhenDue(competition, workspace.Timing, projection?.Snapshot); }
+            if (LiveCompetitionId is { } competition) { OfferLivePdfsWhenDue(competition, workspace.Timing, projection?.Snapshot); }
             if (projection is not { } observed || ReferenceEquals(observed.Snapshot, _liveObservedTiming)
                 || _liveSnapshot is null || observed.List.Id != _timingList?.Id) { return; }
             var (list, current) = observed;
@@ -337,7 +337,7 @@ public sealed partial class MainViewModel
                 Competitors = liveCompetitors,
                 Runs = LiveSnapshotMapper.WithTotals(_liveSnapshot.Runs.Where(x => x.Number != run.Number).Append(run), liveCompetitors), UpdatedAt = Clock.GetUtcNow() };
             updated.Validate();
-            _livePanel.Offer(_liveCompetitionId!.Value, updated);
+            _livePanel.Offer(LiveCompetitionId!.Value, updated);
             _liveSnapshot = updated; _liveLists = lists; _liveObservedTiming = current;
             LiveTimingError = _livePanel.State.Error;
         }

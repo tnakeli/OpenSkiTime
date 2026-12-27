@@ -92,13 +92,14 @@ public sealed partial class MainViewModel
                     // For the timing run, the save and timing's forerunner change happen together under the capture
                     // state gate (see SaveTimingForerunnersAsync).
                     var at = Clock.GetUtcNow();
-                    var revision = TimingCompetition?.Id == key.Item2 && workspace.Timing?.ListId is { } listId
-                        && draft.Values.Runs.FirstOrDefault(x => x.Number == TimingRun) is { } runInformation
-                        ? await workspace.SaveRaceInformationWithForerunnersAsync(key.Item2, draft.Values, current.Revision, at,
-                            listId, (runInformation.Forerunners ?? []).Select(ToTiming).ToArray(), draft.ShareJury)
-                        : await workspace.SaveRaceInformationAsync(key.Item2, draft.Values, current.Revision, at, draft.ShareJury);
+                    if (TimingCompetition?.Id == key.Item2 && workspace.Timing?.ListId is { } listId
+                        && draft.Values.Runs.FirstOrDefault(x => x.Number == TimingRun) is { } runInformation)
+                    {
+                        await workspace.SaveRaceInformationWithForerunnersAsync(key.Item2, draft.Values, current.Revision, at,
+                            listId, (runInformation.Forerunners ?? []).Select(ToTiming).ToArray(), draft.ShareJury);
+                    }
+                    else { await workspace.SaveRaceInformationAsync(key.Item2, draft.Values, current.Revision, at, draft.ShareJury); }
                     if (draft.ShareJury) { ShareJuryWithOpenDrafts(key, draft.Values); }
-                    if (_current is not null && workspace.FilePath == key.Item1) { _current = _current with { Revision = Math.Max(_current.Revision, revision) }; }
                     if (_pendingInformation.TryGetValue(key, out var latest) && latest.Generation == draft.Generation)
                     { _pendingInformation.Remove(key); _informationErrors.Remove(key); }
                     if (_informationKey == key && !_pendingInformation.ContainsKey(key) && !_informationErrors.ContainsKey(key))
@@ -153,7 +154,7 @@ public sealed partial class MainViewModel
         await DrainInformationSavesAsync();
         if (_pendingInformation.Count == 0 && _informationErrors.Count == 0) { return true; }
         var error = _informationErrors.FirstOrDefault();
-        var race = _current?.Competitions.FirstOrDefault(x => x.Id == error.Key.Item2)?.Values.ShortLabel ?? "Race";
+        var race = CurrentSeries?.Competitions.FirstOrDefault(x => x.Id == error.Key.Item2)?.Values.ShortLabel ?? "Race";
         SetStatus($"{race}: race information was not saved. {error.Value} Correct the fields or retry before closing or changing event files.", error: true);
         return false;
     }

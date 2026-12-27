@@ -99,7 +99,7 @@ public sealed partial class MainViewModel
         {
             // New heartbeats or unused impulses do not alter the reviewed targets or
             // proposals. Advance the concurrency baseline without losing verification.
-            _importDraftSnapshot = serialized; _importSeriesRevision = _current!.Revision;
+            _importDraftSnapshot = serialized; _importSeriesRevision = CurrentSeries!.Revision;
             return;
         }
         ReportImportPreviewStale = true; ReportImportVerified = false;
@@ -290,10 +290,10 @@ public sealed partial class MainViewModel
             }
             var accepted = current with { Associations = assignments.ToArray(), Reviewed = false, CertifyFis = false,
                 Runs = current.Runs.Select(r => r with { First = Sample(r.Run, r.First), Last = Sample(r.Run, r.Last) }).ToArray() };
-            await workspace.ApplyTimingReportImportAsync(accepted, _importSeriesRevision, TimingOperator,
+            await workspace.ApplyTimingReportImportAsync(accepted, _importSeriesRevision, Operator,
                 "Operator verified " + _reportImportProvenance + ": " + ReportChangeReason, Clock.GetUtcNow());
             _reportDraft = accepted; _reportSaved = await workspace.ReadTimingReportAsync(current.CompetitionId);
-            _current = await workspace.ReadAsync(); await PopulateReportAsync(accepted);
+            await workspace.ReloadAsync(); await PopulateReportAsync(accepted);
             HasTimingReportEdits = false; ClearReportPreview();
             ReportImportStatus = $"{count} verified timestamp(s) saved with audit history.";
             ReportStatus = "Image assignments saved. Complete the report review.";

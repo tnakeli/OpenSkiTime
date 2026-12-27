@@ -74,7 +74,7 @@ public sealed partial class MainViewModel
         try
         {
             await TimingListeningTask; // timing of the view just left has ended before this saves
-            var series = _current ?? throw new SeriesFileException("Open an event series first.");
+            var series = CurrentSeries ?? throw new SeriesFileException("Open an event series first.");
             var path = workspace.FilePath;
             EnsureDeskClean();
             if (series.Competitions.Count == 0) { throw new DomainValidationException("Add the competitions of the event series first."); }
@@ -83,12 +83,12 @@ public sealed partial class MainViewModel
             SetStatus("Reading registrations from fissi.fi…");
             var (locked, _, _) = await ReadStartListLocksAsync(series.Competitions);
             var registrations = await ReadFissiRegistrationsAsync(series.Competitions, locked);
-            if (workspace.FilePath != path || _current?.Id != series.Id) { return; }
+            if (workspace.FilePath != path || CurrentSeries?.Id != series.Id) { return; }
             // Start lists, competitors and competitions may have changed while the registrations were read.
             var (lockedCompetitions, lockedCompetitors, revisions) = await ReadStartListLocksAsync(series.Competitions);
             var desk = await workspace.ReadCompetitorDeskAsync();
             var saved = await workspace.ReadAsync();
-            if (workspace.FilePath != path || _current is not { } current || current.Id != series.Id) { return; }
+            if (workspace.FilePath != path || CurrentSeries is not { } current || current.Id != series.Id) { return; }
             EnsureDeskClean();
             // Staged changes are reviewed and saved in Competitors; they must not block another view.
             if (!IsCompetitorsSection)
@@ -102,7 +102,7 @@ public sealed partial class MainViewModel
             { throw new DomainValidationException("The event series changed during the update. Nothing was staged; update again."); }
             var plan = FissiRegistrationPlan.Build(saved, desk, registrations, lockedCompetitions, lockedCompetitors, _fisList?.Athletes);
             // Save is checked against the revision the plan was made for.
-            _current = saved;
+            workspace.Session.Adopt(saved);
             StageFissiPlan(plan);
         }
         catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException

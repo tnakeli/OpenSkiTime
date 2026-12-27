@@ -153,7 +153,7 @@ public sealed partial class MainViewModel
                 }
                 await timing.FollowStartOrderAsync(FollowTimingOrder);
                 await HoldTimingChannelsAsync(timing);
-                await timing.StartAsync(inputs, TimingOperator);
+                await timing.StartAsync(inputs, Operator);
             }
             catch
             {
@@ -237,9 +237,8 @@ public sealed partial class MainViewModel
         {
             EnsureDeskClean();
             await TimingListeningTask;
-            if (_current is not { } current) { return; }
-            await workspace.SetTrainingAsideAsync(list.Id, current.Revision, TimingOperator, Clock.GetUtcNow());
-            _current = current with { Revision = current.Revision + 1 };
+            if (CurrentSeries is not { } current) { return; }
+            await workspace.SetTrainingAsideAsync(list.Id, current.Revision, Operator, Clock.GetUtcNow());
             saved = true;
         });
         if (saved) { await OpenTimingRunAsync(new(competition, run)); }

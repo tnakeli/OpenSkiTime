@@ -43,7 +43,7 @@ public sealed partial class MainViewModel
         { throw new DomainValidationException("Select an ignored timestamp in the current run."); }
         if (string.IsNullOrWhiteSpace(TimingOperator))
         { throw new DomainValidationException("Enter the undo operator in Settings → Timing devices, then try again."); }
-        await timing.UndoAsync(change.Id, TimingOperator, "Undo timestamp ignore");
+        await timing.UndoAsync(change.Id, Operator, "Undo timestamp ignore");
         RefreshTiming();
         SetStatus("Timestamp ignore undone. Original observations and audit history retained.");
     });
@@ -141,7 +141,7 @@ public sealed partial class MainViewModel
         {
             var result = timing.Snapshot!.Participants.Single(x => x.Bib == item.Bib);
             if (result.Status == TimingStatus.Ready && allowWaiting)
-            { await timing.MoveWaitingToNextAsync(item.Bib, TimingOperator); }
+            { await timing.MoveWaitingToNextAsync(item.Bib, Operator); }
             else
             {
                 if (!allowWaiting && result.Status is not (TimingStatus.OnCourse or TimingStatus.Finished))
@@ -153,11 +153,11 @@ public sealed partial class MainViewModel
                     if (!IsCurrentTimingDrag(item) || !ReferenceEquals(timing, workspace.Timing))
                     { throw new DomainValidationException("The active run changed. Check the current run and try again."); }
                 }
-                await timing.MoveToStartAsync(item.ListId, item.Bib, item.StartKey, item.AssignedKeys, TimingOperator,
+                await timing.MoveToStartAsync(item.ListId, item.Bib, item.StartKey, item.AssignedKeys, Operator,
                     expectedResult: result);
             }
         }
-        else { await timing.MoveTimestampAsync(item.ListId, item.Bib, cell!.Key, cell.Decision, item.AssignedKeys, TimingOperator); }
+        else { await timing.MoveTimestampAsync(item.ListId, item.Bib, cell!.Key, cell.Decision, item.AssignedKeys, Operator); }
         SelectedTimingRow = TimingRows.FirstOrDefault(x => x.Bib == item.Bib);
         RefreshTiming();
         var who = TimingForerunner.IsKey(item.Bib) ? $"Forerunner {SelectedTimingRow?.Result.ForerunnerLetter}" : $"Bib {item.Bib}";
@@ -182,7 +182,7 @@ public sealed partial class MainViewModel
         if (StartQueueDropProblem(item, targetBib) is { } problem) { throw new DomainValidationException(problem); }
         // At start lists the next starter at the bottom: above the target means a later start.
         if (TimingForerunner.IsKey(item.Bib)) { await MoveForerunnerInQueueAsync(item.Bib, targetBib, laterThan: visuallyAbove); return; }
-        await workspace.Timing!.MoveWaitingRelativeAsync(item.Bib, targetBib, visuallyAbove, TimingOperator);
+        await workspace.Timing!.MoveWaitingRelativeAsync(item.Bib, targetBib, visuallyAbove, Operator);
         RefreshTiming();
         SetStatus($"Bib {item.Bib} moved {(visuallyAbove ? "above" : "below")} Bib {targetBib} in the start queue.");
     });

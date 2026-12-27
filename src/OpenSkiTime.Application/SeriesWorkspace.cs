@@ -57,7 +57,9 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
     public RaceEnvironment Environment { get; } = environment ?? RaceEnvironment.System;
     private readonly OrderedGate _gate = new(GateLevel.Series);
     private ISeriesFileSession? _session;
-    public TimingWorkspace? Timing { get; private set; }
+    /// <summary>What the open file holds and who works with it: shared by the views, timing and Live.</summary>
+    public RaceSession Session { get; } = new((environment ?? RaceEnvironment.System).AccountName);
+    public TimingWorkspace? Timing { get => Session.Timing; private set => Session.Timing = value; }
     public AuxiliaryTimingWorkspace? Auxiliary { get; private set; }
 
     public Task<AuxiliaryTimingData> ReadAuxiliaryTimingAsync(Guid listId, CancellationToken ct = default)
@@ -74,7 +76,7 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
     public Task<TimingReplayData> ReadTimingAsync(Guid listId, CancellationToken ct = default)
         => WithSessionAsync(s => (s as ITimingStore ?? throw new SeriesFileException("Timing storage is unavailable.")).ReadTimingAsync(listId, ct), ct);
     public Task SetTrainingAsideAsync(Guid listId, long expectedRevision, string operatorName, DateTimeOffset at, CancellationToken ct = default)
-        => WithSessionAsync(async s =>
+        => ChangeAsync(expectedRevision, async s =>
         {
             await (s as ITimingStore ?? throw new SeriesFileException("Timing storage is unavailable.")).SetTrainingAsideAsync(listId, expectedRevision, operatorName, at, ct);
             return true;
@@ -82,11 +84,19 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
     public Task<IReadOnlyList<ApprovedResult>> ReadApprovedResultsAsync(Guid competitionId, CancellationToken ct = default)
         => WithSessionAsync(s => (s as IResultStore ?? throw new SeriesFileException("Result storage is unavailable.")).ReadApprovedResultsAsync(competitionId, ct), ct);
     public Task<ApprovedResult> ApproveResultAsync(ApproveResultRequest request, CancellationToken ct = default)
-        => WithSessionAsync(s => (s as IResultStore ?? throw new SeriesFileException("Result storage is unavailable.")).ApproveResultAsync(request, ct), ct);
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ChangeAsync(request.ExpectedSeriesRevision,
+            s => (s as IResultStore ?? throw new SeriesFileException("Result storage is unavailable.")).ApproveResultAsync(request, ct), ct);
+    }
     public Task<SkiAlpProReplacement> ReadSkiAlpProReplacementAsync(Guid competitionId, CancellationToken ct = default)
         => WithSessionAsync(s => (s as ISkiAlpProImportStore ?? throw new SeriesFileException("Test import is unavailable.")).ReadSkiAlpProReplacementAsync(competitionId, ct), ct);
     public Task<SkiAlpProImportResult> ApplySkiAlpProImportAsync(SkiAlpProCommit commit, CancellationToken ct = default)
-        => WithSessionAsync(s => (s as ISkiAlpProImportStore ?? throw new SeriesFileException("Test import is unavailable.")).ApplySkiAlpProImportAsync(commit, ct), ct);
+    {
+        ArgumentNullException.ThrowIfNull(commit);
+        return ChangeAsync(commit.ExpectedRevision, s => (s as ISkiAlpProImportStore ?? throw new SeriesFileException("Test import is unavailable."))
+            .ApplySkiAlpProImportAsync(commit, ct), ct, x => x.Series);
+    }
     public string? FilePath => _session?.FilePath;
 
     // The open series as a copy source: its races with their saved race information.
@@ -116,7 +126,7 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
         => SaveRaceInformationAsync(competitionId, values, expectedRevision, at, shareJuryToAllRaces: false, ct);
     public Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedRevision,
         DateTimeOffset at, bool shareJuryToAllRaces, CancellationToken ct = default)
-        => WithSessionAsync(s => (s as IRaceInformationStore ?? throw new SeriesFileException("Race information storage is unavailable.")).SaveRaceInformationAsync(competitionId, values, expectedRevision, at, shareJuryToAllRaces, ct), ct);
+        => ChangeAsync(expectedRevision, s => (s as IRaceInformationStore ?? throw new SeriesFileException("Race information storage is unavailable.")).SaveRaceInformationAsync(competitionId, values, expectedRevision, at, shareJuryToAllRaces, ct), ct);
 
     public Task<long> SaveRaceInformationWithForerunnersAsync(Guid competitionId, RaceInformation values, long expectedRevision,
         DateTimeOffset at, Guid listId, IReadOnlyList<TimingForerunner> forerunners, CancellationToken ct = default)
@@ -124,7 +134,7 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
 
     public Task<long> SaveRaceInformationWithForerunnersAsync(Guid competitionId, RaceInformation values, long expectedRevision,
         DateTimeOffset at, Guid listId, IReadOnlyList<TimingForerunner> forerunners, bool shareJuryToAllRaces, CancellationToken ct = default)
-        => WithSessionAsync(async session =>
+        => ChangeAsync(expectedRevision, async session =>
         {
             // Take the series gate before the timing state gate, as for late entries and series close.
             var timing = Timing ?? throw new SeriesFileException("Timing is unavailable in this workspace.");
@@ -177,6 +187,7 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
             }
 
             _session = replacement;
+            Session.Opened(details);
             if (timingDecoders is not null && replacement is ITimingStore timingStore) { Timing = new(timingStore, timingDecoders, Environment); }
             if (timingDecoders is not null && replacement is IAuxiliaryTimingStore auxiliaryStore) { Auxiliary = new(auxiliaryStore, timingDecoders, Environment.Clock); }
             return details;
@@ -198,55 +209,75 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
                 await DisposeCaptureWorkspacesAsync();
                 await _session.DisposeAsync();
                 _session = null;
+                Session.Closed();
             }
         }
         finally { _gate.Release(); }
     }
 
     public Task<SeriesDetails> ReadAsync(CancellationToken ct = default) => WithSessionAsync(s => s.ReadAsync(ct), ct);
+    /// <summary>Reads the series and takes it over as the known one (<see cref="RaceSession.Series"/>).</summary>
+    public Task<SeriesDetails> ReloadAsync(CancellationToken ct = default) => WithSessionAsync(async s =>
+    {
+        var details = await s.ReadAsync(ct);
+        Session.Adopt(details);
+        return details;
+    }, ct);
     public Task<SeriesDetails> SaveSeriesAsync(SeriesValues values, long expectedRevision, CancellationToken ct = default)
-        => WithSessionAsync(s => s.SaveSeriesAsync(values, expectedRevision, ct), ct);
+        => ChangeAsync(expectedRevision, s => s.SaveSeriesAsync(values, expectedRevision, ct), ct, x => x);
     public Task<SeriesDetails> ApplyCalendarAsync(SeriesValues values, IReadOnlyList<CompetitionValues> competitions,
         long expectedRevision, CancellationToken ct = default)
-        => WithSessionAsync(s => s.ApplyCalendarAsync(values, competitions, expectedRevision, ct), ct);
+        => ChangeAsync(expectedRevision, s => s.ApplyCalendarAsync(values, competitions, expectedRevision, ct), ct, x => x);
     public Task<SeriesDetails> SaveCompetitionAsync(Guid? id, CompetitionValues values, long expectedRevision, CancellationToken ct = default)
-        => WithSessionAsync(s => s.SaveCompetitionAsync(id, values, expectedRevision, ct), ct);
+        => ChangeAsync(expectedRevision, s => s.SaveCompetitionAsync(id, values, expectedRevision, ct), ct, x => x);
 
     public Task<SeriesDetails> SaveCompetitionAsync(Guid? id, CompetitionValues values, long expectedRevision,
         bool saveCourseToSameDisciplineRaces, CancellationToken ct = default)
-        => WithSessionAsync(s => s.SaveCompetitionAsync(id, values, expectedRevision, saveCourseToSameDisciplineRaces, ct), ct);
+        => ChangeAsync(expectedRevision, s => s.SaveCompetitionAsync(id, values, expectedRevision, saveCourseToSameDisciplineRaces, ct), ct, x => x);
 
     public Task<SeriesDetails> SaveCompetitionAsync(Guid? id, CompetitionValues values, long expectedRevision,
         bool saveCourseToSameDisciplineRaces, bool saveTdToAllRaces, CancellationToken ct = default)
-        => WithSessionAsync(s => s.SaveCompetitionAsync(id, values, expectedRevision, saveCourseToSameDisciplineRaces, saveTdToAllRaces, ct), ct);
+        => ChangeAsync(expectedRevision, s => s.SaveCompetitionAsync(id, values, expectedRevision, saveCourseToSameDisciplineRaces, saveTdToAllRaces, ct), ct, x => x);
     public Task<SeriesDetails> RemoveCompetitionAsync(Guid id, long expectedRevision, CancellationToken ct = default)
-        => WithSessionAsync(s => s.RemoveCompetitionAsync(id, expectedRevision, ct), ct);
+        => ChangeAsync(expectedRevision, s => s.RemoveCompetitionAsync(id, expectedRevision, ct), ct, x => x);
     public Task<CompetitorDeskDetails> ReadCompetitorDeskAsync(CancellationToken ct = default)
         => WithSessionAsync(s => s.ReadCompetitorDeskAsync(ct), ct);
     public Task<DeskMutationResult<CompetitorDetails>> SaveDeskRowAsync(Guid? id, CompetitorValues values,
         Guid? competitionId, bool participates, int? importedBib, long expectedRevision, CancellationToken ct = default)
-        => WithSessionAsync(s => s.SaveDeskRowAsync(id, values, competitionId, participates, importedBib, expectedRevision, ct), ct);
+        => ChangeAsync(expectedRevision, s => s.SaveDeskRowAsync(id, values, competitionId, participates, importedBib, expectedRevision, ct), ct);
     public Task<long> RemoveCompetitorAsync(Guid id, long expectedRevision, CancellationToken ct = default)
-        => WithSessionAsync(s => s.RemoveCompetitorAsync(id, expectedRevision, ct), ct);
+        => ChangeAsync(expectedRevision, s => s.RemoveCompetitorAsync(id, expectedRevision, ct), ct);
     public Task<DeskMutationResult<CategoryRuleDetails>> SaveCategoryRuleAsync(Guid? id, CategoryRuleValues values,
         long expectedRevision, CancellationToken ct = default)
-        => WithSessionAsync(s => s.SaveCategoryRuleAsync(id, values, expectedRevision, ct), ct);
+        => ChangeAsync(expectedRevision, s => s.SaveCategoryRuleAsync(id, values, expectedRevision, ct), ct);
     public Task<long> RemoveCategoryRuleAsync(Guid id, long expectedRevision, CancellationToken ct = default)
-        => WithSessionAsync(s => s.RemoveCategoryRuleAsync(id, expectedRevision, ct), ct);
+        => ChangeAsync(expectedRevision, s => s.RemoveCategoryRuleAsync(id, expectedRevision, ct), ct);
     public Task<long> ReplaceCategoryRulesAsync(IReadOnlyList<CategoryRuleValues> rules, long expectedRevision, CancellationToken ct = default)
-        => WithSessionAsync(s => s.ReplaceCategoryRulesAsync(rules, expectedRevision, ct), ct);
+        => ChangeAsync(expectedRevision, s => s.ReplaceCategoryRulesAsync(rules, expectedRevision, ct), ct);
     public Task<ImportCommitResult> ApplyImportAsync(ImportCommit commit, CancellationToken ct = default)
-        => WithSessionAsync(s => s.ApplyImportAsync(commit, ct), ct);
+        => WithSessionAsync(async s =>
+        {
+            var result = await s.ApplyImportAsync(commit, ct);
+            // The same import again saves nothing and leaves the revision as it was.
+            if (!result.AlreadyApplied) { Session.Saved(commit.ExpectedRevision, result.Revision); }
+            return result;
+        }, ct);
     public Task<DeskBatchResult> ApplyDeskBatchAsync(DeskBatch batch, CancellationToken ct = default)
-        => WithSessionAsync(s => s.ApplyDeskBatchAsync(batch, ct), ct);
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        return ChangeAsync(batch.ExpectedRevision, s => s.ApplyDeskBatchAsync(batch, ct), ct);
+    }
     public Task BackupAsync(string destinationPath, CancellationToken ct = default)
         => WithSessionAsync(async s => { await s.BackupAsync(destinationPath, ct); return true; }, ct);
     public Task<StartListDesk> ReadStartListsAsync(Guid competitionId, CancellationToken ct = default)
         => WithSessionAsync(s => s.ReadStartListsAsync(competitionId, ct), ct);
     public Task<StartListDesk> SaveStartListAsync(SaveStartList request, CancellationToken ct = default)
-        => WithSessionAsync(s => s.SaveStartListAsync(request, ct), ct);
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ChangeAsync(request.ExpectedRevision, s => s.SaveStartListAsync(request, ct), ct);
+    }
     public Task<StartListDesk> MarkRunStartedAsync(Guid listId, long expectedRevision, string operatorName, DateTimeOffset at, CancellationToken ct = default)
-        => WithSessionAsync(s => s.MarkRunStartedAsync(listId, expectedRevision, operatorName, at, ct), ct);
+        => ChangeAsync(expectedRevision, s => s.MarkRunStartedAsync(listId, expectedRevision, operatorName, at, ct), ct);
 
     private async Task<T> WithSessionAsync<T>(Func<ISeriesFileSession, Task<T>> operation, CancellationToken ct)
     {
@@ -254,6 +285,19 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
         try { return await operation(_session ?? throw new SeriesFileException("Open an event series first.")); }
         finally { _gate.Release(); }
     }
+
+    /// <summary>
+    /// A change of the series data. Every one of them raises the series revision by exactly one, in the same transaction;
+    /// <paramref name="details"/> gives the whole series when the change returns it.
+    /// </summary>
+    private Task<T> ChangeAsync<T>(long expectedRevision, Func<ISeriesFileSession, Task<T>> change, CancellationToken ct,
+        Func<T, SeriesDetails>? details = null)
+        => WithSessionAsync(async session =>
+        {
+            var result = await change(session);
+            Session.Saved(expectedRevision, expectedRevision + 1, details?.Invoke(result));
+            return result;
+        }, ct);
 
     public async ValueTask DisposeAsync()
     {
