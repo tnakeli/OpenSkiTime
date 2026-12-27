@@ -259,7 +259,8 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         var timing = _workspace.Timing!;
         void Wait(Func<bool> condition, string expectation)
         { if (!SpinWait.SpinUntil(condition, TimeSpan.FromSeconds(30))) { throw new TimeoutException($"Waited 30 s until {expectation}."); } }
-        Wait(() => timing.ListId != leaving, "the capture has changed to the other run");
+        // What is shown changes last, after the count of saved packets.
+        Wait(() => timing.ReadProjection() is { } shown && shown.List.Id != leaving, "the capture has changed to the other run");
         var saved = Saved(sent.Device);
         _ = _devices.SendAsync(sent.Device, _vm.TimingCompetition!.Values.Date, sent.At, sent.Packets);
         Wait(() => Saved(sent.Device) >= saved + sent.Packets.Count && timing.Snapshot!.Observations.Count >= sent.Packets.Count, "the impulse is handled");

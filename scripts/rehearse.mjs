@@ -116,7 +116,7 @@ async function main(args) {
     const failed = races.filter(x => !x.ok).length;
     const broken = runs.filter(x => x.code !== 0);
     // A test program that ended in another way than by a failed race has said why only in its own output.
-    if (broken.length > 0 && failed === 0) { console.error(broken.map(x => x.text).join('\n')); }
+    if (broken.length > 0 && failed === 0) { console.error(broken.map(x => x.text).join('\n')); console.error('FAILED  The tests ended with an error that belongs to no race. See their output above.'); }
     for (const [i, { project, classes }] of layers.entries()) {
       for (const missing of classes.filter(x => !found.some(y => y.group === x))) { console.error(`${missing} of ${project} ran no race.`); runs[i].code ||= 1; }
     }
