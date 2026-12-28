@@ -20,7 +20,8 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
     // The rows that a record of the change log names. A damaged record names nothing: it must not hide the rest of the trail.
     private const string NamedRowsSql = """
         (SELECT n.Id ChangeId,n.Event,j.key Position,json_extract(j.value,'$.table') Source,json_extract(j.value,'$.key') StoredKey,json_extract(j.value,'$.action') Action
-            FROM ChangeLog n, json_each(CASE WHEN json_valid(n.Details) THEN n.Details ELSE '{}' END,'$.rows') j WHERE j.type='object')
+            FROM ChangeLog n, json_each(CASE WHEN json_valid(n.Details) THEN CASE json_type(n.Details,'$.rows') WHEN 'array' THEN n.Details END END,'$.rows') j
+            WHERE j.type='object')
         """;
     // What a change wrote, by table: "Competitors added ×12, Participations added ×12".
     private const string ChangedRowsSql = $"""

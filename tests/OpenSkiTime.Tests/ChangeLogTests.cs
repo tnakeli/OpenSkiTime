@@ -264,7 +264,8 @@ public sealed class ChangeLogTests : IDisposable
             (new(DecisionKind.Status, CompetitorId: athlete), new(DecisionKind.Status, CompetitorId: athlete, Status: TimingStatus.DNS), null),
             (free, free with { Ignored = true }, null),
             (assigned, free, null),
-            (free, assigned, 1)
+            (free, assigned, 1),
+            (free with { ObservationKey = ManualTimestamp.KeyPrefix + "1" }, assigned with { ObservationKey = ManualTimestamp.KeyPrefix + "1" }, null)
         ];
         var before = Everything();
         foreach (var (old, next, reverses) in byPerson)
@@ -319,13 +320,14 @@ public sealed class ChangeLogTests : IDisposable
         Send("ResponseReceived", "a");
         Send("SendStarted", "a");
         Assert.Throws<SqliteException>(() => Send("SendStarted", "a"));
-        // The sender answers several times, or after a person decided the matter: that does not open the way for two others.
+        // The receiver answers several times, or after a person decided the matter: that does not open the way for two others.
         Send("Reconciled", "a");
         Send("ResponseReceived", "a");
         Send("ResponseReceived", "a");
         Send("SendStarted", "a", later: true);
         Assert.Throws<SqliteException>(() => Send("SendStarted", "a"));
         Send("ResponseReceived", "a");
+        Send("Reconciled", "a");
         Assert.Throws<SqliteException>(() => Send("SendStarted", "a"));
         Send("ResponseReceived", "a", later: true);
         Send("SendStarted", "a");
@@ -424,16 +426,18 @@ public sealed class ChangeLogTests : IDisposable
     private async Task SavedTogetherAsync(string change, Func<CommandContext, Task> ask)
     {
         _saved.Add(change);
-        var context = TestCommand.New(RaceDesk, s_at);
+        // A record of the same request is there already, so this one cannot be saved. The structure of the file stays valid.
+        var taken = TestCommand.New(RaceDesk, s_at);
+        Execute($"INSERT INTO CommandReceipts (RequestId, Command, Channel, Operator, At) VALUES ('{Key(taken)}', 'taken', 'System', 'x', '2026-12-12')");
         var before = Everything();
         var files = Directory.GetFiles(_root).Order(StringComparer.Ordinal).ToArray();
-        Execute("CREATE TRIGGER NoHistory BEFORE INSERT ON ChangeLog BEGIN SELECT RAISE(ABORT, 'Synthetic failure'); END");
-        var failure = await Record.ExceptionAsync(() => ask(context));
-        Execute("DROP TRIGGER NoHistory");
-        Assert.True(failure is SeriesFileException, $"{change}: {failure?.ToString() ?? "it was saved without its record"}");
+        var failure = await Record.ExceptionAsync(() => ask(taken));
+        Assert.True(failure is SeriesFileException { InnerException: SqliteException { SqliteErrorCode: 19 } sql } && sql.Message.Contains("History is immutable", StringComparison.Ordinal),
+            $"{change}: {failure?.ToString() ?? "it was saved without its record"}");
         Assert.True(before == Everything(), $"{change} was saved without its record.");
         Assert.Equal(files, Directory.GetFiles(_root).Order(StringComparer.Ordinal));
 
+        var context = TestCommand.New(RaceDesk, s_at);
         failure = await Record.ExceptionAsync(() => ask(context));
         Assert.True(failure is null, $"{change}: {failure}");
         Assert.True(before != Everything(), $"{change} changed nothing.");
