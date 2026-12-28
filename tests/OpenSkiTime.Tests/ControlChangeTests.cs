@@ -254,9 +254,14 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         var source = (await Send("copy.sources")).Result!.Value.GetProperty("rows").EnumerateArray()
             .Single(x => x.GetProperty("shortLabel").GetString() == "SL").GetProperty("id").GetGuid();
         var options = new { part = "CourseAndDelegate", source_id = source, other.competition };
-        await Change("copy.apply", new { request_id = Guid.NewGuid(), basis = await Basis("copy.preview", options),
-            options.part, options.source_id, options.competition });
+        var destination = (await _workspace.ReadRaceIndexAsync()).Competitions.Single(x => x.Values.ShortLabel == "SL2");
+        using (LiveDestinationGuard.Publish(_workspace, destination.Id))
+        {
+            await Change("copy.apply", new { request_id = Guid.NewGuid(), basis = await Basis("copy.preview", options),
+                options.part, options.source_id, options.competition });
+        }
         var copied = (await _workspace.ReadRaceIndexAsync()).Competitions.Single(x => x.Values.ShortLabel == "SL2");
+        Assert.False(LiveDestination.Changes(destination.Values, copied.Values));
         Assert.Equal("North slope", copied.Values.CourseName);
         Assert.Equal("TEST", copied.Values.Calendar!.TechnicalDelegate!.LastName);
         Assert.Equal("0035", copied.Values.FisCode);
@@ -382,6 +387,44 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         await File.AppendAllTextAsync(companion, "changed");
         Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
         Assert.Empty((await _workspace.ReadRaceIndexAsync()).Competitions);
+    }
+
+    [Fact]
+    public async Task CopyingADelegateCannotChangeTheSeasonOfferedToLive()
+    {
+        _allow = true;
+        var series = _workspace.Session.Series!;
+        // The series label and the December race date disagree about the season.
+        series = await _workspace.SaveSeriesAsync(series.Values with { Season = "2025/26" }, series.Revision);
+        var target = new CompetitionValues("Target", "SL", series.Values.StartDate, Discipline.Slalom, RaceType.Fis, 2, 0, "0034");
+        series = await _workspace.SaveCompetitionAsync(null, target, series.Revision);
+        var race = Assert.Single(series.Competitions);
+        series = await _workspace.SaveCompetitionAsync(null, target with
+        {
+            Name = "Source", ShortLabel = "SL2", FisCode = "0035",
+            Calendar = new(2026, "Test", "FIN", "", "", new("Example", "Test", "FIN", "1"))
+        }, series.Revision);
+        var source = series.Competitions.Single(x => x.Id != race.Id);
+        var options = new { part = "CourseAndDelegate", source_id = source.Id, competition = race.Id };
+        var copy = new { request_id = Guid.NewGuid(), basis = await Basis("copy.preview", options),
+            options.part, options.source_id, options.competition };
+        await using var other = new SeriesWorkspace(new SqliteSeriesFileStore());
+        await other.OpenAsync(FileName);
+        using (LiveDestinationGuard.Publish(other, race.Id))
+        {
+            Assert.Equal(ControlErrors.Blocked, (await Send("copy.apply", copy, copy.request_id)).Error?.Code);
+            Assert.Null(_requests.First);
+        }
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("copy.apply", copy, copy.request_id)).Error?.Code);
+        using (LiveDestinationGuard.Publish(other, race.Id))
+        {
+            Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
+            Assert.Equal(target, (await other.ReadRaceIndexAsync()).Competitions.Single(x => x.Id == race.Id).Values);
+        }
+        await Change("copy.apply", copy with { request_id = Guid.NewGuid() });
+        var saved = (await other.ReadRaceIndexAsync()).Competitions.Single(x => x.Id == race.Id).Values;
+        Assert.Equal(2026, saved.Calendar!.Season);
+        Assert.Equal("EXAMPLE", saved.Calendar.TechnicalDelegate!.LastName);
     }
 
     [Fact]

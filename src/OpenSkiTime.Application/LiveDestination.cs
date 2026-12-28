@@ -11,7 +11,8 @@ public static class LiveDestination
         ArgumentNullException.ThrowIfNull(after);
         return before.RaceType != after.RaceType || before.FisCode != after.FisCode ||
             before.Date != after.Date || before.Discipline != after.Discipline ||
-            before.Calendar?.Gender != after.Calendar?.Gender ||
+            // A calendar first created for a TD has the same unspecified field as no calendar.
+            (before.Calendar?.Gender ?? "") != (after.Calendar?.Gender ?? "") ||
             before.Calendar?.RaceId != after.Calendar?.RaceId ||
             (before.Calendar?.Season ?? FisSeason.FromDate(before.Date)) != (after.Calendar?.Season ?? FisSeason.FromDate(after.Date));
     }

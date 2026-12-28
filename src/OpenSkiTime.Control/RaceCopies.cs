@@ -5,7 +5,8 @@ namespace OpenSkiTime.AiControl;
 internal static class RaceCopies
 {
     private sealed record Source(SeriesCopySource Event, FilePreview? File);
-    private sealed record Proposal(ReadBasis Basis, Source Source, string From, string To, CopyTarget Part, SavedRaceCopy Copy);
+    private sealed record Proposal(ReadBasis Basis, Source Source, string From, string To, CopyTarget Part,
+        SavedRaceCopy Copy, Guid? ChangedDestination);
 
     private static async Task<Source> SourceAsync(CommandArguments args, SeriesWorkspace workspace, ReadDispatcher reads, CancellationToken ct)
     {
@@ -35,6 +36,7 @@ internal static class RaceCopies
         var from = source.Event.SeriesName;
         var to = series.Values.Name;
         Guid? destination = null;
+        Guid? changedDestination = null;
         SavedRaceCopy copy;
         if (part == CopyTarget.CategoryRules)
         {
@@ -56,11 +58,14 @@ internal static class RaceCopies
             copy = part == CopyTarget.CourseAndDelegate
                 ? SavedRaceCopy.Course(selected.Competition.Values, race)
                 : SavedRaceCopy.Race(part, selected.Information, race);
+            // Copying a delegate can create a calendar with the series season instead of the race date's season.
+            if (copy.Competition is { } updated && LiveDestination.Changes(race.Competition.Values, updated))
+            { changedDestination = target.Id; }
         }
         if (workspace.Session.Generation != generation) { throw ReadQuery.Conflict(); }
         var basis = new ReadBasis(instance, generation, series.Id, series.Revision, destination,
             Evidence: ReadQuery.Digest(new { part, id, source.File, from, to, copy }));
-        return new(basis, source, from, to, part, copy);
+        return new(basis, source, from, to, part, copy, changedDestination);
     }
 
     public static async Task<ControlReply> ReadAsync(ReadQuery query, SeriesWorkspace workspace, ReadDispatcher reads,
@@ -103,7 +108,7 @@ internal static class RaceCopies
         var file = proposal.Source.File;
         var preview = $"{proposal.From} → {proposal.To} · {copy.Differences.Count} fields" +
             (file is null ? "" : $" · {file.Path}");
-        return new(new(basis.Generation, basis.Series!.Value, id), command.Risk, $"Copy {proposal.Part}", preview, hash,
+        var change = new PreparedChange(new(basis.Generation, basis.Series!.Value, id), command.Risk, $"Copy {proposal.Part}", preview, hash,
             edit, async (context, token) =>
             {
                 if (file is not null)
@@ -118,5 +123,6 @@ internal static class RaceCopies
                 { await workspace.SaveCompetitionAsync(id, competition, revision, context, token); }
                 else { await workspace.SavePreparedRaceInformationAsync(id!.Value, copy.Information!, revision, false, context, token); }
             });
+        return proposal.ChangedDestination is { } race ? LiveDestinationGuard.Protect(workspace, change, race) : change;
     }
 }
