@@ -121,6 +121,21 @@ public sealed class ChangeLogTests : IDisposable
             WHERE json_extract(j.value,'$.table')='LivePublicationLedger' ORDER BY t.Id DESC LIMIT 1
             """));
 
+        // A pending approval writes only the history. Failure between the receipt and its event must leave neither.
+        var history = (ICommandHistory)file;
+        var ask = new CommandContext(Guid.NewGuid(), new(ChangeChannel.Cli, "Synthetic", "1", Guid.NewGuid()), RaceDesk, s_at)
+        {
+            Command = "competitions.remove", ContentHash = new string('A', 64), Target = new(1, (await file.ReadAsync()).Id, other.Id)
+        };
+        Execute("CREATE TRIGGER FailAsk BEFORE INSERT ON ChangeLog WHEN NEW.Event='ApprovalAsked' BEGIN SELECT RAISE(ABORT,'Test'); END");
+        var beforeAsk = Everything();
+        await Assert.ThrowsAsync<SeriesFileException>(() => history.RecordRequestAsync(ask, RequestEvent.ApprovalAsked, s_at, null, default));
+        Assert.Equal(beforeAsk, Everything());
+        Execute("DROP TRIGGER FailAsk");
+        await history.RecordRequestAsync(ask, RequestEvent.ApprovalAsked, s_at, null, default);
+        Assert.Equal(RequestEvent.ApprovalAsked, (await history.FindRequestAsync(ask.RequestId, default))!.Last);
+        _saved.Add(nameof(ICommandHistory.RecordRequestAsync));
+
         // A new way to change the race must be added here. A file that is being created has nothing to be left half done.
         var changes = typeof(ISeriesFileSession).Assembly.GetTypes().Where(x => x.IsInterface).SelectMany(x => x.GetMethods())
             .Where(x => x.GetParameters().Any(p => p.ParameterType == typeof(CommandContext))).Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
