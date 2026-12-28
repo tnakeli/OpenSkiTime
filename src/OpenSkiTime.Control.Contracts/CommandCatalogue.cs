@@ -31,6 +31,7 @@ public static partial class CommandCatalogue
         .. Preparation(),
         .. StartLists(),
         .. TimingChanges(),
+        .. Results(),
 
         new("series.show", RiskClass.Read, "Shows the open event series.",
             "name, location, organizer, dates, nation, season and the number of races and competitors."),
@@ -98,7 +99,7 @@ public static partial class CommandCatalogue
         new("results.penalty", RiskClass.Read, "Shows how the FIS penalty of a race is calculated.",
             "rule values, the best five at the finish and at the start, sums A, B and C, the calculated and the applied penalty.", s_competition),
         new("results.files", RiskClass.Read, "Lists the FIS result files (XML) saved for a race.",
-            "revision, file name, when and by whom it was saved, its penalty, and whether it still matches the present results.", s_competition),
+            "revision, file name, approval, penalty, whether current, and recent FIS submission IDs, modes and outcomes.", s_competition),
 
         new("report.show", RiskClass.Read, "Shows the draft of the timing report.",
             "header, officials, devices, synchronization and for each run the reported times with the source each was read from.", s_competition),

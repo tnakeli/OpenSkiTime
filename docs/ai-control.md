@@ -129,6 +129,14 @@ For an equivalent electronic time, call `timing.eet-preview` with the target bib
 
 Use `timing.late-entry` to add a competitor to Run 1 with a bib, position and the required Jury details. Use `raceinfo.forerunner` with `copy-first` to copy the saved Run 1 group into a later run. To switch from training to real timing, leave Timing and request `timing.set-aside`. After approval, read the new list ID. Training evidence stays on the previous revision.
 
+## Results XML and FIS submissions
+
+Read `results.show`, `results.penalty` or `results.files` for the competition and use its current basis. Complete timing and review the penalty and race information first. `results.create` saves or reuses the current XML. Read `results.files` for its revision number. Use that number with `results.export` and a new local XML path. Replacing an existing file uses `results.replace`. The review names the file and its current hash.
+
+`results.test` always uses FIS test mode. Choose `ValidateOnly` to submit the stored XML unchanged, or `SimulateSuccess` or `SimulateNoPermission` to change the codex on a copy. `results.send` submits official results for processing. It requests approval by default and refuses simulator or replay timing. Both commands prepare the current results again and save the exact XML revision before contacting FIS.
+
+Use `requests.wait` with the original request ID while the state is `sending`. A `received` answer includes the FIS submission ID and the initial counts. Processing can still be in progress. Use `fis.submission` with an `app.status` basis and the FIS ID, then `requests.wait` and `lookups.show`. A `refused` answer identifies a definite refusal or local validation failure. For `outcome_unknown` or an unresolved upload in `results.files`, never submit again. Ask the operator to check with FIS and record the outcome in OpenSkiTime.
+
 ## Operator inventory
 
 The desktop tests compare the tables below with the compiled relay commands of the desktop and live control panel, including commands on individual rows. The core and desktop tests call catalogue entries through the pipe with synthetic races. The UI rows cover interactions without a relay command. Review those manually when an editor, dialog, gesture or keyboard shortcut changes.
@@ -202,7 +210,9 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `UI/Forerunner dialog` | Reorder forerunners by dragging | `raceinfo.forerunner` | Change | ControlChangeTests |
 | `UI/Timing keyboard shortcuts` | Arm bibs, hold, resume and assign times | `timing.expect` | Change | DesktopWorkflowTests |
 | `UI/Timing settings` | Edit device connections, roles, channels and replay file | `devices.configure` | Change | DesktopWorkflowTests |
-| `UI/Result review dialog` | Review XML and test or send results | Milestone 6a | — | — |
+| `UI/Result review dialog` | Create or reuse the current results XML | `results.create` | Change | ControlChangeTests |
+| `UI/Replace results XML` | Replace a reviewed XML file | `results.replace` | Approval | ControlChangeTests |
+| `UI/Test results XML` | Submit a validation or simulation | `results.test` | Change | ControlChangeTests |
 | `UI/Timing report editor` | Change receipt times and evidence sources | Milestone 6b | — | — |
 | `UI/Receipt dialog` | Drop or choose images and review the matches | Milestone 6b | — | — |
 | `UI/PDF templates` | Choose letterhead and preview a layout | Milestone 6c | — | — |
@@ -256,7 +266,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.CancelUpdateDownloadCommand` | Cancel update download | Excluded because software and driver installation belongs to the operator | — | — |
 | `MainViewModel.ChangeObservationCommand` | Change observation | `timing.signal` | Change | ControlChangeTests |
 | `MainViewModel.CheckForUpdatesCommand` | Check for updates | Excluded because software and driver installation belongs to the operator | — | — |
-| `MainViewModel.CheckResultsSubmissionCommand` | Check results submission | Milestone 6a | — | — |
+| `MainViewModel.CheckResultsSubmissionCommand` | Check results submission | `fis.submission` | Change | ControlChangeTests |
 | `MainViewModel.CheckTimingReportSubmissionCommand` | Check timing report submission | Milestone 6b | — | — |
 | `MainViewModel.ChooseAutomaticBackupFolderCommand` | Choose automatic backup folder | `backups.configure` | Approval | ControlChangeTests |
 | `MainViewModel.ClassifyTimingCommand` | Classify timing | `timing.classify` | Change | ControlChangeTests |
@@ -365,7 +375,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.SaveFisMemberTokenCommand` | Save FIS member token | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.SaveFissiApiKeyCommand` | Save FISSI API key | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.SaveFissiYouthApiKeyCommand` | Save FISSI youth API key | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.SaveFisXmlCommand` | Save FIS XML | Milestone 6a | — | — |
+| `MainViewModel.SaveFisXmlCommand` | Save FIS XML | `results.export` | Change | ControlChangeTests |
 | `MainViewModel.SaveLivePublisherKeyCommand` | Save live publisher key | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.SaveLiveRadioKeyCommand` | Save live radio key | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.SaveManualTimestampCommand` | Save manual timestamp | `timing.timestamp` | Change | ControlChangeTests |
@@ -379,7 +389,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.SearchWeatherPlacesCommand` | Search weather places | `weather.places` | Change | ControlChangeTests |
 | `MainViewModel.SelectActiveCompetitionCommand` | Select active competition | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.SendTimingReportToFisCommand` | Send timing report to FIS | Milestone 6b | — | — |
-| `MainViewModel.SendToFisCommand` | Send to FIS | Milestone 6a | — | — |
+| `MainViewModel.SendToFisCommand` | Send to FIS | `results.send` | Approval | ControlChangeTests |
 | `MainViewModel.SetTrainingAsideCommand` | Set training aside | `timing.set-aside` | Approval | ControlChangeTests |
 | `MainViewModel.ShowAboutCommand` | Show about | Excluded because local presentation or clipboard only | — | — |
 | `MainViewModel.ShowAuditTrailCommand` | Show audit trail | `app.navigate` | Change | ControlChangeTests |

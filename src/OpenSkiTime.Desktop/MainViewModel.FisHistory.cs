@@ -33,7 +33,7 @@ public sealed partial class MainViewModel
         // A crash after the POST response but before the first status poll must not lose the ID or mode.
         var approval = report ? SelectedReportApproval?.Id : SelectedResultApproval?.Id;
         if (history.FirstOrDefault(x => x.Delivery.ApprovalId == approval)?.Result is not { SubmissionId: { } id } reply) { return; }
-        _confirmedModes[id] = reply.Test;
+        if (reply.Failure is null) { _confirmedModes[id] = reply.Test; }
         if (report && ReportSubmissionId.Length == 0 && ReportSubmissionOutcome is null) { ReportSubmissionId = id.ToString("D"); }
         if (!report && ResultSubmissionId.Length == 0 && ResultSubmissionOutcome is null) { ResultSubmissionId = id.ToString("D"); }
     });

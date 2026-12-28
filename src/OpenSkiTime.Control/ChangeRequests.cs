@@ -10,6 +10,7 @@ public sealed record PreparedChange(CommandTarget Target, RiskClass Risk, string
     OpenEdit Edit, Func<CommandContext, CancellationToken, Task> Save)
 {
     internal bool StorageRetry { get; init; }
+    internal PreparedUpload? Upload { get; init; }
 }
 
 /// <summary>Only the desktop sees the card key. The request ID can ask for status, never give consent.</summary>
@@ -46,6 +47,10 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
 
     private ControlReply Reply(Guid id, RequestRecord record) => record.Last switch
     {
+        RequestEvent.SendStarted when _uploads.TryGetValue(id, out var work) &&
+            work.Context.Origin.ConnectionId == record.ConnectionId => Uploading(id),
+        RequestEvent.ResponseReceived when record.Delivery is { } result => DeliveryReply(id, result),
+        RequestEvent.Reconciled => Error(id, ControlErrors.Blocked, "The operator resolved this upload. Do not send it again."),
         RequestEvent.Started or RequestEvent.Committed when _lookups.TryGetValue(id, out var operation) =>
             LookupReply(id, operation),
         RequestEvent.Committed when IsLookup(record.Command) => Error(id, ControlErrors.Conflict, LookupUnavailable),
@@ -222,6 +227,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         var id = context.RequestId;
         try
         {
+            if (change.Upload is { } upload) { return await StartUploadAsync(change, upload, context, ct); }
             await change.Save(context, ct);
         }
         catch (Exception ex) when (ex is SeriesConflictException or DomainValidationException or SeriesFileException or OperationCanceledException)
@@ -229,6 +235,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             // A failure after commit (such as reading back the new series) must return the saved result.
             var result = await RecoverAsync(context);
             if (result is not null) { return result; }
+            if (ex is FisSendBlockedException) { return Error(id, ControlErrors.Blocked, ex.Message); }
             if (ex is SeriesConflictException) { return Conflict(id); }
             if (ex is DomainValidationException invalid) { return Error(id, ControlErrors.Invalid, invalid.Message); }
             return Error(id, ControlErrors.Failed, "The change failed. Check the race and storage in OpenSkiTime.");
@@ -256,6 +263,16 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
     public async Task<ControlReply> WaitAsync(Guid id, TimeSpan wait, CancellationToken ct = default)
     {
         if (wait < TimeSpan.Zero || wait > ControlProtocol.CommandTimeout) { throw CommandArguments.Invalid("Wait at most 45 seconds."); }
+        if (wait > TimeSpan.Zero && _uploads.TryGetValue(id, out var upload) && upload.Context.Target!.Generation == workspace.Session.Generation)
+        {
+            try
+            {
+                if (Interlocked.Increment(ref _waiters) <= ControlProtocol.MaxConnections / 2)
+                { await upload.Done.Task.WaitAsync(wait, ct); }
+            }
+            catch (TimeoutException) { return Uploading(id); }
+            finally { Interlocked.Decrement(ref _waiters); }
+        }
         if (wait > TimeSpan.Zero && _timingWork is { } timing && timing.Context.RequestId == id)
         {
             try
@@ -379,6 +396,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
                 await _admission.WaitAsync();
             }
             if (_timingWork is { } timing) { await timing.ReplyAsync(CancellationToken.None); }
+            CancelUploads();
             await CancelLookupsAsync();
             foreach (var item in _pending.Values) { await EndAsync(item, RequestEvent.Lapsed); }
         }

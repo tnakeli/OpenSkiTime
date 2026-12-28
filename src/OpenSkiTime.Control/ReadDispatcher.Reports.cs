@@ -31,9 +31,11 @@ public sealed partial class ReadDispatcher
         {
             case "pdf.status": return PdfStatus(query, source);
             case "results.files":
+                var sends = await workspace.ReadFisSendsAsync(c.Id);
                 return query.Answer(race.ResultFiles.Select(x => new
                 {
                     x.Id, x.Revision, x.XmlFileName, x.ApprovedBy, x.ApprovedAt, x.CalculatedPenalty, x.AppliedPenalty,
+                    uploads = sends.Where(s => s.Delivery.ApprovalId == x.Id).Take(10).Select(Submission),
                     current = source.Finals.Any(f => f.Approval?.Id == x.Id)
                 }));
             case "results.penalty":
@@ -79,6 +81,14 @@ public sealed partial class ReadDispatcher
             missing, blockers = Blockers(reading), training = reading.Runs.Any(x => TimingReplay.UsesTraining(x.Source))
         });
     }
+
+    private static object Submission(FisSendRecord send) => new
+    {
+        send.RequestId, send.Started, send.Delivery.Test, send.Delivery.Scenario, send.Delivery.Digest,
+        state = send.Last is RequestEvent.SendStarted or RequestEvent.OutcomeUnknown ? "unresolved" :
+            send.Last == RequestEvent.Reconciled ? "reconciled" : send.Result?.Failure is null ? "received" : "refused",
+        submission = send.Result?.SubmissionId, summary = send.Result?.Summary, failure = send.Result?.Failure
+    };
 
     private static object Selection(PenaltySelection x) =>
         new { x.Competitor.Bib, x.Competitor.ListedPoints, x.UsedPoints, x.RacePoints, x.SubstitutedMaximum };

@@ -49,6 +49,8 @@ public sealed partial class ReadDispatcher
             implicitRun && (session.Armed ?? session.Viewed) != target) { throw ReadQuery.Conflict(); }
 
         query.Basis = RaceBasis(query.Basis, reading, competition, parts);
+        if (query.Name is "results.show" or "results.penalty" or "results.files")
+        { query.Basis = ResultsBasis(query.Basis, reading); }
         var c = race.Competition.Values;
         if (query.Name is "competitions.show" or "raceinfo.show")
         { query.Basis = query.Basis with { Evidence = null }; }

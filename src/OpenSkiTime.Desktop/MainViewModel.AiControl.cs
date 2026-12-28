@@ -49,7 +49,8 @@ public sealed partial class MainViewModel
                 new ControlDevices(() => timingPreferencesStore?.Load(), SetDevicesFromClientAsync, FetchDevicesFromClientAsync));
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync,
                 new WeatherBrowseClient(_informationHttp), new FisEventService(_informationHttp, _fisStore.ReadApiKey),
-                new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey), () => _fisList, Capture, TimingFromClientAsync);
+                new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey), () => _fisList, Capture, TimingFromClientAsync,
+                new(UploadFromClientAsync, CheckSubmissionFromClientAsync));
             _control = new ControlHost(_uiPreferences.LocalDirectory, dispatcher);
             SetAccess(changes, skipApprovals);
             AiControlEnabled = true;
@@ -65,6 +66,24 @@ public sealed partial class MainViewModel
             AiControlStatus = "Could not start read access. Turn off the saved setting or check local application data permissions.";
         }
     }
+
+    private async Task<FisSubmissionResponse> UploadFromClientAsync(FisDispatch dispatch, CancellationToken ct)
+        => await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            var response = await SharedFisRequestAsync((client, key) => dispatch.SendAsync(client, key, ct));
+            _confirmedModes[response.Submission.Uuid] = response.Submission.IsTest;
+            return response;
+        });
+
+    private async Task<FisSubmissionResponse> CheckSubmissionFromClientAsync(Guid id, CancellationToken ct)
+        => await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            var response = await SharedFisRequestAsync((client, key) => client.PollAsync(id, key, ct));
+            if (_confirmedModes.TryGetValue(id, out var mode) && response.Submission.IsTest != mode)
+            { throw new DomainValidationException("FIS changed the mode of this submission."); }
+            _confirmedModes[id] = response.Submission.IsTest;
+            return response;
+        });
 
     private async Task StorePointsFromClientAsync(byte[] bytes, FisPointsList parsed, string? expected, CancellationToken ct)
     {

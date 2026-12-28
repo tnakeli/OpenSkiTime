@@ -8,7 +8,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
     Func<ChangeRequests?> changes, Func<EventFileOperation, CancellationToken, Task>? changeFile = null,
     Func<ControlView, CommandTarget, CancellationToken, Task>? navigate = null, IWeatherService? weather = null,
     IFisEventService? fis = null, IRegistrationLookup? registrations = null, Func<FisPointsList?>? loadedList = null,
-    CaptureService? capture = null, Func<TimingControl, CancellationToken, Task>? timingControl = null) : IControlDispatcher
+    CaptureService? capture = null, Func<TimingControl, CancellationToken, Task>? timingControl = null,
+    ControlSubmissions? submissions = null) : IControlDispatcher
 {
     public string? SeriesName => reads.SeriesName;
 
@@ -40,6 +41,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { return coordinator.StartLookupAsync(client, request, token => PrepareLookupAsync(client, command, request, coordinator, token), ct); }
         if (command.Name == "app.navigate")
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareNavigationAsync(client, command, request, token), ct); }
+        if (command.Name is "results.export" or "results.replace")
+        { return coordinator.SubmitLocalAsync(client, request, token => PrepareAsync(client, command, request, token), ct); }
         if (command.Name is "backups.configure" or "categories.store")
         { return coordinator.SubmitLocalAsync(client, request, token => PreparePreferenceAsync(client, command, request, token), ct); }
         if (command.Name is "points.store" or "points.replace")
@@ -124,6 +127,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { return await reads.Points.PrepareAsync(client.Instance, workspace, command, args, ct); }
         if (command.Area == "startlists")
         { return await reads.PrepareListChangeAsync(client.Instance, command, args, ct); }
+        if (command.Area == "results")
+        { return await reads.PrepareResultsAsync(client.Instance, command, args, loadedList?.Invoke(), submissions, ct); }
         var generation = workspace.Session.Generation;
         var view = await workspace.ReadOverviewAsync(ct: ct);
         var series = view.Series;

@@ -96,7 +96,9 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
                 }));
         _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access,
             (operation, ct) => operation.Execute(ct),
-            (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }, _weather, _fis, _registrations));
+            (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }, _weather, _fis, _registrations,
+            submissions: new((dispatch, token) => dispatch.SendAsync(_uploads, "synthetic", token),
+                (id, token) => _uploads.PollAsync(id, "synthetic", token))));
     }
 
     public async ValueTask DisposeAsync()
@@ -331,6 +333,8 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         await Change("series.upgrade", open with { request_id = Guid.NewGuid() });
         Assert.Equal(old, _workspace.FilePath);
         Assert.False(await _workspace.RequiresUpgradeAsync(old));
+        await CheckResultCommandsAsync();
+        await _workspace.ReloadAsync();
         await CheckFisEventPreparationAsync();
         await CheckFissiRegistrationAsync();
         await CheckFisPointsAsync();

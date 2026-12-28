@@ -57,9 +57,6 @@ public sealed partial class MainViewModel
     internal Task<FisSubmissionResponse> UploadApprovedFisArtifactTestAsync(ApprovedFisXmlArtifact artifact, CancellationToken ct = default)
         => SharedFisRequestAsync((client, key) => client.UploadAsync(artifact, key, ct));
 
-    internal Task<FisSubmissionResponse> PollFisArtifactTestAsync(Guid uuid, CancellationToken ct = default)
-        => SharedFisRequestAsync((client, key) => client.PollAsync(uuid, key, ct));
-
     private async Task<FisSubmissionResponse> SharedFisRequestAsync(Func<FisResultSubmissionClient, string, Task<FisSubmissionResponse>> action)
     {
         ObjectDisposedException.ThrowIf(_submissionDisposed, this);

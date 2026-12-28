@@ -229,7 +229,9 @@ public partial class DesktopWorkflowTests
             if (_server is not null)
             {
                 var definition = CommandCatalogue.Find(command)!;
-                var name = definition.Risk == RiskClass.Read ? "run_read" : command == "timing.undo" ? "undo_change" :
+                var name = definition.Risk == RiskClass.Read ? "run_read" :
+                    definition.Risk is RiskClass.Approval or RiskClass.ApprovalAlways ? "run_with_approval" :
+                    command == "timing.undo" ? "undo_change" :
                     CommandCatalogue.IsTimingCorrection(command) ? "correct_timing" : definition.Area == "timing" ? "control_timing" : "run_change";
                 var result = await Rpc("tools/call", new { name, arguments = name == "undo_change" ? arguments : new { command, arguments } });
                 body = result.GetProperty("content")[0].GetProperty("text").GetString()!;

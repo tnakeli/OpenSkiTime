@@ -142,6 +142,38 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
         { throw ReadQuery.Conflict(); }
     }
 
+    // Stage a complete file before the final path check. Hold the reviewed file against writes on Windows
+    // while verifying its hash. An export never falls back to overwrite if a file appears in the meantime.
+    internal async Task WriteAsync(FilePreview target, byte[] bytes, CancellationToken ct)
+    {
+        var path = CheckPath(target.Path, target.Kind);
+        var staged = Path.Combine(Path.GetDirectoryName(path)!, $".openskitime-{Guid.NewGuid():N}.tmp");
+        var created = false;
+        try
+        {
+            await using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                created = true;
+                await output.WriteAsync(bytes, ct);
+                output.Flush(flushToDisk: true);
+            }
+            CheckPath(path, target.Kind);
+            if (!target.Exists) { File.Move(staged, path); }
+            else
+            {
+                await using var old = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                if (Convert.ToHexString(await SHA256.HashDataAsync(old, ct)) != target.ContentHash) { throw ReadQuery.Conflict(); }
+                await RecheckAsync(target, ct);
+                File.Replace(staged, path, null);
+            }
+            created = false;
+        }
+        finally
+        {
+            if (created) { File.Delete(staged); }
+        }
+    }
+
     /// <summary>Read the bytes that were previewed. No second open after checking their hash.</summary>
     public async Task<byte[]> ReadAsync(FilePreview preview, int maxBytes, CancellationToken ct = default)
     {

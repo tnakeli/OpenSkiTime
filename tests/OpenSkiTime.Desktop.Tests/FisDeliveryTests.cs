@@ -146,6 +146,47 @@ public partial class DesktopWorkflowTests
         finally { vm.Dispose(); await workspace.DisposeAsync(); Directory.Delete(folder, true); }
     }
 
+    [AvaloniaTheory]
+    [Trait("Shard", "2")]
+    [InlineData("cli")]
+    [InlineData("mcp")]
+    public async Task FisDeliveryUsesTheDesktopXmlAndOnlyOnePostThroughEachClient(string channel)
+    {
+        using var handler = new FisHandler(call => FisJson(FisAnswer(call.FileName!, "processed", "OK", call.TestMode == "true")));
+        var (folder, xmlPath, workspace, vm, competition) = await FisXmlRaceAsync(handler, control: true);
+        try
+        {
+            await vm.SaveFisXmlCommand.ExecuteAsync(null);
+            var expected = await File.ReadAllBytesAsync(xmlPath);
+            await using var client = new RaceClient(Path.Combine(folder, "local"), channel);
+            await client.InitializeAsync();
+            var race = new { competition };
+            foreach (var command in new[] { "results.test", "results.send" })
+            {
+                var test = command == "results.test";
+                var request = Guid.NewGuid();
+                var basis = (await client.CallAsync("results.files", race)).Basis!;
+                object args = test ? new { request_id = request, basis, competition, scenario = "ValidateOnly" } :
+                    new { request_id = request, basis, competition };
+                await client.CallAsync(command, args);
+                var saved = await client.CallAsync("requests.wait", new { request_id = request, seconds = 10 });
+                Assert.Equal("received", saved.Result!.Value.GetProperty("state").GetString());
+                Assert.Equal(test, saved.Result.Value.GetProperty("test").GetBoolean());
+                Assert.Equal(test ? "true" : null, handler.Calls[^1].TestMode);
+                Assert.Equal(expected, handler.Calls[^1].File);
+                var replay = await client.CallAsync(command, args);
+                Assert.Equal(saved.Result.Value.GetRawText(), replay.Result!.Value.GetRawText());
+            }
+            Assert.Equal(2, handler.Calls.Count);
+            Assert.Single(await workspace.ReadApprovedResultsAsync(competition));
+        }
+        finally
+        {
+            await vm.PrepareWindowCloseAsync();
+            vm.Dispose(); await workspace.DisposeAsync(); Directory.Delete(folder, true);
+        }
+    }
+
     private const string SendPipe = "OPENSKITIME_TEST_FIS_SEND_PIPE";
 
     // Called in a disposable process. The fake HTTP endpoint signals that it received the file, then never replies.
