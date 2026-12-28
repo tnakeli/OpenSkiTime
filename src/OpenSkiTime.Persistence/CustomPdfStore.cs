@@ -311,9 +311,9 @@ internal sealed partial class SqliteSeriesFileSession
         return StoredJson.Read<StoredCustomPdf>(json, "custom PDF metadata").ToInfo();
     }
 
-    private static async Task UpsertAsync(PdfRows pdf, string id, string json, CancellationToken ct)
+    private static async Task UpsertAsync(PdfRows pdf, string id, string json, CancellationToken ct, string? history = null)
     {
-        await LogAsync(pdf, id, json, ct);
+        await LogAsync(pdf, id, json, ct, history);
         await using var command = pdf.NewCommand();
         command.CommandText = "INSERT INTO PdfFactory (Id, Json) VALUES ($id, $json) ON CONFLICT(Id) DO UPDATE SET Json=excluded.Json";
         command.Parameters.AddWithValue("$id", id);
@@ -332,12 +332,15 @@ internal sealed partial class SqliteSeriesFileSession
 
     // Called before the row is written: the value it has now is the old one. The history never holds the bytes, the title or
     // the file name of a custom PDF: once it is removed, no copy of the event file may tell them. The hash says which it was.
-    private static async Task LogAsync(PdfRows pdf, string id, string? next, CancellationToken ct)
+    private static async Task LogAsync(PdfRows pdf, string id, string? next, CancellationToken ct, string? history = null)
     {
         if (pdf.Log is not { } log) { return; }
-        log.HasWritten = true;
-        if (id.StartsWith(CustomDataPrefix, StringComparison.Ordinal)) { return; }
-        log.AddJson("PdfFactory", id, ForHistory(id, await ReadRowAsync(pdf, id, ct)), ForHistory(id, next));
+        if (id.StartsWith(CustomDataPrefix, StringComparison.Ordinal)) { log.HasWritten = true; return; }
+        var old = await ReadRowAsync(pdf, id, ct);
+        if (old == next) { return; } // The same choice saved again changes nothing.
+        var (before, after) = (ForHistory(id, old), history ?? ForHistory(id, next));
+        if (before == after) { log.Add("PdfFactory", id, ChangeRows.Changed); } // What changed is not told, but who did it is.
+        else { log.AddJson("PdfFactory", id, before, after); }
     }
 
     private static string? ForHistory(string id, string? json)

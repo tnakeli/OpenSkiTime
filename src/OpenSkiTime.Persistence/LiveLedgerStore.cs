@@ -90,11 +90,13 @@ internal sealed partial class SqliteSeriesFileSession : ILiveLedgerStore
         ["PendingTransition"] = state.PendingTransition is not null
     };
 
+    private sealed record LedgerRow(string SessionId, long WriteSequence, bool FirstRunPublished, string? PendingTransition);
+
     /// <summary>Records the sessions of a competition that the database removes with it.</summary>
     private static async Task LogLiveLedgerRemovalAsync(SeriesDbContext db, Guid competitionId, CancellationToken ct)
     {
-        foreach (var session in await db.Database.SqlQuery<string>(
-            $"SELECT SessionId AS Value FROM LivePublicationLedger WHERE CompetitionId = {competitionId}").ToArrayAsync(ct))
-        { db.Log?.Add("LivePublicationLedger", session, ChangeRows.Removed); }
+        foreach (var row in await db.Database.SqlQuery<LedgerRow>(
+            $"SELECT SessionId, WriteSequence, FirstRunPublished, PendingTransition FROM LivePublicationLedger WHERE CompetitionId = {competitionId}").ToArrayAsync(ct))
+        { db.Log?.Add("LivePublicationLedger", row.SessionId, ChangeRows.Removed, LedgerValues(new(row.WriteSequence, row.FirstRunPublished, row.PendingTransition))); }
     }
 }

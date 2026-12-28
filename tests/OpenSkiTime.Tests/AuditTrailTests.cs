@@ -147,6 +147,73 @@ public sealed class AuditTrailTests
         Assert.Equal(change.Reference.RowId, back[0].Reference.RowId);
     }
 
+    // An event is of the change that made it. One that is older than the change log stays without, whatever happens to it later.
+    [Fact]
+    public async Task ALaterChangeOfAnOldEventDidNotMakeIt()
+    {
+        using var folder = new Folder();
+        var path = folder.PathFor("old-event.ost");
+        await SeriesMigrationTests.UnpackAsync("version-5", path);
+        await using (var workspace = new SeriesWorkspace(new SqliteSeriesFileStore()))
+        {
+            var series = await workspace.OpenUpgradedAsync(path);
+            var race = (await workspace.ReadStartListsAsync(series.Competitions[0].Id)).Revisions;
+            Assert.NotEmpty(race);
+        }
+        var reader = new SqliteAuditTrailReader();
+        var list = (await reader.ReadAsync(path, new(Source: "StartLists"))).Records[0].Reference;
+        Insert(path, "started", "Committed", $$"""{"rows":[{"table":"StartLists","key":"{{list.StoredKey}}","action":"changed"}]}""");
+        Assert.Equal("", (await reader.ReadAsync(path, new(Source: "StartLists"))).Records.Single(x => x.Reference == list).ChangedBy);
+        Assert.Equal(["Changed by started · Desktop"], Changes((await reader.ReadDetailAsync(path, list)).Links));
+
+        // What was only asked for wrote nothing. A key that is used again is of the change that added the row that is there.
+        Insert(path, "asked", "ApprovalAsked", $$"""{"rows":[{"table":"StartLists","key":"{{list.StoredKey}}","action":"added"}]}""");
+        Assert.Equal("", (await reader.ReadAsync(path, new(Source: "StartLists"))).Records.Single(x => x.Reference == list).ChangedBy);
+        Insert(path, "again", "Committed", $$"""{"rows":[{"table":"StartLists","key":"{{list.StoredKey}}","action":"added"}]}""");
+        Assert.Equal("Desktop", (await reader.ReadAsync(path, new(Source: "StartLists"))).Records.Single(x => x.Reference == list).ChangedBy);
+        Assert.Equal(["Changed by again · Desktop"], Changes((await reader.ReadDetailAsync(path, list)).Links));
+        static IEnumerable<string> Changes(IEnumerable<AuditLink> links) => links.Select(x => x.Label).Where(x => x.StartsWith("Changed by", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("7")]
+    [InlineData("""{"rows":null}""")]
+    [InlineData("""{"rows":7}""")]
+    [InlineData("""{"rows":[{}]}""")]
+    [InlineData("""{"rows":[7,"text",null]}""")]
+    [InlineData("""{"rows":[{"table":1,"key":2,"action":3}]}""")]
+    [InlineData("""{"rows":[{"table":"Competitors","key":"\ud800","action":"changed","old":{"\ud800":1},"new":{}}]}""")]
+    public async Task ADamagedRecordOfAChangeHidesNothingElse(string details)
+    {
+        using var folder = new Folder();
+        var path = folder.PathFor("damaged.ost");
+        await using (var workspace = new SeriesWorkspace(new SqliteSeriesFileStore())) { await TimingStorageTests.SeedAsync(workspace, path, 1); }
+        var reader = new SqliteAuditTrailReader();
+        var before = (await reader.ReadAsync(path, new())).Records.Count;
+        var competitor = Assert.Single((await reader.ReadAsync(path, new(AuditArea.CurrentState, "Competitors"))).Records);
+        Insert(path, "damaged", "Committed", details);
+        var records = (await reader.ReadAsync(path, new())).Records;
+        Assert.Equal(before + 1, records.Count);
+        Assert.Equal(competitor, Assert.Single((await reader.ReadAsync(path, new(AuditArea.CurrentState, "Competitors"))).Records));
+        Assert.NotEmpty((await reader.ReadDetailAsync(path, competitor.Reference)).Links);
+        var detail = await reader.ReadDetailAsync(path, records.Single(x => x.Summary.StartsWith("damaged", StringComparison.Ordinal)).Reference);
+        Assert.Contains("Change summary unavailable", detail.Text, StringComparison.Ordinal);
+    }
+
+    private static void Insert(string path, string command, string what, string details)
+    {
+        using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        connection.Open();
+        using var insert = connection.CreateCommand();
+        insert.CommandText = """
+            INSERT INTO CommandReceipts (RequestId, Command, Channel, Operator, At) VALUES ($command, $command, 'Desktop', 'x', '2026-12-12T12:00:00+00:00');
+            INSERT INTO ChangeLog (RequestId, Event, At, Operator, Details) VALUES ($command, $event, '2026-12-12T12:00:00+00:00', 'x', $details);
+            """;
+        insert.Parameters.AddWithValue("$command", command); insert.Parameters.AddWithValue("$event", what); insert.Parameters.AddWithValue("$details", details);
+        insert.ExecuteNonQuery();
+    }
+
     [Fact]
     public async Task AFileOfAnEarlierVersionIsReadWithoutTellingWhoChangedIt()
     {
