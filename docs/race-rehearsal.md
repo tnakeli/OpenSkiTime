@@ -144,7 +144,7 @@ Races with an Equivalent Electronic Time are left out, because an EET uses only 
 
 ## Planted faults
 
-A rehearsal that cannot fail proves nothing. `scripts/plant-faults.mjs` plants 44 faults one at a time in a copy of the source, for example rounding instead of truncation, a lost HOLD, a missing audit row or a swapped run, and runs the rehearsal. On 2026-12-27 it noticed all of them. The script tests check that every fault still has its place in the source.
+A rehearsal that cannot fail proves nothing. `scripts/plant-faults.mjs` plants 44 faults one at a time in a copy of the source, for example rounding instead of truncation, a lost HOLD, a missing audit row or a swapped run, and runs the rehearsal. On 2026-12-28 it noticed all of them. The script tests check that every fault still has its place in the source.
 
 ```bash
 node scripts/plant-faults.mjs --workers 3

@@ -355,7 +355,10 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
         Task<List<TimingAuditRow>> AddAsync(SeriesDbContext db)
             => AddTimingAuditRowsAsync(db, listId, expectedVersion, edits, operatorName, reason, at, startsRun, ct);
         if (context is not null) { return (await ChangeAsync(RaceChange.TimingDecision, context, AddAsync, ct)).Select(ToAudit).ToArray(); }
-        // An impulse was assigned to a competitor automatically: the decision is saved, but nobody asked for a change.
+        // An impulse was assigned to a competitor automatically: the decision is saved, but nobody asked for a change. A person's
+        // decision must never lose who asked for it.
+        if (edits is not [{ ReversesId: null, Before: { Bib: null, Ignored: false }, After: { Kind: DecisionKind.Assignment, Bib: not null, Ignored: false } }])
+        { throw new ArgumentNullException(nameof(context), "Only the automatic assignment of an impulse is saved without who asked for it."); }
         using var idleLease = EnterChange(RaceChange.TimingDecision);
         return (await WriteAsync(AddAsync, ct)).Select(ToAudit).ToArray();
     }

@@ -59,9 +59,9 @@ internal sealed partial class SqliteSeriesFileSession
         WHEN EXISTS (SELECT 1 FROM ChangeLog WHERE Id = NEW.Id OR (NEW.Event = 'Committed' AND Event = 'Committed' AND RequestId = NEW.RequestId))
         BEGIN SELECT RAISE(ABORT, 'History is immutable'); END;
         CREATE TRIGGER ChangeLog_OneOpenSend BEFORE INSERT ON ChangeLog
-        WHEN NEW.Event = 'SendStarted'
-            AND (SELECT count(*) FROM ChangeLog WHERE SendKey = NEW.SendKey AND Event = 'SendStarted')
-                > (SELECT count(*) FROM ChangeLog WHERE SendKey = NEW.SendKey AND Event IN ('ResponseReceived', 'Reconciled'))
+        WHEN NEW.Event = 'SendStarted' AND EXISTS (SELECT 1 FROM ChangeLog s WHERE s.SendKey = NEW.SendKey AND s.Event = 'SendStarted'
+            AND NOT EXISTS (SELECT 1 FROM ChangeLog c WHERE c.SendKey = s.SendKey AND c.Id > s.Id
+                AND (c.Event = 'Reconciled' OR (c.Event = 'ResponseReceived' AND c.RequestId = s.RequestId))))
         BEGIN SELECT RAISE(ABORT, 'This content is already being sent'); END;
         """;
 

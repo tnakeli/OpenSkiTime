@@ -17,11 +17,16 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
     private const string ChangedBySql = """
         CASE q.Channel WHEN 'Mcp' THEN 'AI agent' WHEN 'Cli' THEN 'CLI' ELSE q.Channel END || COALESCE(' · ' || q.Client,'')
         """;
-    // The rows that a change wrote, by table: "Competitors added ×12, Participations added ×12".
-    private const string ChangedRowsSql = """
+    // The rows that a record of the change log names. A damaged record names nothing: it must not hide the rest of the trail.
+    private const string NamedRowsSql = """
+        (SELECT n.Id ChangeId,n.Event,j.key Position,json_extract(j.value,'$.table') Source,json_extract(j.value,'$.key') StoredKey,json_extract(j.value,'$.action') Action
+            FROM ChangeLog n, json_each(CASE WHEN json_valid(n.Details) THEN n.Details ELSE '{}' END,'$.rows') j WHERE j.type='object')
+        """;
+    // What a change wrote, by table: "Competitors added ×12, Participations added ×12".
+    private const string ChangedRowsSql = $"""
         COALESCE((SELECT ' · ' || group_concat(d, ', ') FROM (
-            SELECT json_extract(j.value,'$.table') || ' ' || json_extract(j.value,'$.action') || CASE WHEN count(*)>1 THEN ' ×' || count(*) ELSE '' END d
-            FROM json_each(t.Details,'$.rows') j GROUP BY json_extract(j.value,'$.table'),json_extract(j.value,'$.action') ORDER BY min(j.key))),'')
+            SELECT Source || ' ' || Action || CASE WHEN count(*)>1 THEN ' ×' || count(*) ELSE '' END d
+            FROM {NamedRowsSql} WHERE ChangeId=t.Id GROUP BY Source,Action ORDER BY min(Position))),'')
         """;
     private const int MaxLinks = 6; // The buttons must leave room for the text of the record.
     private const string ListJoin = " JOIN StartLists l ON l.Id=t.ListId JOIN Runs r ON r.Id=l.RunId";
@@ -150,10 +155,12 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
         var sources = s_sources.Where(s => s.Area == query.Area && tables.Contains(s.Table) && (query.Source is null || s.Table == query.Source)).ToArray();
         if (sources.Length == 0) { return new([], null); }
         var selects = sources.Select(s => $"SELECT '{s.Table}' Source,t.rowid RowId,{s.Time} At,audit_ticks({s.Time}) SortAt,{s.CompetitionId} CompetitionId,{s.Run} Run,{s.Operator} Operator,{s.Bib} Bib,{s.Summary} Summary,'{s.Provenance}' Provenance,{IdentitySql(s.Table)} StoredKey,{ListSql(s.Table)} ListId FROM {s.From}");
-        // A row can be named by several changes: an event was made by the first one, and a present state is of the last one.
+        // Several changes can name a row. A present state is of the last one. An event is of the one that added it, and one
+        // that is older than the change log has none: a later change of the row, such as a start, did not make it. What was
+        // only asked for or refused wrote nothing.
         var changes = !tables.Contains("ChangeLog") ? "SELECT NULL Source,NULL StoredKey,NULL ChangeId WHERE 0" : $"""
-            SELECT json_extract(j.value,'$.table') Source,json_extract(j.value,'$.key') StoredKey,{(query.Area == AuditArea.CurrentState ? "max" : "min")}(t.Id) ChangeId
-            FROM ChangeLog t, json_each(t.Details,'$.rows') j GROUP BY 1,2
+            SELECT Source,StoredKey,max(ChangeId) ChangeId FROM {NamedRowsSql}
+            WHERE Event='Committed'{(query.Area == AuditArea.CurrentState ? "" : $" AND Action='{ChangeRows.Added}'")} GROUP BY 1,2
             UNION ALL SELECT 'ChangeLog',CAST(t.Id AS TEXT),t.Id FROM ChangeLog t
             """;
         var origins = !tables.Contains("ChangeLog") ? "SELECT NULL Id,NULL Channel,NULL ChangedBy WHERE 0"
@@ -282,9 +289,15 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
                     }
                 }
             }
-            catch (JsonException) { /* Preserve malformed original JSON above; no inferred references. */ }
+            // Text that cannot be read, such as half of a surrogate pair, is not a JSON error.
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { /* Preserve malformed original JSON above; no inferred references. */ }
         }
-        if (source.Table == "ChangeLog") { await AppendChangedRowsAsync(command, values["Details"], text, links, ct); }
+        if (source.Table == "ChangeLog")
+        {
+            try { await AppendChangedRowsAsync(command, values["Details"], text, links, ct); }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or SqliteException { SqliteErrorCode: 1 })
+            { text.AppendLine().AppendLine("Change summary unavailable; the original text is retained above."); }
+        }
         else if (source.Area != AuditArea.RawTiming) { await AppendChangesOfRowAsync(command, source.Table, reference.RowId, links, ct); }
         if (decoderFactory is not null && source.Area == AuditArea.RawTiming)
         { await AppendDecodedAsync(connection, source, values, text, ct); }
@@ -321,14 +334,16 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
         }
     }
 
-    // The latest changes that wrote this record.
+    // The latest changes that wrote this record. An earlier record of the same key, removed before this one, is not this one.
     private static async Task AppendChangesOfRowAsync(SqliteCommand command, string table, long rowId, List<AuditLink> links, CancellationToken ct)
     {
         command.Parameters.Clear(); command.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ChangeLog'";
         if (await command.ExecuteScalarAsync(ct) is null) { return; }
         command.CommandText = $"""
-            SELECT t.Id,q.Command || ' · ' || {ChangedBySql} FROM {ChangeJoin}, json_each(t.Details,'$.rows') j
-            WHERE json_extract(j.value,'$.table')=$table AND json_extract(j.value,'$.key')=(SELECT {IdentitySql(table)} FROM {table} t WHERE t.rowid=$row)
+            WITH named AS MATERIALIZED (SELECT ChangeId,Action FROM {NamedRowsSql}
+                WHERE Event='Committed' AND Source=$table AND StoredKey=(SELECT {IdentitySql(table)} FROM {table} t WHERE t.rowid=$row))
+            SELECT DISTINCT t.Id,q.Command || ' · ' || {ChangedBySql} FROM {ChangeJoin} JOIN named n ON n.ChangeId=t.Id
+            WHERE t.Id>=COALESCE((SELECT max(ChangeId) FROM named WHERE Action='{ChangeRows.Added}'),0)
             ORDER BY t.Id DESC LIMIT {MaxLinks}
             """;
         command.Parameters.AddWithValue("$table", table); command.Parameters.AddWithValue("$row", rowId);

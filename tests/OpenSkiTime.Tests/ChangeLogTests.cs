@@ -114,13 +114,24 @@ public sealed class ChangeLogTests : IDisposable
         var commit = SkiAlpProImport.Build(new(imports, SkiAlpProScope.Run2Times, await file.ReadAsync(), await file.ReadCompetitorDeskAsync(), null, imports.Codex, [], RaceDesk, s_at), s_decoders, Guid.NewGuid);
         await SavedTogetherAsync(nameof(ISkiAlpProImportStore.ApplySkiAlpProImportAsync), c => ((ISkiAlpProImportStore)file).ApplySkiAlpProImportAsync(commit, c));
         revision = await RevisionAsync();
+        await ((ILiveLedgerStore)file).UpdateLiveLedgerAsync(new(planned, Guid.NewGuid(), true, LiveLedgerAction.ReservePreDraw), TestCommand.New(RaceDesk, s_at), default);
         await SavedTogetherAsync(nameof(file.RemoveCompetitionAsync), c => file.RemoveCompetitionAsync(planned, revision, c));
+        Assert.Equal(("removed", """{"WriteSequence":1,"FirstRunPublished":false,"PendingTransition":false}""", 1L), Row("""
+            SELECT json_extract(j.value,'$.action'), json_extract(j.value,'$.old'), 1 FROM ChangeLog t, json_each(t.Details,'$.rows') j
+            WHERE json_extract(j.value,'$.table')='LivePublicationLedger' ORDER BY t.Id DESC LIMIT 1
+            """));
 
         // A new way to change the race must be added here. A file that is being created has nothing to be left half done.
         var changes = typeof(ISeriesFileSession).Assembly.GetTypes().Where(x => x.IsInterface).SelectMany(x => x.GetMethods())
             .Where(x => x.GetParameters().Any(p => p.ParameterType == typeof(CommandContext))).Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
         Assert.Equal(changes.Except([nameof(ISeriesFileStore.CreateAsync)]).Order(StringComparer.Ordinal), _saved.Order(StringComparer.Ordinal));
         await TheAuditTrailTellsWhoMadeEachRecordAsync();
+
+        // Once more over the imported competition: the backup copy made first must not be left behind either.
+        var importedRace = (await file.ReadAsync()).Competitions.Single(x => x.Values.FisCode == imports.Codex && x.Id != race.Id).Id;
+        var again = SkiAlpProImport.Build(new(imports, SkiAlpProScope.Run2Times, await file.ReadAsync(), await file.ReadCompetitorDeskAsync(), importedRace, imports.Codex, [], RaceDesk, s_at), s_decoders, Guid.NewGuid);
+        await SavedTogetherAsync(nameof(ISkiAlpProImportStore.ApplySkiAlpProImportAsync), c => ((ISkiAlpProImportStore)file).ApplySkiAlpProImportAsync(again, c));
+        Assert.Equal((Key(importedRace), "replaced", 1L), Row("SELECT json_extract(j.value,'$.key'), json_extract(j.value,'$.action'), 1 FROM ChangeLog t, json_each(t.Details,'$.rows') j WHERE json_extract(j.value,'$.action')='replaced'"));
     }
 
     // Every record that a change wrote and that is still in the file is found by the name the history gives it.
@@ -129,7 +140,7 @@ public sealed class ChangeLogTests : IDisposable
         var reader = new SqliteAuditTrailReader();
         var named = Read(connection => RaceRecording.Rows(connection, """
             SELECT DISTINCT json_extract(j.value,'$.table'), json_extract(j.value,'$.key') FROM ChangeLog t, json_each(t.Details,'$.rows') j
-            WHERE NOT EXISTS (SELECT 1 FROM ChangeLog l, json_each(l.Details,'$.rows') r WHERE l.Id >= t.Id AND json_extract(r.value,'$.action')='removed'
+            WHERE NOT EXISTS (SELECT 1 FROM ChangeLog l, json_each(l.Details,'$.rows') r WHERE (l.Id, r.key) >= (t.Id, j.key) AND json_extract(r.value,'$.action')='removed'
                 AND json_extract(r.value,'$.table')=json_extract(j.value,'$.table') AND json_extract(r.value,'$.key')=json_extract(j.value,'$.key'))
             """).Select(x => ((string)x[0].Value!, (string)x[1].Value!)).ToHashSet());
         var shown = new HashSet<(string, string)>();
@@ -232,12 +243,71 @@ public sealed class ChangeLogTests : IDisposable
         Assert.Equal(before, Everything());
     }
 
+    // Only the automatic assignment of an impulse may be saved without who asked for it.
+    [Fact]
+    public async Task ADecisionOfAPersonIsNotSavedWithoutWhoAskedForIt()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(s_decoders), s_decoders);
+        _path = Path.Combine(_root, "decisions.ost");
+        var list = await TimingStorageTests.SeedAsync(workspace, _path, 2);
+        await workspace.CloseAsync();
+        await using var file = await new SqliteSeriesFileStore().OpenAsync(_path);
+        var timing = (ITimingStore)file;
+        var capture = await timing.BeginCaptureAsync(list.Id, new("Timing", "Synthetic", TimingRulesTests.Date), "Timer", s_at);
+        await timing.AppendRawAsync(new(capture.Id, 1, s_at, "alge-ascii/v1", "Synthetic", "1", Encoding.ASCII.GetBytes(" 0001 C0 12:00:00.0000\r")));
+        var observation = TimingReplay.Restore(await timing.ReadTimingAsync(list.Id), s_decoders).Observations[0].Observation.Key;
+        var athlete = list.Plan.Entries[0].Entrant.CompetitorId;
+        var free = new TimingDecision(DecisionKind.Assignment, observation);
+        var assigned = free with { Bib = 1 };
+        (TimingDecision Before, TimingDecision After, long? Reverses)[] byPerson =
+        [
+            (new(DecisionKind.Status, CompetitorId: athlete), new(DecisionKind.Status, CompetitorId: athlete, Status: TimingStatus.DNS), null),
+            (free, free with { Ignored = true }, null),
+            (assigned, free, null),
+            (free, assigned, 1)
+        ];
+        var before = Everything();
+        foreach (var (old, next, reverses) in byPerson)
+        { await Assert.ThrowsAsync<ArgumentNullException>(() => timing.AppendTimingAuditAsync(list.Id, 0, old, next, "Timer", "Test", s_at, context: null, reverses)); }
+        Assert.Equal(before, Everything());
+        await timing.AppendTimingAuditAsync(list.Id, 0, free, assigned, "Timer", "Explicit device bib", s_at, context: null, startsRun: true);
+        Assert.Contains(observation, Everything(), StringComparison.Ordinal);
+        await timing.EndCaptureAsync(capture.Id, s_at);
+    }
+
+    // The same setting saved again is not a change, and a change that the history may not tell still says who made it.
+    [Fact]
+    public async Task APdfSettingLeavesARecordOnlyWhenItChanges()
+    {
+        await SeedHistoryAsync();
+        await using var file = await new SqliteSeriesFileStore().OpenAsync(_path);
+        var pdfs = (IPdfFactoryStore)file;
+        var bytes = Encoding.ASCII.GetBytes("%PDF-1.7\nfirst\n%%EOF\n");
+        var id = Guid.NewGuid();
+        var report = CustomPdfInfo.IdPrefix + id.ToString("N");
+        await pdfs.AddCustomPdfAsync(new(id, "Course", CustomPdfScope.Series, null, "course.pdf", bytes.Length, CustomPdfRules.Sha256(bytes), s_at, s_at), bytes, TestCommand.New(RaceDesk, s_at));
+        await pdfs.SavePrintProfileAsync(new(TopMm: 20), TestCommand.New(RaceDesk, s_at));
+        await pdfs.SetPdfLiveAsync(report, true, CustomPdfRules.Sha256(bytes), TestCommand.New(RaceDesk, s_at));
+        long Records() => Read(connection => (long)RaceRecording.Rows(connection, "SELECT count(*) FROM CommandReceipts").Single()[0].Value!);
+        var records = Records();
+        await pdfs.SavePrintProfileAsync(new(TopMm: 20), TestCommand.New(RaceDesk, s_at));
+        await pdfs.SetPdfLiveAsync(report, true, CustomPdfRules.Sha256(bytes), TestCommand.New(RaceDesk, s_at));
+        Assert.Equal(records, Records());
+
+        await pdfs.RenameCustomPdfAsync(id, "Course map", s_at, TestCommand.New("Renamer", s_at));
+        Assert.Equal(records + 1, Records());
+        Assert.Equal(("Renamer", $$"""{"change":"PdfSettings","rows":[{"table":"PdfFactory","key":"{{report}}","action":"changed"}]}""", 1L),
+            Row("SELECT Operator, Details, 1 FROM ChangeLog ORDER BY Id DESC LIMIT 1"));
+    }
+
     // Two processes cannot both send the same content: the second one finds the first one's record.
     [Fact]
     public async Task OnlyOneSendOfTheSameContentIsOpenAtATime()
     {
         await SeedHistoryAsync();
-        void Send(string what, string key) => Execute("INSERT INTO ChangeLog (RequestId, Event, At, Operator, Details, SendKey) SELECT RequestId, '" + what + "', At, Operator, '{}', '" + key + "' FROM CommandReceipts LIMIT 1");
+        Execute("INSERT INTO CommandReceipts (RequestId, Command, Channel, Operator, At) VALUES ('later', 'send', 'Desktop', 'x', '2026-12-12')");
+        void Send(string what, string key, bool later = false) => Execute("INSERT INTO ChangeLog (RequestId, Event, At, Operator, Details, SendKey) SELECT RequestId, '" + what + "', At, Operator, '{}', '" + key
+            + "' FROM CommandReceipts WHERE (RequestId = 'later') = " + (later ? "1" : "0") + " LIMIT 1");
         Send("SendStarted", "a");
         Send("SendStarted", "b");
         Assert.Throws<SqliteException>(() => Send("SendStarted", "a"));
@@ -249,6 +319,16 @@ public sealed class ChangeLogTests : IDisposable
         Send("ResponseReceived", "a");
         Send("SendStarted", "a");
         Assert.Throws<SqliteException>(() => Send("SendStarted", "a"));
+        // The sender answers several times, or after a person decided the matter: that does not open the way for two others.
+        Send("Reconciled", "a");
+        Send("ResponseReceived", "a");
+        Send("ResponseReceived", "a");
+        Send("SendStarted", "a", later: true);
+        Assert.Throws<SqliteException>(() => Send("SendStarted", "a"));
+        Send("ResponseReceived", "a");
+        Assert.Throws<SqliteException>(() => Send("SendStarted", "a"));
+        Send("ResponseReceived", "a", later: true);
+        Send("SendStarted", "a");
         Assert.Throws<SqliteException>(() => Execute("INSERT INTO ChangeLog (RequestId, Event, At, Operator, Details) SELECT RequestId, 'SendStarted', At, Operator, '{}' FROM CommandReceipts LIMIT 1"));
     }
 
@@ -318,6 +398,7 @@ public sealed class ChangeLogTests : IDisposable
         var report = Assert.Single(await reports.ReadApprovedTimingReportsAsync(race.Id));
         revision = await RevisionAsync();
         await SavedTogetherAsync(nameof(ITimingReportStore.SaveTimingReportSubmissionAsync), c => reports.SaveTimingReportSubmissionAsync(new(report.Id, Guid.NewGuid(), "TEST accepted", "{}", s_at), revision, c));
+        Assert.Equal((Key(race.Id), "TimingReport", 1L), Row("SELECT CompetitionId, Command, 1 FROM CommandReceipts ORDER BY rowid DESC LIMIT 1"));
     }
 
     private async Task PdfsAsync(IPdfFactoryStore pdfs)

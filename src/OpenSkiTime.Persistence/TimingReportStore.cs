@@ -75,8 +75,9 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         { throw new DomainValidationException("The timing report submission status is invalid."); }
         var result = await WriteDeskAsync(RaceChange.TimingReport, context, async (db, series) =>
         {
-            if (!await db.Set<ApprovedTimingReportRow>().AnyAsync(x => x.Id == submission.ApprovalId, ct))
-            { throw new DomainValidationException("The approved timing report no longer exists."); }
+            var competitionId = await db.Set<ApprovedTimingReportRow>().Where(x => x.Id == submission.ApprovalId).Select(x => (Guid?)x.CompetitionId).SingleOrDefaultAsync(ct)
+                ?? throw new DomainValidationException("The approved timing report no longer exists.");
+            db.About(competitionId);
             db.Add(new TimingReportSubmissionRow { ApprovalId = submission.ApprovalId, Uuid = submission.Uuid,
                 Status = submission.Status, Response = submission.Response, At = submission.At }); return 0;
         }, expectedSeriesRevision, ct);

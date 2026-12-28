@@ -68,8 +68,11 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
             CustomPdfInfo.TryParseReportId(reportId, out _) ? reportId : null, enabled ? expectedSha256 : null);
     }
 
-    private Task<bool> SavePdfSettingAsync(string id, string json, CommandContext context, CancellationToken ct, string? requiredKey = null, string? expectedSha256 = null)
-        => ChangePdfAsync(RaceChange.PdfSettings, context, async pdf =>
+    private async Task SavePdfSettingAsync(string id, string json, CommandContext context, CancellationToken ct, string? requiredKey = null, string? expectedSha256 = null)
+    {
+        // The template of a print profile can be a large PDF: what the history tells of it is ready before timing has to wait.
+        var history = ForHistory(id, json);
+        await ChangePdfAsync(RaceChange.PdfSettings, context, async pdf =>
         {
             if (requiredKey is not null)
             {
@@ -81,7 +84,8 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
                     && !string.Equals(StoredJson.Read<StoredCustomPdf>(storedJson, "custom PDF metadata").PdfHash, expectedSha256, StringComparison.Ordinal))
                 { throw new DomainValidationException("This custom PDF was replaced in the meantime. Review the current PDF in PDF Factory, then tick Live again."); }
             }
-            await UpsertAsync(pdf, id, json, ct);
+            await UpsertAsync(pdf, id, json, ct, history);
             return true;
         }, ct);
+    }
 }

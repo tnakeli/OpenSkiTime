@@ -242,7 +242,8 @@ internal sealed partial class CrashedRace
     private string[] Sent(string device, int steps) => _recording.Script.Steps.Take(steps).Select(x => x.Sent()).OfType<DeviceSends>().Where(x => x.Device == device).SelectMany(x => x.Packets).Select(ScriptedTimingDevices.Envelope).ToArray();
 
     // What had not reached the file is read from the memory of the device and given again, in whole lines. A line that was
-    // saved is not given again: when the record number does not rise, the application rightly doubts the clock.
+    // saved is not given again, not even one that the device had sent twice: its memory holds the record once, and when the
+    // record number does not rise, the application rightly doubts the clock.
     private DeviceSends? Missing(IReadOnlyDictionary<string, IReadOnlyList<string>> journal, int done, DeviceSends sent)
     {
         var count = Math.Max(0, journal[sent.Device].Count - Sent(sent.Device, done).Length);

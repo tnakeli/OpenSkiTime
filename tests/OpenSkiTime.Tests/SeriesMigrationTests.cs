@@ -168,7 +168,7 @@ public sealed class SeriesMigrationTests : IDisposable
         SqliteCommits.Watch((file, done) =>
         {
             if (done != saved || !string.Equals(file, path, StringComparison.OrdinalIgnoreCase)) { return; }
-            foreach (var suffix in (string[])["", "-wal"]) { if (File.Exists(path + suffix)) { File.Copy(path + suffix, left + suffix, overwrite: true); } }
+            foreach (var suffix in (string[])["", "-journal", "-wal"]) { if (File.Exists(path + suffix)) { File.Copy(path + suffix, left + suffix, overwrite: true); } }
         });
         try { await new SqliteSeriesFileStore().UpgradeAsync(path); }
         finally { SqliteCommits.Watch(null); }
