@@ -898,6 +898,102 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    public async Task AiControlCheckBoxesReflectActiveAccessEvenWhenSavingFails()
+    {
+        var root = AuditFolder();
+        try
+        {
+            var preferences = new UiPreferencesStore(root);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+                deviceCatalog: new FakeDeviceCatalog());
+            var window = new MainWindow { DataContext = vm, Width = 980, Height = 680, WindowState = WindowState.Normal };
+            window.Show();
+            try
+            {
+                await vm.Navigation.ShowSettingsTabAsync(Array.IndexOf(MainWindow.SettingsTabs, "AI control"));
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+                var settings = window.GetVisualDescendants().OfType<SettingsView>().Single();
+                var names = settings.FindControl<CheckBox>("ToggleAiPseudonymsButton")!;
+                var read = settings.FindControl<CheckBox>("ToggleAiControlButton")!;
+                var edit = settings.FindControl<CheckBox>("ToggleAiChangesButton")!;
+                var skip = settings.FindControl<CheckBox>("ToggleAiApprovalsButton")!;
+                var retry = settings.FindControl<Button>("RetryAiDisableButton")!;
+                var details = settings.FindControl<Expander>("AiWindowDetails")!;
+                var link = settings.FindControl<HyperlinkButton>("AiSetupLink")!;
+                Assert.Equal(new Uri("https://github.com/tnakeli/openskitime-ai"), link.NavigateUri);
+                Assert.False(details.IsEffectivelyVisible);
+                Assert.False(names.IsChecked);
+                Assert.False(read.IsChecked);
+                Assert.False(edit.IsEffectivelyVisible);
+                Assert.False(skip.IsEffectivelyVisible);
+                Assert.False(retry.IsEffectivelyVisible);
+
+                vm.Window.ChangingSeriesFile = true;
+                PressSettingsControl(window, names);
+                await vm.Control.ToggleAiPseudonymsCommand.ExecutionTask!;
+                Assert.False(names.IsChecked);
+                vm.Window.ChangingSeriesFile = false;
+                PressSettingsControl(window, names);
+                await vm.Control.ToggleAiPseudonymsCommand.ExecutionTask!;
+                Assert.True(names.IsChecked);
+                Assert.True(preferences.Load().AiPseudonyms);
+                PressSettingsControl(window, read);
+                await vm.Control.ToggleAiControlCommand.ExecutionTask!;
+                Assert.True(read.IsChecked);
+                Assert.True(details.IsEffectivelyVisible);
+                Assert.False(details.IsExpanded);
+                Assert.True(edit.IsEffectivelyVisible);
+                Assert.False(edit.IsChecked);
+                PressSettingsControl(window, edit);
+                await vm.Control.ToggleAiChangesCommand.ExecutionTask!;
+                Assert.True(edit.IsChecked);
+                Assert.True(skip.IsEffectivelyVisible);
+                Assert.False(skip.IsChecked);
+                PressSettingsControl(window, skip);
+                await vm.Control.ToggleAiApprovalsCommand.ExecutionTask!;
+                Assert.True(skip.IsChecked);
+                Assert.True(preferences.Load().SkipAiApprovals);
+                window.UpdateLayout();
+                Assert.Equal(Assert.IsType<StackPanel>(details.Parent).Bounds.Width, details.Bounds.Width);
+                CaptureSettingsWindow(window, 980, 680, "AI-enabled");
+                details.IsExpanded = true;
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+                var id = settings.FindControl<SelectableTextBlock>("AiWindowId")!;
+                Assert.True(id.IsEffectivelyVisible);
+                Assert.Equal(Assert.Single(InstanceRecord.ReadAll(root)).Instance.ToString(), id.Text);
+                PressSettingsControl(window, edit);
+                await vm.Control.ToggleAiChangesCommand.ExecutionTask!;
+                Assert.False(edit.IsChecked);
+                Assert.False(skip.IsChecked);
+                Assert.False(skip.IsEffectivelyVisible);
+
+                // A failed save must leave the listener off and offer a retry that cannot enable it.
+                using (File.Open(Path.Combine(root, "ui-preferences.json.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                    PressSettingsControl(window, read);
+                    await vm.Control.ToggleAiControlCommand.ExecutionTask!;
+                }
+                Assert.False(read.IsChecked);
+                Assert.False(details.IsEffectivelyVisible);
+                Assert.Empty(InstanceRecord.ReadAll(root));
+                Assert.True(preferences.Load().AiControl);
+                Assert.False(read.IsEffectivelyEnabled);
+                Assert.True(retry.IsEffectivelyVisible);
+                PressSettingsControl(window, retry);
+                await vm.Control.ToggleAiControlCommand.ExecutionTask!;
+                Assert.False(retry.IsEffectivelyVisible);
+                Assert.False(preferences.Load().AiControl);
+                Assert.True(read.IsEffectivelyEnabled);
+                Assert.False(read.IsChecked);
+                Assert.True(names.IsChecked);
+            }
+            finally { window.Close(); }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public async Task AiControlRequiresOptInAndDisablingItRemovesTheListenerAndLocalConsent()
     {
         var root = AuditFolder();
@@ -921,10 +1017,12 @@ public partial class DesktopWorkflowTests
                     vm.Settings.SelectedSettingsTab = Array.IndexOf(MainWindow.SettingsTabs, "AI control");
                     await vm.Navigation.ShowSettingsCommand.ExecuteAsync(null);
                     window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
-                    var button = window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "ToggleAiControlButton");
+                    var button = window.GetVisualDescendants().OfType<CheckBox>().Single(x => x.Name == "ToggleAiControlButton");
                     Assert.True(button.IsEffectivelyVisible);
                     Assert.Same(vm.Control.ToggleAiControlCommand, button.Command);
-                    await vm.Control.ToggleAiControlCommand.ExecuteAsync(null);
+                    PressSettingsControl(window, button);
+                    await vm.Control.ToggleAiControlCommand.ExecutionTask!;
+                    Assert.True(button.IsChecked);
                     Assert.True(vm.Control.AiControlEnabled);
                     var record = Assert.Single(InstanceRecord.ReadAll(root));
                     Assert.Contains(record.Instance.ToString(), vm.Control.AiControlInstance, StringComparison.Ordinal);

@@ -2,6 +2,14 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 namespace OpenSkiTime.Desktop;
+
+// The command can fail or be refused. Only the access actually in effect may change the check mark.
+public sealed class AccessCheckBox : CheckBox
+{
+    protected override Type StyleKeyOverride => typeof(CheckBox);
+    protected override void Toggle() { }
+}
+
 public sealed partial class SettingsView : UserControl
 {
     private bool _openingSkiAlpPro;
