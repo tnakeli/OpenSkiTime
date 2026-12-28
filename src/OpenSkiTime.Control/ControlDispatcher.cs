@@ -22,8 +22,7 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { throw new ControlException(ControlErrors.Blocked, "Only the operator can do this in OpenSkiTime."); }
         if (changes() is not { } coordinator)
         { throw new ControlException(ControlErrors.Blocked, "Change access is off. The operator can allow changes in Settings."); }
-        if (command.Name is "weather.places" or "weather.hours" or "fis.calendar" or "fis.check" or "fis.race" or "fis.courses" or
-            "fissi.preview" or "points.download")
+        if (ChangeRequests.IsLookup(command.Name))
         { return coordinator.StartLookupAsync(client, request, token => PrepareLookupAsync(client, command, request, coordinator, token), ct); }
         if (command.Name == "app.navigate")
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareNavigationAsync(client, command, request, token), ct); }

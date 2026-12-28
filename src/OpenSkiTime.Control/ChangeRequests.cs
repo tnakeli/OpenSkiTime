@@ -44,6 +44,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
     {
         RequestEvent.Started or RequestEvent.Committed when _lookups.TryGetValue(id, out var operation) =>
             LookupReply(id, operation),
+        RequestEvent.Committed when IsLookup(record.Command) => Error(id, ControlErrors.Conflict, LookupUnavailable),
         RequestEvent.Committed when record.Revision is { } revision =>
             new(id, JsonSerializer.SerializeToElement(new { revision = revision.ToString(System.Globalization.CultureInfo.InvariantCulture) })),
         RequestEvent.ApprovalAsked when _pending.TryGetValue(id, out var item) && item.Context.Origin.ConnectionId == record.ConnectionId &&

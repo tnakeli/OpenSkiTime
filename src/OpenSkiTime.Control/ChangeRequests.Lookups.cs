@@ -29,6 +29,11 @@ public sealed partial class ChangeRequests
 
     private readonly ConcurrentDictionary<Guid, Lookup> _lookups = new();
 
+    internal static bool IsLookup(string command) => command is "weather.places" or "weather.hours" or "fis.calendar" or
+        "fis.check" or "fis.race" or "fis.courses" or "fissi.preview" or "points.download";
+
+    private const string LookupUnavailable = "This lookup is unavailable or has expired. Start a new lookup.";
+
     private bool Current(Lookup work) => work.Context.Target!.Generation == workspace.Session.Generation &&
         work.Expires > Now && Volatile.Read(ref _paused) == 0;
 
@@ -37,14 +42,14 @@ public sealed partial class ChangeRequests
         foreach (var (id, lookup) in _lookups)
         {
             if (Current(lookup)) { continue; }
-            if (_lookups.TryRemove(id, out var removed))
+            if (lookup.Completion.Task.IsCompleted)
             {
-                if (!removed.Completion.Task.IsCompleted)
-                {
-                    try { _ = removed.Cancellation.CancelAsync(); }
-                    catch (ObjectDisposedException) { /* Finished between the check and cancellation. */ }
-                }
+                _lookups.TryRemove(id, out _);
+                continue;
             }
+            // Keep the task until its final receipt is durable so a concurrent close can drain it.
+            try { _ = lookup.Cancellation.CancelAsync(); }
+            catch (ObjectDisposedException) { /* Finished between the check and cancellation. */ }
         }
     }
 
@@ -55,11 +60,12 @@ public sealed partial class ChangeRequests
         // FetchAsync waits through a cancellable proxy, even if an HTTP handler ignores cancellation.
         // Allow the local receipt to finish before the user closes the application.
         await Task.WhenAll(outstanding);
+        _lookups.Clear();
     }
 
     private ControlReply LookupReply(Guid id, Lookup work)
     {
-        if (!Current(work)) { return Conflict(id); }
+        if (!Current(work)) { return Error(id, ControlErrors.Conflict, LookupUnavailable); }
         var done = work.Completion.Task;
         if (done.IsCompletedSuccessfully && done.Result is null)
         { return Error(id, ControlErrors.Failed, "Lookup failed. Check the service and its saved settings in OpenSkiTime."); }
@@ -128,7 +134,7 @@ public sealed partial class ChangeRequests
     private Lookup GetLookup(Guid id)
     {
         if (!_lookups.TryGetValue(id, out var lookup) || !Current(lookup))
-        { throw new ControlException(ControlErrors.Conflict, "This lookup is unavailable or has expired. Start a new lookup."); }
+        { throw new ControlException(ControlErrors.Conflict, LookupUnavailable); }
         return lookup;
     }
 

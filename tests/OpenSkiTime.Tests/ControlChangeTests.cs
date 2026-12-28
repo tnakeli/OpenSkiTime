@@ -307,6 +307,23 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DiscardedLookupCannotBeReplayedAsASavedEventChange()
+    {
+        _allow = true;
+        var place = new { request_id = Guid.NewGuid(), basis = await Basis("app.status"), location = "Slope" };
+        var (operation, _) = await Lookup("weather.places", place);
+        await _workspace.OpenAsync(FileName);
+        await _requests.ExpireAsync();
+
+        var repeated = await Send("weather.places", place, operation);
+        Assert.Equal(ControlErrors.Conflict, repeated.Error?.Code);
+        Assert.Null(repeated.Result);
+        var waited = await Send("requests.wait", new { request_id = operation, seconds = 0 }, operation);
+        Assert.Equal(ControlErrors.Conflict, waited.Error?.Code);
+        Assert.Equal(1, _weather.Searches);
+    }
+
+    [Fact]
     public async Task TurningOffAccessCancelsLookupsAndNeverRunsTheSameRequestAgain()
     {
         _allow = true;
