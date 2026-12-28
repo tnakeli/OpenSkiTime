@@ -55,24 +55,24 @@ public sealed class LaterRunSourceViewTests
                 await timing.CorrectStatusesAsync([second.Plan.Entries[0].Bib], TimingStatus.DSQ, "Test", "Jury decision");
             }
             await using var viewWorkspace = new SeriesWorkspace(new SqliteSeriesFileStore(new AlgeDecoderFactory()), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(viewWorkspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(x => x.Id == competition.Id), 2));
-            Assert.NotNull(vm.DrawRevision);
-            Assert.False(vm.CanExportDraw);
-            Assert.Contains("Run 1 results changed after the Run 2 start list was created", vm.DrawHelp, StringComparison.Ordinal);
-            Assert.Contains("Bib 3 ", vm.DrawHelp, StringComparison.Ordinal);
-            Assert.DoesNotContain("VIEWER", vm.DrawHelp, StringComparison.Ordinal);
-            var listed = vm.DrawRevision!.Revision;
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.True(vm.IsError);
-            Assert.Contains("Bib 3 to position 3", vm.StatusMessage, StringComparison.Ordinal);
-            Assert.DoesNotContain("VIEWER", vm.StatusMessage, StringComparison.Ordinal);
-            Assert.Equal(listed, vm.DrawRevision!.Revision);
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal(listed + 1, vm.DrawRevision!.Revision);
-            Assert.True(vm.CanExportDraw);
+            using var vm = new DesktopViewModels(viewWorkspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(x => x.Id == competition.Id), 2));
+            Assert.NotNull(vm.Draw.DrawRevision);
+            Assert.False(vm.Draw.CanExportDraw);
+            Assert.Contains("Run 1 results changed after the Run 2 start list was created", vm.Draw.DrawHelp, StringComparison.Ordinal);
+            Assert.Contains("Bib 3 ", vm.Draw.DrawHelp, StringComparison.Ordinal);
+            Assert.DoesNotContain("VIEWER", vm.Draw.DrawHelp, StringComparison.Ordinal);
+            var listed = vm.Draw.DrawRevision!.Revision;
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.True(vm.Window.IsError);
+            Assert.Contains("Bib 3 to position 3", vm.Window.StatusMessage, StringComparison.Ordinal);
+            Assert.DoesNotContain("VIEWER", vm.Window.StatusMessage, StringComparison.Ordinal);
+            Assert.Equal(listed, vm.Draw.DrawRevision!.Revision);
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal(listed + 1, vm.Draw.DrawRevision!.Revision);
+            Assert.True(vm.Draw.CanExportDraw);
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -122,17 +122,17 @@ public sealed class LaterRunSourceViewTests
                 await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: slowest.Entrant.CompetitorId, Hundredths: 6050), "Test", "Retimed");
             }
             await using var viewWorkspace = new SeriesWorkspace(new SqliteSeriesFileStore(new AlgeDecoderFactory()), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(viewWorkspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(x => x.Id == competition.Id), 2));
-            Assert.NotNull(vm.DrawRevision);
-            Assert.True(vm.CanExportDraw);
-            Assert.DoesNotContain("results changed", vm.DrawHelp, StringComparison.Ordinal);
-            var listed = vm.DrawRevision!.Revision;
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal(listed + 1, vm.DrawRevision!.Revision);
-            Assert.Equal(3, vm.DrawRevision.Plan.Entries.Single(x => x.Entrant.CompetitorId == movedCompetitor).Position);
+            using var vm = new DesktopViewModels(viewWorkspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(x => x.Id == competition.Id), 2));
+            Assert.NotNull(vm.Draw.DrawRevision);
+            Assert.True(vm.Draw.CanExportDraw);
+            Assert.DoesNotContain("results changed", vm.Draw.DrawHelp, StringComparison.Ordinal);
+            var listed = vm.Draw.DrawRevision!.Revision;
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal(listed + 1, vm.Draw.DrawRevision!.Revision);
+            Assert.Equal(3, vm.Draw.DrawRevision.Plan.Entries.Single(x => x.Entrant.CompetitorId == movedCompetitor).Position);
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -174,13 +174,13 @@ public sealed class LaterRunSourceViewTests
                     "Test", "Run 2", DateTimeOffset.UnixEpoch, null));
             }
             await using var viewWorkspace = new SeriesWorkspace(new SqliteSeriesFileStore(new AlgeDecoderFactory()), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(viewWorkspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(x => x.Id == competition.Id), 2));
-            Assert.NotNull(vm.DrawRevision);
-            Assert.True(vm.CanExportDraw);
-            Assert.DoesNotContain("incomplete", vm.DrawHelp, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("loaded from Timing", vm.DrawHelp, StringComparison.Ordinal);
+            using var vm = new DesktopViewModels(viewWorkspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(x => x.Id == competition.Id), 2));
+            Assert.NotNull(vm.Draw.DrawRevision);
+            Assert.True(vm.Draw.CanExportDraw);
+            Assert.DoesNotContain("incomplete", vm.Draw.DrawHelp, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("loaded from Timing", vm.Draw.DrawHelp, StringComparison.Ordinal);
         }
         finally { Directory.Delete(folder, true); }
     }

@@ -39,74 +39,82 @@ public partial class DesktopWorkflowTests
             runOne = Assert.Single(lists.Revisions);
             var secondPlan = FisStartOrder.SecondRun(runOne, [new(saved.Value.Id, FinishStatus.Finished, 6000)]);
             await workspace.SaveStartListAsync(new(secondPlan, lists.SeriesRevision, "Operator", "Synthetic second run", at));
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new(folder), reportDefaultsStore: new(folder), timingDeviceCache: new(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(first, 2));
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.True(vm.IsActiveRaceDestination(first.Id, 2, WorkspaceSection.Timing));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(first, 2));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.True(vm.Navigation.IsActiveRaceDestination(first.Id, 2, WorkspaceSection.Timing));
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800 };
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             try
             {
+                var views = window.GetVisualDescendants().ToList();
+                Assert.Same(vm.Timing, Assert.Single(views.OfType<TimingView>()).DataContext);
+                Assert.Same(vm.Results, Assert.Single(views.OfType<ResultsView>()).DataContext);
+                Assert.Same(vm.TimingReport, Assert.Single(views.OfType<TimingReportView>()).DataContext);
+                Assert.Same(vm.PdfFactory, Assert.Single(views.OfType<PdfFactoryView>()).DataContext);
+                Assert.Same(vm.Draw, Assert.Single(views.OfType<DrawView>()).DataContext);
+                Assert.Same(vm.RaceSetup, Assert.Single(views.OfType<RaceSetupView>()).DataContext);
+                Assert.Same(vm.AuditTrail, Assert.Single(views.OfType<AuditTrailView>()).DataContext);
                 var heading = window.FindControl<TextBlock>("ActiveRaceTitleText")!;
-                Assert.Contains("Run 2", vm.ActiveRaceLabel, StringComparison.Ordinal);
+                Assert.Contains("Run 2", vm.Navigation.ActiveRaceLabel, StringComparison.Ordinal);
                 (await OpenCompetitionNavigationAsync(window, vm, "ResultsMenuButton", "SL1")).Hide();
-                Assert.True(vm.IsResultsSection);
-                Assert.Equal(first.Id, vm.ResultsCompetition!.Id);
+                Assert.True(vm.Navigation.IsResultsSection);
+                Assert.Equal(first.Id, vm.Results.ResultsCompetition!.Id);
                 AssertCompetitionOnlySelection(window, vm, heading, "SL1");
                 Assert.DoesNotContain(window.GetVisualDescendants().OfType<ResultsView>().Single()
-                    .GetVisualDescendants().OfType<ComboBox>(), box => ReferenceEquals(box.ItemsSource, vm.FisCompetitions));
+                    .GetVisualDescendants().OfType<ComboBox>(), box => ReferenceEquals(box.ItemsSource, vm.Series.FisCompetitions));
                 (await OpenCompetitionNavigationAsync(window, vm, "TimingReportMenuButton", "SL1")).Hide();
-                Assert.True(vm.IsTimingReportSection);
-                Assert.Equal(first.Id, vm.ReportCompetition!.Id);
+                Assert.True(vm.Navigation.IsTimingReportSection);
+                Assert.Equal(first.Id, vm.TimingReport.ReportCompetition!.Id);
                 AssertCompetitionOnlySelection(window, vm, heading, "SL1");
                 (await OpenCompetitionNavigationAsync(window, vm, "PdfFactoryButton", "SL1")).Hide();
-                Assert.True(vm.IsPdfFactorySection);
-                Assert.Equal(first.Id, vm.PdfCompetition!.Id);
+                Assert.True(vm.Navigation.IsPdfFactorySection);
+                Assert.Equal(first.Id, vm.PdfFactory.PdfCompetition!.Id);
                 AssertCompetitionOnlySelection(window, vm, heading, "SL1");
-                Assert.True(vm.IsActiveRaceDestination(first.Id, 2, WorkspaceSection.Timing));
-                await vm.OpenTimingRunCommand.ExecuteAsync(vm.ActiveRaceDestination);
-                Assert.Equal(2, vm.TimingRun);
-                Assert.Contains("Run 2", vm.ActiveRaceLabel, StringComparison.Ordinal);
+                Assert.True(vm.Navigation.IsActiveRaceDestination(first.Id, 2, WorkspaceSection.Timing));
+                await vm.Timing.OpenTimingRunCommand.ExecuteAsync(vm.Navigation.ActiveRaceDestination);
+                Assert.Equal(2, vm.Timing.TimingRun);
+                Assert.Contains("Run 2", vm.Navigation.ActiveRaceLabel, StringComparison.Ordinal);
 
                 var resultsMenu = await OpenCompetitionNavigationAsync(window, vm, "ResultsMenuButton", "SL1");
-                var second = vm.FisCompetitions.Single(x => x.Values.ShortLabel == "SL2");
+                var second = vm.Series.FisCompetitions.Single(x => x.Values.ShortLabel == "SL2");
                 var resultsChoice = resultsMenu.Items.OfType<MenuItem>().Single(item => Equals(item.CommandParameter, second));
                 resultsChoice.Command!.Execute(resultsChoice.CommandParameter);
-                await vm.SelectActiveCompetitionCommand.ExecutionTask!;
+                await vm.Results.SelectActiveCompetitionCommand.ExecutionTask!;
                 resultsMenu.Hide();
-                Assert.True(vm.IsResultsSection);
-                Assert.Equal(second.Id, vm.ResultsCompetition!.Id);
+                Assert.True(vm.Navigation.IsResultsSection);
+                Assert.Equal(second.Id, vm.Results.ResultsCompetition!.Id);
                 AssertCompetitionOnlySelection(window, vm, heading, "SL2");
                 var reportMenu = await OpenCompetitionNavigationAsync(window, vm, "TimingReportMenuButton", "SL2");
-                Assert.Equal(second.Id, vm.ReportCompetition!.Id);
+                Assert.Equal(second.Id, vm.TimingReport.ReportCompetition!.Id);
                 var reportChoice = reportMenu.Items.OfType<MenuItem>().Single(item => item.CommandParameter is CompetitionDetails race && race.Id == first.Id);
                 reportChoice.Command!.Execute(reportChoice.CommandParameter);
-                await vm.SelectActiveCompetitionCommand.ExecutionTask!;
+                await vm.Results.SelectActiveCompetitionCommand.ExecutionTask!;
                 reportMenu.Hide();
-                Assert.True(vm.IsTimingReportSection);
-                Assert.Equal(first.Id, vm.ReportCompetition!.Id);
+                Assert.True(vm.Navigation.IsTimingReportSection);
+                Assert.Equal(first.Id, vm.TimingReport.ReportCompetition!.Id);
                 var pdfMenu = await OpenCompetitionNavigationAsync(window, vm, "PdfFactoryButton", "SL1");
                 var pdfChoice = pdfMenu.Items.OfType<MenuItem>().Single(item => Equals(item.CommandParameter, second));
                 pdfChoice.Command!.Execute(pdfChoice.CommandParameter);
-                await vm.SelectActiveCompetitionCommand.ExecutionTask!;
+                await vm.Results.SelectActiveCompetitionCommand.ExecutionTask!;
                 pdfMenu.Hide();
-                Assert.True(vm.IsPdfFactorySection);
-                Assert.Equal(second.Id, vm.PdfCompetition!.Id);
+                Assert.True(vm.Navigation.IsPdfFactorySection);
+                Assert.Equal(second.Id, vm.PdfFactory.PdfCompetition!.Id);
                 AssertCompetitionOnlySelection(window, vm, heading, "SL2");
-                Assert.Contains(vm.PdfReports, row => row.FileName.StartsWith("SL2_", StringComparison.Ordinal));
-                Assert.DoesNotContain(vm.PdfReports, row => row.FileName.StartsWith("SL1_", StringComparison.Ordinal));
+                Assert.Contains(vm.PdfFactory.PdfReports, row => row.FileName.StartsWith("SL2_", StringComparison.Ordinal));
+                Assert.DoesNotContain(vm.PdfFactory.PdfReports, row => row.FileName.StartsWith("SL1_", StringComparison.Ordinal));
                 // The competition is chosen in the section menus; the title bar only shows it.
                 var activePdfMenu = await OpenCompetitionNavigationAsync(window, vm, "PdfFactoryButton", "SL2");
                 var firstChoice = activePdfMenu.Items.OfType<MenuItem>().Single(item => item.CommandParameter is CompetitionDetails race && race.Id == first.Id);
                 firstChoice.Command!.Execute(firstChoice.CommandParameter);
-                await vm.SelectActiveCompetitionCommand.ExecutionTask!;
+                await vm.Results.SelectActiveCompetitionCommand.ExecutionTask!;
                 activePdfMenu.Hide();
-                Assert.True(vm.IsPdfFactorySection);
-                Assert.Equal(first.Id, vm.PdfCompetition!.Id);
-                await vm.ShowResultsCommand.ExecuteAsync(null);
-                Assert.Equal(first.Id, vm.ResultsCompetition!.Id);
+                Assert.True(vm.Navigation.IsPdfFactorySection);
+                Assert.Equal(first.Id, vm.PdfFactory.PdfCompetition!.Id);
+                await vm.Navigation.ShowResultsCommand.ExecuteAsync(null);
+                Assert.Equal(first.Id, vm.Results.ResultsCompetition!.Id);
             }
             finally { window.Close(); }
         }
@@ -117,23 +125,23 @@ public partial class DesktopWorkflowTests
         }
     }
 
-    private static void AssertCompetitionOnlySelection(Window window, MainViewModel vm, TextBlock heading, string label)
+    private static void AssertCompetitionOnlySelection(Window window, DesktopViewModels vm, TextBlock heading, string label)
     {
         window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-        Assert.Equal(label, vm.ActiveRaceLabel);
+        Assert.Equal(label, vm.Navigation.ActiveRaceLabel);
         Assert.Equal(label, heading.Text);
         Assert.True(heading.IsEffectivelyVisible);
     }
 
-    private static async Task<MenuFlyout> OpenCompetitionNavigationAsync(Window window, MainViewModel vm, string buttonName, string label)
+    private static async Task<MenuFlyout> OpenCompetitionNavigationAsync(Window window, DesktopViewModels vm, string buttonName, string label)
     {
         var button = window.FindControl<Button>(buttonName)!;
         PressSettingsControl(window, button);
         var opening = buttonName switch
         {
-            "ResultsMenuButton" => vm.ShowResultsCommand.ExecutionTask,
-            "PdfFactoryButton" => vm.ShowPdfFactoryCommand.ExecutionTask,
-            _ => vm.ShowTimingReportCommand.ExecutionTask,
+            "ResultsMenuButton" => vm.Navigation.ShowResultsCommand.ExecutionTask,
+            "PdfFactoryButton" => vm.PdfFactory.ShowPdfFactoryCommand.ExecutionTask,
+            _ => vm.TimingReport.ShowTimingReportCommand.ExecutionTask,
         };
         Assert.NotNull(opening);
         await opening;
@@ -149,7 +157,7 @@ public partial class DesktopWorkflowTests
         return menu;
     }
 
-    private static void AssertCompetitionMenu(MenuFlyout menu, MainViewModel vm, string label)
+    private static void AssertCompetitionMenu(MenuFlyout menu, DesktopViewModels vm, string label)
     {
         Assert.True(menu.IsOpen);
         var choices = menu.Items.OfType<MenuItem>().ToArray();
@@ -159,7 +167,7 @@ public partial class DesktopWorkflowTests
         Assert.All(choices, item =>
         {
             Assert.Empty(item.Items);
-            Assert.Same(vm.SelectActiveCompetitionCommand, item.Command);
+            Assert.Same(vm.Results.SelectActiveCompetitionCommand, item.Command);
             Assert.IsType<CompetitionDetails>(item.CommandParameter);
         });
     }

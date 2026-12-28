@@ -39,7 +39,7 @@ public partial class DesktopWorkflowTests
         return await workspace.ReadAsync();
     }
 
-    private static MainViewModel FissiViewModel(SeriesWorkspace workspace, string folder, string path, HttpClient http, string? key = FissiKey, ICredentialStore? store = null)
+    private static DesktopViewModels FissiViewModel(SeriesWorkspace workspace, string folder, string path, HttpClient http, string? key = FissiKey, ICredentialStore? store = null)
     {
         store ??= new ReportSettingsCredential();
         if (key is not null) { store.Save(key); }
@@ -70,44 +70,44 @@ public partial class DesktopWorkflowTests
         using var vm = FissiViewModel(workspace, folder, path, http);
         var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1366, Height = 900 };
         window.Show();
-        await vm.OpenSeriesCommand.ExecuteAsync(null);
-        vm.ShowCompetitorsCommand.Execute(null);
+        await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+        vm.Navigation.ShowCompetitorsCommand.Execute(null);
         window.FindControl<Expander>("FissiApiSection")!.IsExpanded = true;
         window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-        Assert.True(vm.IsFissiApiPanelOpen);
+        Assert.True(vm.Competitors.IsFissiApiPanelOpen);
         Assert.False(window.FindControl<DataGrid>("FissiApiRacesGrid")!.IsVisible);
         // The section header has the same text, so the button is found by name.
         var button = window.FindControl<Button>("UpdateFromFissiApiButton")!;
         Assert.True(button.IsEffectivelyVisible && button.IsEffectivelyEnabled);
         button.Command!.Execute(null);
-        await vm.UpdateFromFissiApiCommand.ExecutionTask!;
+        await vm.Competitors.UpdateFromFissiApiCommand.ExecutionTask!;
         window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-        Assert.False(vm.IsError, vm.StatusMessage);
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
 
         // Every competition has its outcome.
-        Assert.Equal(["SL M", "SL W", "SL X"], vm.FissiApiRaces.Select(x => x.Race));
-        Assert.Equal(("0507", "28.11.2026", "2", "1", "1", "1", "Review and save"), (vm.FissiApiRaces[0].Codex, vm.FissiApiRaces[0].Date,
-            vm.FissiApiRaces[0].Registered, vm.FissiApiRaces[0].New, vm.FissiApiRaces[0].Added, vm.FissiApiRaces[0].Removed, vm.FissiApiRaces[0].Status));
-        Assert.Equal(("—", "—", "—", "No codex"), (vm.FissiApiRaces[2].Codex, vm.FissiApiRaces[2].Registered, vm.FissiApiRaces[2].Added, vm.FissiApiRaces[2].Status));
+        Assert.Equal(["SL M", "SL W", "SL X"], vm.Competitors.FissiApiRaces.Select(x => x.Race));
+        Assert.Equal(("0507", "28.11.2026", "2", "1", "1", "1", "Review and save"), (vm.Competitors.FissiApiRaces[0].Codex, vm.Competitors.FissiApiRaces[0].Date,
+            vm.Competitors.FissiApiRaces[0].Registered, vm.Competitors.FissiApiRaces[0].New, vm.Competitors.FissiApiRaces[0].Added, vm.Competitors.FissiApiRaces[0].Removed, vm.Competitors.FissiApiRaces[0].Status));
+        Assert.Equal(("—", "—", "—", "No codex"), (vm.Competitors.FissiApiRaces[2].Codex, vm.Competitors.FissiApiRaces[2].Registered, vm.Competitors.FissiApiRaces[2].Added, vm.Competitors.FissiApiRaces[2].Status));
         Assert.True(window.FindControl<DataGrid>("FissiApiRacesGrid")!.IsVisible);
 
         // Staged only: the file still has the earlier entries.
         var before = await workspace.ReadCompetitorDeskAsync();
         Assert.Equal(2, before.Competitors.Count); Assert.True(IsEntered(before, "100009", men));
-        Assert.Equal(4, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
-        var changed = vm.VisibleCompetitors.Single(x => x.FederationCode == "100001");
+        Assert.Equal(4, vm.Competitors.VisibleCompetitors.Count(x => !x.IsPlaceholder));
+        var changed = vm.Competitors.VisibleCompetitors.Single(x => x.FederationCode == "100001");
         // The API has no club: the saved one stays.
         Assert.True(changed.IsYearChanged); Assert.False(changed.IsClubChanged);
-        Assert.Equal("Women", vm.VisibleCompetitors.Single(x => x.FederationCode == "200001").GenderText);
+        Assert.Equal("Women", vm.Competitors.VisibleCompetitors.Single(x => x.FederationCode == "200001").GenderText);
         // Pending edits are saved or discarded before another update.
-        await vm.UpdateFromFissiApiCommand.ExecuteAsync(null);
-        Assert.True(vm.IsError); Assert.Contains("Save or discard", vm.StatusMessage, StringComparison.Ordinal);
-        Assert.Equal(4, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
+        await vm.Competitors.UpdateFromFissiApiCommand.ExecuteAsync(null);
+        Assert.True(vm.Window.IsError); Assert.Contains("Save or discard", vm.Window.StatusMessage, StringComparison.Ordinal);
+        Assert.Equal(4, vm.Competitors.VisibleCompetitors.Count(x => !x.IsPlaceholder));
 
         // The operator keeps one removed entry (a late registration at the race office).
-        vm.RestoreDeskChangeCommand.Execute(vm.DeskChangeLog.Single(x => x.Kind == DeskChangeKind.Entry && x.DisplayLabel.Contains("POISTUVA", StringComparison.Ordinal)));
-        await vm.CommitDeskChangesCommand.ExecuteAsync(null);
-        Assert.False(vm.IsError, vm.StatusMessage);
+        vm.Competitors.RestoreDeskChangeCommand.Execute(vm.Competitors.DeskChangeLog.Single(x => x.Kind == DeskChangeKind.Entry && x.DisplayLabel.Contains("POISTUVA", StringComparison.Ordinal)));
+        await vm.Competitors.CommitDeskChangesCommand.ExecuteAsync(null);
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
         await workspace.CloseAsync();
         await workspace.OpenAsync(path);
         var saved = await workspace.ReadCompetitorDeskAsync();
@@ -124,19 +124,19 @@ public partial class DesktopWorkflowTests
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         var series = await CreateFissiSeriesAsync(workspace, path);
         using var vm = FissiViewModel(workspace, folder, path, http);
-        await vm.OpenSeriesCommand.ExecuteAsync(null);
-        vm.ShowCompetitorsCommand.Execute(null);
-        await vm.UpdateFromFissiApiCommand.ExecuteAsync(null);
-        await vm.CommitDeskChangesCommand.ExecuteAsync(null);
-        Assert.False(vm.IsError, vm.StatusMessage);
+        await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+        vm.Navigation.ShowCompetitorsCommand.Execute(null);
+        await vm.Competitors.UpdateFromFissiApiCommand.ExecuteAsync(null);
+        await vm.Competitors.CommitDeskChangesCommand.ExecuteAsync(null);
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
         var desk = await workspace.ReadCompetitorDeskAsync();
         Assert.False(IsEntered(desk, "100009", series.Competitions.Single(x => x.Values.ShortLabel == "SL M").Id));
         Assert.Equal(4, desk.Competitors.Count);
-        await vm.UpdateFromFissiApiCommand.ExecuteAsync(null);
-        Assert.False(vm.IsError, vm.StatusMessage);
-        Assert.Empty(vm.DeskChangeLog);
-        Assert.Contains("Nothing to save", vm.StatusMessage, StringComparison.Ordinal);
-        Assert.Equal("Up to date", vm.FissiApiRaces[0].Status);
+        await vm.Competitors.UpdateFromFissiApiCommand.ExecuteAsync(null);
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+        Assert.Empty(vm.Competitors.DeskChangeLog);
+        Assert.Contains("Nothing to save", vm.Window.StatusMessage, StringComparison.Ordinal);
+        Assert.Equal("Up to date", vm.Competitors.FissiApiRaces[0].Status);
     });
 
     [AvaloniaFact]
@@ -147,15 +147,15 @@ public partial class DesktopWorkflowTests
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         await CreateFissiSeriesAsync(workspace, path);
         using var vm = FissiViewModel(workspace, folder, path, http);
-        await vm.OpenSeriesCommand.ExecuteAsync(null);
-        vm.ShowCompetitorsCommand.Execute(null);
-        await vm.UpdateFromFissiApiCommand.ExecuteAsync(null);
-        Assert.True(vm.IsError); Assert.False(vm.IsFissiBusy);
-        Assert.Empty(vm.DeskChangeLog); Assert.Empty(vm.FissiApiRaces);
+        await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+        vm.Navigation.ShowCompetitorsCommand.Execute(null);
+        await vm.Competitors.UpdateFromFissiApiCommand.ExecuteAsync(null);
+        Assert.True(vm.Window.IsError); Assert.False(vm.Competitors.IsFissiBusy);
+        Assert.Empty(vm.Competitors.DeskChangeLog); Assert.Empty(vm.Competitors.FissiApiRaces);
         site.Intercept = () => throw new HttpRequestException("offline");
-        await vm.UpdateFromFissiApiCommand.ExecuteAsync(null);
-        Assert.True(vm.IsError); Assert.Contains("cannot be reached", vm.StatusMessage, StringComparison.Ordinal);
-        Assert.Empty(vm.DeskChangeLog);
+        await vm.Competitors.UpdateFromFissiApiCommand.ExecuteAsync(null);
+        Assert.True(vm.Window.IsError); Assert.Contains("cannot be reached", vm.Window.StatusMessage, StringComparison.Ordinal);
+        Assert.Empty(vm.Competitors.DeskChangeLog);
     });
 
     [AvaloniaTheory]
@@ -171,26 +171,26 @@ public partial class DesktopWorkflowTests
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         await CreateFissiSeriesAsync(workspace, path);
         using var vm = FissiViewModel(workspace, folder, path, http);
-        await vm.OpenSeriesCommand.ExecuteAsync(null);
-        vm.ShowCompetitorsCommand.Execute(null);
-        var update = vm.UpdateFromFissiApiCommand.ExecuteAsync(null);
-        Assert.True(vm.IsFissiBusy);
-        if (change == "edit") { vm.VisibleCompetitors.First(x => !x.IsPlaceholder).Club = "Typed Club"; }
+        await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+        vm.Navigation.ShowCompetitorsCommand.Execute(null);
+        var update = vm.Competitors.UpdateFromFissiApiCommand.ExecuteAsync(null);
+        Assert.True(vm.Competitors.IsFissiBusy);
+        if (change == "edit") { vm.Competitors.VisibleCompetitors.First(x => !x.IsPlaceholder).Club = "Typed Club"; }
         else if (change == "competition")
         {
-            vm.SelectedCompetition = vm.Competitions[0];
-            vm.CompetitionName = "Renamed";
-            await vm.SaveCompetitionCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            vm.Competitions.SelectedCompetition = vm.Series.Competitions[0];
+            vm.Competitions.CompetitionName = "Renamed";
+            await vm.Competitions.SaveCompetitionCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
         }
-        else if (change == "section") { vm.ShowCompetitionsCommand.Execute(null); Assert.True(vm.IsCompetitionsSection); }
-        else { await vm.CloseSeriesCommand.ExecuteAsync(null); }
+        else if (change == "section") { vm.Navigation.ShowCompetitionsCommand.Execute(null); Assert.True(vm.Navigation.IsCompetitionsSection); }
+        else { await vm.Series.CloseSeriesCommand.ExecuteAsync(null); }
         release.SetResult();
         await update;
-        Assert.False(vm.IsFissiBusy);
-        Assert.Empty(vm.FissiApiRaces);
-        Assert.Equal(change == "edit" ? 1 : 0, vm.DeskChangeLog.Count);
-        if (change != "close") { Assert.True(vm.IsError); }
+        Assert.False(vm.Competitors.IsFissiBusy);
+        Assert.Empty(vm.Competitors.FissiApiRaces);
+        Assert.Equal(change == "edit" ? 1 : 0, vm.Competitors.DeskChangeLog.Count);
+        if (change != "close") { Assert.True(vm.Window.IsError); }
     });
 
     // A later run needs the entries and details of Run 1: the update leaves a drawn competition alone.
@@ -206,15 +206,15 @@ public partial class DesktopWorkflowTests
             new("1327", s_fissiDate, s_fissiDate), new(), "fissi-draw");
         var lists = await workspace.SaveStartListAsync(new(plan, desk.Revision, "Operator", "Synthetic draw", DateTimeOffset.UnixEpoch));
         using var vm = FissiViewModel(workspace, folder, path, http);
-        await vm.OpenSeriesCommand.ExecuteAsync(null);
-        vm.ShowCompetitorsCommand.Execute(null);
-        await vm.UpdateFromFissiApiCommand.ExecuteAsync(null);
-        Assert.False(vm.IsError, vm.StatusMessage);
-        Assert.Equal("Start list saved, not updated", vm.FissiApiRaces[0].Status);
+        await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+        vm.Navigation.ShowCompetitorsCommand.Execute(null);
+        await vm.Competitors.UpdateFromFissiApiCommand.ExecuteAsync(null);
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+        Assert.Equal("Start list saved, not updated", vm.Competitors.FissiApiRaces[0].Status);
         Assert.DoesNotContain(site.Requests, x => x.Contains("codex=0507", StringComparison.Ordinal));
-        Assert.Equal(DeskChangeKind.Add, Assert.Single(vm.DeskChangeLog).Kind);
-        await vm.CommitDeskChangesCommand.ExecuteAsync(null);
-        Assert.False(vm.IsError, vm.StatusMessage);
+        Assert.Equal(DeskChangeKind.Add, Assert.Single(vm.Competitors.DeskChangeLog).Kind);
+        await vm.Competitors.CommitDeskChangesCommand.ExecuteAsync(null);
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
         var runOne = Assert.Single(lists.Revisions);
         lists = await workspace.MarkRunStartedAsync(runOne.Id, (await workspace.ReadAsync()).Revision, "Operator", DateTimeOffset.UnixEpoch);
         runOne = Assert.Single(lists.Revisions);
@@ -233,9 +233,9 @@ public partial class DesktopWorkflowTests
         var series = await CreateFissiSeriesAsync(workspace, path);
         var men = series.Competitions.Single(x => x.Values.ShortLabel == "SL M");
         using var vm = FissiViewModel(workspace, folder, path, http);
-        await vm.OpenSeriesCommand.ExecuteAsync(null);
-        vm.ShowCompetitorsCommand.Execute(null);
-        var update = vm.UpdateFromFissiApiCommand.ExecuteAsync(null);
+        await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+        vm.Navigation.ShowCompetitorsCommand.Execute(null);
+        var update = vm.Competitors.UpdateFromFissiApiCommand.ExecuteAsync(null);
         using (var requested = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
         { while (site.Requests.Count == 0) { await Task.Delay(10, requested.Token); } }
         var desk = await workspace.ReadCompetitorDeskAsync();
@@ -244,11 +244,11 @@ public partial class DesktopWorkflowTests
         await workspace.SaveStartListAsync(new(plan, desk.Revision, "Operator", "Synthetic draw", DateTimeOffset.UnixEpoch));
         release.SetResult();
         await update;
-        Assert.False(vm.IsError, vm.StatusMessage);
-        Assert.Equal("Start list saved, not updated", vm.FissiApiRaces[0].Status);
-        Assert.Equal(DeskChangeKind.Add, Assert.Single(vm.DeskChangeLog).Kind);
-        await vm.CommitDeskChangesCommand.ExecuteAsync(null);
-        Assert.False(vm.IsError, vm.StatusMessage);
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+        Assert.Equal("Start list saved, not updated", vm.Competitors.FissiApiRaces[0].Status);
+        Assert.Equal(DeskChangeKind.Add, Assert.Single(vm.Competitors.DeskChangeLog).Kind);
+        await vm.Competitors.CommitDeskChangesCommand.ExecuteAsync(null);
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
         Assert.Equal(3, (await workspace.ReadCompetitorDeskAsync()).Competitors.Count);
     });
 
@@ -262,15 +262,15 @@ public partial class DesktopWorkflowTests
         using var vm = FissiViewModel(workspace, folder, path, http, key: null, store);
         var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1366, Height = 1000 };
         window.Show();
-        await vm.OpenSeriesCommand.ExecuteAsync(null);
-        vm.ShowCompetitorsCommand.Execute(null);
+        await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+        vm.Navigation.ShowCompetitorsCommand.Execute(null);
         // Without a key nothing is sent.
-        await vm.UpdateFromFissiApiCommand.ExecuteAsync(null);
-        Assert.True(vm.IsError); Assert.Contains("Settings → API keys", vm.StatusMessage, StringComparison.Ordinal);
+        await vm.Competitors.UpdateFromFissiApiCommand.ExecuteAsync(null);
+        Assert.True(vm.Window.IsError); Assert.Contains("Settings → API keys", vm.Window.StatusMessage, StringComparison.Ordinal);
         Assert.Empty(site.Requests);
 
         // The key has its own field, last in Settings > API keys, and its own credential.
-        vm.SelectedSettingsTab = 0; vm.ShowSettingsCommand.Execute(null);
+        vm.Settings.SelectedSettingsTab = 0; vm.Navigation.ShowSettingsCommand.Execute(null);
         window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
         var settings = window.GetVisualDescendants().OfType<SettingsView>().Single();
         Assert.Equal("API keys", ((TabItem)settings.FindControl<TabControl>("SettingsTabs")!.SelectedItem!).Header);
@@ -280,17 +280,17 @@ public partial class DesktopWorkflowTests
         Assert.Equal('•', Box("FissiApiKeyInputBox").PasswordChar);
         Box("FissiApiKeyInputBox").Text = " fissi_wrong ";
         Click(window, "Save regs.fissi.fi key");
-        Assert.Equal("fissi_wrong", store.Read()); Assert.Equal("Not configured", vm.FisApiKeyStatus);
-        Assert.Empty(vm.FissiApiKeyInput); Assert.Equal("Saved for this Windows user", vm.FissiApiKeyStatus);
+        Assert.Equal("fissi_wrong", store.Read()); Assert.Equal("Not configured", vm.Competitors.FisApiKeyStatus);
+        Assert.Empty(vm.Competitors.FissiApiKeyInput); Assert.Equal("Saved for this Windows user", vm.Competitors.FissiApiKeyStatus);
 
         // A rejected key stages nothing and is never shown.
-        vm.ShowCompetitorsCommand.Execute(null);
-        await vm.UpdateFromFissiApiCommand.ExecuteAsync(null);
-        Assert.True(vm.IsError); Assert.Contains("rejected the API key", vm.StatusMessage, StringComparison.Ordinal);
-        Assert.DoesNotContain("fissi_wrong", vm.StatusMessage, StringComparison.Ordinal);
-        Assert.Empty(vm.DeskChangeLog); Assert.Empty(vm.FissiApiRaces);
-        vm.RemoveFissiApiKeyCommand.Execute(null);
-        Assert.Null(store.Read()); Assert.Equal("Not configured", vm.FissiApiKeyStatus);
+        vm.Navigation.ShowCompetitorsCommand.Execute(null);
+        await vm.Competitors.UpdateFromFissiApiCommand.ExecuteAsync(null);
+        Assert.True(vm.Window.IsError); Assert.Contains("rejected the API key", vm.Window.StatusMessage, StringComparison.Ordinal);
+        Assert.DoesNotContain("fissi_wrong", vm.Window.StatusMessage, StringComparison.Ordinal);
+        Assert.Empty(vm.Competitors.DeskChangeLog); Assert.Empty(vm.Competitors.FissiApiRaces);
+        vm.Competitors.RemoveFissiApiKeyCommand.Execute(null);
+        Assert.Null(store.Read()); Assert.Equal("Not configured", vm.Competitors.FissiApiKeyStatus);
         window.Close();
     });
 
@@ -309,10 +309,10 @@ public partial class DesktopWorkflowTests
         using var vm = FissiViewModel(workspace, folder, path, http);
         var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1366, Height = 1000 };
         window.Show();
-        await vm.OpenSeriesCommand.ExecuteAsync(null);
-        vm.ShowCompetitorsCommand.Execute(null);
-        vm.IsFissiApiPanelOpen = true;
-        await vm.UpdateFromFissiApiCommand.ExecuteAsync(null);
+        await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+        vm.Navigation.ShowCompetitorsCommand.Execute(null);
+        vm.Competitors.IsFissiApiPanelOpen = true;
+        await vm.Competitors.UpdateFromFissiApiCommand.ExecuteAsync(null);
         window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
         var section = window.FindControl<Expander>("FissiApiSection")!;
         var fis = window.GetVisualDescendants().OfType<Expander>().Single(x => Equals(x.Header, "Update from FIS"));

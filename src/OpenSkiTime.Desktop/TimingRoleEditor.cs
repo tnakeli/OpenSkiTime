@@ -62,7 +62,7 @@ public sealed partial class TimingRoleEditor : ObservableObject
     }
 
     // The number printed under the chosen Timy. It belongs to the Timy, so every row with that Timy shows the same one
-    // (MainViewModel.TimingDevices). It is typed only for a Timy that does not report it.
+    // (TimingSettingsViewModel.TimingDevices). It is typed only for a Timy that does not report it.
     [ObservableProperty] private string _timyNumber = "";
     [ObservableProperty] private bool _isTimyNumberRead;
     public bool HasTimyNumber => IsTimyUsb && TimyUsbIdentity.IsSerial(UsbId);

@@ -25,17 +25,17 @@ public partial class DesktopWorkflowTests
             var series = await workspace.CreateAsync(path, new("Test", "Test place", "Club", date, date, "FIN", "2026/27"));
             await workspace.SaveCompetitionAsync(null, new("Synthetic race", "SL1 W 2.10", date, Discipline.Slalom,
                 RaceType.Fis, 2, 0, "0034", Calendar: new(2027, "Test place", "FIN", "NJR", "W", null)), series.Revision);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null); vm.ShowCompetitionsCommand.Execute(null);
-            vm.SelectedCompetition = Assert.Single(vm.Competitions);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); vm.Navigation.ShowCompetitionsCommand.Execute(null);
+            vm.Competitions.SelectedCompetition = Assert.Single(vm.Series.Competitions);
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 900, WindowState = WindowState.Normal };
             window.Show(); window.UpdateLayout();
             var live = window.FindControl<Button>("CompetitionLiveTimingButton")!;
             Assert.True(live.IsEffectivelyVisible);
-            vm.SelectedCompetition = null;
+            vm.Competitions.SelectedCompetition = null;
             Assert.False(live.IsEffectivelyVisible);
-            vm.SelectedCompetition = Assert.Single(vm.Competitions);
+            vm.Competitions.SelectedCompetition = Assert.Single(vm.Series.Competitions);
             Assert.True(live.IsEffectivelyVisible);
             var input = window.FindControl<ComboBox>("CompetitionCategoryInput")!;
             var rules = window.FindControl<CheckBox>("CompetitionFisCheckBox")!;
@@ -45,19 +45,19 @@ public partial class DesktopWorkflowTests
             foreach (var category in new[] { "FIS", "NC", "NJR" })
             {
                 input.Text = category.ToLowerInvariant();
-                Assert.Equal(category.ToLowerInvariant(), vm.CompetitionCalendarCategory);
-                await vm.SaveCompetitionCommand.ExecuteAsync(null);
-                Assert.False(vm.IsError);
+                Assert.Equal(category.ToLowerInvariant(), vm.Competitions.CompetitionCalendarCategory);
+                await vm.Competitions.SaveCompetitionCommand.ExecuteAsync(null);
+                Assert.False(vm.Window.IsError);
                 var saved = Assert.Single((await workspace.ReadAsync()).Competitions).Values;
                 Assert.Equal(category, saved.Calendar!.Category); Assert.Equal(RaceType.Fis, saved.RaceType);
-                Assert.Equal(category, Assert.Single(vm.Competitions).Values.Calendar!.Category);
+                Assert.Equal(category, Assert.Single(vm.Series.Competitions).Values.Calendar!.Category);
             }
             rules.IsChecked = false; window.UpdateLayout();
-            Assert.False(input.IsEffectivelyVisible); Assert.Equal("NJR", vm.CompetitionCalendarCategory);
+            Assert.False(input.IsEffectivelyVisible); Assert.Equal("NJR", vm.Competitions.CompetitionCalendarCategory);
             rules.IsChecked = true; window.UpdateLayout();
             Assert.True(input.IsEffectivelyVisible); Assert.Equal("NJR", input.Text);
-            await vm.OpenSeriesCommand.ExecuteAsync(null); vm.ShowCompetitionsCommand.Execute(null);
-            vm.SelectedCompetition = Assert.Single(vm.Competitions); window.UpdateLayout();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); vm.Navigation.ShowCompetitionsCommand.Execute(null);
+            vm.Competitions.SelectedCompetition = Assert.Single(vm.Series.Competitions); window.UpdateLayout();
             Assert.Equal("NJR", input.Text); Assert.True(rules.IsChecked);
             window.Close();
         }
@@ -75,19 +75,19 @@ public partial class DesktopWorkflowTests
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
             var series = await workspace.CreateAsync(path, new("Test", "Default place", "Club", date, date, "FIN", "2026/27"));
             await workspace.SaveCompetitionAsync(null, new("Synthetic race", "SL W", date, Discipline.Slalom, RaceType.Fis, 1, 0, "0034"), series.Revision);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null); vm.ShowCompetitionsCommand.Execute(null); vm.SelectedCompetition = vm.Competitions.Single();
-            vm.CompetitionLocation = "Competition place"; vm.CompetitionNation = "SWE";
-            vm.CompetitionCalendarCategory = "NC"; vm.CompetitionGender = "W";
-            vm.CompetitionTdLastName = "Testlastname"; vm.CompetitionTdFirstName = "Testfirst"; vm.CompetitionTdNation = "SWE"; vm.CompetitionTdNumber = "1047";
-            await vm.SaveCompetitionCommand.ExecuteAsync(null);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); vm.Navigation.ShowCompetitionsCommand.Execute(null); vm.Competitions.SelectedCompetition = vm.Series.Competitions.Single();
+            vm.Competitions.CompetitionLocation = "Competition place"; vm.Competitions.CompetitionNation = "SWE";
+            vm.Competitions.CompetitionCalendarCategory = "NC"; vm.Competitions.CompetitionGender = "W";
+            vm.Competitions.CompetitionTdLastName = "Testlastname"; vm.Competitions.CompetitionTdFirstName = "Testfirst"; vm.Competitions.CompetitionTdNation = "SWE"; vm.Competitions.CompetitionTdNumber = "1047";
+            await vm.Competitions.SaveCompetitionCommand.ExecuteAsync(null);
             var saved = (await workspace.ReadAsync()).Competitions.Single().Values.Calendar!;
             Assert.Equal("NC", saved.Category); Assert.Equal("Competition place", saved.Location); Assert.Equal("W", saved.Gender);
             Assert.Equal("TESTLASTNAME", saved.TechnicalDelegate!.LastName); Assert.Equal("1047", saved.TechnicalDelegate.Number);
             var window = new MainWindow { DataContext = vm, Width = 1366, Height = 900, WindowState = WindowState.Normal };
             window.Show(); window.UpdateLayout();
-            Assert.Same(vm.GetCompetitionDataCommand, window.FindControl<Button>("GetCompetitionDataButton")!.Command);
+            Assert.Same(vm.Competitions.GetCompetitionDataCommand, window.FindControl<Button>("GetCompetitionDataButton")!.Command);
             var output = Environment.GetEnvironmentVariable("OPENSKITIME_M7_VISUAL_DIR");
             if (!string.IsNullOrWhiteSpace(output))
             {
@@ -97,10 +97,10 @@ public partial class DesktopWorkflowTests
                 using var bitmap = new RenderTargetBitmap(new PixelSize(1366, 900), new Vector(96, 96));
                 bitmap.Render(window); bitmap.Save(Path.Combine(output, "competition-calendar.png"), PngBitmapEncoderOptions.Default);
             }
-            await vm.ShowResultsCommand.ExecuteAsync(null); await vm.LoadResultsCommand.ExecuteAsync(null);
-            Assert.Equal("Competition place", vm.WeatherLocation);
-            Assert.Contains("TESTLASTNAME", vm.ResultsTechnicalDelegateText); Assert.Contains("1047", vm.ResultsTechnicalDelegateText);
-            Assert.DoesNotContain(vm.ResultsJury, x => x.Function == "TechnicalDelegate");
+            await vm.Navigation.ShowResultsCommand.ExecuteAsync(null); await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+            Assert.Equal("Competition place", vm.RaceSetup.WeatherLocation);
+            Assert.Contains("TESTLASTNAME", vm.RaceSetup.ResultsTechnicalDelegateText); Assert.Contains("1047", vm.RaceSetup.ResultsTechnicalDelegateText);
+            Assert.DoesNotContain(vm.RaceSetup.ResultsJury, x => x.Function == "TechnicalDelegate");
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "Save race information") || Equals(x.Content, "Fetch FIS category"));
             window.Close();
         }
@@ -119,11 +119,11 @@ public partial class DesktopWorkflowTests
             var date = new DateOnly(2026, 10, 2);
             var series = await workspace.CreateAsync(path, new("Test", "Test", "Club", date, date, "FIN", "2026/27"));
             await workspace.SaveCompetitionAsync(null, new("Club slalom", "SL", date, Discipline.Slalom, RaceType.Club, 2, 0), series.Revision);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            Assert.Equal(RaceType.Fis, vm.CompetitionRaceType); Assert.True(vm.IsCompetitionFis);
-            await vm.OpenSeriesCommand.ExecuteAsync(null); vm.ShowCompetitionsCommand.Execute(null);
-            vm.SelectedCompetition = Assert.Single(vm.Competitions);
+            Assert.Equal(RaceType.Fis, vm.Competitions.CompetitionRaceType); Assert.True(vm.Competitions.IsCompetitionFis);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); vm.Navigation.ShowCompetitionsCommand.Execute(null);
+            vm.Competitions.SelectedCompetition = Assert.Single(vm.Series.Competitions);
             var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1280, Height = 820 };
             window.Show(); window.UpdateLayout();
             var picker = window.FindControl<CheckBox>("CompetitionFisCheckBox")!;
@@ -133,12 +133,12 @@ public partial class DesktopWorkflowTests
             // A race without FIS rules has a regs-youth.fissi.fi registration codex in the same codex value.
             Assert.True(window.FindControl<StackPanel>("CompetitionCodexField")!.IsEffectivelyVisible);
             window.FindControl<TextBox>("CompetitionCodexInput")!.Text = "PS12";
-            Assert.Equal("PS12", vm.CompetitionFisCode);
+            Assert.Equal("PS12", vm.Competitions.CompetitionFisCode);
             picker.IsChecked = true; window.UpdateLayout();
             Assert.False(window.FindControl<StackPanel>("CompetitionCodexField")!.IsEffectivelyVisible);
-            Assert.True(vm.IsCompetitionFis); Assert.True(window.FindControl<StackPanel>("CompetitionFisCodeField")!.IsVisible);
-            vm.CompetitionFisCode = "5573"; vm.CompetitionHomologation = "123/10/26";
-            await vm.SaveCompetitionCommand.ExecuteAsync(null);
+            Assert.True(vm.Competitions.IsCompetitionFis); Assert.True(window.FindControl<StackPanel>("CompetitionFisCodeField")!.IsVisible);
+            vm.Competitions.CompetitionFisCode = "5573"; vm.Competitions.CompetitionHomologation = "123/10/26";
+            await vm.Competitions.SaveCompetitionCommand.ExecuteAsync(null);
             Assert.Equal(RaceType.Fis, Assert.Single((await workspace.ReadAsync()).Competitions).Values.RaceType);
             picker.IsChecked = false; window.UpdateLayout();
             // Without FIS rules only the FIS calendar fields go away; course, homologation, location and TD stay.
@@ -151,16 +151,16 @@ public partial class DesktopWorkflowTests
             Assert.True(window.FindControl<CheckBox>("SaveTdToAllRacesCheckBox")!.IsEffectivelyVisible);
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "LOCATION" && x.IsEffectivelyVisible);
             Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "FIRST NAME" && x.IsEffectivelyVisible);
-            Assert.Equal("5573", vm.CompetitionFisCode); Assert.Equal("123/10/26", vm.CompetitionHomologation);
-            await vm.SaveCompetitionCommand.ExecuteAsync(null);
+            Assert.Equal("5573", vm.Competitions.CompetitionFisCode); Assert.Equal("123/10/26", vm.Competitions.CompetitionHomologation);
+            await vm.Competitions.SaveCompetitionCommand.ExecuteAsync(null);
             Assert.Equal("5573", Assert.Single((await workspace.ReadAsync()).Competitions).Values.FisCode);
-            vm.NewCompetitionCommand.Execute(null); window.UpdateLayout();
-            Assert.Equal(true, picker.IsChecked); Assert.True(vm.IsCompetitionFis);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(Assert.Single(vm.Competitions), 1));
+            vm.Competitions.NewCompetitionCommand.Execute(null); window.UpdateLayout();
+            Assert.Equal(true, picker.IsChecked); Assert.True(vm.Competitions.IsCompetitionFis);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(Assert.Single(vm.Series.Competitions), 1));
             window.UpdateLayout();
             Assert.False(window.GetVisualDescendants().OfType<DrawView>().Single().FindControl<DataGrid>("DrawStartListGrid")!.Columns.Single(x => Equals(x.Header, "FIS PTS")).IsVisible);
-            await vm.ShowResultsCommand.ExecuteAsync(null); await vm.LoadResultsCommand.ExecuteAsync(null);
-            Assert.False(vm.ResultsIsFis);
+            await vm.Navigation.ShowResultsCommand.ExecuteAsync(null); await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+            Assert.False(vm.Results.ResultsIsFis);
             var results = window.GetVisualDescendants().OfType<ResultsView>().Single();
             Assert.False(results.FindControl<TabControl>("ResultsTabs")!.IsVisible);
             window.Close();

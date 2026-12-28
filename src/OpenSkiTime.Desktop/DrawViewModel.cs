@@ -1,0 +1,637 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using OpenSkiTime.Application;
+using OpenSkiTime.Domain;
+using static OpenSkiTime.Application.DrawPlanning;
+
+namespace OpenSkiTime.Desktop;
+
+public sealed record DrawDestination(CompetitionDetails Competition, int Run);
+public sealed record DrawMenuCompetition(CompetitionDetails Competition, IReadOnlyList<int> Runs);
+public sealed record DrawStartListRow(StartListEntry Entry, string RunOneTime, bool SharesPoints = false)
+{
+    // Competitors with identical FIS points; the draw decides their order. Bold shows each complete group.
+    public FontWeight Weight => SharesPoints ? FontWeight.Bold : FontWeight.Normal;
+    // FIS points use the FIS list notation (decimal point) everywhere, independent of the Windows number format.
+    public string Points => Entry.Entrant.Points?.ToString("0.00", CultureInfo.InvariantCulture) ?? string.Empty;
+}
+
+// One entered competitor before the Run 1 draw: saved points for the race discipline and, when a FIS list is loaded,
+// that list's points. A difference means the saved points are not the loaded list's (Update from FIS list, then Save).
+public sealed record DrawPreviewRow(int Order, CompetitorDetails Competitor, decimal? Points, decimal? ListPoints, bool HasListPoints)
+{
+    public string Code => Competitor.Values.FederationCode ?? string.Empty;
+    public string Surname => Competitor.Values.Surname;
+    public string FirstName => Competitor.Values.FirstName;
+    public string Year => Competitor.Values.BirthYear?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+    public string Nation => Competitor.Values.Nation ?? string.Empty;
+    public string Club => Competitor.Values.Club ?? string.Empty;
+    public string PointsText => Points?.ToString("0.00", CultureInfo.InvariantCulture) ?? string.Empty;
+    public string ListPointsText => HasListPoints ? ListPoints?.ToString("0.00", CultureInfo.InvariantCulture) ?? "—" : string.Empty;
+    public bool DiffersFromList => HasListPoints && Points != ListPoints;
+}
+
+public sealed partial class ResultInputRow(StartListEntry entry) : ObservableObject
+{
+    public Guid CompetitorId => entry.Entrant.CompetitorId;
+    public int Bib => entry.Bib;
+    public string Code => entry.Entrant.Athlete.FederationCode ?? string.Empty;
+    public string Name => entry.Entrant.Athlete.Surname + " " + entry.Entrant.Athlete.FirstName;
+    public string Surname => entry.Entrant.Athlete.Surname;
+    public string FirstName => entry.Entrant.Athlete.FirstName;
+    [ObservableProperty] private string _time = string.Empty;
+    [ObservableProperty] private string _status = "Finished";
+    public RunFinish Read()
+    {
+        // Names only: Enum.TryParse would also read "1" as DNS and silently change Run 2 eligibility.
+        var text = Status.Trim();
+        if (text.Length == 0 || !text.All(char.IsAsciiLetter) || !Enum.TryParse<FinishStatus>(text, ignoreCase: true, out var status))
+        { throw new DomainValidationException($"Check status for bib {Bib}: use Finished, DNS, DNF, DSQ or NPS."); }
+        if (status != FinishStatus.Finished && !string.IsNullOrWhiteSpace(Time))
+        { throw new DomainValidationException($"Remove the time for bib {Bib}, or set its status to Finished."); }
+        return new(CompetitorId, status, status == FinishStatus.Finished ? RunResultInput.ParseTime(Time) : null);
+    }
+}
+
+public sealed partial class DrawViewModel(DesktopViewModels views, SeriesWorkspace workspace, IFileDialogs dialogs,
+    IEntryExchange? entryExchange)
+    : WorkspaceViewModel(views)
+{
+    private StartListDesk? _drawDesk;
+    private StartListRevision? _sourceRun;
+    private int _drawLoad;
+    private bool _settingDraw;
+    private bool _autoDrawField = true;
+    private bool _drawSetupEdited;
+    internal bool HasDrawDraft => HasUnsavedRunInput || Views.Navigation.IsDrawSection && (_drawSetupEdited ||
+        DrawMoveToPosition.Length > 0 || DrawMoveReason.Length > 0 || DrawMoveJuryReference.Length > 0 || DrawMoveOperator.Length > 0);
+
+    internal void MarkDrawSetupEdited()
+    {
+        if (!Views.Navigation.IsDrawSection || IsDrawBusy || _settingDraw || _drawSetupEdited) { return; }
+        _drawSetupEdited = true;
+        Views.Edits.PublishOpenEdits();
+    }
+    public ObservableCollection<DrawMenuCompetition> DrawMenu { get; } = [];
+    public ObservableCollection<StartListEntry> DrawEntries { get; } = [];
+    public ObservableCollection<DrawStartListRow> DrawStartListRows { get; } = [];
+    public ObservableCollection<ResultInputRow> DrawResults { get; } = [];
+    public IReadOnlyList<int> ReverseChoices { get; } = [30, 15];
+    private CompetitionDetails? _drawCompetition;
+    private Gender? _drawGender;
+    private Timing.TimingSnapshot? _sourceTiming;
+    private string? _sourceTimingVersion;
+    public bool HasCapturedRunInput => _sourceTiming is not null;
+    public bool IsDrawFis => DrawCompetition?.Values.RaceType == RaceType.Fis;
+    // Local races are also drawn by FIS points; show them whenever the list has any, so equal-points emphasis is explained.
+    public bool ShowDrawPoints => IsDrawFis || DrawEntries.Any(x => x.Entrant.Points is not null);
+    public bool CanPasteDrawResults => CanEditDrawResults && !HasCapturedRunInput;
+    public string RunInputHelp => HasCapturedRunInput
+        ? "Results come from Timing. Resolve observations and classify every starter there; then choose the reversal and create the start list."
+        : "Enter every starter's time (1:12.34) or DNS / DNF / DSQ / NPS. Create the start list to save.";
+    private int _drawRun = 1;
+    public CompetitionDetails? DrawCompetition
+    {
+        get => _drawCompetition;
+        set
+        {
+            if (Equals(value, _drawCompetition)) { return; }
+            if (!_settingDraw && !CanLeaveDrawInput()) { OnPropertyChanged(); return; }
+            SetProperty(ref _drawCompetition, value);
+            _drawField = "All"; _autoDrawField = true; OnPropertyChanged(nameof(DrawField));
+            if (_settingDraw) { return; }
+            _settingDraw = true;
+            DrawRun = 1;
+            _settingDraw = false;
+            _ = LoadDrawAsync();
+        }
+    }
+    public int DrawRun
+    {
+        get => _drawRun;
+        set
+        {
+            if (value == _drawRun) { return; }
+            if (!_settingDraw && !CanLeaveDrawInput()) { OnPropertyChanged(); return; }
+            SetProperty(ref _drawRun, value);
+            if (!_settingDraw) { _ = LoadDrawAsync(); }
+        }
+    }
+    [ObservableProperty] private bool _hasUnsavedRunInput;
+    [ObservableProperty] private StartListRevision? _drawRevision;
+    [ObservableProperty] private bool _isDrawBusy;
+    [ObservableProperty] private bool _isResultInputOpen;
+    [ObservableProperty] private int _firstDrawGroup = 15;
+    [ObservableProperty] private int _drawReverseCount = 30;
+    [ObservableProperty] private int _drawFirstBib = 1;
+    [ObservableProperty] private string _drawState = "Choose a competition";
+    [ObservableProperty] private string _drawHelp = "Choose a competition and run from the Draw / Start lists menu.";
+    [ObservableProperty] private string _drawListInfo = string.Empty;
+    [ObservableProperty] private string _drawContext = string.Empty;
+    [ObservableProperty] private bool _drawHasChangedEntries;
+    [ObservableProperty] private bool _drawRunStarted;
+    [ObservableProperty] private string _drawEntryIssue = string.Empty;
+    // The FIS points list the Run 1 draw uses (before the draw) or used (after it); a warning when it is not valid on the race date.
+    [ObservableProperty] private string _drawPointsListText = string.Empty;
+    public ObservableCollection<DrawPreviewRow> DrawPreviewRows { get; } = [];
+    [ObservableProperty] private string _drawPreviewInfo = string.Empty;
+    public bool ShowDrawPreview => DrawRun == 1 && DrawRevision is null && DrawPreviewRows.Count > 0;
+    // Bib numbers that are not handed out, e.g. "13, 27, 40-42"; used by the draw and by Assign bibs.
+    [ObservableProperty] private string _drawSkippedBibsText = string.Empty;
+    [ObservableProperty] private DrawStartListRow? _selectedDrawRow;
+    [ObservableProperty] private string _drawMoveToPosition = string.Empty;
+    [ObservableProperty] private string _drawMoveReason = string.Empty;
+    [ObservableProperty] private string _drawMoveJuryReference = string.Empty;
+    [ObservableProperty] private string _drawMoveOperator = string.Empty;
+    // The saved start list can still change (moves, bibs) until timing begins or Run 2 refers to it.
+    public bool CanEditStartList => DrawRevision is { HasCapture: false } && !DrawRunStarted && !IsDrawBusy;
+    public bool CanAssignBibs => CanEditStartList && DrawRun == 1;
+    [ObservableProperty] private bool _drawPointsListWarning;
+    public bool IsFirstDrawRun => DrawRun == 1;
+    public bool IsLaterDrawRun => DrawRun > 1;
+    public bool CanPrepareDraw => DrawBlockReason.Length == 0;
+    // Why the draw / start list cannot be created now; empty when it can. The button stays active and reports this reason.
+    public string DrawBlockReason
+        => DrawCompetition is null ? "Choose a competition and run from the Start lists menu."
+            : IsDrawBusy ? "The start list is being prepared. Wait until it is ready."
+            : DrawRunStarted ? $"Run {DrawRun} has started. Its starting order is locked."
+            : DrawRevision?.HasCapture == true ? $"Timing has been recorded with this Run {DrawRun} start list. Its starting order is locked."
+            : DrawEntryIssue.Length > 0 ? DrawEntryIssue
+            : IsFlexDraw ? FlexDrawBlockReason
+            : DrawRun == 1 ? _drawPointsIssue
+            : DrawRun != 2 ? $"Start lists for Run {DrawRun} are not supported."
+            : _sourceRun is null ? "Draw Run 1 before preparing Run 2."
+            : _sourceTiming is { Complete: false } incomplete ? LaterRunSource.Incomplete(incomplete, DrawRun - 1, DrawRun).Message
+            : string.Empty;
+    // A list that has been raced can always be exported. Before that, only changed Run 1 results block it: other audited
+    // Run 1 changes (an ignored stray impulse, a queue reorder) leave the starting order valid.
+    public bool CanExportDraw => DrawRevision is { SourceNeedsRebuild: false } && !IsDrawBusy && !HasUnsavedRunInput
+        && (_sourceTiming is null || DrawRunStarted || DrawRevision.HasCapture
+            // The same decision as save and start: only a changed starting order or an incomplete run before blocks.
+            || !SourceDecision.Blocks);
+    // Shared with save, mark started and capture start: the saved order against the order recalculated from the committed results.
+    private LaterRunSourceDecision SourceDecision => DrawRevision is { } saved && DrawRun > 1 && _sourceRun is { } source
+        ? LaterRunSource.Evaluate(saved.Plan, source, _sourceTiming) : LaterRunSourceDecision.Valid;
+    private string? _confirmedMoveLoss;
+    public bool HasDrawSource => _sourceRun is not null;
+    public bool CanEditDrawResults => HasDrawSource && !DrawRunStarted && !IsDrawBusy;
+    public string DrawActionLabel => IsFirstDrawRun ? DrawRevision is null ? "Draw" : "Draw again" : "Create start list";
+    private FisPointsListInfo? _drawPointsList;
+    private (CompetitionDetails Competition, CompetitorDeskDetails Desk, HashSet<Guid> Entered)? _drawPreviewSource;
+    private string _drawPointsIssue = string.Empty;
+
+    private void ShowDrawPointsList()
+    {
+        DrawPointsListText = string.Empty; DrawPointsListWarning = false;
+        if (DrawCompetition is not { } competition || !IsDrawFis || DrawRun != 1) { return; }
+        var date = competition.Values.Date;
+        static string Valid(PointsListSource list) => $"valid {list.ValidFrom:yyyy-MM-dd}–{list.ValidTo:yyyy-MM-dd}";
+        if (DrawRevision is { } revision)
+        {
+            var used = revision.Plan.PointsList;
+            DrawPointsListWarning = !used.IsEffectiveOn(date);
+            DrawPointsListText = $"Drawn with FIS points list {used.Code}, {Valid(used)}"
+                + (DrawPointsListWarning ? $": NOT VALID on the competition date {date:yyyy-MM-dd}." : ".");
+            return;
+        }
+        if (_drawPointsList is not { } saved)
+        {
+            DrawPointsListWarning = true;
+            DrawPointsListText = _drawPointsIssue;
+            return;
+        }
+        var source = saved.ToSource();
+        DrawPointsListWarning = !source.IsEffectiveOn(date);
+        DrawPointsListText = $"The draw will use the saved points of FIS list {saved.Code} ({saved.Name}), {Valid(source)}"
+            + (DrawPointsListWarning ? $": NOT VALID on the competition date {date:yyyy-MM-dd}. To use another list, download it, choose Update from FIS list in Competitors and Save; or draw with this list." : ".");
+    }
+
+    [RelayCommand] private void ShowDrawList() => IsResultInputOpen = false;
+    [RelayCommand] private void ShowRunInput() => IsResultInputOpen = true;
+
+    [RelayCommand]
+    private async Task RefreshDrawMenuAsync()
+    {
+        DrawMenu.Clear();
+        await Views.Window.GuardAsync(async () =>
+        {
+            foreach (var competition in Views.Series.Competitions.ToArray())
+            {
+                var desk = await workspace.ReadStartListsAsync(competition.Id);
+                var runs = Enumerable.Range(1, competition.Values.RunCount)
+                    .Where(run => IsRunAvailable(desk, run)).ToArray();
+                DrawMenu.Add(new(competition, runs));
+            }
+        });
+    }
+
+    [RelayCommand]
+    internal async Task OpenDrawRunAsync(DrawDestination destination)
+    {
+        if (IsDrawBusy || !CanLeaveDrawInput() || !await Views.Navigation.ConfirmLeavingTimingAsync()) { return; }
+        var competition = Views.Series.Competitions.FirstOrDefault(x => x.Id == destination.Competition.Id);
+        if (competition is null || destination.Run < 1 || destination.Run > competition.Values.RunCount) { return; }
+        var available = false;
+        await Views.Window.GuardAsync(async () => available = IsRunAvailable(await workspace.ReadStartListsAsync(competition.Id), destination.Run));
+        if (!available) { Views.Window.SetStatus("The previous run has not started yet.", error: true); return; }
+        Views.Navigation.SwitchSection(WorkspaceSection.Draw);
+        if (!Views.Navigation.IsDrawSection) { return; }
+        await Views.Timing.TimingListeningTask; // capture of the view just left has ended
+        _settingDraw = true;
+        DrawCompetition = competition;
+        DrawRun = destination.Run;
+        _settingDraw = false;
+        await LoadDrawAsync();
+        Views.Navigation.SetActiveRace(competition, destination.Run, WorkspaceSection.Draw);
+    }
+
+    partial void OnDrawRevisionChanged(StartListRevision? value) => ShowDrawRevision();
+    partial void OnIsDrawBusyChanged(bool value) => NotifyDraw();
+    partial void OnDrawReverseCountChanged(int value)
+    {
+        if (!IsDrawBusy && IsLaterDrawRun && _sourceRun is not null) { HasUnsavedRunInput = true; }
+    }
+    partial void OnHasUnsavedRunInputChanged(bool value) => NotifyDraw();
+
+    public bool CanLeaveDrawInput()
+    {
+        if (!HasUnsavedRunInput) { return true; }
+        Views.Window.SetStatus("Create the start list to save the Run 1 input and reversal setting, or discard changes before leaving this run.", error: true);
+        return false;
+    }
+
+    [RelayCommand]
+    private async Task DiscardRunInputAsync()
+    {
+        if (!HasUnsavedRunInput || !await dialogs.ConfirmDiscardChangesAsync(DrawResults.Count)) { return; }
+        HasUnsavedRunInput = false;
+        await LoadDrawAsync();
+    }
+
+    internal async Task LoadDrawAsync()
+    {
+        var load = ++_drawLoad;
+        _drawSetupEdited = false;
+        _trackedDrawBlocks.Clear();
+        _confirmedMoveLoss = null; // a confirmation only holds for the view it was shown in
+        HasUnsavedRunInput = false;
+        var competition = DrawCompetition;
+        DrawEntries.Clear();
+        DrawStartListRows.Clear();
+        DrawResults.Clear();
+        DrawRevision = null;
+        _sourceRun = null;
+        _sourceTiming = null;
+        _sourceTimingVersion = null;
+        DrawHasChangedEntries = false;
+        DrawRunStarted = false;
+        DrawEntryIssue = string.Empty;
+        _drawPointsList = null; _drawPointsIssue = string.Empty; _drawPreviewSource = null;
+        _drawGender = null; _drawFlex = false;
+        NotifyDraw();
+        if (competition is null || !workspace.IsOpen) { DrawState = "Choose a competition"; return; }
+        IsDrawBusy = true;
+        await Views.Window.GuardAsync(async () =>
+        {
+            var desk = await workspace.ReadStartListsAsync(competition.Id);
+            var competitors = await workspace.ReadCompetitorDeskAsync();
+            if (load != _drawLoad) { return; }
+            _drawDesk = desk;
+            Views.Competitors.ShownDesk = competitors;
+            var enteredIds = competitors.Participations.Where(x => x.CompetitionId == competition.Id && x.Participates).Select(x => x.CompetitorId).ToHashSet();
+            var entrants = competitors.Competitors.Where(x => enteredIds.Contains(x.Id)).ToArray();
+            var flex = DrawPlanning.IsFlexible(competition, desk);
+            _drawFlex = flex;
+            if (flex && _autoDrawField)
+            {
+                // Opening a competition shows the list that exists for it (all genders, or Men / Women).
+                var latest = desk.Revisions.Where(x => x.Plan.RunNumber == 1 && x.Plan.Setup is not null).OrderByDescending(x => x.Revision).FirstOrDefault();
+                if (latest is not null) { SetProperty(ref _drawField, latest.Plan.Gender switch { Gender.Male => "Men", Gender.Female => "Women", _ => "All" }, nameof(DrawField)); }
+            }
+            _autoDrawField = false;
+            var fieldGender = DrawFieldGender;
+            var starters = flex ? entrants.Where(x => fieldGender is null || x.Values.Gender == fieldGender).ToArray() : entrants;
+            var genders = entrants.Select(x => x.Values.Gender).Distinct().ToArray();
+            _drawGender = flex ? fieldGender : genders.Length == 1 && genders[0] is Gender.Male or Gender.Female ? genders[0] : null;
+            (_drawPointsList, _drawPointsIssue) = DrawPointsSource(competitors, enteredIds);
+            _drawPreviewSource = (competition, competitors, enteredIds);
+            var classIssue = string.Empty;
+            _drawClasses = flex ? ResolveDrawClasses(competitors, starters, out classIssue) : new Dictionary<Guid, string>();
+            DrawEntryIssue = starters.Length == 0 ? "No competitors entered in this competition."
+                : flex ? classIssue
+                : _drawGender is null ? MixedEntriesReason(competition, entrants)
+                : string.Empty;
+            if (!IsRunAvailable(desk, DrawRun)) { _settingDraw = true; DrawRun = 1; _settingDraw = false; }
+            workspace.Session.AdoptRevision(competitors.Revision);
+            var fieldRevisions = desk.Revisions.Where(x => !flex || x.Plan.Gender == fieldGender).ToArray();
+            var lists = fieldRevisions.Where(x => x.Plan.RunNumber == DrawRun).OrderByDescending(x => x.Revision).ToArray();
+            var first = fieldRevisions.Where(x => x.Plan.RunNumber == 1)
+                .OrderByDescending(x => x.Revision).FirstOrDefault();
+            _runOneList = first;
+            _sourceRun = flex && DrawRun > 1
+                ? fieldRevisions.Where(x => x.Plan.RunNumber == DrawRun - 1).OrderByDescending(x => x.Revision).FirstOrDefault()
+                : first;
+            if (DrawRun > 1 && _sourceRun is not null)
+            {
+                var captured = await workspace.ReadTimingAsync(_sourceRun.Id);
+                if (TimingReplay.HasSourceTiming(captured, new Devices.AlgeDecoderFactory()))
+                {
+                    _sourceTiming = TimingReplay.Restore(captured, new Devices.AlgeDecoderFactory());
+                    _sourceTimingVersion = TimingReplay.InputVersion(captured);
+                }
+            }
+            FirstDrawGroup = first?.Plan.Options.FirstGroup ?? 15;
+            DrawReverseCount = lists.FirstOrDefault()?.Plan.Options.ReverseCount ?? first?.Plan.Options.ReverseCount ?? 30;
+            // The last bib assignment of the Run 1 list (a recorded change, otherwise the draw settings).
+            var bibChange = first?.Plan.Changes?.LastOrDefault(x => x.Kind == StartListChangeKind.AssignBibs);
+            DrawFirstBib = bibChange?.FirstBib ?? first?.Plan.Options.FirstBib ?? 1;
+            var skipped = bibChange is not null ? bibChange.SkippedBibs : first?.Plan.Options.SkippedBibs;
+            DrawSkippedBibsText = string.Join(", ", skipped ?? []);
+            DrawRunStarted = lists.FirstOrDefault()?.StartedAt is not null
+                || (lists.FirstOrDefault()?.SourceNeedsRebuild != true && fieldRevisions.Any(x => x.Plan.RunNumber > DrawRun));
+            DrawBlocks.Clear();
+            if (flex)
+            {
+                if (DrawRun > 1 && _sourceRun is { } source)
+                {
+                    _drawClasses = source.Plan.Entries.ToDictionary(x => x.Entrant.CompetitorId, x => x.Entrant.Class);
+                    DrawEntryIssue = string.Empty;
+                }
+                BuildDrawSetup(starters, competitors, lists.FirstOrDefault());
+            }
+            IsDrawSetupOpen = lists.Length == 0;
+            DrawRevision = lists.FirstOrDefault();
+            ShowDrawRevision();
+            IsResultInputOpen = DrawRun > 1 && DrawRevision is null && (!flex || DrawBlocks.Any(x => x.IsReverseResults));
+        });
+        if (load == _drawLoad) { IsDrawBusy = false; NotifyDraw(); }
+    }
+
+    private void ShowDrawRevision()
+    {
+        DrawResults.Clear();
+        if (DrawRun > 1 && _sourceRun is { } source)
+        {
+            foreach (var entry in source.Plan.Entries)
+            {
+                var row = new ResultInputRow(entry);
+                var result = DrawRevision?.Plan.SourceResults.FirstOrDefault(x => x.CompetitorId == row.CompetitorId);
+                if (result is not null) { row.Time = RunResultInput.FormatTime(result.Hundredths); row.Status = result.Status.ToString(); }
+                var measured = _sourceTiming?.Results.FirstOrDefault(x => x.CompetitorId == row.CompetitorId);
+                if (measured is not null) { row.Time = RunResultInput.FormatTime(measured.Hundredths); row.Status = measured.Status.ToString(); }
+                row.PropertyChanged += (_, _) => HasUnsavedRunInput = true;
+                DrawResults.Add(row);
+            }
+        }
+        DrawEntries.Clear();
+        DrawStartListRows.Clear();
+        if (DrawRevision is { } revision)
+        {
+            var sourceTimes = revision.Plan.SourceResults.ToDictionary(x => x.CompetitorId, x => x.Hundredths);
+            // Points decide the Run 1 draw only; Run 2 follows Run 1 results.
+            var equalPoints = DrawPlanning.EqualPoints(revision.Plan);
+            foreach (var entry in revision.Plan.Entries)
+            {
+                DrawEntries.Add(entry);
+                DrawStartListRows.Add(new(entry, revision.Plan.RunNumber == 1 ? ""
+                    : sourceTimes.TryGetValue(entry.Entrant.CompetitorId, out var previousTime) ? RunResultInput.FormatTime(previousTime) : "", equalPoints.Contains(entry.Entrant.CompetitorId)));
+            }
+            DrawState = DrawRunStarted ? "Run started" : "Start list ready";
+            DrawListInfo = $"{revision.Plan.Entries.Count} starters" + (IsDrawFis ? $" · FIS list {revision.Plan.PointsList.Code}" : revision.Plan.PointsList.IsNone ? "" : $" · Points list {revision.Plan.PointsList.Code}")
+                + (equalPoints.Count > 0 ? " · Bold: equal FIS points, order decided by the draw" : "");
+            DrawHelp = DrawRunStarted ? "Starting order is locked; select the next run from Start lists."
+                : revision.HasCapture ? "Timing capture has begun. The start list is locked; the run starts with the first assigned start impulse."
+                : "Start list saved. The run starts automatically with the first assigned start impulse.";
+            var reference = revision.Plan.RunNumber == 1 ? revision.Plan.Entries : _runOneList?.Plan.Entries ?? revision.Plan.Entries;
+            var entered = Views.Competitors.ShownDesk?.Participations.Where(x => x.CompetitionId == revision.Plan.CompetitionId && x.Participates)
+                .Select(x => x.CompetitorId).ToHashSet() ?? [];
+            var athletes = Views.Competitors.ShownDesk?.Competitors.Where(x => entered.Contains(x.Id)).ToArray() ?? [];
+            DrawHasChangedEntries = athletes.Length != reference.Count || reference.Any(x => !athletes.Any(a => a.Id == x.Entrant.CompetitorId && a.Values == x.Entrant.Athlete));
+            if (DrawHasChangedEntries) { DrawHelp = "Registration changed after this list was prepared. Check the entries before using the list."; }
+        }
+        else
+        {
+            DrawState = DrawRun == 1 ? "Waiting for draw" : "Waiting for Run 1 results";
+            DrawHelp = DrawRun == 1 ? "FIS standard draw: first group, points order, then competitors without points."
+                : _sourceRun is null ? "Draw Run 1 before preparing the next run." : "Enter Run 1 times/statuses and choose the reversal, then create the start list. Bibs stay unchanged.";
+            DrawListInfo = string.Empty;
+        }
+        if (DrawEntryIssue.Length > 0) { DrawHelp = DrawEntryIssue; }
+        ShowDrawPointsList();
+        if (_drawPreviewSource is { } preview) { LoadDrawPreview(preview.Competition, preview.Desk, preview.Entered); }
+        else { DrawPreviewRows.Clear(); OnPropertyChanged(nameof(ShowDrawPreview)); }
+        if (DrawRun > 1 && _sourceTiming is { } measuredSource)
+        {
+            // A saved list keeps its own status text unless the shared decision blocks it; the creation prompts are for a
+            // draft, where an incomplete run only matters when the chosen rules use its results.
+            if (DrawRevision is not null) { if (SourceDecision is { Blocks: true } decision) { DrawHelp = decision.Message; } }
+            else
+            {
+                DrawHelp = !measuredSource.Complete && !DraftIgnoresResults ? $"Run {DrawRun - 1} is incomplete. Finish or classify every starter in Timing."
+                    : $"Run {DrawRun - 1} results loaded from Timing. Choose the reversal and create the start list.";
+            }
+        }
+        DrawContext = DrawCompetition is { } c
+            ? $"{c.Values.ShortLabel}  /  Run {DrawRun} of {c.Values.RunCount}{WindowViewModel.CompetitionCodexLabel(c.Values)}"
+            : "Choose a competition";
+        if (DrawRevision?.SourceNeedsRebuild == true)
+        { DrawHelp = "A late entry changed the source of this list. Recreate affected start lists in run order before timing."; }
+        NotifyDraw();
+    }
+
+    private void NotifyDraw()
+    {
+        OnPropertyChanged(nameof(IsDrawFis)); OnPropertyChanged(nameof(ShowDrawPoints));
+        OnPropertyChanged(nameof(IsFlexDraw)); OnPropertyChanged(nameof(IsFisDrawLayout)); OnPropertyChanged(nameof(CanEditDrawSetup));
+        OnPropertyChanged(nameof(ShowFisDrawPoints)); OnPropertyChanged(nameof(ShowFlexDrawPoints)); OnPropertyChanged(nameof(ShowDrawClass));
+        OnPropertyChanged(nameof(CanChooseDrawField)); OnPropertyChanged(nameof(DrawSetupTitle));
+        OnPropertyChanged(nameof(DrawSettingsHeader)); OnPropertyChanged(nameof(ShowFisReversePicker)); OnPropertyChanged(nameof(DrawInputButtonText));
+        OnPropertyChanged(nameof(IsFirstDrawRun)); OnPropertyChanged(nameof(IsLaterDrawRun));
+        OnPropertyChanged(nameof(CanPrepareDraw)); OnPropertyChanged(nameof(DrawBlockReason)); OnPropertyChanged(nameof(DrawActionLabel));
+        OnPropertyChanged(nameof(CanEditStartList)); OnPropertyChanged(nameof(CanAssignBibs)); OnPropertyChanged(nameof(ShowDrawPreview));
+        OnPropertyChanged(nameof(CanAddDrawCompetitor));
+        OnPropertyChanged(nameof(CanExportDraw)); OnPropertyChanged(nameof(HasDrawSource));
+        Views.Window.Notify(nameof(WindowViewModel.WindowTitle));
+        OnPropertyChanged(nameof(CanEditDrawResults));
+        OnPropertyChanged(nameof(HasCapturedRunInput)); OnPropertyChanged(nameof(CanPasteDrawResults)); OnPropertyChanged(nameof(RunInputHelp));
+    }
+
+    [RelayCommand]
+    private Task PrepareDrawAsync() => PrepareDrawCoreAsync(null);
+
+    private async Task PrepareDrawCoreAsync(int? redrawBlock)
+    {
+        if (DrawBlockReason is { Length: > 0 } reason) { Views.Window.SetStatus(reason, error: true); return; }
+        if (DrawCompetition is not { } competition || _drawDesk is null) { return; }
+        // Draw block again has already asked about the selected block.
+        if (DrawRun == 1 && DrawRevision is not null && redrawBlock is null && !await dialogs.ConfirmRedrawAsync()) { return; }
+        IsDrawBusy = true;
+        await Views.Window.GuardAsync(async () =>
+        {
+            Views.Competitors.EnsureDeskClean(includeDrawInput: false);
+            if (IsFlexDraw)
+            {
+                await PrepareFlexDrawAsync(competition, redrawBlock);
+                return;
+            }
+            StartListPlan plan;
+            if (DrawRun == 1)
+            {
+                // The draw uses the FIS points saved in the series, so it does not depend on this computer's downloaded list.
+                var desk = await workspace.ReadCompetitorDeskAsync();
+                if (desk.Revision != _drawDesk.SeriesRevision) { throw new SeriesConflictException(); }
+                plan = DrawPlanning.Draw(competition, desk, _drawGender,
+                    new(FirstDrawGroup, 30, DrawFirstBib, SkippedBibs(DrawSkippedBibsText)), workspace.Environment);
+            }
+            else
+            {
+                if (DrawRun != 2 || _sourceRun is null) { throw new DomainValidationException("This profile currently supports Run 2 only."); }
+                plan = ConfirmManualMoves(DrawPlanning.LaterRun(_sourceRun, DrawRevision,
+                    _sourceTiming?.ToRunFinishes() ?? DrawResults.Select(x => x.Read()).ToArray(), DrawReverseCount));
+            }
+            await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Views.Timing.Operator,
+                DrawPlanning.Reason(DrawRun, DrawRevision), Views.Window.Clock.GetUtcNow(), _sourceTimingVersion), Views.Timing.Command());
+            await LoadDrawAsync();
+            Views.Window.SetStatus(DrawRun == 1 && IsDrawFis && DrawPointsListText.Length > 0 ? "Start list saved. " + DrawPointsListText : "Start list saved.");
+        });
+        IsDrawBusy = false;
+    }
+
+    // Recreating a later-run list keeps the manual moves of the list it replaces where they still apply. A move that cannot
+    // be replayed is named by bib; the operator reviews it and creates the list again to confirm, so nothing is dropped silently.
+    private StartListPlan ConfirmManualMoves(LaterRunMoveReplay replay)
+    {
+        if (DrawRevision is not { } old || !replay.HasUnreplayable) { return replay.Plan; }
+        var key = old.Id.ToString("N") + ":" + string.Join("|", replay.Unreplayable) + ":" + string.Join(",", replay.Plan.Entries.Select(x => x.Bib));
+        if (_confirmedMoveLoss == key) { return replay.Plan; }
+        _confirmedMoveLoss = key;
+        throw new DomainValidationException("These manual moves no longer apply to the recreated start order and would be dropped: "
+            + string.Join("; ", replay.Unreplayable) + ". Create the start list again to confirm, then make them again if needed.");
+    }
+
+    // Assigns bibs again in the current start order from the first bib, leaving out the skipped bibs.
+    [RelayCommand]
+    private Task AssignBibsAsync()
+    {
+        StartListChange change;
+        try { change = DrawPlanning.AssignBibs(DrawFirstBib, DrawSkippedBibsText); }
+        catch (DomainValidationException ex) { Views.Window.SetStatus(ex.Message, error: true); return Task.CompletedTask; }
+        return SaveStartListChangeAsync(change, change.Reason);
+    }
+
+    // Moves the selected competitor to another start position (for example a penalty); the bib stays with the competitor.
+    [RelayCommand]
+    private Task MoveDrawEntryAsync()
+    {
+        if (SelectedDrawRow is not { } row) { Views.Window.SetStatus("Select a competitor in the start list first.", error: true); return Task.CompletedTask; }
+        if (!int.TryParse(DrawMoveToPosition, NumberStyles.None, CultureInfo.InvariantCulture, out var position))
+        { Views.Window.SetStatus("Enter the new start position as a number.", error: true); return Task.CompletedTask; }
+        var entry = row.Entry;
+        // Runs 1 and 2 need the Jury decision; a later run keeps its reason-only move.
+        var needsJury = DrawRun <= 2;
+        if (string.IsNullOrWhiteSpace(DrawMoveReason) || needsJury && (string.IsNullOrWhiteSpace(DrawMoveJuryReference) || string.IsNullOrWhiteSpace(DrawMoveOperator)))
+        { Views.Window.SetStatus(needsJury ? "Enter the Jury reference, operator and reason for the move." : "Enter the reason for the move.", error: true); return Task.CompletedTask; }
+        var jury = needsJury ? new JuryDecision(DrawMoveJuryReference, DrawMoveOperator, Views.Window.Clock.GetUtcNow()) : null;
+        return SaveStartListChangeAsync(new(StartListChangeKind.Move, DrawMoveReason, entry.Entrant.CompetitorId, position, Jury: jury),
+            $"Bib {entry.Bib} {entry.Entrant.Athlete.Surname} moved from position {entry.Position} to {position}: {DrawMoveReason.Trim()}");
+    }
+
+    private async Task SaveStartListChangeAsync(StartListChange change, string revisionReason)
+    {
+        if (DrawRevision is not { } revision || _drawDesk is null) { Views.Window.SetStatus("Create the start list first.", error: true); return; }
+        if (!CanEditStartList) { Views.Window.SetStatus("The start list is locked: timing has begun or the next run refers to it.", error: true); return; }
+        IsDrawBusy = true;
+        await Views.Window.GuardAsync(async () =>
+        {
+            // Unsaved Run 1 results or reversal edits would be lost by reloading after this change: save or discard them first.
+            if (HasUnsavedRunInput)
+            { throw new DomainValidationException("Create the start list to apply the changed Run 1 results or reversal, or discard them, before editing the start order."); }
+            Views.Competitors.EnsureDeskClean(includeDrawInput: false);
+            var save = DrawPlanning.Edit(revision, change, _drawDesk.SeriesRevision, Views.Timing.Operator, revisionReason, change.Jury?.At ?? Views.Window.Clock.GetUtcNow());
+            await workspace.SaveStartListAsync(save, Views.Timing.Command());
+            if (change.Kind == StartListChangeKind.Move) { DrawMoveToPosition = string.Empty; DrawMoveReason = string.Empty; DrawMoveJuryReference = string.Empty; DrawMoveOperator = string.Empty; }
+            await LoadDrawAsync();
+            Views.Window.SetStatus($"Start list saved · {revisionReason}");
+        });
+        IsDrawBusy = false;
+    }
+
+    // Before the Run 1 draw: every entered competitor with saved points for the discipline, best points first; the
+    // loaded FIS list's points beside them show saved points that differ from that list.
+    private void LoadDrawPreview(CompetitionDetails competition, CompetitorDeskDetails desk, HashSet<Guid> entered)
+    {
+        DrawPreviewRows.Clear(); DrawPreviewInfo = string.Empty;
+        if (DrawRun != 1 || DrawRevision is not null) { OnPropertyChanged(nameof(ShowDrawPreview)); return; }
+        var discipline = CompetitorFisPoints.DisciplineCode(competition.Values.Discipline);
+        Views.Competitors.EnsureFisListLoaded();
+        var list = Views.Competitors.FisList;
+        var rows = desk.Competitors.Where(x => entered.Contains(x.Id)).Select(x =>
+        {
+            var saved = desk.FisPointsOf(x.Id)?.For(discipline);
+            decimal? listed = null;
+            if (list is not null && x.Values.FederationCode is { } code && list.Athletes.TryGetValue(code, out var athlete)
+                && athlete.Points?.TryGetValue(discipline, out var value) == true) { listed = value; }
+            return (Competitor: x, Saved: saved, Listed: listed);
+        }).OrderBy(x => x.Saved is null).ThenBy(x => x.Saved).ThenBy(x => x.Competitor.Values.FederationCode, StringComparer.Ordinal).ToArray();
+        for (var i = 0; i < rows.Length; i++)
+        { DrawPreviewRows.Add(new(i + 1, rows[i].Competitor, rows[i].Saved, rows[i].Listed, list is not null)); }
+        var differing = DrawPreviewRows.Count(x => x.DiffersFromList);
+        DrawPreviewInfo = $"{rows.Length} entered · {discipline} points saved in the series, best first"
+            + (list is null ? " · No FIS list loaded for comparison"
+                : differing == 0 ? $" · Same as loaded list {list.ListCode}"
+                : $" · {differing} differ from loaded list {list.ListCode} (red). Update from FIS list in Competitors and Save to use it.");
+        OnPropertyChanged(nameof(ShowDrawPreview));
+    }
+
+    [RelayCommand]
+    private async Task PasteDrawResultsAsync()
+    {
+        await Views.Window.GuardAsync(async () =>
+        {
+            if (!CanPasteDrawResults || _sourceRun is null || entryExchange is null) { return; }
+            var text = await entryExchange.ReadClipboardAsync();
+            if (string.IsNullOrWhiteSpace(text)) { throw new DomainValidationException("Copy Bib, Time and optional Status columns first."); }
+            var results = RunResultInput.ParseTsv(text, _sourceRun).ToDictionary(x => x.CompetitorId);
+            foreach (var row in DrawResults)
+            { var result = results[row.CompetitorId]; row.Time = RunResultInput.FormatTime(result.Hundredths); row.Status = result.Status.ToString(); }
+            Views.Window.SetStatus("Run 1 input pasted. Review it before preparing Run 2; no timing data was changed.");
+        });
+    }
+
+    internal long? ShownRevision => _drawDesk?.SeriesRevision;
+
+    internal void ResetForSeries(bool clearRows)
+    {
+        _settingDraw = true;
+        try
+        {
+            DrawCompetition = null;
+            DrawRevision = null;
+            if (clearRows)
+            {
+                DrawEntries.Clear();
+                DrawStartListRows.Clear();
+                DrawResults.Clear();
+            }
+            _drawDesk = null;
+            _sourceRun = null;
+            _drawLoad++;
+        }
+        finally { _settingDraw = false; }
+    }
+
+    internal Task ReloadCompetitionAsync(CompetitionDetails? updated)
+    {
+        _settingDraw = true;
+        try
+        {
+            DrawCompetition = updated;
+            if (updated is not null && DrawRun > updated.Values.RunCount) { DrawRun = 1; }
+        }
+        finally { _settingDraw = false; }
+        return LoadDrawAsync();
+    }
+}

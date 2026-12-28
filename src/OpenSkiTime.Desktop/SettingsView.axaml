@@ -16,14 +16,14 @@
        <local:FormRow>
         <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field">
          <TextBlock Text="API KEY" Classes="fieldLabel"/>
-         <TextBox Name="FisApiKeyInputBox" PasswordChar="•" Text="{Binding FisApiKeyInput}" PlaceholderText="{Binding FisApiKeyWatermark}" MaxLength="1024"/>
+         <TextBox Name="FisApiKeyInputBox" PasswordChar="•" Text="{Binding Views.Competitors.FisApiKeyInput}" PlaceholderText="{Binding Views.Competitors.FisApiKeyWatermark}" MaxLength="1024"/>
         </StackPanel>
         <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-         <Button Content="Save key" Command="{Binding SaveFisApiKeyCommand}" Classes="primaryAction"/>
-         <Button Content="Remove key" Command="{Binding RemoveFisApiKeyCommand}" Classes="dangerAction"/>
+         <Button Content="Save key" Command="{Binding Views.Competitors.SaveFisApiKeyCommand}" Classes="primaryAction"/>
+         <Button Content="Remove key" Command="{Binding Views.Competitors.RemoveFisApiKeyCommand}" Classes="dangerAction"/>
         </StackPanel>
        </local:FormRow>
-       <TextBlock Text="{Binding FisApiKeyStatus}" TextWrapping="Wrap" Classes="supportingText"/>
+       <TextBlock Text="{Binding Views.Competitors.FisApiKeyStatus}" TextWrapping="Wrap" Classes="supportingText"/>
        <TextBlock Text="The key stays in this Windows account's credential store." TextWrapping="Wrap" Classes="supportingText"/>
       </StackPanel>
      </Border>
@@ -35,14 +35,14 @@
        <local:FormRow>
         <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field">
          <TextBlock Text="PERSONAL ACCESS TOKEN" Classes="fieldLabel"/>
-         <TextBox Name="FisMemberTokenInputBox" PasswordChar="•" Text="{Binding FisMemberTokenInput}" PlaceholderText="{Binding FisMemberTokenWatermark}" MaxLength="2560"/>
+         <TextBox Name="FisMemberTokenInputBox" PasswordChar="•" Text="{Binding Views.Competitors.FisMemberTokenInput}" PlaceholderText="{Binding Views.Competitors.FisMemberTokenWatermark}" MaxLength="2560"/>
         </StackPanel>
         <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-         <Button Content="Save token" Command="{Binding SaveFisMemberTokenCommand}" Classes="primaryAction"/>
-         <Button Content="Remove token" Command="{Binding RemoveFisMemberTokenCommand}" Classes="dangerAction"/>
+         <Button Content="Save token" Command="{Binding Views.Competitors.SaveFisMemberTokenCommand}" Classes="primaryAction"/>
+         <Button Content="Remove token" Command="{Binding Views.Competitors.RemoveFisMemberTokenCommand}" Classes="dangerAction"/>
         </StackPanel>
        </local:FormRow>
-       <TextBlock Text="{Binding FisMemberTokenStatus}" TextWrapping="Wrap" Classes="supportingText"/>
+       <TextBlock Text="{Binding Views.Competitors.FisMemberTokenStatus}" TextWrapping="Wrap" Classes="supportingText"/>
       </StackPanel>
      </Border>
      <Border Classes="card">
@@ -53,14 +53,14 @@
        <local:FormRow>
         <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field">
          <TextBlock Text="API KEY" Classes="fieldLabel"/>
-         <TextBox Name="FissiApiKeyInputBox" PasswordChar="•" Text="{Binding FissiApiKeyInput}" PlaceholderText="{Binding FissiApiKeyWatermark}" MaxLength="1024"/>
+         <TextBox Name="FissiApiKeyInputBox" PasswordChar="•" Text="{Binding Views.Competitors.FissiApiKeyInput}" PlaceholderText="{Binding Views.Competitors.FissiApiKeyWatermark}" MaxLength="1024"/>
         </StackPanel>
         <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-         <Button Content="Save regs.fissi.fi key" Command="{Binding SaveFissiApiKeyCommand}" Classes="primaryAction"/>
-         <Button Content="Remove regs.fissi.fi key" Command="{Binding RemoveFissiApiKeyCommand}" Classes="dangerAction"/>
+         <Button Content="Save regs.fissi.fi key" Command="{Binding Views.Competitors.SaveFissiApiKeyCommand}" Classes="primaryAction"/>
+         <Button Content="Remove regs.fissi.fi key" Command="{Binding Views.Competitors.RemoveFissiApiKeyCommand}" Classes="dangerAction"/>
         </StackPanel>
        </local:FormRow>
-       <TextBlock Text="{Binding FissiApiKeyStatus}" TextWrapping="Wrap" Classes="supportingText"/>
+       <TextBlock Text="{Binding Views.Competitors.FissiApiKeyStatus}" TextWrapping="Wrap" Classes="supportingText"/>
       </StackPanel>
      </Border>
      <Border Classes="card">
@@ -71,20 +71,20 @@
        <local:FormRow>
         <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field">
          <TextBlock Text="API KEY" Classes="fieldLabel"/>
-         <TextBox Name="FissiYouthApiKeyInputBox" PasswordChar="•" Text="{Binding FissiYouthApiKeyInput}" PlaceholderText="{Binding FissiYouthApiKeyWatermark}" MaxLength="1024"/>
+         <TextBox Name="FissiYouthApiKeyInputBox" PasswordChar="•" Text="{Binding Views.Competitors.FissiYouthApiKeyInput}" PlaceholderText="{Binding Views.Competitors.FissiYouthApiKeyWatermark}" MaxLength="1024"/>
         </StackPanel>
         <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-         <Button Content="Save regs-youth.fissi.fi key" Command="{Binding SaveFissiYouthApiKeyCommand}" Classes="primaryAction"/>
-         <Button Content="Remove regs-youth.fissi.fi key" Command="{Binding RemoveFissiYouthApiKeyCommand}" Classes="dangerAction"/>
+         <Button Content="Save regs-youth.fissi.fi key" Command="{Binding Views.Competitors.SaveFissiYouthApiKeyCommand}" Classes="primaryAction"/>
+         <Button Content="Remove regs-youth.fissi.fi key" Command="{Binding Views.Competitors.RemoveFissiYouthApiKeyCommand}" Classes="dangerAction"/>
         </StackPanel>
        </local:FormRow>
-       <TextBlock Text="{Binding FissiYouthApiKeyStatus}" TextWrapping="Wrap" Classes="supportingText"/>
+       <TextBlock Text="{Binding Views.Competitors.FissiYouthApiKeyStatus}" TextWrapping="Wrap" Classes="supportingText"/>
       </StackPanel>
      </Border>
     </StackPanel>
    </TabItem>
    <TabItem Header="Timing devices">
-    <local:TimingSettingsView/>
+    <local:TimingSettingsView DataContext="{Binding #SettingsTabs.DataContext.Views.TimingSettings}"/>
    </TabItem>
    <TabItem Header="Timing report">
     <!-- Report defaults: equipment across the page, the two people side by side, then connections and the action bar. -->
@@ -186,7 +186,7 @@
        <local:FormRow>
         <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field">
          <TextBlock Text="CLOUD SERVER" Classes="fieldLabel"/>
-         <TextBox Name="LiveCloudEndpointBox" Text="{Binding LiveCloudEndpoint}" MaxLength="512"/>
+         <TextBox Name="LiveCloudEndpointBox" Text="{Binding Views.Live.LiveCloudEndpoint}" MaxLength="512"/>
         </StackPanel>
        </local:FormRow>
        <local:FormRow>
@@ -231,18 +231,18 @@
      <Border Grid.ColumnSpan="12" Classes="card">
       <StackPanel Spacing="{DynamicResource FormGap}">
        <Grid Classes="cardHeader"><TextBlock Text="Automatic backups" Classes="cardTitle"/></Grid>
-       <CheckBox Name="AutomaticBackupsEnabledCheckBox" Content="Enable automatic backups" IsChecked="{Binding AutomaticBackupsEnabled}"/>
+       <CheckBox Name="AutomaticBackupsEnabledCheckBox" Content="Enable automatic backups" IsChecked="{Binding Views.Window.AutomaticBackupsEnabled}"/>
        <local:FormRow>
         <StackPanel Grid.ColumnSpan="10" Classes="field">
          <TextBlock Text="BACKUP FOLDER" Classes="fieldLabel"/>
-         <TextBox Name="AutomaticBackupFolderBox" Text="{Binding AutomaticBackupFolder}"/>
+         <TextBox Name="AutomaticBackupFolderBox" Text="{Binding Views.Window.AutomaticBackupFolder}"/>
         </StackPanel>
         <Button Grid.Column="10" Grid.ColumnSpan="2" Content="Browse…" Classes="secondaryAction"
-                VerticalAlignment="Bottom" Command="{Binding ChooseAutomaticBackupFolderCommand}"/>
+                VerticalAlignment="Bottom" Command="{Binding Views.Window.ChooseAutomaticBackupFolderCommand}"/>
        </local:FormRow>
        <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Name="BackupPreferencesStatusText" Text="{Binding BackupPreferencesStatus}" Classes="supportingText" TextWrapping="Wrap"/>
-        <Button Grid.Column="1" Content="Save backup settings" Classes="primaryAction" Command="{Binding SaveAutomaticBackupSettingsCommand}"/>
+        <TextBlock Name="BackupPreferencesStatusText" Text="{Binding Views.Window.BackupPreferencesStatus}" Classes="supportingText" TextWrapping="Wrap"/>
+        <Button Grid.Column="1" Content="Save backup settings" Classes="primaryAction" Command="{Binding Views.Window.SaveAutomaticBackupSettingsCommand}"/>
        </Grid>
       </StackPanel>
      </Border>
@@ -258,32 +258,32 @@
                   Text="Your AI client may send personal data to its provider. Check its privacy settings before enabling access. You are responsible for the data you share."/>
        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <StackPanel VerticalAlignment="Center">
-         <TextBlock Name="AiControlStatusText" Text="{Binding AiControlStatus}" TextWrapping="Wrap"/>
-         <SelectableTextBlock Text="{Binding AiControlInstance}" IsVisible="{Binding AiControlEnabled}" Classes="supportingText"/>
+         <TextBlock Name="AiControlStatusText" Text="{Binding Views.Control.AiControlStatus}" TextWrapping="Wrap"/>
+         <SelectableTextBlock Text="{Binding Views.Control.AiControlInstance}" IsVisible="{Binding Views.Control.AiControlEnabled}" Classes="supportingText"/>
         </StackPanel>
-        <Button Grid.Column="1" Name="ToggleAiControlButton" Classes="primaryAction" Content="{Binding AiControlAction}" Command="{Binding ToggleAiControlCommand}"/>
+        <Button Grid.Column="1" Name="ToggleAiControlButton" Classes="primaryAction" Content="{Binding Views.Control.AiControlAction}" Command="{Binding Views.Control.ToggleAiControlCommand}"/>
        </Grid>
-       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding AiControlEnabled}">
+       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding Views.Control.AiControlEnabled}">
         <TextBlock Text="Programs with change access can edit saved race data. Approvals for irreversible actions are on by default."
                    TextWrapping="Wrap" VerticalAlignment="Center"/>
-        <Button Grid.Column="1" Name="ToggleAiChangesButton" Content="{Binding ChangesAction}" Command="{Binding ToggleAiChangesCommand}"/>
+        <Button Grid.Column="1" Name="ToggleAiChangesButton" Content="{Binding Views.Control.ChangesAction}" Command="{Binding Views.Control.ToggleAiChangesCommand}"/>
        </Grid>
-       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding AiChangesEnabled}">
+       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding Views.Control.AiChangesEnabled}">
         <TextBlock Text="Skipping approvals lets a client remove a competition or redraw a list without asking. Timing report certification always requires your approval."
                    TextWrapping="Wrap" VerticalAlignment="Center"/>
-        <Button Grid.Column="1" Name="ToggleAiApprovalsButton" Content="{Binding ApprovalsAction}" Command="{Binding ToggleAiApprovalsCommand}"/>
+        <Button Grid.Column="1" Name="ToggleAiApprovalsButton" Content="{Binding Views.Control.ApprovalsAction}" Command="{Binding Views.Control.ToggleAiApprovalsCommand}"/>
        </Grid>
       </StackPanel>
      </Border>
     </StackPanel>
    </TabItem>
-   <!-- About stays the last tab; add new tabs above it (MainViewModel.AboutSettingsTab, MainWindow.SettingsTabs). -->
+   <!-- About stays the last tab; add new tabs above it (SettingsViewModel.AboutSettingsTab, MainWindow.SettingsTabs). -->
    <TabItem Header="About">
     <StackPanel Name="AboutPanel" Classes="tabPage">
      <Border Classes="card">
       <StackPanel Spacing="6">
-       <TextBlock Name="AboutProductText" Text="{Binding ProductInfoName}" FontSize="{DynamicResource TitleSize}" FontWeight="SemiBold"/>
-       <TextBlock Name="AboutVersionText" Text="{Binding ProductInfoVersionLine}" TextWrapping="Wrap" Classes="supportingText"/>
+       <TextBlock Name="AboutProductText" Text="{Binding Views.Window.ProductInfoName}" FontSize="{DynamicResource TitleSize}" FontWeight="SemiBold"/>
+       <TextBlock Name="AboutVersionText" Text="{Binding Views.Window.ProductInfoVersionLine}" TextWrapping="Wrap" Classes="supportingText"/>
        <WrapPanel IsVisible="{Binding UpdatedFrom, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" ItemSpacing="{DynamicResource FormGap}">
         <TextBlock Text="{Binding UpdatedFrom}" VerticalAlignment="Center"/>
         <HyperlinkButton Content="What's new" NavigateUri="{Binding UpdatedReleaseNotesUri}" VerticalAlignment="Center"/>
@@ -344,9 +344,9 @@
      <Border Classes="card">
       <StackPanel Spacing="{DynamicResource FormGap}">
        <Grid Classes="cardHeader"><TextBlock Text="Advanced" Classes="cardTitle"/></Grid>
-       <CheckBox Name="AdvancedModeCheckBox" Content="Enable advanced mode" IsChecked="{Binding AdvancedMode}"/>
-       <WrapPanel IsVisible="{Binding AdvancedMode}" ItemSpacing="{DynamicResource FormGap}" LineSpacing="{DynamicResource FormGap}">
-        <Button Name="UpdateFromSkiAlpProButton" Content="Update from Ski-Alp-Pro" Click="UpdateFromSkiAlpPro_Click" IsEnabled="{Binding CanUpdateFromSkiAlpPro}" Classes="secondaryAction"/>
+       <CheckBox Name="AdvancedModeCheckBox" Content="Enable advanced mode" IsChecked="{Binding Views.AuditTrail.AdvancedMode}"/>
+       <WrapPanel IsVisible="{Binding Views.AuditTrail.AdvancedMode}" ItemSpacing="{DynamicResource FormGap}" LineSpacing="{DynamicResource FormGap}">
+        <Button Name="UpdateFromSkiAlpProButton" Content="Update from Ski-Alp-Pro" Click="UpdateFromSkiAlpPro_Click" IsEnabled="{Binding Views.Series.CanUpdateFromSkiAlpPro}" Classes="secondaryAction"/>
         <TextBlock Name="UpdateFromSkiAlpProNote" Text="Test use only. Replaces a competition of the open event series with the starters and times of a Ski-Alp-Pro file." Classes="supportingText attention" VerticalAlignment="Center" TextWrapping="Wrap"/>
        </WrapPanel>
       </StackPanel>

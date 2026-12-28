@@ -54,7 +54,7 @@ public sealed class CaptureSpeedMeasurement
                     var (save, show) = await ImpulseAsync(driver, window, timing, channel, at, office.Line(ScriptedTimingDevices.TimingA, channel, at));
                     saved.Add(save); shown.Add(show);
                 }
-                Assert.Equal(100, driver.ViewModel.TimingRows.Count(x => x.Status == "Finished"));
+                Assert.Equal(100, driver.ViewModel.Timing.TimingRows.Count(x => x.Status == "Finished"));
                 var last = impulses[^1].At;
                 // The whole memory printed at the speed of a Timy3, and five hundred packets that arrive at once.
                 var printed = impulses.Select((x, i) => string.Create(CultureInfo.InvariantCulture, $" {i + 1:0000} C{x.Channel}  {RaceOffice.Clock(x.At)} 00\r"))
@@ -99,7 +99,7 @@ public sealed class CaptureSpeedMeasurement
     private static bool IsDrawn(MainWindow window, string time)
     {
         // The rows are looked up first, because drawing a frame for every look would slow the application down.
-        if (window.DataContext is not MainViewModel vm || !vm.TimestampRows.Any(x => Has(x, time))) { return false; }
+        if (window.DataContext is not DesktopViewModels vm || !vm.Timing.TimestampRows.Any(x => Has(x, time))) { return false; }
         using var frame = window.CaptureRenderedFrame();
         return frame is not null && window.GetVisualDescendants().OfType<DataGrid>().Single(x => x.Name == "TimestampsGrid").GetVisualDescendants().OfType<DataGridRow>()
             .Where(x => x.IsEffectivelyVisible && x.DataContext is TimingTimestampRow row && Has(row, time))

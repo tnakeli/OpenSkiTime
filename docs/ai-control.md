@@ -286,200 +286,200 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `LiveTimingChannel.RefreshCommand` | Refresh | `live.refresh` | Change | ControlChangeTests |
 | `LiveTimingChannel.StartCommand` | Start | `live.start` | Approval | ControlChangeTests |
 | `LiveTimingChannel.StopCommand` | Stop | `live.stop` | Change | ControlChangeTests |
-| `MainViewModel.AcceptReportImageMatchesCommand` | Accept report image matches | `report.apply` | Change | ControlChangeTests |
-| `MainViewModel.AddBackupClockCommand` | Add backup clock | `devices.configure` | Change | DesktopWorkflowTests |
-| `MainViewModel.AddHandClockCommand` | Add hand clock | `devices.configure` | Change | DesktopWorkflowTests |
-| `MainViewModel.AddReportReplacementCommand` | Add report replacement | `report.replacement` | Change | ControlChangeTests |
-| `MainViewModel.AddTimingForerunnerCommand` | Add timing forerunner | `raceinfo.forerunner` | Change | ControlChangeTests |
-| `MainViewModel.AddTimingIntermediateCommand` | Add timing intermediate | `devices.configure` | Change | DesktopWorkflowTests |
-| `MainViewModel.ApplyCompetitionHomologationCommand` | Apply competition homologation | `fis.course` | Change | ControlChangeTests |
-| `MainViewModel.ApplyDrawBlockToAllCommand` | Apply draw block to all | `startlists.prepare` | Change | ControlChangeTests |
-| `MainViewModel.ApplyFollowTimingOrderCommand` | Apply follow timing order | `timing.follow` | Change | DesktopWorkflowTests |
-| `MainViewModel.ApplyWeatherToRunCommand` | Apply weather to run | `weather.apply` | Change | ControlChangeTests |
-| `MainViewModel.ArmFinishCommand` | Arm finish | `timing.expect` | Change | DesktopWorkflowTests |
-| `MainViewModel.ArmStartCommand` | Arm start | `timing.expect` | Change | DesktopWorkflowTests |
-| `MainViewModel.AssignBibsCommand` | Assign bibs | `startlists.bibs` | Change | ControlChangeTests |
-| `MainViewModel.BackupCommand` | Backup | `series.backup` | Change | ControlChangeTests |
-| `MainViewModel.BrowseCompetitionHomologationsCommand` | Browse competition homologations | `fis.courses` | Change | ControlChangeTests |
-| `MainViewModel.BrowseSeriesCalendarCommand` | Browse series calendar | `fis.calendar` | Change | ControlChangeTests |
-| `MainViewModel.BrowseWeatherHoursCommand` | Browse weather hours | `weather.hours` | Change | ControlChangeTests |
-| `MainViewModel.CalculateResultsPenaltyCommand` | Calculate results penalty | `results.penalty` | Read | ControlReadTests |
-| `MainViewModel.CancelDebugBundleCommand` | Cancel debug bundle | Excluded because diagnostics may include private data | — | — |
-| `MainViewModel.CancelManualTimestampCommand` | Cancel manual timestamp | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.CancelNewSeriesCommand` | Cancel new series | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.CancelReportImagesCommand` | Cancel report images | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.CancelSendTimingReportCommand` | Cancel send timing report | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.CancelSendToFisCommand` | Cancel send to FIS | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.CancelTimingForerunnersCommand` | Cancel timing forerunners | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.CancelUpdateDownloadCommand` | Cancel update download | Excluded because software and driver installation belongs to the operator | — | — |
-| `MainViewModel.ChangeObservationCommand` | Change observation | `timing.signal` | Change | ControlChangeTests |
-| `MainViewModel.CheckForUpdatesCommand` | Check for updates | Excluded because software and driver installation belongs to the operator | — | — |
-| `MainViewModel.CheckResultsSubmissionCommand` | Check results submission | `fis.submission` | Change | ControlChangeTests |
-| `MainViewModel.CheckTimingReportSubmissionCommand` | Check timing report submission | `fis.submission` | Change | ControlChangeTests |
-| `MainViewModel.ChooseAutomaticBackupFolderCommand` | Choose automatic backup folder | `backups.configure` | Approval | ControlChangeTests |
-| `MainViewModel.ClassifyTimingCommand` | Classify timing | `timing.classify` | Change | ControlChangeTests |
-| `MainViewModel.ClearArmedBibsCommand` | Clear armed bibs | `timing.clear` | Change | DesktopWorkflowTests |
-| `MainViewModel.ClearAuditFiltersCommand` | Clear audit filters | `audit.search` | Read | ControlReadTests |
-| `MainViewModel.ClearBackupClockCommand` | Clear backup clock | `devices.configure` | Change | DesktopWorkflowTests |
-| `MainViewModel.ClearCalendarFiltersCommand` | Clear calendar filters | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.ClearFisSearchCommand` | Clear FIS search | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.CloseDebugBundleReviewCommand` | Close debug bundle review | Excluded because diagnostics may include private data | — | — |
-| `MainViewModel.CloseSeriesCalendarCommand` | Close series calendar | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.CloseSeriesCommand` | Close series | `series.close` | Change | ControlChangeTests |
-| `MainViewModel.CloseTimingCorrectionCommand` | Close timing correction | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.CommitDeskChangesCommand` | Commit desk changes | `competitors.save` | Change | ControlChangeTests |
-| `MainViewModel.ConfirmSendTimingReportCommand` | Confirm send timing report | Excluded because only the operator confirms delivery | — | — |
-| `MainViewModel.ConfirmSendToFisCommand` | Confirm send to FIS | Excluded because only the operator confirms delivery | — | — |
-| `MainViewModel.CopyForerunnersFromRunOneCommand` | Copy forerunners from run one | `raceinfo.forerunner` | Change | ControlChangeTests |
-| `MainViewModel.CopySelectedCompetitorCommand` | Copy selected competitor | Excluded because local presentation or clipboard only | — | — |
-| `MainViewModel.CorrectCompetitorFinishCommand` | Correct competitor finish | `timing.signal` | Change | ControlChangeTests |
-| `MainViewModel.CorrectLastFinishCommand` | Correct last finish | `timing.signal` | Change | ControlChangeTests |
-| `MainViewModel.CorrectTimingTimeCommand` | Correct timing time | `timing.time` | Change | ControlChangeTests |
-| `MainViewModel.CreateSeriesCommand` | Create series | `series.create` | Change | ControlChangeTests |
-| `MainViewModel.DiscardDeskChangesCommand` | Discard desk changes | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.DiscardRunInputCommand` | Discard run input | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.DownloadFisListCommand` | Download FIS list | `points.download` | Change | ControlChangeTests |
-| `MainViewModel.DownloadUpdateCommand` | Download update | Excluded because software and driver installation belongs to the operator | — | — |
-| `MainViewModel.DrawSelectedBlockAgainCommand` | Draw selected block again | `startlists.block` | Approval | ControlChangeTests |
-| `MainViewModel.ExpectSelectedCommand` | Expect selected | `timing.expect` | Change | DesktopWorkflowTests |
-| `MainViewModel.FetchAlgeDevicesCommand` | Fetch ALGE devices | `devices.fetch` | Change | ControlChangeTests |
-| `MainViewModel.FetchReportDeviceAlgeDevicesCommand` | Fetch report device ALGE devices | `devices.fetch` | Change | ControlChangeTests |
-| `MainViewModel.GenerateAllPdfsCommand` | Generate each eligible report using a fresh read per file | `pdf.generate` | Change | ControlChangeTests |
-| `MainViewModel.GetCompetitionDataCommand` | Get competition data | `fis.race` | Change | ControlChangeTests |
-| `MainViewModel.HideBackupCommand` | Hide backup | Excluded because local presentation or clipboard only | — | — |
-| `MainViewModel.HoldTimingPositionCommand` | Hold timing position | `timing.hold` | Change | DesktopWorkflowTests |
-| `MainViewModel.IgnoreBackupWarningCommand` | Ignore backup warning | `timing.ignore-warning` | Change | DesktopWorkflowTests |
-| `MainViewModel.IgnoreLastFinishCommand` | Ignore last finish | `timing.signal` | Change | ControlChangeTests |
-| `MainViewModel.InstallAlgeDriverCommand` | Install ALGE driver | Excluded because software and driver installation belongs to the operator | — | — |
-| `MainViewModel.LoadAuditDetailCommand` | Load audit detail | `audit.show` | Read | ControlReadTests |
-| `MainViewModel.LoadCategoryRulesPresetCommand` | Load category rules preset | `categories.load` | Approval | ControlChangeTests |
-| `MainViewModel.LoadDefaultCategoriesCommand` | Load default categories | `categories.defaults` | Approval | ControlChangeTests |
-| `MainViewModel.LoadResultsCommand` | Load results | `results.show` | Read | ControlReadTests |
-| `MainViewModel.LoadTimingReportCommand` | Load timing report | `report.show` | Read | ControlReadTests |
-| `MainViewModel.MoveDrawBlockDownCommand` | Move draw block down | `startlists.prepare` | Change | ControlChangeTests |
-| `MainViewModel.MoveDrawBlockUpCommand` | Move draw block up | `startlists.prepare` | Change | ControlChangeTests |
-| `MainViewModel.MoveDrawEntryCommand` | Move draw entry | `startlists.move` | Change | ControlChangeTests |
-| `MainViewModel.MoveStartRowCommand` | Move start row | `timing.reorder` | Change | ControlChangeTests |
-| `MainViewModel.NewCategoryRuleCommand` | New category rule | `categories.save` | Change | ControlChangeTests |
-| `MainViewModel.NewCompetitionCommand` | New competition | `competitions.save` | Change | ControlChangeTests |
-| `MainViewModel.NewSeriesCommand` | New series | `series.create` | Change | ControlChangeTests |
-| `MainViewModel.NextAuditPageCommand` | Next audit page | `audit.search` | Read | ControlReadTests |
-| `MainViewModel.NextStartDnsCommand` | Next start DNS | `timing.classify` | Change | ControlChangeTests |
-| `MainViewModel.OpenAnnouncementsCommand` | Open announcements | `announcements.list` | Read | ControlReadTests |
-| `MainViewModel.OpenCompetitionAnnouncementsCommand` | Open competition announcements | `announcements.list` | Read | ControlReadTests |
-| `MainViewModel.OpenCompetitionLiveTimingCommand` | Open competition live timing | `live.open` | Change | ControlChangeTests |
-| `MainViewModel.OpenDebugBundleFolderCommand` | Open debug bundle folder | Excluded because diagnostics may include private data | — | — |
-| `MainViewModel.OpenDrawRunCommand` | Open draw run | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.OpenLiveTimingCommand` | Open live timing | `live.open` | Change | ControlChangeTests |
-| `MainViewModel.OpenRecentSeriesCommand` | Open recent series | `series.open` | Change | ControlChangeTests |
-| `MainViewModel.OpenSeriesCommand` | Open series | `series.open` | Change | ControlChangeTests |
-| `MainViewModel.OpenTimingRunCommand` | Open timing run | `timing.open` | Change | DesktopWorkflowTests |
-| `MainViewModel.PasteDrawResultsCommand` | Paste draw results | `startlists.preview` | Read | ControlReadTests |
-| `MainViewModel.PasteFromExcelCommand` | Add new competitors from a table | `import.add` | Change | ControlChangeTests |
-| `MainViewModel.PrepareDrawCommand` | Prepare draw | `startlists.prepare` | Change | ControlChangeTests |
-| `MainViewModel.PrepareNextTimedRunCommand` | Prepare next timed run | `startlists.prepare` | Change | ControlChangeTests |
-| `MainViewModel.PreviewPdfProfileCommand` | Preview a layout before saving | `pdf.preview` | Change | ControlChangeTests |
-| `MainViewModel.PreviousAuditPageCommand` | Previous audit page | `audit.search` | Read | ControlReadTests |
-| `MainViewModel.PrintForerunnerTimesCommand` | Print recorded forerunner times | `pdf.forerunners` | Change | ControlChangeTests |
-| `MainViewModel.ReadReportDeviceCommand` | Read report device | `report.device` | Change | ControlChangeTests |
-| `MainViewModel.RefreshAuditCommand` | Refresh audit | `audit.search` | Read | ControlReadTests |
-| `MainViewModel.RefreshDrawMenuCommand` | Refresh draw menu | `startlists.list` | Read | ControlReadTests |
-| `MainViewModel.RefreshReportDevicePortsCommand` | Refresh report device ports | `devices.list` | Read | ControlReadTests |
-| `MainViewModel.RefreshTimingDeviceHomologationsCommand` | Refresh timing device homologations | `report.homologations` | Change | ControlChangeTests |
-| `MainViewModel.RefreshTimingDevicesCommand` | Refresh timing devices | `devices.list` | Read | ControlReadTests |
-| `MainViewModel.RefreshTimingMenuCommand` | Refresh timing menu | `startlists.list` | Read | ControlReadTests |
-| `MainViewModel.RemoveCategoryRuleCommand` | Remove category rule | `categories.remove` | Approval | ControlChangeTests |
-| `MainViewModel.RemoveCompetitionCommand` | Remove competition | `competitions.remove` | Approval | ControlChangeTests |
-| `MainViewModel.RemoveCompetitorCommand` | Remove competitor | `competitors.remove` | Approval | ControlChangeTests |
-| `MainViewModel.RemoveFisApiKeyCommand` | Remove FIS API key | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.RemoveFisMemberTokenCommand` | Remove FIS member token | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.RemoveFissiApiKeyCommand` | Remove FISSI API key | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.RemoveFissiYouthApiKeyCommand` | Remove FISSI youth API key | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.RemoveHandClockCommand` | Remove hand clock | `devices.configure` | Change | DesktopWorkflowTests |
-| `MainViewModel.RemoveLivePublisherKeyCommand` | Remove live publisher key | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.RemoveLiveRadioKeyCommand` | Remove live radio key | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.RemovePdfTemplateCommand` | Remove the letterhead | `pdf.profile` | Change | ControlChangeTests |
-| `MainViewModel.RemoveReportReplacementCommand` | Remove report replacement | `report.replacement` | Change | ControlChangeTests |
-| `MainViewModel.RemoveTimingForerunnerCommand` | Remove timing forerunner | `raceinfo.forerunner` | Change | ControlChangeTests |
-| `MainViewModel.RemoveTimingIntermediateCommand` | Remove timing intermediate | `devices.configure` | Change | DesktopWorkflowTests |
-| `MainViewModel.RestartToUpdateCommand` | Restart to update | Excluded because software and driver installation belongs to the operator | — | — |
-| `MainViewModel.ResolveFisSendCommand` | Record a verified FIS outcome | Excluded because only the operator can reconcile an uncertain delivery | — | — |
-| `MainViewModel.RestoreDeskChangeCommand` | Restore desk change | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.RestoreSelectedRowCommand` | Restore selected row | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.RetryBackupClockCommand` | Retry backup clock | `timing.reconnect` | Change | DesktopWorkflowTests |
-| `MainViewModel.RetryHandClockCommand` | Retry hand clock | `timing.reconnect` | Change | DesktopWorkflowTests |
-| `MainViewModel.RetryTimingStorageCommand` | Retry timing storage | `timing.retry-storage` | Change | DesktopWorkflowTests |
-| `MainViewModel.ReturnToStartCommand` | Return to start | `timing.return` | Change | ControlChangeTests |
-| `MainViewModel.ReturnToTimingCommand` | Return to timing | `timing.open` | Change | DesktopWorkflowTests |
-| `MainViewModel.ReviewDebugBundleCommand` | Review debug bundle | Excluded because diagnostics may include private data | — | — |
-| `MainViewModel.SaveAutomaticBackupSettingsCommand` | Save automatic backup settings | `backups.configure` | Approval | ControlChangeTests |
-| `MainViewModel.SaveCategoryRuleCommand` | Save category rule | `categories.save` | Change | ControlChangeTests |
-| `MainViewModel.SaveCategoryRulesPresetCommand` | Save category rules preset | `categories.store` | Approval | ControlChangeTests |
-| `MainViewModel.SaveCompetitionCommand` | Save competition | `competitions.save` | Change | ControlChangeTests |
-| `MainViewModel.SaveDebugBundleCommand` | Save debug bundle | Excluded because diagnostics may include private data | — | — |
-| `MainViewModel.SaveEetCommand` | Save EET | `timing.eet` | Change | ControlChangeTests |
-| `MainViewModel.SaveEetPdfCommand` | Save the assigned EET calculation | `pdf.eet` | Change | ControlChangeTests |
-| `MainViewModel.SaveFisApiKeyCommand` | Save FIS API key | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.SaveFisMemberTokenCommand` | Save FIS member token | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.SaveFissiApiKeyCommand` | Save FISSI API key | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.SaveFissiYouthApiKeyCommand` | Save FISSI youth API key | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.SaveFisXmlCommand` | Save FIS XML | `results.export` | Change | ControlChangeTests |
-| `MainViewModel.SaveLivePublisherKeyCommand` | Save live publisher key | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.SaveLiveRadioKeyCommand` | Save live radio key | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.SaveManualTimestampCommand` | Save manual timestamp | `timing.timestamp` | Change | ControlChangeTests |
-| `MainViewModel.SavePdfProfileCommand` | Save print settings | `pdf.profile` | Change | ControlChangeTests |
-| `MainViewModel.SaveSeriesCommand` | Save series | `series.edit` | Change | ControlChangeTests |
-| `MainViewModel.SaveTimeEntryCommand` | Save time entry | `timing.enter` | Change | ControlChangeTests |
-| `MainViewModel.SaveTimingClassificationCommand` | Save timing classification | `timing.classify` | Change | ControlChangeTests |
-| `MainViewModel.SaveTimingForerunnersCommand` | Save timing forerunners | `raceinfo.forerunner` | Change | ControlChangeTests |
-| `MainViewModel.SaveTimingReportDefaultsCommand` | Save timing report defaults | `report.configure` | Change | ControlChangeTests |
-| `MainViewModel.SaveTimingReportXmlCommand` | Save timing report XML | `report.create` | ApprovalAlways | ControlChangeTests |
-| `MainViewModel.SearchWeatherPlacesCommand` | Search weather places | `weather.places` | Change | ControlChangeTests |
-| `MainViewModel.SelectActiveCompetitionCommand` | Select active competition | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.SendTimingReportToFisCommand` | Send timing report to FIS | `report.send` | ApprovalAlways | ControlChangeTests |
-| `MainViewModel.SendToFisCommand` | Send to FIS | `results.send` | Approval | ControlChangeTests |
-| `MainViewModel.SetTrainingAsideCommand` | Set training aside | `timing.set-aside` | Approval | ControlChangeTests |
-| `MainViewModel.ShowAboutCommand` | Show about | Excluded because local presentation or clipboard only | — | — |
-| `MainViewModel.ShowAuditTrailCommand` | Show audit trail | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.ShowBackupCommand` | Show backup | Excluded because local presentation or clipboard only | — | — |
+| `TimingReportViewModel.AcceptReportImageMatchesCommand` | Accept report image matches | `report.apply` | Change | ControlChangeTests |
+| `TimingSettingsViewModel.AddBackupClockCommand` | Add backup clock | `devices.configure` | Change | DesktopWorkflowTests |
+| `TimingSettingsViewModel.AddHandClockCommand` | Add hand clock | `devices.configure` | Change | DesktopWorkflowTests |
+| `TimingReportViewModel.AddReportReplacementCommand` | Add report replacement | `report.replacement` | Change | ControlChangeTests |
+| `TimingViewModel.AddTimingForerunnerCommand` | Add timing forerunner | `raceinfo.forerunner` | Change | ControlChangeTests |
+| `TimingSettingsViewModel.AddTimingIntermediateCommand` | Add timing intermediate | `devices.configure` | Change | DesktopWorkflowTests |
+| `CompetitionsViewModel.ApplyCompetitionHomologationCommand` | Apply competition homologation | `fis.course` | Change | ControlChangeTests |
+| `DrawViewModel.ApplyDrawBlockToAllCommand` | Apply draw block to all | `startlists.prepare` | Change | ControlChangeTests |
+| `TimingViewModel.ApplyFollowTimingOrderCommand` | Apply follow timing order | `timing.follow` | Change | DesktopWorkflowTests |
+| `RaceSetupViewModel.ApplyWeatherToRunCommand` | Apply weather to run | `weather.apply` | Change | ControlChangeTests |
+| `TimingViewModel.ArmFinishCommand` | Arm finish | `timing.expect` | Change | DesktopWorkflowTests |
+| `TimingViewModel.ArmStartCommand` | Arm start | `timing.expect` | Change | DesktopWorkflowTests |
+| `DrawViewModel.AssignBibsCommand` | Assign bibs | `startlists.bibs` | Change | ControlChangeTests |
+| `SeriesViewModel.BackupCommand` | Backup | `series.backup` | Change | ControlChangeTests |
+| `CompetitionsViewModel.BrowseCompetitionHomologationsCommand` | Browse competition homologations | `fis.courses` | Change | ControlChangeTests |
+| `SeriesViewModel.BrowseSeriesCalendarCommand` | Browse series calendar | `fis.calendar` | Change | ControlChangeTests |
+| `RaceSetupViewModel.BrowseWeatherHoursCommand` | Browse weather hours | `weather.hours` | Change | ControlChangeTests |
+| `ResultsViewModel.CalculateResultsPenaltyCommand` | Calculate results penalty | `results.penalty` | Read | ControlReadTests |
+| `AuditTrailViewModel.CancelDebugBundleCommand` | Cancel debug bundle | Excluded because diagnostics may include private data | — | — |
+| `TimingViewModel.CancelManualTimestampCommand` | Cancel manual timestamp | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `SeriesViewModel.CancelNewSeriesCommand` | Cancel new series | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `TimingReportViewModel.CancelReportImagesCommand` | Cancel report images | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `TimingReportViewModel.CancelSendTimingReportCommand` | Cancel send timing report | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `ResultsViewModel.CancelSendToFisCommand` | Cancel send to FIS | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `TimingViewModel.CancelTimingForerunnersCommand` | Cancel timing forerunners | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `SettingsViewModel.CancelUpdateDownloadCommand` | Cancel update download | Excluded because software and driver installation belongs to the operator | — | — |
+| `TimingViewModel.ChangeObservationCommand` | Change observation | `timing.signal` | Change | ControlChangeTests |
+| `SettingsViewModel.CheckForUpdatesCommand` | Check for updates | Excluded because software and driver installation belongs to the operator | — | — |
+| `ResultsViewModel.CheckResultsSubmissionCommand` | Check results submission | `fis.submission` | Change | ControlChangeTests |
+| `TimingReportViewModel.CheckTimingReportSubmissionCommand` | Check timing report submission | `fis.submission` | Change | ControlChangeTests |
+| `WindowViewModel.ChooseAutomaticBackupFolderCommand` | Choose automatic backup folder | `backups.configure` | Approval | ControlChangeTests |
+| `TimingViewModel.ClassifyTimingCommand` | Classify timing | `timing.classify` | Change | ControlChangeTests |
+| `TimingViewModel.ClearArmedBibsCommand` | Clear armed bibs | `timing.clear` | Change | DesktopWorkflowTests |
+| `AuditTrailViewModel.ClearAuditFiltersCommand` | Clear audit filters | `audit.search` | Read | ControlReadTests |
+| `TimingSettingsViewModel.ClearBackupClockCommand` | Clear backup clock | `devices.configure` | Change | DesktopWorkflowTests |
+| `SeriesViewModel.ClearCalendarFiltersCommand` | Clear calendar filters | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `CompetitorsViewModel.ClearFisSearchCommand` | Clear FIS search | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `AuditTrailViewModel.CloseDebugBundleReviewCommand` | Close debug bundle review | Excluded because diagnostics may include private data | — | — |
+| `SeriesViewModel.CloseSeriesCalendarCommand` | Close series calendar | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `SeriesViewModel.CloseSeriesCommand` | Close series | `series.close` | Change | ControlChangeTests |
+| `TimingViewModel.CloseTimingCorrectionCommand` | Close timing correction | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `CompetitorsViewModel.CommitDeskChangesCommand` | Commit desk changes | `competitors.save` | Change | ControlChangeTests |
+| `TimingReportViewModel.ConfirmSendTimingReportCommand` | Confirm send timing report | Excluded because only the operator confirms delivery | — | — |
+| `ResultsViewModel.ConfirmSendToFisCommand` | Confirm send to FIS | Excluded because only the operator confirms delivery | — | — |
+| `TimingViewModel.CopyForerunnersFromRunOneCommand` | Copy forerunners from run one | `raceinfo.forerunner` | Change | ControlChangeTests |
+| `CompetitorsViewModel.CopySelectedCompetitorCommand` | Copy selected competitor | Excluded because local presentation or clipboard only | — | — |
+| `TimingViewModel.CorrectCompetitorFinishCommand` | Correct competitor finish | `timing.signal` | Change | ControlChangeTests |
+| `TimingViewModel.CorrectLastFinishCommand` | Correct last finish | `timing.signal` | Change | ControlChangeTests |
+| `TimingViewModel.CorrectTimingTimeCommand` | Correct timing time | `timing.time` | Change | ControlChangeTests |
+| `SeriesViewModel.CreateSeriesCommand` | Create series | `series.create` | Change | ControlChangeTests |
+| `CompetitorsViewModel.DiscardDeskChangesCommand` | Discard desk changes | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `DrawViewModel.DiscardRunInputCommand` | Discard run input | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `CompetitorsViewModel.DownloadFisListCommand` | Download FIS list | `points.download` | Change | ControlChangeTests |
+| `SettingsViewModel.DownloadUpdateCommand` | Download update | Excluded because software and driver installation belongs to the operator | — | — |
+| `DrawViewModel.DrawSelectedBlockAgainCommand` | Draw selected block again | `startlists.block` | Approval | ControlChangeTests |
+| `TimingViewModel.ExpectSelectedCommand` | Expect selected | `timing.expect` | Change | DesktopWorkflowTests |
+| `TimingSettingsViewModel.FetchAlgeDevicesCommand` | Fetch ALGE devices | `devices.fetch` | Change | ControlChangeTests |
+| `TimingReportViewModel.FetchReportDeviceAlgeDevicesCommand` | Fetch report device ALGE devices | `devices.fetch` | Change | ControlChangeTests |
+| `PdfFactoryViewModel.GenerateAllPdfsCommand` | Generate each eligible report using a fresh read per file | `pdf.generate` | Change | ControlChangeTests |
+| `CompetitionsViewModel.GetCompetitionDataCommand` | Get competition data | `fis.race` | Change | ControlChangeTests |
+| `TimingViewModel.HideBackupCommand` | Hide backup | Excluded because local presentation or clipboard only | — | — |
+| `TimingViewModel.HoldTimingPositionCommand` | Hold timing position | `timing.hold` | Change | DesktopWorkflowTests |
+| `TimingViewModel.IgnoreBackupWarningCommand` | Ignore backup warning | `timing.ignore-warning` | Change | DesktopWorkflowTests |
+| `TimingViewModel.IgnoreLastFinishCommand` | Ignore last finish | `timing.signal` | Change | ControlChangeTests |
+| `TimingSettingsViewModel.InstallAlgeDriverCommand` | Install ALGE driver | Excluded because software and driver installation belongs to the operator | — | — |
+| `AuditTrailViewModel.LoadAuditDetailCommand` | Load audit detail | `audit.show` | Read | ControlReadTests |
+| `CompetitorsViewModel.LoadCategoryRulesPresetCommand` | Load category rules preset | `categories.load` | Approval | ControlChangeTests |
+| `CompetitorsViewModel.LoadDefaultCategoriesCommand` | Load default categories | `categories.defaults` | Approval | ControlChangeTests |
+| `ResultsViewModel.LoadResultsCommand` | Load results | `results.show` | Read | ControlReadTests |
+| `TimingReportViewModel.LoadTimingReportCommand` | Load timing report | `report.show` | Read | ControlReadTests |
+| `DrawViewModel.MoveDrawBlockDownCommand` | Move draw block down | `startlists.prepare` | Change | ControlChangeTests |
+| `DrawViewModel.MoveDrawBlockUpCommand` | Move draw block up | `startlists.prepare` | Change | ControlChangeTests |
+| `DrawViewModel.MoveDrawEntryCommand` | Move draw entry | `startlists.move` | Change | ControlChangeTests |
+| `TimingViewModel.MoveStartRowCommand` | Move start row | `timing.reorder` | Change | ControlChangeTests |
+| `CompetitorsViewModel.NewCategoryRuleCommand` | New category rule | `categories.save` | Change | ControlChangeTests |
+| `CompetitionsViewModel.NewCompetitionCommand` | New competition | `competitions.save` | Change | ControlChangeTests |
+| `SeriesViewModel.NewSeriesCommand` | New series | `series.create` | Change | ControlChangeTests |
+| `AuditTrailViewModel.NextAuditPageCommand` | Next audit page | `audit.search` | Read | ControlReadTests |
+| `TimingViewModel.NextStartDnsCommand` | Next start DNS | `timing.classify` | Change | ControlChangeTests |
+| `LiveViewModel.OpenAnnouncementsCommand` | Open announcements | `announcements.list` | Read | ControlReadTests |
+| `LiveViewModel.OpenCompetitionAnnouncementsCommand` | Open competition announcements | `announcements.list` | Read | ControlReadTests |
+| `LiveViewModel.OpenCompetitionLiveTimingCommand` | Open competition live timing | `live.open` | Change | ControlChangeTests |
+| `AuditTrailViewModel.OpenDebugBundleFolderCommand` | Open debug bundle folder | Excluded because diagnostics may include private data | — | — |
+| `DrawViewModel.OpenDrawRunCommand` | Open draw run | `app.navigate` | Change | ControlChangeTests |
+| `LiveViewModel.OpenLiveTimingCommand` | Open live timing | `live.open` | Change | ControlChangeTests |
+| `SeriesViewModel.OpenRecentSeriesCommand` | Open recent series | `series.open` | Change | ControlChangeTests |
+| `SeriesViewModel.OpenSeriesCommand` | Open series | `series.open` | Change | ControlChangeTests |
+| `TimingViewModel.OpenTimingRunCommand` | Open timing run | `timing.open` | Change | DesktopWorkflowTests |
+| `DrawViewModel.PasteDrawResultsCommand` | Paste draw results | `startlists.preview` | Read | ControlReadTests |
+| `CompetitorsViewModel.PasteFromExcelCommand` | Add new competitors from a table | `import.add` | Change | ControlChangeTests |
+| `DrawViewModel.PrepareDrawCommand` | Prepare draw | `startlists.prepare` | Change | ControlChangeTests |
+| `TimingViewModel.PrepareNextTimedRunCommand` | Prepare next timed run | `startlists.prepare` | Change | ControlChangeTests |
+| `PdfFactoryViewModel.PreviewPdfProfileCommand` | Preview a layout before saving | `pdf.preview` | Change | ControlChangeTests |
+| `AuditTrailViewModel.PreviousAuditPageCommand` | Previous audit page | `audit.search` | Read | ControlReadTests |
+| `TimingViewModel.PrintForerunnerTimesCommand` | Print recorded forerunner times | `pdf.forerunners` | Change | ControlChangeTests |
+| `TimingReportViewModel.ReadReportDeviceCommand` | Read report device | `report.device` | Change | ControlChangeTests |
+| `AuditTrailViewModel.RefreshAuditCommand` | Refresh audit | `audit.search` | Read | ControlReadTests |
+| `DrawViewModel.RefreshDrawMenuCommand` | Refresh draw menu | `startlists.list` | Read | ControlReadTests |
+| `TimingReportViewModel.RefreshReportDevicePortsCommand` | Refresh report device ports | `devices.list` | Read | ControlReadTests |
+| `SettingsViewModel.RefreshTimingDeviceHomologationsCommand` | Refresh timing device homologations | `report.homologations` | Change | ControlChangeTests |
+| `TimingSettingsViewModel.RefreshTimingDevicesCommand` | Refresh timing devices | `devices.list` | Read | ControlReadTests |
+| `TimingViewModel.RefreshTimingMenuCommand` | Refresh timing menu | `startlists.list` | Read | ControlReadTests |
+| `CompetitorsViewModel.RemoveCategoryRuleCommand` | Remove category rule | `categories.remove` | Approval | ControlChangeTests |
+| `CompetitionsViewModel.RemoveCompetitionCommand` | Remove competition | `competitions.remove` | Approval | ControlChangeTests |
+| `CompetitorsViewModel.RemoveCompetitorCommand` | Remove competitor | `competitors.remove` | Approval | ControlChangeTests |
+| `CompetitorsViewModel.RemoveFisApiKeyCommand` | Remove FIS API key | Excluded because credentials stay with the operator | — | — |
+| `CompetitorsViewModel.RemoveFisMemberTokenCommand` | Remove FIS member token | Excluded because credentials stay with the operator | — | — |
+| `CompetitorsViewModel.RemoveFissiApiKeyCommand` | Remove FISSI API key | Excluded because credentials stay with the operator | — | — |
+| `CompetitorsViewModel.RemoveFissiYouthApiKeyCommand` | Remove FISSI youth API key | Excluded because credentials stay with the operator | — | — |
+| `TimingSettingsViewModel.RemoveHandClockCommand` | Remove hand clock | `devices.configure` | Change | DesktopWorkflowTests |
+| `SettingsViewModel.RemoveLivePublisherKeyCommand` | Remove live publisher key | Excluded because credentials stay with the operator | — | — |
+| `SettingsViewModel.RemoveLiveRadioKeyCommand` | Remove live radio key | Excluded because credentials stay with the operator | — | — |
+| `PdfFactoryViewModel.RemovePdfTemplateCommand` | Remove the letterhead | `pdf.profile` | Change | ControlChangeTests |
+| `TimingReportViewModel.RemoveReportReplacementCommand` | Remove report replacement | `report.replacement` | Change | ControlChangeTests |
+| `TimingViewModel.RemoveTimingForerunnerCommand` | Remove timing forerunner | `raceinfo.forerunner` | Change | ControlChangeTests |
+| `TimingSettingsViewModel.RemoveTimingIntermediateCommand` | Remove timing intermediate | `devices.configure` | Change | DesktopWorkflowTests |
+| `SettingsViewModel.RestartToUpdateCommand` | Restart to update | Excluded because software and driver installation belongs to the operator | — | — |
+| `ResultsViewModel.ResolveFisSendCommand` | Record a verified FIS outcome | Excluded because only the operator can reconcile an uncertain delivery | — | — |
+| `CompetitorsViewModel.RestoreDeskChangeCommand` | Restore desk change | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `CompetitorsViewModel.RestoreSelectedRowCommand` | Restore selected row | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `TimingViewModel.RetryBackupClockCommand` | Retry backup clock | `timing.reconnect` | Change | DesktopWorkflowTests |
+| `TimingViewModel.RetryHandClockCommand` | Retry hand clock | `timing.reconnect` | Change | DesktopWorkflowTests |
+| `TimingViewModel.RetryTimingStorageCommand` | Retry timing storage | `timing.retry-storage` | Change | DesktopWorkflowTests |
+| `TimingViewModel.ReturnToStartCommand` | Return to start | `timing.return` | Change | ControlChangeTests |
+| `TimingViewModel.ReturnToTimingCommand` | Return to timing | `timing.open` | Change | DesktopWorkflowTests |
+| `AuditTrailViewModel.ReviewDebugBundleCommand` | Review debug bundle | Excluded because diagnostics may include private data | — | — |
+| `WindowViewModel.SaveAutomaticBackupSettingsCommand` | Save automatic backup settings | `backups.configure` | Approval | ControlChangeTests |
+| `CompetitorsViewModel.SaveCategoryRuleCommand` | Save category rule | `categories.save` | Change | ControlChangeTests |
+| `CompetitorsViewModel.SaveCategoryRulesPresetCommand` | Save category rules preset | `categories.store` | Approval | ControlChangeTests |
+| `CompetitionsViewModel.SaveCompetitionCommand` | Save competition | `competitions.save` | Change | ControlChangeTests |
+| `AuditTrailViewModel.SaveDebugBundleCommand` | Save debug bundle | Excluded because diagnostics may include private data | — | — |
+| `TimingViewModel.SaveEetCommand` | Save EET | `timing.eet` | Change | ControlChangeTests |
+| `TimingViewModel.SaveEetPdfCommand` | Save the assigned EET calculation | `pdf.eet` | Change | ControlChangeTests |
+| `CompetitorsViewModel.SaveFisApiKeyCommand` | Save FIS API key | Excluded because credentials stay with the operator | — | — |
+| `CompetitorsViewModel.SaveFisMemberTokenCommand` | Save FIS member token | Excluded because credentials stay with the operator | — | — |
+| `CompetitorsViewModel.SaveFissiApiKeyCommand` | Save FISSI API key | Excluded because credentials stay with the operator | — | — |
+| `CompetitorsViewModel.SaveFissiYouthApiKeyCommand` | Save FISSI youth API key | Excluded because credentials stay with the operator | — | — |
+| `ResultsViewModel.SaveFisXmlCommand` | Save FIS XML | `results.export` | Change | ControlChangeTests |
+| `SettingsViewModel.SaveLivePublisherKeyCommand` | Save live publisher key | Excluded because credentials stay with the operator | — | — |
+| `SettingsViewModel.SaveLiveRadioKeyCommand` | Save live radio key | Excluded because credentials stay with the operator | — | — |
+| `TimingViewModel.SaveManualTimestampCommand` | Save manual timestamp | `timing.timestamp` | Change | ControlChangeTests |
+| `PdfFactoryViewModel.SavePdfProfileCommand` | Save print settings | `pdf.profile` | Change | ControlChangeTests |
+| `SeriesViewModel.SaveSeriesCommand` | Save series | `series.edit` | Change | ControlChangeTests |
+| `TimingViewModel.SaveTimeEntryCommand` | Save time entry | `timing.enter` | Change | ControlChangeTests |
+| `TimingViewModel.SaveTimingClassificationCommand` | Save timing classification | `timing.classify` | Change | ControlChangeTests |
+| `TimingViewModel.SaveTimingForerunnersCommand` | Save timing forerunners | `raceinfo.forerunner` | Change | ControlChangeTests |
+| `SettingsViewModel.SaveTimingReportDefaultsCommand` | Save timing report defaults | `report.configure` | Change | ControlChangeTests |
+| `TimingReportViewModel.SaveTimingReportXmlCommand` | Save timing report XML | `report.create` | ApprovalAlways | ControlChangeTests |
+| `RaceSetupViewModel.SearchWeatherPlacesCommand` | Search weather places | `weather.places` | Change | ControlChangeTests |
+| `ResultsViewModel.SelectActiveCompetitionCommand` | Select active competition | `app.navigate` | Change | ControlChangeTests |
+| `TimingReportViewModel.SendTimingReportToFisCommand` | Send timing report to FIS | `report.send` | ApprovalAlways | ControlChangeTests |
+| `ResultsViewModel.SendToFisCommand` | Send to FIS | `results.send` | Approval | ControlChangeTests |
+| `TimingViewModel.SetTrainingAsideCommand` | Set training aside | `timing.set-aside` | Approval | ControlChangeTests |
+| `SettingsViewModel.ShowAboutCommand` | Show about | Excluded because local presentation or clipboard only | — | — |
+| `AuditTrailViewModel.ShowAuditTrailCommand` | Show audit trail | `app.navigate` | Change | ControlChangeTests |
+| `TimingViewModel.ShowBackupCommand` | Show backup | Excluded because local presentation or clipboard only | — | — |
 | `MainViewModel.ShowCompetitionsCommand` | Show competitions | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowCompetitorsCommand` | Show competitors | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.ShowDrawListCommand` | Show draw list | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.ShowLocalAuditLogCommand` | Show local audit log | Excluded because diagnostics may include private data | — | — |
-| `MainViewModel.ShowPdfFactoryCommand` | Show PDF factory | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.ShowRaceSetupCommand` | Show race setup | `app.navigate` | Change | ControlChangeTests |
+| `DrawViewModel.ShowDrawListCommand` | Show draw list | `app.navigate` | Change | ControlChangeTests |
+| `AuditTrailViewModel.ShowLocalAuditLogCommand` | Show local audit log | Excluded because diagnostics may include private data | — | — |
+| `PdfFactoryViewModel.ShowPdfFactoryCommand` | Show PDF factory | `app.navigate` | Change | ControlChangeTests |
+| `RaceSetupViewModel.ShowRaceSetupCommand` | Show race setup | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowResultsCommand` | Show results | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.ShowRunInputCommand` | Show run input | `app.navigate` | Change | ControlChangeTests |
+| `DrawViewModel.ShowRunInputCommand` | Show run input | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowSeriesCommand` | Show series | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowSettingsCommand` | Show settings | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.ShowTimingDevicesCommand` | Show timing devices | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.ShowTimingReportCommand` | Show timing report | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.ShowTimingReportSettingsCommand` | Show timing report settings | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.SimulateBackupPulseCommand` | Simulate backup pulse | `timing.pulse` | Change | DesktopWorkflowTests |
-| `MainViewModel.SimulateHandPulseCommand` | Simulate hand pulse | `timing.pulse` | Change | DesktopWorkflowTests |
-| `MainViewModel.SimulatePulseCommand` | Simulate pulse | `timing.pulse` | Change | DesktopWorkflowTests |
-| `MainViewModel.StageFisUpdatesCommand` | Stage FIS updates | `points.apply` | Approval | ControlChangeTests |
-| `MainViewModel.StageSelectedFisAthleteCommand` | Stage selected FIS athlete | `points.add` | Change | ControlChangeTests |
-| `MainViewModel.StopReportDeviceCommand` | Stop report device | `report.stop` | Change | ControlChangeTests |
-| `MainViewModel.StopResultsSubmissionPollingCommand` | Stop results submission polling | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.StopTimingReportStatusCheckCommand` | Stop timing report status check | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.ToggleAiControlCommand` | Toggle AI control | Excluded because the operator alone grants access | — | — |
-| `MainViewModel.ToggleAiChangesCommand` | Allow local clients to change data | Excluded because the operator alone grants access | — | — |
-| `MainViewModel.ToggleAiApprovalsCommand` | Change the approval policy | Excluded because clients cannot change their own permissions | — | — |
-| `MainViewModel.ApproveRequestCommand` | Approve a preview | Excluded because consent must come from the operator | — | — |
-| `MainViewModel.RejectRequestCommand` | Reject a preview | Excluded because consent must come from the operator | — | — |
-| `MainViewModel.ResolveEditCommand` | Resolve a conflict with an open editor | Excluded because only the operator can choose what happens to unsaved edits | — | — |
-| `MainViewModel.ToggleChangeReviewCommand` | Toggle change review | Excluded because local presentation or clipboard only | — | — |
-| `MainViewModel.ToggleFisResponseCommand` | Toggle FIS response | Excluded because local presentation or clipboard only | — | — |
-| `MainViewModel.ToggleHandTimesCommand` | Toggle hand times | Excluded because local presentation or clipboard only | — | — |
-| `MainViewModel.ToggleReportFisResponseCommand` | Toggle report FIS response | Excluded because local presentation or clipboard only | — | — |
-| `MainViewModel.ToggleSimulationClockCommand` | Toggle simulation clock | `timing.simulation-clock` | Change | DesktopWorkflowTests |
-| `MainViewModel.ToggleTimingChannelCommand` | Toggle timing channel | `timing.resume` | Change | DesktopWorkflowTests |
-| `MainViewModel.UndoLastTimingChangeCommand` | Undo last timing change | `timing.undo` | Change | ControlChangeTests |
-| `MainViewModel.UndoTimingChangeCommand` | Undo timing change | `timing.undo` | Change | ControlChangeTests |
-| `MainViewModel.UpdateCategoriesCommand` | Recalculate categories from saved rules and competitor details | `competitors.find` | Read | ControlReadTests |
-| `MainViewModel.UpdateFromFissiApiCommand` | Update from FISSI API | `fissi.preview` | Change | ControlChangeTests |
-| `MainViewModel.UseSeriesCalendarEventCommand` | Use series calendar event | `fis.apply` | Approval | ControlChangeTests |
+| `TimingViewModel.ShowTimingDevicesCommand` | Show timing devices | `app.navigate` | Change | ControlChangeTests |
+| `TimingReportViewModel.ShowTimingReportCommand` | Show timing report | `app.navigate` | Change | ControlChangeTests |
+| `SettingsViewModel.ShowTimingReportSettingsCommand` | Show timing report settings | `app.navigate` | Change | ControlChangeTests |
+| `TimingViewModel.SimulateBackupPulseCommand` | Simulate backup pulse | `timing.pulse` | Change | DesktopWorkflowTests |
+| `TimingViewModel.SimulateHandPulseCommand` | Simulate hand pulse | `timing.pulse` | Change | DesktopWorkflowTests |
+| `TimingViewModel.SimulatePulseCommand` | Simulate pulse | `timing.pulse` | Change | DesktopWorkflowTests |
+| `CompetitorsViewModel.StageFisUpdatesCommand` | Stage FIS updates | `points.apply` | Approval | ControlChangeTests |
+| `CompetitorsViewModel.StageSelectedFisAthleteCommand` | Stage selected FIS athlete | `points.add` | Change | ControlChangeTests |
+| `TimingReportViewModel.StopReportDeviceCommand` | Stop report device | `report.stop` | Change | ControlChangeTests |
+| `ResultsViewModel.StopResultsSubmissionPollingCommand` | Stop results submission polling | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `TimingReportViewModel.StopTimingReportStatusCheckCommand` | Stop timing report status check | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `ClientControl.ToggleAiControlCommand` | Toggle AI control | Excluded because the operator alone grants access | — | — |
+| `ClientControl.ToggleAiChangesCommand` | Allow local clients to change data | Excluded because the operator alone grants access | — | — |
+| `ClientControl.ToggleAiApprovalsCommand` | Change the approval policy | Excluded because clients cannot change their own permissions | — | — |
+| `ClientControl.ApproveRequestCommand` | Approve a preview | Excluded because consent must come from the operator | — | — |
+| `ClientControl.RejectRequestCommand` | Reject a preview | Excluded because consent must come from the operator | — | — |
+| `SavedChanges.ResolveEditCommand` | Resolve a conflict with an open editor | Excluded because only the operator can choose what happens to unsaved edits | — | — |
+| `CompetitorsViewModel.ToggleChangeReviewCommand` | Toggle change review | Excluded because local presentation or clipboard only | — | — |
+| `ResultsViewModel.ToggleFisResponseCommand` | Toggle FIS response | Excluded because local presentation or clipboard only | — | — |
+| `TimingViewModel.ToggleHandTimesCommand` | Toggle hand times | Excluded because local presentation or clipboard only | — | — |
+| `TimingReportViewModel.ToggleReportFisResponseCommand` | Toggle report FIS response | Excluded because local presentation or clipboard only | — | — |
+| `TimingViewModel.ToggleSimulationClockCommand` | Toggle simulation clock | `timing.simulation-clock` | Change | DesktopWorkflowTests |
+| `TimingViewModel.ToggleTimingChannelCommand` | Toggle timing channel | `timing.resume` | Change | DesktopWorkflowTests |
+| `TimingViewModel.UndoLastTimingChangeCommand` | Undo last timing change | `timing.undo` | Change | ControlChangeTests |
+| `TimingViewModel.UndoTimingChangeCommand` | Undo timing change | `timing.undo` | Change | ControlChangeTests |
+| `CompetitorsViewModel.UpdateCategoriesCommand` | Recalculate categories from saved rules and competitor details | `competitors.find` | Read | ControlReadTests |
+| `CompetitorsViewModel.UpdateFromFissiApiCommand` | Update from FISSI API | `fissi.preview` | Change | ControlChangeTests |
+| `SeriesViewModel.UseSeriesCalendarEventCommand` | Use series calendar event | `fis.apply` | Approval | ControlChangeTests |
 | `PanelViewModel.ControlCommand` | Control | `live.start` | Approval | ControlChangeTests |
 | `PanelViewModel.CopyUrlCommand` | Copy url | Excluded because local presentation or clipboard only | — | — |
 | `PanelViewModel.OpenUrlCommand` | Open url | Excluded because local presentation or clipboard only | — | — |

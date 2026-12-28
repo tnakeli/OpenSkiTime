@@ -14,7 +14,7 @@ namespace OpenSkiTime.Desktop;
 
 public partial class MainWindow : Window
 {
-    private MainViewModel? _gridViewModel;
+    private DesktopViewModels? _gridViewModel;
     private DataGridColumn? _sortedCompetitorColumn;
     private string? _sortedCompetitorHeader;
     private bool _competitorSortDescending;
@@ -29,12 +29,12 @@ public partial class MainWindow : Window
         UpdateCaptionButtonSpace();
         DataContextChanged += (_, _) => BindCompetitionColumns();
         Closing += OnClosing;
-        Opened += (_, _) => _ = (DataContext as MainViewModel)?.ScheduleStartupUpdateCheck();
-        Opened += (_, _) => _gridViewModel?.StartObservingChanges();
-        Closed += (_, _) => _gridViewModel?.StopObservingChanges();
+        Opened += (_, _) => _ = (DataContext as DesktopViewModels)?.Settings.ScheduleStartupUpdateCheck();
+        Opened += (_, _) => _gridViewModel?.Edits.StartObservingChanges();
+        Closed += (_, _) => _gridViewModel?.Edits.StopObservingChanges();
         PropertyChanged += (_, e) =>
         {
-            if (e.Property == IsEffectivelyEnabledProperty) { _gridViewModel?.SetDialogOpen(!IsEffectivelyEnabled); }
+            if (e.Property == IsEffectivelyEnabledProperty) { _gridViewModel?.Edits.SetDialogOpen(!IsEffectivelyEnabled); }
         };
         AddHandler(KeyDownEvent, OnGridKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(TextInputEvent, OnGridTextInput, handledEventsToo: true);
@@ -43,22 +43,22 @@ public partial class MainWindow : Window
 
     internal void CloseForUpdate(UpdateManifest offer)
     {
-        if (DataContext is not MainViewModel vm || vm.UpdateRestartHandler is not { } restart) { return; }
-        if (!UpdateDownloader.SameInstaller(offer, vm.CurrentUpdateOffer))
+        if (DataContext is not DesktopViewModels vm || vm.Settings.UpdateRestartHandler is not { } restart) { return; }
+        if (!UpdateDownloader.SameInstaller(offer, vm.Settings.CurrentUpdateOffer))
         {
-            vm.FinishUpdateClose("The update offer changed. Check for updates again.");
+            vm.Settings.FinishUpdateClose("The update offer changed. Check for updates again.");
             return;
         }
         if (_preparingClose || _timingCloseReady)
         {
-            vm.FinishUpdateClose("A window close is already in progress. Try again if the window stays open.");
+            vm.Settings.FinishUpdateClose("A window close is already in progress. Try again if the window stays open.");
             return;
         }
 
-        try { restart.Begin(offer, vm.IsUpdateRehearsal, vm.CurrentSeriesPath); }
+        try { restart.Begin(offer, vm.Settings.IsUpdateRehearsal, vm.Settings.CurrentSeriesPath); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UpdateDownloadException)
         {
-            vm.FinishUpdateClose($"Could not prepare the update restart. {ex.Message}");
+            vm.Settings.FinishUpdateClose($"Could not prepare the update restart. {ex.Message}");
             return;
         }
         Close();
@@ -66,19 +66,19 @@ public partial class MainWindow : Window
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (DataContext is not MainViewModel vm || _timingCloseReady) { return; }
+        if (DataContext is not DesktopViewModels vm || _timingCloseReady) { return; }
         e.Cancel = true;
         if (_preparingClose) { return; }
         _preparingClose = true;
         var ready = false;
         try
         {
-            ready = await vm.PrepareWindowCloseAsync();
+            ready = await vm.Window.PrepareWindowCloseAsync();
         }
         finally
         {
             _preparingClose = false;
-            if (!ready && vm.UpdateRestartHandler is { HasPendingRestart: true } restart)
+            if (!ready && vm.Settings.UpdateRestartHandler is { HasPendingRestart: true } restart)
             {
                 RefuseUpdateClose(vm, restart);
             }
@@ -86,25 +86,25 @@ public partial class MainWindow : Window
 
         if (!ready) { return; }
         _timingCloseReady = true;
-        vm.UpdateRestartHandler?.AcceptClose();
+        vm.Settings.UpdateRestartHandler?.AcceptClose();
         Close();
         if (IsVisible)
         {
             _timingCloseReady = false;
-            if (vm.UpdateRestartHandler is { HasPendingRestart: true } restart) { RefuseUpdateClose(vm, restart); }
+            if (vm.Settings.UpdateRestartHandler is { HasPendingRestart: true } restart) { RefuseUpdateClose(vm, restart); }
         }
     }
 
-    private static void RefuseUpdateClose(MainViewModel vm, UpdateRestart restart)
+    private static void RefuseUpdateClose(DesktopViewModels vm, UpdateRestart restart)
     {
         try
         {
             restart.RefuseClose();
-            vm.FinishUpdateClose();
+            vm.Settings.FinishUpdateClose();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            vm.FinishUpdateClose($"Could not clear the pending update. {ex.Message}");
+            vm.Settings.FinishUpdateClose($"Could not clear the pending update. {ex.Message}");
         }
     }
 
@@ -112,22 +112,24 @@ public partial class MainWindow : Window
     {
         if (_gridViewModel is not null)
         {
-            _gridViewModel.StopObservingChanges();
-            _gridViewModel.IsEditingText = null;
-            _gridViewModel.Competitions.CollectionChanged -= OnCompetitionsChanged;
-            _gridViewModel.RecentFiles.CollectionChanged -= OnRecentFilesChanged;
-            _gridViewModel.PropertyChanged -= OnGridViewModelPropertyChanged;
-            _gridViewModel.CompetitorRowRevealRequested -= OnCompetitorRowRevealRequested;
+            _gridViewModel.Edits.StopObservingChanges();
+            _gridViewModel.Control.IsEditingText = null;
+            _gridViewModel.Series.Competitions.CollectionChanged -= OnCompetitionsChanged;
+            _gridViewModel.Series.RecentFiles.CollectionChanged -= OnRecentFilesChanged;
+            _gridViewModel.Control.PropertyChanged -= OnGridViewModelPropertyChanged;
+            _gridViewModel.Series.PropertyChanged -= OnGridViewModelPropertyChanged;
+            _gridViewModel.Competitors.CompetitorRowRevealRequested -= OnCompetitorRowRevealRequested;
         }
-        _gridViewModel = DataContext as MainViewModel;
+        _gridViewModel = DataContext as DesktopViewModels;
         if (_gridViewModel is not null)
         {
-            if (IsVisible) { _gridViewModel.StartObservingChanges(); }
-            _gridViewModel.IsEditingText = () => FocusManager?.GetFocusedElement() is TextBox { IsReadOnly: false };
-            _gridViewModel.Competitions.CollectionChanged += OnCompetitionsChanged;
-            _gridViewModel.RecentFiles.CollectionChanged += OnRecentFilesChanged;
-            _gridViewModel.PropertyChanged += OnGridViewModelPropertyChanged;
-            _gridViewModel.CompetitorRowRevealRequested += OnCompetitorRowRevealRequested;
+            if (IsVisible) { _gridViewModel.Edits.StartObservingChanges(); }
+            _gridViewModel.Control.IsEditingText = () => FocusManager?.GetFocusedElement() is TextBox { IsReadOnly: false };
+            _gridViewModel.Series.Competitions.CollectionChanged += OnCompetitionsChanged;
+            _gridViewModel.Series.RecentFiles.CollectionChanged += OnRecentFilesChanged;
+            _gridViewModel.Control.PropertyChanged += OnGridViewModelPropertyChanged;
+            _gridViewModel.Series.PropertyChanged += OnGridViewModelPropertyChanged;
+            _gridViewModel.Competitors.CompetitorRowRevealRequested += OnCompetitorRowRevealRequested;
         }
         RebuildCompetitionColumns();
         BuildTitleMenus();
@@ -152,15 +154,15 @@ public partial class MainWindow : Window
         if (_gridViewModel is not { } vm) { return; }
         MenuItem Item(string header, System.Windows.Input.ICommand command, string? name = null) => new() { Header = header, Command = command, Name = name };
         var file = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
-        file.Items.Add(Item("New series", vm.NewSeriesCommand));
-        file.Items.Add(Item("Open file", vm.OpenSeriesCommand));
+        file.Items.Add(Item("New series", vm.Series.NewSeriesCommand));
+        file.Items.Add(Item("Open file", vm.Series.OpenSeriesCommand));
         file.Items.Add(new MenuItem { Header = "Open recent", Name = "RecentFilesMenu" });
         file.Items.Add(new Separator());
-        var backup = Item("Backup / transfer", vm.BackupCommand);
-        backup.Bind(IsEnabledProperty, new Binding(nameof(MainViewModel.IsOpen)) { Source = vm });
+        var backup = Item("Backup / transfer", vm.Series.BackupCommand);
+        backup.Bind(IsEnabledProperty, new Binding(nameof(SeriesViewModel.IsOpen)) { Source = vm.Series });
         file.Items.Add(backup);
-        var close = Item("Close file", vm.CloseSeriesCommand);
-        close.Bind(IsEnabledProperty, new Binding(nameof(MainViewModel.IsOpen)) { Source = vm });
+        var close = Item("Close file", vm.Series.CloseSeriesCommand);
+        close.Bind(IsEnabledProperty, new Binding(nameof(SeriesViewModel.IsOpen)) { Source = vm.Series });
         file.Items.Add(close);
         this.FindControl<DropDownButton>("FileMenuButton")!.Flyout = file;
         var settings = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
@@ -168,7 +170,7 @@ public partial class MainWindow : Window
         {
             var tab = i;
             var item = new MenuItem { Header = SettingsTabs[i] };
-            item.Click += (_, _) => { vm.SelectedSettingsTab = tab; vm.ShowSettingsCommand.Execute(null); };
+            item.Click += (_, _) => { vm.Settings.SelectedSettingsTab = tab; vm.Navigation.ShowSettingsCommand.Execute(null); };
             settings.Items.Add(item);
         }
         this.FindControl<DropDownButton>("SettingsMenuButton")!.Flyout = settings;
@@ -177,7 +179,7 @@ public partial class MainWindow : Window
     // Settings opens the settings view; its menu goes straight to a settings tab.
     private void SettingsMenu_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is MainViewModel vm) { vm.ShowSettingsCommand.Execute(null); }
+        if (DataContext is DesktopViewModels vm) { vm.Navigation.ShowSettingsCommand.Execute(null); }
     }
 
     // The empty title bar moves the window like a native caption; a double-click maximizes or restores.
@@ -207,26 +209,26 @@ public partial class MainWindow : Window
 
     private async void ResultsMenu_Click(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button button || DataContext is not MainViewModel vm || vm.IsDrawBusy) { return; }
-        await vm.ShowResultsCommand.ExecuteAsync(null);
-        if (vm.IsResultsSection) { ShowCompetitionMenu(button, vm); }
+        if (sender is not Button button || DataContext is not DesktopViewModels vm || vm.Draw.IsDrawBusy) { return; }
+        await vm.Navigation.ShowResultsCommand.ExecuteAsync(null);
+        if (vm.Navigation.IsResultsSection) { ShowCompetitionMenu(button, vm); }
     }
 
     private async void TimingReportMenu_Click(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button button || DataContext is not MainViewModel vm || vm.IsDrawBusy) { return; }
-        await vm.ShowTimingReportCommand.ExecuteAsync(null);
-        if (vm.IsTimingReportSection) { ShowCompetitionMenu(button, vm); }
+        if (sender is not Button button || DataContext is not DesktopViewModels vm || vm.Draw.IsDrawBusy) { return; }
+        await vm.TimingReport.ShowTimingReportCommand.ExecuteAsync(null);
+        if (vm.Navigation.IsTimingReportSection) { ShowCompetitionMenu(button, vm); }
     }
 
-    private static void ShowCompetitionMenu(Button button, MainViewModel vm)
+    private static void ShowCompetitionMenu(Button button, DesktopViewModels vm)
     {
         var menu = new MenuFlyout { Placement = Avalonia.Controls.PlacementMode.Bottom };
-        foreach (var competition in vm.IsPdfFactorySection || vm.IsTimingReportSection ? vm.Competitions : vm.FisCompetitions)
+        foreach (var competition in vm.Navigation.IsPdfFactorySection || vm.Navigation.IsTimingReportSection ? vm.Series.Competitions : vm.Series.FisCompetitions)
         {
             var item = new MenuItem { Header = competition.Values.ShortLabel,
-                Command = vm.SelectActiveCompetitionCommand, CommandParameter = competition };
-            if (vm.ActiveRaceDestination?.Competition.Id == competition.Id)
+                Command = vm.Results.SelectActiveCompetitionCommand, CommandParameter = competition };
+            if (vm.Navigation.ActiveRaceDestination?.Competition.Id == competition.Id)
             {
                 item.Header = $"{competition.Values.ShortLabel}  ·  ACTIVE";
                 item.Icon = new TextBlock { Text = "●", Foreground = ThemeBrushes.Accent };
@@ -235,38 +237,38 @@ public partial class MainWindow : Window
             menu.Items.Add(item);
         }
         if (menu.Items.Count == 0)
-        { menu.Items.Add(new MenuItem { Header = vm.IsPdfFactorySection || vm.IsTimingReportSection ? "Add a competition first" : "Add a FIS competition first", IsEnabled = false }); }
+        { menu.Items.Add(new MenuItem { Header = vm.Navigation.IsPdfFactorySection || vm.Navigation.IsTimingReportSection ? "Add a competition first" : "Add a FIS competition first", IsEnabled = false }); }
         ShowRaceMenu(button, menu, null);
     }
 
     private async void PdfFactoryMenu_Click(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button button || DataContext is not MainViewModel vm || vm.IsDrawBusy || vm.IsPdfBusy) { return; }
-        await vm.ShowPdfFactoryCommand.ExecuteAsync(null);
-        if (vm.IsPdfFactorySection) { ShowCompetitionMenu(button, vm); }
+        if (sender is not Button button || DataContext is not DesktopViewModels vm || vm.Draw.IsDrawBusy || vm.PdfFactory.IsPdfBusy) { return; }
+        await vm.PdfFactory.ShowPdfFactoryCommand.ExecuteAsync(null);
+        if (vm.Navigation.IsPdfFactorySection) { ShowCompetitionMenu(button, vm); }
     }
 
     private async void DrawMenu_Click(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button button || DataContext is not MainViewModel vm || vm.IsDrawBusy) { return; }
-        await vm.RefreshDrawMenuCommand.ExecuteAsync(null);
-        if (vm.ActiveRaceDestination is { } selected
-            && vm.DrawMenu.Any(c => c.Competition.Id == selected.Competition.Id && c.Runs.Contains(selected.Run)))
-        { await vm.OpenDrawRunCommand.ExecuteAsync(selected); }
+        if (sender is not Button button || DataContext is not DesktopViewModels vm || vm.Draw.IsDrawBusy) { return; }
+        await vm.Draw.RefreshDrawMenuCommand.ExecuteAsync(null);
+        if (vm.Navigation.ActiveRaceDestination is { } selected
+            && vm.Draw.DrawMenu.Any(c => c.Competition.Id == selected.Competition.Id && c.Runs.Contains(selected.Run)))
+        { await vm.Draw.OpenDrawRunCommand.ExecuteAsync(selected); }
         var menu = new MenuFlyout { Placement = Avalonia.Controls.PlacementMode.Bottom };
         MenuItem? activeItem = null;
-        foreach (var competition in vm.DrawMenu)
+        foreach (var competition in vm.Draw.DrawMenu)
         {
             var item = new MenuItem { Header = competition.Competition.Values.ShortLabel };
-            if (vm.ActiveRaceDestination?.Competition.Id == competition.Competition.Id)
+            if (vm.Navigation.ActiveRaceDestination?.Competition.Id == competition.Competition.Id)
             { item.Header = $"{competition.Competition.Values.ShortLabel}  ·  ACTIVE";
               item.Icon = new TextBlock { Text = "●", Foreground = ThemeBrushes.Accent }; item.FontWeight = Avalonia.Media.FontWeight.SemiBold;
               activeItem = item; }
             foreach (var run in competition.Runs)
             {
-                var runItem = new MenuItem { Header = $"Run {run}", Command = vm.OpenDrawRunCommand,
+                var runItem = new MenuItem { Header = $"Run {run}", Command = vm.Draw.OpenDrawRunCommand,
                     CommandParameter = new DrawDestination(competition.Competition, run) };
-                if (vm.IsActiveRaceDestination(competition.Competition.Id, run, WorkspaceSection.Draw))
+                if (vm.Navigation.IsActiveRaceDestination(competition.Competition.Id, run, WorkspaceSection.Draw))
                 { runItem.Header = $"Run {run}  ·  OPEN";
                   runItem.Icon = new TextBlock { Text = "✓", Foreground = ThemeBrushes.Accent }; runItem.FontWeight = Avalonia.Media.FontWeight.SemiBold; }
                 item.Items.Add(runItem);
@@ -282,12 +284,12 @@ public partial class MainWindow : Window
         if ((this.FindControl<DropDownButton>("FileMenuButton")?.Flyout as MenuFlyout)?.Items.OfType<MenuItem>()
             .FirstOrDefault(x => x.Name == "RecentFilesMenu") is not { } flyout) { return; }
         flyout.Items.Clear();
-        if (_gridViewModel is null || _gridViewModel.RecentFiles.Count == 0)
+        if (_gridViewModel is null || _gridViewModel.Series.RecentFiles.Count == 0)
         {
             flyout.Items.Add(new MenuItem { Header = "No recent files", IsEnabled = false });
             return;
         }
-        foreach (var path in _gridViewModel.RecentFiles)
+        foreach (var path in _gridViewModel.Series.RecentFiles)
         {
             var header = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 10 };
             header.Children.Add(new TextBlock { Text = Path.GetFileName(path), FontWeight = Avalonia.Media.FontWeight.SemiBold });
@@ -300,7 +302,7 @@ public partial class MainWindow : Window
             header.Children.Add(directory);
             var item = new MenuItem
             {
-                Header = header, Command = _gridViewModel.OpenRecentSeriesCommand, CommandParameter = path,
+                Header = header, Command = _gridViewModel.Series.OpenRecentSeriesCommand, CommandParameter = path,
             };
             ToolTip.SetTip(item, path);
             flyout.Items.Add(item);
@@ -309,25 +311,25 @@ public partial class MainWindow : Window
 
     private async void TimingMenu_Click(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button button || DataContext is not MainViewModel vm || vm.IsTimingBusy) { return; }
-        await vm.RefreshTimingMenuCommand.ExecuteAsync(null);
-        if (vm.ActiveRaceDestination is { } selected
-            && vm.TimingMenu.Any(c => c.Competition.Id == selected.Competition.Id && c.Runs.Contains(selected.Run)))
-        { await vm.OpenTimingRunCommand.ExecuteAsync(selected); }
+        if (sender is not Button button || DataContext is not DesktopViewModels vm || vm.Timing.IsTimingBusy) { return; }
+        await vm.Timing.RefreshTimingMenuCommand.ExecuteAsync(null);
+        if (vm.Navigation.ActiveRaceDestination is { } selected
+            && vm.Timing.TimingMenu.Any(c => c.Competition.Id == selected.Competition.Id && c.Runs.Contains(selected.Run)))
+        { await vm.Timing.OpenTimingRunCommand.ExecuteAsync(selected); }
         var menu = new MenuFlyout { Placement = Avalonia.Controls.PlacementMode.Bottom };
         MenuItem? activeItem = null;
-        foreach (var competition in vm.TimingMenu)
+        foreach (var competition in vm.Timing.TimingMenu)
         {
             var item = new MenuItem { Header = competition.Competition.Values.ShortLabel };
-            if (vm.ActiveRaceDestination?.Competition.Id == competition.Competition.Id)
+            if (vm.Navigation.ActiveRaceDestination?.Competition.Id == competition.Competition.Id)
             { item.Header = $"{competition.Competition.Values.ShortLabel}  ·  ACTIVE";
               item.Icon = new TextBlock { Text = "●", Foreground = ThemeBrushes.Accent }; item.FontWeight = Avalonia.Media.FontWeight.SemiBold;
               activeItem = item; }
             foreach (var run in competition.Runs)
             {
-                var runItem = new MenuItem { Header = $"Run {run}", Command = vm.OpenTimingRunCommand,
+                var runItem = new MenuItem { Header = $"Run {run}", Command = vm.Timing.OpenTimingRunCommand,
                     CommandParameter = new DrawDestination(competition.Competition, run) };
-                if (vm.IsActiveRaceDestination(competition.Competition.Id, run, WorkspaceSection.Timing))
+                if (vm.Navigation.IsActiveRaceDestination(competition.Competition.Id, run, WorkspaceSection.Timing))
                 { runItem.Header = $"Run {run}  ·  OPEN";
                   runItem.Icon = new TextBlock { Text = "✓", Foreground = ThemeBrushes.Accent }; runItem.FontWeight = Avalonia.Media.FontWeight.SemiBold; }
                 item.Items.Add(runItem);
@@ -348,8 +350,8 @@ public partial class MainWindow : Window
 
     private void OnGridViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.CalendarFiltersVersion)) { UpdateCalendarHeaders(); }
-        if (e.PropertyName == nameof(MainViewModel.Approval) && _gridViewModel?.Approval is not null &&
+        if (e.PropertyName == nameof(SeriesViewModel.CalendarFiltersVersion)) { UpdateCalendarHeaders(); }
+        if (e.PropertyName == nameof(ClientControl.Approval) && _gridViewModel?.Control.Approval is not null &&
             !IsActive && OperatingSystem.IsWindows() && TryGetPlatformHandle() is { HandleDescriptor: "HWND" } window)
         { TaskbarAttention.Flash(window.Handle); }
     }
@@ -374,10 +376,10 @@ public partial class MainWindow : Window
             if (grid.Columns[i].Tag is string tag && tag == "competition-entry") { grid.Columns.RemoveAt(i); }
         }
         if (_gridViewModel is null) { return; }
-        for (var index = 0; index < _gridViewModel.Competitions.Count; index++)
+        for (var index = 0; index < _gridViewModel.Series.Competitions.Count; index++)
         {
             var position = index;
-            var competition = _gridViewModel.Competitions[index];
+            var competition = _gridViewModel.Series.Competitions[index];
             grid.Columns.Insert(8 + index, new DataGridTemplateColumn
             {
                 Header = competition.Values.ShortLabel,
@@ -412,7 +414,7 @@ public partial class MainWindow : Window
                                     : grid.SelectedItems.OfType<CompetitorGridRow>().ToArray();
                                 _entryClickedRow = null;
                                 _entrySelectionBeforeClick = [];
-                                await _gridViewModel.StageGridEntryAsync(row, row.GridEntries[position], selected);
+                                await _gridViewModel.Competitors.StageGridEntryAsync(row, row.GridEntries[position], selected);
                                 if (selected.Length > 1 && selected.Contains(row))
                                 {
                                     // DataGrid's pointer handling can collapse an extended selection before Click.
@@ -438,9 +440,9 @@ public partial class MainWindow : Window
 
     // FIS points columns of disciplines the series has no competition in are hidden (all show without competitions):
     // the grid stays narrow. The points stay with the competitors.
-    private void UpdatePointsColumns(DataGrid grid, MainViewModel vm)
+    private void UpdatePointsColumns(DataGrid grid, DesktopViewModels vm)
     {
-        var disciplines = vm.Competitions.Select(x => x.Values.Discipline).ToHashSet();
+        var disciplines = vm.Series.Competitions.Select(x => x.Values.Discipline).ToHashSet();
         foreach (var column in grid.Columns)
         {
             if (column.SortMemberPath is not { } path || !s_pointsColumns.TryGetValue(path, out var discipline)) { continue; }
@@ -453,8 +455,8 @@ public partial class MainWindow : Window
             if (!ReferenceEquals(_gridViewModel, vm)) { return; }
             foreach (var column in grid.Columns.Where(x => !x.IsVisible))
             {
-                if (column.SortMemberPath is { } path && s_pointsColumns.ContainsKey(path) && vm.CompetitorColumnFilter(path).Length > 0)
-                { vm.SetCompetitorColumnFilter(path, ""); }
+                if (column.SortMemberPath is { } path && s_pointsColumns.ContainsKey(path) && vm.Competitors.CompetitorColumnFilter(path).Length > 0)
+                { vm.Competitors.SetCompetitorColumnFilter(path, ""); }
             }
         }, DispatcherPriority.Background);
     }
@@ -518,7 +520,7 @@ public partial class MainWindow : Window
     }
     private void SortCompetitorColumn(DataGrid grid, DataGridColumn column)
     {
-        if (DataContext is not MainViewModel vm || string.IsNullOrEmpty(column.SortMemberPath)) { return; }
+        if (DataContext is not DesktopViewModels vm || string.IsNullOrEmpty(column.SortMemberPath)) { return; }
         if (!grid.CommitEdit(DataGridEditingUnit.Cell, true) || !grid.CommitEdit(DataGridEditingUnit.Row, true)) { return; }
         var selected = grid.SelectedItems.OfType<CompetitorGridRow>().ToArray();
         var descending = ReferenceEquals(_sortedCompetitorColumn, column) && !_competitorSortDescending;
@@ -527,20 +529,20 @@ public partial class MainWindow : Window
         _sortedCompetitorHeader = column.Header?.ToString();
         _competitorSortDescending = descending;
         column.Header = _sortedCompetitorHeader + (descending ? " ↓" : " ↑");
-        vm.SortCompetitors(column.SortMemberPath, descending);
+        vm.Competitors.SortCompetitors(column.SortMemberPath, descending);
         RestoreCompetitorSelection(grid, selected);
     }
 
     private void OnGridKeyDown(object? sender, KeyEventArgs e)
     {
         // Grid shortcuts (paste, copy, delete) act only while the competitor grid is shown.
-        if (DataContext is not MainViewModel vm || !vm.IsCompetitorsSection
+        if (DataContext is not DesktopViewModels vm || !vm.Navigation.IsCompetitorsSection
             || this.FindControl<DataGrid>("CompetitorGrid") is not { } grid) { return; }
         if (e.Source is Visual headerSource && headerSource.GetVisualAncestors().OfType<DataGridColumnHeader>().Any()) { return; }
         if (e.KeyModifiers == KeyModifiers.Control && e.Source is not TextBox)
         {
-            if (e.Key == Key.V) { vm.PasteFromExcelCommand.Execute(null); e.Handled = true; }
-            else if (e.Key == Key.C) { vm.CopySelectedCompetitorCommand.Execute(null); e.Handled = true; }
+            if (e.Key == Key.V) { vm.Competitors.PasteFromExcelCommand.Execute(null); e.Handled = true; }
+            else if (e.Key == Key.C) { vm.Competitors.CopySelectedCompetitorCommand.Execute(null); e.Handled = true; }
             else if (e.Key == Key.A && IsInsideGrid(e.Source, grid))
             {
                 SelectAllCompetitors(grid);
@@ -627,7 +629,7 @@ public partial class MainWindow : Window
     private void OnGridTextInput(object? sender, TextInputEventArgs e)
     {
         if (this.FindControl<DataGrid>("CompetitorGrid") is not { } grid
-            || DataContext is not MainViewModel { IsCompetitorsSection: true }
+            || DataContext is not DesktopViewModels { Navigation.IsCompetitorsSection: true }
             || !IsInsideGrid(e.Source, grid) || e.Source is TextBox or ComboBox
             || e.Source is Visual headerSource && headerSource.GetVisualAncestors().OfType<DataGridColumnHeader>().Any()
             || string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0])) { return; }
@@ -669,14 +671,14 @@ public partial class MainWindow : Window
     private void RestoreDeskChange_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: DeskChangeLogEntry entry }
-            && DataContext is MainViewModel viewModel)
+            && DataContext is DesktopViewModels viewModel)
         {
-            viewModel.RestoreDeskChangeCommand.Execute(entry);
+            viewModel.Competitors.RestoreDeskChangeCommand.Execute(entry);
         }
     }
 
     private void PasteContext_Click(object? sender, RoutedEventArgs e)
-        => (DataContext as MainViewModel)?.PasteFromExcelCommand.Execute(null);
+        => (DataContext as DesktopViewModels)?.Competitors.PasteFromExcelCommand.Execute(null);
 
     private void SelectAllContext_Click(object? sender, RoutedEventArgs e)
     {
@@ -695,24 +697,24 @@ public partial class MainWindow : Window
     }
 
     private void CopyContext_Click(object? sender, RoutedEventArgs e)
-        => (DataContext as MainViewModel)?.CopySelectedCompetitorCommand.Execute(null);
+        => (DataContext as DesktopViewModels)?.Competitors.CopySelectedCompetitorCommand.Execute(null);
 
     private void DeleteContext_Click(object? sender, RoutedEventArgs e)
     {
-        if (this.FindControl<DataGrid>("CompetitorGrid") is { } grid && DataContext is MainViewModel vm)
+        if (this.FindControl<DataGrid>("CompetitorGrid") is { } grid && DataContext is DesktopViewModels vm)
         {
             RemoveSelectedCompetitors(grid, vm);
         }
     }
 
-    private static void RemoveSelectedCompetitors(DataGrid grid, MainViewModel vm)
+    private static void RemoveSelectedCompetitors(DataGrid grid, DesktopViewModels vm)
     {
         var rows = grid.SelectedItems.OfType<CompetitorGridRow>().Where(x => !x.IsPlaceholder).ToArray();
-        if (rows.Length == 0 && vm.SelectedCompetitorRow is { IsPlaceholder: false } selected)
+        if (rows.Length == 0 && vm.Competitors.SelectedCompetitorRow is { IsPlaceholder: false } selected)
         {
             rows = [selected];
         }
-        vm.RemoveCompetitors(rows);
+        vm.Competitors.RemoveCompetitors(rows);
     }
 
     private void FocusFisSearch_Click(object? sender, RoutedEventArgs e)
@@ -720,17 +722,17 @@ public partial class MainWindow : Window
 
     private void FisSearchResults_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (sender is ListBox list && DataContext is MainViewModel vm)
+        if (sender is ListBox list && DataContext is DesktopViewModels vm)
         {
-            vm.SetSelectedFisSearchResults(list.SelectedItems?.OfType<FisSearchResult>() ?? []);
+            vm.Competitors.SetSelectedFisSearchResults(list.SelectedItems?.OfType<FisSearchResult>() ?? []);
         }
     }
 
     private void CompetitorGrid_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (sender is DataGrid grid && DataContext is MainViewModel viewModel)
+        if (sender is DataGrid grid && DataContext is DesktopViewModels viewModel)
         {
-            viewModel.SetSelectedExportRows(grid.SelectedItems.OfType<CompetitorGridRow>());
+            viewModel.Competitors.SetSelectedExportRows(grid.SelectedItems.OfType<CompetitorGridRow>());
         }
     }
 

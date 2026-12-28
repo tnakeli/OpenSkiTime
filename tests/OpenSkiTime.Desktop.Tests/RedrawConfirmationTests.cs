@@ -22,30 +22,30 @@ public sealed class RedrawConfirmationTests
             await CreateClubRaceAsync(path);
             var dialogs = new Dialogs(path);
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, dialogs, fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
+            using var vm = new DesktopViewModels(workspace, dialogs, fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(), 1));
 
-            Assert.Equal("Draw", vm.DrawActionLabel);
-            vm.TimingOperator = "Race desk";
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            Assert.Equal("Draw", vm.Draw.DrawActionLabel);
+            vm.Timing.TimingOperator = "Race desk";
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.Equal(0, dialogs.RedrawAsked + dialogs.BlockAsked);
-            Assert.Equal("Draw again", vm.DrawActionLabel);
+            Assert.Equal("Draw again", vm.Draw.DrawActionLabel);
             await RecordMoveAndBibChangeAsync(vm);
             var before = Snapshot(vm);
             Assert.Equal(2, before.Changes);
 
             // Cancel: same revision, same entries, same seeds.
             dialogs.Answer = false;
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
             Assert.Equal(1, dialogs.RedrawAsked);
             Assert.Equal(before, Snapshot(vm));
 
             // Confirm: one more revision with new seeds.
             dialogs.Answer = true;
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.Equal(2, dialogs.RedrawAsked);
             var after = Snapshot(vm);
             Assert.Equal(before.Revision + 1, after.Revision);
@@ -53,7 +53,7 @@ public sealed class RedrawConfirmationTests
             Assert.Equal(0, after.Changes); // recorded moves and bib changes are gone
             // The operator of the timing settings made every one of them: two draws, a move and a bib change.
             Assert.Equal(["Race desk", "Race desk", "Race desk", "Race desk"],
-                (await workspace.ReadStartListsAsync(vm.Competitions.Single().Id)).Revisions.Select(x => x.Operator));
+                (await workspace.ReadStartListsAsync(vm.Series.Competitions.Single().Id)).Revisions.Select(x => x.Operator));
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -67,24 +67,24 @@ public sealed class RedrawConfirmationTests
             await CreateClubRaceAsync(path);
             var dialogs = new Dialogs(path);
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, dialogs, fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.Equal(2, vm.DrawBlocks.Count);
+            using var vm = new DesktopViewModels(workspace, dialogs, fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(), 1));
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.Equal(2, vm.Draw.DrawBlocks.Count);
             await RecordMoveAndBibChangeAsync(vm);
             var before = Snapshot(vm);
 
-            vm.SelectedDrawBlock = vm.DrawBlocks[0];
+            vm.Draw.SelectedDrawBlock = vm.Draw.DrawBlocks[0];
             dialogs.Answer = false;
-            await vm.DrawSelectedBlockAgainCommand.ExecuteAsync(null);
+            await vm.Draw.DrawSelectedBlockAgainCommand.ExecuteAsync(null);
             Assert.Equal(1, dialogs.BlockAsked);
             Assert.Equal(0, dialogs.RedrawAsked);
             Assert.Equal(before, Snapshot(vm));
 
             dialogs.Answer = true;
-            await vm.DrawSelectedBlockAgainCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Draw.DrawSelectedBlockAgainCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.Equal(2, dialogs.BlockAsked);
             Assert.Equal(0, dialogs.RedrawAsked); // no second prompt from the full draw path
             var after = Snapshot(vm);
@@ -106,21 +106,21 @@ public sealed class RedrawConfirmationTests
             await CreateClubRaceAsync(path);
             var dialogs = new Dialogs(path);
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, dialogs, fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            await workspace.MarkRunStartedAsync(vm.DrawRevision!.Id, (await workspace.ReadAsync()).Revision, "Starter", DateTimeOffset.UtcNow);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
-            Assert.True(vm.DrawRunStarted);
+            using var vm = new DesktopViewModels(workspace, dialogs, fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(), 1));
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            await workspace.MarkRunStartedAsync(vm.Draw.DrawRevision!.Id, (await workspace.ReadAsync()).Revision, "Starter", DateTimeOffset.UtcNow);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(), 1));
+            Assert.True(vm.Draw.DrawRunStarted);
             var before = Snapshot(vm);
 
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.True(vm.IsError);
-            vm.SelectedDrawBlock = vm.DrawBlocks[0];
-            await vm.DrawSelectedBlockAgainCommand.ExecuteAsync(null);
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.True(vm.Window.IsError);
+            vm.Draw.SelectedDrawBlock = vm.Draw.DrawBlocks[0];
+            await vm.Draw.DrawSelectedBlockAgainCommand.ExecuteAsync(null);
 
-            Assert.True(vm.IsError);
+            Assert.True(vm.Window.IsError);
             Assert.Equal(0, dialogs.RedrawAsked + dialogs.BlockAsked);
             Assert.Equal(before, Snapshot(vm));
         }
@@ -136,23 +136,23 @@ public sealed class RedrawConfirmationTests
             await CreateClubRaceAsync(path);
             var dialogs = new Dialogs(path);
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, dialogs, fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            var listId = vm.DrawRevision!.Id;
+            using var vm = new DesktopViewModels(workspace, dialogs, fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(), 1));
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            var listId = vm.Draw.DrawRevision!.Id;
             await workspace.Timing!.SelectRunAsync(listId);
             await workspace.Timing.AddManualTimestampAsync(listId, 0, "12:00:00.00", "Operator", "Start impulse missing");
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
-            Assert.True(vm.DrawRevision!.HasCapture);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(), 1));
+            Assert.True(vm.Draw.DrawRevision!.HasCapture);
             var before = Snapshot(vm);
 
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.True(vm.IsError);
-            vm.SelectedDrawBlock = vm.DrawBlocks[0];
-            await vm.DrawSelectedBlockAgainCommand.ExecuteAsync(null);
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.True(vm.Window.IsError);
+            vm.Draw.SelectedDrawBlock = vm.Draw.DrawBlocks[0];
+            await vm.Draw.DrawSelectedBlockAgainCommand.ExecuteAsync(null);
 
-            Assert.True(vm.IsError);
+            Assert.True(vm.Window.IsError);
             Assert.Equal(0, dialogs.RedrawAsked + dialogs.BlockAsked);
             Assert.Equal(before, Snapshot(vm));
         }
@@ -164,29 +164,29 @@ public sealed class RedrawConfirmationTests
         public string[] Seeds => [Seeds0, Seeds1];
     }
 
-    private static State Snapshot(MainViewModel vm) => new(vm.DrawRevision!.Revision,
-        string.Join(",", vm.DrawEntries.Select(x => x.Bib + ":" + x.Entrant.Athlete.Surname)),
-        vm.DrawBlocks[0].Seed, vm.DrawBlocks[1].Seed, vm.DrawRevision.Plan.Changes?.Count ?? 0,
-        string.Join(",", vm.DrawEntries.Where(OddRacer).Select(x => x.Entrant.Athlete.Surname)));
+    private static State Snapshot(DesktopViewModels vm) => new(vm.Draw.DrawRevision!.Revision,
+        string.Join(",", vm.Draw.DrawEntries.Select(x => x.Bib + ":" + x.Entrant.Athlete.Surname)),
+        vm.Draw.DrawBlocks[0].Seed, vm.Draw.DrawBlocks[1].Seed, vm.Draw.DrawRevision.Plan.Changes?.Count ?? 0,
+        string.Join(",", vm.Draw.DrawEntries.Where(OddRacer).Select(x => x.Entrant.Athlete.Surname)));
 
     // The second block (class M10) holds the odd-numbered synthetic racers.
     private static bool OddRacer(StartListEntry entry)
         => int.Parse(entry.Entrant.Athlete.Surname.ToUpperInvariant()["RACER".Length..], System.Globalization.CultureInfo.InvariantCulture) % 2 == 1;
 
     // A recorded move and a bib change, so a redraw has something to lose.
-    private static async Task RecordMoveAndBibChangeAsync(MainViewModel vm)
+    private static async Task RecordMoveAndBibChangeAsync(DesktopViewModels vm)
     {
-        vm.SelectedDrawRow = vm.DrawStartListRows[0];
-        vm.DrawMoveToPosition = "3";
-        vm.DrawMoveReason = "Penalty";
-        vm.DrawMoveJuryReference = "Jury decision 3";
-        vm.DrawMoveOperator = "Jury secretary";
-        await vm.MoveDrawEntryCommand.ExecuteAsync(null);
-        Assert.False(vm.IsError, vm.StatusMessage);
-        vm.DrawFirstBib = 101;
-        await vm.AssignBibsCommand.ExecuteAsync(null);
-        Assert.False(vm.IsError, vm.StatusMessage);
-        Assert.Equal(2, vm.DrawRevision!.Plan.Changes!.Count);
+        vm.Draw.SelectedDrawRow = vm.Draw.DrawStartListRows[0];
+        vm.Draw.DrawMoveToPosition = "3";
+        vm.Draw.DrawMoveReason = "Penalty";
+        vm.Draw.DrawMoveJuryReference = "Jury decision 3";
+        vm.Draw.DrawMoveOperator = "Jury secretary";
+        await vm.Draw.MoveDrawEntryCommand.ExecuteAsync(null);
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+        vm.Draw.DrawFirstBib = 101;
+        await vm.Draw.AssignBibsCommand.ExecuteAsync(null);
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+        Assert.Equal(2, vm.Draw.DrawRevision!.Plan.Changes!.Count);
     }
 
     private static (string Folder, string Path) NewFolder(string name)

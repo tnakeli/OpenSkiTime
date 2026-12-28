@@ -8,18 +8,18 @@ namespace OpenSkiTime.Desktop;
 
 public sealed partial class AnnouncementDialog : Window
 {
-    private readonly MainViewModel _owner = null!;
+    private readonly LiveViewModel _owner = null!;
     private readonly Guid _competitionId;
     private bool _saving;
 
     public AnnouncementDialog() => InitializeComponent();
 
-    internal AnnouncementDialog(MainViewModel owner, Guid competitionId, CompetitionAnnouncement[] active) : this()
+    internal AnnouncementDialog(LiveViewModel owner, Guid competitionId, CompetitionAnnouncement[] active) : this()
     {
         _owner = owner;
         _competitionId = competitionId;
         DataContext = owner;
-        AnnouncementOperator.Text = owner.Operator;
+        AnnouncementOperator.Text = owner.Views.Timing.Operator;
         ActiveAnnouncements.ItemsSource = active;
         AnnouncementText.TextChanged += (_, _) => UpdateFisWarning();
         Opened += (_, _) =>
@@ -34,7 +34,7 @@ public sealed partial class AnnouncementDialog : Window
 
     private void OnOwnerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.HasFisAnnouncementSession)) { UpdateFisWarning(); }
+        if (e.PropertyName == nameof(LiveViewModel.HasFisAnnouncementSession)) { UpdateFisWarning(); }
     }
 
     private void UpdateFisWarning() => FisTruncationWarning.IsVisible = _owner.HasFisAnnouncementSession
@@ -62,7 +62,7 @@ public sealed partial class AnnouncementDialog : Window
         AnnouncementStatus.Text = "";
         try
         {
-            var change = new AnnouncementChange(action, AnnouncementOperator.Text ?? "", _owner.Clock.GetUtcNow(), text, id);
+            var change = new AnnouncementChange(action, AnnouncementOperator.Text ?? "", _owner.Views.Window.Clock.GetUtcNow(), text, id);
             var active = await _owner.ChangeLiveAnnouncementsAsync(_competitionId, change);
             ActiveAnnouncements.ItemsSource = active;
             if (action == AnnouncementAction.Clear && active.Length > 0)

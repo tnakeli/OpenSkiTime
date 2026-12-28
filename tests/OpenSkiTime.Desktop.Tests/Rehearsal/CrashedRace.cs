@@ -321,7 +321,7 @@ internal sealed partial class CrashedRace
     private static async Task PutInputsOnAsync(DesktopRaceDriver driver, Func<RaceStep, Task> doAsync, RaceStep last)
     {
         var held = last.Saw!.FirstOrDefault(x => x.StartsWith("HOLD ", StringComparison.Ordinal))?.Split(' ')[1..] ?? [];
-        var intermediates = driver.ViewModel.TimingCheckpoints.Count;
+        var intermediates = driver.ViewModel.Timing.TimingCheckpoints.Count;
         foreach (var (shown, position) in (IEnumerable<(string, string)>)[("start", "start"), ("finish", "finish"), .. Enumerable.Range(1, intermediates).Select(i => ("I" + Number(i), "intermediate:" + Number(i)))])
         { if (!held.Contains(shown)) { await doAsync(new SetInput(position, true)); } }
     }

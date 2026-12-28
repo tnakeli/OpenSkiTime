@@ -38,42 +38,42 @@ public partial class DesktopWorkflowTests
             await workspace.SaveCompetitionAsync(men.Id, Race("GS M", "M"), entered.Revision);
             await workspace.CloseAsync();
 
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new(folder), reportDefaultsStore: new(folder), timingDeviceCache: new(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800 };
             window.Show();
             try
             {
-                await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(x => x.Id == men.Id), 1));
+                await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(x => x.Id == men.Id), 1));
                 Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
-                Assert.False(vm.CanPrepareDraw);
-                Assert.Contains("GS M is a men's competition", vm.DrawBlockReason, StringComparison.Ordinal);
-                Assert.Contains("SYNTHWOMAN Aino", vm.DrawBlockReason, StringComparison.Ordinal);
+                Assert.False(vm.Draw.CanPrepareDraw);
+                Assert.Contains("GS M is a men's competition", vm.Draw.DrawBlockReason, StringComparison.Ordinal);
+                Assert.Contains("SYNTHWOMAN Aino", vm.Draw.DrawBlockReason, StringComparison.Ordinal);
                 var draw = window.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Draw") && x.IsEffectivelyVisible);
                 Assert.True(draw.IsEffectivelyEnabled);
                 draw.Command!.Execute(null);
                 Dispatcher.UIThread.RunJobs();
-                Assert.True(vm.IsError);
-                Assert.Contains("SYNTHWOMAN Aino", vm.StatusMessage, StringComparison.Ordinal);
+                Assert.True(vm.Window.IsError);
+                Assert.Contains("SYNTHWOMAN Aino", vm.Window.StatusMessage, StringComparison.Ordinal);
                 Assert.Empty((await workspace.ReadStartListsAsync(men.Id)).Revisions);
 
                 // Grid: ticking the woman into the men's race again is refused at once.
-                vm.ShowCompetitorsCommand.Execute(null);
-                var row = vm.VisibleCompetitors.Single(x => x.Surname == "SYNTHWOMAN");
-                var women = vm.Competitions.Single(x => x.Values.ShortLabel == "GS W");
+                vm.Navigation.ShowCompetitorsCommand.Execute(null);
+                var row = vm.Competitors.VisibleCompetitors.Single(x => x.Surname == "SYNTHWOMAN");
+                var women = vm.Series.Competitions.Single(x => x.Values.ShortLabel == "GS W");
                 var womenChoice = row.GridEntries.Single(x => x.CompetitionId == women.Id);
                 womenChoice.IsParticipating = true;
-                await vm.StageGridEntryAsync(row, womenChoice);
+                await vm.Competitors.StageGridEntryAsync(row, womenChoice);
                 Assert.True(womenChoice.IsParticipating);
                 var menChoice = row.GridEntries.Single(x => x.CompetitionId == men.Id);
                 menChoice.IsParticipating = false;
-                await vm.StageGridEntryAsync(row, menChoice);
+                await vm.Competitors.StageGridEntryAsync(row, menChoice);
                 menChoice.IsParticipating = true;
-                await vm.StageGridEntryAsync(row, menChoice);
+                await vm.Competitors.StageGridEntryAsync(row, menChoice);
                 Assert.False(menChoice.IsParticipating);
-                Assert.True(vm.IsError);
-                Assert.Contains("SYNTHWOMAN Aino (Women) cannot be entered in GS M, a men's competition", vm.StatusMessage, StringComparison.Ordinal);
+                Assert.True(vm.Window.IsError);
+                Assert.Contains("SYNTHWOMAN Aino (Women) cannot be entered in GS M, a men's competition", vm.Window.StatusMessage, StringComparison.Ordinal);
             }
             finally { window.Close(); }
             await workspace.CloseAsync();
@@ -81,4 +81,3 @@ public partial class DesktopWorkflowTests
         finally { Directory.Delete(folder, recursive: true); }
     }
 }
-

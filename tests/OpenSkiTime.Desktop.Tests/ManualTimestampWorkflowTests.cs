@@ -34,8 +34,8 @@ public partial class DesktopWorkflowTests
         Assert.True(box.IsFocused); // typing starts immediately after the double-click
         box.Text = time;
         window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
-        var vm = Assert.IsType<MainViewModel>(view.DataContext);
-        if (vm.SaveManualTimestampCommand.ExecutionTask is { } saving) { await saving; }
+        var vm = Assert.IsType<TimingViewModel>(view.DataContext).Views;
+        if (vm.Timing.SaveManualTimestampCommand.ExecutionTask is { } saving) { await saving; }
         Dispatcher.UIThread.RunJobs();
     }
 
@@ -62,34 +62,34 @@ public partial class DesktopWorkflowTests
                     competition.Id, true, null, revision)).Revision;
             }
             await SaveCachedFisPointsAsync(workspace, cache);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" }, fisStore: cache,
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" }, fisStore: cache,
                 recentSeriesStore: new RecentSeriesStore(root), timingPreferencesStore: new TimingPreferencesStore(root));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1366, Height = 850 };
             window.Show();
             var view = window.FindControl<TimingView>("TimingWorkspace")!;
             var grid = view.FindControl<DataGrid>("TimestampsGrid")!;
             var editor = view.FindControl<Border>("ManualTimestampEditor")!;
-            Assert.Empty(vm.TimestampRows);
+            Assert.Empty(vm.Timing.TimestampRows);
             Assert.False(editor.IsVisible);
-            var bib = vm.TimingRows[0].Bib;
+            var bib = vm.Timing.TimingRows[0].Bib;
 
             // No device and no timestamps yet: double-click the empty START column.
             Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
             var startHeader = TimestampHeader(view, "START");
             var x = startHeader.TranslatePoint(new Point(startHeader.Bounds.Width / 2, 0), grid)!.Value.X;
             DoubleClick(window, grid, new Point(x, grid.Bounds.Height - 8));
-            Assert.True(editor.IsVisible, vm.StatusMessage);
+            Assert.True(editor.IsVisible, vm.Window.StatusMessage);
             Assert.Equal("Start", view.FindControl<TextBlock>("ManualTimestampPositionText")!.Text);
-            Assert.Equal(MainViewModel.DefaultManualTimestampReason, vm.ManualTimestampReason);
+            Assert.Equal(TimingViewModel.DefaultManualTimestampReason, vm.Timing.ManualTimestampReason);
             await TypeManualTimestampAsync(window, view, "12:00:00.00");
             Assert.False(editor.IsVisible);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            var startRow = Assert.Single(vm.TimestampRows);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            var startRow = Assert.Single(vm.Timing.TimestampRows);
             Assert.Equal("Unassigned manual time", startRow.Name);
             var startCell = Assert.IsType<TimingTimestampCell>(startRow.Cells[0]);
             Assert.True(startCell.IsManual);
@@ -102,35 +102,35 @@ public partial class DesktopWorkflowTests
                 .First(b => TimingView.GetTimestampChannel(b) == 1 && b.Bounds.Width > 0);
             DoubleClick(window, finishCell, new Point(4, 4));
             Assert.True(editor.IsVisible);
-            Assert.Equal("Finish", vm.ManualTimestampPosition);
+            Assert.Equal("Finish", vm.Timing.ManualTimestampPosition);
             var audit = workspace.Timing!.Snapshot!.AuditVersion;
             await TypeManualTimestampAsync(window, view, "12:00:41");
             Assert.True(editor.IsVisible);
-            Assert.True(vm.HasManualTimestampError);
+            Assert.True(vm.Timing.HasManualTimestampError);
             Assert.Equal(audit, workspace.Timing.Snapshot!.AuditVersion);
             await TypeManualTimestampAsync(window, view, "12:00:41.2345");
             Assert.False(editor.IsVisible);
-            Assert.Equal(2, vm.TimestampRows.Count);
+            Assert.Equal(2, vm.Timing.TimestampRows.Count);
 
             // Escape cancels without saving after opening the editor from the space below FINISH.
             var finishHeader = TimestampHeader(view, "FINISH");
             var finishX = finishHeader.TranslatePoint(new Point(finishHeader.Bounds.Width / 2, 0), grid)!.Value.X;
             DoubleClick(window, grid, new Point(finishX, grid.Bounds.Height - 8));
             Assert.True(editor.IsVisible);
-            Assert.Equal("Finish", vm.ManualTimestampPosition);
+            Assert.Equal("Finish", vm.Timing.ManualTimestampPosition);
             window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
             Assert.False(editor.IsVisible);
-            Assert.Equal(2, vm.TimestampRows.Count);
+            Assert.Equal(2, vm.Timing.TimestampRows.Count);
 
             // Keyboard: F2 opens the editor for the grid's current column.
-            grid.SelectedItem = vm.TimestampRows[0];
+            grid.SelectedItem = vm.Timing.TimestampRows[0];
             grid.CurrentColumn = grid.Columns.Single(c => Equals(c.Header, "START"));
             grid.Focus();
             window.KeyPressQwerty(PhysicalKey.F2, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
             Assert.True(editor.IsVisible);
-            Assert.Equal("Start", vm.ManualTimestampPosition);
+            Assert.Equal("Start", vm.Timing.ManualTimestampPosition);
             window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
             Assert.False(editor.IsVisible);
@@ -142,24 +142,24 @@ public partial class DesktopWorkflowTests
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
             Assert.Contains(finishHeader.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "FINISH ↑");
-            Assert.NotNull(vm.TimestampRows[0].Cells[21]);
+            Assert.NotNull(vm.Timing.TimestampRows[0].Cells[21]);
             Assert.Contains(grid.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "m" && t.Classes.Contains("manualTimestampMark"));
             var keys = workspace.Timing.Snapshot!.Observations.Select(o => o.Observation.Key).ToArray();
-            await DropTimingRacer(view, vm.CreateTimingDrag(bib)!, keys[0]);
-            await DropTimingRacer(view, vm.CreateTimingDrag(bib)!, keys[1]);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            var row = vm.TimingRows.Single(r => r.Bib == bib);
+            await DropTimingRacer(view, vm.Timing.CreateTimingDrag(bib)!, keys[0]);
+            await DropTimingRacer(view, vm.Timing.CreateTimingDrag(bib)!, keys[1]);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            var row = vm.Timing.TimingRows.Single(r => r.Bib == bib);
             Assert.Equal("0:41.23 m", row.DisplayTime);
             Assert.Equal("0:41.23 m", row.Clock.Time);
-            Assert.Contains(vm.TimestampRows, r => r.Bib == bib && r.Cells[0]!.IsManual && r.Cells[21]!.IsManual);
+            Assert.Contains(vm.Timing.TimestampRows, r => r.Bib == bib && r.Cells[0]!.IsManual && r.Cells[21]!.IsManual);
 
             var saved = await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value);
             Assert.Empty(saved.Packets);
             var entries = saved.Audit.Where(a => a.After.Kind == DecisionKind.ManualTime).ToArray();
             Assert.Equal(2, entries.Length);
-            Assert.All(entries, a => Assert.Equal((vm.TimingOperator, MainViewModel.DefaultManualTimestampReason), (a.Operator, a.Reason)));
-            vm.ShowTimingHistory = true;
-            Assert.Contains(vm.TimingHistory, h => h.Summary.Contains("Manual Finish 12:00:41.2345000", StringComparison.Ordinal));
+            Assert.All(entries, a => Assert.Equal((vm.Timing.TimingOperator, TimingViewModel.DefaultManualTimestampReason), (a.Operator, a.Reason)));
+            vm.Timing.ShowTimingHistory = true;
+            Assert.Contains(vm.Timing.TimingHistory, h => h.Summary.Contains("Manual Finish 12:00:41.2345000", StringComparison.Ordinal));
             window.Close();
         }
         finally
@@ -192,22 +192,22 @@ public partial class DesktopWorkflowTests
                     competition.Id, true, null, revision)).Revision;
             }
             await SaveCachedFisPointsAsync(workspace, cache);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" }, fisStore: cache,
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" }, fisStore: cache,
                 recentSeriesStore: new RecentSeriesStore(root), timingPreferencesStore: new TimingPreferencesStore(root));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1366, Height = 850 };
             window.Show();
             var view = window.FindControl<TimingView>("TimingWorkspace")!;
             var grid = view.FindControl<DataGrid>("TimestampsGrid")!;
             var editor = view.FindControl<Border>("ManualTimestampEditor")!;
-            Assert.Empty(vm.TimestampRows);
+            Assert.Empty(vm.Timing.TimestampRows);
             Assert.False(editor.IsVisible);
 
-            var bib = vm.TimingRows[0].Bib;
+            var bib = vm.Timing.TimingRows[0].Bib;
             Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
             var button = view.FindControl<Button>("EnterManualTimestamp")!;
             Assert.True(button.IsVisible);
@@ -222,11 +222,11 @@ public partial class DesktopWorkflowTests
             view.ManualTimestampMenu.Items.OfType<MenuItem>().First().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
             Dispatcher.UIThread.RunJobs();
             Assert.True(editor.IsVisible);
-            Assert.Equal("Start", vm.ManualTimestampPosition);
+            Assert.Equal("Start", vm.Timing.ManualTimestampPosition);
             window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
             Assert.False(editor.IsVisible);
-            Assert.Empty(vm.TimestampRows);
+            Assert.Empty(vm.Timing.TimestampRows);
             Assert.Equal(audit, workspace.Timing.Snapshot!.AuditVersion);
 
             // Button: choose Start and save 12:00:00.00.
@@ -245,7 +245,7 @@ public partial class DesktopWorkflowTests
             grid.ContextMenu.Close();
             Dispatcher.UIThread.RunJobs();
             Assert.True(editor.IsVisible);
-            Assert.Equal("Finish", vm.ManualTimestampPosition);
+            Assert.Equal("Finish", vm.Timing.ManualTimestampPosition);
             await TypeManualTimestampAsync(window, view, "12:00:41.23");
             Assert.False(editor.IsVisible);
 
@@ -268,7 +268,7 @@ public partial class DesktopWorkflowTests
                 grid.ContextMenu.Close();
                 Dispatcher.UIThread.RunJobs();
                 Assert.True(editor.IsVisible);
-                Assert.Equal(channel == 0 ? "Start" : "Finish", vm.ManualTimestampPosition);
+                Assert.Equal(channel == 0 ? "Start" : "Finish", vm.Timing.ManualTimestampPosition);
                 window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
                 Dispatcher.UIThread.RunJobs();
                 Assert.False(editor.IsVisible);
@@ -277,16 +277,16 @@ public partial class DesktopWorkflowTests
 
             // Assignment gives the independent net time and two ManualTime audit records.
             var keys = workspace.Timing.Snapshot!.Observations.Select(o => o.Observation.Key).ToArray();
-            await DropTimingRacer(view, vm.CreateTimingDrag(bib)!, keys[0]);
-            await DropTimingRacer(view, vm.CreateTimingDrag(bib)!, keys[1]);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal("0:41.23 m", vm.TimingRows.Single(r => r.Bib == bib).DisplayTime);
+            await DropTimingRacer(view, vm.Timing.CreateTimingDrag(bib)!, keys[0]);
+            await DropTimingRacer(view, vm.Timing.CreateTimingDrag(bib)!, keys[1]);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal("0:41.23 m", vm.Timing.TimingRows.Single(r => r.Bib == bib).DisplayTime);
             var saved = await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value);
             var manual = saved.Audit.Where(a => a.After.Kind == DecisionKind.ManualTime).ToArray();
             Assert.Equal(2, manual.Length);
             Assert.Equal([(0, TimeSpan.FromHours(12).Ticks), (1, TimeSpan.FromHours(12).Ticks + 412_300_000L)],
                 manual.Select(a => (a.After.Timestamp!.Channel, a.After.Timestamp.DeviceTicks % TimeSpan.TicksPerDay)).OrderBy(x => x.Channel).ToArray());
-            Assert.All(manual, a => Assert.Equal((vm.TimingOperator, MainViewModel.DefaultManualTimestampReason), (a.Operator, a.Reason)));
+            Assert.All(manual, a => Assert.Equal((vm.Timing.TimingOperator, TimingViewModel.DefaultManualTimestampReason), (a.Operator, a.Reason)));
             Assert.Empty(saved.Packets);
             window.Close();
         }

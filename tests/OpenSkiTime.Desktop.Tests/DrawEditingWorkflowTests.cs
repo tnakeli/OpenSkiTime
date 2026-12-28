@@ -38,50 +38,50 @@ public partial class DesktopWorkflowTests
             var other = desk.Competitors.Single(x => x.Values.FederationCode == "123457");
             await workspace.ApplyDeskBatchAsync(new DeskBatch(desk.SeriesId, desk.Revision,
                 [new DeskBatchRow(other.Id, other.Values, [], new CompetitorFisPoints("1327", null, null, 30m, null, null), true)], []));
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = file, OpenPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = file, OpenPath = file, BackupPath = file + ".backup" },
                 new EntryExchangeStub(), cache, recentSeriesStore: new RecentSeriesStore(root));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions[0], 1));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions[0], 1));
 
-            Assert.True(vm.ShowDrawPreview);
-            Assert.Equal(["123456", "123457", "123458", "123459", "123460"], vm.DrawPreviewRows.Select(x => x.Code));
-            Assert.Equal([12.34m, 30m, null, null, null], vm.DrawPreviewRows.Select(x => x.Points));
-            Assert.Equal([false, true, false, false, false], vm.DrawPreviewRows.Select(x => x.DiffersFromList));
-            Assert.Contains("1 differ from loaded list 1327", vm.DrawPreviewInfo, StringComparison.Ordinal);
+            Assert.True(vm.Draw.ShowDrawPreview);
+            Assert.Equal(["123456", "123457", "123458", "123459", "123460"], vm.Draw.DrawPreviewRows.Select(x => x.Code));
+            Assert.Equal([12.34m, 30m, null, null, null], vm.Draw.DrawPreviewRows.Select(x => x.Points));
+            Assert.Equal([false, true, false, false, false], vm.Draw.DrawPreviewRows.Select(x => x.DiffersFromList));
+            Assert.Contains("1 differ from loaded list 1327", vm.Draw.DrawPreviewInfo, StringComparison.Ordinal);
 
-            vm.DrawFirstBib = 1;
-            vm.DrawSkippedBibsText = "2, 4";
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.False(vm.ShowDrawPreview);
-            Assert.Equal([1, 3, 5, 6, 7], vm.DrawStartListRows.Select(x => x.Entry.Bib));
-            Assert.True(vm.CanEditStartList);
+            vm.Draw.DrawFirstBib = 1;
+            vm.Draw.DrawSkippedBibsText = "2, 4";
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.False(vm.Draw.ShowDrawPreview);
+            Assert.Equal([1, 3, 5, 6, 7], vm.Draw.DrawStartListRows.Select(x => x.Entry.Bib));
+            Assert.True(vm.Draw.CanEditStartList);
             // Without the Jury reference, operator or reason the move is refused and the saved list stays as it was.
-            vm.SelectedDrawRow = vm.DrawStartListRows[0];
+            vm.Draw.SelectedDrawRow = vm.Draw.DrawStartListRows[0];
             var beforeMove = (await workspace.ReadStartListsAsync(competition.Id)).Revisions.Count;
-            vm.DrawMoveToPosition = "5";
+            vm.Draw.DrawMoveToPosition = "5";
             foreach (var (reference, jury, reason) in new[] { ("", "Jury secretary", "Start penalty"), ("Jury decision 7", " ", "Start penalty"), ("Jury decision 7", "Jury secretary", "") })
             {
-                vm.DrawMoveJuryReference = reference; vm.DrawMoveOperator = jury; vm.DrawMoveReason = reason;
-                await vm.MoveDrawEntryCommand.ExecuteAsync(null);
-                Assert.True(vm.IsError);
-                Assert.Equal("Enter the Jury reference, operator and reason for the move.", vm.StatusMessage);
+                vm.Draw.DrawMoveJuryReference = reference; vm.Draw.DrawMoveOperator = jury; vm.Draw.DrawMoveReason = reason;
+                await vm.Draw.MoveDrawEntryCommand.ExecuteAsync(null);
+                Assert.True(vm.Window.IsError);
+                Assert.Equal("Enter the Jury reference, operator and reason for the move.", vm.Window.StatusMessage);
                 Assert.Equal(beforeMove, (await workspace.ReadStartListsAsync(competition.Id)).Revisions.Count);
-                Assert.Equal([1, 3, 5, 6, 7], vm.DrawStartListRows.Select(x => x.Entry.Bib).Order());
+                Assert.Equal([1, 3, 5, 6, 7], vm.Draw.DrawStartListRows.Select(x => x.Entry.Bib).Order());
             }
 
 
             // A penalty move keeps the bib; the revision records operator and reason.
-            var penalised = vm.DrawStartListRows[0].Entry;
-            vm.SelectedDrawRow = vm.DrawStartListRows[0];
-            vm.DrawMoveToPosition = "5";
-            vm.DrawMoveReason = "Start penalty";
-            vm.DrawMoveJuryReference = "Jury decision 7";
-            vm.DrawMoveOperator = "Jury secretary";
-            await vm.MoveDrawEntryCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal(penalised.Entrant.CompetitorId, vm.DrawStartListRows[^1].Entry.Entrant.CompetitorId);
-            Assert.Equal([3, 5, 6, 7, 1], vm.DrawStartListRows.Select(x => x.Entry.Bib));
+            var penalised = vm.Draw.DrawStartListRows[0].Entry;
+            vm.Draw.SelectedDrawRow = vm.Draw.DrawStartListRows[0];
+            vm.Draw.DrawMoveToPosition = "5";
+            vm.Draw.DrawMoveReason = "Start penalty";
+            vm.Draw.DrawMoveJuryReference = "Jury decision 7";
+            vm.Draw.DrawMoveOperator = "Jury secretary";
+            await vm.Draw.MoveDrawEntryCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal(penalised.Entrant.CompetitorId, vm.Draw.DrawStartListRows[^1].Entry.Entrant.CompetitorId);
+            Assert.Equal([3, 5, 6, 7, 1], vm.Draw.DrawStartListRows.Select(x => x.Entry.Bib));
             var lists = await workspace.ReadStartListsAsync(competition.Id);
             var latest = lists.Revisions.OrderByDescending(x => x.Revision).First();
             Assert.Contains("moved from position 1 to 5: Start penalty", latest.Reason, StringComparison.Ordinal);
@@ -94,33 +94,33 @@ public partial class DesktopWorkflowTests
             Assert.Equal(recorded.At, latest.CreatedAt);
 
             // Bibs again in the current order, any number of times.
-            vm.DrawFirstBib = 10;
-            vm.DrawSkippedBibsText = "13";
-            await vm.AssignBibsCommand.ExecuteAsync(null);
-            Assert.Equal([10, 11, 12, 14, 15], vm.DrawStartListRows.Select(x => x.Entry.Bib));
-            vm.DrawSkippedBibsText = "";
-            await vm.AssignBibsCommand.ExecuteAsync(null);
-            Assert.Equal([10, 11, 12, 13, 14], vm.DrawStartListRows.Select(x => x.Entry.Bib));
-            Assert.Equal("", vm.DrawSkippedBibsText);
-            Assert.Equal(10, vm.DrawFirstBib);
+            vm.Draw.DrawFirstBib = 10;
+            vm.Draw.DrawSkippedBibsText = "13";
+            await vm.Draw.AssignBibsCommand.ExecuteAsync(null);
+            Assert.Equal([10, 11, 12, 14, 15], vm.Draw.DrawStartListRows.Select(x => x.Entry.Bib));
+            vm.Draw.DrawSkippedBibsText = "";
+            await vm.Draw.AssignBibsCommand.ExecuteAsync(null);
+            Assert.Equal([10, 11, 12, 13, 14], vm.Draw.DrawStartListRows.Select(x => x.Entry.Bib));
+            Assert.Equal("", vm.Draw.DrawSkippedBibsText);
+            Assert.Equal(10, vm.Draw.DrawFirstBib);
             // A long skipped range is accepted; the recorded reason keeps the compact notation.
-            vm.DrawSkippedBibsText = "11-90";
-            await vm.AssignBibsCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal([10, 91, 92, 93, 94], vm.DrawStartListRows.Select(x => x.Entry.Bib));
-            vm.DrawSkippedBibsText = "";
-            await vm.AssignBibsCommand.ExecuteAsync(null);
-            Assert.Equal([10, 11, 12, 13, 14], vm.DrawStartListRows.Select(x => x.Entry.Bib));
+            vm.Draw.DrawSkippedBibsText = "11-90";
+            await vm.Draw.AssignBibsCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal([10, 91, 92, 93, 94], vm.Draw.DrawStartListRows.Select(x => x.Entry.Bib));
+            vm.Draw.DrawSkippedBibsText = "";
+            await vm.Draw.AssignBibsCommand.ExecuteAsync(null);
+            Assert.Equal([10, 11, 12, 13, 14], vm.Draw.DrawStartListRows.Select(x => x.Entry.Bib));
 
             // Once the run has started, the list is locked and says why.
             lists = await workspace.ReadStartListsAsync(competition.Id);
             latest = lists.Revisions.OrderByDescending(x => x.Revision).First();
             await workspace.MarkRunStartedAsync(latest.Id, lists.SeriesRevision, "Starter", DateTimeOffset.UnixEpoch);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions[0], 1));
-            Assert.False(vm.CanEditStartList);
-            await vm.AssignBibsCommand.ExecuteAsync(null);
-            Assert.True(vm.IsError);
-            Assert.Contains("locked", vm.StatusMessage, StringComparison.Ordinal);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions[0], 1));
+            Assert.False(vm.Draw.CanEditStartList);
+            await vm.Draw.AssignBibsCommand.ExecuteAsync(null);
+            Assert.True(vm.Window.IsError);
+            Assert.Contains("locked", vm.Window.StatusMessage, StringComparison.Ordinal);
             await workspace.CloseAsync();
         }
         finally { Directory.Delete(root, recursive: true); }

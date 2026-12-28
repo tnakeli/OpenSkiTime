@@ -22,15 +22,15 @@ public partial class DesktopWorkflowTests
         var vm = NewExtraImpulseViewModel(f, http, preferences: preferences);
         try
         {
-            vm.LoadUiPreferences();
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.ShowPdfFactoryCommand.ExecuteAsync(null);
+            vm.AuditTrail.LoadUiPreferences();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.PdfFactory.ShowPdfFactoryCommand.ExecuteAsync(null);
             await using var client = new RaceClient(local, channel);
             await client.InitializeAsync();
             var initial = await client.CallAsync("pdf.status", new { });
             await client.CallAsync("pdf.profile", new { request_id = Guid.NewGuid(), basis = initial.Basis, top = "19.5" });
-            await vm.RefreshSavedDataAsync();
-            Assert.Equal(19.5m, vm.PdfTopMargin);
+            await vm.Edits.RefreshSavedDataAsync();
+            Assert.Equal(19.5m, vm.PdfFactory.PdfTopMargin);
             var race = new { competition = f.CompetitionId };
             var read = await client.CallAsync("pdf.status", race);
             var selected = read.Result!.Value.GetProperty("reports").EnumerateArray().First(x =>
@@ -41,33 +41,33 @@ public partial class DesktopWorkflowTests
             var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(file)));
             var second = request with { request_id = Guid.NewGuid(), basis = (await client.CallAsync("pdf.status", race)).Basis };
             await client.CallAsync("pdf.regenerate", second, expectApproval: true);
-            vm.RefreshApproval();
-            Assert.Contains(hash, vm.Approval!.Preview, StringComparison.Ordinal);
-            Assert.Contains(Path.GetFullPath(file), vm.Approval.Preview, StringComparison.Ordinal);
-            await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
+            vm.Control.RefreshApproval();
+            Assert.Contains(hash, vm.Control.Approval!.Preview, StringComparison.Ordinal);
+            Assert.Contains(Path.GetFullPath(file), vm.Control.Approval.Preview, StringComparison.Ordinal);
+            await vm.Control.ApproveRequestCommand.ExecuteAsync(vm.Control.Approval);
             await client.CallAsync("requests.wait", new { second.request_id, seconds = 10 });
             var after = await client.CallAsync("pdf.status", race);
             var generated = after.Result!.Value.GetProperty("reports").EnumerateArray().Single(x =>
                 x.GetProperty("id").GetString() == request.report);
             Assert.Equal("Generated", generated.GetProperty("status").GetString());
-            vm.CustomPdfTitle = "Course map";
+            vm.PdfFactory.CustomPdfTitle = "Course map";
             Assert.Contains(EditorKind.Pdf, f.Workspace.Session.Edits.Kinds);
-            await vm.AddCustomPdfAsync(file);
-            var row = Assert.Single(vm.CustomPdfs);
+            await vm.PdfFactory.AddCustomPdfAsync(file);
+            var row = Assert.Single(vm.PdfFactory.CustomPdfs);
             Assert.DoesNotContain(EditorKind.Pdf, f.Workspace.Session.Edits.Kinds);
             // A save just before the operator starts typing must not recreate the row during refresh.
             await client.CallAsync("pdf.profile", new { request_id = Guid.NewGuid(),
                 basis = (await client.CallAsync("pdf.status", new { })).Basis, top = "18" });
             row.PendingTitle = "Slalom map";
             Assert.Contains(EditorKind.Pdf, f.Workspace.Session.Edits.Kinds);
-            await vm.RefreshSavedDataAsync();
-            Assert.Same(row, Assert.Single(vm.CustomPdfs));
+            await vm.Edits.RefreshSavedDataAsync();
+            Assert.Same(row, Assert.Single(vm.PdfFactory.CustomPdfs));
             Assert.Equal("Slalom map", row.PendingTitle);
             row.PendingTitle = row.Title;
             Assert.DoesNotContain(EditorKind.Pdf, f.Workspace.Session.Edits.Kinds);
-            await vm.RefreshSavedDataAsync();
-            Assert.Equal(18m, vm.PdfTopMargin);
-            row = Assert.Single(vm.CustomPdfs);
+            await vm.Edits.RefreshSavedDataAsync();
+            Assert.Equal(18m, vm.PdfFactory.PdfTopMargin);
+            row = Assert.Single(vm.PdfFactory.CustomPdfs);
             await row.RemoveCommand.ExecuteAsync(null);
             Assert.True(row.ConfirmingRemove);
             Assert.Contains(EditorKind.Pdf, f.Workspace.Session.Edits.Kinds);
@@ -75,7 +75,7 @@ public partial class DesktopWorkflowTests
         }
         finally
         {
-            await vm.PrepareWindowCloseAsync();
+            await vm.Window.PrepareWindowCloseAsync();
             vm.Dispose();
             await f.Workspace.DisposeAsync();
             Directory.Delete(f.Folder, true);

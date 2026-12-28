@@ -59,11 +59,11 @@
     <Grid Classes="cardHeader" ColumnDefinitions="*,Auto">
      <TextBlock Text="Connection" Classes="cardTitle" />
      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-      <Button Content="Back to timing" Command="{Binding ReturnToTimingCommand}" IsVisible="{Binding HasTimingRun}" Classes="secondaryAction" />
+      <Button Content="Back to timing" Command="{Binding Views.Timing.ReturnToTimingCommand}" IsVisible="{Binding Views.Timing.HasTimingRun}" Classes="secondaryAction" />
      </StackPanel>
     </Grid>
-    <TextBlock Name="TimingDevicesStatus" Text="{Binding TimingConnection}" TextWrapping="Wrap" />
-    <TextBlock Name="TimingSettingsStatusText" Text="{Binding TimingSettingsStatus}" Classes="supportingText" TextWrapping="Wrap" IsVisible="{Binding TimingSettingsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <TextBlock Name="TimingDevicesStatus" Text="{Binding Views.Timing.TimingConnection}" TextWrapping="Wrap" />
+    <TextBlock Name="TimingSettingsStatusText" Text="{Binding Views.Timing.TimingSettingsStatus}" Classes="supportingText" TextWrapping="Wrap" IsVisible="{Binding Views.Timing.TimingSettingsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     <Border IsVisible="{Binding HasTimingMigrationNotes}" Classes="warningNote">
      <StackPanel Spacing="4">
       <TextBlock Text="FORMER TIMING SETTINGS MIGRATED · REVIEW" Classes="fieldLabel" />
@@ -71,8 +71,8 @@
      </StackPanel>
     </Border>
     <local:FormRow>
-     <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="DEVICE DATE" Classes="fieldLabel" /><TextBox Text="{Binding TimingDeviceDate}" PlaceholderText="YYYY-MM-DD" /></StackPanel>
-     <StackPanel Grid.Column="2" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="OPERATOR" Classes="fieldLabel" /><TextBox Text="{Binding TimingOperator}" /></StackPanel>
+     <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="DEVICE DATE" Classes="fieldLabel" /><TextBox Text="{Binding Views.Timing.TimingDeviceDate}" PlaceholderText="YYYY-MM-DD" /></StackPanel>
+     <StackPanel Grid.Column="2" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="OPERATOR" Classes="fieldLabel" /><TextBox Text="{Binding Views.Timing.TimingOperator}" /></StackPanel>
     </local:FormRow>
    </StackPanel>
   </Border>
@@ -145,9 +145,9 @@
       </StackPanel>
       <TextBlock Text="B Clock Start and B Clock Finish may use the same or different devices. Use devices separate from primary timing (own Timy, COM port or ALGE Results device ID)." Classes="supportingText" TextWrapping="Wrap" />
       <local:FormRow>
-       <StackPanel Grid.Column="0" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="START WARNING (MS)" Classes="fieldLabel" /><NumericUpDown Value="{Binding BackupStartWarningMilliseconds}" Minimum="1" Maximum="10000" FormatString="0" /></StackPanel>
-       <StackPanel Grid.Column="3" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="FINISH WARNING (MS)" Classes="fieldLabel" /><NumericUpDown Value="{Binding BackupFinishWarningMilliseconds}" Minimum="1" Maximum="10000" FormatString="0" /></StackPanel>
-       <StackPanel Grid.Column="6" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="MISSING SIGNAL WAIT (S)" Classes="fieldLabel" /><NumericUpDown Value="{Binding BackupMissingGraceSeconds}" Minimum="1" Maximum="300" FormatString="0" /></StackPanel>
+       <StackPanel Grid.Column="0" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="START WARNING (MS)" Classes="fieldLabel" /><NumericUpDown Value="{Binding Views.Timing.BackupStartWarningMilliseconds}" Minimum="1" Maximum="10000" FormatString="0" /></StackPanel>
+       <StackPanel Grid.Column="3" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="FINISH WARNING (MS)" Classes="fieldLabel" /><NumericUpDown Value="{Binding Views.Timing.BackupFinishWarningMilliseconds}" Minimum="1" Maximum="10000" FormatString="0" /></StackPanel>
+       <StackPanel Grid.Column="6" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="MISSING SIGNAL WAIT (S)" Classes="fieldLabel" /><NumericUpDown Value="{Binding Views.Timing.BackupMissingGraceSeconds}" Minimum="1" Maximum="300" FormatString="0" /></StackPanel>
       </local:FormRow>
      </StackPanel>
     </StackPanel>

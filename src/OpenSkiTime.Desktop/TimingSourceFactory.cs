@@ -12,7 +12,7 @@ internal static class TimingSourceFactory
     // Automated tests must never open a device that happens to be attached to the machine.
     internal static Func<TimingConnection, ITimingSource?>? TestSource { get; set; }
 
-    // timyName names a Timy in status texts by the number printed under it (MainViewModel.TimyName).
+    // timyName names a Timy in status texts by the number printed under it (TimingSettingsViewModel.TimyName).
     // live: capture keeps reading a replay file as lines are appended and retries a Timy; a device read ends instead.
     public static ITimingSource Create(TimingConnection connection, CaptureOptions options, HttpClient http,
         Func<string, string> algePassword, Func<string, string> timyName, Func<SimulatorTimingSource>? simulator = null, bool live = false)

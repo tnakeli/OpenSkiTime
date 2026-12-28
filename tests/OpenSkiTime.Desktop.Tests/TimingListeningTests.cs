@@ -38,13 +38,13 @@ public partial class DesktopWorkflowTests
         }
     }
 
-    private static async Task BenchUntilAsync(MainViewModel vm, Func<bool> condition)
+    private static async Task BenchUntilAsync(DesktopViewModels vm, Func<bool> condition)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        while (!condition()) { await Task.Delay(20, timeout.Token); vm.RefreshTiming(); Dispatcher.UIThread.RunJobs(); }
+        while (!condition()) { await Task.Delay(20, timeout.Token); vm.Timing.RefreshTiming(); Dispatcher.UIThread.RunJobs(); }
     }
 
-    private static async Task InTimingListeningRunAsync(Func<SeriesWorkspace, MainViewModel, BenchTimy, Task> test)
+    private static async Task InTimingListeningRunAsync(Func<SeriesWorkspace, DesktopViewModels, BenchTimy, Task> test)
     {
         var root = Path.Combine(Path.GetTempPath(), "openskitime-listening", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -65,51 +65,51 @@ public partial class DesktopWorkflowTests
     public async Task TimingIsReceivedWhileItsViewIsOpenAndSettingsOnlyShowSignals() => await InTimingListeningRunAsync(async (workspace, vm, device) =>
     {
         // Nothing is chosen yet: the view says so and can be opened again after choosing.
-        Assert.False(vm.IsTimingConnected);
-        Assert.Contains("No timing devices are chosen", vm.TimingProblem, StringComparison.Ordinal);
+        Assert.False(vm.Timing.IsTimingConnected);
+        Assert.Contains("No timing devices are chosen", vm.Timing.TimingProblem, StringComparison.Ordinal);
         Assert.Equal(0, device.Opened);
 
-        vm.ShowTimingDevicesCommand.Execute(null);
-        await vm.TimingListeningTask;
+        vm.Timing.ShowTimingDevicesCommand.Execute(null);
+        await vm.Timing.TimingListeningTask;
         await BenchUntilAsync(vm, () => device.Open == 1);
         await device.SendAsync(" 0001 C3 12:00:00.0000\r");
         await Task.Delay(300);
         Dispatcher.UIThread.RunJobs();
-        vm.RefreshTimingRoleSignals();
-        Assert.Equal("C3 12:00:00.00", vm.TimingStartRole.SignalText);
-        Assert.Contains("not recorded", vm.TimingConnection, StringComparison.Ordinal);
+        vm.TimingSettings.RefreshTimingRoleSignals();
+        Assert.Equal("C3 12:00:00.00", vm.TimingSettings.TimingStartRole.SignalText);
+        Assert.Contains("not recorded", vm.Timing.TimingConnection, StringComparison.Ordinal);
         Assert.Empty((await workspace.ReadTimingAsync(workspace.Timing!.ListId!.Value)).Sessions);
 
         // Timing: received on HOLD, shown in Timestamps at once, also on a channel without a role.
-        await vm.ReturnToTimingCommand.ExecuteAsync(null);
-        Assert.True(vm.IsTimingConnected, vm.TimingProblem);
-        Assert.Equal("", vm.TimingProblem);
+        await vm.Timing.ReturnToTimingCommand.ExecuteAsync(null);
+        Assert.True(vm.Timing.IsTimingConnected, vm.Timing.TimingProblem);
+        Assert.Equal("", vm.Timing.TimingProblem);
         await BenchUntilAsync(vm, () => device.Open == 1);
         await device.SendAsync(" 0002 C0 12:00:10.0000\r");
         await device.SendAsync(" 0003 C3 12:00:11.0000\r");
-        await BenchUntilAsync(vm, () => vm.TimestampRows.Count == 2);
-        Assert.Equal(["C3 · no role · 12:00:11.0000000", "Unassigned impulse"], vm.TimestampRows.Select(x => x.Name));
-        Assert.Equal("12:00:10.0000000", vm.TimestampRows[1].Cells[0]!.Time);
-        Assert.All(vm.TimingRows, x => Assert.Equal("Ready", x.Status));
+        await BenchUntilAsync(vm, () => vm.Timing.TimestampRows.Count == 2);
+        Assert.Equal(["C3 · no role · 12:00:11.0000000", "Unassigned impulse"], vm.Timing.TimestampRows.Select(x => x.Name));
+        Assert.Equal("12:00:10.0000000", vm.Timing.TimestampRows[1].Cells[0]!.Time);
+        Assert.All(vm.Timing.TimingRows, x => Assert.Equal("Ready", x.Status));
 
         // Any other view: the device is released and nothing is received.
-        await vm.ToggleTimingChannelCommand.ExecuteAsync("start");
-        var bib = vm.TimingRows[0].Bib;
+        await vm.Timing.ToggleTimingChannelCommand.ExecuteAsync("start");
+        var bib = vm.Timing.TimingRows[0].Bib;
         await device.SendAsync($" {bib:0000}* C0 12:00:20.0000\r");
-        await BenchUntilAsync(vm, () => vm.TimingRows.Single(x => x.Bib == bib).Status == "On course");
-        vm.ShowCompetitionsCommand.Execute(null);
-        await vm.TimingListeningTask;
-        Assert.False(vm.IsTimingConnected);
+        await BenchUntilAsync(vm, () => vm.Timing.TimingRows.Single(x => x.Bib == bib).Status == "On course");
+        vm.Navigation.ShowCompetitionsCommand.Execute(null);
+        await vm.Timing.TimingListeningTask;
+        Assert.False(vm.Timing.IsTimingConnected);
         Assert.Equal(0, device.Open);
-        Assert.Contains("1 competitor(s) on course", vm.StatusMessage, StringComparison.Ordinal);
+        Assert.Contains("1 competitor(s) on course", vm.Window.StatusMessage, StringComparison.Ordinal);
         Assert.True((await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value)).Sessions.All(x => x.CleanStop));
         var packets = (await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value)).Packets.Count;
         await device.SendAsync(" 0005 C1 12:00:30.0000\r");
         Assert.Equal(packets, (await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value)).Packets.Count);
 
-        await vm.ReturnToTimingCommand.ExecuteAsync(null);
-        Assert.True(vm.IsTimingConnected, vm.TimingProblem);
-        Assert.False(vm.StartInputOn);
+        await vm.Timing.ReturnToTimingCommand.ExecuteAsync(null);
+        Assert.True(vm.Timing.IsTimingConnected, vm.Timing.TimingProblem);
+        Assert.False(vm.Timing.StartInputOn);
     });
 
     [AvaloniaFact]
@@ -118,19 +118,19 @@ public partial class DesktopWorkflowTests
     {
         // Opened with the simulator by mistake: nothing was received, so the run stays a real one.
         UseSimulatorTiming(vm);
-        await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1));
-        Assert.True(vm.IsTimingConnected, vm.TimingProblem);
-        vm.ShowTimingDevicesCommand.Execute(null);
-        await vm.TimingListeningTask;
-        vm.TimingStartRole.Source = TimingSourceTypes.Mt1SerialLabel; // no COM port chosen yet
-        await vm.ReturnToTimingCommand.ExecuteAsync(null);
-        Assert.False(vm.IsTimingConnected);
-        Assert.Contains("COM port", vm.TimingProblem, StringComparison.Ordinal);
-        vm.ShowTimingDevicesCommand.Execute(null);
-        vm.TimingStartRole.Source = TimingSourceTypes.TimyUsbLabel;
-        await vm.ReturnToTimingCommand.ExecuteAsync(null);
-        Assert.True(vm.IsTimingConnected, vm.TimingProblem);
-        Assert.False(vm.HasTimingProblem);
+        await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Timing.TimingCompetition!, 1));
+        Assert.True(vm.Timing.IsTimingConnected, vm.Timing.TimingProblem);
+        vm.Timing.ShowTimingDevicesCommand.Execute(null);
+        await vm.Timing.TimingListeningTask;
+        vm.TimingSettings.TimingStartRole.Source = TimingSourceTypes.Mt1SerialLabel; // no COM port chosen yet
+        await vm.Timing.ReturnToTimingCommand.ExecuteAsync(null);
+        Assert.False(vm.Timing.IsTimingConnected);
+        Assert.Contains("COM port", vm.Timing.TimingProblem, StringComparison.Ordinal);
+        vm.Timing.ShowTimingDevicesCommand.Execute(null);
+        vm.TimingSettings.TimingStartRole.Source = TimingSourceTypes.TimyUsbLabel;
+        await vm.Timing.ReturnToTimingCommand.ExecuteAsync(null);
+        Assert.True(vm.Timing.IsTimingConnected, vm.Timing.TimingProblem);
+        Assert.False(vm.Timing.HasTimingProblem);
         Assert.False(workspace.Timing!.IsSimulation);
         await BenchUntilAsync(vm, () => device.Open == 1);
     });
@@ -141,9 +141,9 @@ public partial class DesktopWorkflowTests
     [InlineData(true)]
     public async Task TimingStartsAgainAfterStorageTroubleWhileLeavingTheView(bool closing) => await InTimingListeningRunAsync(async (workspace, vm, device) =>
     {
-        vm.TimingStartRole.Source = TimingSourceTypes.Mt1SerialLabel; vm.TimingStartRole.Source = TimingSourceTypes.TimyUsbLabel; // chosen by the operator
-        await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1));
-        Assert.True(vm.IsTimingConnected, vm.TimingProblem);
+        vm.TimingSettings.TimingStartRole.Source = TimingSourceTypes.Mt1SerialLabel; vm.TimingSettings.TimingStartRole.Source = TimingSourceTypes.TimyUsbLabel; // chosen by the operator
+        await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Timing.TimingCompetition!, 1));
+        Assert.True(vm.Timing.IsTimingConnected, vm.Timing.TimingProblem);
         await BenchUntilAsync(vm, () => device.Open == 1);
         var saved = workspace.Timing!.SavedPackets;
         await using (var blocker = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={workspace.FilePath};Pooling=False"))
@@ -153,33 +153,33 @@ public partial class DesktopWorkflowTests
             await device.SendAsync(" 0001 C0 12:00:10.0000\r");
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             while (workspace.Timing.Fault is null) { await Task.Delay(50, timeout.Token); }
-            if (closing) { Assert.False(await vm.StopTimingForCloseAsync()); } // the window stays open on Timing
-            else { vm.ShowCompetitionsCommand.Execute(null); }
-            await vm.TimingListeningTask;
+            if (closing) { Assert.False(await vm.Timing.StopTimingForCloseAsync()); } // the window stays open on Timing
+            else { vm.Navigation.ShowCompetitionsCommand.Execute(null); }
+            await vm.Timing.TimingListeningTask;
             Assert.True(workspace.Timing.IsStopping); // the impulse is still waiting for storage
             await using var release = blocker.CreateCommand(); release.CommandText = "ROLLBACK"; await release.ExecuteNonQueryAsync();
         }
-        vm.RetryTimingStorageCommand.Execute(null);
-        if (!closing) { await vm.ReturnToTimingCommand.ExecuteAsync(null); }
+        vm.Timing.RetryTimingStorageCommand.Execute(null);
+        if (!closing) { await vm.Timing.ReturnToTimingCommand.ExecuteAsync(null); }
         using var restart = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        while (!vm.IsTimingConnected) { await Task.Delay(50, restart.Token); Dispatcher.UIThread.RunJobs(); vm.RefreshTiming(); vm.RetryTimingStart(); await vm.TimingListeningTask; }
-        Assert.Equal("", vm.TimingProblem);
+        while (!vm.Timing.IsTimingConnected) { await Task.Delay(50, restart.Token); Dispatcher.UIThread.RunJobs(); vm.Timing.RefreshTiming(); vm.Timing.RetryTimingStart(); await vm.Timing.TimingListeningTask; }
+        Assert.Equal("", vm.Timing.TimingProblem);
         await BenchUntilAsync(vm, () => device.Open == 1);
         await device.SendAsync(" 0002 C0 12:00:20.0000\r");
-        await BenchUntilAsync(vm, () => vm.TimestampRows.Count == 2); // nothing was lost
+        await BenchUntilAsync(vm, () => vm.Timing.TimestampRows.Count == 2); // nothing was lost
     });
 
     [AvaloniaFact]
     [Trait("Shard", "2")]
     public async Task UnselectedSupportingSourcesNeverBlockThePrimaryClock() => await InTimingListeningRunAsync(async (workspace, vm, device) =>
     {
-        await vm.AddBackupClockCommand.ExecuteAsync(null);
-        await vm.AddHandClockCommand.ExecuteAsync("start");
-        vm.BackupTimingRoles[0].Source = "";
-        vm.HandTimingRoles[0].Source = "";
-        await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1));
-        Assert.True(vm.IsTimingConnected, vm.TimingProblem);
-        await BenchUntilAsync(vm, () => device.Open == 1 && vm.HasBackupClockProblem && vm.HasHandClockProblem);
+        await vm.TimingSettings.AddBackupClockCommand.ExecuteAsync(null);
+        await vm.TimingSettings.AddHandClockCommand.ExecuteAsync("start");
+        vm.TimingSettings.BackupTimingRoles[0].Source = "";
+        vm.TimingSettings.HandTimingRoles[0].Source = "";
+        await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Timing.TimingCompetition!, 1));
+        Assert.True(vm.Timing.IsTimingConnected, vm.Timing.TimingProblem);
+        await BenchUntilAsync(vm, () => device.Open == 1 && vm.Timing.HasBackupClockProblem && vm.Timing.HasHandClockProblem);
         await device.SendAsync(" 0001 C0 12:00:00.0000\r");
         await BenchUntilAsync(vm, () => workspace.Timing!.Snapshot!.Observations.Count == 1);
         Assert.True(workspace.Timing!.IsHeld(0));
@@ -192,19 +192,19 @@ public partial class DesktopWorkflowTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var timy = TimingSourceFactory.TestSource!;
         TimingSourceFactory.TestSource = x => x.Source == TimingSourceType.Mt1Serial ? new SlowSource(release.Task) : timy(x);
-        vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
-        await vm.AddBackupClockCommand.ExecuteAsync(null);
-        vm.BackupTimingRoles[0].Source = TimingSourceTypes.Mt1SerialLabel;
-        vm.BackupTimingRoles[0].Port = "COM9";
-        await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1));
-        await vm.BackupClockTask;
-        vm.ShowTimingDevicesCommand.Execute(null); // B starts closing and does not finish
-        await vm.ReturnToTimingCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(vm.IsTimingConnected, vm.TimingProblem);
+        vm.TimingSettings.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
+        await vm.TimingSettings.AddBackupClockCommand.ExecuteAsync(null);
+        vm.TimingSettings.BackupTimingRoles[0].Source = TimingSourceTypes.Mt1SerialLabel;
+        vm.TimingSettings.BackupTimingRoles[0].Port = "COM9";
+        await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Timing.TimingCompetition!, 1));
+        await vm.Timing.BackupClockTask;
+        vm.Timing.ShowTimingDevicesCommand.Execute(null); // B starts closing and does not finish
+        await vm.Timing.ReturnToTimingCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(vm.Timing.IsTimingConnected, vm.Timing.TimingProblem);
         await BenchUntilAsync(vm, () => device.Open == 1);
-        Assert.False(vm.BackupClockTask.IsCompleted);
+        Assert.False(vm.Timing.BackupClockTask.IsCompleted);
         release.SetResult();
-        await vm.BackupClockTask.WaitAsync(TimeSpan.FromSeconds(20));
+        await vm.Timing.BackupClockTask.WaitAsync(TimeSpan.FromSeconds(20));
     });
 
     [AvaloniaTheory]
@@ -218,24 +218,24 @@ public partial class DesktopWorkflowTests
         var open = 0;
         TimingSourceFactory.TestSource = x => x.Source == TimingSourceType.Mt1Serial
             ? new SlowSource(release.Task, () => Assert.Equal(1, Interlocked.Increment(ref open)), () => Interlocked.Decrement(ref open)) : timy(x);
-        vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
-        await vm.AddBackupClockCommand.ExecuteAsync(null);
-        vm.BackupTimingRoles[0].Source = TimingSourceTypes.Mt1SerialLabel;
-        vm.BackupTimingRoles[0].Port = "COM9";
-        if (timed) { await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1)); await vm.BackupClockTask; }
-        vm.ShowTimingDevicesCommand.Execute(null);
+        vm.TimingSettings.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
+        await vm.TimingSettings.AddBackupClockCommand.ExecuteAsync(null);
+        vm.TimingSettings.BackupTimingRoles[0].Source = TimingSourceTypes.Mt1SerialLabel;
+        vm.TimingSettings.BackupTimingRoles[0].Port = "COM9";
+        if (timed) { await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Timing.TimingCompetition!, 1)); await vm.Timing.BackupClockTask; }
+        vm.Timing.ShowTimingDevicesCommand.Execute(null);
         if (!timed) { await BenchUntilAsync(vm, () => Volatile.Read(ref open) == 1); }
-        await vm.ClearBackupClockCommand.ExecuteAsync(null);
-        vm.TimingStartRole.Source = TimingSourceTypes.Mt1SerialLabel;
-        vm.TimingStartRole.Port = "COM9";
-        await vm.ReturnToTimingCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.False(vm.IsTimingConnected);
-        Assert.Contains("being released", vm.TimingProblem, StringComparison.Ordinal);
+        await vm.TimingSettings.ClearBackupClockCommand.ExecuteAsync(null);
+        vm.TimingSettings.TimingStartRole.Source = TimingSourceTypes.Mt1SerialLabel;
+        vm.TimingSettings.TimingStartRole.Port = "COM9";
+        await vm.Timing.ReturnToTimingCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(vm.Timing.IsTimingConnected);
+        Assert.Contains("being released", vm.Timing.TimingProblem, StringComparison.Ordinal);
         Assert.Equal(1, Volatile.Read(ref open));
         release.SetResult();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        while (!vm.IsTimingConnected) { await Task.Delay(50, timeout.Token); Dispatcher.UIThread.RunJobs(); vm.RetryTimingStart(); await vm.TimingListeningTask; vm.RefreshTiming(); }
-        Assert.Equal("", vm.TimingProblem);
+        while (!vm.Timing.IsTimingConnected) { await Task.Delay(50, timeout.Token); Dispatcher.UIThread.RunJobs(); vm.Timing.RetryTimingStart(); await vm.Timing.TimingListeningTask; vm.Timing.RefreshTiming(); }
+        Assert.Equal("", vm.Timing.TimingProblem);
     });
 
     // A device that takes its time to close.
@@ -255,77 +255,77 @@ public partial class DesktopWorkflowTests
     [Trait("Shard", "2")]
     public async Task TimingDevicesShowsSignalsAfterTheBClockHasReleasedItsDevice() => await InTimingListeningRunAsync(async (workspace, vm, device) =>
     {
-        vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
-        await vm.AddBackupClockCommand.ExecuteAsync(null);
-        vm.BackupTimingRoles[0].Source = TimingSourceTypes.Mt1SerialLabel;
-        vm.BackupTimingRoles[0].Port = "COM9";
-        await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1));
-        Assert.True(vm.IsTimingConnected, vm.TimingProblem);
-        await vm.BackupClockTask;
+        vm.TimingSettings.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
+        await vm.TimingSettings.AddBackupClockCommand.ExecuteAsync(null);
+        vm.TimingSettings.BackupTimingRoles[0].Source = TimingSourceTypes.Mt1SerialLabel;
+        vm.TimingSettings.BackupTimingRoles[0].Port = "COM9";
+        await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Timing.TimingCompetition!, 1));
+        Assert.True(vm.Timing.IsTimingConnected, vm.Timing.TimingProblem);
+        await vm.Timing.BackupClockTask;
         Assert.True(workspace.Auxiliary!.State(AuxiliaryTimingRole.B).IsActive);
-        vm.ShowTimingDevicesCommand.Execute(null);
-        await vm.TimingListeningTask;
-        await BenchUntilAsync(vm, () => vm.BackupClockTask.IsCompleted && device.Open == 1);
+        vm.Timing.ShowTimingDevicesCommand.Execute(null);
+        await vm.Timing.TimingListeningTask;
+        await BenchUntilAsync(vm, () => vm.Timing.BackupClockTask.IsCompleted && device.Open == 1);
         Assert.False(workspace.Auxiliary.State(AuxiliaryTimingRole.B).IsActive);
-        Assert.Contains("not recorded", vm.TimingConnection, StringComparison.Ordinal);
+        Assert.Contains("not recorded", vm.Timing.TimingConnection, StringComparison.Ordinal);
     });
 
     [AvaloniaFact]
     [Trait("Shard", "2")]
     public async Task SavingRightAfterTheFirstStartWorksInEveryView() => await InTimingListeningRunAsync(async (_, vm, device) =>
     {
-        vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
-        await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1));
+        vm.TimingSettings.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
+        await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Timing.TimingCompetition!, 1));
         await BenchUntilAsync(vm, () => device.Open == 1);
-        await vm.ToggleTimingChannelCommand.ExecuteAsync("start");
-        var bib = vm.TimingRows[0].Bib;
+        await vm.Timing.ToggleTimingChannelCommand.ExecuteAsync("start");
+        var bib = vm.Timing.TimingRows[0].Bib;
         await device.SendAsync($" {bib:0000}* C0 12:00:20.0000\r");
-        await BenchUntilAsync(vm, () => vm.TimingRows.Single(x => x.Bib == bib).Status == "On course");
-        vm.ShowSeriesCommand.Execute(null);
-        vm.Location = "Changed";
-        await vm.SaveSeriesCommand.ExecuteAsync(null);
-        Assert.False(vm.IsError, vm.StatusMessage);
-        vm.ShowCompetitionsCommand.Execute(null);
-        vm.SelectedCompetition = vm.Competitions[0];
-        vm.CompetitionName = "Changed race";
-        await vm.SaveCompetitionCommand.ExecuteAsync(null);
-        Assert.False(vm.IsError, vm.StatusMessage);
+        await BenchUntilAsync(vm, () => vm.Timing.TimingRows.Single(x => x.Bib == bib).Status == "On course");
+        vm.Navigation.ShowSeriesCommand.Execute(null);
+        vm.Series.Location = "Changed";
+        await vm.Series.SaveSeriesCommand.ExecuteAsync(null);
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+        vm.Navigation.ShowCompetitionsCommand.Execute(null);
+        vm.Competitions.SelectedCompetition = vm.Series.Competitions[0];
+        vm.Competitions.CompetitionName = "Changed race";
+        await vm.Competitions.SaveCompetitionCommand.ExecuteAsync(null);
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
     });
 
     [AvaloniaFact]
     [Trait("Shard", "2")]
     public async Task AChangeByAnotherWindowWhileTimingWasOpenIsStillAConflict() => await InTimingListeningRunAsync(async (workspace, vm, device) =>
     {
-        Assert.True(vm.IsTimingSection);
+        Assert.True(vm.Navigation.IsTimingSection);
         await using (var other = new SeriesWorkspace(new OpenSkiTime.Persistence.SqliteSeriesFileStore(), new OpenSkiTime.Devices.AlgeDecoderFactory()))
         {
             var series = await other.OpenAsync(workspace.FilePath!);
             await other.SaveSeriesAsync(series.Values with { Organizer = "Another window" }, series.Revision);
         }
         // Timing that starts after the change must not take it over unseen.
-        vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
-        await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1));
-        Assert.True(vm.IsTimingConnected, vm.TimingProblem);
+        vm.TimingSettings.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
+        await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Timing.TimingCompetition!, 1));
+        Assert.True(vm.Timing.IsTimingConnected, vm.Timing.TimingProblem);
         await BenchUntilAsync(vm, () => device.Open == 1);
-        vm.ShowSeriesCommand.Execute(null);
-        vm.Location = "Changed";
-        await vm.SaveSeriesCommand.ExecuteAsync(null);
-        Assert.True(vm.IsError);
-        Assert.Contains("changed since", vm.StatusMessage, StringComparison.Ordinal);
+        vm.Navigation.ShowSeriesCommand.Execute(null);
+        vm.Series.Location = "Changed";
+        await vm.Series.SaveSeriesCommand.ExecuteAsync(null);
+        Assert.True(vm.Window.IsError);
+        Assert.Contains("changed since", vm.Window.StatusMessage, StringComparison.Ordinal);
     });
 
     [AvaloniaFact]
     [Trait("Shard", "2")]
     public async Task TheStartListIsOpenAgainWhenAnUnusedTimingViewWasLeftForIt() => await InTimingListeningRunAsync(async (_, vm, device) =>
     {
-        vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
-        await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1));
+        vm.TimingSettings.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
+        await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Timing.TimingCompetition!, 1));
         await BenchUntilAsync(vm, () => device.Open == 1);
         await device.SendAsync("12:00:00.0  \r");
-        await BenchUntilAsync(vm, () => vm.TimingDeviceClock == "12:00:00");
-        await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1));
+        await BenchUntilAsync(vm, () => vm.Timing.TimingDeviceClock == "12:00:00");
+        await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Timing.TimingCompetition!, 1));
         Assert.Equal(0, device.Open);
-        Assert.True(vm.CanEditStartList, vm.DrawBlockReason);
+        Assert.True(vm.Draw.CanEditStartList, vm.Draw.DrawBlockReason);
     });
 
     [AvaloniaFact]
@@ -333,16 +333,16 @@ public partial class DesktopWorkflowTests
     public async Task ARunWithTrainingTimesOffersToSetThemAsideForRealTiming() => await InTimingListeningRunAsync(async (workspace, vm, device) =>
     {
         UseSimulatorTiming(vm);
-        await vm.StartTimingAsync();
-        var bib = vm.TimingRows[0].Bib;
+        await vm.Timing.StartTimingAsync();
+        var bib = vm.Timing.TimingRows[0].Bib;
         await PulseStartAsync(vm, workspace, bib, "12:00:00.0000");
         var training = workspace.Timing!.ListId!.Value;
 
-        vm.ShowTimingDevicesCommand.Execute(null);
-        vm.TimingStartRole.Source = TimingSourceTypes.TimyUsbLabel;
-        await vm.ReturnToTimingCommand.ExecuteAsync(null);
-        Assert.False(vm.IsTimingConnected);
-        Assert.True(vm.CanSetTrainingAside);
+        vm.Timing.ShowTimingDevicesCommand.Execute(null);
+        vm.TimingSettings.TimingStartRole.Source = TimingSourceTypes.TimyUsbLabel;
+        await vm.Timing.ReturnToTimingCommand.ExecuteAsync(null);
+        Assert.False(vm.Timing.IsTimingConnected);
+        Assert.True(vm.Timing.CanSetTrainingAside);
         var window = new MainWindow { DataContext = vm, Width = 1280, Height = 850 };
         window.Show();
         try
@@ -352,15 +352,15 @@ public partial class DesktopWorkflowTests
             Assert.True(note.IsEffectivelyVisible);
             Assert.Contains(note.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "Set training times aside") && x.IsEffectivelyVisible);
             CaptureDraw(window, Environment.GetEnvironmentVariable("OPENSKITIME_RACE_VISUAL_DIR"), "timing-training-note.png");
-            await vm.SetTrainingAsideCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.True(vm.IsTimingConnected, vm.TimingProblem);
+            await vm.Timing.SetTrainingAsideCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.True(vm.Timing.IsTimingConnected, vm.Timing.TimingProblem);
             window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.False(note.IsEffectivelyVisible);
         }
         finally { window.Close(); }
         Assert.NotEqual(training, workspace.Timing.ListId);
-        Assert.Equal("Ready", vm.TimingRows.Single(x => x.Bib == bib).Status);
+        Assert.Equal("Ready", vm.Timing.TimingRows.Single(x => x.Bib == bib).Status);
         Assert.NotEmpty((await workspace.ReadTimingAsync(training)).Packets);
     });
 }

@@ -45,13 +45,13 @@ public partial class DesktopWorkflowTests
                     competition.Id, true, null, revision)).Revision;
             }
             await SaveCachedFisPointsAsync(workspace, cache);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: cache, recentSeriesStore: new RecentSeriesStore(root));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             var window = new Window();
             window.Show();
             try
@@ -59,18 +59,18 @@ public partial class DesktopWorkflowTests
                 var longNotice = new string('x', 201);
                 await VerifyFisOnlyAnnouncementsAsync(vm, window, competition.Id, longNotice);
 
-                vm.LiveLocalEndpoint = $"http://localhost:{ProcessFixture.Port()}";
-                vm.LiveCloudEndpoint = cloud.Endpoint;
-                vm.LivePublisherKeyInput = cloud.PublisherKey;
-                vm.SaveLivePublisherKeyCommand.Execute(null);
-                Assert.False(vm.IsError, vm.StatusMessage);
-                await vm.LiveChannels[0].StartCommand.ExecuteAsync(null);
-                await vm.LiveChannels[1].StartCommand.ExecuteAsync(null);
-                await LiveUiUntil(() => vm.LiveChannels[0].Status == "Running" && vm.LiveChannels[1].Status == "Running");
+                vm.Live.LiveLocalEndpoint = $"http://localhost:{ProcessFixture.Port()}";
+                vm.Live.LiveCloudEndpoint = cloud.Endpoint;
+                vm.Settings.LivePublisherKeyInput = cloud.PublisherKey;
+                vm.Settings.SaveLivePublisherKeyCommand.Execute(null);
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+                await vm.Live.LiveChannels[0].StartCommand.ExecuteAsync(null);
+                await vm.Live.LiveChannels[1].StartCommand.ExecuteAsync(null);
+                await LiveUiUntil(() => vm.Live.LiveChannels[0].Status == "Running" && vm.Live.LiveChannels[1].Status == "Running");
                 using var http = new HttpClient();
-                await LiveApiUntil(http, vm.LiveLocalEndpoint, new Uri(vm.LiveChannels[0].PublicUrl).Segments[^1],
+                await LiveApiUntil(http, vm.Live.LiveLocalEndpoint, new Uri(vm.Live.LiveChannels[0].PublicUrl).Segments[^1],
                     s => s.Announcements is [var notice] && notice.Text == longNotice);
-                await LiveApiUntil(http, vm.LiveCloudEndpoint, new Uri(vm.LiveChannels[1].PublicUrl).Segments[^1],
+                await LiveApiUntil(http, vm.Live.LiveCloudEndpoint, new Uri(vm.Live.LiveChannels[1].PublicUrl).Segments[^1],
                     s => s.Announcements is [var notice] && notice.Text == longNotice);
             }
             finally { window.Close(); }
@@ -78,7 +78,7 @@ public partial class DesktopWorkflowTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    private static async Task VerifyFisOnlyAnnouncementsAsync(MainViewModel vm, Window owner, Guid competitionId, string longNotice)
+    private static async Task VerifyFisOnlyAnnouncementsAsync(DesktopViewModels vm, Window owner, Guid competitionId, string longNotice)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         using var stop = new CancellationTokenSource();
@@ -86,17 +86,17 @@ public partial class DesktopWorkflowTests
         var acknowledgements = AcknowledgeFisAsync(listener, stop.Token);
         try
         {
-            vm.LiveFisUseTcp = true;
-            vm.LiveFisTcpHost = "127.0.0.1";
-            vm.LiveFisTcpPort = ((IPEndPoint)listener.LocalEndpoint).Port;
-            vm.LiveFisPassword = "pw-test";
-            Assert.False(vm.CanManageAnnouncements);
-            var fis = vm.LiveChannels[2];
+            vm.Live.LiveFisUseTcp = true;
+            vm.Live.LiveFisTcpHost = "127.0.0.1";
+            vm.Live.LiveFisTcpPort = ((IPEndPoint)listener.LocalEndpoint).Port;
+            vm.Live.LiveFisPassword = "pw-test";
+            Assert.False(vm.Live.CanManageAnnouncements);
+            var fis = vm.Live.LiveChannels[2];
             await fis.StartCommand.ExecuteAsync(null);
-            await LiveUiUntil(() => fis.Status == "Running" && vm.CanManageAnnouncements);
-            Assert.Equal("Stopped", vm.LiveChannels[0].Status);
-            Assert.Equal("Stopped", vm.LiveChannels[1].Status);
-            var dialog = new AnnouncementDialog(vm, competitionId, []);
+            await LiveUiUntil(() => fis.Status == "Running" && vm.Live.CanManageAnnouncements);
+            Assert.Equal("Stopped", vm.Live.LiveChannels[0].Status);
+            Assert.Equal("Stopped", vm.Live.LiveChannels[1].Status);
+            var dialog = new AnnouncementDialog(vm.Live, competitionId, []);
             dialog.Show(owner);
             try
             {
@@ -109,13 +109,13 @@ public partial class DesktopWorkflowTests
                 Dispatcher.UIThread.RunJobs();
                 Assert.True(warning.IsVisible);
                 Assert.Contains("200 characters", warning.Text, StringComparison.Ordinal);
-                var saved = await vm.ChangeLiveAnnouncementsAsync(competitionId,
+                var saved = await vm.Live.ChangeLiveAnnouncementsAsync(competitionId,
                     new(AnnouncementAction.Post, "Race desk", DateTimeOffset.UtcNow, input.Text));
                 Assert.Equal(longNotice, Assert.Single(saved).Text);
             }
             finally { dialog.Close(); }
             await fis.StopCommand.ExecuteAsync(null);
-            await LiveUiUntil(() => !vm.CanManageAnnouncements);
+            await LiveUiUntil(() => !vm.Live.CanManageAnnouncements);
         }
         finally
         {
@@ -176,14 +176,14 @@ public partial class DesktopWorkflowTests
             var rules = await workspace.AddCustomPdfForFileAsync(file, Guid.NewGuid(), "Synthetic race rules", CustomPdfScope.Series, null,
                 "rules.pdf", [.. "%PDF-1.4\n% synthetic rules\n%%EOF\n"u8.ToArray()], DateTimeOffset.UtcNow);
             await workspace.SetPdfLiveForFileAsync(file, rules.ReportId, true);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" }, recentSeriesStore: new RecentSeriesStore(root));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            vm.ShowCompetitionsCommand.Execute(null);
-            vm.SelectedCompetition = vm.Competitions.Single(c => c.Id == competition.Id);
-            vm.LiveLocalEndpoint = $"http://localhost:{ProcessFixture.Port()}";
-            await vm.OpenCompetitionLiveTimingCommand.ExecuteAsync(null);
-            Assert.Equal("", vm.LiveTimingError);
-            var local = vm.LiveChannels[0];
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" }, recentSeriesStore: new RecentSeriesStore(root));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            vm.Navigation.ShowCompetitionsCommand.Execute(null);
+            vm.Competitions.SelectedCompetition = vm.Series.Competitions.Single(c => c.Id == competition.Id);
+            vm.Live.LiveLocalEndpoint = $"http://localhost:{ProcessFixture.Port()}";
+            await vm.Live.OpenCompetitionLiveTimingCommand.ExecuteAsync(null);
+            Assert.Equal("", vm.Live.LiveTimingError);
+            var local = vm.Live.LiveChannels[0];
             await local.StartCommand.ExecuteAsync(null);
             await LiveUiUntil(() => local.Status == "Running");
             Assert.Null(workspace.Timing?.Snapshot);
@@ -197,10 +197,10 @@ public partial class DesktopWorkflowTests
                 var prefs = new UiPreferencesStore(localData);
                 prefs.SaveAiControl(true, true, true);
                 await using var other = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-                using var second = new MainViewModel(other, new AuditFileDialogs { OpenPath = file },
+                using var second = new DesktopViewModels(other, new AuditFileDialogs { OpenPath = file },
                     uiPreferencesStore: prefs, recentSeriesStore: new(localData), backupPreferencesStore: new(localData), fisStore: new(localData));
-                second.LoadUiPreferences();
-                await second.OpenSeriesCommand.ExecuteAsync(null);
+                second.AuditTrail.LoadUiPreferences();
+                await second.Series.OpenSeriesCommand.ExecuteAsync(null);
                 var read = await ControlCall(localData, "competitions.show", new { competition = competition.Id });
                 Assert.Null(read.Error);
                 var request = new { request_id = Guid.NewGuid(), basis = read.Basis, competition = competition.Id, codex = "0099" };
@@ -208,13 +208,13 @@ public partial class DesktopWorkflowTests
                 Assert.Equal(AiControl.ControlErrors.Blocked, refused.Error?.Code);
                 Assert.Contains("Live", refused.Error!.Message);
                 Assert.Equal("1234", (await other.ReadRaceIndexAsync()).Competitions.Single(x => x.Id == competition.Id).Values.FisCode);
-                Assert.True(await second.PrepareWindowCloseAsync());
+                Assert.True(await second.Window.PrepareWindowCloseAsync());
             }
 
             var url = local.PublicUrl;
             var id = new Uri(url).Segments[^1];
             using var http = new HttpClient();
-            var path = vm.LiveLocalEndpoint + $"/api/sessions/{id}/state";
+            var path = vm.Live.LiveLocalEndpoint + $"/api/sessions/{id}/state";
             using var v1 = await http.GetAsync(path);
             Assert.Equal(HttpStatusCode.NotFound, v1.StatusCode);
             var preDraw = await http.GetFromJsonAsync<LiveSyncStateV2>(path + "?api=2", LiveJson.Options);
@@ -227,25 +227,25 @@ public partial class DesktopWorkflowTests
             {
                 while (true)
                 {
-                    var listed = await http.GetFromJsonAsync<LiveDocumentList>(vm.LiveLocalEndpoint + $"/api/sessions/{id}/documents", LiveJson.Options, wait.Token);
+                    var listed = await http.GetFromJsonAsync<LiveDocumentList>(vm.Live.LiveLocalEndpoint + $"/api/sessions/{id}/documents", LiveJson.Options, wait.Token);
                     if (listed!.Documents.Length == 1) { Assert.Equal("Synthetic race rules", listed.Documents[0].Title); break; }
                     await Task.Delay(100, wait.Token); Dispatcher.UIThread.RunJobs();
                 }
             }
-            Assert.True(vm.CanManageSelectedCompetitionAnnouncements);
-            vm.SelectedCompetition = vm.Competitions.Single(c => c.Id != competition.Id);
-            Assert.False(vm.CanManageSelectedCompetitionAnnouncements);
+            Assert.True(vm.Live.CanManageSelectedCompetitionAnnouncements);
+            vm.Competitions.SelectedCompetition = vm.Series.Competitions.Single(c => c.Id != competition.Id);
+            Assert.False(vm.Live.CanManageSelectedCompetitionAnnouncements);
             // The panel still publishes this competition, so its Announcements… acts on it whatever the desktop selection is.
-            vm.HandlePanelAnnouncementRequests(1);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            vm.SelectedCompetition = vm.Competitions.Single(c => c.Id == competition.Id);
-            Assert.True(vm.CanManageSelectedCompetitionAnnouncements);
+            vm.Live.HandlePanelAnnouncementRequests(1);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            vm.Competitions.SelectedCompetition = vm.Series.Competitions.Single(c => c.Id == competition.Id);
+            Assert.True(vm.Live.CanManageSelectedCompetitionAnnouncements);
 
-            vm.CompetitionName = "Updated synthetic SL";
-            vm.CompetitionCourseName = "Updated course";
-            await vm.SaveCompetitionCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            competition = vm.Competitions.Single(c => c.Id == competition.Id);
+            vm.Competitions.CompetitionName = "Updated synthetic SL";
+            vm.Competitions.CompetitionCourseName = "Updated course";
+            await vm.Competitions.SaveCompetitionCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            competition = vm.Series.Competitions.Single(c => c.Id == competition.Id);
             await local.RefreshCommand.ExecuteAsync(null);
             using (var wait = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
             {
@@ -263,7 +263,7 @@ public partial class DesktopWorkflowTests
                     await Task.Delay(50, wait.Token);
                 }
             }
-            var active = await vm.ChangeLiveAnnouncementsAsync(competition.Id,
+            var active = await vm.Live.ChangeLiveAnnouncementsAsync(competition.Id,
                 new(AnnouncementAction.Post, "Race desk", DateTimeOffset.UtcNow, "Synthetic jury notice"));
             Assert.Single(active);
             Assert.Single((await new SqliteAuditTrailReader().ReadAsync(workspace.FilePath!, new(Source: "ChangeLog", Operator: "Race desk"))).Records);
@@ -283,24 +283,24 @@ public partial class DesktopWorkflowTests
 
             if (raceType == RaceType.Fis) { return; }
 
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-            Assert.False(vm.IsError, vm.StatusMessage);
-            await LiveApiUntil(http, vm.LiveLocalEndpoint, id, s => s.CurrentRun == 1 && s.Runs[0].StartOrder.Length == 1);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            await LiveApiUntil(http, vm.Live.LiveLocalEndpoint, id, s => s.CurrentRun == 1 && s.Runs[0].StartOrder.Length == 1);
             Assert.Equal(url, local.PublicUrl);
             Assert.False(workspace.Timing!.IsActive);
             Assert.Empty((await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value)).Packets);
 
-            var removedRace = vm.Competitions.Single(c => c.Id != competition.Id);
-            vm.SelectedCompetition = removedRace;
+            var removedRace = vm.Series.Competitions.Single(c => c.Id != competition.Id);
+            vm.Competitions.SelectedCompetition = removedRace;
             await workspace.RemoveCompetitionAsync(removedRace.Id, (await workspace.ReadAsync()).Revision);
-            await vm.OpenCompetitionLiveTimingCommand.ExecuteAsync(null);
-            Assert.Equal("The selected live competition no longer exists.", vm.LiveTimingError);
+            await vm.Live.OpenCompetitionLiveTimingCommand.ExecuteAsync(null);
+            Assert.Equal("The selected live competition no longer exists.", vm.Live.LiveTimingError);
             await local.RefreshCommand.ExecuteAsync(null);
-            Assert.Equal("", vm.LiveTimingError);
+            Assert.Equal("", vm.Live.LiveTimingError);
             Assert.Equal(url, local.PublicUrl);
-            Assert.Equal(competition.Values.Name, vm.PublishedLiveSnapshot!.Competition.Name);
+            Assert.Equal(competition.Values.Name, vm.Live.PublishedLiveSnapshot!.Competition.Name);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -324,58 +324,58 @@ public partial class DesktopWorkflowTests
             for(var i=0;i<12;i++)
             { revision=(await workspace.SaveDeskRowAsync(null,new($"TEST{i:00}","Synthetic",2000,$"{123456+i}","FIN","Test Club",Gender.Female),competition.Id,true,null,revision)).Revision; }
             await SaveCachedFisPointsAsync(workspace, cache);
-            using var vm=new MainViewModel(workspace,new FileDialogsStub { OpenPath=file,NewPath=file,BackupPath=file+".backup" },fisStore:cache,recentSeriesStore:new RecentSeriesStore(root));
-            await vm.OpenSeriesCommand.ExecuteAsync(null); await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition,1)); await vm.PrepareDrawCommand.ExecuteAsync(null);
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition,1)); Assert.False(vm.IsError,vm.StatusMessage);
+            using var vm=new DesktopViewModels(workspace,new FileDialogsStub { OpenPath=file,NewPath=file,BackupPath=file+".backup" },fisStore:cache,recentSeriesStore:new RecentSeriesStore(root));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition,1)); await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition,1)); Assert.False(vm.Window.IsError,vm.Window.StatusMessage);
             var window=new MainWindow { DataContext=vm,Width=1280,Height=850 }; window.Show();
             try
             {
-                vm.LiveTimeZone="Europe/Helsinki"; vm.LiveLocalEndpoint=$"http://localhost:{ProcessFixture.Port()}"; vm.LiveCloudEndpoint=cloudServer.Endpoint;
+                vm.Live.LiveTimeZone="Europe/Helsinki"; vm.Live.LiveLocalEndpoint=$"http://localhost:{ProcessFixture.Port()}"; vm.Live.LiveCloudEndpoint=cloudServer.Endpoint;
                 // Settings saves the operator-issued key per server; the control panel reads it only when Cloud starts.
-                vm.LivePublisherKeyInput="too-short"; vm.SaveLivePublisherKeyCommand.Execute(null); Assert.True(vm.IsError);
-                vm.LivePublisherKeyInput=cloudServer.PublisherKey; vm.SaveLivePublisherKeyCommand.Execute(null);
-                Assert.False(vm.IsError,vm.StatusMessage); Assert.Equal("",vm.LivePublisherKeyInput);
-                Assert.Equal("Publisher key saved for this server and Windows user.",vm.LivePublisherKeyStatus);
-                var local=vm.LiveChannels[0]; var cloud=vm.LiveChannels[1];
+                vm.Settings.LivePublisherKeyInput="too-short"; vm.Settings.SaveLivePublisherKeyCommand.Execute(null); Assert.True(vm.Window.IsError);
+                vm.Settings.LivePublisherKeyInput=cloudServer.PublisherKey; vm.Settings.SaveLivePublisherKeyCommand.Execute(null);
+                Assert.False(vm.Window.IsError,vm.Window.StatusMessage); Assert.Equal("",vm.Settings.LivePublisherKeyInput);
+                Assert.Equal("Publisher key saved for this server and Windows user.",vm.Settings.LivePublisherKeyStatus);
+                var local=vm.Live.LiveChannels[0]; var cloud=vm.Live.LiveChannels[1];
                 await local.StartCommand.ExecuteAsync(null); await cloud.StartCommand.ExecuteAsync(null);
                 await LiveUiUntil(()=>local.Status=="Running"&&cloud.Status=="Running");
-                Assert.Equal("",vm.LiveTimingError); Assert.NotEmpty(cloud.Expiration);
+                Assert.Equal("",vm.Live.LiveTimingError); Assert.NotEmpty(cloud.Expiration);
                 using var http=new HttpClient();
                 var localId=new Uri(local.PublicUrl).Segments[^1]; var cloudId=new Uri(cloud.PublicUrl).Segments[^1];
                 UseSimulatorTiming(vm, 2);
-                await vm.StartTimingAsync();
+                await vm.Timing.StartTimingAsync();
                 // Starting timing with the configured intermediate saved it to the race; reopening the run keeps it.
                 Assert.Equal(1,(await workspace.ReadAsync()).Competitions.Single().Values.IntermediateCount);
-                vm.ShowCompetitionsCommand.Execute(null);
-                await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition,1)); Assert.False(vm.IsError,vm.StatusMessage);
-                await vm.ToggleTimingChannelCommand.ExecuteAsync("start"); await vm.ToggleTimingChannelCommand.ExecuteAsync("finish"); await vm.ToggleTimingChannelCommand.ExecuteAsync("intermediate:1");
-                var bib=vm.TimingRows[0].Bib; vm.SimulationTime="12:00:00.1234567";
-                await vm.SimulatePulseCommand.ExecuteAsync("start"); await WaitTimingAsync(vm,()=>vm.OnCourseRows.Count==1);
+                vm.Navigation.ShowCompetitionsCommand.Execute(null);
+                await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition,1)); Assert.False(vm.Window.IsError,vm.Window.StatusMessage);
+                await vm.Timing.ToggleTimingChannelCommand.ExecuteAsync("start"); await vm.Timing.ToggleTimingChannelCommand.ExecuteAsync("finish"); await vm.Timing.ToggleTimingChannelCommand.ExecuteAsync("intermediate:1");
+                var bib=vm.Timing.TimingRows[0].Bib; vm.Timing.SimulationTime="12:00:00.1234567";
+                await vm.Timing.SimulatePulseCommand.ExecuteAsync("start"); await WaitTimingAsync(vm,()=>vm.Timing.OnCourseRows.Count==1);
                 await LiveUiUntil(()=>local.Detail.Contains("Last OK",StringComparison.Ordinal));
-                await LiveApiUntil(http,vm.LiveCloudEndpoint,cloudId,s=>s.Runs[0].Results.First(r=>r.Bib==bib).Status==LiveStatus.OnCourse);
+                await LiveApiUntil(http,vm.Live.LiveCloudEndpoint,cloudId,s=>s.Runs[0].Results.First(r=>r.Bib==bib).Status==LiveStatus.OnCourse);
                 using(var worker=System.Diagnostics.Process.GetProcessById(cloud.WorkerProcessId!.Value)) { worker.Kill(true); await worker.WaitForExitAsync(); }
                 await LiveUiUntil(()=>cloud.Status=="Error");
-                Assert.True(vm.IsTimingConnected); Assert.True(workspace.Timing!.IsActive);
-                vm.SimulationTime="12:00:21.9999999"; await vm.SimulatePulseCommand.ExecuteAsync("intermediate:1");
-                await WaitTimingAsync(vm,()=>vm.TimingRows.First(r=>r.Bib==bib).HasSplits);
+                Assert.True(vm.Timing.IsTimingConnected); Assert.True(workspace.Timing!.IsActive);
+                vm.Timing.SimulationTime="12:00:21.9999999"; await vm.Timing.SimulatePulseCommand.ExecuteAsync("intermediate:1");
+                await WaitTimingAsync(vm,()=>vm.Timing.TimingRows.First(r=>r.Bib==bib).HasSplits);
                 // The live state follows the changed intermediate count instead of rejecting the split.
-                await LiveApiUntil(http,vm.LiveLocalEndpoint,localId,s=>s.Competition.IntermediateCount==1&&s.Runs[0].Results.First(r=>r.Bib==bib).Splits.Length==1);
-                Assert.Equal("",vm.LiveTimingError);
-                vm.SimulationTime="12:01:00.9999999"; await vm.SimulatePulseCommand.ExecuteAsync("finish");
-                await WaitTimingAsync(vm,()=>vm.TimingRows.First(r=>r.Bib==bib).Status=="Finished");
-                Assert.Equal("1:00.87",vm.TimingRows.First(r=>r.Bib==bib).Time);
-                await LiveApiUntil(http,vm.LiveLocalEndpoint,localId,s=>s.Runs[0].Results.First(r=>r.Bib==bib).Status==LiveStatus.Finished);
+                await LiveApiUntil(http,vm.Live.LiveLocalEndpoint,localId,s=>s.Competition.IntermediateCount==1&&s.Runs[0].Results.First(r=>r.Bib==bib).Splits.Length==1);
+                Assert.Equal("",vm.Live.LiveTimingError);
+                vm.Timing.SimulationTime="12:01:00.9999999"; await vm.Timing.SimulatePulseCommand.ExecuteAsync("finish");
+                await WaitTimingAsync(vm,()=>vm.Timing.TimingRows.First(r=>r.Bib==bib).Status=="Finished");
+                Assert.Equal("1:00.87",vm.Timing.TimingRows.First(r=>r.Bib==bib).Time);
+                await LiveApiUntil(http,vm.Live.LiveLocalEndpoint,localId,s=>s.Runs[0].Results.First(r=>r.Bib==bib).Status==LiveStatus.Finished);
                 await cloud.StartCommand.ExecuteAsync(null); await LiveUiUntil(()=>cloud.Status=="Running");
                 Assert.Equal(cloudId,new Uri(cloud.PublicUrl).Segments[^1]);
-                await LiveApiUntil(http,vm.LiveCloudEndpoint,cloudId,s=>s.Runs[0].Results.First(r=>r.Bib==bib).Hundredths==6087);
+                await LiveApiUntil(http,vm.Live.LiveCloudEndpoint,cloudId,s=>s.Runs[0].Results.First(r=>r.Bib==bib).Hundredths==6087);
                 var raw=await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value);
                 Assert.Equal(3,raw.Packets.Count); Assert.Contains(raw.Packets,p=>Encoding.ASCII.GetString(p.Bytes).Contains("1234567",StringComparison.Ordinal));
-                var panelId=vm.LiveControlPanelProcessId!.Value;
-                await vm.OpenLiveTimingCommand.ExecuteAsync(null);
-                Assert.Equal(panelId,vm.LiveControlPanelProcessId);
+                var panelId=vm.Live.LiveControlPanelProcessId!.Value;
+                await vm.Live.OpenLiveTimingCommand.ExecuteAsync(null);
+                Assert.Equal(panelId,vm.Live.LiveControlPanelProcessId);
                 using var localWorker=System.Diagnostics.Process.GetProcessById(local.WorkerProcessId!.Value);
                 using var cloudWorker=System.Diagnostics.Process.GetProcessById(cloud.WorkerProcessId!.Value);
-                var localHealth=await http.GetFromJsonAsync<System.Text.Json.JsonElement>(vm.LiveLocalEndpoint+"/health");
+                var localHealth=await http.GetFromJsonAsync<System.Text.Json.JsonElement>(vm.Live.LiveLocalEndpoint+"/health");
                 using var localServer=System.Diagnostics.Process.GetProcessById(localHealth.GetProperty("processId").GetInt32());
                 using(var panel=System.Diagnostics.Process.GetProcessById(panelId))
                 {
@@ -388,38 +388,38 @@ public partial class DesktopWorkflowTests
                 await localWorker.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
                 await cloudWorker.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
                 await localServer.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
-                Assert.True(vm.IsTimingConnected); Assert.True(workspace.Timing.IsActive);
-                vm.SimulationTime="12:02:00.1234567"; await vm.SimulatePulseCommand.ExecuteAsync("start");
-                await WaitTimingAsync(vm,()=>vm.OnCourseRows.Count==1);
+                Assert.True(vm.Timing.IsTimingConnected); Assert.True(workspace.Timing.IsActive);
+                vm.Timing.SimulationTime="12:02:00.1234567"; await vm.Timing.SimulatePulseCommand.ExecuteAsync("start");
+                await WaitTimingAsync(vm,()=>vm.Timing.OnCourseRows.Count==1);
                 Assert.Equal(4,(await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value)).Packets.Count);
                 await local.StartCommand.ExecuteAsync(null); await cloud.StartCommand.ExecuteAsync(null);
                 await LiveUiUntil(()=>local.Status=="Running"&&cloud.Status=="Running");
-                Assert.NotEqual(panelId,vm.LiveControlPanelProcessId);
+                Assert.NotEqual(panelId,vm.Live.LiveControlPanelProcessId);
                 Assert.Equal(cloudId,new Uri(cloud.PublicUrl).Segments[^1]);
-                await LiveApiUntil(http,vm.LiveCloudEndpoint,cloudId,s=>s.Runs[0].Results.Any(r=>r.Status==LiveStatus.OnCourse));
+                await LiveApiUntil(http,vm.Live.LiveCloudEndpoint,cloudId,s=>s.Runs[0].Results.Any(r=>r.Status==LiveStatus.OnCourse));
                 await cloud.StopCommand.ExecuteAsync(null); await LiveUiUntil(()=>cloud.Status=="Stopped");
                 await cloud.RefreshCommand.ExecuteAsync(null); await LiveUiUntil(()=>cloud.Status=="Running");
                 await local.DeleteCommand.ExecuteAsync(null); await cloud.DeleteAllDataCommand.ExecuteAsync(null);
                 await LiveUiUntil(()=>local.PublicUrl==""&&cloud.PublicUrl=="");
-                using var missing=await http.GetAsync(vm.LiveCloudEndpoint+$"/api/sessions/{cloudId}/state"); Assert.Equal(HttpStatusCode.NotFound,missing.StatusCode);
-                using(var panel=System.Diagnostics.Process.GetProcessById(vm.LiveControlPanelProcessId!.Value))
+                using var missing=await http.GetAsync(vm.Live.LiveCloudEndpoint+$"/api/sessions/{cloudId}/state"); Assert.Equal(HttpStatusCode.NotFound,missing.StatusCode);
+                using(var panel=System.Diagnostics.Process.GetProcessById(vm.Live.LiveControlPanelProcessId!.Value))
                 {
                     // Closing the panel window only hides it: the same panel stays connected and Live timing shows it again.
                     var shownPanel=panel.Id;
                     Assert.True(panel.CloseMainWindow());
                     await Task.Delay(1500);
                     Assert.False(panel.HasExited);
-                    Assert.Equal(shownPanel,vm.LiveControlPanelProcessId);
-                    await vm.OpenLiveTimingCommand.ExecuteAsync(null);
-                    Assert.Equal(shownPanel,vm.LiveControlPanelProcessId); Assert.Equal("",vm.LiveTimingError);
+                    Assert.Equal(shownPanel,vm.Live.LiveControlPanelProcessId);
+                    await vm.Live.OpenLiveTimingCommand.ExecuteAsync(null);
+                    Assert.Equal(shownPanel,vm.Live.LiveControlPanelProcessId); Assert.Equal("",vm.Live.LiveTimingError);
                     // Ending the panel process (as from Task Manager) stops its publishers.
                     panel.Kill(entireProcessTree:true);
                     await panel.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
                 }
                 await LiveUiUntil(()=>local.Status=="Stopped"&&cloud.Status=="Stopped");
-                Assert.True(vm.IsTimingConnected); await vm.StopTimingAsync();
+                Assert.True(vm.Timing.IsTimingConnected); await vm.Timing.StopTimingAsync();
             }
-            finally { if(workspace.Timing?.IsActive==true) { await vm.StopTimingAsync(); } window.Close(); }
+            finally { if(workspace.Timing?.IsActive==true) { await vm.Timing.StopTimingAsync(); } window.Close(); }
         }
         finally
         {

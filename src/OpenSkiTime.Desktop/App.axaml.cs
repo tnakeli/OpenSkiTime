@@ -10,7 +10,7 @@ namespace OpenSkiTime.Desktop;
 public sealed class App : Avalonia.Application, IDisposable
 {
     private SeriesWorkspace? _workspace;
-    private MainViewModel? _viewModel;
+    private DesktopViewModels? _viewModel;
     private UpdateRestart? _updateRestart;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
@@ -29,17 +29,17 @@ public sealed class App : Avalonia.Application, IDisposable
 
             _workspace = new SeriesWorkspace(new SqliteSeriesFileStore(new Devices.AlgeDecoderFactory()), new Devices.AlgeDecoderFactory());
             var window = new MainWindow();
-            _viewModel = new MainViewModel(_workspace, new AvaloniaFileDialogs(window),
+            _viewModel = new DesktopViewModels(_workspace, new AvaloniaFileDialogs(window),
                 new AvaloniaEntryExchange(window), timingPreferencesStore: new TimingPreferencesStore(),
                 updateClient: CreateUpdateClient(), installedCopy: installedCopy,
                 algeDriverSetup: OperatingSystem.IsWindows() ? new WindowsAlgeDriverSetup() : null,
                 deviceCatalog: new Devices.SystemTimingDeviceCatalog());
-            _viewModel.LoadTimingPreferences();
-            _viewModel.LoadUiPreferences();
+            _viewModel.TimingSettings.LoadTimingPreferences();
+            _viewModel.AuditTrail.LoadUiPreferences();
             if (_updateRestart is { } restart)
             {
-                _viewModel.UpdateRestartHandler = restart;
-                _viewModel.RequestUpdateClose = window.CloseForUpdate;
+                _viewModel.Settings.UpdateRestartHandler = restart;
+                _viewModel.Settings.RequestUpdateClose = window.CloseForUpdate;
                 if (desktop.Args?.Contains(UpdateRestart.AfterUpdateArgument, StringComparer.Ordinal) == true)
                 {
                     var viewModel = _viewModel;
@@ -59,17 +59,17 @@ public sealed class App : Avalonia.Application, IDisposable
         => UpdateEndpoint.FromEnvironment() is { } endpoint
             ? new UpdateClient(UpdateClient.CreateHttpClient(), endpoint, ProductInfo.Version) : null;
 
-    private static async Task RestoreAfterUpdateAsync(MainViewModel viewModel, UpdateRestart restart, string[]? args)
+    private static async Task RestoreAfterUpdateAsync(DesktopViewModels viewModel, UpdateRestart restart, string[]? args)
     {
         PendingUpdate? pending;
         try { pending = restart.Consume(args); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            viewModel.ReportInvalidUpdateState();
+            viewModel.Settings.ReportInvalidUpdateState();
             return;
         }
-        if (pending is null) { viewModel.ReportInvalidUpdateState(); }
-        else { await viewModel.RestoreAfterUpdateAsync(restart, pending); }
+        if (pending is null) { viewModel.Settings.ReportInvalidUpdateState(); }
+        else { await viewModel.Settings.RestoreAfterUpdateAsync(restart, pending); }
     }
 
     private static int StartInstaller(ProcessStartInfo start)
@@ -87,7 +87,7 @@ public sealed class App : Avalonia.Application, IDisposable
             return;
         }
 
-        try { restart.CompleteShutdown(Dispose, _viewModel?.CurrentUpdateOffer); }
+        try { restart.CompleteShutdown(Dispose, _viewModel?.Settings.CurrentUpdateOffer); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             UpdateShutdownError.Show($"Could not complete the update handoff. {ex.Message}\n\nCheck the local Updates folder for the installer log. To retry, reopen OpenSkiTime and check Settings > About.");

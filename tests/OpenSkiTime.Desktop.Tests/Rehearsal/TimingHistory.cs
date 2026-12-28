@@ -17,7 +17,7 @@ internal sealed record ExpectedTimingAction(DateTimeOffset At, string Action, in
         var at = step.Clock!.Value;
         ExpectedTimingAction? action = step switch
         {
-            OpenTiming x when !vm.IsTimingSection || vm.TimingCompetition?.Values.ShortLabel != x.Competition || vm.TimingRun != x.Run
+            OpenTiming x when !vm.Navigation.IsTimingSection || vm.Timing.TimingCompetition?.Values.ShortLabel != x.Competition || vm.Timing.TimingRun != x.Run
                 => new(at, "Open"),
             SetInput x when driver.Workspace.Timing!.IsHeld(DesktopRaceDriver.Channel(x.Position)) == x.On
                 => new(at, x.On ? "Resume" : "Hold", DesktopRaceDriver.Channel(x.Position)),
@@ -32,8 +32,8 @@ internal sealed record ExpectedTimingAction(DateTimeOffset At, string Action, in
     public ExpectedTimingAction After(DesktopRaceDriver driver) => this with
     {
         List = driver.Workspace.Timing!.ListId!.Value,
-        Competition = driver.ViewModel.TimingCompetition!.Id,
-        Run = driver.ViewModel.TimingRun
+        Competition = driver.ViewModel.Timing.TimingCompetition!.Id,
+        Run = driver.ViewModel.Timing.TimingRun
     };
 
     public void Check((string Column, object? Value)[] receipt, (string Column, object? Value)[] change)

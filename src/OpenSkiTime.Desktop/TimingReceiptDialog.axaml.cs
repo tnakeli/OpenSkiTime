@@ -19,31 +19,31 @@ public partial class TimingReceiptDialog : Window
         var panels = this.FindControl<Grid>("ReceiptPanels")!;
         panels.AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
-            e.DragEffects = DataContext is MainViewModel { IsReportBusy: false, IsReportImageInput: true } && e.DataTransfer.Contains(DataFormat.File)
+            e.DragEffects = DataContext is TimingReportViewModel { IsReportBusy: false, IsReportImageInput: true } && e.DataTransfer.Contains(DataFormat.File)
                 ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         });
         panels.AddHandler(DragDrop.DropEvent, async (_, e) =>
         {
             e.Handled = true;
-            if (DataContext is MainViewModel { IsReportImageInput: true } vm)
+            if (DataContext is TimingReportViewModel { IsReportImageInput: true } vm)
             { await vm.ImportReportImagesAsync(e.DataTransfer.TryGetFiles()?.Select(x => x.TryGetLocalPath()).OfType<string>().ToArray() ?? []); }
         });
         AddHandler(KeyDownEvent, async (_, e) =>
         {
-            if (DataContext is MainViewModel { IsReportImageInput: true } && e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key is Key.V or Key.C
+            if (DataContext is TimingReportViewModel { IsReportImageInput: true } && e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key is Key.V or Key.C
                 && (e.Key == Key.V || e.Source is not TextBox))
             { e.Handled = true; await PasteImageAsync(); }
         }, RoutingStrategies.Tunnel);
         Closing += (_, e) =>
         {
             if (_applying) { e.Cancel = true; return; }
-            if (DataContext is MainViewModel vm) { vm.CancelReportImagesCommand.Execute(null); }
+            if (DataContext is TimingReportViewModel vm) { vm.CancelReportImagesCommand.Execute(null); }
         };
         Closed += (_, _) =>
         {
             _closed = true;
-            if (DataContext is MainViewModel vm) { vm.ResetReportImport(); }
+            if (DataContext is TimingReportViewModel vm) { vm.ResetReportImport(); }
             // Detach so a closed dialog's two-way bindings can never write into the next dialog's state.
             DataContext = null;
         };
@@ -51,7 +51,7 @@ public partial class TimingReceiptDialog : Window
 
     private async void OpenImages_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel { IsReportBusy: false } vm) { return; }
+        if (DataContext is not TimingReportViewModel { IsReportBusy: false } vm) { return; }
         var images = await StorageProvider.OpenFilePickerAsync(new()
         {
             Title = "Timing receipt / screen images", AllowMultiple = true,
@@ -63,7 +63,7 @@ public partial class TimingReceiptDialog : Window
 
     private async void BrowseReplay_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel { IsReportDeviceReading: false } vm) { return; }
+        if (DataContext is not TimingReportViewModel { IsReportDeviceReading: false } vm) { return; }
         var files = await StorageProvider.OpenFilePickerAsync(new()
         {
             Title = "Raw ALGE ASCII replay file", AllowMultiple = false,
@@ -75,7 +75,7 @@ public partial class TimingReceiptDialog : Window
     private async void PasteImage_Click(object? sender, RoutedEventArgs e) => await PasteImageAsync();
     private async Task PasteImageAsync()
     {
-        if (_closed || DataContext is not MainViewModel { IsReportBusy: false } vm) { return; }
+        if (_closed || DataContext is not TimingReportViewModel { IsReportBusy: false } vm) { return; }
         try
         {
             if (OperatingSystem.IsWindows())
@@ -93,20 +93,20 @@ public partial class TimingReceiptDialog : Window
 
     private void SelectAll_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel vm || sender is not CheckBox check) { return; }
+        if (DataContext is not TimingReportViewModel vm || sender is not CheckBox check) { return; }
         var selected = check.IsChecked == true;
         foreach (var row in vm.ReportImportPreview) { row.Accept = selected && row.CanAccept; }
     }
 
     private async void Accept_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel vm) { return; }
+        if (DataContext is not TimingReportViewModel vm) { return; }
         vm.ReportImportVerified = true;
         _applying = true;
         try { await vm.AcceptReportImageMatchesCommand.ExecuteAsync(null); }
         finally { _applying = false; }
-        if (vm.IsError) { vm.ReportImportStatus = vm.StatusMessage; }
-        if (!vm.IsError && vm.ReportImportPreview.Count == 0) { Close(); }
+        if (vm.Views.Window.IsError) { vm.ReportImportStatus = vm.Views.Window.StatusMessage; }
+        if (!vm.Views.Window.IsError && vm.ReportImportPreview.Count == 0) { Close(); }
     }
 
     private void Cancel_Click(object? sender, RoutedEventArgs e) => Close();

@@ -27,9 +27,9 @@ public partial class DesktopWorkflowTests
                 new CompetitionValues("Beta race", "SL2 W", new(2026, 2, 1), Discipline.Slalom, RaceType.Fis, 2, 0, "1002"),
                 new CompetitionValues("Alpha race", "SG1 M", new(2026, 1, 31), Discipline.SuperG, RaceType.Fis, 1, 0, "1003") };
             await workspace.CreateAsync(path, new("Synthetic", "Test", "Club", new(2026, 1, 31), new(2026, 12, 10), "FIN", "2025/26"), races);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = path, NewPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = path, NewPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null); vm.ShowCompetitionsCommand.Execute(null);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); vm.Navigation.ShowCompetitionsCommand.Execute(null);
             var window = new MainWindow { DataContext = vm, Width = 1800, Height = 900, WindowState = WindowState.Normal };
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             try
@@ -47,11 +47,11 @@ public partial class DesktopWorkflowTests
                 }
                 Assert.True(grid.CanUserSortColumns); Assert.True(grid.CanUserResizeColumns);
                 Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "SERIES / RACES");
-                var selected = vm.Competitions.Single(x => x.Values.Name == "Beta race");
-                grid.SelectedItem = selected; vm.SaveCourseToAllRaces = true;
+                var selected = vm.Series.Competitions.Single(x => x.Values.Name == "Beta race");
+                grid.SelectedItem = selected; vm.Competitions.SaveCourseToAllRaces = true;
                 Press(Icon("CompetitionSort_Values.Date"));
                 Assert.Equal(["SG1 M", "SL2 W", "SL1 W"], Rows().Select(x => x.Values.ShortLabel));
-                Assert.Same(selected, vm.SelectedCompetition); Assert.True(vm.SaveCourseToAllRaces);
+                Assert.Same(selected, vm.Competitions.SelectedCompetition); Assert.True(vm.Competitions.SaveCourseToAllRaces);
                 Press(Icon("CompetitionSort_Values.Date"));
                 Assert.Equal(System.ComponentModel.ListSortDirection.Descending,
                     ((Avalonia.Collections.DataGridCollectionView)grid.ItemsSource!).SortDescriptions.Single().Direction);

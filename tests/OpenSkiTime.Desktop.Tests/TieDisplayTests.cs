@@ -61,20 +61,20 @@ public sealed class TieDisplayTests
                 }
             }
             await using var viewWorkspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(viewWorkspace, new Dialogs(path),
+            using var vm = new DesktopViewModels(viewWorkspace, new Dialogs(path),
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.ShowResultsCommand.ExecuteAsync(null);
-            await vm.LoadResultsCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal(s_officialOrder, vm.ResultRows.Select(x => (x.Rank, x.Bib)));
-            Assert.Equal(s_officialOrder, vm.ResultTopTen.Select(x => (x.Rank, x.Bib)));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Navigation.ShowResultsCommand.ExecuteAsync(null);
+            await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal(s_officialOrder, vm.Results.ResultRows.Select(x => (x.Rank, x.Bib)));
+            Assert.Equal(s_officialOrder, vm.Results.ResultTopTen.Select(x => (x.Rank, x.Bib)));
 
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(x => x.Id == competition.Id), 1));
-            Assert.False(vm.IsError, vm.StatusMessage);
-            vm.RefreshTiming();
-            Assert.Equal(s_officialOrder, vm.RankingRows.Select(x => (x.DisplayRank!.Value.ToString(CultureInfo.InvariantCulture), x.Bib)));
-            Assert.Equal(vm.RankingRows.Select(x => x.DisplayRank), vm.RankingRows.Select(x => x.Rank));
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(x => x.Id == competition.Id), 1));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            vm.Timing.RefreshTiming();
+            Assert.Equal(s_officialOrder, vm.Timing.RankingRows.Select(x => (x.DisplayRank!.Value.ToString(CultureInfo.InvariantCulture), x.Bib)));
+            Assert.Equal(vm.Timing.RankingRows.Select(x => x.DisplayRank), vm.Timing.RankingRows.Select(x => x.Rank));
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -112,21 +112,21 @@ public sealed class TieDisplayTests
                 await workspace.SaveStartListAsync(new(plan, revision, "Test", "Synthetic draw", DateTimeOffset.UnixEpoch));
             }
             await using var viewWorkspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(viewWorkspace, new Dialogs(path),
+            using var vm = new DesktopViewModels(viewWorkspace, new Dialogs(path),
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
             for (var load = 0; load < 2; load++)
             {
                 // The second load proves the indication is recalculated from the saved list after reloading.
-                await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(x => x.Id == competition.Id), 1));
-                Assert.False(vm.IsError, vm.StatusMessage);
-                Assert.Equal(points.Length, vm.DrawStartListRows.Count);
-                Assert.Equal(expected, vm.DrawStartListRows.Where(x => x.SharesPoints).Select(x => x.Entry.Entrant.CompetitorId).ToHashSet());
-                Assert.All(vm.DrawStartListRows.Where(x => x.Entry.Entrant.Points is null), x => Assert.False(x.SharesPoints));
-                Assert.Contains("Bold: equal FIS points", vm.DrawListInfo, StringComparison.Ordinal);
-                Assert.True(vm.ShowDrawPoints);
+                await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(x => x.Id == competition.Id), 1));
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+                Assert.Equal(points.Length, vm.Draw.DrawStartListRows.Count);
+                Assert.Equal(expected, vm.Draw.DrawStartListRows.Where(x => x.SharesPoints).Select(x => x.Entry.Entrant.CompetitorId).ToHashSet());
+                Assert.All(vm.Draw.DrawStartListRows.Where(x => x.Entry.Entrant.Points is null), x => Assert.False(x.SharesPoints));
+                Assert.Contains("Bold: equal FIS points", vm.Draw.DrawListInfo, StringComparison.Ordinal);
+                Assert.True(vm.Draw.ShowDrawPoints);
             }
-            var window = new Window { Width = 1200, Height = 900, Content = new DrawView { DataContext = vm } };
+            var window = new Window { Width = 1200, Height = 900, Content = new DrawView { DataContext = vm.Draw } };
             window.Show();
             Dispatcher.UIThread.RunJobs();
             var rows = window.GetVisualDescendants().OfType<DataGridRow>().Where(x => x.DataContext is DrawStartListRow).ToArray();

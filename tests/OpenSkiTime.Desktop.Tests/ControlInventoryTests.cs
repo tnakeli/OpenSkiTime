@@ -11,6 +11,30 @@ namespace OpenSkiTime.Tests;
 
 public sealed class ControlInventoryTests
 {
+    [Fact]
+    public void TheWindowComposesViewsAndOnlyNavigationBelongsToMainViewModel()
+    {
+        var sections = Enum.GetNames<WorkspaceSection>();
+        var models = typeof(DesktopViewModels).GetProperties(BindingFlags.Instance | BindingFlags.Public);
+        Assert.All(models, model =>
+        {
+            Assert.False(model.CanWrite);
+            Assert.True(model.PropertyType.IsSubclassOf(typeof(WorkspaceViewModel)), model.Name);
+            var fields = model.PropertyType.GetFields(BindingFlags.Instance | BindingFlags.Public |
+                BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            Assert.All(fields, field => Assert.True(field.IsPrivate, $"{model.Name}.{field.Name}"));
+        });
+        Assert.All(sections, section => Assert.Contains(models, m => m.Name == section && m.PropertyType.Name == section + "ViewModel"));
+        Assert.Equal(models.Length, models.Select(m => m.PropertyType).Distinct().Count());
+
+        var navigation = typeof(MainViewModel).GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly);
+        var allowed = sections.Select(section => "Is" + section + "Section").Concat([
+            "ActiveSection", "ActiveRaceName", "ActiveRaceLabel", "ActiveRaceDestination", "ActiveRaceUsesTiming", "IsFormSection",
+            "ShowSeriesCommand", "ShowCompetitionsCommand", "ShowCompetitorsCommand", "ShowSettingsCommand", "ShowResultsCommand"
+        ]);
+        Assert.Equal(allowed.Order(), navigation.Select(p => p.Name).Order());
+    }
+
     // Keep shrinking the remaining calls as late entries, timing, results and reports move into Application.
     // Inspect the built assemblies so a static import or a fully qualified method name cannot hide a new call.
     [Fact]
@@ -20,7 +44,7 @@ public sealed class ControlInventoryTests
             "FisStartOrder.DefaultLateBib", "FisStartOrder.DefaultLatePosition",
             "TimingReplay.HasInput", "TimingReplay.HasSourceTiming", "TimingReplay.HasTrainingInput",
             "TimingReplay.InputVersion", "TimingReplay.Restore"
-        ], RaceCalls(typeof(MainViewModel).Assembly));
+        ], RaceCalls(typeof(DesktopViewModels).Assembly));
         // ReadDispatcher creates a per-instance key to authenticate audit references.
         Assert.Equal(["RandomNumberGenerator.GetBytes", "TimingReplay.UsesTraining"], RaceCalls(typeof(ControlHost).Assembly));
     }
@@ -60,7 +84,7 @@ public sealed class ControlInventoryTests
     [Fact]
     public void EveryDesktopAndLivePanelCommandHasAnInventoryDecision()
     {
-        var expected = Commands(typeof(MainViewModel).Assembly).Concat(Commands(typeof(PanelViewModel).Assembly)).ToList();
+        var expected = Commands(typeof(DesktopViewModels).Assembly).Concat(Commands(typeof(PanelViewModel).Assembly)).ToList();
         var documented = new List<string>();
         var mapped = new HashSet<string>();
         var seen = new HashSet<string>();

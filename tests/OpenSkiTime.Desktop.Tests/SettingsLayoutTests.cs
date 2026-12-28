@@ -27,20 +27,20 @@ public partial class DesktopWorkflowTests
             var file = Path.Combine(root, "synthetic.ost");
             var date = new DateOnly(2026, 10, 3);
             await workspace.CreateAsync(file, new("Synthetic layout series", "Test slope", "Test club", date, date, "FIN", "2026/27"));
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = file, OpenPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = file, OpenPath = file, BackupPath = file + ".backup" },
                 fisStore: new FisLocalStore(root, new ReportSettingsCredential()), recentSeriesStore: new(root),
                 reportDefaultsStore: new(root), timingDeviceCache: new(root));
             var window = new MainWindow { DataContext = vm, Width = width, Height = height, WindowState = WindowState.Normal };
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            vm.ShowSettingsCommand.Execute(null);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            vm.Navigation.ShowSettingsCommand.Execute(null);
             // Dense role rows: shared and own connections, intermediates and a configured B Clock.
-            vm.AddTimingIntermediateCommand.Execute(null); vm.AddTimingIntermediateCommand.Execute(null);
-            vm.TimingIntermediateRoles[1].UsesLeaderConnection = false;
-            vm.AddBackupClockCommand.Execute(null);
-            vm.BackupTimingRoles[0].UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&SYNTHETIC-B";
-            vm.BackupTimingRoles[1].UsesLeaderConnection = false;
-            vm.BackupTimingRoles[1].Source = TimingSourceTypes.Mt1SerialLabel;
-            vm.TimingOperator = "Synthetic timer";
+            vm.TimingSettings.AddTimingIntermediateCommand.Execute(null); vm.TimingSettings.AddTimingIntermediateCommand.Execute(null);
+            vm.TimingSettings.TimingIntermediateRoles[1].UsesLeaderConnection = false;
+            vm.TimingSettings.AddBackupClockCommand.Execute(null);
+            vm.TimingSettings.BackupTimingRoles[0].UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&SYNTHETIC-B";
+            vm.TimingSettings.BackupTimingRoles[1].UsesLeaderConnection = false;
+            vm.TimingSettings.BackupTimingRoles[1].Source = TimingSourceTypes.Mt1SerialLabel;
+            vm.Timing.TimingOperator = "Synthetic timer";
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             try
             {

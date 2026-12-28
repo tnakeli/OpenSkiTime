@@ -25,11 +25,11 @@ public partial class DesktopWorkflowTests
             var (workspace, vm) = await CreateTimingRunAsync(root, uiPreferencesStore: preferences, timingPreferencesStore: devices);
             await using var lifetime = workspace;
             using var window = vm;
-            vm.LoadUiPreferences();
+            vm.AuditTrail.LoadUiPreferences();
             var timing = workspace.Timing!;
             var list = timing.ListId!.Value;
-            await vm.ShowCompetitorsCommand.ExecuteAsync(null);
-            await vm.TimingListeningTask;
+            await vm.Navigation.ShowCompetitorsCommand.ExecuteAsync(null);
+            await vm.Timing.TimingListeningTask;
             Assert.False(timing.IsActive);
 
             async Task<ControlReply> Configure(int threshold)
@@ -41,7 +41,7 @@ public partial class DesktopWorkflowTests
                     assignments = JsonSerializer.Serialize(rows), start_ms = threshold }, request);
             }
             Assert.Null((await Configure(60)).Error);
-            Assert.Equal(60, vm.BackupStartWarningMilliseconds);
+            Assert.Equal(60, vm.Timing.BackupStartWarningMilliseconds);
             Assert.Equal(6, devices.Load()!.Assignments.Count);
 
             async Task<Dictionary<string, object>> Args(object? more = null)
@@ -62,7 +62,7 @@ public partial class DesktopWorkflowTests
                 => Assert.Null((await Send(command, await Args(more))).Error);
 
             await Change("open");
-            Assert.True(vm.IsTimingSection);
+            Assert.True(vm.Navigation.IsTimingSection);
             Assert.True(timing.IsReceiving);
             await WaitTimingAsync(vm, () => Enum.GetValues<AuxiliaryTimingRole>().All(x => workspace.Auxiliary!.State(x).IsReceiving));
             Assert.Equal(ControlErrors.Blocked, (await Configure(70)).Error?.Code);
@@ -87,7 +87,7 @@ public partial class DesktopWorkflowTests
             await Change("expect", new { position = "start", bib });
             await Change("follow", new { enabled = true });
             await Change("simulation-clock", new { enabled = false });
-            Assert.False(vm.IsSimulationClockRunning);
+            Assert.False(vm.Timing.IsSimulationClockRunning);
             var start = await Args(new { position = "start", role = "A", time = "11:12:13.1234567" });
             Assert.Null((await Send("pulse", start)).Error);
             Assert.Null((await Send("pulse", start)).Error);
@@ -97,14 +97,14 @@ public partial class DesktopWorkflowTests
             Assert.Equal(ControlErrors.Blocked, (await Send("restart", await Args(new { role = "B" }))).Error?.Code);
             Assert.True(timing.IsReceiving);
             await Change("pulse", new { position = "start", role = "B", time = "11:12:13.2250000" });
-            await WaitTimingAsync(vm, () => vm.CanIgnoreBackupWarning);
+            await WaitTimingAsync(vm, () => vm.Timing.CanIgnoreBackupWarning);
             var clocks = await ControlCall(local, "timing.clocks", new { competition = "SL", run = 1, list });
             var key = clocks.Result!.Value.GetProperty("context").GetProperty("warnings").GetProperty("key").GetString();
             var ignore = await Args(new { warnings = "stale", basis = clocks.Basis });
             Assert.Equal(ControlErrors.Conflict, (await Send("ignore-warning", ignore)).Error?.Code);
-            Assert.True(vm.CanIgnoreBackupWarning);
+            Assert.True(vm.Timing.CanIgnoreBackupWarning);
             Assert.Null((await Send("ignore-warning", await Args(new { warnings = key, basis = clocks.Basis }))).Error);
-            Assert.False(vm.CanIgnoreBackupWarning);
+            Assert.False(vm.Timing.CanIgnoreBackupWarning);
             await Change("pulse", new { position = "start", role = "HandStart", time = "11:12:13.1610000" });
             await Change("pulse", new { position = "finish", role = "HandFinish", time = "11:13:13.1900000" });
             await Change("resume", new { position = "finish" });
@@ -131,9 +131,9 @@ public partial class DesktopWorkflowTests
             new TimingPreferencesStore(local).Save(changed);
             Assert.Equal(ControlErrors.Conflict, (await Send("open", await Args())).Error?.Code);
             Assert.False(timing.IsActive);
-            vm.BackupStartWarningMilliseconds = 80;
-            Assert.False(vm.SaveTimingSettings());
-            Assert.Equal(80, vm.BackupStartWarningMilliseconds);
+            vm.Timing.BackupStartWarningMilliseconds = 80;
+            Assert.False(vm.Timing.SaveTimingSettings());
+            Assert.Equal(80, vm.Timing.BackupStartWarningMilliseconds);
             Assert.Equal(70, devices.Load()!.BackupWarnings.StartWarningMilliseconds);
             Assert.Equal(ControlErrors.Blocked, (await Configure(90)).Error?.Code);
             Assert.Equal(ControlErrors.Blocked, (await Send("open", await Args())).Error?.Code);

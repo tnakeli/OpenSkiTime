@@ -49,14 +49,14 @@ public partial class DesktopWorkflowTests
     private const string Mt1Finish = "100000001";
     private const string Mt1Start = "100000002";
 
-    private static void UseAlgeAccount(MainViewModel vm, TimingRoleEditor row)
+    private static void UseAlgeAccount(DesktopViewModels vm, TimingRoleEditor row)
     {
         row.Source = TimingSourceTypes.AlgeResultsLabel;
         row.AlgeUsername = "club@example.test";
-        if (vm.AlgeAccounts.Single().Devices.Count == 0)
+        if (vm.TimingSettings.AlgeAccounts.Single().Devices.Count == 0)
         {
-            vm.AlgeAccounts[0].Devices.Add(new(Mt1Finish, "Finish", "MT1"));
-            vm.AlgeAccounts[0].Devices.Add(new(Mt1Start, "Start", "MT1"));
+            vm.TimingSettings.AlgeAccounts[0].Devices.Add(new(Mt1Finish, "Finish", "MT1"));
+            vm.TimingSettings.AlgeAccounts[0].Devices.Add(new(Mt1Start, "Start", "MT1"));
         }
         row.Channel = 8; row.Channel = 0; // any role edit refreshes the shared lists
     }
@@ -66,14 +66,14 @@ public partial class DesktopWorkflowTests
     public async Task OneMt1ServesStartAndFinishAndAnotherBothHandClocks() => await InTimingListeningRunAsync(async (workspace, vm, _) =>
     {
         using var alge = new BenchAlge();
-        await vm.AddHandClockCommand.ExecuteAsync("start");
-        await vm.AddHandClockCommand.ExecuteAsync("finish");
-        var (start, finish, handStart, handFinish) = (vm.TimingStartRole, vm.PrimaryTimingRoles[1], vm.HandTimingRoles[0], vm.HandTimingRoles[1]);
+        await vm.TimingSettings.AddHandClockCommand.ExecuteAsync("start");
+        await vm.TimingSettings.AddHandClockCommand.ExecuteAsync("finish");
+        var (start, finish, handStart, handFinish) = (vm.TimingSettings.TimingStartRole, vm.TimingSettings.PrimaryTimingRoles[1], vm.TimingSettings.HandTimingRoles[0], vm.TimingSettings.HandTimingRoles[1]);
         foreach (var row in new[] { start, handStart, handFinish }) { UseAlgeAccount(vm, row); }
         handFinish.Channel = 1;
-        vm.ShowTimingDevicesCommand.Execute(null);
-        await vm.TimingListeningTask;
-        var window = new Window { Content = new ScrollViewer { Content = new SettingsView { DataContext = vm } }, Width = 1500, Height = 1100 };
+        vm.Timing.ShowTimingDevicesCommand.Execute(null);
+        await vm.Timing.TimingListeningTask;
+        var window = new Window { Content = new ScrollViewer { Content = new SettingsView { DataContext = vm.Settings } }, Width = 1500, Height = 1100 };
         window.Show();
         try
         {
@@ -87,7 +87,7 @@ public partial class DesktopWorkflowTests
             Assert.Equal("", handFinish.AlgeDeviceId);
             Choose(handFinish, Mt1Start);
             Assert.Equal((Mt1Finish, Mt1Finish, Mt1Start), (start.AlgeDeviceId, finish.AlgeDeviceId, handStart.AlgeDeviceId));
-            Assert.True(vm.SaveTimingSettings(), vm.TimingSettingsStatus);
+            Assert.True(vm.Timing.SaveTimingSettings(), vm.Timing.TimingSettingsStatus);
 
             // Settings shows what both devices send, in every row.
             await BenchUntilAsync(vm, () => alge.Open(Mt1Finish) == 1 && alge.Open(Mt1Start) == 2);
@@ -95,32 +95,32 @@ public partial class DesktopWorkflowTests
             await BenchUntilAsync(vm, () => handFinish.SignalText.Length > 0 && handFinish.SignalText != "No signals yet" && start.SignalText.StartsWith('●'));
             Assert.Equal("●C0 10:00:00.00", start.SignalText); Assert.Equal("C0 10:00:00.00", finish.SignalText);
             Assert.Equal("C1 10:00:05.00", handStart.SignalText); Assert.Equal("●C1 10:00:05.00", handFinish.SignalText);
-            Assert.All(vm.PrimaryTimingRoles.Concat(vm.HandTimingRoles), x => Assert.False(x.HasSignalProblem, x.SignalProblem));
+            Assert.All(vm.TimingSettings.PrimaryTimingRoles.Concat(vm.TimingSettings.HandTimingRoles), x => Assert.False(x.HasSignalProblem, x.SignalProblem));
 
             // Both hand clocks on one channel cannot be told apart: only their rows say so, and primary timing stays open.
             handFinish.Channel = 0;
             await BenchUntilAsync(vm, () => handStart.HasSignalProblem && handFinish.HasSignalProblem);
-            Assert.All(vm.HandTimingRoles, x => Assert.Equal("Not receiving · Hand Start and Hand Finish must use different channels on the same device.", x.SignalProblem));
-            Assert.All(vm.PrimaryTimingRoles, x => Assert.False(x.HasSignalProblem, x.SignalProblem));
+            Assert.All(vm.TimingSettings.HandTimingRoles, x => Assert.Equal("Not receiving · Hand Start and Hand Finish must use different channels on the same device.", x.SignalProblem));
+            Assert.All(vm.TimingSettings.PrimaryTimingRoles, x => Assert.False(x.HasSignalProblem, x.SignalProblem));
             await BenchUntilAsync(vm, () => alge.Open(Mt1Finish) == 1 && alge.Open(Mt1Start) == 0);
-            Assert.Contains("Hand: Not receiving · Hand Start and Hand Finish", vm.TimingConnection, StringComparison.Ordinal);
+            Assert.Contains("Hand: Not receiving · Hand Start and Hand Finish", vm.Timing.TimingConnection, StringComparison.Ordinal);
             window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.Equal(2, window.GetVisualDescendants().OfType<TextBlock>().Count(x => x.Name == "RoleSignalProblem" && x.IsEffectivelyVisible));
             CaptureSettingsWindow(window, 1500, 1100, "timing-roles-hand-channel");
             handFinish.Channel = 1;
-            Assert.True(vm.SaveTimingSettings(), vm.TimingSettingsStatus);
+            Assert.True(vm.Timing.SaveTimingSettings(), vm.Timing.TimingSettingsStatus);
         }
         finally { window.Close(); }
 
         // Timing records each hand clock from its own channel of the shared MT1.
-        await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1));
-        await vm.TimingListeningTask;
-        Assert.True(vm.IsTimingConnected, vm.TimingProblem);
-        await vm.HandClockTask;
+        await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Timing.TimingCompetition!, 1));
+        await vm.Timing.TimingListeningTask;
+        Assert.True(vm.Timing.IsTimingConnected, vm.Timing.TimingProblem);
+        await vm.Timing.HandClockTask;
         await BenchUntilAsync(vm, () => alge.Open(Mt1Finish) == 1 && alge.Open(Mt1Start) == 2);
         await alge.PressAsync(Mt1Start, 0, new(11, 0, 0)); await alge.PressAsync(Mt1Start, 1, new(11, 1, 0)); await alge.PressAsync(Mt1Start, 1, new(11, 2, 0));
-        await BenchUntilAsync(vm, () => vm.HandClockStatusText == "Hand · Start 1 time · Finish 2 times");
-        Assert.False(vm.HasHandClockProblem, vm.HandClockStatusDetail);
+        await BenchUntilAsync(vm, () => vm.Timing.HandClockStatusText == "Hand · Start 1 time · Finish 2 times");
+        Assert.False(vm.Timing.HasHandClockProblem, vm.Timing.HandClockStatusDetail);
         Assert.Empty(workspace.Timing!.Snapshot!.Observations); // hand times never enter A
 
         ComboBox List(TimingRoleEditor row) => window.GetVisualDescendants().OfType<ComboBox>().Single(x => ReferenceEquals(x.ItemsSource, row.AlgeDevices));
@@ -131,29 +131,29 @@ public partial class DesktopWorkflowTests
     [Trait("Shard", "2")]
     public async Task EachRowSaysWhyItsOwnDeviceIsNotReceived() => await InTimingListeningRunAsync(async (_, vm, device) =>
     {
-        vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
-        await vm.AddHandClockCommand.ExecuteAsync("start");
-        await vm.AddHandClockCommand.ExecuteAsync("finish");
-        var (handStart, handFinish) = (vm.HandTimingRoles[0], vm.HandTimingRoles[1]);
+        vm.TimingSettings.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
+        await vm.TimingSettings.AddHandClockCommand.ExecuteAsync("start");
+        await vm.TimingSettings.AddHandClockCommand.ExecuteAsync("finish");
+        var (handStart, handFinish) = (vm.TimingSettings.HandTimingRoles[0], vm.TimingSettings.HandTimingRoles[1]);
         handStart.Source = TimingSourceTypes.Mt1SerialLabel; // no COM port yet
         UseAlgeAccount(vm, handFinish);
         handFinish.AlgeDeviceId = Mt1Finish;
-        vm.ShowTimingDevicesCommand.Execute(null);
-        await vm.TimingListeningTask;
+        vm.Timing.ShowTimingDevicesCommand.Execute(null);
+        await vm.Timing.TimingListeningTask;
 
         // Without a password nothing signs in, and the row says what is missing. The Timy is received all the time.
         await BenchUntilAsync(vm, () => device.Open == 1 && handStart.HasSignalProblem && handFinish.HasSignalProblem);
         Assert.Equal("Not receiving · Hand Start: choose the MT1 COM port.", handStart.SignalProblem);
         Assert.Equal("Not receiving · Enter the ALGE Results password for club@example.test.", handFinish.SignalProblem);
         await device.SendAsync(" 0001 C0 12:00:10.0000\r");
-        await BenchUntilAsync(vm, () => vm.TimingStartRole.SignalText == "●C0 12:00:10.00");
-        Assert.False(vm.TimingStartRole.HasSignalProblem);
+        await BenchUntilAsync(vm, () => vm.TimingSettings.TimingStartRole.SignalText == "●C0 12:00:10.00");
+        Assert.False(vm.TimingSettings.TimingStartRole.HasSignalProblem);
 
         // One hand clock is received while the settings of the other are still incomplete.
         using (var alge = new BenchAlge())
         {
-            vm.AlgeAccounts.Single().RememberPassword = false;
-            vm.AlgeAccounts.Single().Password = "synthetic"; // opens the account
+            vm.TimingSettings.AlgeAccounts.Single().RememberPassword = false;
+            vm.TimingSettings.AlgeAccounts.Single().Password = "synthetic"; // opens the account
             await BenchUntilAsync(vm, () => alge.Open(Mt1Finish) == 1);
             await alge.PressAsync(Mt1Finish, 0, new(12, 0, 30));
             await BenchUntilAsync(vm, () => handFinish.SignalText == "●C0 12:00:30.00");
@@ -163,7 +163,7 @@ public partial class DesktopWorkflowTests
             alge.Status = "ALGE Results rate limit · retrying in 90 seconds; history will be recovered";
             handFinish.AlgeDeviceId = Mt1Start;
             await BenchUntilAsync(vm, () => handFinish.SignalProblem == alge.Status);
-            Assert.False(vm.TimingStartRole.HasSignalProblem);
+            Assert.False(vm.TimingSettings.TimingStartRole.HasSignalProblem);
 
             // One connection may read several MT1s: a refused one is shown in its own row only.
             alge.Status = "Connected · ALGE Results realtime push · 100000001 C0 refused (-2011)";
@@ -181,13 +181,13 @@ public partial class DesktopWorkflowTests
     public async Task ARoleAddedToAnOpenDeviceShowsItsProblemToo() => await InTimingListeningRunAsync(async (_, vm, device) =>
     {
         using var alge = new BenchAlge { Status = "ALGE Results rate limit · retrying in 90 seconds; history will be recovered" };
-        UseAlgeAccount(vm, vm.TimingStartRole);
-        vm.TimingStartRole.AlgeDeviceId = Mt1Start;
-        vm.ShowTimingDevicesCommand.Execute(null);
-        await vm.TimingListeningTask;
-        await BenchUntilAsync(vm, () => vm.TimingStartRole.SignalProblem == alge.Status);
-        vm.AddTimingIntermediateCommand.Execute(null);
-        var added = vm.PrimaryTimingRoles.Single(x => x.Role.Kind == TimingRoleKind.Intermediate);
+        UseAlgeAccount(vm, vm.TimingSettings.TimingStartRole);
+        vm.TimingSettings.TimingStartRole.AlgeDeviceId = Mt1Start;
+        vm.Timing.ShowTimingDevicesCommand.Execute(null);
+        await vm.Timing.TimingListeningTask;
+        await BenchUntilAsync(vm, () => vm.TimingSettings.TimingStartRole.SignalProblem == alge.Status);
+        vm.TimingSettings.AddTimingIntermediateCommand.Execute(null);
+        var added = vm.TimingSettings.PrimaryTimingRoles.Single(x => x.Role.Kind == TimingRoleKind.Intermediate);
         Assert.Equal(Mt1Start, added.AlgeDeviceId);
         await BenchUntilAsync(vm, () => added.SignalProblem == alge.Status);
     });

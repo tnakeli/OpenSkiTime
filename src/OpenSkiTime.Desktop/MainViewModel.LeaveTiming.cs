@@ -10,7 +10,7 @@ public sealed partial class MainViewModel
         get
         {
             if (!IsTimingSection) { return null; }
-            var count = workspace.Timing?.Snapshot is not null ? Capture.OnCourse : OnCourseRows.Count;
+            var count = workspace.Timing?.Snapshot is not null ? Views.Timing.Capture.OnCourse : Views.Timing.OnCourseRows.Count;
             return count == 0 ? null
                 : (count == 1 ? "1 competitor is" : $"{count} competitors are")
                     + " on course. Leaving Timing or closing OpenSkiTime stops capturing their times on this computer.";

@@ -39,7 +39,7 @@ public sealed class RaceBaselineRecorder
             Assert.False(File.Exists(driver.EventFile + "-wal"), "The event file is not complete without its write-ahead log.");
             NameTheDrawOperator(driver.EventFile);
             var file = await File.ReadAllBytesAsync(driver.EventFile);
-            var application = typeof(OpenSkiTime.Desktop.MainViewModel).Assembly;
+            var application = typeof(OpenSkiTime.Desktop.DesktopViewModels).Assembly;
             var recordedWith = "OpenSkiTime " + application.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
             var outcome = await RaceRecording.WithCopyAsync(file, async workspace =>
             {

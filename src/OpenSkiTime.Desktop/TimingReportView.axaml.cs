@@ -18,14 +18,14 @@ public partial class TimingReportView : UserControl
     private void RemoveReplacement_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: TimingReportMissedEditor row }
-            && DataContext is MainViewModel vm)
+            && DataContext is TimingReportViewModel vm)
         { vm.RemoveReportReplacementCommand.Execute(row); }
     }
 
     private async void ChooseImages_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string tag, CommandParameter: int run }
-            || DataContext is not MainViewModel vm || vm.IsReportBusy
+            || DataContext is not TimingReportViewModel vm || vm.IsReportBusy
             || TopLevel.GetTopLevel(this) is not Window owner) { return; }
         vm.ResetReportImport();
         vm.ReportImportRun = run;

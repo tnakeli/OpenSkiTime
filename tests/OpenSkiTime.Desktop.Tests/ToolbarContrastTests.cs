@@ -22,7 +22,7 @@ public partial class DesktopWorkflowTests
         try
         {
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
                 fisStore: new FisLocalStore(root, new ReportSettingsCredential()), recentSeriesStore: new(root), timingPreferencesStore: new(root));
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 700 };
             window.Show();
@@ -59,7 +59,7 @@ public partial class DesktopWorkflowTests
         try
         {
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
                 fisStore: new FisLocalStore(root, new ReportSettingsCredential()), recentSeriesStore: new(root), timingPreferencesStore: new(root));
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 700 };
             window.Show();

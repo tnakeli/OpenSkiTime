@@ -20,7 +20,7 @@ public sealed partial class TimingView
     public static void SetTimestampChannel(Control control, int? value)
     { ArgumentNullException.ThrowIfNull(control); control.SetValue(TimestampChannelProperty, value); }
 
-    private MainViewModel? _manualTimestampViewModel;
+    private TimingViewModel? _manualTimestampViewModel;
 
     // Grid cell index (0 start, 1–20 intermediates, 21 finish) to timing position.
     internal static int TimestampChannel(int cellIndex) => cellIndex == 0 ? 0 : cellIndex == 21 ? 1 : cellIndex + 1;
@@ -35,10 +35,10 @@ public sealed partial class TimingView
         grid.AddHandler(PointerPressedEvent, RememberContextTimestamp, RoutingStrategies.Tunnel, handledEventsToo: true);
         // A keyboard-opened menu (Shift+F10) must never reuse the target of an aborted right-click.
         grid.AddHandler(KeyDownEvent, ForgetContextTimestamp, RoutingStrategies.Tunnel, handledEventsToo: true);
-        DataContextChanged += (_, _) => WatchManualTimestampEditor(DataContext as MainViewModel);
+        DataContextChanged += (_, _) => WatchManualTimestampEditor(DataContext as TimingViewModel);
     }
 
-    private void WatchManualTimestampEditor(MainViewModel? vm)
+    private void WatchManualTimestampEditor(TimingViewModel? vm)
     {
         if (_manualTimestampViewModel is not null) { _manualTimestampViewModel.PropertyChanged -= OnManualTimestampEditorChanged; }
         _manualTimestampViewModel = vm;
@@ -47,7 +47,7 @@ public sealed partial class TimingView
 
     private void OnManualTimestampEditorChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(MainViewModel.ShowManualTimestampEditor) || sender is not MainViewModel vm) { return; }
+        if (e.PropertyName != nameof(TimingViewModel.ShowManualTimestampEditor) || sender is not TimingViewModel vm) { return; }
         // Typing starts immediately; closing returns focus to the grid the operator came from.
         Dispatcher.UIThread.Post(() =>
         {
@@ -58,7 +58,7 @@ public sealed partial class TimingView
     }
 
     // Also refocuses when the editor is already open: switching position then raises no ShowManualTimestampEditor change.
-    private void BeginManual(MainViewModel vm, int channel, TimingTimestampCell? cell = null)
+    private void BeginManual(TimingViewModel vm, int channel, TimingTimestampCell? cell = null)
     {
         if (vm.BeginManualTimestamp(channel, cell)) { Dispatcher.UIThread.Post(FocusManualTimestampEditor, DispatcherPriority.Input); }
     }
@@ -136,7 +136,7 @@ public sealed partial class TimingView
         foreach (var channel in channels)
         {
             var cell = contextChannel == channel ? contextCell : null;
-            var item = new MenuItem { Header = $"Enter {MainViewModel.TimingPositionLabel(channel)} time…" };
+            var item = new MenuItem { Header = $"Enter {TimingViewModel.TimingPositionLabel(channel)} time…" };
             item.Click += (_, _) => BeginManual(vm, channel, cell);
             _manualMenuItems.Add(item);
         }
@@ -153,7 +153,7 @@ public sealed partial class TimingView
         var menu = new ContextMenu();
         foreach (var channel in ManualTimestampChannels())
         {
-            var item = new MenuItem { Header = MainViewModel.TimingPositionLabel(channel) };
+            var item = new MenuItem { Header = TimingViewModel.TimingPositionLabel(channel) };
             item.Click += (_, _) => BeginManual(vm, channel);
             menu.Items.Add(item);
         }

@@ -24,40 +24,40 @@ public partial class DesktopWorkflowTests
         {
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
             var preferences = new TimingPreferencesStore(root);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
                 fisStore: new FisLocalStore(root, new ReportSettingsCredential()), recentSeriesStore: new(root), timingPreferencesStore: preferences);
-            vm.TimingStartRole.Source = TimingSourceTypes.TimyUsbLabel;
-            vm.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
-            vm.AddTimingIntermediateCommand.Execute(null); vm.AddTimingIntermediateCommand.Execute(null);
-            foreach (var (row, user, channel) in new[] { (vm.TimingIntermediateRoles[0], "club-a@example.test", 0), (vm.TimingIntermediateRoles[1], "club-b@example.test", 1) })
+            vm.TimingSettings.TimingStartRole.Source = TimingSourceTypes.TimyUsbLabel;
+            vm.TimingSettings.TimingStartRole.UsbId = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&1";
+            vm.TimingSettings.AddTimingIntermediateCommand.Execute(null); vm.TimingSettings.AddTimingIntermediateCommand.Execute(null);
+            foreach (var (row, user, channel) in new[] { (vm.TimingSettings.TimingIntermediateRoles[0], "club-a@example.test", 0), (vm.TimingSettings.TimingIntermediateRoles[1], "club-b@example.test", 1) })
             {
                 row.UsesLeaderConnection = false;
                 row.Source = TimingSourceTypes.AlgeResultsLabel;
                 row.AlgeUsername = user;
                 row.Channel = channel;
             }
-            Assert.Equal(["club-a@example.test", "club-b@example.test"], vm.AlgeAccounts.Select(x => x.Username));
-            Assert.All(vm.TimingIntermediateRoles, x => Assert.True(x.ShowAlgeDeviceText));
+            Assert.Equal(["club-a@example.test", "club-b@example.test"], vm.TimingSettings.AlgeAccounts.Select(x => x.Username));
+            Assert.All(vm.TimingSettings.TimingIntermediateRoles, x => Assert.True(x.ShowAlgeDeviceText));
 
             // Devices fetched for one account appear only in that account's role rows; choosing one fills the ID.
-            vm.AlgeAccounts[0].Devices.Add(new("231203037", "Club A split", "MT1"));
-            vm.TimingIntermediateRoles[0].Channel = 0; // any role edit refreshes the shared lists
-            vm.TimingIntermediateRoles[1].AlgeDeviceId = "231203016";
-            Assert.True(vm.TimingIntermediateRoles[0].ShowAlgeDeviceList);
-            Assert.True(vm.TimingIntermediateRoles[1].ShowAlgeDeviceText);
-            vm.TimingIntermediateRoles[0].SelectedAlgeDevice = vm.TimingIntermediateRoles[0].AlgeDevices.Single();
-            Assert.Equal("231203037", vm.TimingIntermediateRoles[0].AlgeDeviceId);
+            vm.TimingSettings.AlgeAccounts[0].Devices.Add(new("231203037", "Club A split", "MT1"));
+            vm.TimingSettings.TimingIntermediateRoles[0].Channel = 0; // any role edit refreshes the shared lists
+            vm.TimingSettings.TimingIntermediateRoles[1].AlgeDeviceId = "231203016";
+            Assert.True(vm.TimingSettings.TimingIntermediateRoles[0].ShowAlgeDeviceList);
+            Assert.True(vm.TimingSettings.TimingIntermediateRoles[1].ShowAlgeDeviceText);
+            vm.TimingSettings.TimingIntermediateRoles[0].SelectedAlgeDevice = vm.TimingSettings.TimingIntermediateRoles[0].AlgeDevices.Single();
+            Assert.Equal("231203037", vm.TimingSettings.TimingIntermediateRoles[0].AlgeDeviceId);
 
-            Assert.True(vm.SaveTimingSettings(), vm.TimingSettingsStatus);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            Assert.True(vm.Timing.SaveTimingSettings(), vm.Timing.TimingSettingsStatus);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             var saved = preferences.Load()!;
             Assert.Equal(("club-a@example.test", "231203037"), (saved.Intermediates[0].Connection.AlgeUsername, saved.Intermediates[0].Connection.AlgeDeviceId));
             Assert.Equal(("club-b@example.test", "231203016"), (saved.Intermediates[1].Connection.AlgeUsername, saved.Intermediates[1].Connection.AlgeDeviceId));
             Assert.Equal(3, saved.PrimaryCapture(new DateOnly(2026, 10, 4)).Count);
             Assert.DoesNotContain("secret", File.ReadAllText(Path.Combine(root, "timing-roles.json")), StringComparison.Ordinal);
 
-            vm.ShowSettingsCommand.Execute(null);
-            var window = new Window { Content = new ScrollViewer { Content = new SettingsView { DataContext = vm } }, Width = 1280, Height = 900 };
+            vm.Navigation.ShowSettingsCommand.Execute(null);
+            var window = new Window { Content = new ScrollViewer { Content = new SettingsView { DataContext = vm.Settings } }, Width = 1280, Height = 900 };
             window.Show();
             try
             {
@@ -82,19 +82,19 @@ public partial class DesktopWorkflowTests
         try
         {
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
                 fisStore: new FisLocalStore(root, new ReportSettingsCredential()), recentSeriesStore: new(root), timingPreferencesStore: new TimingPreferencesStore(root));
-            var row = vm.TimingStartRole;
+            var row = vm.TimingSettings.TimingStartRole;
             row.Source = TimingSourceTypes.AlgeResultsLabel;
             row.AlgeUsername = "club-a@example.test";
             row.AlgeDeviceId = "100000009";
-            vm.AlgeAccounts[0].Devices.Add(new("100000002", "Start", "MT1"));
-            vm.AlgeAccounts[0].Devices.Add(new("100000001", "Finish", "MT1"));
+            vm.TimingSettings.AlgeAccounts[0].Devices.Add(new("100000002", "Start", "MT1"));
+            vm.TimingSettings.AlgeAccounts[0].Devices.Add(new("100000001", "Finish", "MT1"));
             row.Channel = 1; // any role edit refreshes the shared lists
             Assert.Equal(["100000002", "100000001", "100000009"], row.AlgeDevices.Select(x => x.Id));
 
-            vm.ShowSettingsCommand.Execute(null);
-            var window = new Window { Content = new ScrollViewer { Content = new SettingsView { DataContext = vm } }, Width = 1280, Height = 900 };
+            vm.Navigation.ShowSettingsCommand.Execute(null);
+            var window = new Window { Content = new ScrollViewer { Content = new SettingsView { DataContext = vm.Settings } }, Width = 1280, Height = 900 };
             window.Show();
             try
             {
@@ -110,7 +110,7 @@ public partial class DesktopWorkflowTests
 
                 // Another account's devices replace the list; a device of the former account stays only as this row's own choice.
                 row.AlgeUsername = "club-b@example.test";
-                vm.AlgeAccounts[0].Devices.Add(new("100000005", "Split", "MT1"));
+                vm.TimingSettings.AlgeAccounts[0].Devices.Add(new("100000005", "Split", "MT1"));
                 row.Channel = 2;
                 Assert.Equal(["100000005", "100000001"], row.AlgeDevices.Select(x => x.Id));
             }

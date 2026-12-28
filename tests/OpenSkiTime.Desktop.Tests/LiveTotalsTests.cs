@@ -79,19 +79,19 @@ public sealed class LiveTotalsTests
                     "Test", "Run 2", DateTimeOffset.UnixEpoch, TimingReplay.InputVersion(await setup.ReadTimingAsync(first.Id))));
             }
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, new Dialogs(path),
+            using var vm = new DesktopViewModels(workspace, new Dialogs(path),
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(x => x.Id == competition.Id), 2));
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(x => x.Id == competition.Id), 2));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             var runTwo = workspace.Timing!;
             await runTwo.StartAsync(new SimulatorTimingSource(), new("Test", "Synthetic", date, Simulation: true), "Test");
             await runTwo.StopAsync();
             var finisher = first.Plan.Entries.Single(x => x.Bib == runTwo.Snapshot!.StartOrder[0]);
             await runTwo.CorrectAsync(new(DecisionKind.Time, CompetitorId: finisher.Entrant.CompetitorId, Hundredths: 4900), "Test", "Synthetic Run 2 time");
-            vm.LiveTimeZone = "UTC";
-            await vm.BuildLiveSnapshotAsync();
-            var state = vm.PublishedLiveSnapshot!;
+            vm.Live.LiveTimeZone = "UTC";
+            await vm.Live.BuildLiveSnapshotAsync();
+            var state = vm.Live.PublishedLiveSnapshot!;
             state.Validate();
             Assert.Equal(2, state.CurrentRun);
             Assert.Equal([1, 2], state.Runs.Select(x => x.Number));

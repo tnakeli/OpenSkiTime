@@ -45,9 +45,9 @@ public partial class DesktopWorkflowTests
     [AvaloniaFact]
     public void OverviewKeepsLevelAndSynchronizationHelpInTooltips()
     {
-        using var vm = new MainViewModel(new SeriesWorkspace(new OpenSkiTime.Persistence.SqliteSeriesFileStore()),
+        using var vm = new DesktopViewModels(new SeriesWorkspace(new OpenSkiTime.Persistence.SqliteSeriesFileStore()),
             new FileDialogsStub { NewPath = "unused", OpenPath = "unused", BackupPath = "unused" });
-        var view = new TimingReportView { DataContext = vm };
+        var view = new TimingReportView { DataContext = vm.TimingReport };
         var window = new Window { Content = view, Width = 1280, Height = 800 };
         window.Show(); window.UpdateLayout();
         try

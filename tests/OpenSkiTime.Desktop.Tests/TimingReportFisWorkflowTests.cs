@@ -32,84 +32,84 @@ public partial class DesktopWorkflowTests
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
             var values = new CompetitionValues("Synthetic downhill", "DH", date, Discipline.Downhill, RaceType.Fis, 1, 0, "9991");
             var series = await workspace.CreateAsync(file, new("Synthetic report", "Test slope", "Test club", date, date, "FIN", "2026/27"), [values]);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: new FisLocalStore(folder, new ReportSettingsCredential(), token), recentSeriesStore: new RecentSeriesStore(folder),
                 reportDefaultsStore: new TimingReportDefaultsStore(folder), submissionHttp: http);
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            vm.TimingOperator = "Synthetic operator";
-            await vm.SelectReportCompetitionAsync(series.Competitions[0]);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            vm.Timing.TimingOperator = "Synthetic operator";
+            await vm.TimingReport.SelectReportCompetitionAsync(series.Competitions[0]);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
 
             // Normal mode is the default and the file name is known before anything is created.
-            Assert.False(vm.FisUploadTestMode); Assert.Equal("Send to FIS", vm.SendToFisLabel);
-            Assert.Equal("FIN9991.xml", vm.ReportXmlFileName);
+            Assert.False(vm.Results.FisUploadTestMode); Assert.Equal("Send to FIS", vm.Results.SendToFisLabel);
+            Assert.Equal("FIN9991.xml", vm.TimingReport.ReportXmlFileName);
             Assert.Empty(await workspace.ReadApprovedTimingReportsAsync(series.Competitions[0].Id));
 
             // A real send is confirmed first; after the confirmation the missing fields are listed and nothing leaves.
-            await vm.SendTimingReportToFisCommand.ExecuteAsync(null);
-            Assert.True(vm.IsReportSendConfirmationOpen); Assert.Empty(handler.Calls);
-            vm.CancelSendTimingReportCommand.Execute(null);
-            Assert.False(vm.IsReportSendConfirmationOpen);
+            await vm.TimingReport.SendTimingReportToFisCommand.ExecuteAsync(null);
+            Assert.True(vm.TimingReport.IsReportSendConfirmationOpen); Assert.Empty(handler.Calls);
+            vm.TimingReport.CancelSendTimingReportCommand.Execute(null);
+            Assert.False(vm.TimingReport.IsReportSendConfirmationOpen);
 
             // Switching test mode on cancels a pending real send; a confirmation never becomes a real send in test mode.
-            await vm.SendTimingReportToFisCommand.ExecuteAsync(null);
-            Assert.True(vm.IsReportSendConfirmationOpen);
-            vm.FisUploadTestMode = true;
-            Assert.False(vm.IsReportSendConfirmationOpen);
-            vm.IsReportSendConfirmationOpen = true;
-            await vm.ConfirmSendTimingReportCommand.ExecuteAsync(null);
-            Assert.False(vm.IsReportSendConfirmationOpen); Assert.Empty(handler.Calls); Assert.Null(vm.ReportSubmissionOutcome);
-            vm.FisUploadTestMode = false;
-            await vm.SendTimingReportToFisCommand.ExecuteAsync(null);
-            await vm.ConfirmSendTimingReportCommand.ExecuteAsync(null);
-            var outcome = Assert.IsType<FisUploadOutcome>(vm.ReportSubmissionOutcome);
+            await vm.TimingReport.SendTimingReportToFisCommand.ExecuteAsync(null);
+            Assert.True(vm.TimingReport.IsReportSendConfirmationOpen);
+            vm.Results.FisUploadTestMode = true;
+            Assert.False(vm.TimingReport.IsReportSendConfirmationOpen);
+            vm.TimingReport.IsReportSendConfirmationOpen = true;
+            await vm.TimingReport.ConfirmSendTimingReportCommand.ExecuteAsync(null);
+            Assert.False(vm.TimingReport.IsReportSendConfirmationOpen); Assert.Empty(handler.Calls); Assert.Null(vm.TimingReport.ReportSubmissionOutcome);
+            vm.Results.FisUploadTestMode = false;
+            await vm.TimingReport.SendTimingReportToFisCommand.ExecuteAsync(null);
+            await vm.TimingReport.ConfirmSendTimingReportCommand.ExecuteAsync(null);
+            var outcome = Assert.IsType<FisUploadOutcome>(vm.TimingReport.ReportSubmissionOutcome);
             Assert.True(outcome.IsError); Assert.Equal("XML not created", outcome.Title); Assert.False(outcome.IsTest); Assert.Equal("LIVE", outcome.Mode);
-            Assert.NotEmpty(outcome.Problems); Assert.Equal(outcome.Problems.Count, vm.ReportValidation.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+            Assert.NotEmpty(outcome.Problems); Assert.Equal(outcome.Problems.Count, vm.TimingReport.ReportValidation.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
             Assert.Contains("Nothing was sent", outcome.Hint, StringComparison.Ordinal);
-            Assert.Empty(handler.Calls); Assert.False(vm.IsReportBusy); Assert.False(vm.IsReportSubmitting);
+            Assert.Empty(handler.Calls); Assert.False(vm.TimingReport.IsReportBusy); Assert.False(vm.TimingReport.IsReportSubmitting);
             Assert.Empty(await workspace.ReadApprovedTimingReportsAsync(series.Competitions[0].Id));
 
             // Test mode needs no confirmation but an incomplete report is still never sent.
-            vm.FisUploadTestMode = true;
-            await vm.SendTimingReportToFisCommand.ExecuteAsync(null);
-            Assert.False(vm.IsReportSendConfirmationOpen);
-            Assert.True(vm.ReportSubmissionOutcome!.IsTest); Assert.StartsWith("TEST", vm.ReportSubmissionOutcome.Mode);
+            vm.Results.FisUploadTestMode = true;
+            await vm.TimingReport.SendTimingReportToFisCommand.ExecuteAsync(null);
+            Assert.False(vm.TimingReport.IsReportSendConfirmationOpen);
+            Assert.True(vm.TimingReport.ReportSubmissionOutcome!.IsTest); Assert.StartsWith("TEST", vm.TimingReport.ReportSubmissionOutcome.Mode);
             Assert.Empty(handler.Calls);
 
             // Save to XML says what is missing instead of writing a file.
-            await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
-            Assert.Contains("Complete the listed fields", vm.ReportStatus, StringComparison.Ordinal);
+            await vm.TimingReport.SaveTimingReportXmlCommand.ExecuteAsync(null);
+            Assert.Contains("Complete the listed fields", vm.TimingReport.ReportStatus, StringComparison.Ordinal);
             // Another refusal of the event file joins the missing fields in the list; the headline stays one sentence and the status bar shows an error.
-            Assert.Equal("Complete the listed fields before creating XML.", vm.ReportStatus);
-            Assert.Contains("Include every competition run before approving.", vm.ReportValidation, StringComparison.Ordinal);
-            Assert.True(vm.IsError);
+            Assert.Equal("Complete the listed fields before creating XML.", vm.TimingReport.ReportStatus);
+            Assert.Contains("Include every competition run before approving.", vm.TimingReport.ReportValidation, StringComparison.Ordinal);
+            Assert.True(vm.Window.IsError);
 
             // The view shows the verdict, the shared test mode card and the response button; the raw text is hidden.
-            var window = new Window { Width = 1280, Height = 900, Content = new TimingReportView { DataContext = vm } };
+            var window = new Window { Width = 1280, Height = 900, Content = new TimingReportView { DataContext = vm.TimingReport } };
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             try
             {
                 Assert.Equal("XML not created", window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Name == "FisOutcomeTitle").Text);
-                Assert.Same(vm.SaveTimingReportXmlCommand, window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "SaveTimingReportXmlButton").Command);
+                Assert.Same(vm.TimingReport.SaveTimingReportXmlCommand, window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "SaveTimingReportXmlButton").Command);
                 var send = window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "SendTimingReportToFisButton");
-                Assert.Same(vm.SendTimingReportToFisCommand, send.Command); Assert.Equal("Send to FIS · test", send.Content);
+                Assert.Same(vm.TimingReport.SendTimingReportToFisCommand, send.Command); Assert.Equal("Send to FIS · test", send.Content);
                 Assert.True(window.GetVisualDescendants().OfType<ComboBox>().Single(x => x.Name == "FisTestScenarioPicker").IsEffectivelyVisible);
                 Assert.False(window.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "TimingReportFisResponseBox").IsEffectivelyVisible);
                 Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "Create approved XML") || Equals(x.Content, "Export approved XML"));
-                vm.FisUploadTestMode = false; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                vm.Results.FisUploadTestMode = false; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 Assert.Equal("Send to FIS", send.Content);
 
                 // An answer from FIS reads as a verdict; the raw text appears on request.
-                vm.ReportSubmissionOutcome = new FisUploadOutcome(FisUploadTone.Success, "Results accepted by FIS", "FIS has stored and processed the results.", "", false, "LIVE",
+                vm.TimingReport.ReportSubmissionOutcome = new FisUploadOutcome(FisUploadTone.Success, "Results accepted by FIS", "FIS has stored and processed the results.", "", false, "LIVE",
                     "00000000-0000-0000-0000-0000000000c3", "FIN9991.xml", "10:00:00", "1 file · 0 queued · 1 processed · 0 rejected",
                     [new("FIN9991.xml", "Processed", FisUploadTone.Success, "File successfully saved!", "AL 2026 · codex 9991", "10:00:30")], [], "{\"uuid\":\"x\"}");
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
                 Assert.Contains("success", window.GetVisualDescendants().OfType<Border>().Single(x => x.Name == "FisOutcomeBanner").Classes);
                 var raw = window.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "TimingReportFisResponseBox");
                 Assert.False(raw.IsEffectivelyVisible);
-                Assert.Equal("View FIS response", vm.ReportFisResponseButtonLabel);
-                vm.ToggleReportFisResponseCommand.Execute(null); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
-                Assert.True(raw.IsEffectivelyVisible); Assert.Equal("{\"uuid\":\"x\"}", raw.Text); Assert.Equal("Hide FIS response", vm.ReportFisResponseButtonLabel);
+                Assert.Equal("View FIS response", vm.TimingReport.ReportFisResponseButtonLabel);
+                vm.TimingReport.ToggleReportFisResponseCommand.Execute(null); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+                Assert.True(raw.IsEffectivelyVisible); Assert.Equal("{\"uuid\":\"x\"}", raw.Text); Assert.Equal("Hide FIS response", vm.TimingReport.ReportFisResponseButtonLabel);
                 if (Environment.GetEnvironmentVariable("OPENSKITIME_M7_VISUAL_DIR") is { Length: > 0 } output)
                 {
                     Directory.CreateDirectory(output);
@@ -163,15 +163,15 @@ public partial class DesktopWorkflowTests
             await UntilTimingAsync(() => workspace.Timing.Snapshot!.NeedsReview == 120);
             await workspace.Timing.StopAsync();
 
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: new FisLocalStore(folder, new ReportSettingsCredential(), token), recentSeriesStore: new RecentSeriesStore(folder),
                 reportDefaultsStore: new TimingReportDefaultsStore(folder), submissionHttp: http);
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            vm.TimingOperator = "Synthetic operator";
-            await vm.SelectReportCompetitionAsync(competition);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            vm.Timing.TimingOperator = "Synthetic operator";
+            await vm.TimingReport.SelectReportCompetitionAsync(competition);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
 
-            var window = new Window { Width = 1280, Height = 900, Content = new TimingReportView { DataContext = vm } };
+            var window = new Window { Width = 1280, Height = 900, Content = new TimingReportView { DataContext = vm.TimingReport } };
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
             try
             {
@@ -187,24 +187,24 @@ public partial class DesktopWorkflowTests
                     Assert.DoesNotContain("PRIVATE", text, StringComparison.OrdinalIgnoreCase);
                     Assert.DoesNotContain("Synthetic operator", text, StringComparison.Ordinal);
                 }
-                string[] Validation() => vm.ReportValidation.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                string[] Validation() => vm.TimingReport.ReportValidation.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
                 // Save to XML: the blockers are listed next to the missing fields; the status line stays one short sentence.
-                await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
-                Assert.Equal("Complete the listed fields before creating XML.", vm.ReportStatus);
-                Assert.DoesNotContain('\n', vm.StatusMessage); Assert.True(vm.StatusMessage.Length < 200, vm.StatusMessage);
+                await vm.TimingReport.SaveTimingReportXmlCommand.ExecuteAsync(null);
+                Assert.Equal("Complete the listed fields before creating XML.", vm.TimingReport.ReportStatus);
+                Assert.DoesNotContain('\n', vm.Window.StatusMessage); Assert.True(vm.Window.StatusMessage.Length < 200, vm.Window.StatusMessage);
                 Assert.Contains(TimingReportReadiness.Headline, Validation());
                 AssertBlockersListed(Validation(), idle);
                 Assert.Empty(await workspace.ReadApprovedTimingReportsAsync(competition.Id));
 
                 // Send to FIS: the same blockers reach the outcome card, nothing is created and nothing leaves.
-                await vm.SendTimingReportToFisCommand.ExecuteAsync(null);
-                await vm.ConfirmSendTimingReportCommand.ExecuteAsync(null);
-                var outcome = Assert.IsType<FisUploadOutcome>(vm.ReportSubmissionOutcome);
+                await vm.TimingReport.SendTimingReportToFisCommand.ExecuteAsync(null);
+                await vm.TimingReport.ConfirmSendTimingReportCommand.ExecuteAsync(null);
+                var outcome = Assert.IsType<FisUploadOutcome>(vm.TimingReport.ReportSubmissionOutcome);
                 Assert.True(outcome.IsError); Assert.Equal("XML not created", outcome.Title);
                 Assert.Contains("Nothing was sent", outcome.Hint, StringComparison.Ordinal);
                 AssertBlockersListed(outcome.Problems, idle);
-                Assert.DoesNotContain('\n', vm.StatusMessage); Assert.True(vm.StatusMessage.Length < 200, vm.StatusMessage);
+                Assert.DoesNotContain('\n', vm.Window.StatusMessage); Assert.True(vm.Window.StatusMessage.Length < 200, vm.Window.StatusMessage);
                 Assert.Empty(handler.Calls); Assert.Empty(await workspace.ReadApprovedTimingReportsAsync(competition.Id));
 
                 // Both lists stay inside bounded scroll panels; the actions stay compact and visible.
@@ -257,28 +257,28 @@ public partial class DesktopWorkflowTests
             await UntilTimingAsync(() => workspace.Timing.Snapshot!.Results.Single(x => x.Bib == bib).Status == TimingStatus.Finished);
             await workspace.Timing.StopAsync();
 
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: new FisLocalStore(folder, new ReportSettingsCredential(), token), recentSeriesStore: new RecentSeriesStore(folder),
                 reportDefaultsStore: new TimingReportDefaultsStore(folder), submissionHttp: http);
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            vm.TimingOperator = "Synthetic operator";
-            await vm.SelectReportCompetitionAsync(competition);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            vm.Timing.TimingOperator = "Synthetic operator";
+            await vm.TimingReport.SelectReportCompetitionAsync(competition);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
 
-            await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
-            var fields = vm.ReportValidation.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-            Assert.True(fields.Length > 3, vm.ReportValidation);
-            Assert.Equal("Complete the listed fields before creating XML.", vm.ReportStatus);
-            Assert.Equal(vm.ReportStatus, vm.StatusMessage); Assert.True(vm.IsError);
-            Assert.DoesNotContain(TimingReportReadiness.Headline, vm.ReportValidation, StringComparison.Ordinal);
+            await vm.TimingReport.SaveTimingReportXmlCommand.ExecuteAsync(null);
+            var fields = vm.TimingReport.ReportValidation.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.True(fields.Length > 3, vm.TimingReport.ReportValidation);
+            Assert.Equal("Complete the listed fields before creating XML.", vm.TimingReport.ReportStatus);
+            Assert.Equal(vm.TimingReport.ReportStatus, vm.Window.StatusMessage); Assert.True(vm.Window.IsError);
+            Assert.DoesNotContain(TimingReportReadiness.Headline, vm.TimingReport.ReportValidation, StringComparison.Ordinal);
 
-            await vm.SendTimingReportToFisCommand.ExecuteAsync(null);
-            await vm.ConfirmSendTimingReportCommand.ExecuteAsync(null);
-            var outcome = Assert.IsType<FisUploadOutcome>(vm.ReportSubmissionOutcome);
+            await vm.TimingReport.SendTimingReportToFisCommand.ExecuteAsync(null);
+            await vm.TimingReport.ConfirmSendTimingReportCommand.ExecuteAsync(null);
+            var outcome = Assert.IsType<FisUploadOutcome>(vm.TimingReport.ReportSubmissionOutcome);
             Assert.Equal("XML not created", outcome.Title);
             Assert.Equal("Complete these fields first:", outcome.Detail);
             Assert.Equal(fields, outcome.Problems);
-            Assert.DoesNotContain('\n', vm.StatusMessage);
+            Assert.DoesNotContain('\n', vm.Window.StatusMessage);
             Assert.Empty(handler.Calls); Assert.Empty(await workspace.ReadApprovedTimingReportsAsync(competition.Id));
         }
         finally { Directory.Delete(folder, true); }

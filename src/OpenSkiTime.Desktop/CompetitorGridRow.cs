@@ -169,8 +169,8 @@ public sealed partial class CompetitorGridRow : ObservableObject
             if (!codeChanged && !IsFisPointsChanged) { UsePoints(); }
             else if (points != FisPoints)
             {
-                conflict("FIS points", MainViewModel.DescribePoints(FisPoints) ?? "None",
-                    MainViewModel.DescribePoints(points) ?? "None", UsePoints);
+                conflict("FIS points", CompetitorsViewModel.DescribePoints(FisPoints) ?? "None",
+                    CompetitorsViewModel.DescribePoints(points) ?? "None", UsePoints);
             }
         }
         SavedValues = saved;

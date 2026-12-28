@@ -10,14 +10,14 @@ namespace OpenSkiTime.Desktop;
 
 /// <summary>
 /// Edit result: classification, a start/finish time of day or an EET for one competitor. The Timing view opens it while
-/// <see cref="MainViewModel.ShowTimingClassificationEditor"/> is set and clears the flag when the operator closes it.
+/// <see cref="TimingViewModel.ShowTimingClassificationEditor"/> is set and clears the flag when the operator closes it.
 /// </summary>
 public sealed partial class TimingClassificationDialog : Window
 {
-    private MainViewModel? _viewModel;
+    private TimingViewModel? _viewModel;
 
     public static AutoCompleteFilterPredicate<object?> CompetitorFilter { get; } =
-        (search, item) => item is TimingGridRow row && MainViewModel.MatchesTimingCompetitor(row, search);
+        (search, item) => item is TimingGridRow row && TimingViewModel.MatchesTimingCompetitor(row, search);
 
     public TimingClassificationDialog()
     {
@@ -25,7 +25,7 @@ public sealed partial class TimingClassificationDialog : Window
         var competitor = this.FindControl<AutoCompleteBox>("TimingClassificationCompetitor")!;
         competitor.AddHandler(KeyDownEvent, ChooseCompetitor, RoutingStrategies.Tunnel);
         AddHandler(KeyDownEvent, OnDialogKey);
-        DataContextChanged += (_, _) => Watch(DataContext as MainViewModel);
+        DataContextChanged += (_, _) => Watch(DataContext as TimingViewModel);
         Opened += (_, _) =>
         {
             FitToScreen();
@@ -54,11 +54,11 @@ public sealed partial class TimingClassificationDialog : Window
         { Position = new Avalonia.PixelPoint(Position.X, Math.Max(area.Y, area.Bottom - height)); }
     }
 
-    private void Watch(MainViewModel? vm)
+    private void Watch(TimingViewModel? vm)
     {
-        if (_viewModel is not null) { _viewModel.PropertyChanged -= ShowStatus; _viewModel.EetRows.CollectionChanged -= ShowEetTarget; }
+        if (_viewModel is not null) { _viewModel.Views.Window.PropertyChanged -= ShowStatus; _viewModel.EetRows.CollectionChanged -= ShowEetTarget; }
         _viewModel = vm;
-        if (vm is not null) { vm.PropertyChanged += ShowStatus; vm.EetRows.CollectionChanged += ShowEetTarget; }
+        if (vm is not null) { vm.Views.Window.PropertyChanged += ShowStatus; vm.EetRows.CollectionChanged += ShowEetTarget; }
     }
 
     // The EET table lists the whole start order; keep the competitor with the missing time in view.
@@ -71,11 +71,11 @@ public sealed partial class TimingClassificationDialog : Window
     // Only messages raised while the dialog is open are shown here (a save, a lookup that found nobody).
     private void ShowStatus(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(MainViewModel.StatusMessage) or nameof(MainViewModel.IsError)) || _viewModel is not { } vm) { return; }
+        if (e.PropertyName is not (nameof(WindowViewModel.StatusMessage) or nameof(WindowViewModel.IsError)) || _viewModel is not { } vm) { return; }
         var message = this.FindControl<TextBlock>("TimingClassificationMessage")!;
-        message.Text = vm.StatusMessage;
-        message.IsVisible = vm.StatusMessage.Length > 0;
-        message.Foreground = (Avalonia.Media.IBrush?)this.FindResource(vm.IsError ? "ErrorBrush" : "MutedTextBrush");
+        message.Text = vm.Views.Window.StatusMessage;
+        message.IsVisible = vm.Views.Window.StatusMessage.Length > 0;
+        message.Foreground = (Avalonia.Media.IBrush?)this.FindResource(vm.Views.Window.IsError ? "ErrorBrush" : "MutedTextBrush");
     }
 
     private void ChooseCompetitor(object? sender, KeyEventArgs e)
@@ -131,7 +131,7 @@ public sealed partial class TimingClassificationDialog : Window
                 await vm.SaveTimingClassificationCommand.ExecuteAsync(null);
                 break;
         }
-        if (!vm.IsError) { FocusCompetitor(selectAll: true); }
+        if (!vm.Views.Window.IsError) { FocusCompetitor(selectAll: true); }
     }
 
     private void FocusCompetitor(bool selectAll)

@@ -27,9 +27,9 @@ public partial class DesktopWorkflowTests
             StartDeviceId: "100", FinishDeviceId: "101");
         var right = new CaptureOptions("MT1 · ALGE Results", "synthetic B", date,
             StartDeviceId: "200", FinishDeviceId: "100");
-        Assert.True(MainViewModel.SameLocalTimingEndpoint(left, right));
-        Assert.True(MainViewModel.SameLocalTimingEndpoint(right, left));
-        Assert.False(MainViewModel.SameLocalTimingEndpoint(left, right with { FinishDeviceId = "201" }));
+        Assert.True(TimingViewModel.SameLocalTimingEndpoint(left, right));
+        Assert.True(TimingViewModel.SameLocalTimingEndpoint(right, left));
+        Assert.False(TimingViewModel.SameLocalTimingEndpoint(left, right with { FinishDeviceId = "201" }));
     }
 
     [Fact]
@@ -110,8 +110,8 @@ public partial class DesktopWorkflowTests
         var date = new DateOnly(2026, 10, 3);
         var left = new CaptureOptions(leftSource, leftEndpoint, date, 0, 1, false, "test");
         var right = new CaptureOptions(rightSource, rightEndpoint, date, 0, 1, false, "test");
-        Assert.Equal(same, MainViewModel.SameLocalTimingEndpoint(left, right));
-        Assert.Equal(same, MainViewModel.SameLocalTimingEndpoint(right, left));
+        Assert.Equal(same, TimingViewModel.SameLocalTimingEndpoint(left, right));
+        Assert.Equal(same, TimingViewModel.SameLocalTimingEndpoint(right, left));
     }
     [AvaloniaFact]
     public async Task SettingsTabsSaveDefaultsAndTheApiKeyServesEquipmentWhileTheMemberTokenServesBothXmlArtifacts()
@@ -144,48 +144,48 @@ public partial class DesktopWorkflowTests
             var credentials = new ReportSettingsCredential(); var memberCredentials = new ReportSettingsCredential();
             var defaults = new TimingReportDefaultsStore(root);
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
                 fisStore: new FisLocalStore(root, credentials, memberCredentials), informationHttp: http, submissionHttp: http,
                 reportDefaultsStore: defaults, timingDeviceCache: new FisTimingDeviceCache(root), recentSeriesStore: new(root));
-            vm.ShowSettingsCommand.Execute(null);
-            var window = new Window { Content = new ScrollViewer { Content = new SettingsView { DataContext = vm } }, Width = 1100, Height = 900 };
+            vm.Navigation.ShowSettingsCommand.Execute(null);
+            var window = new Window { Content = new ScrollViewer { Content = new SettingsView { DataContext = vm.Settings } }, Width = 1100, Height = 900 };
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             var tabs = window.GetVisualDescendants().OfType<TabControl>().Single();
             Assert.Equal(s_reportSettingsTabs, tabs.Items.OfType<TabItem>().Select(x => x.Header!.ToString()).ToArray());
             // The Settings menu lists the same tabs in the same order, and About opens the last one.
             Assert.Equal(s_reportSettingsTabs, MainWindow.SettingsTabs);
-            Assert.Equal(MainViewModel.AboutSettingsTab, s_reportSettingsTabs.Length - 1);
+            Assert.Equal(SettingsViewModel.AboutSettingsTab, s_reportSettingsTabs.Length - 1);
             var keyBox = window.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "FisApiKeyInputBox");
             keyBox.Focus(); window.KeyTextInput("synthetic-shared-key"); Dispatcher.UIThread.RunJobs();
-            Assert.Equal("synthetic-shared-key", vm.FisApiKeyInput);
+            Assert.Equal("synthetic-shared-key", vm.Competitors.FisApiKeyInput);
             PressSettingsControl(window, window.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Save key")));
-            Assert.Equal("synthetic-shared-key", credentials.Read()); Assert.Equal("", vm.FisApiKeyInput);
+            Assert.Equal("synthetic-shared-key", credentials.Read()); Assert.Equal("", vm.Competitors.FisApiKeyInput);
             // The FIS Member Section token is a separate credential: saving it never touches the public API key.
             Assert.Null(memberCredentials.Read());
             var tokenBox = window.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "FisMemberTokenInputBox");
             tokenBox.Focus(); window.KeyTextInput("synthetic-member-token"); Dispatcher.UIThread.RunJobs();
             PressSettingsControl(window, window.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Save token")));
-            Assert.Equal("synthetic-member-token", memberCredentials.Read()); Assert.Equal("", vm.FisMemberTokenInput);
+            Assert.Equal("synthetic-member-token", memberCredentials.Read()); Assert.Equal("", vm.Competitors.FisMemberTokenInput);
             Assert.Equal("synthetic-shared-key", credentials.Read());
-            await vm.RefreshTimingDeviceHomologationsCommand.ExecuteAsync(null);
-            vm.ReportDefaultDevices[0].Brand = "SYNTHETIC";
-            vm.ReportDefaultDevices[0].SelectedModel = Assert.Single(vm.ReportDefaultDevices[0].ModelChoices);
-            Assert.Equal("SYN.001T.26", vm.ReportDefaultDevices[0].Homologation);
+            await vm.Settings.RefreshTimingDeviceHomologationsCommand.ExecuteAsync(null);
+            vm.Settings.ReportDefaultDevices[0].Brand = "SYNTHETIC";
+            vm.Settings.ReportDefaultDevices[0].SelectedModel = Assert.Single(vm.Settings.ReportDefaultDevices[0].ModelChoices);
+            Assert.Equal("SYN.001T.26", vm.Settings.ReportDefaultDevices[0].Homologation);
             tabs.SelectedIndex = 2; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.Contains(window.GetVisualDescendants().OfType<DataGrid>(), x => x.Name == "ReportEquipmentDefaultsGrid" && x.IsEffectivelyVisible);
-            vm.ReportDefaultChief.LastName = "synthetic chief"; vm.ReportDefaultChief.Nation = "fin";
-            vm.ReportDefaultTimekeeper.LastName = "synthetic timekeeper";
+            vm.Settings.ReportDefaultChief.LastName = "synthetic chief"; vm.Settings.ReportDefaultChief.Nation = "fin";
+            vm.Settings.ReportDefaultTimekeeper.LastName = "synthetic timekeeper";
             PressSettingsControl(window, window.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Save report defaults")));
             Assert.Equal("SYNTHETIC CHIEF", defaults.Load().ChiefOfTiming.LastName);
-            Assert.Equal("FIN", vm.ReportDefaults.ChiefOfTiming.Nation);
+            Assert.Equal("FIN", vm.Settings.ReportDefaults.ChiefOfTiming.Nation);
             Assert.Equal("SYN.001T.26", defaults.Load().TimerA.Homologation);
             Assert.Equal(2030, defaults.Load().TimerA.ValidUntilSeason);
             Assert.NotNull(defaults.Load().TimerA.HomologationRetrievedAt);
             var approval = new ApprovedResult(Guid.NewGuid(), Guid.NewGuid(), 1, Guid.NewGuid(), null,
                 "synthetic", DateTimeOffset.UnixEpoch, "Synthetic", "FIN9991.xml", Encoding.UTF8.GetBytes("<Synthetic />"), 1m, 1m);
-            var results = await vm.UploadApprovedFisArtifactTestAsync(new(approval.Id, approval.XmlFileName, approval.Xml));
+            var results = await vm.Results.UploadApprovedFisArtifactTestAsync(new(approval.Id, approval.XmlFileName, approval.Xml));
             Assert.Equal(1, results.Submission.Summary.Processed);
-            await vm.UploadApprovedFisArtifactTestAsync(new(Guid.NewGuid(), "FIN9991.timing.xml", Encoding.UTF8.GetBytes("<Synthetic />")));
+            await vm.Results.UploadApprovedFisArtifactTestAsync(new(Guid.NewGuid(), "FIN9991.timing.xml", Encoding.UTF8.GetBytes("<Synthetic />")));
             Assert.Equal(s_reportSettingsCalls, calls);
             tabs.SelectedIndex = 1; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.Contains(window.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "Add B Clock") && x.IsEffectivelyVisible);
@@ -209,23 +209,23 @@ public partial class DesktopWorkflowTests
             using var http = new HttpClient(handler);
             var credentials = new ReportSettingsCredential(); credentials.Save("synthetic-public-key");
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
                 fisStore: new FisLocalStore(root, credentials, new ReportSettingsCredential()), informationHttp: http, submissionHttp: http,
                 reportDefaultsStore: new TimingReportDefaultsStore(root), timingDeviceCache: new FisTimingDeviceCache(root), recentSeriesStore: new(root));
             var artifact = new ApprovedFisXmlArtifact(Guid.NewGuid(), "FIN9991.xml", Encoding.UTF8.GetBytes("<Synthetic />"));
             // Only the public API key is saved: nothing may be sent.
-            var missing = await Assert.ThrowsAsync<DomainValidationException>(() => vm.UploadApprovedFisArtifactTestAsync(artifact));
+            var missing = await Assert.ThrowsAsync<DomainValidationException>(() => vm.Results.UploadApprovedFisArtifactTestAsync(artifact));
             Assert.Contains("personal access token", missing.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(0, requests);
             // A rejected token explains that the public API key does not serve submissions.
-            vm.FisMemberTokenInput = "  synthetic-member-token  ";
-            vm.SaveFisMemberTokenCommand.Execute(null);
-            var rejected = await Assert.ThrowsAsync<FisSubmissionException>(() => vm.UploadApprovedFisArtifactTestAsync(artifact));
+            vm.Competitors.FisMemberTokenInput = "  synthetic-member-token  ";
+            vm.Competitors.SaveFisMemberTokenCommand.Execute(null);
+            var rejected = await Assert.ThrowsAsync<FisSubmissionException>(() => vm.Results.UploadApprovedFisArtifactTestAsync(artifact));
             Assert.Equal(1, requests);
             Assert.Contains("personal access token", rejected.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("public API key", rejected.Message, StringComparison.Ordinal);
-            vm.RemoveFisMemberTokenCommand.Execute(null);
-            Assert.Equal("Not configured", vm.FisMemberTokenStatus);
+            vm.Competitors.RemoveFisMemberTokenCommand.Execute(null);
+            Assert.Equal("Not configured", vm.Competitors.FisMemberTokenStatus);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -269,32 +269,33 @@ public partial class DesktopWorkflowTests
         try
         {
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
                 fisStore: new FisLocalStore(root, new ReportSettingsCredential()), recentSeriesStore: new(root));
             var stores = new Dictionary<string, ReportSettingsCredential>();
-            vm.LiveCredentialStore = target => stores.TryGetValue(target, out var store) ? store : stores[target] = new();
-            Assert.Equal(ProductInfo.DisplayName + " · FIS rules 2026-27", vm.WindowTitle);
-            vm.ShowSettingsCommand.Execute(null);
-            var window = new Window { Content = new ScrollViewer { Content = new SettingsView { DataContext = vm } }, Width = 1100, Height = 900 };
+            vm.Settings.LiveCredentialStore = target => stores.TryGetValue(target, out var store) ? store : stores[target] = new();
+            Assert.Equal(ProductInfo.DisplayName + " · FIS rules 2026-27", vm.Window.WindowTitle);
+            vm.Navigation.ShowSettingsCommand.Execute(null);
+            var window = new Window { Content = new ScrollViewer { Content = new SettingsView { DataContext = vm.Settings } }, Width = 1100, Height = 900 };
             window.Show();
             var tabs = window.GetVisualDescendants().OfType<TabControl>().Single();
-            tabs.SelectedIndex = MainViewModel.AboutSettingsTab; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            tabs.SelectedIndex = SettingsViewModel.AboutSettingsTab; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.Equal("OpenSkiTime", window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Name == "AboutProductText").Text);
             Assert.Contains("Version " + ProductInfo.Version, window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Name == "AboutVersionText").Text, StringComparison.Ordinal);
             var links = window.GetVisualDescendants().OfType<HyperlinkButton>().Where(x => x.NavigateUri is not null).Select(x => x.NavigateUri!.ToString()).ToArray();
             foreach (var url in new[] { ProductInfo.RepositoryUrl, ProductInfo.LicenseUrl, ProductInfo.ThirdPartyNoticesUrl, ProductInfo.IssuesUrl, ProductInfo.SecurityReportUrl, ProductInfo.PrivacyUrl, ProductInfo.WebsiteUrl })
             { Assert.Contains(url, links); }
             tabs.SelectedIndex = 3; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-            Assert.Equal("No publisher key saved for this server.", vm.LivePublisherKeyStatus);
-            vm.LivePublisherKeyInput = "ost_pk_synthetic-publisher-key-0123456789";
+            Assert.Equal("No publisher key saved for this server.", vm.Settings.LivePublisherKeyStatus);
+            const string syntheticValue = "ost_pk_synthetic-publisher-key-0123456789";
+            vm.Settings.LivePublisherKeyInput = syntheticValue;
             PressSettingsControl(window, window.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Save key")));
-            Assert.False(vm.IsError, vm.StatusMessage); Assert.Equal("", vm.LivePublisherKeyInput);
-            Assert.Equal("ost_pk_synthetic-publisher-key-0123456789", stores["OpenSkiTime.LiveTiming.PublisherKey:https://live.openskiti.me"].Read());
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage); Assert.Equal("", vm.Settings.LivePublisherKeyInput);
+            Assert.Equal(syntheticValue, stores["OpenSkiTime.LiveTiming.PublisherKey:https://live.openskiti.me"].Read());
             // Keys belong to one server origin: another server shows none until its own key is saved.
-            vm.LiveCloudEndpoint = "https://self-hosted.example.invalid/";
-            Assert.Equal("No publisher key saved for this server.", vm.LivePublisherKeyStatus);
-            vm.LiveCloudEndpoint = "https://LIVE.openskiti.me";
-            Assert.Equal("Publisher key saved for this server and Windows user.", vm.LivePublisherKeyStatus);
+            vm.Live.LiveCloudEndpoint = "https://self-hosted.example.invalid/";
+            Assert.Equal("No publisher key saved for this server.", vm.Settings.LivePublisherKeyStatus);
+            vm.Live.LiveCloudEndpoint = "https://LIVE.openskiti.me";
+            Assert.Equal("Publisher key saved for this server and Windows user.", vm.Settings.LivePublisherKeyStatus);
             PressSettingsControl(window, window.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Remove key")));
             Assert.Null(stores["OpenSkiTime.LiveTiming.PublisherKey:https://live.openskiti.me"].Read());
             window.Close();
@@ -308,26 +309,26 @@ public partial class DesktopWorkflowTests
         try
         {
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = "", OpenPath = "", BackupPath = "" },
                 fisStore: new FisLocalStore(root, new ReportSettingsCredential()), recentSeriesStore: new(root));
             var stores = new Dictionary<string, ReportSettingsCredential>();
-            vm.LiveCredentialStore = target => stores.TryGetValue(target, out var store) ? store : stores[target] = new();
-            vm.ShowSettingsCommand.Execute(null);
-            var window = new Window { Content = new ScrollViewer { Content = new SettingsView { DataContext = vm } }, Width = 1100, Height = 900 };
+            vm.Settings.LiveCredentialStore = target => stores.TryGetValue(target, out var store) ? store : stores[target] = new();
+            vm.Navigation.ShowSettingsCommand.Execute(null);
+            var window = new Window { Content = new ScrollViewer { Content = new SettingsView { DataContext = vm.Settings } }, Width = 1100, Height = 900 };
             window.Show();
             var tabs = window.GetVisualDescendants().OfType<TabControl>().Single();
             tabs.SelectedIndex = 3; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-            Assert.Equal("OpenAI", vm.LiveRadioKeyProvider!.Label);
-            Assert.Equal("No OpenAI key saved.", vm.LiveRadioKeyStatus);
-            vm.LiveRadioKeyInput = "short";
+            Assert.Equal("OpenAI", vm.Settings.LiveRadioKeyProvider!.Label);
+            Assert.Equal("No OpenAI key saved.", vm.Settings.LiveRadioKeyStatus);
+            vm.Settings.LiveRadioKeyInput = "short";
             PressSettingsControl(window, window.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Save radio key")));
-            Assert.True(vm.IsError);
-            vm.LiveRadioKeyProvider = vm.LiveRadioKeyChoices.Single(x => x.Provider == "azure");
-            vm.LiveRadioKeyInput = "synthetic-azure-speech-key-0123456789";
+            Assert.True(vm.Window.IsError);
+            vm.Settings.LiveRadioKeyProvider = vm.Settings.LiveRadioKeyChoices.Single(x => x.Provider == "azure");
+            vm.Settings.LiveRadioKeyInput = "synthetic-azure-speech-key-0123456789";
             PressSettingsControl(window, window.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Save radio key")));
-            Assert.False(vm.IsError, vm.StatusMessage); Assert.Equal("", vm.LiveRadioKeyInput);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage); Assert.Equal("", vm.Settings.LiveRadioKeyInput);
             Assert.Equal("synthetic-azure-speech-key-0123456789", stores["OpenSkiTime.LiveTiming.Radio:azure"].Read());
-            Assert.Equal("Azure AI Speech key saved for this Windows user.", vm.LiveRadioKeyStatus);
+            Assert.Equal("Azure AI Speech key saved for this Windows user.", vm.Settings.LiveRadioKeyStatus);
             Assert.False(stores.ContainsKey("OpenSkiTime.LiveTiming.Radio:openai") && stores["OpenSkiTime.LiveTiming.Radio:openai"].Exists());
             PressSettingsControl(window, window.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Remove radio key")));
             Assert.Null(stores["OpenSkiTime.LiveTiming.Radio:azure"].Read());
