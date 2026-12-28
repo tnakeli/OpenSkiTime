@@ -31,6 +31,10 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
     private IReadOnlyList<CategoryRuleValues> _preset = [];
     private AutomaticBackupSettings _backup = new(false, "");
     private readonly TestWeather _weather = new();
+    private const string SavedAccount = "synthetic-account";
+    private static readonly TimingConnection s_mt1 = new(TimingSourceType.AlgeResults)
+        { AlgeUsername = SavedAccount, AlgeDeviceId = "123" };
+    private TimingRoleConfiguration _devices = new([new(TimingRole.Start, s_mt1, 0), new(TimingRole.Finish, s_mt1, 1)]);
 
     private sealed class TestWeather : IWeatherService
     {
@@ -80,6 +84,15 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
                     if (FisPointsListReader.ArchiveId(_cache) != hash) { throw new SeriesConflictException(); }
                     _cache = bytes;
                     return Task.CompletedTask;
+                }), new ControlDevices(() => _devices, (change, _) =>
+                {
+                    Assert.Same(_devices, change.Expected);
+                    _devices = change.Settings;
+                    return Task.CompletedTask;
+                }, (account, _) =>
+                {
+                    Assert.Equal(SavedAccount, account);
+                    return Task.FromResult<IReadOnlyList<AccountDevice>>([new("123", "Trainer", "MT1")]);
                 }));
         _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access,
             (operation, ct) => operation.Execute(ct),
@@ -155,6 +168,16 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         Assert.Equal(ControlErrors.Blocked, (await Send("series.edit", edit, edit.request_id)).Error?.Code);
         Assert.Equal("Example", (await _workspace.ReadAsync()).Values.Name);
         _allow = true;
+        var settings = await Send("devices.list");
+        Assert.DoesNotContain(SavedAccount, settings.Result!.Value.GetRawText(), StringComparison.Ordinal);
+        var found = await Lookup("devices.fetch", new { request_id = Guid.NewGuid(), basis = settings.Basis, role = "Finish" });
+        Assert.Contains("Trainer", found.Page.Result!.Value.GetRawText(), StringComparison.Ordinal);
+        var rows = settings.Result.Value.GetProperty("assignments").GetRawText();
+        await Change("devices.configure", new { request_id = Guid.NewGuid(), basis = settings.Basis, assignments = rows, start_ms = 80 });
+        Assert.Equal(80, _devices.BackupWarnings.StartWarningMilliseconds);
+        Assert.Equal(SavedAccount, _devices.Start!.Connection.AlgeUsername);
+        var stale = new { request_id = Guid.NewGuid(), basis = settings.Basis, assignments = rows };
+        Assert.Equal(ControlErrors.Conflict, (await Send("devices.configure", stale, stale.request_id)).Error?.Code);
         await Change("series.edit", edit);
         Assert.Equal("North", (await _workspace.ReadAsync()).Values.Name);
         await Change("competitions.save", new
@@ -201,6 +224,10 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         Assert.Equal(1, _weather.Searches);
         Assert.Equal(["B", "A"], information.Runs[0].Forerunners!.Select(x => x.Letter));
         Assert.Empty(information.Runs[1].Forerunners!);
+        await Change("raceinfo.forerunner", new { request_id = Guid.NewGuid(), basis = await Basis("raceinfo.show", race),
+            race.competition, run = 2, action = "copy-first" });
+        var copiedRunners = (await _workspace.ReadRaceInformationAsync(competition.Id))!.Values;
+        Assert.Equal(["B", "A"], copiedRunners.Runs[1].Forerunners!.Select(x => x.Letter));
         await Change("raceinfo.forerunner", new { request_id = Guid.NewGuid(), basis = await Basis("raceinfo.show", race),
             race.competition, run = 1, action = "remove", letter = "A" });
         await Change("categories.save", new { request_id = Guid.NewGuid(), basis = await Basis("categories.list"),
@@ -308,7 +335,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         await CheckFissiRegistrationAsync();
         await CheckFisPointsAsync();
         await CheckStartListsAsync();
-        Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read && !c.Name.StartsWith("timing.", StringComparison.Ordinal))
+        Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read && c.Area != "timing")
             .Select(c => c.Name).Order(), _exercised.Order());
     }
 

@@ -30,7 +30,7 @@ public sealed partial class ChangeRequests
     private readonly ConcurrentDictionary<Guid, Lookup> _lookups = new();
 
     internal static bool IsLookup(string command) => command is "weather.places" or "weather.hours" or "fis.calendar" or
-        "fis.check" or "fis.race" or "fis.courses" or "fissi.preview" or "points.download";
+        "fis.check" or "fis.race" or "fis.courses" or "fissi.preview" or "points.download" or "devices.fetch";
 
     private const string LookupUnavailable = "This lookup is unavailable or has expired. Start a new lookup.";
 

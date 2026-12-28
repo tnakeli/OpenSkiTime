@@ -23,6 +23,11 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { throw new ControlException(ControlErrors.Blocked, "Only the operator can do this in OpenSkiTime."); }
         if (changes() is not { } coordinator)
         { throw new ControlException(ControlErrors.Blocked, "Change access is off. The operator can allow changes in Settings."); }
+        if (command.Name == "devices.configure")
+        {
+            return coordinator.SubmitLocalAsync(client, request,
+                _ => Task.FromResult(reads.Devices.Configure(client, workspace, command, request, reads.Files, reads.CaptureNeedsStorage())), ct);
+        }
         if (command.Name == "timing.retry-storage")
         { return coordinator.SubmitLocalAsync(client, request, _ => Task.FromResult(PrepareStorageRetry(client, command, request)), ct); }
         if (command.Name is "timing.late-entry" or "timing.set-aside")

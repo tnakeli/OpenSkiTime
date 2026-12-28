@@ -18,6 +18,8 @@ public sealed record DesktopStatus
     public IReadOnlyList<string> RecentFiles { get; init; } = [];
     public IReadOnlyList<DeviceStatus> Devices { get; init; } = [];
     public IReadOnlyList<CaptureRoleStatus> Clocks { get; init; } = [];
+    public string? DeviceVersion { get; init; }
+    public IReadOnlyList<string> UsbIds { get; init; } = [];
     public IReadOnlyList<string> Ports { get; init; } = [];
     public IReadOnlyList<LiveChannelStatus> Channels { get; init; } = [];
     public IReadOnlyList<SetupItem> TimingReportSetup { get; init; } = [];
@@ -27,8 +29,9 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
     IControlAuditReader audit, Func<string, DesktopStatus> desktop,
     Func<PdfReportSource, PdfReportDescriptor, PdfReportStatus> pdfStatus, Func<ChangeRequests?>? changes = null,
     ControlFiles? files = null, ControlPreferences? preferences = null, SkiAlpProControl? skiAlpPro = null,
-    ControlPoints? points = null) : IControlDispatcher
+    ControlPoints? points = null, ControlDevices? devices = null) : IControlDispatcher
 {
+    internal ControlDevices Devices => devices ?? throw new ControlException(ControlErrors.Blocked, "Device settings are unavailable.");
     internal ControlPoints Points => points is not null && changes?.Invoke() is not null ? points
         : throw new ControlException(ControlErrors.Blocked, "Local FIS list access requires change access in OpenSkiTime.");
     internal SkiAlpProControl TestImport => skiAlpPro ?? throw new ControlException(ControlErrors.Blocked, "Test import is unavailable.");
@@ -85,7 +88,11 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
         if (query.Name == "devices.list")
         {
             var state = desktop(query.Name);
-            return query.Answer(new { state.Devices, state.Ports, state.Clocks });
+            var saved = devices?.Load();
+            query.Basis = ControlDevices.Basis(query.Basis, saved);
+            if (state.DeviceVersion is not null && state.DeviceVersion != query.Basis.Evidence) { throw ReadQuery.Conflict(); }
+            return query.Answer(new { state.Devices, state.Ports, state.UsbIds, state.Clocks,
+                assignments = saved?.Assignments.Select(ControlDevices.Describe), warnings = saved?.BackupWarnings });
         }
         if (query.Name == "live.status") { return query.Answer(new { session.Published, desktop(query.Name).Channels }); }
         if (session.Series is null) { throw new ControlException(ControlErrors.Blocked, "Open an event series in OpenSkiTime first."); }

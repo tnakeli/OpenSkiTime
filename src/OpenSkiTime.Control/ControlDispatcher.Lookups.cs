@@ -14,6 +14,7 @@ public sealed partial class ControlDispatcher
         { throw new ControlException(ControlErrors.Blocked, "Timing is waiting for storage. Check app.status."); }
         var generation = workspace.Session.Generation;
         var series = workspace.Session.Series;
+        if (command.Name == "devices.fetch") { return reads.Devices.Fetch(client, workspace, args); }
         if (command.Area == "fis")
         { return await PrepareFisLookupAsync(client.Instance, command, args, coordinator, ct); }
         if (command.Name == "fissi.preview")

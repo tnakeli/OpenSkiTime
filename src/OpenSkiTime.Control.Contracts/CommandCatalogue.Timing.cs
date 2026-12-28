@@ -4,6 +4,15 @@ public static partial class CommandCatalogue
 {
     private static IEnumerable<ControlCommand> TimingChanges()
     {
+        yield return new("devices.configure", RiskClass.Change, "Replace the saved roles on this computer when all clocks and device reads are stopped.",
+            Saved, RequestId, Basis("devices.list"),
+            new("assignments", ParameterKind.Text, "JSON array of {role,source,channel}. Roles Start, Finish, i1…i20, BackupStart, BackupFinish, HandStart, HandFinish. Sources Simulator, TimyUsb (optional usbId), Mt1Serial (port, optional baudRate), ReplayFile (path), AlgeResults (accountFrom saved role, deviceId).") { Required = true },
+            new("start_ms", ParameterKind.WholeNumber, "B start warning in milliseconds.") { Minimum = 1, Maximum = 10000 },
+            new("finish_ms", ParameterKind.WholeNumber, "B finish warning in milliseconds.") { Minimum = 1, Maximum = 10000 },
+            new("wait_seconds", ParameterKind.WholeNumber, "Missing signal wait in seconds.") { Minimum = 1, Maximum = 300 });
+        yield return new("devices.fetch", RiskClass.Change, "Fetch MT1 device IDs and names from ALGE Results using the saved account of a role.",
+            "operation ID, state and expiry. Use requests.wait, then lookups.show.", RequestId, Basis("devices.list"),
+            new("role", ParameterKind.Text, "A saved ALGE Results role such as Start or HandFinish.") { Required = true });
         CommandParameter[] run = [RequestId, Basis("timing.state for this run"), s_competition, s_run, s_list with { Required = true }];
         CommandParameter role = new("role", ParameterKind.Choice, "One clock, including all its device connections.")
             { Required = true, Choices = ["A", "B", "HandStart", "HandFinish"] };

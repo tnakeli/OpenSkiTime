@@ -45,7 +45,8 @@ public sealed partial class MainViewModel
                 new SkiAlpProControl(() => _uiPreferences.Load().AdvancedMode, new AlgeDecoderFactory(),
                     SkiAlpProFileReader.ReadCheckedAsync, ReadStoredPointsLists, ImportTestRaceFromClientAsync),
                 new ControlPoints(_fisStore.LoadList, (date, token) => new FisPointsDownloader(_pointsHttp)
-                    .DownloadAsync(date, _fisStore.ReadApiKey() ?? "", token), StorePointsFromClientAsync));
+                    .DownloadAsync(date, _fisStore.ReadApiKey() ?? "", token), StorePointsFromClientAsync),
+                new ControlDevices(() => timingPreferencesStore?.Load(), SetDevicesFromClientAsync, FetchDevicesFromClientAsync));
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync,
                 new WeatherBrowseClient(_informationHttp), new FisEventService(_informationHttp, _fisStore.ReadApiKey),
                 new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey), () => _fisList, Capture, TimingFromClientAsync);
@@ -160,10 +161,16 @@ public sealed partial class MainViewModel
                 ? Competitions.FirstOrDefault(x => x.Id == id) ?? throw new SeriesConflictException() : null;
             if (view == ControlView.AuditTrail && !AdvancedMode)
             { throw new ControlException(ControlErrors.Blocked, "The audit trail requires advanced mode."); }
+            if (view == ControlView.TimingDevices) { CheckDeviceEditors(); }
             await LeaveTimingFromClientAsync(target, ct);
             _changingSeriesFile = ChangingEventFromClient = true;
             try
             {
+                if (view == ControlView.TimingDevices)
+                {
+                    CheckDeviceEditors();
+                    if (timingPreferencesStore?.Load() is not null) { LoadTimingPreferences(); }
+                }
                 if (view is ControlView.StartLists or ControlView.RunInput)
                 {
                     SetStatus($"Opening {race!.Values.ShortLabel} · Run {target.Run}…");
@@ -414,10 +421,13 @@ public sealed partial class MainViewModel
             var devices = ReportDevices(saved).Take(names.Length).Select((d, i) => (names[i], d.Brand, d.Model)).ToArray();
             return new() { TimingReportSetup = RaceSetupChecklist.TimingReport(saved.ChiefOfTiming.LastName, saved.Timekeeper.LastName, devices) };
         }
-        var assignments = timingPreferencesStore?.Load()?.Assignments ?? [];
+        var configuration = timingPreferencesStore?.Load();
+        var assignments = configuration?.Assignments ?? [];
         return new()
         {
             // Enumerating serial ports does not open a device. The UI cache may never have been populated.
+            DeviceVersion = ControlDevices.Version(configuration),
+            UsbIds = _deviceCatalog.TimyUsbDevices().Select(x => x.Id).ToArray(),
             Ports = _deviceCatalog.SerialPorts().Select(x => x.Name).ToArray(),
             Devices = assignments.Select(DescribeDevice).ToArray(),
             Clocks = Enum.GetValues<CaptureRole>().Select(Capture.RoleStatus).ToArray()

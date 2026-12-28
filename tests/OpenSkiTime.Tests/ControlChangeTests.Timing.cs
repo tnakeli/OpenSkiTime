@@ -10,6 +10,29 @@ namespace OpenSkiTime.Tests;
 public sealed partial class ControlChangeTests
 {
     [Fact]
+    public async Task TimingDevicesRejectSecretFieldsMissingChannelsAndProtectedReplayPaths()
+    {
+        _allow = true;
+        var basis = await Basis("devices.list");
+        var saved = _devices;
+        async Task<string?> Attempt(string assignments)
+        {
+            var id = Guid.NewGuid();
+            var response = await Send("devices.configure", new { request_id = id, basis, assignments }, id);
+            Assert.Same(saved, _devices);
+            return response.Error?.Code;
+        }
+        const string first = """{"role":"Start","source":"Simulator","channel":0}""";
+        Assert.Equal(ControlErrors.Invalid, await Attempt("[" + first + """,{"role":"Finish","source":"Simulator","channel":1,"password":"never"}]"""));
+        Assert.Equal(ControlErrors.Invalid, await Attempt("[" + first + """,{"role":"Finish","source":"Simulator"}]"""));
+        Assert.Equal(ControlErrors.Invalid, await Attempt("[" + first + """,{"role":"Finish","source":"Simulator","channel":1,"channel":2}]"""));
+        var path = Path.Combine(_root.FullName, "settings", "replay.txt");
+        string[] roles = ["Start", "Finish"];
+        var replay = roles.Select((role, i) => new { role, source = "ReplayFile", path, channel = i });
+        Assert.Equal(ControlErrors.Blocked, await Attempt(System.Text.Json.JsonSerializer.Serialize(replay)));
+    }
+
+    [Fact]
     public async Task TimingLateEntryRefreshesTheRunAndSettingAsidePreservesTrainingEvidence()
     {
         _allow = true;

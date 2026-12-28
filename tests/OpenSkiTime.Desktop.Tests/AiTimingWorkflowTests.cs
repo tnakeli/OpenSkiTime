@@ -21,10 +21,7 @@ public partial class DesktopWorkflowTests
             var preferences = new UiPreferencesStore(local);
             preferences.SaveAiControl(true, true);
             var devices = new TimingPreferencesStore(local);
-            var simulator = new TimingConnection(TimingSourceType.Simulator);
-            devices.Save(new([new(TimingRole.Start, simulator, 0), new(TimingRole.Finish, simulator, 1),
-                new(TimingRole.BackupStart, simulator, 0), new(TimingRole.BackupFinish, simulator, 1),
-                new(TimingRole.HandStart, simulator, 0), new(TimingRole.HandFinish, simulator, 1)]));
+            var roles = new[] { "Start", "Finish", "BackupStart", "BackupFinish", "HandStart", "HandFinish" };
             var (workspace, vm) = await CreateTimingRunAsync(root, uiPreferencesStore: preferences, timingPreferencesStore: devices);
             await using var lifetime = workspace;
             using var window = vm;
@@ -34,6 +31,18 @@ public partial class DesktopWorkflowTests
             await vm.ShowCompetitorsCommand.ExecuteAsync(null);
             await vm.TimingListeningTask;
             Assert.False(timing.IsActive);
+
+            async Task<ControlReply> Configure(int threshold)
+            {
+                var request = Guid.NewGuid();
+                var settings = await ControlCall(local, "devices.list", new { });
+                var rows = roles.Select((role, i) => new { role, source = "Simulator", channel = i % 2 });
+                return await ControlCall(local, "devices.configure", new { request_id = request, basis = settings.Basis,
+                    assignments = JsonSerializer.Serialize(rows), start_ms = threshold }, request);
+            }
+            Assert.Null((await Configure(60)).Error);
+            Assert.Equal(60, vm.BackupStartWarningMilliseconds);
+            Assert.Equal(6, devices.Load()!.Assignments.Count);
 
             async Task<Dictionary<string, object>> Args(object? more = null)
             {
@@ -56,6 +65,8 @@ public partial class DesktopWorkflowTests
             Assert.True(vm.IsTimingSection);
             Assert.True(timing.IsReceiving);
             await WaitTimingAsync(vm, () => Enum.GetValues<AuxiliaryTimingRole>().All(x => workspace.Auxiliary!.State(x).IsReceiving));
+            Assert.Equal(ControlErrors.Blocked, (await Configure(70)).Error?.Code);
+            Assert.Equal(60, devices.Load()!.BackupWarnings.StartWarningMilliseconds);
             var bib = timing.Snapshot!.StartOrder[0];
             var held = await Args(new { position = "start", bib });
             Assert.Equal(ControlErrors.Blocked, (await Send("expect", held)).Error?.Code);
@@ -103,6 +114,15 @@ public partial class DesktopWorkflowTests
             var pulses = await workspace.ReadTimingAsync(list);
             Assert.Equal(2, pulses.Packets.Count);
             Assert.Contains("11:12:13.1234567", System.Text.Encoding.ASCII.GetString(pulses.Packets[0].Bytes), StringComparison.Ordinal);
+
+            // A second window changed the saved settings while this window still has the old editors.
+            var changed = devices.Load()! with { BackupWarnings = new(70, 120, 6) };
+            new TimingPreferencesStore(local).Save(changed);
+            vm.BackupStartWarningMilliseconds = 80;
+            Assert.False(vm.SaveTimingSettings());
+            Assert.Equal(80, vm.BackupStartWarningMilliseconds);
+            Assert.Equal(70, devices.Load()!.BackupWarnings.StartWarningMilliseconds);
+            Assert.Equal(ControlErrors.Blocked, (await Configure(90)).Error?.Code);
         }
         finally { Directory.Delete(root, true); }
     }
