@@ -154,6 +154,15 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
             return revision;
         }, ct);
 
+    /// <summary>Start the season with its default age classes in the same commit as the event and races.</summary>
+    public Task<SeriesDetails> CreateSeasonAsync(string path, SeriesValues values, IReadOnlyList<CompetitionValues>? competitions,
+        CommandContext context, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return CreateAsync(path, values, competitions,
+            DefaultCategories.ForSeason(FisSeason.FromSeries(values.Season, values.StartDate)), context, ct);
+    }
+
     public async Task<SeriesDetails> CreateAsync(string path, SeriesValues values,
         IReadOnlyList<CompetitionValues>? competitions, IReadOnlyList<CategoryRuleValues>? categories, CommandContext context,
         CancellationToken ct = default)

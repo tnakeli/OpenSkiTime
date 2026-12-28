@@ -288,22 +288,26 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             // Every season starts with its age classes; the rules can be changed or replaced in Competitors.
             var previous = CurrentSeries;
             var create = Command();
-            var details = await workspace.CreateAsync(path, values, _pendingCalendarCompetitions,
-                DefaultCategories.ForSeason(FisSeason.FromSeries(values.Season, values.StartDate)), create);
+            var details = await workspace.CreateSeasonAsync(path, values, _pendingCalendarCompetitions, create);
             RecordFileChange(previous, details, create);
-            FileLabel = workspace.FilePath ?? FileLabel;
-            var (backupReady, previousBackupFinished) = ChangeSeriesBackup(newlyCreated: true);
-            await backupReady;
-            Apply(details);
-            IsOpen = true;
-            IsCreatingNew = false;
-            await LoadCompetitorDeskAsync();
-            SelectedCompetitionsTab = 0;
-            SwitchSection(WorkspaceSection.Competitions);
-            RememberCurrentFile();
-            SetStatus("Event series created and saved.");
-            await previousBackupFinished;
+            await ShowCreatedSeriesAsync(details);
         });
+    }
+
+    private async Task ShowCreatedSeriesAsync(SeriesDetails details)
+    {
+        FileLabel = workspace.FilePath ?? FileLabel;
+        var (backupReady, previousBackupFinished) = ChangeSeriesBackup(newlyCreated: true);
+        await backupReady;
+        Apply(details);
+        IsOpen = true;
+        IsCreatingNew = false;
+        await LoadCompetitorDeskAsync();
+        SelectedCompetitionsTab = 0;
+        SwitchSection(WorkspaceSection.Competitions);
+        RememberCurrentFile();
+        SetStatus("Event series created and saved.");
+        await previousBackupFinished;
     }
 
     [RelayCommand]
@@ -351,6 +355,11 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             details = await workspace.OpenAsync(path);
         }
         RecordFileChange(previous, details);
+        await ShowOpenedSeriesAsync(details);
+    }
+
+    private async Task ShowOpenedSeriesAsync(SeriesDetails details)
+    {
         var (backupReady, previousBackupFinished) = ChangeSeriesBackup();
         ClearActiveRace();
         ResetTimingUi();
@@ -396,34 +405,39 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             var previous = CurrentSeries;
             await workspace.CloseAsync();
             RecordFileChange(previous, null);
-            var backupFinished = ChangeSeriesBackup().PreviousFinished;
-            StopInformationTracking(); _informationKey = null; _informationCompetition = null; _setupCompetitionId = null;
-            ClearActiveRace();
-            ResetTimingUi();
-            ClearCustomPdfs();
-            _settingDraw = true;
-            DrawCompetition = null;
-            DrawRevision = null;
-            DrawEntries.Clear();
-            DrawStartListRows.Clear();
-            DrawResults.Clear();
-            _drawDesk = null;
-            _sourceRun = null;
-            _drawLoad++;
-            _settingDraw = false;
-            ClearCompetitorDesk();
-            Competitions.Clear();
-            FisCompetitions.Clear();
-            ResultsCompetition = null;
-            SelectedCompetition = null;
-            IsCompetitionEditing = false;
-            IsOpen = false;
-            ActiveSection = WorkspaceSection.Series;
-            FileLabel = "No series file open";
-            StartNewSeries();
-            SetStatus("Event series closed. All completed changes are saved.");
-            await backupFinished;
+            await ShowClosedSeriesAsync();
         });
+    }
+
+    private async Task ShowClosedSeriesAsync()
+    {
+        var backupFinished = ChangeSeriesBackup().PreviousFinished;
+        StopInformationTracking(); _informationKey = null; _informationCompetition = null; _setupCompetitionId = null;
+        ClearActiveRace();
+        ResetTimingUi();
+        ClearCustomPdfs();
+        _settingDraw = true;
+        DrawCompetition = null;
+        DrawRevision = null;
+        DrawEntries.Clear();
+        DrawStartListRows.Clear();
+        DrawResults.Clear();
+        _drawDesk = null;
+        _sourceRun = null;
+        _drawLoad++;
+        _settingDraw = false;
+        ClearCompetitorDesk();
+        Competitions.Clear();
+        FisCompetitions.Clear();
+        ResultsCompetition = null;
+        SelectedCompetition = null;
+        IsCompetitionEditing = false;
+        IsOpen = false;
+        ActiveSection = WorkspaceSection.Series;
+        FileLabel = "No series file open";
+        StartNewSeries();
+        SetStatus("Event series closed. All completed changes are saved.");
+        await backupFinished;
     }
 
     [RelayCommand]
