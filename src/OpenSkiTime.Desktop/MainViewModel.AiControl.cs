@@ -21,7 +21,8 @@ public sealed partial class MainViewModel
     private bool _refreshingControl;
     private bool _savingAccess;
     private DispatcherTimer? _controlTimer;
-    private volatile LiveChannelStatus[] _controlChannels = [];
+    private sealed record PanelStatus(long Generation, DesktopStatus State);
+    private volatile PanelStatus? _controlPanelStatus;
     private bool _controlDisposed;
     private bool _retryDisable;
 
@@ -434,7 +435,8 @@ public sealed partial class MainViewModel
     {
         if (command == "timing.clocks") { return new() { Warnings = _controlAlerts }; }
         if (command == "series.recent") { return new() { RecentFiles = _recentSeriesStore.RecordedPaths() }; }
-        if (command == "live.status") { return new() { Channels = _controlChannels, Live = _controlReview }; }
+        if (command == "live.status")
+        { return _controlPanelStatus is { } panel && panel.Generation == workspace.Session.Generation ? panel.State : new(); }
         if (command == "competitions.checklist")
         {
             var saved = _reportDefaultsStore.Load();

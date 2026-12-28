@@ -80,6 +80,20 @@ public sealed partial class LiveControlSession : IAsyncDisposable
                 _series = series;
             }
             if (input.Action == ControlPanelAction.Reviewed) { return await ReviewedAsync(input).ConfigureAwait(false); }
+            // Only a client activation carries a projection. Unlike an operator race switch it
+            // must never move a running feed or change entry visibility, even after a stale poll.
+            if (input.Action == ControlPanelAction.Activate && input.CompetitionId is { } target)
+            {
+                var same = target == _competitionId;
+                if (!same && _channels.Any(x => x.Publishing) ||
+                    (input.Snapshot?.Version ?? input.PreDraw?.Version ?? -1) <= _lastSnapshotVersion ||
+                    input.PreDraw is { } draw && (draw.EntriesPublished != (same && _preDraw?.EntriesPublished == true) ||
+                        !draw.EntriesPublished && draw.Entries.Length != 0 || same && _snapshot is not null))
+                { return ReadState(input.RequestId) with { ReviewChanged = true, Review = Describe(_form) }; }
+            }
+            if (input.Action is ControlPanelAction.Start or ControlPanelAction.Refresh && input.CompetitionId is { } prepared &&
+                _competitionId != prepared && (input.Snapshot?.Version ?? input.PreDraw?.Version ?? -1) <= _lastSnapshotVersion)
+            { throw new LiveValidationException("The selected live competition changed. Review it and try again."); }
             if (input.Action == ControlPanelAction.State && input.Settings is { } initial && _form is null)
             { SetForm(initial, false); }
             var restart = Array.Empty<(ChannelState Channel, LiveConnectionSettings Settings)>();
@@ -99,10 +113,7 @@ public sealed partial class LiveControlSession : IAsyncDisposable
                 if (input.CompetitionId is null) { throw new LiveValidationException("Competition identity missing."); }
                 if (_competitionId != input.CompetitionId) { restart = await SwitchCompetitionAsync(input.CompetitionId.Value).ConfigureAwait(false); }
                 _ledgerPipe = input.LedgerPipe ?? _ledgerPipe;
-                _snapshot = snapshot; _preDraw = null;
-                _lastSnapshotVersion = snapshot.Version;
-                foreach (var channel in _channels) { channel.Process.Offer(snapshot); }
-                _radio.Offer(snapshot);
+                OfferSnapshot(snapshot);
             }
             if (restart.Length > 0) { await RestartAsync(restart).ConfigureAwait(false); }
             if (input.PdfSelection is { } documents && documents.CompetitionId == _competitionId)
@@ -144,6 +155,14 @@ public sealed partial class LiveControlSession : IAsyncDisposable
         finally { _gate.Release(); }
         return ReadState(input.RequestId);
     }
+    private void OfferSnapshot(LiveSnapshot snapshot)
+    {
+        _snapshot = snapshot; _preDraw = null;
+        _lastSnapshotVersion = snapshot.Version;
+        foreach (var channel in _channels) { channel.Process.Offer(snapshot); }
+        _radio.Offer(snapshot);
+    }
+
     private async Task StartChannelAsync(ChannelState selected, LiveConnectionSettings settings)
     {
         var state = _snapshot;

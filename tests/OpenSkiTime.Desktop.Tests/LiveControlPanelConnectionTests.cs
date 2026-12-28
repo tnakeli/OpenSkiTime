@@ -41,6 +41,16 @@ public sealed class LiveControlPanelConnectionTests
         Assert.Empty(started.Error);
         Assert.Equal("9999", started.Review!.Fis.ActiveCodex);
         await ProcessFixture.Until(() => !fis.Codexes.IsEmpty && session.ReadState().Channels[2].Health.LastSuccessfulPublish is not null);
+        // A live.open prepared while the channels were still stopped arrives just after Start.
+        var switchRace = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Activate, Guid.NewGuid(), FisRace(2, "4321")));
+        Assert.True(switchRace.ReviewChanged);
+        Assert.Equal(race, session.CompetitionId);
+        Assert.True(switchRace.Review!.Fis.Publishing);
+        Assert.Equal(started.Channels[2].ProcessId, switchRace.Channels[2].ProcessId);
+        var staleStart = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Reviewed, race, FisRace(2, "4321"),
+            Instruction: new(switchRace.Review, LiveAction.Start, PublisherKind.FisHttps)));
+        Assert.True(staleStart.ReviewChanged);
+        Assert.Equal("1234", session.Snapshot!.Competition.Codex);
         var detached = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Reviewed, race,
             Instruction: new(session.ReadState().Review!, LiveAction.DetachFis), DetachThrough: 2));
         Assert.Null(detached.Review!.Fis.Codex);
@@ -70,6 +80,12 @@ public sealed class LiveControlPanelConnectionTests
                 PreDraw: before, SeriesId: Guid.NewGuid()));
             var expected = state.Review!;
             var published = before with { Version = 2, EntriesPublished = true };
+            foreach (var target in new[] { race, Guid.NewGuid() })
+            {
+                var open = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Activate, target, PreDraw: published));
+                Assert.True(open.ReviewChanged);
+                Assert.Same(before, session.PreDraw);
+            }
             var request = new ControlPanelInput(Guid.NewGuid(), ControlPanelAction.Reviewed, race, PreDraw: published,
                 Instruction: new(expected, LiveAction.Entries, Entries: true));
             var vm = new PanelViewModel(session);

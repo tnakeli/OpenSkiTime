@@ -24,8 +24,8 @@ public sealed partial class MainViewModel
                 Check();
                 if (work.Instruction is not { } instruction)
                 {
-                    await OpenLiveFromClientAsync(work.Competition, ct);
-                    Check();
+                    _stagingLive = true;
+                    await OpenLiveFromClientAsync(work.Competition, Check, ct);
                     return;
                 }
                 if (_livePanel is not { IsConnected: true } panel || _liveGeneration != workspace.Session.Generation ||
@@ -34,7 +34,9 @@ public sealed partial class MainViewModel
 
                 CompetitionDetails? race = null;
                 LivePreDraw? entries = null;
+                LiveProjection? projection = null;
                 var refresh = instruction.Action is LiveAction.Start or LiveAction.Refresh;
+                _stagingLive = refresh || instruction.Action == LiveAction.Entries;
                 if (instruction.Action == LiveAction.Entries || refresh && instruction.Expected.PreDraw)
                 {
                     if (_preDrawCompetition is not { } before || before.Id != work.Competition) { throw new SeriesConflictException(); }
@@ -42,26 +44,27 @@ public sealed partial class MainViewModel
                 }
                 else if (refresh)
                 {
-                    if (TimingCompetition?.Id != work.Competition) { throw new SeriesConflictException(); }
-                    await BuildLiveSnapshotAsync();
-                    Check();
-                    var state = await panel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.State, work.Competition,
-                        _liveSnapshot, LedgerPipe: _liveLedger?.Name), ct);
-                    if (state.Review != instruction.Expected) { throw new SeriesConflictException(); }
+                    if (TimingCompetition is not { } timed || timed.Id != work.Competition) { throw new SeriesConflictException(); }
+                    projection = await ReadLiveSnapshotAsync(timed, instruction.Expected.TimeZone);
                 }
                 if (work.Announcement is not null && !HasLiveAnnouncementSession(work.Competition))
                 { throw new ControlException(ControlErrors.Blocked, "Start a Live session that supports announcements for this race."); }
                 Check();
                 var result = await panel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Reviewed, work.Competition,
-                    PreDraw: entries, Instruction: instruction,
+                    Snapshot: projection?.State, PreDraw: entries, Instruction: instruction,
                     DetachThrough: instruction.Action == LiveAction.DetachFis ? _liveVersion : null), ct);
-                Check();
-                if (_livePanel != panel || result.ReviewChanged || LiveCompetitionId != work.Competition)
-                { throw new SeriesConflictException(); }
+                // A file dialog may be waiting for this request to finish. A confirmed side effect
+                // must still be recorded, even if the operator has just asked to leave this file.
+                if (result.ReviewChanged) { throw new SeriesConflictException(); }
+                if (_livePanel != panel || _liveGeneration != workspace.Session.Generation || LiveCompetitionId != work.Competition)
+                { throw new IOException("The Live panel changed during the request."); }
                 if (result.Error.Length != 0)
                 { throw new ControlException(ControlErrors.Blocked, "Check the selected race, settings and channel in Live."); }
+                if (refresh) { LiveTimeZone = instruction.Expected.TimeZone; }
+                if (projection is not null) { AdoptLiveSnapshot(work.Competition, projection); }
                 if (race is not null && entries is not null) { AdoptPreDraw(race, entries, offer: false); }
                 ApplyLivePanelState(result);
+                if (work.Announcement is not null || work.Commit is not null) { Check(); }
                 if (work.Announcement is { } announcement)
                 {
                     if (!HasLiveAnnouncementSession(work.Competition)) { throw new SeriesConflictException(); }
@@ -92,34 +95,53 @@ public sealed partial class MainViewModel
             { throw new IOException("The Live panel did not confirm the action.", ex); }
             finally
             {
+                _stagingLive = false;
                 if (_livePanel?.IsConnected != true) { ReleaseLiveDestination(); }
                 _liveControlGate.Release();
             }
         });
 
-    private async Task OpenLiveFromClientAsync(Guid competition, CancellationToken ct)
+    private async Task OpenLiveFromClientAsync(Guid competition, Action check, CancellationToken ct)
     {
+        if (_livePanel is not null && _liveGeneration != workspace.Session.Generation)
+        {
+            await EndPanelAsync();
+            check();
+        }
         if (_livePanel is { IsConnected: true } && LiveCompetitionId is { } current && current != competition &&
             (_livePanel.State.Review is not { } review || review.Local.Publishing || review.Cloud.Publishing || review.Fis.Publishing))
         { throw new SeriesConflictException(); }
-        var generation = workspace.Session.Generation;
         var view = await Task.Run(() => workspace.ReadOverviewAsync(ct: ct), ct);
         var race = view.Series.Competitions.SingleOrDefault(x => x.Id == competition) ?? throw new SeriesConflictException();
-        if (generation != workspace.Session.Generation) { throw new SeriesConflictException(); }
-        if (TimingCompetition?.Id == competition && _timingList is not null && workspace.Timing?.Snapshot is not null)
-        { await BuildLiveSnapshotAsync(); }
-        else
+        check();
+        if (view.Runs.Any(x => x.CompetitionId == competition && x.Number == 1) &&
+            (TimingCompetition?.Id != competition || _timingList is null || workspace.Timing?.Snapshot is null))
+        { throw new ControlException(ControlErrors.Blocked, "Open the saved run in Timing before opening Live."); }
+        // Keep the previous destination and projection until the panel has checked its actual
+        // channels under the same gate as an operator Start. No background Offer may switch early.
+        await WithLiveDestinationAsync(competition, async () =>
         {
-            if (view.Runs.Any(x => x.CompetitionId == competition && x.Number == 1))
-            { throw new ControlException(ControlErrors.Blocked, "Open the saved run in Timing before opening Live."); }
-            await BuildPreDrawAsync(race, _preDrawCompetition?.Id == competition && _publishEntries);
-        }
-        await EnsureLivePanelAsync();
-        if (generation != workspace.Session.Generation || _livePanel?.SeriesId != view.Series.Id)
-        { throw new SeriesConflictException(); }
-        var response = await _livePanel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Activate, competition,
-            _liveSnapshot, PreDraw: _livePreDraw, LedgerPipe: _liveLedger?.Name), ct);
-        if (response.Review?.Competition != competition) { throw new SeriesConflictException(); }
-        ApplyLivePanelState(response);
+            LiveProjection? projection = null;
+            LivePreDraw? entries = null;
+            if (TimingCompetition is { } timed && timed.Id == competition && _timingList is not null && workspace.Timing?.Snapshot is not null)
+            { projection = await ReadLiveSnapshotAsync(timed, LiveTimeZone); }
+            else
+            {
+                (race, entries) = await ReadPreDrawAsync(race, EntriesVisible(competition), requirePreDraw: true);
+            }
+            check();
+            EnsureLiveLedger();
+            await EnsureLivePanelAsync(offer: false);
+            check();
+            if (_livePanel?.SeriesId != view.Series.Id) { throw new SeriesConflictException(); }
+            var response = await _livePanel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Activate, competition,
+                projection?.State, PreDraw: entries, LedgerPipe: _liveLedger?.Name), ct);
+            if (response.ReviewChanged) { throw new SeriesConflictException(); }
+            if (_liveGeneration != workspace.Session.Generation || response.Review?.Competition != competition)
+            { throw new IOException("The Live panel did not confirm the selected competition."); }
+            if (projection is not null) { AdoptLiveSnapshot(competition, projection); }
+            else { AdoptPreDraw(race, entries!, offer: true); }
+            ApplyLivePanelState(response);
+        });
     }
 }

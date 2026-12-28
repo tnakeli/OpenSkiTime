@@ -53,7 +53,7 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
                 var settings = Settings();
                 try
                 {
-                    var prepared = await connection!.PrepareAsync(settings);
+                    var prepared = await connection!.PrepareAsync(settings with { ForCompetition = competition });
                     if (prepared.CompetitionId == competition && session.CompetitionId == competition)
                     {
                         var result = await session.ApplyAsync(prepared);
@@ -263,7 +263,7 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
             var settings = Settings();
             ControlPanelInput? prepared = null;
             if (action.Action is ControlPanelAction.Start or ControlPanelAction.Refresh && connection is not null)
-            { prepared = await connection.PrepareAsync(settings); }
+            { prepared = await connection.PrepareAsync(settings with { ForCompetition = _entrySettingsCompetition }); }
             var result = await Task.Run(() => session.ApplyAsync(new(Guid.NewGuid(), action.Action, prepared?.CompetitionId,
                 prepared?.Snapshot, action.Kind, settings, PreDraw: prepared?.PreDraw, LedgerPipe: prepared?.LedgerPipe)));
             _operationError = result.Error; Update();

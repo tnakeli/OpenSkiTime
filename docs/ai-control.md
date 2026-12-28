@@ -55,7 +55,9 @@ If separate fields share a run number, use the `list` ID from `startlists.list` 
 
 Timing shows a forerunner by letter, with a null bib. A clock impulse without a matching starter also has a null bib. Audit search marks forerunners with `isForerunner`. Report checks use the field of the draft, or all fields for mixed or unspecified drafts. An interrupted earlier capture remains visible in `report.missing` during a later capture. A read during a switch may return `conflict` until the new run is visible.
 
-For Live, read `live.status` before each action. Use `live.open` for a competition before its draw or open the saved run in Timing first. Check that the panel is ready. Set addresses, credentials and any FIS test codex in the application. Use `live.start` for Local, Cloud or FIS. Check the address and content on the approval card. A local success records the action in this window. Check channel health and the public page separately.
+For Live, read `live.status` before each action. Use `live.open` for a competition before its draw or open the saved run in Timing first. Stop active channels before choosing another competition with `live.open`. Reopening the event file ends the previous Live session in this window. Entry names start hidden again.
+
+Check that the panel is ready. Set addresses, the race time zone, credentials and any FIS test codex in the application. Use `live.start` for Local, Cloud or FIS. Check the address, time zone and content on the approval card. A local success records the action in this window. Check channel health and the public page separately.
 
 Local and Cloud follow the series with results, notices and selected documents. Before the draw, `live.entries` makes entry names public and `live.hide-entries` withdraws them. Use `live.refresh` to update a running channel. Stopping a channel with `live.stop` can leave its public page online. Review the session before using `live.delete` or `live.delete-all` to remove public data.
 
@@ -158,6 +160,8 @@ Use `report.settings` and `report.configure` to inspect and change local default
 `report.create`, `report.test` and `report.send` always wait for the operator to confirm the times and certify the exact report in OpenSkiTime. A test or official send includes creation in the same approval. Only `report.send` submits it for official processing. Follow the submission as for results, checking `report.files` for upload history. Never retry an unknown outcome. To write a certified revision to disk, use `report.export` or `report.replace` with the XML revision for the current draft from `report.files`. Both require the operator's approval. A source change requires a new certification even when the XML bytes stay the same.
 
 ## PDF Factory
+
+Finish any title edits or removal confirmations in PDF Factory before changing reports through a client. Pending edits stay visible when the application detects changes to saved documents.
 
 Read `pdf.status` for the event or include a competition for its reports too. Use the same scope and a fresh basis for each change. Preview margins, competitor codes and an optional letterhead with `pdf.preview` and save them with `pdf.profile`. Use `background=remove` to restore the default layout. A preview, `pdf.forerunners`, `pdf.eet` and `pdf.eet-draft` all need a new local file. Print a draft with the inputs and basis from `timing.eet-preview`. For an assigned replacement time use `timing.state` and specify the list, bib and position.
 

@@ -1,16 +1,81 @@
 using System.Net.Http.Json;
 using Avalonia.Headless.XUnit;
+using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
+using OpenSkiTime.Devices;
+using OpenSkiTime.Domain;
 using OpenSkiTime.LiveTiming;
 using OpenSkiTime.LiveTiming.Client;
 using OpenSkiTime.LiveTiming.ControlPanel;
 using OpenSkiTime.LiveTiming.Tests;
+using OpenSkiTime.Persistence;
 using Xunit;
 
 namespace OpenSkiTime.Tests;
 
 public partial class DesktopWorkflowTests
 {
+    [AvaloniaFact]
+    [Trait("Shard", "2")]
+    public async Task ReopeningPreDrawLiveRequiresFreshPermissionToShowNames()
+    {
+        var folder = Directory.CreateTempSubdirectory("openskitime-live-reopen-");
+        var file = Path.Combine(folder.FullName, "race.ost");
+        var local = Path.Combine(folder.FullName, "local");
+        var preferences = new UiPreferencesStore(local);
+        preferences.SaveAiControl(true, true);
+        var panels = new List<(PanelConnection Connection, Task Run)>();
+        try
+        {
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var date = new DateOnly(2026, 12, 1);
+            var series = await workspace.CreateAsync(file, new("Synthetic series", "Slope", "Test club", date, date, "FIN", "2026/27"),
+                [new("Synthetic SL", "SL", date, Discipline.Slalom, RaceType.Club, 1, 0)]);
+            var competition = Assert.Single(series.Competitions).Id;
+            await workspace.SaveDeskRowAsync(null, new("TEST", "Synthetic", 2000, null, "FIN", "Test Club", Gender.Female),
+                competition, true, null, series.Revision);
+            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+                recentSeriesStore: new RecentSeriesStore(folder.FullName), uiPreferencesStore: preferences);
+            LiveControlSession? session = null;
+            vm.LaunchLivePanel = name =>
+            {
+                session = new(new RadioSettingsStore(Path.Combine(local, "radio.json")));
+                var connection = new PanelConnection(name, session);
+                panels.Add((connection, Task.Run(connection.RunAsync)));
+            };
+            vm.LoadUiPreferences();
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await using var client = new RaceClient(local, "mcp");
+            await client.InitializeAsync();
+            async Task<string?> Basis() => (await client.CallAsync("live.status", new { })).Basis;
+            async Task Open() => await client.CallAsync("live.open", new { request_id = Guid.NewGuid(), basis = await Basis(), competition });
+            await Open();
+            var entries = new { request_id = Guid.NewGuid(), basis = await Basis(), competition };
+            await client.CallAsync("live.entries", entries, expectApproval: true);
+            vm.RefreshApproval();
+            await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
+            await client.CallAsync("requests.wait", new { entries.request_id, seconds = 10 });
+            Assert.Single(session!.PreDraw!.Entries);
+            await Open();
+            Assert.Single(session.PreDraw.Entries);
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await Open();
+            Assert.Equal(2, panels.Count);
+            Assert.False(session.PreDraw!.EntriesPublished);
+            Assert.Empty(session.PreDraw.Entries);
+            await vm.PrepareWindowCloseAsync();
+        }
+        finally
+        {
+            foreach (var panel in panels)
+            {
+                await panel.Connection.DisposeAsync();
+                await panel.Run.WaitAsync(TimeSpan.FromSeconds(12));
+            }
+            folder.Delete(true);
+        }
+    }
+
     [AvaloniaTheory]
     [Trait("Shard", "2")]
     [InlineData("cli")]
@@ -27,9 +92,20 @@ public partial class DesktopWorkflowTests
         await using var session = new LiveControlSession(new RadioSettingsStore(Path.Combine(local, "radio.json")));
         PanelConnection? connection = null;
         Task? running = null;
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
         vm.LaunchLivePanel = name =>
         {
+            var form = new PanelViewModel(session);
+            form.Initialize(new(vm.LiveLocalEndpoint, vm.LiveCloudEndpoint, vm.LiveFisHttpsEndpoint,
+                vm.LiveFisTcpHost, vm.LiveFisTcpPort, "", false, "Asia/Tokyo"));
             connection = new(name, session);
+            connection.Received += input =>
+            {
+                if (input.Instruction?.Action != LiveAction.Stop) { return; }
+                stopped.TrySetResult();
+                release.Wait(TimeSpan.FromSeconds(10));
+            };
             running = Task.Run(connection.RunAsync);
         };
         try
@@ -38,6 +114,7 @@ public partial class DesktopWorkflowTests
             await vm.OpenSeriesCommand.ExecuteAsync(null);
             await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
             vm.LiveLocalEndpoint = $"http://localhost:{ProcessFixture.Port()}";
+            vm.LiveTimeZone = "UTC";
             await using var client = new RaceClient(local, channel);
             await client.InitializeAsync();
             var competition = f.CompetitionId;
@@ -47,9 +124,12 @@ public partial class DesktopWorkflowTests
             await client.CallAsync("live.start", start, expectApproval: true);
             vm.RefreshApproval();
             Assert.Contains(vm.LiveLocalEndpoint, vm.Approval!.Preview, StringComparison.Ordinal);
+            Assert.Contains("Asia/Tokyo", vm.Approval.Preview, StringComparison.Ordinal);
             Assert.Null(session.ReadState().Channels[0].ProcessId);
             await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
             await client.CallAsync("requests.wait", new { start.request_id, seconds = 10 });
+            Assert.Equal("Asia/Tokyo", vm.LiveTimeZone);
+            Assert.Equal(TimeSpan.FromHours(9), Assert.Single(Assert.Single(session.Snapshot!.Runs).Results).StartedAt!.Value.Offset);
             await ProcessFixture.Until(() => vm.CanManageAnnouncements && session.ReadState().Channels[0].Health is
                 { State: PublisherState.Running, PublicUrl: not null });
             var before = await client.CallAsync("announcements.list", new { competition });
@@ -66,13 +146,26 @@ public partial class DesktopWorkflowTests
             while ((await localHttp.GetFromJsonAsync<LiveSnapshot>(stateUrl, LiveJson.Options, timeout.Token))?.Announcements
                 is not [{ Text: "Inspection starts at noon" }])
             { await Task.Delay(50, timeout.Token); }
-            await client.CallAsync("live.stop", new { request_id = Guid.NewGuid(), basis = await Basis(), competition, channel = "Local" });
+            var stop = client.CallAsync("live.stop", new { request_id = Guid.NewGuid(), basis = await Basis(), competition, channel = "Local" });
+            await stopped.Task.WaitAsync(TimeSpan.FromSeconds(15));
             Assert.False(session.ReadState().Review!.Local.Publishing);
             Assert.All(session.ReadState().Channels.Skip(1), other => Assert.Null(other.ProcessId));
+            // Opening the file must wait for the panel reply and leave the successful Stop committed.
+            var reopen = vm.OpenSeriesCommand.ExecuteAsync(null);
+            Assert.False(reopen.IsCompleted);
+            release.Set();
+            await stop;
+            await reopen;
+            var reopened = (await client.CallAsync("live.status", new { })).Result!.Value;
+            Assert.False(reopened.GetProperty("ready").GetBoolean());
+            Assert.Empty(reopened.GetProperty("channels").EnumerateArray());
+            await running!.WaitAsync(TimeSpan.FromSeconds(12));
+            Assert.All(session.ReadState().Channels, worker => Assert.Null(worker.ProcessId));
             Assert.Empty(handler.Calls);
         }
         finally
         {
+            release.Set();
             await vm.PrepareWindowCloseAsync();
             vm.Dispose();
             if (running is not null) { await running.WaitAsync(TimeSpan.FromSeconds(12)); }

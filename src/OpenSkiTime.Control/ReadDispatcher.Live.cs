@@ -156,6 +156,7 @@ public sealed partial class ReadDispatcher
             action is LiveAction.Delete or LiveAction.DeleteAll && destination.Session is null)
         { throw new ControlException(ControlErrors.Blocked, "Check the configured address and active channel in Live."); }
         var scope = $"{heading}\n{args.Text("channel")} · {endpoint}";
+        if (start || action == LiveAction.Refresh) { scope += $"\nTime zone · {panel.TimeZone}"; }
         if (kind == PublisherKind.FisHttps)
         {
             var codex = start ? destination.Codex : destination.ActiveCodex;
@@ -220,7 +221,7 @@ public sealed partial class ReadDispatcher
         };
         if (configuration.LlmProvider != saved.LlmProvider && args.Text("llm_model") is null)
         { throw CommandArguments.Invalid("Give the commentary model when changing provider."); }
-        try { configuration.Validate(); }
+        try { configuration.Validate(); configuration.ValidateModels(); }
         catch (LiveValidationException ex) { throw CommandArguments.Invalid(ex.Message); }
         return configuration;
     }

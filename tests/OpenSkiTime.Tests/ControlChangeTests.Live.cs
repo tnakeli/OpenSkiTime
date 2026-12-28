@@ -114,6 +114,14 @@ public sealed partial class ControlChangeTests
         var radio = new { request_id = Guid.NewGuid(), basis = await Basis("live.status"), competition, context = "Local youth race" };
         Assert.Equal(ControlErrors.Blocked, (await Send("live.radio", radio, radio.request_id)).Error?.Code);
         _panel = _panel with { Cloud = _panel.Cloud with { Publishing = false } };
+        foreach (var models in new[] { (Llm: "unknown", Tts: "neural"), (Llm: "gpt-4.1-mini", Tts: "unknown") })
+        {
+            var invalid = new { request_id = Guid.NewGuid(), basis = await Basis("live.status"), competition,
+                llm_model = models.Llm, tts_model = models.Tts };
+            Assert.Equal(ControlErrors.Invalid, (await Send("live.radio", invalid, invalid.request_id)).Error?.Code);
+            Assert.Null(_requests.First);
+            Assert.Empty(_actions);
+        }
         radio = radio with { request_id = Guid.NewGuid(), basis = await Basis("live.status") };
         Assert.Equal(ControlErrors.ApprovalRequired, (await Send("live.radio", radio, radio.request_id)).Error?.Code);
         Assert.Contains(radio.context, _requests.First!.Preview, StringComparison.Ordinal);

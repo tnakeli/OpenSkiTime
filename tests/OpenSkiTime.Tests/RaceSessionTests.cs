@@ -164,15 +164,19 @@ public sealed class RaceSessionTests : IDisposable
     }
 
     [Fact]
-    public async Task OnlyACompetitionOfTheOpenFileIsPublished()
+    public async Task PublicationBelongsToOneOpeningEvenWhenCompetitionIdsMatch()
     {
         await using var workspace = NewWorkspace();
         var session = workspace.Session;
         var list = await TimingStorageTests.SeedAsync(workspace, FileFor("first.ost"), 1);
+        session.Published = Guid.NewGuid();
+        Assert.Null(session.Published);
         session.Published = list.Plan.CompetitionId;
-        await workspace.OpenAsync(FileFor("first.ost"));
         Assert.Equal(list.Plan.CompetitionId, session.Published);
+        await workspace.OpenAsync(FileFor("first.ost"));
+        Assert.Null(session.Published);
 
+        session.Published = list.Plan.CompetitionId;
         await TimingStorageTests.SeedAsync(workspace, FileFor("second.ost"), 1);
         Assert.Null(session.Published);
         await workspace.CloseAsync();

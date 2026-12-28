@@ -6,7 +6,7 @@ public sealed record LiveConnectionSettings(string LocalEndpoint, string CloudEn
     // A test codex typed in the control panel (a FIS test event) for the competition FisCodexCompetitionId. It replaces the
     // competition's codex for the FIS channel only, and a Start for another competition is refused. Empty publishes to the
     // competition's own codex, read from the fresh snapshot of the Start.
-    string FisCodex = "", Guid? FisCodexCompetitionId = null);
+    string FisCodex = "", Guid? FisCodexCompetitionId = null, Guid? ForCompetition = null);
 public sealed record ControlPanelInput(Guid RequestId, ControlPanelAction Action, Guid? CompetitionId = null,
     LiveSnapshot? Snapshot = null, PublisherKind? Channel = null, LiveConnectionSettings? Settings = null, string? PreparationError = null, LivePreDraw? PreDraw = null, string? LedgerPipe = null, LivePdfSelection? PdfSelection = null,
     Guid? SeriesId = null, LiveInstruction? Instruction = null, long? DetachThrough = null);

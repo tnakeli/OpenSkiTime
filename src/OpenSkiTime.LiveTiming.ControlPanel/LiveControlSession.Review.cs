@@ -1,6 +1,5 @@
 using System.Globalization;
 using OpenSkiTime.LiveTiming.Client;
-using OpenSkiTime.LiveTiming.Radio;
 
 namespace OpenSkiTime.LiveTiming.ControlPanel;
 
@@ -70,10 +69,18 @@ public sealed partial class LiveControlSession
         ControlPanelOutput Changed() => ReadState(input.RequestId) with
         { Error = "Live settings changed. Check the current race and channels.", ReviewChanged = true, Review = current };
         if (input.Instruction is not { } command || current is null || current != command.Expected ||
-            input.CompetitionId != current.Competition || input.Snapshot is not null || input.Settings is not null ||
+            input.CompetitionId != current.Competition || input.Settings is not null ||
             input.PdfSelection is not null || input.PreDraw is not null && command.Action is not (LiveAction.Entries or LiveAction.Start or LiveAction.Refresh))
         { return Changed(); }
 
+        if (input.Snapshot is { } snapshot)
+        {
+            if (command.Action is not (LiveAction.Start or LiveAction.Refresh) || input.PreDraw is not null ||
+                _snapshot is null || snapshot.Version <= _lastSnapshotVersion ||
+                snapshot.Competition.Codex != _snapshot.Competition.Codex || snapshot.Competition.IsFis != _snapshot.Competition.IsFis)
+            { return Changed(); }
+            snapshot.Validate();
+        }
         if (input.PreDraw is { } entries)
         {
             var visibility = command.Action == LiveAction.Entries ? command.Entries : current.Entries;
@@ -81,8 +88,9 @@ public sealed partial class LiveControlSession
                 visibility != entries.EntriesPublished || !entries.EntriesPublished && entries.Entries.Length != 0) { return Changed(); }
             entries.Validate();
         }
-        void OfferEntries()
+        void OfferProjection()
         {
+            if (input.Snapshot is { } timed) { OfferSnapshot(timed); }
             if (input.PreDraw is not { } state) { return; }
             _lastSnapshotVersion = state.Version;
             _preDraw = state;
@@ -106,14 +114,12 @@ public sealed partial class LiveControlSession
                 break;
             case LiveAction.Entries:
                 if (input.PreDraw is null) { return Changed(); }
-                OfferEntries();
+                OfferProjection();
                 break;
             case LiveAction.Radio:
                 if (current.RadioEditing || command.Radio is not { } radio || radio.TtsRegion != current.Radio.TtsRegion)
                 { return Changed(); }
-                if (RadioPrices.ForLlm(radio.LlmProvider, radio.LlmModel) is null || radio.TtsModel.Length != 0 &&
-                    !RadioPrices.Tts.Any(x => x.Provider == radio.TtsProvider && x.Model == radio.TtsModel))
-                { throw new LiveValidationException("Choose a model listed in the Live panel for each provider."); }
+                radio.ValidateModels();
                 var error = await SaveRadioUnderGateAsync(current.Competition, radio, reviewed: true).ConfigureAwait(false);
                 if (error.Length > 0) { throw new LiveValidationException(error); }
                 break;
@@ -127,7 +133,7 @@ public sealed partial class LiveControlSession
                     { return Changed(); }
                     // Snapshot, form and destination are exactly those read above. A later change of race
                     // may carry results forward, never this competition's radio budget.
-                    OfferEntries();
+                    OfferProjection();
                     await StartChannelAsync(selected, form!.Settings).ConfigureAwait(false);
                     selected.RadioRace = current.Competition;
                 }
@@ -138,7 +144,7 @@ public sealed partial class LiveControlSession
                     { return Changed(); }
                     if (command.Action == LiveAction.Refresh)
                     {
-                        OfferEntries();
+                        OfferProjection();
                         await selected.Process.CommandAsync("refresh").ConfigureAwait(false);
                     }
                     else if (command.Action == LiveAction.Stop)
