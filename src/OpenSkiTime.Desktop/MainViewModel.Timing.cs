@@ -354,7 +354,7 @@ public sealed partial class MainViewModel
         {
             try
             {
-                await Capture.ConfigureActiveRunAsync(list.Id, CurrentTimingConfiguration());
+                await Capture.ConfigureActiveRunAsync(list.Id, new(PrimaryTimingRoles.Select(x => x.ToAssignment()).ToArray()));
             }
             catch (DomainValidationException ex) { SetTimingProblem(ex.Message); }
         }

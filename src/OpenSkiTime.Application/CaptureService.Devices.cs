@@ -33,7 +33,6 @@ public sealed partial class CaptureService
         }
     }
 
-
     public static bool SameLocalTimingEndpoint(CaptureOptions left, CaptureOptions right)
     {
         ArgumentNullException.ThrowIfNull(left); ArgumentNullException.ThrowIfNull(right);

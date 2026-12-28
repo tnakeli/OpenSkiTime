@@ -26,7 +26,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void RetryBackupClock()
     {
-        if (CanRetryBackupClock && Capture.RetryBackupClock(CurrentTimingConfiguration()))
+        if (CanRetryBackupClock && Capture.RetryBackupClock(CaptureConfiguration))
         { SetStatus("Reconnecting B Clock. A timing continues unchanged."); }
     }
 

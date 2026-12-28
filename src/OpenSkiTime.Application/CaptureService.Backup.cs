@@ -32,7 +32,7 @@ public sealed partial class CaptureService
     }
 
     // Called after A has started capturing. Never throws and never awaits B.
-    private void StartBackupClock(TimingRoleConfiguration settings, DateOnly date, DateTimeOffset? since)
+    private void StartBackupClock(CaptureSettings settings, DateOnly date, DateTimeOffset? since)
     {
         var generation = ++_backupClockGeneration;
         _backupClockError = ""; _backupRunSwitchMessage = ""; _backupRunSwitchFailed = false;
@@ -40,10 +40,12 @@ public sealed partial class CaptureService
         TimingRoleConfiguration? configuration = null;
         try
         {
-            if (settings.HasBackupClock)
+            var error = settings.Errors.FirstOrDefault(x => x.Key.IsBackup).Value;
+            if (error is not null) { throw new DomainValidationException(error); }
+            if (settings.Configuration.HasBackupClock)
             {
                 // Hand clock settings, valid or not, never keep the B Clock from starting.
-                var candidate = settings.WithoutHandClocks();
+                var candidate = settings.Configuration.WithoutHandClocks();
                 candidate.Validate();
                 since ??= clock.GetUtcNow();
                 configuration = candidate;
@@ -51,7 +53,7 @@ public sealed partial class CaptureService
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { _backupClockError = "settings: " + ex.Message; }
-        _backupClockExpected = settings.HasBackupClock;
+        _backupClockExpected = settings.Configuration.HasBackupClock || _backupClockError.Length != 0;
         if (configuration is null) { BackupStatusChanged?.Invoke(); return; }
         _backupClockConnecting = true;
         BackupStatusChanged?.Invoke();
@@ -74,6 +76,7 @@ public sealed partial class CaptureService
             if (generation != _backupClockGeneration || workspace.Auxiliary is not { } auxiliary
                 || workspace.Timing is not { IsActive: true, ListId: { } listId }) { return; }
             if (auxiliary.State(AuxiliaryTimingRole.B).IsActive) { await auxiliary.StopAsync(AuxiliaryTimingRole.B); }
+            if (generation != _backupClockGeneration || !Connected || !workspace.Session.TimingVisible) { return; }
             // One live auxiliary session per B device connection (B Start and B Finish may be different devices).
             var devices = configuration.BackupCapture(date, since, workspace.Environment.NewId().ToString("N"));
             foreach (var device in devices) { ValidateAuxiliaryTimingEndpoint(device.Options, AuxiliaryTimingRole.B); }
@@ -86,7 +89,7 @@ public sealed partial class CaptureService
             if (generation != _backupClockGeneration) { return; }
             await auxiliary.StartAsync(listId, AuxiliaryTimingRole.B, inputs, workspace.Session.Operator, live: true);
             sources.Clear(); // owned by the auxiliary capture from here on
-            if (generation != _backupClockGeneration || workspace.Timing?.IsActive != true)
+            if (generation != _backupClockGeneration || !Connected || !workspace.Session.TimingVisible)
             { await auxiliary.StopAsync(AuxiliaryTimingRole.B); return; }
             if (workspace.Timing?.ListId is { } current && current != listId) { QueueLiveBackupRunSwitch(auxiliary, current); }
         }
@@ -138,7 +141,7 @@ public sealed partial class CaptureService
         try { await _backupClockTask; } catch (Exception ex) when (ex is not OutOfMemoryException) { /* close continues with StopAllAsync */ }
     }
 
-    public bool RetryBackupClock(TimingRoleConfiguration settings)
+    public bool RetryBackupClock(Func<CaptureSettings> settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         if (!Connected || !_backupClockExpected) { return false; }
@@ -150,7 +153,7 @@ public sealed partial class CaptureService
             BackupStatusChanged?.Invoke();
             return false;
         }
-        StartBackupClock(settings, _backupClockDate, _backupClockSince);
+        StartBackupClock(settings(), _backupClockDate, _backupClockSince);
         return true;
     }
 

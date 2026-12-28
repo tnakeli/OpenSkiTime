@@ -88,6 +88,8 @@ Arrows show compile-time project dependencies. Build-only references with `Refer
 
 ### Capture, calculations and concurrency
 
+`CaptureService` in Application owns the lifecycle of the visible run, including selection, HOLD, start order, retries, run changes and shutdown. The desktop supplies device factories and renders status. The service starts A before connecting the B Clock and hand clocks independently. An incomplete supporting device setting must leave primary capture available. The capture workspaces retain their queues, device barriers and journal transactions.
+
 1. Transports supply original input to a bounded asynchronous capture queue, separating reception from storage/calculation.
 2. The capture writer assigns a session-local sequence and persists original bytes, receive time and protocol/source/stream identity. The saved-packet counter advances only after the durable write succeeds.
 3. Persisted input is decoded and replayed with saved decisions. Malformed and duplicate input remains in raw history even when it cannot produce a usable observation.

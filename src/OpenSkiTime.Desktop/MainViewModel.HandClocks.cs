@@ -66,7 +66,7 @@ public sealed partial class MainViewModel
     private void RetryHandClock()
     {
         if (!CanRetryHandClock) { return; }
-        var result = Capture.RetryHandClock(CurrentTimingConfiguration());
+        var result = Capture.RetryHandClock(CaptureConfiguration);
         if (result == HandClockRetry.Closing) { SetStatus("Closing the hand clocks again."); }
         if (result == HandClockRetry.Reconnecting) { SetStatus("Reconnecting the hand clocks. A timing continues unchanged."); }
     }

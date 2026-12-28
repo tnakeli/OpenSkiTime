@@ -28,12 +28,15 @@ public sealed partial class CaptureService
         ? AuxiliaryTimingRole.HandFinish : AuxiliaryTimingRole.HandStart;
 
     // Called after A has started capturing. Never throws and never awaits the hand clocks.
-    private void StartHandClocks(TimingRoleConfiguration configuration, DateOnly date, DateTimeOffset? since)
+    private void StartHandClocks(CaptureSettings settings, DateOnly date, DateTimeOffset? since)
     {
         var generation = ++_handClockGeneration;
         _handClockErrors.Clear(); _handClockConnecting.Clear();
         _handClockDate = date; _handClockSince = since;
-        _handClockExpected = configuration.HasHandClock;
+        var configuration = settings.Configuration;
+        foreach (var (role, error) in settings.Errors.Where(x => x.Key.IsHand))
+        { _handClockErrors[HandRole(role)] = "settings: " + error; }
+        _handClockExpected = configuration.HasHandClock || _handClockErrors.Count != 0;
         if (!_handClockExpected) { HandStatusChanged?.Invoke(); return; }
         since ??= clock.GetUtcNow();
         var devices = new List<(AuxiliaryTimingRole Role, TimingCaptureSource Source)>();
@@ -63,12 +66,13 @@ public sealed partial class CaptureService
                 if (generation != _handClockGeneration || workspace.Auxiliary is not { } auxiliary
                     || workspace.Timing is not { IsActive: true, ListId: { } listId }) { return; }
                 if (auxiliary.State(role).IsActive) { await auxiliary.StopAsync(role); }
+                if (generation != _handClockGeneration || !Connected || !workspace.Session.TimingVisible) { return; }
                 ValidateAuxiliaryTimingEndpoint(device.Options, role);
                 source = openSource(device, role);
                 if (generation != _handClockGeneration) { return; }
                 await auxiliary.StartAsync(listId, role, [new TimingSourceInput(source, device.Options with { RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting })], workspace.Session.Operator, live: true);
                 source = null; // owned by the auxiliary capture from here on
-                if (generation != _handClockGeneration || workspace.Timing?.IsActive != true) { await auxiliary.StopAsync(role); return; }
+                if (generation != _handClockGeneration || !Connected || !workspace.Session.TimingVisible) { await auxiliary.StopAsync(role); return; }
                 if (workspace.Timing?.ListId != listId) { QueueLiveHandRunSwitch(auxiliary, role); }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { error = "connect failed: " + ex.Message; }
@@ -139,7 +143,7 @@ public sealed partial class CaptureService
         _handDevices.AddRange(devices);
     }
 
-    public HandClockRetry RetryHandClock(TimingRoleConfiguration configuration)
+    public HandClockRetry RetryHandClock(Func<CaptureSettings> configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var faulted = s_handRoles.Where(x => workspace.Auxiliary?.State(x) is { IsActive: true } state && !string.IsNullOrWhiteSpace(state.Fault)).ToArray();
@@ -158,7 +162,7 @@ public sealed partial class CaptureService
             StopHandClocks();
             return HandClockRetry.Closing;
         }
-        StartHandClocks(configuration, _handClockDate, _handClockSince);
+        StartHandClocks(configuration(), _handClockDate, _handClockSince);
         return HandClockRetry.Reconnecting;
     }
 

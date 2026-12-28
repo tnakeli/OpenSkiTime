@@ -299,7 +299,7 @@ public sealed partial class MainViewModel
 
     [RelayCommand] private async Task HoldTimingPositionAsync(string position) => await GuardAsync(async () =>
     {
-        if (workspace.Timing is not { } timing) { return; }
+        if (workspace.Timing is null) { return; }
         var channel = position switch
         { "start" => 0, "finish" => 1, _ => throw new DomainValidationException("Choose start or finish.") };
         await Capture.TogglePositionAsync(channel); RefreshTiming();

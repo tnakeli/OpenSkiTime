@@ -1,0 +1,153 @@
+using System.IO.Pipes;
+using OpenSkiTime.AiControl;
+using OpenSkiTime.Application;
+using OpenSkiTime.Devices;
+using OpenSkiTime.Reporting;
+using OpenSkiTime.Timing;
+using Xunit;
+
+namespace OpenSkiTime.Tests;
+
+public sealed partial class ControlChangeTests
+{
+    [Fact]
+    public async Task CaptureKeepsEveryPacketDuringBackupPrintingAndConcurrentClients()
+    {
+        var simulator = new SimulatorTimingSource();
+        await ExerciseCaptureAsync(simulator, simulator);
+    }
+
+    // Only on a dedicated test bench. The SDK and an attached Timy are never required by CI.
+    [Fact]
+    public async Task TimyBenchKeepsEveryPacketUnderLoad()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("OPENSKITIME_TIMY_BENCH") == "1",
+            "Run on the USB bench as described in docs/timing-device-stress-test.md.");
+        await ExerciseCaptureAsync(new TimyUsbSource(sdkDirectory: Environment.GetEnvironmentVariable("OPENSKITIME_TIMY_SDK")), null);
+    }
+
+    private async Task ExerciseCaptureAsync(ITimingSource device, SimulatorTimingSource? simulator)
+    {
+        _allow = true;
+        var list = await TimingStorageTests.SeedAsync(_workspace, Path.Combine(_root.FullName, "load.ost"), 5);
+        var race = new { competition = list.Plan.Competition.ShortLabel };
+        var observed = new ObservedDevice(device);
+        var service = new CaptureService(_workspace, TimeProvider.System, (_, _) => observed);
+        var connection = new TimingConnection(simulator is null ? TimingSourceType.TimyUsb : TimingSourceType.Simulator);
+        var settings = new TimingRoleConfiguration([new(TimingRole.Start, connection, 0), new(TimingRole.Finish, connection, 1)]);
+        _workspace.Session.TimingVisible = true;
+        await service.OpenRunAsync(list, true, true);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromMinutes(10));
+        var ct = limit.Token;
+        const int pulses = 240;
+        static bool Live(TimingObservation signal) => signal is
+            { Kind: ObservationKind.Impulse, Memory: null, Channel: 0 or 1 };
+        async Task FeedAsync()
+        {
+            if (simulator is null) { return; }
+            for (var i = 0; i < pulses; i++)
+            {
+                await simulator.PulseAsync(i % 2, TimeSpan.FromHours(12).Ticks + i * TimeSpan.TicksPerSecond);
+                await Task.Delay(2, ct);
+            }
+        }
+
+        async Task PrintAsync()
+        {
+            var pdf = await new PdfReportSourceBuilder(new AlgeDecoderFactory()).BuildAsync(_workspace, list.Plan.CompetitionId, ct);
+            var report = ReportCatalog.GetAvailableReports(pdf).Single(x => x.Type == PdfReportType.CompetitionEntries);
+            var outcome = await new ReportGenerationService(new QuestPdfRenderer()).GenerateAsync(pdf, report,
+                _ => Task.CompletedTask, TimingRulesTests.At);
+            Assert.True(outcome.Success);
+        }
+
+        async Task ClientsAsync(int round)
+        {
+            // Leave a second client idle before the handshake.
+            await using var slow = new NamedPipeClientStream(".", _host.Record.Pipe, PipeDirection.InOut,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            await slow.ConnectAsync(5000, ct);
+            var read = Send("timing.state");
+            await Change("competitions.save", new
+            {
+                request_id = Guid.NewGuid(), basis = await Basis("competitions.show", race),
+                race.competition, course = $"Synthetic slope {round}"
+            });
+            // The competition change may invalidate the read in progress. Start the read
+            // again from the first page, just as a client must. Never repeat the write.
+            var result = await read;
+            for (var attempt = 0; result.Error?.Code == ControlErrors.Conflict && attempt < 10; attempt++)
+            {
+                await Task.Delay(50, ct);
+                result = await Send("timing.state");
+            }
+            Assert.Null(result.Error);
+            Assert.True(result.Result!.Value.GetProperty("context").GetProperty("active").GetBoolean());
+        }
+
+        try
+        {
+            Assert.True((await service.StartAsync(list.Id, TimingRulesTests.Date, new(settings), true)).Started);
+            var feed = FeedAsync();
+            for (var round = 1; ; round++)
+            {
+                var path = Path.Combine(_root.FullName, $"backup-{round}.ost");
+                await Task.WhenAll(ClientsAsync(round), _workspace.BackupAsync(path, ct), PrintAsync());
+                Assert.True(File.Exists(path));
+                File.Delete(path);
+                if (simulator is not null || _workspace.Timing!.Snapshot!.Observations.Count(x =>
+                    Live(x.Observation)) >= 30) { break; }
+                await Task.Delay(1000, ct);
+            }
+            await feed;
+        }
+        finally { await service.StopForCloseAsync(); }
+
+        var saved = await _workspace.ReadTimingAsync(list.Id);
+        Assert.True(Assert.Single(saved.Sessions).CleanStop);
+        Assert.Equal(observed.Packets.Count, saved.Packets.Count);
+        foreach (var (before, after) in observed.Packets.Zip(saved.Packets.OrderBy(x => x.Sequence)))
+        {
+            Assert.True(before.Bytes.AsSpan().SequenceEqual(after.Bytes));
+            Assert.True(before.Protocol == after.Protocol && before.Source == after.Source && before.Stream == after.Stream);
+        }
+        var impulses = TimingReplay.Restore(saved, new AlgeDecoderFactory()).Observations
+            .Select(x => x.Observation).Where(Live).ToArray();
+        if (simulator is not null)
+        {
+            Assert.Equal(pulses, impulses.Length);
+            for (var index = 0; index < pulses; index++)
+            {
+                Assert.Equal(index % 2, impulses[index].Channel);
+                Assert.Equal(TimingRulesTests.Date.ToDateTime(new(12, 0)).Ticks + index * TimeSpan.TicksPerSecond, impulses[index].DeviceTicks);
+            }
+        }
+        else
+        {
+            Assert.True(impulses.Length >= 30);
+            // A gap would mean that a signal recorded on the device never reached the SDK.
+            var numbers = impulses.OrderBy(x => x.PacketSequence).Select(x => x.RecordNumber).ToArray();
+            Assert.All(numbers, number => Assert.NotNull(number));
+            for (var i = 1; i < numbers.Length; i++)
+            { Assert.True(numbers[i] == numbers[i - 1] + 1 || (numbers[i - 1] == 9999 && numbers[i] is 0 or 1)); }
+        }
+    }
+
+    private sealed class ObservedDevice(ITimingSource source) : ITimingSource, IOrderedTimingSource
+    {
+        public List<TransportPacket> Packets { get; } = [];
+
+        public Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct) =>
+            source.ReceiveAsync(packet =>
+            {
+                Packets.Add(packet with { Bytes = packet.Bytes.ToArray() });
+                return receive(packet);
+            }, status, ct);
+
+        public Task DeliverReceivedAsync(CancellationToken ct) => source is IOrderedTimingSource ordered
+            ? ordered.DeliverReceivedAsync(ct) : Task.CompletedTask;
+
+        public ValueTask DisposeAsync() => source.DisposeAsync();
+    }
+}

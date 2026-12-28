@@ -135,7 +135,7 @@ public sealed partial class MainViewModel
             EnsureDeskClean();
             if (!DateOnly.TryParseExact(TimingDeviceDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
             { throw new DomainValidationException("Device date must use YYYY-MM-DD."); }
-            var settings = CurrentTimingConfiguration();
+            var settings = CaptureConfiguration();
             var result = await Capture.StartAsync(_timingList.Id, date, settings, FollowTimingOrder);
             SetTimingProblem(result.Problem, result.CanSetAside);
             if (result.RetryAfter is { } delay) { RetryTimingLater(delay); }
@@ -143,7 +143,7 @@ public sealed partial class MainViewModel
             ConfigureTimingCheckpoints();
             RefreshTiming();
             SetStatus("Timing is on HOLD. Check the race, then resume each timing position before assigning impulses." + result.IntermediateNote);
-            HintAlgeDriverWhenMissing(settings.Assignments.Select(x => x.Connection.Source));
+            HintAlgeDriverWhenMissing(settings.Configuration.Assignments.Select(x => x.Connection.Source));
         }
         catch (DomainValidationException ex) { SetTimingProblem(ex.Message); }
         catch (Exception ex) when (ex is SeriesFileException or SeriesConflictException or IOException or UnauthorizedAccessException or InvalidOperationException)

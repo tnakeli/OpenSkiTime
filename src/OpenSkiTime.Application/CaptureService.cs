@@ -3,6 +3,13 @@ using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Application;
 
+// A partially edited auxiliary row can be missing a source. Keep its error separate from the
+// valid assignments so it never blocks the primary clock or another independent device.
+public sealed record CaptureSettings(TimingRoleConfiguration Configuration)
+{
+    public IReadOnlyDictionary<TimingRole, string> Errors { get; init; } = new Dictionary<TimingRole, string>();
+}
+
 public sealed record CaptureStart(bool Started, string Problem = "", bool CanSetAside = false,
     TimeSpan? RetryAfter = null, string IntermediateNote = "");
 
@@ -42,7 +49,7 @@ public sealed partial class CaptureService(SeriesWorkspace workspace, TimeProvid
         return primary;
     }
 
-    public async Task<CaptureStart> StartAsync(Guid listId, DateOnly date, TimingRoleConfiguration settings, bool followOrder)
+    public async Task<CaptureStart> StartAsync(Guid listId, DateOnly date, CaptureSettings settings, bool followOrder)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var timing = VisibleTiming();
@@ -55,7 +62,7 @@ public sealed partial class CaptureService(SeriesWorkspace workspace, TimeProvid
             CheckRun(timing, listId);
         }
         if (timing.IsActive) { return new(false); }
-        var primary = Primary(settings);
+        var primary = Primary(settings.Configuration);
         var note = await ApplyRaceIntermediatesAsync(timing, listId, primary.Intermediates.Count);
         CheckRun(timing, listId);
         // Recover ALGE Results readings since the first session of this run, including during an interruption.
@@ -86,6 +93,13 @@ public sealed partial class CaptureService(SeriesWorkspace workspace, TimeProvid
         {
             if (!timing.IsActive) { foreach (var input in inputs) { await input.Source.DisposeAsync(); } }
             throw;
+        }
+        // Opening the journal is asynchronous. A view change during that write must not leave
+        // live readers in a hidden view, or start any of the supporting clocks.
+        if (!workspace.Session.TimingVisible || !ReferenceEquals(workspace.Timing, timing) || timing.ListId != listId)
+        {
+            if (timing.IsActive) { await timing.StopAsync(); }
+            return new(false);
         }
         StartBackupClock(settings, date, since);
         StartHandClocks(settings, date, since);
