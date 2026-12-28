@@ -10,6 +10,8 @@ This version changes the `.ost` series format to version 6. A file opened in it 
 
 ### Added
 
+- **Manage Live from local tools.** Review the destination, FIS codex and radio budget in OpenSkiTime. Start or stop channels, manage pre-draw entry names and announcements, and withdraw public sessions. Server addresses and credentials remain under operator control.
+- **Use PDF Factory from local tools.** Preview and save print settings, create race reports, print forerunner and EET sheets, and manage custom documents. By default, replacing an existing PDF or selecting a document for Live requires approval in OpenSkiTime.
 - **Read race data from local tools.** Turn on read access in Settings → AI control to let a command line or an MCP client ask the running application about start lists, times, results and the audit trail. Access starts off. Results during a run are provisional. A client can send personal race data to its provider, so check its privacy settings before connecting.
 - **Control changes separately from reads.** In Settings → AI control, choose whether local tools can edit saved data. Review irreversible actions in the application. An approval expires after ten minutes and applies only to the change shown.
 - **Prepare a race through the CLI or MCP.** Create an event, enter competitors, preview imports, check FIS and fissi.fi data, and prepare start lists. Review redraws and dropped manual moves in OpenSkiTime. A local tool cannot close Timing or choose the draw seed.

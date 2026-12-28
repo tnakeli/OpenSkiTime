@@ -21,7 +21,8 @@ public sealed partial class MainViewModel
     private bool _refreshingControl;
     private bool _savingAccess;
     private DispatcherTimer? _controlTimer;
-    private volatile LiveChannelStatus[] _controlChannels = [];
+    private sealed record PanelStatus(long Generation, DesktopStatus State);
+    private volatile PanelStatus? _controlPanelStatus;
     private bool _controlDisposed;
     private bool _retryDisable;
 
@@ -48,11 +49,11 @@ public sealed partial class MainViewModel
                     .DownloadAsync(date, _fisStore.ReadApiKey() ?? "", token), StorePointsFromClientAsync),
                 new ControlDevices(() => timingPreferencesStore?.Load(), SetDevicesFromClientAsync, FetchDevicesFromClientAsync),
                 new ControlReports(ReportSoftwareVersion, _reportDefaultsStore.Load, SetReportDefaultsFromClientAsync, RefreshReportCatalogueAsync,
-                    _reportRecognizer.RecognizeAsync, ReadReportEvidenceFromClientAsync));
+                    _reportRecognizer.RecognizeAsync, ReadReportEvidenceFromClientAsync), new QuestPdfRenderer());
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync,
                 new WeatherBrowseClient(_informationHttp), new FisEventService(_informationHttp, _fisStore.ReadApiKey),
                 new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey), () => _fisList, Capture, TimingFromClientAsync,
-                new(UploadFromClientAsync, CheckSubmissionFromClientAsync));
+                new(UploadFromClientAsync, CheckSubmissionFromClientAsync), new(LiveFromClientAsync));
             _control = new ControlHost(_uiPreferences.LocalDirectory, dispatcher);
             SetAccess(changes, skipApprovals);
             AiControlEnabled = true;
@@ -434,7 +435,8 @@ public sealed partial class MainViewModel
     {
         if (command == "timing.clocks") { return new() { Warnings = _controlAlerts }; }
         if (command == "series.recent") { return new() { RecentFiles = _recentSeriesStore.RecordedPaths() }; }
-        if (command == "live.status") { return new() { Channels = _controlChannels }; }
+        if (command == "live.status")
+        { return _controlPanelStatus is { } panel && panel.Generation == workspace.Session.Generation ? panel.State : new(); }
         if (command == "competitions.checklist")
         {
             var saved = _reportDefaultsStore.Load();

@@ -73,7 +73,6 @@ public sealed class ControlInventoryTests
             Assert.True(action.Length > 0 && seen.Add(action) && cells[2].Length > 0, line);
             if (!action.StartsWith("UI/", StringComparison.Ordinal)) { documented.Add(action); }
             var decision = cells[3].Trim('`');
-            if (decision is "Milestone 6c" or "Milestone 6d") { continue; }
             if (decision.StartsWith("Excluded ", StringComparison.Ordinal))
             {
                 Assert.True(decision[9..].Trim().Length > 5, line);

@@ -99,27 +99,32 @@ public sealed partial class MainViewModel
         {
             if (!HasLiveAnnouncementSession(id))
             { throw new SeriesFileException("Start live timing for this competition to manage announcements."); }
-            var active = await Task.Run(() => workspace.ChangeAnnouncementsAsync(id, change, Command() with { Operator = change.Operator }));
-            // PollLiveTiming can advance results while the database commits. Offer the newest projection.
-            if (!_liveDisposed && LiveCompetitionId == id && TimingCompetition?.Id == id && _liveSnapshot is { } latest)
-            {
-                _liveSnapshot = latest with
-                {
-                    Version = ++_liveVersion, UpdatedAt = Clock.GetUtcNow(), Announcements = ToLiveAnnouncements(active)
-                };
-                _livePanel?.Offer(id, _liveSnapshot);
-            }
-            if (!_liveDisposed && LiveCompetitionId == id && _livePreDraw is { } preDraw)
-            {
-                _livePreDraw = preDraw with
-                {
-                    Version = ++_liveVersion, UpdatedAt = Clock.GetUtcNow(), Announcements = ToLiveAnnouncements(active)
-                };
-                _livePanel?.OfferPreDraw(id, _livePreDraw, _liveLedger!.Name);
-            }
-            return active;
+            return await SaveAndOfferAnnouncementsAsync(id, change, Command() with { Operator = change.Operator });
         }
         finally { _liveControlGate.Release(); }
+    }
+
+    private async Task<CompetitionAnnouncement[]> SaveAndOfferAnnouncementsAsync(Guid id, AnnouncementChange change, CommandContext context)
+    {
+        var active = await Task.Run(() => workspace.ChangeAnnouncementsAsync(id, change, context));
+        // PollLiveTiming can advance results while the database commits. Offer the newest projection.
+        if (!_liveDisposed && LiveCompetitionId == id && TimingCompetition?.Id == id && _liveSnapshot is { } latest)
+        {
+            _liveSnapshot = latest with
+            {
+                Version = ++_liveVersion, UpdatedAt = Clock.GetUtcNow(), Announcements = ToLiveAnnouncements(active)
+            };
+            _livePanel?.Offer(id, _liveSnapshot);
+        }
+        if (!_liveDisposed && LiveCompetitionId == id && _livePreDraw is { } preDraw)
+        {
+            _livePreDraw = preDraw with
+            {
+                Version = ++_liveVersion, UpdatedAt = Clock.GetUtcNow(), Announcements = ToLiveAnnouncements(active)
+            };
+            _livePanel?.OfferPreDraw(id, _livePreDraw, _liveLedger!.Name);
+        }
+        return active;
     }
 
     private static LiveAnnouncement[]? ToLiveAnnouncements(CompetitionAnnouncement[] active)

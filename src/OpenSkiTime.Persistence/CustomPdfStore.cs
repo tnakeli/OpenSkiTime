@@ -269,6 +269,7 @@ internal sealed partial class SqliteSeriesFileSession
                 schema.CommandText = PdfFactorySchema;
                 await schema.ExecuteNonQueryAsync(ct);
             }
+            if (context.ExpectedPdf is { } before) { await CheckPdfAsync(pdf, before, context.RenderedPdf is null, ct); }
             return await change(pdf);
         }, ct);
 

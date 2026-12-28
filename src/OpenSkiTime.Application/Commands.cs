@@ -39,6 +39,8 @@ public sealed record CommandContext(Guid RequestId, ChangeOrigin Origin, string 
     /// <summary>A timing correction is bound to the displayed run and the evidence read by the caller.</summary>
     public TimingTarget? Timing { get; init; }
     public string? TimingReason { get; init; }
+    public PdfExpectation? ExpectedPdf { get; init; }
+    public PdfWrite? RenderedPdf { get; init; }
     /// <summary>Present only when the same transaction must reserve a FIS upload.</summary>
     public FisDispatch? Dispatch { get; internal init; }
 }

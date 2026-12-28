@@ -79,6 +79,8 @@ internal sealed partial class SqliteSeriesFileSession : IAnnouncementStore
             { throw new SeriesFileException("The selected competition is unavailable."); }
 
             var active = await ReadAnnouncementsAsync(db, competitionId, ct);
+            if (change.ExpectedActive is { } expected && !active.Select(x => x.Id).SequenceEqual(expected))
+            { throw new SeriesConflictException(); }
             if (change.Action == AnnouncementAction.Post)
             {
                 if (active.Length >= AnnouncementRules.MaxActive)

@@ -71,7 +71,31 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
     public string CheckBackupFolder(string path)
         => CheckLocalPath(Path.TrimEndingDirectorySeparator(path), null);
 
-    private string CheckLocalPath(string path, ControlFileKind? kind)
+    internal string CheckMusicFolder(string path)
+    {
+        var full = CheckLocalPath(Path.TrimEndingDirectorySeparator(path), null);
+        if (Inside(full + Path.DirectorySeparatorChar, backups())) { throw Refused(); }
+        return full;
+    }
+
+    // Competition PDFs can be the first file in a single subfolder beside the series.
+    // Only the execution step may create it. Never follow a dangling link.
+    internal async Task<FilePreview> ReportTargetAsync(string series, string relative, bool createFolder, CancellationToken ct)
+    {
+        var path = Path.Combine(Path.GetDirectoryName(series)!, relative);
+        if (Path.IsPathRooted(relative) || relative.Count(c => c is '/' or '\\') > 1 ||
+            !relative.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) { throw Refused(); }
+        var full = CheckLocalPath(path, ControlFileKind.Pdf, allowMissingParent: true);
+        var folder = Path.GetDirectoryName(full)!;
+        if (!Directory.Exists(folder))
+        {
+            if (!createFolder) { return new(full, ControlFileKind.Pdf, null); }
+            Directory.CreateDirectory(folder);
+        }
+        return await PreviewAsync(full, ControlFileKind.Pdf, source: false, ct);
+    }
+
+    private string CheckLocalPath(string path, ControlFileKind? kind, bool allowMissingParent = false)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Any(char.IsControl) || !Path.IsPathFullyQualified(path)
             || path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal))
@@ -94,6 +118,9 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
 
         for (var folder = new DirectoryInfo(Path.GetDirectoryName(full)!); folder is not null; folder = folder.Parent)
         {
+            if (allowMissingParent && !folder.Exists && folder.LinkTarget is null && !File.Exists(folder.FullName))
+            { allowMissingParent = false; continue; }
+            allowMissingParent = false;
             if (!folder.Exists || (folder.Attributes & FileAttributes.ReparsePoint) != 0) { throw Refused(); }
         }
         if (kind is null)

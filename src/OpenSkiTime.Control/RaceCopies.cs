@@ -1,4 +1,5 @@
 using OpenSkiTime.Application;
+using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.AiControl;
 
@@ -89,7 +90,7 @@ internal static class RaceCopies
     }
 
     public static async Task<PreparedChange> PrepareAsync(Guid instance, ControlCommand command, CommandArguments args,
-        SeriesWorkspace workspace, ReadDispatcher reads, CancellationToken ct)
+        SeriesWorkspace workspace, ReadDispatcher reads, ControlLive? live, CancellationToken ct)
     {
         var proposal = await PreviewAsync(instance, args, workspace, reads, ct);
         var basis = proposal.Basis;
@@ -123,6 +124,7 @@ internal static class RaceCopies
                 { await workspace.SaveCompetitionAsync(id, competition, revision, context, token); }
                 else { await workspace.SavePreparedRaceInformationAsync(id!.Value, copy.Information!, revision, false, context, token); }
             });
-        return proposal.ChangedDestination is { } race ? LiveDestinationGuard.Protect(workspace, change, race) : change;
+        return proposal.ChangedDestination is { } race ? LiveDestinationGuard.ReviewEdit(workspace, change, reads, live,
+            new Dictionary<Guid, CompetitionValues> { [race] = copy.Competition! }) : change;
     }
 }

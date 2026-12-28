@@ -55,7 +55,17 @@ If separate fields share a run number, use the `list` ID from `startlists.list` 
 
 Timing shows a forerunner by letter, with a null bib. A clock impulse without a matching starter also has a null bib. Audit search marks forerunners with `isForerunner`. Report checks use the field of the draft, or all fields for mixed or unspecified drafts. An interrupted earlier capture remains visible in `report.missing` during a later capture. A read during a switch may return `conflict` until the new run is visible.
 
-While a competition is selected in the Live panel, a client cannot redirect that competition, remove it or replace it with test data. This includes changes through a FIS calendar merge, a copied technical delegate or a second window. Close the panel before changing the codex, race type, date, discipline, field or FIS identity. If the destination changed just before opening Live, review the updated competition and open Live again. The empty `.live.lock` file next to the event holds no race data and can stay there after closing. Only the event file is needed for transfer.
+For Live, read `live.status` before each action. Use `live.open` for a competition before its draw or open the saved run in Timing first. Stop active channels before choosing another competition with `live.open`. Reopening the event file ends the previous Live session in this window. Entry names start hidden again.
+
+Check that the panel is ready. Set addresses, the race time zone, credentials and any FIS test codex in the application. Use `live.start` for Local, Cloud or FIS. Check the address, time zone and content on the approval card. A local success records the action in this window. Check channel health and the public page separately.
+
+Local and Cloud follow the series with results, notices and selected documents. Before the draw, `live.entries` makes entry names public and `live.hide-entries` withdraws them. Use `live.refresh` to update a running channel. Stopping a channel with `live.stop` can leave its public page online. Review the session before using `live.delete` or `live.delete-all` to remove public data.
+
+FIS publishes one competition to the reviewed codex, including a test codex typed in the panel. Changing the destination through a client in the same window asks for approval and stops the official feed before saving. This includes calendar merges and copies. Reopen Live and start FIS again after checking the new destination, even if the edit failed. Another window cannot redirect an open feed. Close Live before removing a competition or replacing it with test data. The empty `.live.lock` file beside the event can stay there. Only the event file is needed for transfer.
+
+Read `announcements.list` for the published competition before using `announcements.post`, `announcements.clear` or `announcements.clear-all`. The active list is checked again when saving. The event retains the history.
+
+Use `live.radio` to set the competition's commentary, voice, budget in USD and optional local music folder. Select only MP3 files you may share. Enabling radio on an active channel can start paid services immediately. A client-started channel needs fresh consent for radio when it follows the next competition. Service keys and the speech region stay in the application.
 
 ## Open, create, back up or close an event
 
@@ -149,11 +159,21 @@ Use `report.settings` and `report.configure` to inspect and change local default
 
 `report.create`, `report.test` and `report.send` always wait for the operator to confirm the times and certify the exact report in OpenSkiTime. A test or official send includes creation in the same approval. Only `report.send` submits it for official processing. Follow the submission as for results, checking `report.files` for upload history. Never retry an unknown outcome. To write a certified revision to disk, use `report.export` or `report.replace` with the XML revision for the current draft from `report.files`. Both require the operator's approval. A source change requires a new certification even when the XML bytes stay the same.
 
+## PDF Factory
+
+Finish any title edits or removal confirmations in PDF Factory before changing reports through a client. Pending edits stay visible when the application detects changes to saved documents.
+
+Read `pdf.status` for the event or include a competition for its reports too. Use the same scope and a fresh basis for each change. Preview margins, competitor codes and an optional letterhead with `pdf.preview` and save them with `pdf.profile`. Use `background=remove` to restore the default layout. A preview, `pdf.forerunners`, `pdf.eet` and `pdf.eet-draft` all need a new local file. Print a draft with the inputs and basis from `timing.eet-preview`. For an assigned replacement time use `timing.state` and specify the list, bib and position.
+
+Use the report ID with `pdf.generate`. For Generate All, work through reports with `canGenerate` true and no `generateAllSkipReason`. Each file has its own request and outcome. For existing files use `pdf.regenerate`. By default the operator reviews the path and the hash of the previous file. A changed file invalidates the approval. If the result is `incomplete`, repeat the original request unchanged. The application can register the exact output it rendered without writing the file again. If it cannot, check the file and `pdf.status` with the operator.
+
+Use `pdf.add` to embed a custom PDF for the whole event or one competition. Read its report ID before renaming, replacing or removing it. Replacing the content clears the Live selection. Use `live.publish` to select a document for Local and Cloud and `live.withdraw` to retract it. A selected report is offered again when regenerated. Review the title and scope of an embedded document before publication. Renaming a selected document also asks for approval by default.
+
 ## Operator inventory
 
 The desktop tests compare the tables below with the compiled relay commands of the desktop and live control panel, including commands on individual rows. The core and desktop tests call catalogue entries through the pipe with synthetic races. The UI rows cover interactions without a relay command. Review those manually when an editor, dialog, gesture or keyboard shortcut changes.
 
-A milestone number points to the [remaining work](ai-control-plan.md#11-order-of-work). For an implemented action, give its catalogue name, risk and test. For an exclusion give the reason. After a catalogue change, build the CLI in Release mode and run `node scripts/ai-control.mjs --write` from the repository root.
+For each action, give its catalogue name, risk and test or the reason for its exclusion. After a catalogue change, build the CLI in Release mode and run `node scripts/ai-control.mjs --write` from the repository root.
 
 ### Views and direct interactions
 
@@ -233,11 +253,18 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `UI/Test results XML` | Submit a validation or simulation | `results.test` | Change | ControlChangeTests |
 | `UI/Timing report editor` | Change receipt times and evidence sources | `report.time` | Change | ControlChangeTests |
 | `UI/Receipt dialog` | Drop or choose images and review the matches | `report.receipt` | Change | ControlChangeTests |
-| `UI/PDF templates` | Choose letterhead and preview a layout | Milestone 6c | — | — |
-| `UI/Custom document dialog` | Add or replace a PDF and choose its scope | Milestone 6c | — | — |
-| `UI/Live document menu` | Publish or withdraw a document | Milestone 6d | — | — |
-| `UI/Live radio dialog` | Configure narration and music | Milestone 6d | — | — |
-| `UI/Announcement editor` | Post or clear announcements | Milestone 6d | — | — |
+| `UI/PDF templates` | Save a letterhead or margins | `pdf.profile` | Change | ControlChangeTests |
+| `UI/Replace custom PDF` | Replace the file and clear Live selection | `pdf.replace` | Approval | ControlChangeTests |
+| `UI/Replace generated PDF` | Review the existing report before replacement | `pdf.regenerate` | Approval | ControlChangeTests |
+| `UI/EET draft sheet` | Print a draft from the exact preview | `pdf.eet-draft` | Change | ControlChangeTests |
+| `UI/Custom document dialog` | Embed a PDF for the series or one competition | `pdf.add` | Change | ControlChangeTests |
+| `UI/Live document menu` | Withdraw a document | `live.withdraw` | Change | ControlChangeTests |
+| `UI/Live radio dialog` | Configure narration and music | `live.radio` | Approval | ControlChangeTests |
+| `UI/Publish entry names` | Show pre-draw names | `live.entries` | Approval | ControlChangeTests |
+| `UI/Hide entry names` | Withdraw pre-draw names | `live.hide-entries` | Change | ControlChangeTests |
+| `UI/Announcement editor` | Post an announcement | `announcements.post` | Approval | ControlChangeTests |
+| `UI/Clear announcement` | Withdraw an announcement | `announcements.clear` | Change | ControlChangeTests |
+| `UI/Clear all announcements` | Withdraw the reviewed list | `announcements.clear-all` | Approval | ControlChangeTests |
 | `UI/Window chrome` | Move, resize, sort, focus or copy text | Excluded because these are local presentation gestures | — | — |
 | `UI/Confirmation dialogs` | Approve an action or cancel an unsaved edit | Excluded because only the operator can speak for the operator | — | — |
 
@@ -248,14 +275,14 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `CopyFromViewModel.ChooseOtherFileCommand` | Choose other file | `copy.sources` | Read | ControlReadTests |
 | `CopyFromViewModel.UseOpenSeriesCommand` | Use open series | `copy.sources` | Read | ControlReadTests |
 | `CustomPdfRow.OpenCommand` | Open | Excluded because local presentation or clipboard only | — | — |
-| `CustomPdfRow.RemoveCommand` | Remove | Milestone 6c | — | — |
-| `CustomPdfRow.RenameCommand` | Rename | Milestone 6c | — | — |
-| `CustomPdfRow.ToggleLiveCommand` | Toggle live | Milestone 6d | — | — |
-| `LiveTimingChannel.DeleteAllDataCommand` | Delete all data | Milestone 6d | — | — |
-| `LiveTimingChannel.DeleteCommand` | Delete | Milestone 6d | — | — |
-| `LiveTimingChannel.RefreshCommand` | Refresh | Milestone 6d | — | — |
-| `LiveTimingChannel.StartCommand` | Start | Milestone 6d | — | — |
-| `LiveTimingChannel.StopCommand` | Stop | Milestone 6d | — | — |
+| `CustomPdfRow.RemoveCommand` | Remove a document | `pdf.remove` | Approval | ControlChangeTests |
+| `CustomPdfRow.RenameCommand` | Rename a document, asking before changing a public title | `pdf.rename` | Change | ControlChangeTests |
+| `CustomPdfRow.ToggleLiveCommand` | Select an embedded document for Live | `live.publish` | Approval | ControlChangeTests |
+| `LiveTimingChannel.DeleteAllDataCommand` | Delete all data | `live.delete-all` | Approval | ControlChangeTests |
+| `LiveTimingChannel.DeleteCommand` | Delete | `live.delete` | Approval | ControlChangeTests |
+| `LiveTimingChannel.RefreshCommand` | Refresh | `live.refresh` | Change | ControlChangeTests |
+| `LiveTimingChannel.StartCommand` | Start | `live.start` | Approval | ControlChangeTests |
+| `LiveTimingChannel.StopCommand` | Stop | `live.stop` | Change | ControlChangeTests |
 | `MainViewModel.AcceptReportImageMatchesCommand` | Accept report image matches | `report.apply` | Change | ControlChangeTests |
 | `MainViewModel.AddBackupClockCommand` | Add backup clock | `devices.configure` | Change | DesktopWorkflowTests |
 | `MainViewModel.AddHandClockCommand` | Add hand clock | `devices.configure` | Change | DesktopWorkflowTests |
@@ -314,7 +341,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.ExpectSelectedCommand` | Expect selected | `timing.expect` | Change | DesktopWorkflowTests |
 | `MainViewModel.FetchAlgeDevicesCommand` | Fetch ALGE devices | `devices.fetch` | Change | ControlChangeTests |
 | `MainViewModel.FetchReportDeviceAlgeDevicesCommand` | Fetch report device ALGE devices | `devices.fetch` | Change | ControlChangeTests |
-| `MainViewModel.GenerateAllPdfsCommand` | Generate all PDFS | Milestone 6c | — | — |
+| `MainViewModel.GenerateAllPdfsCommand` | Generate each eligible report using a fresh read per file | `pdf.generate` | Change | ControlChangeTests |
 | `MainViewModel.GetCompetitionDataCommand` | Get competition data | `fis.race` | Change | ControlChangeTests |
 | `MainViewModel.HideBackupCommand` | Hide backup | Excluded because local presentation or clipboard only | — | — |
 | `MainViewModel.HoldTimingPositionCommand` | Hold timing position | `timing.hold` | Change | DesktopWorkflowTests |
@@ -335,12 +362,12 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.NewSeriesCommand` | New series | `series.create` | Change | ControlChangeTests |
 | `MainViewModel.NextAuditPageCommand` | Next audit page | `audit.search` | Read | ControlReadTests |
 | `MainViewModel.NextStartDnsCommand` | Next start DNS | `timing.classify` | Change | ControlChangeTests |
-| `MainViewModel.OpenAnnouncementsCommand` | Open announcements | Milestone 6d | — | — |
-| `MainViewModel.OpenCompetitionAnnouncementsCommand` | Open competition announcements | Milestone 6d | — | — |
-| `MainViewModel.OpenCompetitionLiveTimingCommand` | Open competition live timing | Milestone 6d | — | — |
+| `MainViewModel.OpenAnnouncementsCommand` | Open announcements | `announcements.list` | Read | ControlReadTests |
+| `MainViewModel.OpenCompetitionAnnouncementsCommand` | Open competition announcements | `announcements.list` | Read | ControlReadTests |
+| `MainViewModel.OpenCompetitionLiveTimingCommand` | Open competition live timing | `live.open` | Change | ControlChangeTests |
 | `MainViewModel.OpenDebugBundleFolderCommand` | Open debug bundle folder | Excluded because diagnostics may include private data | — | — |
 | `MainViewModel.OpenDrawRunCommand` | Open draw run | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.OpenLiveTimingCommand` | Open live timing | Milestone 6d | — | — |
+| `MainViewModel.OpenLiveTimingCommand` | Open live timing | `live.open` | Change | ControlChangeTests |
 | `MainViewModel.OpenRecentSeriesCommand` | Open recent series | `series.open` | Change | ControlChangeTests |
 | `MainViewModel.OpenSeriesCommand` | Open series | `series.open` | Change | ControlChangeTests |
 | `MainViewModel.OpenTimingRunCommand` | Open timing run | `timing.open` | Change | DesktopWorkflowTests |
@@ -348,9 +375,9 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.PasteFromExcelCommand` | Add new competitors from a table | `import.add` | Change | ControlChangeTests |
 | `MainViewModel.PrepareDrawCommand` | Prepare draw | `startlists.prepare` | Change | ControlChangeTests |
 | `MainViewModel.PrepareNextTimedRunCommand` | Prepare next timed run | `startlists.prepare` | Change | ControlChangeTests |
-| `MainViewModel.PreviewPdfProfileCommand` | Preview PDF profile | Milestone 6c | — | — |
+| `MainViewModel.PreviewPdfProfileCommand` | Preview a layout before saving | `pdf.preview` | Change | ControlChangeTests |
 | `MainViewModel.PreviousAuditPageCommand` | Previous audit page | `audit.search` | Read | ControlReadTests |
-| `MainViewModel.PrintForerunnerTimesCommand` | Print forerunner times | Milestone 6c | — | — |
+| `MainViewModel.PrintForerunnerTimesCommand` | Print recorded forerunner times | `pdf.forerunners` | Change | ControlChangeTests |
 | `MainViewModel.ReadReportDeviceCommand` | Read report device | `report.device` | Change | ControlChangeTests |
 | `MainViewModel.RefreshAuditCommand` | Refresh audit | `audit.search` | Read | ControlReadTests |
 | `MainViewModel.RefreshDrawMenuCommand` | Refresh draw menu | `startlists.list` | Read | ControlReadTests |
@@ -368,7 +395,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.RemoveHandClockCommand` | Remove hand clock | `devices.configure` | Change | DesktopWorkflowTests |
 | `MainViewModel.RemoveLivePublisherKeyCommand` | Remove live publisher key | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.RemoveLiveRadioKeyCommand` | Remove live radio key | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.RemovePdfTemplateCommand` | Remove PDF template | Milestone 6c | — | — |
+| `MainViewModel.RemovePdfTemplateCommand` | Remove the letterhead | `pdf.profile` | Change | ControlChangeTests |
 | `MainViewModel.RemoveReportReplacementCommand` | Remove report replacement | `report.replacement` | Change | ControlChangeTests |
 | `MainViewModel.RemoveTimingForerunnerCommand` | Remove timing forerunner | `raceinfo.forerunner` | Change | ControlChangeTests |
 | `MainViewModel.RemoveTimingIntermediateCommand` | Remove timing intermediate | `devices.configure` | Change | DesktopWorkflowTests |
@@ -388,7 +415,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.SaveCompetitionCommand` | Save competition | `competitions.save` | Change | ControlChangeTests |
 | `MainViewModel.SaveDebugBundleCommand` | Save debug bundle | Excluded because diagnostics may include private data | — | — |
 | `MainViewModel.SaveEetCommand` | Save EET | `timing.eet` | Change | ControlChangeTests |
-| `MainViewModel.SaveEetPdfCommand` | Save EET PDF | Milestone 6c | — | — |
+| `MainViewModel.SaveEetPdfCommand` | Save the assigned EET calculation | `pdf.eet` | Change | ControlChangeTests |
 | `MainViewModel.SaveFisApiKeyCommand` | Save FIS API key | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.SaveFisMemberTokenCommand` | Save FIS member token | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.SaveFissiApiKeyCommand` | Save FISSI API key | Excluded because credentials stay with the operator | — | — |
@@ -397,7 +424,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.SaveLivePublisherKeyCommand` | Save live publisher key | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.SaveLiveRadioKeyCommand` | Save live radio key | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.SaveManualTimestampCommand` | Save manual timestamp | `timing.timestamp` | Change | ControlChangeTests |
-| `MainViewModel.SavePdfProfileCommand` | Save PDF profile | Milestone 6c | — | — |
+| `MainViewModel.SavePdfProfileCommand` | Save print settings | `pdf.profile` | Change | ControlChangeTests |
 | `MainViewModel.SaveSeriesCommand` | Save series | `series.edit` | Change | ControlChangeTests |
 | `MainViewModel.SaveTimeEntryCommand` | Save time entry | `timing.enter` | Change | ControlChangeTests |
 | `MainViewModel.SaveTimingClassificationCommand` | Save timing classification | `timing.classify` | Change | ControlChangeTests |
@@ -450,14 +477,14 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.UpdateCategoriesCommand` | Recalculate categories from saved rules and competitor details | `competitors.find` | Read | ControlReadTests |
 | `MainViewModel.UpdateFromFissiApiCommand` | Update from FISSI API | `fissi.preview` | Change | ControlChangeTests |
 | `MainViewModel.UseSeriesCalendarEventCommand` | Use series calendar event | `fis.apply` | Approval | ControlChangeTests |
-| `PanelViewModel.ControlCommand` | Control | Milestone 6d | — | — |
+| `PanelViewModel.ControlCommand` | Control | `live.start` | Approval | ControlChangeTests |
 | `PanelViewModel.CopyUrlCommand` | Copy url | Excluded because local presentation or clipboard only | — | — |
 | `PanelViewModel.OpenUrlCommand` | Open url | Excluded because local presentation or clipboard only | — | — |
-| `PanelViewModel.RequestAnnouncementsCommand` | Request announcements | Milestone 6d | — | — |
-| `PanelViewModel.SaveRadioCommand` | Save radio | Milestone 6d | — | — |
-| `PdfFactoryRow.GenerateCommand` | Generate | Milestone 6c | — | — |
+| `PanelViewModel.RequestAnnouncementsCommand` | Request announcements | `announcements.list` | Read | ControlReadTests |
+| `PanelViewModel.SaveRadioCommand` | Save radio | `live.radio` | Approval | ControlChangeTests |
+| `PdfFactoryRow.GenerateCommand` | Generate a new file | `pdf.generate` | Change | ControlChangeTests |
 | `PdfFactoryRow.OpenCommand` | Open | Excluded because local presentation or clipboard only | — | — |
-| `PdfFactoryRow.ToggleLiveCommand` | Toggle live | Milestone 6d | — | — |
+| `PdfFactoryRow.ToggleLiveCommand` | Select a report for automatic publication | `live.publish` | Approval | ControlChangeTests |
 | `RaceRunEditor.AddForerunnerCommand` | Add forerunner | `raceinfo.forerunner` | Change | ControlChangeTests |
 | `RaceRunEditor.RemoveForerunnerCommand` | Remove forerunner | `raceinfo.forerunner` | Change | ControlChangeTests |
 | `SkiAlpProImportViewModel.ImportCommand` | Import a Ski-Alp-Pro test race | `skialp.import` | Approval | ControlChangeTests |

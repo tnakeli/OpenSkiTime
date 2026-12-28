@@ -145,7 +145,11 @@ public sealed class StandaloneE2ETests
         await publisher.StartAsync(ProcessFixture.Artifact("Worker"),options,ProcessFixture.Host);
         await ProcessFixture.Until(()=>publisher.Health.State==PublisherState.Running);
         var second = publisher.ResumeSession!; Assert.NotEqual(session.SessionId,second.SessionId);
-        await publisher.CommandAsync("delete-all"); await ProcessFixture.Until(()=>publisher.Health.PublicUrl is null);
+        await publisher.DeleteSessionAsync(session.SessionId, allData: true);
+        await ProcessFixture.Until(() => publisher.Health.State == PublisherState.Stopped && publisher.Health.Error is not null);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"api/sessions/{second.SessionId}/state")).StatusCode);
+        await publisher.DeleteSessionAsync(second.SessionId, allData: true);
+        await ProcessFixture.Until(()=>publisher.Health.PublicUrl is null);
         Assert.Equal(HttpStatusCode.NotFound,(await http.GetAsync($"api/sessions/{second.SessionId}/state")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,(await http.GetAsync($"api/sessions/{session.SessionId}/state")).StatusCode);
     }

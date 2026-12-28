@@ -7,7 +7,7 @@ using OpenSkiTime.LiveTiming.Client;
 
 namespace OpenSkiTime.LiveTiming.ControlPanel;
 
-public sealed class LiveControlSession : IAsyncDisposable
+public sealed partial class LiveControlSession : IAsyncDisposable
 {
     private sealed class ChannelState(PublisherKind kind)
     {
@@ -21,6 +21,7 @@ public sealed class LiveControlSession : IAsyncDisposable
         // What the operator asked for, set under the gate: Start makes it true, Stop and Delete false. Health arrives
         // later from the worker, so a race switch right after Stop must not read Running from it.
         public bool Publishing { get; set; }
+        public Guid? RadioRace { get; set; }
     }
     private readonly ChannelState[] _channels = [new(PublisherKind.Local), new(PublisherKind.Cloud), new(PublisherKind.FisHttps)];
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -56,7 +57,7 @@ public sealed class LiveControlSession : IAsyncDisposable
     public bool RadioStartPending => Volatile.Read(ref _radioStart) is { IsCompleted: false };
     public ControlPanelOutput ReadState(Guid requestId = default) => new(requestId,
         _channels.Select(x => new LiveChannelHealth(x.Kind, x.Process.Health, x.Process.ProcessId)).ToArray(), _error, Radio: RadioHealth(),
-        AnnouncementRequests: Volatile.Read(ref _announcementRequests));
+        AnnouncementRequests: Volatile.Read(ref _announcementRequests), Review: CurrentReview());
     // Asks OpenSkiTime to open its announcement dialog; the next status line carries the request.
     public void RequestAnnouncements() => Interlocked.Increment(ref _announcementRequests);
     private RadioHealth RadioHealth()
@@ -73,6 +74,30 @@ public sealed class LiveControlSession : IAsyncDisposable
         try
         {
             if (_disposed) { throw new IOException("Live timing control panel is closing."); }
+            if (input.SeriesId is { } series)
+            {
+                if (_series is not null && _series != series) { throw new LiveValidationException("The open series changed."); }
+                _series = series;
+            }
+            if (input.Action == ControlPanelAction.Reviewed) { return await ReviewedAsync(input).ConfigureAwait(false); }
+            // Activation must never move a running feed or change entry visibility. The desktop
+            // also offers its fresh run through State, which may have arrived just before Activate.
+            if (input.Action == ControlPanelAction.Activate && input.CompetitionId is { } target)
+            {
+                var same = target == _competitionId;
+                var alreadyOffered = same && input.PreDraw is null && input.Snapshot is { } run &&
+                    _snapshot?.Version == run.Version && _snapshot.Competition == run.Competition;
+                if (!same && _channels.Any(x => x.Publishing) ||
+                    !alreadyOffered && (input.Snapshot?.Version ?? input.PreDraw?.Version ?? -1) <= _lastSnapshotVersion ||
+                    input.PreDraw is { } draw && (draw.EntriesPublished != (same && _preDraw?.EntriesPublished == true) ||
+                        !draw.EntriesPublished && draw.Entries.Length != 0 || same && _snapshot is not null))
+                { return ReadState(input.RequestId) with { ReviewChanged = true, Review = Describe(_form) }; }
+            }
+            if (input.Action is ControlPanelAction.Start or ControlPanelAction.Refresh && input.CompetitionId is { } prepared &&
+                _competitionId != prepared && (input.Snapshot?.Version ?? input.PreDraw?.Version ?? -1) <= _lastSnapshotVersion)
+            { throw new LiveValidationException("The selected live competition changed. Review it and try again."); }
+            if (input.Action == ControlPanelAction.State && input.Settings is { } initial && _form is null)
+            { SetForm(initial, false); }
             var restart = Array.Empty<(ChannelState Channel, LiveConnectionSettings Settings)>();
             if (input.PreDraw is { } preDraw && preDraw.Version > _lastSnapshotVersion)
             {
@@ -90,10 +115,7 @@ public sealed class LiveControlSession : IAsyncDisposable
                 if (input.CompetitionId is null) { throw new LiveValidationException("Competition identity missing."); }
                 if (_competitionId != input.CompetitionId) { restart = await SwitchCompetitionAsync(input.CompetitionId.Value).ConfigureAwait(false); }
                 _ledgerPipe = input.LedgerPipe ?? _ledgerPipe;
-                _snapshot = snapshot; _preDraw = null;
-                _lastSnapshotVersion = snapshot.Version;
-                foreach (var channel in _channels) { channel.Process.Offer(snapshot); }
-                _radio.Offer(snapshot);
+                OfferSnapshot(snapshot);
             }
             if (restart.Length > 0) { await RestartAsync(restart).ConfigureAwait(false); }
             if (input.PdfSelection is { } documents && documents.CompetitionId == _competitionId)
@@ -103,11 +125,19 @@ public sealed class LiveControlSession : IAsyncDisposable
                 { channel.Process.OfferDocuments(documents); }
             }
             if (input.Action == ControlPanelAction.Reset) { await ResetAsync().ConfigureAwait(false); _competitionId = null; _snapshot = null; _preDraw = null; _ledgerPipe = null; _error = ""; }
-            if (input.Action is ControlPanelAction.State or ControlPanelAction.Activate or ControlPanelAction.Reset) { return ReadState(input.RequestId); }
+            // A prepared Start can have been queued before a client detached this feed. Only
+            // an explicit reopen or operator Start with a newer projection lifts the fence.
+            if (_detachedThrough is { } through && input.Snapshot is { } fresh && fresh.Version > through &&
+                _competitionId == input.CompetitionId && (input.Action == ControlPanelAction.Activate ||
+                input.Action == ControlPanelAction.Start && input.Channel == PublisherKind.FisHttps))
+            { _detachedThrough = null; }
+            if (input.Action is ControlPanelAction.State or ControlPanelAction.Activate or ControlPanelAction.Reset)
+            { return ReadState(input.RequestId) with { Review = _lastReview = Describe(_form) }; }
             var selected = _channels.SingleOrDefault(x => x.Kind == input.Channel) ?? throw new LiveValidationException("Choose a live channel.");
             if (input.Action == ControlPanelAction.Start)
             {
                 await StartChannelAsync(selected, input.Settings ?? throw new LiveValidationException("Connection settings missing.")).ConfigureAwait(false);
+                selected.RadioRace = null;
             }
             else
             {
@@ -127,12 +157,22 @@ public sealed class LiveControlSession : IAsyncDisposable
         finally { _gate.Release(); }
         return ReadState(input.RequestId);
     }
+    private void OfferSnapshot(LiveSnapshot snapshot)
+    {
+        _snapshot = snapshot; _preDraw = null;
+        _lastSnapshotVersion = snapshot.Version;
+        foreach (var channel in _channels) { channel.Process.Offer(snapshot); }
+        _radio.Offer(snapshot);
+    }
+
     private async Task StartChannelAsync(ChannelState selected, LiveConnectionSettings settings)
     {
         var state = _snapshot;
         if (state is null && (_preDraw is null || selected.Kind == PublisherKind.FisHttps))
         { throw new LiveValidationException("Open a saved timing run in OpenSkiTime first."); }
         _ = TimeZoneInfo.FindSystemTimeZoneById(settings.TimeZone);
+        if (selected.Kind == PublisherKind.FisHttps && _detachedThrough is not null)
+        { throw new LiveValidationException("The competition changed. Reopen Live and start FIS again."); }
         if (selected.Kind == PublisherKind.FisHttps && state?.Competition.IsFis != true)
         { throw new LiveValidationException("FIS Live Timing requires a FIS competition."); }
         var options = Options(selected.Kind, settings, state?.Competition.Codex ?? "", _competitionId) with { LedgerPipe = _ledgerPipe, CompetitionId = _competitionId };
@@ -241,6 +281,7 @@ public sealed class LiveControlSession : IAsyncDisposable
     }
     private async Task ResetAsync()
     {
+        _detachedThrough = null;
         _pdfSelection = null;
         await ResetRadioAsync().ConfigureAwait(false);
         _ledgerPipe = null;
@@ -296,24 +337,30 @@ public sealed class LiveControlSession : IAsyncDisposable
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_competitionId is not { } id) { return "Open a saved timing run in OpenSkiTime first."; }
-            // The form belongs to the competition it was loaded for; the race may have changed meanwhile.
-            if (id != competitionId) { return "The competition changed. Check the radio settings of the current competition and save again."; }
-            configuration.Validate();
-            _radioStore.Save(id, configuration);
-            SaveSpend(force: true);
-            Volatile.Write(ref _radioSettings, new RadioCompetitionSettings(configuration, _radioSaved));
-            _radioError = ""; _radioRetry = default;
-            // A start still connecting is stopped by the status loop once it has connected, never awaited under the lock.
-            if (_radioStart is { IsCompleted: false }) { _radioRestart = true; return ""; }
-            if (_radio.IsConnected) { await _radio.StopAsync().ConfigureAwait(false); }
-            _radioStarted = false; _radioTargets = [];
-            return "";
+            return await SaveRadioUnderGateAsync(competitionId, configuration, reviewed: false).ConfigureAwait(false);
         }
         catch (LiveValidationException ex) { return ex.Message; }
         catch (IOException ex) { return ex.Message; }
         catch (Exception) { return "Radio settings could not be saved. Timing capture and live publishing continue."; }
         finally { _gate.Release(); }
+    }
+
+    private async Task<string> SaveRadioUnderGateAsync(Guid competitionId, RadioConfiguration configuration, bool reviewed)
+    {
+        if (_competitionId is not { } id) { return "Open a saved timing run in OpenSkiTime first."; }
+        // The form belongs to the competition it was loaded for; the race may have changed meanwhile.
+        if (id != competitionId) { return "The competition changed. Check the radio settings of the current competition and save again."; }
+        configuration.Validate();
+        _radioStore.Save(id, configuration, reviewed ? RadioConfiguration : null);
+        foreach (var channel in _channels) { channel.RadioRace = reviewed ? id : null; }
+        SaveSpend(force: true);
+        Volatile.Write(ref _radioSettings, new RadioCompetitionSettings(configuration, _radioSaved));
+        _radioError = ""; _radioRetry = default;
+        // A start still connecting is stopped by the status loop once it has connected, never awaited under the lock.
+        if (_radioStart is { IsCompleted: false }) { _radioRestart = true; return ""; }
+        if (_radio.IsConnected) { await _radio.StopAsync().ConfigureAwait(false); }
+        _radioStarted = false; _radioTargets = [];
+        return "";
     }
 
     /// <summary>
@@ -330,7 +377,8 @@ public sealed class LiveControlSession : IAsyncDisposable
             SaveSpend(force: false);
             var now = DateTimeOffset.UtcNow;
             var targets = RadioTargets.Select(settings.Configuration,
-                _channels.Select(x => (x.Kind, x.Process.Health, x.Options?.Endpoint, x.Process.ResumeSession)), now);
+                _channels.Where(x => x.RadioRace is null || x.RadioRace == _competitionId)
+                    .Select(x => (x.Kind, x.Process.Health, x.Options?.Endpoint, x.Process.ResumeSession)), now);
             // Starting a worker can take seconds; it runs outside the panel lock so channel commands are never delayed.
             if (_radioStart is { IsCompleted: false }) { return; }
             if (_radioStart is { } started)

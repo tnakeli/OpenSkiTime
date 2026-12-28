@@ -52,7 +52,7 @@ public sealed class RaceSession
     internal TimingWorkspace? Timing { get; set; }
 
     /// <summary>
-    /// The competition of the open file that was given to Live, or null. Its channels are started and stopped in the panel.
+    /// The competition given to Live during this opening of the file, or null. Reopening ends that publication.
     /// </summary>
     public Guid? Published
     {
@@ -123,13 +123,13 @@ public sealed class RaceSession
 
     internal void Opened(SeriesDetails details)
     {
-        lock (_change) { _generation++; Volatile.Write(ref _series, details); Volatile.Write(ref _viewed, null); }
+        lock (_change) { _generation++; _published = null; Volatile.Write(ref _series, details); Volatile.Write(ref _viewed, null); }
         Changes.Publish(SessionScope.All);
     }
 
     internal void Closed()
     {
-        lock (_change) { _generation++; Volatile.Write(ref _series, null); Volatile.Write(ref _viewed, null); }
+        lock (_change) { _generation++; _published = null; Volatile.Write(ref _series, null); Volatile.Write(ref _viewed, null); }
         Changes.Publish(SessionScope.All);
     }
 

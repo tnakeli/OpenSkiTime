@@ -157,7 +157,9 @@ public sealed partial class ControlChangeTests
     }
 
     [Fact]
-    public async Task TimingEetCommitsOnlyThePreviewedCalculationAndKeepsTheReferenceEvidence()
+    public Task TimingEetCommitsOnlyThePreviewedCalculationAndKeepsTheReferenceEvidence() => CheckTimingSheetsAsync();
+
+    private async Task CheckTimingSheetsAsync()
     {
         _allow = true;
         var path = Path.Combine(_root.FullName, "eet.ost");
@@ -190,6 +192,11 @@ public sealed partial class ControlChangeTests
         var modified = change with { time = "11:03:04.0100" };
         Assert.Equal(ControlErrors.Conflict, (await Send("timing.eet", modified, modified.request_id)).Error?.Code);
         Assert.Single(RaceFlow.OnCourse(timing.Snapshot!));
+        var draft = Path.Combine(_root.FullName, "draft.pdf");
+        await Change("pdf.eet-draft", new { request_id = Guid.NewGuid(), basis, competition, run, list, bib, position, source,
+            reason, references, preview.time, path = draft });
+        Assert.True(File.Exists(draft));
+        Assert.Single(RaceFlow.OnCourse(timing.Snapshot!));
         await Change("timing.eet", change);
         await timing.StopAsync();
         await _workspace.OpenAsync(path);
@@ -200,6 +207,10 @@ public sealed partial class ControlChangeTests
         var calculation = Assert.Single(replay.Audit, x => x.After.Timestamp?.Eet is not null).After.Timestamp!.Eet!;
         Assert.Equal(2, calculation.Pairs.Count);
         Assert.True(calculation.IsConsistent());
+        var sheet = Path.Combine(_root.FullName, "saved.pdf");
+        await Change("pdf.eet", new { request_id = Guid.NewGuid(), basis = await Basis("timing.state", new { competition, run, list }),
+            competition, run, list, bib, position, path = sheet });
+        Assert.True(File.Exists(sheet));
     }
 
     [Fact]

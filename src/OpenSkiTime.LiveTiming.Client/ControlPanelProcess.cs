@@ -6,7 +6,7 @@ using System.Threading.Channels;
 
 namespace OpenSkiTime.LiveTiming.Client;
 
-public sealed class ControlPanelProcess : IAsyncDisposable
+public sealed class ControlPanelProcess(Action<string>? launchPanel = null) : IAsyncDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private readonly Channel<ControlPanelInput> _commands = Channel.CreateBounded<ControlPanelInput>(16);
@@ -23,6 +23,7 @@ public sealed class ControlPanelProcess : IAsyncDisposable
     public int? ProcessId => _process is { HasExited: false } ? _process.Id : null;
     public bool IsConnected => _pipe?.IsConnected == true && _receive?.IsCompleted == false;
     public Func<LiveConnectionSettings, Task<ControlPanelInput>>? PrepareSnapshot { get; set; }
+    public Guid? SeriesId { get; init; }
     public void Offer(Guid competitionId, LiveSnapshot snapshot, string? ledgerPipe = null) => Volatile.Write(ref _latest, new(Guid.Empty, ControlPanelAction.State, competitionId, snapshot, LedgerPipe: ledgerPipe));
     public void OfferPreDraw(Guid competitionId, LivePreDraw state, string ledgerPipe)
         => Volatile.Write(ref _latest, new(Guid.Empty, ControlPanelAction.State, competitionId, PreDraw: state, LedgerPipe: ledgerPipe));
@@ -40,19 +41,24 @@ public sealed class ControlPanelProcess : IAsyncDisposable
 
     public async Task StartAsync(string executable, LiveConnectionSettings settings, CancellationToken ct = default)
     {
-        if (_process is not null) { throw new InvalidOperationException("Panel process already started."); }
+        if (_pipe is not null) { throw new InvalidOperationException("Panel process already started."); }
         var pipeName = "OpenSkiTime-panel-" + Guid.NewGuid().ToString("N");
         _pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         var start = new ProcessStartInfo(Path.GetFullPath(executable)) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(executable))! };
         start.ArgumentList.Add("--pipe"); start.ArgumentList.Add(pipeName);
         try
         {
-            _process = Process.Start(start) ?? throw new IOException("Could not start Live timing control panel.");
-            _job = new OwnedProcessJob(_process);
+            if (launchPanel is not null) { launchPanel(pipeName); }
+            else
+            {
+                if (!File.Exists(executable)) { throw new IOException("Live timing control panel executable missing."); }
+                _process = Process.Start(start) ?? throw new IOException("Could not start Live timing control panel.");
+                _job = new OwnedProcessJob(_process);
+            }
             await _pipe.WaitForConnectionAsync(ct).WaitAsync(TimeSpan.FromSeconds(15), ct);
             _pump = PumpAsync(_pipe);
             _receive = ReceiveAsync(_pipe);
-            await RequestAsync(new(Guid.NewGuid(), ControlPanelAction.State, Settings: settings), ct);
+            await RequestAsync(new(Guid.NewGuid(), ControlPanelAction.State, Settings: settings, SeriesId: SeriesId), ct);
         }
         catch { await DisposeAsync(); throw; }
     }
@@ -100,7 +106,8 @@ public sealed class ControlPanelProcess : IAsyncDisposable
         {
             while (await reader.ReadLineAsync(_stop.Token) is { } line)
             {
-                if (line.Length > 65536) { throw new IOException("Invalid control panel status."); }
+                // The review now includes the saved radio form (up to 7000 escaped characters).
+                if (line.Length > 131072) { throw new IOException("Invalid control panel status."); }
                 var status = JsonSerializer.Deserialize<ControlPanelOutput>(line, LiveJson.Options) ?? throw new IOException("Missing panel status.");
                 Volatile.Write(ref _state, status);
                 if (status.SnapshotRequestId is { } snapshotId && status.RequestedSettings is { } settings)

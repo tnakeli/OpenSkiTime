@@ -2,6 +2,10 @@
 
 OpenSkiTime supplies three independent downstream channels: FIS Live Timing, Standalone Local and Standalone Cloud. Local and Cloud run exactly the same .NET 10 ASP.NET Core server. The hosted Cloud service is `https://live.openskiti.me`; see [website and releases](website-and-releases.md).
 
+## Publishing from local tools
+
+With [AI control](ai-control.md) enabled for changes, the CLI and MCP can use the same panel and workers. A start normally asks for approval in the desktop. Check the channel, address, competition, public content and any radio cost. Local and Cloud follow the series. A radio enabled by a client stays with its competition. The FIS feed uses the reviewed codex and stops on a race change. A client correction to the destination stops FIS before saving. Reopen the competition in Live and start FIS again to publish to the corrected destination.
+
 ## Publishing before the draw
 
 For a Club or FIS competition without a Run 1 start list, select it in **Competitions** and open **Live timing…**. Start Local or Cloud in the control panel and share the race URL. The page shows the race header, announcements, and “Start list not drawn yet.” **Publish entry names** is off by default. When enabled, the public page and viewers' favorites can show entry names. Changing this setting automatically updates running Local and Cloud channels. Turn it off to withdraw the names. If preparing the change fails, the panel restores the previous checkbox setting and shows an error so you can retry. Use **Announcements…** in Competitions to post or clear race notices.

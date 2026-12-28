@@ -27,6 +27,23 @@ public sealed record EetSheetName(string Surname, string FirstName);
 
 public static class EetSheetBuilder
 {
+    public static string NetTime(int channel, long timeOfDay, int precision, bool manual, TimingObservation? opposite)
+    {
+        if (opposite is not { DeviceTicks: { } otherTicks } other)
+        { return channel == 1 ? "No start time" : "No finish yet"; }
+        var typed = other with { Key = "preview", DeviceTicks = TimingTime.PlaceOnClock(otherTicks, timeOfDay), Precision = precision,
+            Manual = manual, ManualEntry = true, Channel = channel };
+        var elapsed = channel == 1 ? TimingEngine.Elapsed(other, typed, finish: true) : TimingEngine.Elapsed(typed, other, finish: true);
+        return elapsed.Problem switch
+        {
+            ElapsedProblem.None => "Net " + TimingTime.Format(elapsed.Hundredths),
+            ElapsedProblem.NotAfterStart => "Invalid: finish is not after start",
+            ElapsedProblem.OverTwoHours => "Invalid: over two hours",
+            ElapsedProblem.LowPrecision => "Invalid: too few decimals",
+            _ => "Invalid: different device clock"
+        };
+    }
+
     public static string SourceLabel(EetBackupSource source) => source switch
     {
         EetBackupSource.PhotoFinish => "Photo finish",

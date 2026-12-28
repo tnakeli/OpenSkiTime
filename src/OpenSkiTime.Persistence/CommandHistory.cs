@@ -39,7 +39,9 @@ internal sealed partial class SqliteSeriesFileSession : ICommandHistory
             reader.IsDBNull(4) ? null : reader.GetInt64(4),
             last == RequestEvent.ResponseReceived && !reader.IsDBNull(5)
                 ? StoredJson.ReadOptional<FisDeliveryResult>(reader.GetString(5), "FIS delivery result") : null,
-            last == RequestEvent.Failed && !reader.IsDBNull(6) ? reader.GetString(6) : null);
+            last == RequestEvent.Failed && !reader.IsDBNull(6) ? reader.GetString(6) : null,
+            last == RequestEvent.StepDone && !reader.IsDBNull(5) && reader.GetString(0) is "pdf.generate" or "pdf.regenerate"
+                ? StoredJson.Read<PdfWrite>(reader.GetString(5), "PDF output receipt") : null);
     }
 
     // A device operation cannot share a transaction with the journal. Claim a client ID before dispatch, then
@@ -92,6 +94,8 @@ internal sealed partial class SqliteSeriesFileSession : ICommandHistory
 
     public Task RecordRequestAsync(CommandContext context, RequestEvent transition, DateTimeOffset at, string? reason, CancellationToken ct)
     {
+        if (transition == RequestEvent.StepDone && context.RenderedPdf is { } proof)
+        { return RecordRenderingAsync(context, proof, at, ct); }
         if (context.Target is not { ApprovedAt: null } target || context.Origin.ConnectionId is null ||
             context.Origin.Channel is not (ChangeChannel.Cli or ChangeChannel.Mcp) || string.IsNullOrEmpty(context.Command) ||
             string.IsNullOrEmpty(context.ContentHash) || transition is not (RequestEvent.ApprovalAsked or RequestEvent.Rejected

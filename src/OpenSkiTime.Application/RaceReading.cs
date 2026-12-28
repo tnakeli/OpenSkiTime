@@ -86,6 +86,9 @@ public sealed partial class SeriesWorkspace
                 new RunReportData(list, live is not null && list.Id == live.ListId ? live :
                     TimingReplay.Restore(data, decoders, race.ActiveCaptureIds), data)).ToArray();
             var active = runs.FirstOrDefault(x => x.List.Id == live?.ListId);
+            // Replay runs after the database read, without the workspace gate. A file switch
+            // during decoding also invalidates the answer, even for another copy of this race.
+            if (generation != Session.Generation) { throw new SeriesConflictException(); }
             return new(race, runs, active?.List.Id, selection);
         }
         throw new SeriesConflictException();

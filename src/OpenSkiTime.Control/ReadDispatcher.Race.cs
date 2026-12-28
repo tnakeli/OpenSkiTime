@@ -72,7 +72,7 @@ public sealed partial class ReadDispatcher
                 return query.Answer(new { info.Category, info.Jury, info.Runs, revision = race.SavedInformation?.Revision });
             case "announcements.list":
                 var announcements = race.Announcements;
-                query.Basis = query.Basis with { Evidence = ReadQuery.Digest(announcements) };
+                query.Basis = AnnouncementBasis(query.Basis, announcements);
                 return query.Answer(announcements.Select(x => new { x.Id, x.Text, x.PostedAt, x.Operator }));
             case "startlists.list":
                 return query.Answer(race.StartLists.Revisions.Select(x => new

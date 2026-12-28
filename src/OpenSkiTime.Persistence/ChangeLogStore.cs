@@ -82,7 +82,14 @@ internal sealed partial class SqliteSeriesFileSession
                 if (!await db.Series.AnyAsync(s => s.Id == target.SeriesId, ct)) { throw new SeriesConflictException(); }
                 var (connection, transaction) = Raw(db);
                 var prior = await FindRequestAsync(connection, transaction, context.RequestId, ct);
-                if (target.ApprovedAt is { } at)
+                if (kind == RaceChange.PdfSettings && context.RenderedPdf is { } proof)
+                {
+                    if (prior?.RenderedPdf != proof || prior.ConnectionId != context.Origin.ConnectionId ||
+                        prior.ContentHash != context.ContentHash || prior.Command != context.Command ||
+                        target.SeriesId != proof.Series || target.CompetitionId != proof.Competition)
+                    { throw new SeriesConflictException(); }
+                }
+                else if (target.ApprovedAt is { } at)
                 {
                     RequireWaiting(prior, context);
                     await AppendEventAsync(db, context, RequestEvent.Approved, at, null, ct);
@@ -143,7 +150,7 @@ internal sealed partial class SqliteSeriesFileSession
     {
         // A no-op in a view leaves no trace. A client still needs its durable answer on retry.
         if (!log.HasWritten && context.Target is null) { return; }
-        if (context.Target?.ApprovedAt is null)
+        if (context.Target?.ApprovedAt is null && context.RenderedPdf is null)
         {
             await InsertReceiptAsync(db, change, context, log.Target?.CompetitionId ?? context.Target?.CompetitionId,
                 log.Target?.Run ?? context.Target?.Run, ct);

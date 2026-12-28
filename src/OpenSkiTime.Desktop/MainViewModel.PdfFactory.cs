@@ -69,6 +69,7 @@ public sealed partial class MainViewModel
     private readonly ReportGenerationService _pdfGenerator = pdfGenerator ?? new(new QuestPdfRenderer(), new PdfTraceLogger());
     private readonly IPdfOpener _pdfOpener = pdfOpener ?? new SystemPdfOpener();
     private EventPrintProfile _pdfProfile = new();
+    private PdfFactorySettings? _shownPdfSettings;
     private int _pdfLoad;
     private readonly List<string> _temporaryPdfs = [];
     public ObservableCollection<PdfFactoryRow> PdfReports { get; } = [];
@@ -138,11 +139,13 @@ public sealed partial class MainViewModel
         { SetActiveRace(competition, ActiveRaceId == competition.Id ? ActiveRaceRun : 1, _activeRaceSection); }
         await RefreshPdfFactoryAsync();
     }
-    private async Task RefreshPdfFactoryAsync()
+    private async Task RefreshPdfFactoryAsync(bool keepEdits = false)
     {
-        var load = ++_pdfLoad;
+        var load = keepEdits ? _pdfLoad : ++_pdfLoad;
+        var shown = _shownPdfSettings;
         if (!workspace.IsOpen)
         {
+            _shownPdfSettings = null;
             SetPdfReportGroups();
             PdfReports.Clear();
             ClearCustomPdfs();
@@ -153,8 +156,14 @@ public sealed partial class MainViewModel
         try
         {
             var source = await Task.Run(() => new PdfReportSourceBuilder(new Devices.AlgeDecoderFactory()).BuildAsync(workspace, competitionId));
+            // A file notification can describe the very state displayed already. Replacing rows
+            // then would discard the focused checkbox or folded group while the operator uses it.
+            if (keepEdits && shown is not null && SamePdfSettings(shown, source.Settings)) { return; }
             var rows = await Task.Run(() => ReportCatalog.GetAvailableReports(source).Select(d => (Descriptor: d, Status: ReportStatusService.GetStatus(source, d))).ToArray());
-            if (load != _pdfLoad || workspace.FilePath != source.FilePath) { return; }
+            if (load != _pdfLoad || workspace.FilePath != source.FilePath ||
+                keepEdits && (!ReferenceEquals(shown, _shownPdfSettings) || !IsPdfFactorySection || IsPdfBusy ||
+                    HasPdfEdits)) { return; }
+            _shownPdfSettings = source.Settings;
             _pdfProfile = source.Settings.Profile;
             PdfTopMargin = _pdfProfile.TopMm; PdfBottomMargin = _pdfProfile.BottomMm;
             PdfLeftMargin = _pdfProfile.LeftMm; PdfRightMargin = _pdfProfile.RightMm;
@@ -185,6 +194,11 @@ public sealed partial class MainViewModel
             SetStatus(PdfSummary, true);
         }
     }
+    private static bool SamePdfSettings(PdfFactorySettings a, PdfFactorySettings b) =>
+        a.Profile with { TemplatePdf = null } == b.Profile with { TemplatePdf = null } &&
+        a.Profile.TemplatePdf.AsSpan().SequenceEqual(b.Profile.TemplatePdf) &&
+        a.Reports.SequenceEqual(b.Reports) && a.LiveReports.SequenceEqual(b.LiveReports) && a.CustomPdfs.SequenceEqual(b.CustomPdfs);
+
     private async Task TogglePdfLiveAsync(string file, PdfFactoryRow row)
     {
         if (IsPdfBusy) { return; }

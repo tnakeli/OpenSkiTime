@@ -68,6 +68,13 @@ public sealed record RadioConfiguration
     /// <summary>Local folder of MP3 files played softly under the commentary; empty for none. Never sent to a server.</summary>
     public string MusicFolder { get; init; } = "";
     public bool Enabled(PublisherKind channel) => channel == PublisherKind.Local ? LocalEnabled : channel == PublisherKind.Cloud && CloudEnabled;
+    public void ValidateModels()
+    {
+        if (Radio.RadioPrices.ForLlm(LlmProvider, LlmModel) is null || TtsModel.Length != 0 &&
+            !Radio.RadioPrices.Tts.Any(x => x.Provider == TtsProvider && x.Model == TtsModel))
+        { throw new LiveValidationException("Choose a model listed in the Live panel for each provider."); }
+    }
+
     public void Validate()
     {
         if (BudgetUsd is < 0m or > 1000m) { throw new LiveValidationException("Radio budget must be between 0 and 1000 USD."); }

@@ -30,6 +30,28 @@ public sealed record EventPrintProfile(PrintPageSize PageSize = PrintPageSize.A4
 }
 public sealed record GeneratedPdf(string ReportId, string FileName, DateTimeOffset GeneratedAt,
     string SourceVersion, string PdfHash);
+/// <summary>Only the row being edited and its Live choice need to stay current during review.</summary>
+public sealed record PdfExpectation(long Revision, string Id, bool Live, CustomPdfInfo? Custom = null,
+    GeneratedPdf? Generated = null, string? ProfileHash = null)
+{
+    public static string ProfileVersion(EventPrintProfile profile) =>
+        CustomPdfRules.Sha256(JsonSerializer.SerializeToUtf8Bytes(profile));
+}
+
+/// <summary>A durable rendering receipt. A retry may only record a matching file, never render or replace one.</summary>
+public sealed record PdfWrite(Guid Series, Guid? Competition, string LocationHash, GeneratedPdf Report,
+    PdfExpectation Before, string Operator, DateTimeOffset At);
+
+/// <summary>Rendering from immutable race data. The caller owns validation and publication of the final path.</summary>
+public interface IPdfOutput
+{
+    void CheckTemplate(byte[] bytes);
+    byte[] Preview(EventPrintProfile profile);
+    byte[] Print(ForerunnerTimesSheet sheet);
+    byte[] Print(EetSheet sheet);
+    (byte[] Bytes, string Version) Print(PdfReportSource source, PdfReportDescriptor report, DateTimeOffset at);
+}
+
 public sealed record PdfFactorySettings(EventPrintProfile Profile, IReadOnlyList<GeneratedPdf> Reports)
 {
     public IReadOnlyList<string> LiveReports { get; init; } = [];
@@ -46,7 +68,7 @@ public interface IPdfFactoryStore
     /// <summary>Embeds a validated custom PDF; Live stays unchecked. Fails when the series already holds the maximum.</summary>
     Task AddCustomPdfAsync(CustomPdfInfo info, byte[] bytes, CommandContext context, CancellationToken ct = default);
     Task<CustomPdfInfo> RenameCustomPdfAsync(Guid id, string title, DateTimeOffset at, CommandContext context, CancellationToken ct = default);
-    /// <summary>Replaces the bytes and original file name in one transaction; title, scope and Live selection stay.</summary>
+    /// <summary>Replaces the bytes and original file name and withdraws from Live. Title and scope stay.</summary>
     Task<CustomPdfInfo> ReplaceCustomPdfAsync(Guid id, string originalFileName, byte[] bytes, DateTimeOffset at, CommandContext context, CancellationToken ct = default);
     /// <summary>Removes the PDF, its bytes and its Live selection in one transaction.</summary>
     Task RemoveCustomPdfAsync(Guid id, CommandContext context, CancellationToken ct = default);
@@ -60,12 +82,13 @@ public sealed partial class SeriesWorkspace
     public Task<PdfFactorySettings> ReadPdfFactoryAsync(CancellationToken ct = default)
         => WithSessionAsync(s => PdfStore(s).ReadPdfFactoryAsync(ct), ct);
     public Task SavePrintProfileAsync(EventPrintProfile profile, CommandContext context, CancellationToken ct = default)
-        => WithSessionAsync(async s => { await PdfStore(s).SavePrintProfileAsync(profile, context, ct); return true; }, ct);
+        => WithSessionAsync(async s => { CheckTarget(context); await PdfStore(s).SavePrintProfileAsync(profile, context, ct); return true; }, ct);
     public Task SaveGeneratedPdfAsync(GeneratedPdf report, CommandContext context, CancellationToken ct = default)
-        => WithSessionAsync(async s => { await PdfStore(s).SaveGeneratedPdfAsync(report, context, ct); return true; }, ct);
+        => WithSessionAsync(async s => { CheckTarget(context); await PdfStore(s).SaveGeneratedPdfAsync(report, context, ct); return true; }, ct);
     public Task SetPdfLiveForFileAsync(string filePath, string reportId, bool enabled, string? expectedSha256, CommandContext context, CancellationToken ct = default)
         => WithSessionAsync(async s =>
         {
+            CheckTarget(context);
             if (s.FilePath != filePath) { throw new SeriesConflictException(); }
             await PdfStore(s).SetPdfLiveAsync(reportId, enabled, expectedSha256, context, ct); return true;
         }, ct);
@@ -79,6 +102,7 @@ public sealed partial class SeriesWorkspace
         CustomPdfRules.ValidatePdf(bytes);
         return WithSessionAsync(async s =>
         {
+            CheckTarget(context);
             if (s.FilePath != filePath) { throw new SeriesConflictException(); }
             var info = new CustomPdfInfo(id, cleanTitle, scope, competitionId, name, bytes.LongLength, CustomPdfRules.Sha256(bytes), now, now);
             await PdfStore(s).AddCustomPdfAsync(info, bytes, context, ct);
@@ -90,6 +114,7 @@ public sealed partial class SeriesWorkspace
         var cleanTitle = CustomPdfRules.NormalizeTitle(title);
         return WithSessionAsync(s =>
         {
+            CheckTarget(context);
             if (s.FilePath != filePath) { throw new SeriesConflictException(); }
             return PdfStore(s).RenameCustomPdfAsync(id, cleanTitle, now, context, ct);
         }, ct);
@@ -101,6 +126,7 @@ public sealed partial class SeriesWorkspace
         CustomPdfRules.ValidatePdf(bytes);
         return WithSessionAsync(s =>
         {
+            CheckTarget(context);
             if (s.FilePath != filePath) { throw new SeriesConflictException(); }
             return PdfStore(s).ReplaceCustomPdfAsync(id, name, bytes, now, context, ct);
         }, ct);
@@ -108,6 +134,7 @@ public sealed partial class SeriesWorkspace
     public Task RemoveCustomPdfForFileAsync(string filePath, Guid id, CommandContext context, CancellationToken ct = default)
         => WithSessionAsync(async s =>
         {
+            CheckTarget(context);
             if (s.FilePath != filePath) { throw new SeriesConflictException(); }
             await PdfStore(s).RemoveCustomPdfAsync(id, context, ct); return true;
         }, ct);
@@ -120,6 +147,7 @@ public sealed partial class SeriesWorkspace
     public Task SaveGeneratedPdfForFileAsync(string filePath, GeneratedPdf report, CommandContext context, CancellationToken ct = default)
         => WithSessionAsync(async s =>
         {
+            CheckTarget(context);
             if (s.FilePath != filePath) { throw new SeriesConflictException(); }
             await PdfStore(s).SaveGeneratedPdfAsync(report, context, ct); return true;
         }, ct);

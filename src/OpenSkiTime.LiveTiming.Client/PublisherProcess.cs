@@ -13,6 +13,7 @@ public sealed class PublisherProcess : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private WorkerInput? _latest;
     private PublisherHealth _health = new(PublisherState.Stopped);
+    private readonly Lock _processGate = new();
     private Process? _process;
     private NamedPipeServerStream? _pipe;
     private Task? _pump;
@@ -23,7 +24,23 @@ public sealed class PublisherProcess : IAsyncDisposable
     private int _disposed;
     public LiveSession? ResumeSession { get; set; }
     public PublisherHealth Health => Volatile.Read(ref _health);
-    public int? ProcessId => _process is { HasExited: false } ? _process.Id : null;
+    public int? ProcessId
+    {
+        get { lock (_processGate) { return _process is { HasExited: false } worker ? worker.Id : null; } }
+    }
+
+    private void ReleaseWorker()
+    {
+        // The panel keeps reading channel status during a restart or file change.
+        // Detach the handle before disposing it, without holding up status reads during Kill.
+        Process? previous;
+        lock (_processGate) { previous = _process; _process = null; }
+        using (previous)
+        {
+            if (previous is { HasExited: false }) { previous.Kill(true); }
+        }
+    }
+
     private LivePdfSelection? _documents;
     public void OfferDocuments(LivePdfSelection selection) => Volatile.Write(ref _documents, selection);
     public void Offer(LiveSnapshot state) => Volatile.Write(ref _latest, new("state", Snapshot: state));
@@ -42,7 +59,7 @@ public sealed class PublisherProcess : IAsyncDisposable
         if (_pump is null || _pump.IsCompleted || _process?.HasExited == true || _receive?.IsCompleted == true)
         {
             _connectionStop?.Cancel();
-            if (_process is not null) { if (!_process.HasExited) { _process.Kill(true); } _process.Dispose(); }
+            ReleaseWorker();
             _pipe?.Dispose();
             try { if (_pump is not null) { await _pump.WaitAsync(TimeSpan.FromSeconds(2), ct); } }
             catch (Exception ex) when (ex is IOException or ObjectDisposedException or TimeoutException or OperationCanceledException) { }
@@ -55,7 +72,8 @@ public sealed class PublisherProcess : IAsyncDisposable
             _health = new(PublisherState.Starting, options.Endpoint);
             try
             {
-                _process = Process.Start(start) ?? throw new IOException("Live timing worker failed to start.");
+                var worker = Process.Start(start) ?? throw new IOException("Live timing worker failed to start.");
+                lock (_processGate) { _process = worker; }
                 await _pipe.WaitForConnectionAsync(ct).WaitAsync(TimeSpan.FromSeconds(15), ct);
                 _pump = PumpAsync(_pipe, _connectionStop.Token);
                 _receive = ReceiveAsync(_pipe, _connectionStop.Token);
@@ -63,13 +81,16 @@ public sealed class PublisherProcess : IAsyncDisposable
             catch
             {
                 _health = new(PublisherState.Error, options.Endpoint, Error: "Live timing worker could not start. Check installed artifacts.");
-                _pipe.Dispose(); if (_process is { HasExited: false }) { _process.Kill(true); }
+                _pipe.Dispose();
+                ReleaseWorker();
                 throw;
             }
         }
         await CommandAsync((_latest ?? new("state")) with { Command = "start", Options = options }, ct);
     }
     public ValueTask CommandAsync(string command, CancellationToken ct = default) => CommandAsync((_latest ?? new("state")) with { Command = command }, ct);
+    public ValueTask DeleteSessionAsync(Guid session, bool allData, CancellationToken ct = default) =>
+        CommandAsync(new WorkerInput(allData ? "delete-all" : "delete", ExpectedSession: session), ct);
     private ValueTask CommandAsync(WorkerInput input, CancellationToken ct)
     {
         if (_pump is null || _pump.IsCompleted) { throw new IOException("Live timing worker is stopped. Press Start."); }
@@ -121,7 +142,7 @@ public sealed class PublisherProcess : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref _disposed,1) != 0) { return; }
         _stop.Cancel(); _pipe?.Dispose(); _commands.Writer.TryComplete();
-        if (_process is not null) { if (!_process.HasExited) { _process.Kill(true); } _process.Dispose(); }
+        ReleaseWorker();
         try { if (_pump is not null) { await _pump; } }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException) { }
         try { if (_receive is not null) { await _receive; } }

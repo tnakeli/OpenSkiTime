@@ -11,22 +11,31 @@ public sealed partial class ReadDispatcher
         var settings = source.Settings;
         var reports = ReportCatalog.GetAvailableReports(source).Select(d => new
         {
-            d.Id, d.DisplayName, d.RelativePath, d.CanGenerate, d.UnavailableReason, status = pdfStatus(source, d),
+            d.Id, d.DisplayName, d.RelativePath, d.CanGenerate, d.UnavailableReason, d.GenerateAllSkipReason, status = pdfStatus(source, d),
             live = settings.LiveReports.Contains(d.Id)
         }).ToArray();
         var custom = settings.CustomPdfs.Where(x => x.CompetitionId is null || x.CompetitionId == source.Competition?.Id)
-            .Select(x => new { x.ReportId, x.Title, x.OriginalFileName, x.Live }).ToArray();
-        query.Basis = query.Basis with { Evidence = ReadQuery.Digest(new { query.Basis.Evidence, reports, custom }) };
-        return query.Answer(new { reports, custom });
+            .Select(x => new { x.ReportId, x.Title, x.OriginalFileName, x.Scope, x.CompetitionId, x.Length, x.Sha256, x.Live }).ToArray();
+        var profile = settings.Profile with { TemplatePdf = null };
+        query.Basis = PdfBasis(query.Basis, source);
+        return query.Answer(new { reports, custom, profile, hasBackground = settings.Profile.TemplatePdf is { Length: > 0 } });
     }
+
+    private static ReadBasis PdfBasis(ReadBasis basis, PdfReportSource source) =>
+        basis with { Evidence = ReadQuery.Digest(new
+        {
+            basis.Evidence, profile = PdfExpectation.ProfileVersion(source.Settings.Profile), source.Settings.Reports,
+            source.Settings.CustomPdfs, source.Settings.LiveReports,
+            runs = source.Runs.Select(r => new { r.List.Id, r.Timing.Forerunners, r.Timing.Complete }),
+            approvals = source.Finals.Select(x => x.Approval?.Id)
+        }) };
 
     private async Task<ControlReply> ResultsAsync(ReadQuery query, RaceReading reading)
     {
         var race = reading.Race;
         var c = race.Competition;
         // A running projection is never used to build a final result, calculate a penalty or confirm an approval.
-        var source = reading.IsLive ? new PdfReportSource(race.FilePath, race.Series, c, race.Desk, race.PdfSettings,
-            reading.Runs, [], race.Information, race.TimingReport) : new PdfReportSourceBuilder(decoders).Build(race);
+        var source = ReportSource(reading);
         switch (query.Name)
         {
             case "pdf.status": return PdfStatus(query, source);
