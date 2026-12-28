@@ -6,6 +6,7 @@
     <IsTrimmable>true</IsTrimmable>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="OpenSkiTime.Tests" />
     <PackageReference Include="ModelContextProtocol.Core" />
     <ProjectReference Include="../OpenSkiTime.Control.Contracts/OpenSkiTime.Control.Contracts.csproj" />
   </ItemGroup>

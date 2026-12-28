@@ -1,4 +1,6 @@
 using System.IO.Pipes;
+using System.Runtime.Versioning;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using OpenSkiTime.Cli;
@@ -15,6 +17,22 @@ public sealed class ControlPipeTests : IDisposable
     private static readonly CancellationToken s_none = CancellationToken.None;
 
     public void Dispose() => _folder.Delete(true);
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void WindowsControlRequiresTheUserAsOwnerEvenWhenAGroupCanOwnObjects()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Windows pipe ownership requires Windows."); }
+        using var identity = WindowsIdentity.GetCurrent();
+        var security = new PipeSecurity();
+        security.SetOwner(identity.User!);
+        ControlClient.VerifyWindowsOwner(security);
+
+        security.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
+        var denied = Assert.Throws<ControlException>(() => ControlClient.VerifyWindowsOwner(security));
+        Assert.Equal(ControlErrors.NotAvailable, denied.Code);
+        Assert.Throws<ControlException>(() => ControlClient.VerifyWindowsOwner(new PipeSecurity()));
+    }
 
     [Fact]
     public void TheClientHasNoApplicationStorageOrDesktopDependencies()

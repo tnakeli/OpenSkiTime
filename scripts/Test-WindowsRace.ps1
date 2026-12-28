@@ -32,6 +32,10 @@ function Save-RaceChange([string] $Command, $Read, [hashtable] $Fields) {
 try {
     $env:OPENSKITIME_LOCAL_DATA = (New-Item -ItemType Directory -Path (Join-Path $local 'settings')).FullName
     $env:OPENSKITIME_UPDATE_MANIFEST = 'off'
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    try {
+        if ($identity.Owner -ne $identity.User) { Write-Host 'Testing the installed CLI with a Windows default owner different from the user.' }
+    } finally { $identity.Dispose() }
     Set-Content -LiteralPath (Join-Path $env:OPENSKITIME_LOCAL_DATA 'ui-preferences.json') -Value '{"Version":1,"AiControl":true,"AiChanges":true}'
     $app = Start-Process -FilePath $desktop -WorkingDirectory $package -WindowStyle Hidden -PassThru -RedirectStandardError $desktopError
     # Discovery happens during window construction. Wait for a reply from that exact instance.

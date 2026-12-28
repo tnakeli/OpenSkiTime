@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.Versioning;
+using System.Security.Principal;
 using OpenSkiTime.AiControl;
 
 namespace OpenSkiTime.Cli;
@@ -36,12 +38,23 @@ public sealed class ControlClient(string localData, string channel, string clien
             throw new ControlException(ControlErrors.NotAvailable, "Open OpenSkiTime and turn on AI control in Settings. Check the instance ID if supplied.");
     }
 
+    [SupportedOSPlatform("windows")]
+    internal static void VerifyWindowsOwner(PipeSecurity security)
+    {
+        // ControlHost sets the pipe owner to the user's SID. On Windows .NET's CurrentUserOnly
+        // compares against the token's default owner, which can be a group on elevated accounts.
+        using var identity = WindowsIdentity.GetCurrent();
+        if (identity.User is not { } user || !user.Equals(security.GetOwner(typeof(SecurityIdentifier))))
+        { throw new ControlException(ControlErrors.NotAvailable, "The control pipe does not belong to this Windows user."); }
+    }
+
     public async Task<ControlReply> SendAsync(Guid? instance, ControlRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         var target = Target(instance);
-        using var pipe = new NamedPipeClientStream(".", target.Pipe, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly,
-            System.Security.Principal.TokenImpersonationLevel.Identification);
+        var options = PipeOptions.Asynchronous;
+        if (!OperatingSystem.IsWindows()) { options |= PipeOptions.CurrentUserOnly; }
+        using var pipe = new NamedPipeClientStream(".", target.Pipe, PipeDirection.InOut, options, TokenImpersonationLevel.Identification);
         var json = ControlJson.Default;
         var messages = new MessageChannel(pipe);
         var timeout = TimeSpan.FromSeconds(5);
@@ -52,6 +65,8 @@ public sealed class ControlClient(string localData, string channel, string clien
             using var connect = CancellationTokenSource.CreateLinkedTokenSource(ct);
             connect.CancelAfter(timeout);
             await pipe.ConnectAsync(connect.Token);
+            // Check the connected handle before disclosing even the client greeting.
+            if (OperatingSystem.IsWindows()) { VerifyWindowsOwner(pipe.GetAccessControl()); }
             var hello = new ControlHello(ControlProtocol.Version, target.Instance, ControlProtocol.Build, channel, client, clientVersion);
             await messages.WriteAsync(hello, json.ControlHello, 4096, connect.Token);
             var welcome = await messages.ReadAsync(json.ControlWelcome, ControlProtocol.MaxReplyBytes, timeout, connect.Token);
@@ -74,7 +89,9 @@ public sealed class ControlClient(string localData, string channel, string clien
         { return ControlReply.Unknown(request.Id); }
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         { throw new ControlException(ControlErrors.NotAvailable, "Timed out waiting for OpenSkiTime.", ex); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
-        { throw new ControlException(ControlErrors.NotAvailable, "Connection lost. Check AI control in OpenSkiTime.", ex); }
+        catch (UnauthorizedAccessException ex)
+        { throw new ControlException(ControlErrors.NotAvailable, "Access denied. Run the client and OpenSkiTime as the same user.", ex); }
+        catch (Exception ex) when (ex is IOException or TimeoutException)
+        { throw new ControlException(ControlErrors.NotAvailable, $"Connection lost (0x{ex.HResult:X8}). Check AI control in OpenSkiTime.", ex); }
     }
 }
