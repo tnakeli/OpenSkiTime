@@ -166,19 +166,7 @@ public sealed partial class MainViewModel
     private string PreviewNetTime(int channel, string text, bool manual)
     {
         if (!TimingTime.TryTimeOfDay(text.Trim(), out var timeOfDay, out var precision)) { return ""; }
-        if (TargetObservation(1 - channel) is not { DeviceTicks: { } otherTicks } other)
-        { return channel == 1 ? "No start time" : "No finish yet"; }
-        var typed = other with { Key = "preview", DeviceTicks = TimingTime.PlaceOnClock(otherTicks, timeOfDay), Precision = precision,
-            Manual = manual, ManualEntry = true, Channel = channel };
-        var elapsed = channel == 1 ? TimingEngine.Elapsed(other, typed, finish: true) : TimingEngine.Elapsed(typed, other, finish: true);
-        return elapsed.Problem switch
-        {
-            ElapsedProblem.None => "Net " + TimingTime.Format(elapsed.Hundredths),
-            ElapsedProblem.NotAfterStart => "Invalid: finish is not after start",
-            ElapsedProblem.OverTwoHours => "Invalid: over two hours",
-            ElapsedProblem.LowPrecision => "Invalid: too few decimals",
-            _ => "Invalid: different device clock"
-        };
+        return EetSheetBuilder.NetTime(channel, timeOfDay, precision, manual, TargetObservation(1 - channel));
     }
 
     [RelayCommand]
