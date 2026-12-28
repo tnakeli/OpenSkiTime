@@ -27,11 +27,19 @@ public sealed class RadioMusicLibrary
         if (string.IsNullOrWhiteSpace(folder)) { return Empty; }
         try
         {
+            for (var directory = new DirectoryInfo(folder); directory is not null; directory = directory.Parent)
+            {
+                if (!directory.Exists || directory.LinkTarget is not null ||
+                    (directory.Attributes & FileAttributes.ReparsePoint) != 0) { return Empty; }
+            }
             var tracks = new List<Track>();
             long total = 0; var skipped = 0;
             foreach (var file in Directory.EnumerateFiles(folder, "*.mp3", SearchOption.TopDirectoryOnly).Order(StringComparer.OrdinalIgnoreCase))
             {
-                var length = new FileInfo(file).Length;
+                var info = new FileInfo(file);
+                if (info.LinkTarget is not null || (info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
+                { skipped++; continue; }
+                var length = info.Length;
                 if (tracks.Count >= RadioMusic.MaxTracks || length is 0 or > RadioMusic.MaxTrackBytes || total + length > RadioMusic.MaxSessionBytes)
                 { skipped++; continue; }
                 var data = File.ReadAllBytes(file);

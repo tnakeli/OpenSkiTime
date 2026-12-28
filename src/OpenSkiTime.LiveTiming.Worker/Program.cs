@@ -135,6 +135,13 @@ try
                     case "delete-all":
                         documentStop?.Cancel(); documentRetry = DateTimeOffset.MinValue;
                         running = false;
+                        // The server can renew a session while a reviewed command is queued.
+                        // Stop sending, but never delete the replacement on the old approval.
+                        if (command.ExpectedSession is { } reviewed && standalone?.Session?.SessionId != reviewed)
+                        {
+                            health = health with { State = PublisherState.Stopped, Error = "Session changed. Check Live before deleting." };
+                            break;
+                        }
                         if (standalone is not null) { await standalone.DeleteAsync(command.Command == "delete-all", lifetime.Token); }
                         health = health with { State = PublisherState.Stopped, PublicUrl = null, ExpiresAt = null, Error = null, Server = null, RoundTripMs = null,
                             PdfCompetitionId = null, PdfError = null, PdfStatus = null };

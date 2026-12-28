@@ -70,6 +70,8 @@ public sealed class PublisherProcess : IAsyncDisposable
         await CommandAsync((_latest ?? new("state")) with { Command = "start", Options = options }, ct);
     }
     public ValueTask CommandAsync(string command, CancellationToken ct = default) => CommandAsync((_latest ?? new("state")) with { Command = command }, ct);
+    public ValueTask DeleteSessionAsync(Guid session, bool allData, CancellationToken ct = default) =>
+        CommandAsync(new WorkerInput(allData ? "delete-all" : "delete", ExpectedSession: session), ct);
     private ValueTask CommandAsync(WorkerInput input, CancellationToken ct)
     {
         if (_pump is null || _pump.IsCompleted) { throw new IOException("Live timing worker is stopped. Press Start."); }

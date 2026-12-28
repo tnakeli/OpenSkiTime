@@ -117,11 +117,33 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
     [ObservableProperty] private bool _radioReady;
     // Not a competition ID, so the first update shows the defaults.
     private Guid? _radioCompetition = Guid.Empty;
+    private RadioConfiguration? _loadedRadio;
+    private bool _radioEditing;
+    private bool _loadingRadio;
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(RadioLocal) or nameof(RadioCloud) or nameof(RadioBudget) or nameof(RadioLlm) or
+            nameof(RadioTts) or nameof(RadioCuration) or nameof(RadioRegion) or nameof(RadioVoiceA) or nameof(RadioVoiceB) or
+            nameof(RadioContext) or nameof(RadioNotes) or nameof(RadioLexicon) or nameof(RadioMusicFolder))
+        {
+            if (_loadingRadio) { return; }
+            _radioEditing = true;
+        }
+        else if (e.PropertyName is not (nameof(LocalEndpoint) or nameof(CloudEndpoint) or nameof(FisHttpsEndpoint) or
+            nameof(FisTcpHost) or nameof(FisTcpPort) or nameof(FisPassword) or nameof(FisUseTcp) or nameof(FisCodex) or
+            nameof(TimeZone) or nameof(EntriesPublished))) { return; }
+        session.SetForm(Settings(), _radioEditing);
+    }
+
     public void Initialize(LiveConnectionSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         LocalEndpoint = settings.LocalEndpoint; CloudEndpoint = settings.CloudEndpoint; FisHttpsEndpoint = settings.FisHttpsEndpoint;
         FisTcpHost = settings.FisTcpHost; FisTcpPort = settings.FisTcpPort; FisPassword = settings.FisPassword; FisUseTcp = settings.FisUseTcp; TimeZone = settings.TimeZone;
+        session.SetForm(Settings(), _radioEditing);
     }
     // Only a codex the operator typed travels, as a test codex tied to its competition. The codex shown from the competition
     // is not sent: Start reads it from the fresh snapshot, so a correction or another race that arrives meanwhile is followed.
@@ -172,12 +194,17 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
             channel.Update(state.Channels.Single(x => x.Kind == channel.Kind));
         }
         // Identity and settings are taken together: a competition whose settings are still loading is retried next tick.
-        if (session.CompetitionId != _radioCompetition && (session.CompetitionId is null || session.RadioConfiguration is not null))
+        if ((session.CompetitionId != _radioCompetition || !_radioEditing && session.RadioConfiguration != _loadedRadio)
+            && (session.CompetitionId is null || session.RadioConfiguration is not null))
         { _radioCompetition = session.CompetitionId; LoadRadio(session.RadioConfiguration); }
+        session.SetForm(Settings(), _radioEditing);
         UpdateRadio(state.Radio ?? new RadioHealth(RadioState.Stopped));
     }
     private void LoadRadio(RadioConfiguration? configuration)
     {
+        _loadingRadio = true;
+        _loadedRadio = configuration;
+        _radioEditing = false;
         RadioReady = configuration is not null;
         var c = configuration ?? new RadioConfiguration();
         RadioLocal = c.LocalEnabled; RadioCloud = c.CloudEnabled; RadioBudget = c.BudgetUsd; RadioCuration = c.Curation;
@@ -186,6 +213,7 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
             ?? RadioTtsChoices.FirstOrDefault(x => x.Provider == c.TtsProvider) ?? RadioTtsChoices[0];
         RadioRegion = c.TtsRegion; RadioVoiceA = c.VoiceA; RadioVoiceB = c.VoiceB;
         RadioContext = c.EventContext; RadioNotes = c.CurationNotes; RadioLexicon = c.Lexicon; RadioMusicFolder = c.MusicFolder; RadioSaveStatus = "";
+        _loadingRadio = false;
     }
     private void UpdateRadio(RadioHealth health)
     {
@@ -222,6 +250,7 @@ public sealed partial class PanelViewModel(LiveControlSession session, PanelConn
         };
         if (_radioCompetition is not { } competition || competition == Guid.Empty) { RadioSaveStatus = "Open a saved timing run in OpenSkiTime first."; return; }
         var error = await Task.Run(() => session.SaveRadioAsync(competition, configuration));
+        if (error.Length == 0) { _radioEditing = false; _loadedRadio = configuration; session.SetForm(Settings(), false); }
         RadioSaveStatus = error.Length == 0 ? "Radio settings saved for this competition." : error;
     }
     [RelayCommand]

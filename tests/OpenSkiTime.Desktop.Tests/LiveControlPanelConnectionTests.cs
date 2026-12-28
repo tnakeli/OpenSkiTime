@@ -11,6 +11,92 @@ namespace OpenSkiTime.Tests;
 public sealed class LiveControlPanelConnectionTests
 {
     [Fact]
+    public async Task ReviewedStartChecksTheActualFormAndAnOldStartCannotUndoADetach()
+    {
+        await using var fis = new FakeFisServer();
+        await using var session = new LiveControlSession();
+        var race = Guid.NewGuid();
+        var settings = FisSettings(fis.Port);
+        await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Activate, race, FisRace(1, "1234"),
+            SeriesId: Guid.NewGuid()));
+        var vm = new PanelViewModel(session);
+        vm.Initialize(settings);
+        vm.Update();
+        var first = session.ReadState().Review!;
+        Assert.Equal("1234", first.Fis.Codex);
+        Task<ControlPanelOutput> Start(LiveReview expected) => session.ApplyAsync(new(Guid.NewGuid(),
+            ControlPanelAction.Reviewed, race, Instruction: new(expected, LiveAction.Start, PublisherKind.FisHttps)));
+        vm.FisCodex = "9999";
+        Assert.True((await Start(first)).ReviewChanged);
+        var reviewed = session.ReadState().Review!;
+        Assert.DoesNotContain(settings.FisPassword, JsonSerializer.Serialize(reviewed, LiveJson.Options), StringComparison.Ordinal);
+        Assert.Equal("9999", reviewed.Fis.Codex);
+        vm.FisTcpHost = "localhost";
+        Assert.True((await Start(reviewed)).ReviewChanged);
+        vm.FisTcpHost = settings.FisTcpHost;
+        Assert.True((await Start(reviewed with { Series = Guid.NewGuid() })).ReviewChanged);
+        Assert.Null(session.ReadState().Channels[2].ProcessId);
+        Assert.Empty(fis.Codexes);
+        var started = await Start(reviewed);
+        Assert.Empty(started.Error);
+        Assert.Equal("9999", started.Review!.Fis.ActiveCodex);
+        await ProcessFixture.Until(() => !fis.Codexes.IsEmpty && session.ReadState().Channels[2].Health.LastSuccessfulPublish is not null);
+        var detached = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Reviewed, race,
+            Instruction: new(session.ReadState().Review!, LiveAction.DetachFis), DetachThrough: 2));
+        Assert.Null(detached.Review!.Fis.Codex);
+        Assert.False(detached.Review.Fis.Publishing);
+        Assert.True((await Start(reviewed)).ReviewChanged);
+        var stale = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Start, race, FisRace(2, "1234"),
+            PublisherKind.FisHttps, settings));
+        Assert.NotEmpty(stale.Error);
+        Assert.Null(stale.Channels[2].ProcessId);
+        Assert.All(fis.Codexes, codex => Assert.Equal("9999", codex));
+        vm.FisCodex = "";
+        var reopened = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Activate, race, FisRace(3, "4321")));
+        Assert.Equal("4321", reopened.Review!.Fis.Codex);
+    }
+
+    [Fact]
+    public async Task StaleEntryAndRadioRequestsCannotChangeThePublicationOrReplaceAnotherWindowsEdits()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var store = new LiveTiming.Client.RadioSettingsStore(Path.Combine(folder.FullName, "radio.json"));
+            await using var session = new LiveControlSession(store);
+            var race = Guid.NewGuid();
+            var before = new LivePreDraw(1, FisRace(1, "1234").Competition, [], DateTimeOffset.UnixEpoch);
+            var state = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, race, Settings: FisSettings(12345),
+                PreDraw: before, SeriesId: Guid.NewGuid()));
+            var expected = state.Review!;
+            var published = before with { Version = 2, EntriesPublished = true };
+            var request = new ControlPanelInput(Guid.NewGuid(), ControlPanelAction.Reviewed, race, PreDraw: published,
+                Instruction: new(expected, LiveAction.Entries, Entries: true));
+            var vm = new PanelViewModel(session);
+            vm.Initialize(FisSettings(12345));
+            vm.Update();
+            vm.LocalEndpoint = "http://localhost:5046";
+            Assert.True((await session.ApplyAsync(request)).ReviewChanged);
+            Assert.Same(before, session.PreDraw);
+            vm.LocalEndpoint = FisSettings(12345).LocalEndpoint;
+            var shown = await session.ApplyAsync(request);
+            Assert.True(shown.Review!.Entries);
+            var radio = new ControlPanelInput(Guid.NewGuid(), ControlPanelAction.Reviewed, race,
+                Instruction: new(shown.Review, LiveAction.Radio, Radio: expected.Radio with { BudgetUsd = 2m }));
+            vm.RadioBudget = 10m;
+            Assert.True((await session.ApplyAsync(radio)).ReviewChanged);
+            Assert.False(File.Exists(store.Path));
+            var other = new PanelViewModel(session);
+            other.Initialize(FisSettings(12345));
+            other.Update();
+            store.Save(race, expected.Radio with { BudgetUsd = 12m });
+            Assert.NotEmpty((await session.ApplyAsync(radio)).Error);
+            Assert.Equal(12m, store.Read(race).Configuration.BudgetUsd);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
     public async Task AnnouncementPressesAreCountedInEveryStatusLine()
     {
         await using var session = new LiveControlSession();

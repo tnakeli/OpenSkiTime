@@ -28,11 +28,12 @@ public sealed class RadioSettingsStore(string path)
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return new(new RadioConfiguration(), 0m); }
         }
     }
-    public void Save(Guid competitionId, RadioConfiguration configuration)
+    public void Save(Guid competitionId, RadioConfiguration configuration, RadioConfiguration? expected = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         configuration.Validate();
-        Update(competitionId, x => x with { Configuration = configuration });
+        Update(competitionId, x => expected is null || x.Configuration == expected ? x with { Configuration = configuration }
+            : throw new LiveValidationException("Radio settings changed in another window. Reopen Live and review them again."));
     }
     /// <summary>Spend only grows, so a stale report can never lower the recorded total below what was charged.</summary>
     public void SaveSpend(Guid competitionId, decimal spent) => Update(competitionId, x => x with { SpentUsd = Math.Max(x.SpentUsd, spent) });
