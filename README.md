@@ -10,6 +10,16 @@ OpenSkiTime is a desktop race-office application for alpine skiing. It brings re
 
 *All screenshots show fictional athletes, generated points data and simulated timing. They do not show a real race or an official FIS list.*
 
+## Local first. AI native.
+
+From version 0.8.0, you can ask an AI assistant to check a start list, explain a missing finish time or prepare results while you work in OpenSkiTime. The desktop stays open and records changes in the event file. You can run the entire race offline without an assistant.
+
+Start with a practice event and **Settings → AI control → Allow read access**. Follow the [OpenSkiTime AI setup guide](https://github.com/tnakeli/openskitime-ai) for Codex, Claude Code or Claude Desktop. **Allow changes** is a separate choice. Review actions such as a redraw in OpenSkiTime before approving them.
+
+![AI control settings with local read access on and changes still off](docs/screenshots/14-ai-control.png)
+
+AI control is optional and off by default. If you connect an AI agent, the race data it reads is processed by the AI service you chose, under its terms. As when publishing results online, you are responsible for the personal data you process.
+
 ## Race-office workflow
 
 1. **Event series:** create or open a series file, set its dates and organizer, and make a backup or transfer copy. The Open file menu also lists recent series. Optionally import a reviewed event and its competitions from the FIS calendar.

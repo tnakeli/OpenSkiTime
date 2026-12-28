@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { offersAiControl } from './ai-control.mjs';
+const releaseData = process.env.OPENSKITIME_RELEASE_FILE ? JSON.parse(await readFile(process.env.OPENSKITIME_RELEASE_FILE, 'utf8')) : null;
+const showAi = offersAiControl(releaseData);
+const aiPages = ['ai/index.html', 'fi/tekoaly/index.html'];
 const root = process.env.OPENSKITIME_WEBSITE_DIST ? path.resolve(process.env.OPENSKITIME_WEBSITE_DIST) + path.sep : fileURLToPath(new URL('./dist/', import.meta.url));
-for (const page of ['index.html', 'fi/index.html', 'tutorials/index.html', 'fi/opetusvideot/index.html', 'download/index.html', 'guide/index.html', 'live-api/index.html', 'privacy/index.html', 'code-signing/index.html', '404.html']) {
+for (const page of ['index.html', 'fi/index.html', 'tutorials/index.html', 'fi/opetusvideot/index.html', 'download/index.html', 'guide/index.html', 'live-api/index.html', 'privacy/index.html', 'code-signing/index.html', '404.html', ...(showAi ? aiPages : [])]) {
   const html = await readFile(path.join(root, page), 'utf8');
   assert.match(html, page.startsWith('fi/') ? /<html lang="fi">/ : /<html lang="en">/);
   assert.match(html, /<main id="main">/);
@@ -24,13 +28,29 @@ for (const page of ['index.html', 'fi/index.html', 'tutorials/index.html', 'fi/o
   }
   if (page !== '404.html') assert.equal(scripts.length, 1, `Missing structured data in ${page}`);
   if (page === 'index.html' || page === 'fi/index.html') {
+    const graph = JSON.parse(scripts[0][2])['@graph'];
+    const features = graph.find(node => node['@type'] === 'SoftwareApplication').featureList;
+    assert.equal(features.some(item => item.includes('MCP')), showAi);
+    const question = graph.find(node => node['@type'] === 'FAQPage').mainEntity.find(q => q.acceptedAnswer.text.includes('Settings → AI control'));
+    assert.equal(Boolean(question), showAi);
+    if (question) assert(html.slice(html.indexOf('<main')).includes(question.name));
     assert.match(html, /<link rel="alternate" hreflang="fi" href="https:\/\/openskiti\.me\/fi\/">/);
     assert.match(html, /<link rel="alternate" hreflang="x-default" href="https:\/\/openskiti\.me\/">/);
     // The demo and live timing videos link out to YouTube; the page itself loads no third-party frame.
     assert.equal([...html.matchAll(/<a class="video-link" href="https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}">/g)].length, 2, `Missing video links in ${page}`);
     assert(!/<iframe\b/i.test(html), `Unexpected iframe in ${page}`);
-    assert.equal(JSON.parse(scripts[0][2])['@graph'].filter(node => node['@type'] === 'VideoObject').length, 2, `Missing VideoObject in ${page}`);
+    assert.equal(graph.filter(node => node['@type'] === 'VideoObject').length, 2, `Missing VideoObject in ${page}`);
     assert.match(html, /href="https:\/\/wapice\.com\/insights\/ai-radio-hosts-live-event-commentary\/"/, `Missing race radio credit in ${page}`);
+  }
+  if (aiPages.includes(page)) {
+    for (const [lang, route] of [['en', '/ai/'], ['fi', '/fi/tekoaly/']]) {
+      assert(html.includes(`<link rel="alternate" hreflang="${lang}" href="https://openskiti.me${route}">`));
+    }
+    for (const fact of ['Allow read access', 'Allow changes', 'Approve', 'Reject', 'Turn off access', 'ChangeLog',
+      'Take OpenSkiTime AI into use from github.com/tnakeli/openskitime-ai.', 'openskitime.mcpb', '/privacy/#ai-control',
+      'Codex', 'Claude Code', 'Claude Desktop', '/assets/14-ai-control.png']) {
+      assert(html.includes(fact), `Missing ${fact} in ${page}`);
+    }
   }
   if (page.endsWith('tutorials/index.html') || page.startsWith('fi/opetusvideot/')) {
     // A table of contents: grouped links to YouTube, each with a sentence on what it covers, no images and no
@@ -55,8 +75,8 @@ for (const page of ['index.html', 'fi/index.html', 'tutorials/index.html', 'fi/o
   }
 }
 // The version on offer is visible in the download card and the landing-page download buttons.
-if (process.env.OPENSKITIME_RELEASE_FILE) {
-  const version = JSON.parse(await readFile(process.env.OPENSKITIME_RELEASE_FILE, 'utf8')).tag_name.slice(1);
+if (releaseData) {
+  const version = releaseData.tag_name.slice(1);
   const read = page => readFile(path.join(root, page), 'utf8');
   assert((await read('download/index.html')).includes(`<h2>OpenSkiTime ${version}</h2>`), 'The download page must show the version.');
   assert((await read('download/index.html')).includes(`Download ${version} for Windows`), 'The download button must show the version.');
@@ -66,7 +86,6 @@ if (process.env.OPENSKITIME_RELEASE_FILE) {
 // The update manifest: exactly the stable release's version, installer size and SHA-256 and no URLs; none otherwise.
 const exists = file => stat(file).then(() => true, () => false);
 const manifestFile = path.join(root, 'updates', 'v1', 'latest.json');
-const releaseData = process.env.OPENSKITIME_RELEASE_FILE ? JSON.parse(await readFile(process.env.OPENSKITIME_RELEASE_FILE, 'utf8')) : null;
 if (releaseData && !releaseData.prerelease) {
   const version = releaseData.tag_name.slice(1);
   const installer = releaseData.assets.find(a => a.name === `OpenSkiTime-${version}-win-x64-setup.exe`);
@@ -112,6 +131,22 @@ const sitemap = await readFile(path.join(root, 'sitemap.xml'), 'utf8');
 assert(sitemap.includes('<loc>https://openskiti.me/fi/</loc>'));
 assert(sitemap.includes('<loc>https://openskiti.me/fi/opetusvideot/</loc>'));
 for (const [, date] of sitemap.matchAll(/<lastmod>([^<]*)<\/lastmod>/g)) assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
+for (const [route, referring] of [
+  ['/ai/', ['index.html', 'guide/index.html', 'tutorials/index.html', 'privacy/index.html']],
+  ['/fi/tekoaly/', ['fi/index.html', 'fi/opetusvideot/index.html']]
+]) {
+  const url = 'https://openskiti.me' + route;
+  assert.equal(sitemap.includes(`<loc>${url}</loc>`), showAi);
+  assert.equal(llms.includes(url), showAi);
+  assert.equal(await exists(path.join(root, route, 'index.html')), showAi);
+  for (const page of referring) {
+    const html = await readFile(path.join(root, page), 'utf8');
+    assert.equal(html.includes(`href="${route}`), showAi, `Unexpected AI link state in ${page}`);
+  }
+}
+assert.equal(await exists(path.join(root, 'assets', '14-ai-control.png')), showAi);
+assert.equal(llmsFull.includes('Settings → AI control'), showAi);
+assert.equal((await readFile(path.join(root, 'privacy/index.html'), 'utf8')).includes('AI control is optional and off by default.'), showAi);
 // The Live API: the OpenAPI document is complete, the page shows the published examples, and the text file has everything.
 const openApi = JSON.parse(await readFile(path.join(root, 'live-api', 'openapi.json'), 'utf8'));
 assert.equal(openApi.openapi, '3.1.0');

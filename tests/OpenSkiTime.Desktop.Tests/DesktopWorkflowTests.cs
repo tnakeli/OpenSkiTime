@@ -306,14 +306,14 @@ public partial class DesktopWorkflowTests
         Assert.False(vm.Draw.IsDrawBusy);
     }
 
-    private static void CaptureDraw(Window window, string? directory, string name)
+    private static void CaptureDraw(Window window, string? directory, string name, int? captureHeight = null)
     {
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout(); // Apply queued DataGrid scrolling before the headless screenshot.
         if (string.IsNullOrEmpty(directory)) { return; }
         Directory.CreateDirectory(directory);
-        using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize((int)window.Width, (int)window.Height), new Vector(96, 96));
+        using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize((int)window.Width, captureHeight ?? (int)window.Height), new Vector(96, 96));
         bitmap.Render(window);
         bitmap.Save(Path.Combine(directory, name), PngBitmapEncoderOptions.Default);
     }

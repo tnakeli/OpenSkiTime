@@ -1,0 +1,53 @@
+<section class="shell page-heading">
+  <h1><span class="eyebrow">OpenSkiTime 0.8.0 ja uudemmat</span>Tekoäly ajanottajan<br>apuna.</h1>
+  <p>Selvitä puuttuvan maaliajan syy tai tarkista lähtölista poistumatta ajanotosta. OpenSkiTime tallentaa kilpailun, laskee tulokset ja kirjaa muutokset. <a href="/ai/" hreflang="en" lang="en">In English →</a></p>
+</section>
+<section class="shell guide-layout section">
+  <nav class="guide-nav" aria-label="Tekoälyn käyttö">
+    <a href="#access">01 · Anna lukuoikeus</a>
+    <a href="#connect">02 · Yhdistä avustaja</a>
+    <a href="#practice">03 · Kokeile harjoituskisassa</a>
+    <a href="#timing">04 · Ajanoton aikana</a>
+    <a href="#history">05 · Tarkista muutokset</a>
+  </nav>
+  <div class="prose">
+    <article id="access">
+      <span class="feature-number">01 / KÄYTTÖOIKEUDET</span>
+      <h2>Aloita lukuoikeudella.</h2>
+      <p>Pidä <a href="/download/">OpenSkiTime</a> auki samalla Windows-koneella kuin avustaja. Valitse <strong>Settings → AI control → Allow read access</strong>. Windows-tililläsi toimivat ohjelmat voivat nyt lukea tallennettuja tietoja ja seurata ajanottoa. Muokkausoikeus pysyy pois päältä.</p>
+      <figure>
+        <a href="/assets/14-ai-control.png"><img src="/assets/14-ai-control.png" width="1220" height="382" alt="AI control -asetuksissa näkyvät ikkunan tunniste ja erillinen Allow changes -painike"></a>
+        <figcaption>Jos auki on useita kilpailutapahtumia, tunnistat oikean ikkunan Instance-tunnisteesta.</figcaption>
+      </figure>
+      <p>Tekoälyohjaus on oletuksena pois päältä. Kilpailun voi hoitaa ilman verkkoyhteyttä. Pilvipalvelua käyttävä avustaja tarvitsee verkkoyhteyden ja voi välittää palveluntarjoajalle nimiä, tuloksia ja muutoshistoriaa. Vastaat käsittelemistäsi <a href="/privacy/#ai-control">henkilötiedoista</a>. Tarkista palvelun ehdot ja oikeutesi jakaa tietoja. Harjoittele keksityillä kilpailijoilla.</p>
+    </article>
+    <article id="connect">
+      <span class="feature-number">02 / KÄYTTÖÖNOTTO</span>
+      <h2>Yhdistä avustaja.</h2>
+      <p><strong>Codex tai Claude Code.</strong> Avaa keskustelu, jossa avustaja voi käyttää komentoriviä. Lähetä sille tämä pyyntö englanniksi.</p>
+      <p class="ai-prompt" lang="en">Take OpenSkiTime AI into use from github.com/tnakeli/openskitime-ai.</p>
+      <p>Tarkista ehdotetut muutokset. Asennus rekisteröi paikallisen MCP-palvelimen ja lisää seitsemän tehtäväkohtaista ohjetta. Aloita asennuksen jälkeen uusi keskustelu. Jos käytät ChatGPT:tä, avaa tätä varten Codex.</p>
+      <p><strong>Claude Desktop.</strong> Jos asensit OpenSkiTimen oletuskansioon, lataa <code>openskitime.mcpb</code> <a href="https://github.com/tnakeli/openskitime-ai/releases">laajennuksen julkaisusivulta</a>. Avaa paketti Claude Desktopissa, tarkista ja asenna laajennus ja käynnistä Claude Desktop uudelleen. Jos valitsit muun asennuskansion, katso <a href="https://github.com/tnakeli/openskitime-ai">asennusohje</a>.</p>
+      <p>Kysy avustajalta ”Mihin OpenSkiTime-ikkunaan olet yhteydessä ja mitkä oikeudet sinulla on?” Vertaa vastausta asetuksissa näkyvään tunnisteeseen ja käyttöoikeuteen. Jos yhteys ei toimi, suorita PowerShellissä <code>.\openskitime.exe doctor</code> asennuksen <code>Cli</code>-kansiossa. Komentorivityökalu ja MCP-palvelin tulevat ohjelman mukana ja ottavat paikallisen yhteyden avoimeen ikkunaan.</p>
+    </article>
+    <article id="practice">
+      <span class="feature-number">03 / HARJOITUS</span>
+      <h2>Tarkista lähtölista ja kokeile uusinta-arvontaa.</h2>
+      <p>Avaa <a href="/guide/#start-list">harjoituskilpailu, jossa on tallennettu lähtölista</a>. Pyydä avustajaa näyttämään ensimmäisen kierroksen viisi ensimmäistä lähtijää ja ilmoittamaan, puuttuuko joltakulta lähtönumero. Vertaa vastausta <strong>Start lists</strong> -näkymään.</p>
+      <p>Valitse <strong>Allow changes</strong>. Avustaja voi nyt tallentaa tavalliset muokkaukset heti. Jätä hyväksynnät käyttöön ja pyydä ”Arvo harjoituskisan ensimmäisen kierroksen lähtölista uudelleen.” Tarkista kilpailu ja kierros OpenSkiTimessa näkyvästä pyynnöstä. Valitse <strong>Reject</strong> ja varmista, että lähtöjärjestys säilyi ennallaan.</p>
+      <p>Kun haluat hyväksyä muutoksen, tarkista sen sisältö ja kohde ennen kuin valitset <strong>Approve</strong>. Pyyntö vanhenee kymmenessä minuutissa. Jos kilpailun tiedot ovat muuttuneet, pyydä avustajaa lukemaan ne uudelleen. Jos lähetyksen lopputulos jäi epäselväksi, tarkista alkuperäisen pyynnön tila. Älä kokeile lähettämällä uudelleen.</p>
+    </article>
+    <article id="timing">
+      <span class="feature-number">04 / AJANOTTO</span>
+      <h2>Seuraa radalla olevia laskijoita.</h2>
+      <p>Kysy ”Miksi numerolta 12 puuttuu maaliaika? Näytä kohdistamattomat impulssit muuttamatta mitään.” Tarkista alkuperäiset aikaleimat ennen korjausta. Sijoitukset ovat alustavia ajanoton aikana.</p>
+      <p>Kun laskija on radalla, vain ajanottaja voi poistua ajanotosta, pysäyttää sen tai vaihtaa kierrosta OpenSkiTimessa. Tarkista ajanottoraportista, mitkä ajat avustaja on antanut. Raportin vahvistaminen edellyttää aina hyväksyntääsi.</p>
+    </article>
+    <article id="history">
+      <span class="feature-number">05 / MUUTOSHISTORIA</span>
+      <h2>Tarkista, kuka muutti tietoja.</h2>
+      <p>Avaa laajennetussa tilassa <strong>Audit trail</strong>, valitse <strong>ChangeLog</strong> ja rajaa tiedot <strong>Changed by</strong> -suodattimella. Vertaa vanhoja ja uusia arvoja. Muutoshistoria kulkee kilpailutiedoston mukana myös varmuuskopioissa ja siirroissa.</p>
+      <p>Poista muokkausoikeus valitsemalla <strong>Return to read only</strong> tai katkaise yhteys valitsemalla jokaisessa ikkunassa <strong>Turn off access</strong>. Lisätietoja on <a href="https://github.com/tnakeli/OpenSkiTime/blob/master/docs/ai-control.md">komentorivin ja MCP:n käyttöohjeessa</a>.</p>
+    </article>
+  </div>
+</section>

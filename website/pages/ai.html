@@ -1,0 +1,53 @@
+<section class="shell page-heading">
+  <h1><span class="eyebrow">OpenSkiTime 0.8.0 and later</span>AI control for<br>the race office.</h1>
+  <p>Ask why a finish time is missing or check the start list while you stay in Timing. OpenSkiTime keeps the race file, calculates the results and records changes. <a href="/fi/tekoaly/" hreflang="fi" lang="fi">Suomeksi →</a></p>
+</section>
+<section class="shell guide-layout section">
+  <nav class="guide-nav" aria-label="AI control">
+    <a href="#access">01 · Start with read access</a>
+    <a href="#connect">02 · Connect your assistant</a>
+    <a href="#practice">03 · Try a practice race</a>
+    <a href="#timing">04 · During a run</a>
+    <a href="#history">05 · Check the history</a>
+  </nav>
+  <div class="prose">
+    <article id="access">
+      <span class="feature-number">01 / ACCESS</span>
+      <h2>Start with read access.</h2>
+      <p>Keep <a href="/download/">OpenSkiTime</a> open on the same Windows computer as your assistant. Under <strong>Settings → AI control</strong>, select <strong>Allow read access</strong>. This lets programs running under your Windows account read saved data and follow live timing. Changes stay off.</p>
+      <figure>
+        <a href="/assets/14-ai-control.png"><img src="/assets/14-ai-control.png" width="1220" height="382" alt="AI control settings showing the window ID and the separate Allow changes button"></a>
+        <figcaption>Use the instance ID to identify a window when several events are open.</figcaption>
+      </figure>
+      <p>AI control is optional and off by default. Local race operation works offline. A cloud assistant needs internet access and may send names, results and audit history to its provider. Check the service’s terms and your permission to share <a href="/privacy/#ai-control">personal data</a> before connecting. Practice with fictional competitors.</p>
+    </article>
+    <article id="connect">
+      <span class="feature-number">02 / SETUP</span>
+      <h2>Connect your assistant.</h2>
+      <p><strong>Codex or Claude Code.</strong> In a session with shell access, send this request.</p>
+      <p class="ai-prompt">Take OpenSkiTime AI into use from github.com/tnakeli/openskitime-ai.</p>
+      <p>Review the proposed setup. It registers a local MCP server and installs seven skills. Start a new conversation after setup. If you use ChatGPT, open Codex for this workflow.</p>
+      <p><strong>Claude Desktop.</strong> With the default Windows installation, open <code>openskitime.mcpb</code> from the <a href="https://github.com/tnakeli/openskitime-ai/releases">extension releases</a> in Claude Desktop. Review the extension, install it and restart the client. For a custom path, follow the <a href="https://github.com/tnakeli/openskitime-ai">client setup guide</a>.</p>
+      <p>Ask “Which OpenSkiTime window are you connected to, and what access do you have?” Check the instance ID and access level in Settings. If the connection fails, run <code>.\openskitime.exe doctor</code> in PowerShell from the installed <code>Cli</code> folder. The command line and the MCP server ship with the application and connect to the open window locally.</p>
+    </article>
+    <article id="practice">
+      <span class="feature-number">03 / PRACTICE</span>
+      <h2>Check a list, then try a redraw.</h2>
+      <p>Open a <a href="/guide/#start-list">practice race with a saved start list</a>. Ask “Show the first five starters in run 1 and flag any entries without a bib.” Compare the answer with <strong>Start lists</strong>.</p>
+      <p>To try changes, select <strong>Allow changes</strong>. Ordinary edits can now be saved immediately. Leave approvals on and ask “Redraw the first run of this practice race.” Check the competition and run on the card in OpenSkiTime. Click <strong>Reject</strong> and confirm that the original order remains.</p>
+      <p>For a change you want to make, check the exact action and target before clicking <strong>Approve</strong>. Each card expires after ten minutes. If the race changed, have the assistant read it again. If a submission has an unknown outcome, check the original request before doing anything else. Never send it again just to find out.</p>
+    </article>
+    <article id="timing">
+      <span class="feature-number">04 / TIMING</span>
+      <h2>Keep your eyes on the course.</h2>
+      <p>Ask “Why does bib 12 have no finish time? Show the unassigned impulses without changing anything.” Check the raw timestamps before correcting an assignment. The rankings are provisional while timing is running.</p>
+      <p>While a competitor is on course, only the operator in OpenSkiTime can leave Timing, stop capture or change runs. For a timing report, check which times came from the assistant. Certification always needs your approval.</p>
+    </article>
+    <article id="history">
+      <span class="feature-number">05 / HISTORY</span>
+      <h2>See who changed the race.</h2>
+      <p>In advanced mode, open <strong>Audit trail</strong>, select <strong>ChangeLog</strong> and filter by <strong>Changed by</strong>. Compare the old and new values. The event file carries its change history when you make a backup or transfer it.</p>
+      <p>Choose <strong>Return to read only</strong> to stop edits or <strong>Turn off access</strong> in each window to disconnect. See the <a href="https://github.com/tnakeli/OpenSkiTime/blob/master/docs/ai-control.md">CLI and MCP guide</a> for commands and troubleshooting.</p>
+    </article>
+  </div>
+</section>

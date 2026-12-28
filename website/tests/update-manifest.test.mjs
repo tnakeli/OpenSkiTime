@@ -51,6 +51,22 @@ test('a stable release publishes the manifest with size and digest and no URLs',
   assert((await run('check.mjs', dist, data)).ok);
 }));
 
+test('AI guides follow the stable installer, including when reusing an output directory', () => scratch(async dist => {
+  for (const [data, visible] of [
+    [release({ tag: 'v0.7.2' }), false], [release({ tag: 'v0.8.0' }), true],
+    [release({ tag: 'v0.10.0' }), true], [release({ tag: 'v0.7.9' }), false],
+    [release({ tag: 'v1.0.0' }), true], [preview(), false], [release(), true], [null, false]
+  ]) {
+    for (const script of ['build.mjs', 'check.mjs']) {
+      const result = await run(script, dist, data);
+      assert(result.ok, result.output);
+    }
+    assert.equal(await exists(path.join(dist, 'ai', 'index.html')), visible);
+    assert.equal(await exists(path.join(dist, 'fi', 'tekoaly', 'index.html')), visible);
+    assert.equal((await readFile(path.join(dist, 'llms-full.txt'), 'utf8')).includes('openskitime-ai'), visible);
+  }
+}));
+
 test('a preview release publishes no manifest', () => scratch(async dist => {
   const data = preview();
   assert((await run('build.mjs', dist, data)).ok);
