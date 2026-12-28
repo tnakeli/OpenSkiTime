@@ -337,6 +337,48 @@ Apply a reviewed table including changes to existing competitors.
 - `--competition` (Text, optional) Race for an unqualified Bib column. Keep this the same as in the preview.
 - `--reviewed` (YesNo, optional) Set true only after reviewing all warnings, uncertain matches and explicit clears.
 
+## `copy.sources`
+
+List races available for copying.
+
+**Read** · `openskitime copy sources`
+
+**Response** · Source event name, category count and races with IDs.
+
+- `--path` (Text, optional) Absolute local path of another .ost file. Omit for the open event. Other files require change access.
+- `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
+- `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
+
+## `copy.preview`
+
+Preview changes from another race or the category rules of another event.
+
+**Read** · `openskitime copy preview`
+
+**Response** · Each changed field with its current and proposed values.
+
+- `--part` (Choice, required, CourseAndDelegate / Organization / Runs / CategoryRules) Group of settings to copy.
+- `--path` (Text, optional) Absolute local path of another .ost file. Omit for the open event. Other files require change access.
+- `--source-id` (Text, optional) Source race ID from copy.sources. Omit for CategoryRules.
+- `--competition` (Text, optional) Destination race in the open event. Omit for CategoryRules.
+- `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
+- `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
+
+## `copy.apply`
+
+Apply exactly one previewed group of settings to the open event.
+
+**Approval** · `openskitime copy apply`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from copy.preview in this application instance.
+- `--part` (Choice, required, CourseAndDelegate / Organization / Runs / CategoryRules) Group of settings to copy.
+- `--path` (Text, optional) Absolute local path of another .ost file. Omit for the open event. Other files require change access.
+- `--source-id` (Text, optional) Source race ID from copy.sources. Omit for CategoryRules.
+- `--competition` (Text, optional) Destination race in the open event. Omit for CategoryRules.
+
 ## `raceinfo.jury`
 
 Edit a race official. Omitted fields keep their saved values.

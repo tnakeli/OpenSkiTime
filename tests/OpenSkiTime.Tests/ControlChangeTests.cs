@@ -181,6 +181,15 @@ public sealed class ControlChangeTests : IAsyncLifetime
             date = "2026-12-01", discipline = "Slalom", type = "Fis", runs = 2, codex = "0035"
         });
         var other = new { competition = "SL2" };
+        var source = (await Send("copy.sources")).Result!.Value.GetProperty("rows").EnumerateArray()
+            .Single(x => x.GetProperty("shortLabel").GetString() == "SL").GetProperty("id").GetGuid();
+        var options = new { part = "CourseAndDelegate", source_id = source, other.competition };
+        await Change("copy.apply", new { request_id = Guid.NewGuid(), basis = await Basis("copy.preview", options),
+            options.part, options.source_id, options.competition });
+        var copied = (await _workspace.ReadRaceIndexAsync()).Competitions.Single(x => x.Values.ShortLabel == "SL2");
+        Assert.Equal("North slope", copied.Values.CourseName);
+        Assert.Equal("TEST", copied.Values.Calendar!.TechnicalDelegate!.LastName);
+        Assert.Equal("0035", copied.Values.FisCode);
         await Change("competitions.remove", new { request_id = Guid.NewGuid(), basis = await Basis("competitions.show", other), other.competition });
         Assert.Equal(competition.Id, Assert.Single((await _workspace.ReadAsync()).Competitions).Id);
         await _workspace.ReloadAsync();
@@ -208,6 +217,60 @@ public sealed class ControlChangeTests : IAsyncLifetime
         Assert.Equal(old, _workspace.FilePath);
         Assert.False(await _workspace.RequiresUpgradeAsync(old));
         Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read).Select(c => c.Name).Order(), _exercised.Order());
+    }
+
+    [Fact]
+    public async Task RaceCopiesUseTheExactOtherFileAndLeaveUnrelatedSettingsUntouched()
+    {
+        _allow = true;
+        var date = new DateOnly(2026, 12, 1);
+        var path = Path.Combine(_root.FullName, "other.ost");
+        var race = new CompetitionValues("First race", "GS", date, Discipline.GiantSlalom, RaceType.Fis, 1, 0, "0034");
+        await using (var other = new SeriesWorkspace(new SqliteSeriesFileStore()))
+        {
+            var saved = await other.CreateAsync(path, new("Other", "Place", "Club", date, date, "FIN", "2026/27"));
+            saved = await other.SaveCompetitionAsync(null, race, saved.Revision);
+            var data = RaceInformation.Empty(race);
+            var revision = await other.SaveRaceInformationAsync(saved.Competitions[0].Id, data with
+            {
+                Jury = [new("ChiefRace", new("Synthetic", "TEST", "FIN"))],
+                Runs = [data.Runs[0] with { Gates = 40, CourseSetter = new("One", "SETTER", "FIN"),
+                    Forerunners = [new("A", new("Two", "FIRST", "FIN"))], Weather = new("Snow") }]
+            }, saved.Revision, TimingRulesTests.At);
+            await other.ReplaceCategoryRulesAsync([new("Test", 2000, 2003, null, 0)], revision);
+        }
+        var bytes = await File.ReadAllBytesAsync(path);
+        var current = await _workspace.SaveCompetitionAsync(null, race with { ShortLabel = "Target", RunCount = 2 },
+            _workspace.Session.Series!.Revision);
+        var id = current.Competitions[0].Id;
+        var source = (await Send("copy.sources", new { path })).Result!.Value.GetProperty("rows")[0].GetProperty("id").GetGuid();
+        foreach (var part in new[] { "Runs", "Organization" })
+        {
+            var inputs = new { path, source_id = source, competition = "Target", part };
+            await Change("copy.apply", new { request_id = Guid.NewGuid(), basis = await Basis("copy.preview", inputs),
+                inputs.path, inputs.source_id, inputs.competition, inputs.part });
+        }
+        var result = (await _workspace.ReadRaceInformationAsync(id))!.Values;
+        Assert.Equal("TEST", result.Jury.Single(x => x.Function == "ChiefRace").Person.LastName);
+        Assert.Equal(40, result.Runs[0].Gates);
+        Assert.Equal("SETTER", result.Runs[0].CourseSetter.LastName);
+        Assert.Equal("A", Assert.Single(result.Runs[0].Forerunners!).Letter);
+        Assert.NotEqual("Snow", result.Runs[0].Weather?.Conditions);
+        Assert.Null(result.Runs[1].Gates);
+        var categories = new { request_id = Guid.NewGuid(), path, part = "CategoryRules",
+            basis = await Basis("copy.preview", new { path, part = "CategoryRules" }) };
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("copy.apply", categories, categories.request_id)).Error?.Code);
+        await using (var other = new SeriesWorkspace(new SqliteSeriesFileStore()))
+        {
+            var saved = await other.OpenAsync(path);
+            await other.SaveSeriesAsync(saved.Values with { Name = "Updated" }, saved.Revision);
+        }
+        Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
+        Assert.Empty((await _workspace.ReadCompetitorDeskAsync()).Categories);
+        await Change("copy.apply", categories with { request_id = Guid.NewGuid(),
+            basis = await Basis("copy.preview", new { path, part = "CategoryRules" }) });
+        Assert.Equal("Test", Assert.Single((await _workspace.ReadCompetitorDeskAsync()).Categories).Values.Label);
     }
 
     [Fact]

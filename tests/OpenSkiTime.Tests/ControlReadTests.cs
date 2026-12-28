@@ -66,6 +66,7 @@ public sealed class ControlReadTests : IDisposable
         {
             ["app.status"] = null, ["series.show"] = null, ["series.recent"] = null,
             ["backups.settings"] = null, ["categories.preset"] = null,
+            ["copy.sources"] = null, ["copy.preview"] = new { part = "CategoryRules", path = Path.Combine(_folder.FullName, "other.ost") },
             ["requests.wait"] = new { request_id = Guid.NewGuid() },
             ["import.preview"] = new { path = Path.Combine(_folder.FullName, "entries.tsv") },
             ["competitions.list"] = null, ["competitions.show"] = race, ["competitions.checklist"] = race,
@@ -89,7 +90,7 @@ public sealed class ControlReadTests : IDisposable
                 Assert.Equal(ControlErrors.Blocked, answer.Error!.Code);
                 continue;
             }
-            if (name is "results.penalty" or "import.preview" or "backups.settings" or "categories.preset")
+            if (name is "results.penalty" or "import.preview" or "backups.settings" or "categories.preset" or "copy.preview")
             { Assert.Equal(ControlErrors.Blocked, (await Send(name, args)).Error!.Code); continue; }
             var result = await Read(name, args);
             Assert.True(result.ValueKind is JsonValueKind.Array or JsonValueKind.Object);

@@ -114,6 +114,18 @@ public static partial class CommandCatalogue
         yield return new("import.apply", RiskClass.Approval, "Apply a reviewed table including changes to existing competitors.", Saved,
             RequestId, Basis("import.preview"), path, bibRace, review);
 
+        CommandParameter other = new("path", ParameterKind.Text, "Absolute local path of another .ost file. Omit for the open event. Other files require change access.");
+        CommandParameter part = new("part", ParameterKind.Choice, "Group of settings to copy.")
+        { Required = true, Choices = ["CourseAndDelegate", "Organization", "Runs", "CategoryRules"] };
+        CommandParameter from = new("source_id", ParameterKind.Text, "Source race ID from copy.sources. Omit for CategoryRules.");
+        var target = s_competition with { Required = false, Description = "Destination race in the open event. Omit for CategoryRules." };
+        yield return new("copy.sources", RiskClass.Read, "List races available for copying.",
+            "source event name, category count and races with IDs.", other, s_limit, s_cursor);
+        yield return new("copy.preview", RiskClass.Read, "Preview changes from another race or the category rules of another event.",
+            "each changed field with its current and proposed values.", part, other, from, target, s_limit, s_cursor);
+        yield return new("copy.apply", RiskClass.Approval, "Apply exactly one previewed group of settings to the open event.", Saved,
+            RequestId, Basis("copy.preview"), part, other, from, target);
+
         var role = new CommandParameter("function", ParameterKind.Choice, "Jury function. Set the technical delegate in competitions.save.")
         {
             Required = true, Choices = ["ChiefRace", "Referee", "ChiefCourse", "StartReferee", "FinishReferee", "ChiefTiming"]

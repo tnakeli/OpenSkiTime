@@ -85,6 +85,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
             {
                 "import.preview" => await ImportTable.PreviewAsync(query, workspace, Files, ct),
                 "categories.preset" => await PresetAsync(query, ct),
+                "copy.sources" or "copy.preview" => await RaceCopies.ReadAsync(query, workspace, this, ct),
                 "series.show" or "competitions.list" or "competitors.find" or "competitors.show" or
                     "categories.list" or "points.lists" => await OverviewAsync(query, ct),
                 "pdf.status" when query.Args.Text("competition") is null => await OverviewAsync(query, ct),

@@ -51,6 +51,8 @@ Read `backups.settings` before using `backups.configure`. Choose an existing loc
 
 Use absolute local paths outside the application, settings and automatic backup directories. Choose a new name for each event or portable backup. An agent cannot leave Timing, switch files during capture, respond to a dialog or discard pending edits. If SQLite still has unsaved pages beside the file, open it in the desktop application first.
 
+Use `copy.sources` to find another race in this event or give the path of a separate event file. With `copy.preview`, specify the source ID, destination competition and one group of settings. Review all pages, including any fields that become blank. For CategoryRules, give the other event's path and omit both races. Use the same options and preview basis with `copy.apply`. The operator can approve the copy only while the data still matches the preview.
+
 ## Import a competitor table
 
 Save a tab-separated table as a local UTF-8 `.tsv` file. A file can contain up to 5,000 competitors, 256 columns and 1 MiB. Use `import.preview` with its absolute path and inspect all pages. File previews require change access. A missing column or blank cell keeps the saved value. A tilde (`~`) clears a value where supported. Correct ambiguous identities in the source before going further.
@@ -98,7 +100,8 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `UI/PDF Factory` | Check saved document status | `pdf.status` | Read | ControlReadTests |
 | `UI/Live control panel` | Inspect channels and links | `live.status` | Read | ControlReadTests |
 | `UI/Announcements dialog` | Read earlier announcements | `announcements.list` | Read | ControlReadTests |
-| `UI/Race copy dialog` | Choose a source race and copy selected settings | Milestone 3b | — | — |
+| `UI/Race copy preview` | Review field changes before copying settings | `copy.preview` | Read | ControlReadTests |
+| `UI/Race copy dialog` | Choose a source race and copy selected settings | `copy.apply` | Approval | ControlChangeTests |
 | `UI/FIS calendar dialog` | Search and apply a calendar event | Milestone 3b | — | — |
 | `UI/Competitor context menu` | Add competitors or change participation | `competitors.save` | Change | ControlChangeTests |
 | `UI/Competitor paste` | Apply a reviewed table to existing rows | `import.apply` | Approval | ControlChangeTests |
@@ -131,8 +134,8 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 
 | Action | Use case | Command or decision | Risk | Test |
 |---|---|---|---|---|
-| `CopyFromViewModel.ChooseOtherFileCommand` | Choose other file | Milestone 3b | — | — |
-| `CopyFromViewModel.UseOpenSeriesCommand` | Use open series | Milestone 3b | — | — |
+| `CopyFromViewModel.ChooseOtherFileCommand` | Choose other file | `copy.sources` | Read | ControlReadTests |
+| `CopyFromViewModel.UseOpenSeriesCommand` | Use open series | `copy.sources` | Read | ControlReadTests |
 | `CustomPdfRow.OpenCommand` | Open | Excluded because local presentation or clipboard only | — | — |
 | `CustomPdfRow.RemoveCommand` | Remove | Milestone 6c | — | — |
 | `CustomPdfRow.RenameCommand` | Rename | Milestone 6c | — | — |
