@@ -6,7 +6,8 @@ namespace OpenSkiTime.Tests.Rehearsal;
 
 /// <summary>
 /// The exact result of running a recorded race with a fixed clock, fixed draw seeds and fixed identities: every row of the
-/// event file, what live timing published after every step, the text of every PDF and the XML files for FIS.
+/// event file, who asked for each change, what live timing published after every step, the text of every PDF and the XML files
+/// for FIS.
 /// </summary>
 internal sealed record RaceReference(string Name, IReadOnlyDictionary<string, string> Parts)
 {
@@ -41,7 +42,8 @@ internal sealed record RaceReference(string Name, IReadOnlyDictionary<string, st
         { after.Append("\nXML ").Append(Path.GetFileName(path)).Append('\n').Append(File.ReadAllText(path).ReplaceLineEndings("\n").TrimEnd()).Append('\n'); }
         return new(name, new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            [EventFilePart] = file.Text, ["live"] = file.Name(live.Text), ["pdf"] = file.Name(PdfText.Read(folder)), ["fis"] = file.Name(after.ToString())
+            [EventFilePart] = file.Text, ["live"] = file.Name(live.Text), ["pdf"] = file.Name(PdfText.Read(folder)), ["fis"] = file.Name(after.ToString()),
+            ["changes"] = file.History()
         });
     }
 

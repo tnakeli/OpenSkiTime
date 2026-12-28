@@ -12,21 +12,21 @@ public sealed record LateEntryTimingState(TimingSnapshot Snapshot, int SessionCo
 public interface ILateEntryStore
 {
     Task<DeskMutationResult<StartListRevision>> AddLateCompetitorAsync(AddLateCompetitor request, LateEntryTimingState? timing,
-        CancellationToken ct = default);
+        CommandContext context, CancellationToken ct = default);
 }
 
 public sealed partial class SeriesWorkspace
 {
     public Task<DeskMutationResult<StartListRevision>> AddLateCompetitorAsync(AddLateCompetitor request,
-        CancellationToken ct = default)
+        CommandContext context, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         return ChangeAsync(request.ExpectedRevision, async session =>
         {
             var lateEntries = session as ILateEntryStore ?? throw new SeriesFileException("Late entry storage is unavailable.");
             return Timing is { } timing
-                ? await timing.AddLateCompetitorAsync(request.ListId, (snapshot, token) => lateEntries.AddLateCompetitorAsync(request, snapshot, token), ct)
-                : await lateEntries.AddLateCompetitorAsync(request, null, ct);
+                ? await timing.AddLateCompetitorAsync(request.ListId, (snapshot, token) => lateEntries.AddLateCompetitorAsync(request, snapshot, context, token), ct)
+                : await lateEntries.AddLateCompetitorAsync(request, null, context, ct);
         }, ct);
     }
 }

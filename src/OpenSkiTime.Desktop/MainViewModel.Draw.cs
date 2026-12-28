@@ -536,7 +536,7 @@ public sealed partial class MainViewModel
                 plan = ReplayManualMoves(FisStartOrder.SecondRun(_sourceRun, _sourceTiming?.ToRunFinishes() ?? DrawResults.Select(x => x.Read()).ToArray(), DrawReverseCount));
             }
             await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Operator,
-                StartListSaveReason(), Clock.GetUtcNow(), _sourceTimingVersion));
+                StartListSaveReason(), Clock.GetUtcNow(), _sourceTimingVersion), Command());
             await LoadDrawAsync();
             SetStatus(DrawRun == 1 && IsDrawFis && DrawPointsListText.Length > 0 ? "Start list saved. " + DrawPointsListText : "Start list saved.");
         });
@@ -606,7 +606,7 @@ public sealed partial class MainViewModel
             EnsureDeskClean(includeDrawInput: false);
             var plan = change.Kind == StartListChangeKind.Move ? FisStartOrder.ApplyNewMove(revision.Plan, change) : FisStartOrder.Apply(revision.Plan, change);
             await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Operator,
-                revisionReason.Length > 200 ? revisionReason[..200] : revisionReason, change.Jury?.At ?? Clock.GetUtcNow(), revision.SourceTimingVersion));
+                revisionReason.Length > 200 ? revisionReason[..200] : revisionReason, change.Jury?.At ?? Clock.GetUtcNow(), revision.SourceTimingVersion), Command());
             if (change.Kind == StartListChangeKind.Move) { DrawMoveToPosition = string.Empty; DrawMoveReason = string.Empty; DrawMoveJuryReference = string.Empty; DrawMoveOperator = string.Empty; }
             await LoadDrawAsync();
             SetStatus($"Start list saved · {revisionReason}");

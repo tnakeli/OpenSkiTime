@@ -285,13 +285,12 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             var values = DraftSeries().Validated();
             var path = await dialogs.ChooseNewAsync(SafeFileName(values.Name));
             if (path is null) { return; }
-            var details = await workspace.CreateAsync(path, values, competitions: _pendingCalendarCompetitions);
+            // Every season starts with its age classes; the rules can be changed or replaced in Competitors.
+            var details = await workspace.CreateAsync(path, values, _pendingCalendarCompetitions,
+                DefaultCategories.ForSeason(FisSeason.FromSeries(values.Season, values.StartDate)), Command());
             FileLabel = workspace.FilePath ?? FileLabel;
             var (backupReady, previousBackupFinished) = ChangeSeriesBackup(newlyCreated: true);
             await backupReady;
-            // Every season starts with its age classes; the rules can be changed or replaced in Competitors.
-            var seasonRevision = await workspace.ReplaceCategoryRulesAsync(DefaultCategories.ForSeason(FisSeason.FromSeries(values.Season, values.StartDate)), details.Revision);
-            details = details with { Revision = seasonRevision };
             Apply(details);
             IsOpen = true;
             IsCreatingNew = false;
@@ -335,7 +334,18 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     {
         if (!await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
         await TimingListeningTask; // the view just left has released its devices
-        var details = await workspace.OpenAsync(path);
+        SeriesDetails details;
+        try { details = await workspace.OpenAsync(path); }
+        catch (SeriesUpgradeRequiredException)
+        {
+            if (!await dialogs.ConfirmUpgradeAsync(Path.GetFileName(path)))
+            {
+                SetStatus("The event series was not opened. The file was not changed.");
+                return;
+            }
+            await workspace.UpgradeAsync(path);
+            details = await workspace.OpenAsync(path);
+        }
         var (backupReady, previousBackupFinished) = ChangeSeriesBackup();
         ClearActiveRace();
         ResetTimingUi();
@@ -419,7 +429,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             if (!await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
             await TimingListeningTask; // timing of the view just left has ended before this saves
             var revision = CurrentSeries?.Revision ?? throw new SeriesFileException("Open an event series first.");
-            var details = await workspace.SaveSeriesAsync(DraftSeries(), revision);
+            var details = await workspace.SaveSeriesAsync(DraftSeries(), revision, Command());
             Apply(details);
             SetStatus("Event series saved.");
         });
@@ -476,7 +486,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
                 ? (await workspace.ReadAsync()).Revision
                 : CurrentSeries?.Revision ?? throw new SeriesFileException("Open an event series first.");
             var values = DraftCompetition().Validated();
-            var details = await workspace.SaveCompetitionAsync(_editingCompetitionId, values, revision, shareCourse, shareTd);
+            var details = await workspace.SaveCompetitionAsync(_editingCompetitionId, values, revision, shareCourse, shareTd, Command());
             var id = _editingCompetitionId;
             if (shareCourse || shareTd) { InvalidateCompetitionInformation(details.Competitions.Select(c => c.Id)); }
             else if (id is { } savedId) { InvalidateCompetitionInformation([savedId]); }
@@ -509,7 +519,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
                 throw new SeriesFileException("Select a saved competition first.");
             }
             if (!await dialogs.ConfirmRemoveAsync(CompetitionShortLabel)) { return; }
-            var details = await workspace.RemoveCompetitionAsync(id, CurrentSeries.Revision);
+            var details = await workspace.RemoveCompetitionAsync(id, CurrentSeries.Revision, Command());
             ForgetRaceInformation(id);
             Apply(details);
             SelectedCompetition = null;

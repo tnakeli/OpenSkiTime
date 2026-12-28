@@ -245,6 +245,7 @@ public partial class DesktopWorkflowTests
             var active = await vm.ChangeLiveAnnouncementsAsync(competition.Id,
                 new(AnnouncementAction.Post, "Race desk", DateTimeOffset.UtcNow, "Synthetic jury notice"));
             Assert.Single(active);
+            Assert.Single((await new SqliteAuditTrailReader().ReadAsync(workspace.FilePath!, new(Source: "ChangeLog", Operator: "Race desk"))).Records);
             using (var wait = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
             {
                 while (true)

@@ -123,15 +123,16 @@ public interface ITimingStore
             : throw new NotSupportedException("This timing store cannot switch several devices.");
     // Continues a training run with real timing on a new revision of the same starting order. The training sessions,
     // impulses and decisions stay unchanged with the earlier revision.
-    Task SetTrainingAsideAsync(Guid listId, long expectedRevision, string operatorName, DateTimeOffset at, CancellationToken ct = default)
+    Task SetTrainingAsideAsync(Guid listId, long expectedRevision, CommandContext context, CancellationToken ct = default)
         => throw new NotSupportedException("This timing store cannot set training times aside.");
     Task AppendRawAsync(RawTimingPacket packet, CancellationToken ct = default);
     Task EndCaptureAsync(Guid sessionId, DateTimeOffset at, CancellationToken ct = default);
+    // Context: who asked for the decision; null for the automatic assignment of an impulse, which only the timing audit holds.
     Task<TimingAudit> AppendTimingAuditAsync(Guid listId, long expectedVersion, TimingDecision before,
-        TimingDecision after, string operatorName, string reason, DateTimeOffset at, long? reversesId = null,
+        TimingDecision after, string operatorName, string reason, DateTimeOffset at, CommandContext? context, long? reversesId = null,
         bool startsRun = false, CancellationToken ct = default);
     Task<IReadOnlyList<TimingAudit>> AppendTimingAuditBatchAsync(Guid listId, long expectedVersion,
-        IReadOnlyList<TimingAuditChange> changes, string operatorName, string reason, DateTimeOffset at,
+        IReadOnlyList<TimingAuditChange> changes, string operatorName, string reason, DateTimeOffset at, CommandContext? context,
         bool startsRun = false, CancellationToken ct = default)
         => throw new NotSupportedException("This timing store cannot save a timestamp transfer atomically.");
 }
@@ -771,7 +772,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         // the competitor's own start, can never be this competitor's impulse.
         if (FromPreviousRun(observation) || !AfterStart(observation, bib.Value)) { return; }
         var operatorName = _sessions.Single(x => x.Id == observation.SessionId).Options.Operator;
-        await AppendDecisionAsync(new(DecisionKind.Assignment, observation.Key, Bib: bib), operatorName, reason);
+        await AppendDecisionAsync(new(DecisionKind.Assignment, observation.Key, Bib: bib), operatorName, reason, context: null);
         if (observation.Channel is { } consumed && ExpectedBib(consumed) == bib) { _expected[consumed] = 0; }
         AdvanceQueues();
     }
@@ -807,14 +808,15 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         finally { _state.Release(); }
     }
 
-    public Task CorrectAsync(TimingDecision decision, string operatorName, string reason, CancellationToken ct = default)
-        => CorrectAsync(decision, operatorName, reason, null, ct);
+    public Task CorrectAsync(TimingDecision decision, CommandContext context, string reason, CancellationToken ct = default)
+        => CorrectAsync(decision, context, reason, null, ct);
 
     // expectedBefore is the decision the operator saw. Input that arrived since then refuses the correction instead of
     // silently applying it to whatever the value has become.
-    public async Task CorrectAsync(TimingDecision decision, string operatorName, string reason, TimingDecision? expectedBefore,
+    public async Task CorrectAsync(TimingDecision decision, CommandContext context, string reason, TimingDecision? expectedBefore,
         CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(decision);
         await _state.WaitAsync(ct);
         try
@@ -822,42 +824,44 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             var before = TimingEngine.CurrentDecision(decision, _audit);
             if (expectedBefore is not null && before != expectedBefore)
             { throw new DomainValidationException("This timing changed after it was displayed. Check the current row and try again."); }
-            await AppendDecisionAsync(decision, operatorName, reason);
+            await AppendDecisionAsync(decision, context.Operator, reason, context);
             ReconcileCorrectedQueue(before, decision);
         }
         finally { _state.Release(); }
     }
 
     public Task CorrectStatusesAsync(IReadOnlyList<int> bibs, TimingStatus? status,
-        string operatorName, string reason, CancellationToken ct = default)
-        => CorrectStatusesAsync(bibs, status, operatorName, reason, null, ct);
+        CommandContext context, string reason, CancellationToken ct = default)
+        => CorrectStatusesAsync(bibs, status, context, reason, null, ct);
 
     public async Task CorrectStatusesAsync(IReadOnlyList<int> bibs, TimingStatus? status,
-        string operatorName, string reason, DisqualificationDetails? disqualification, CancellationToken ct = default)
+        CommandContext context, string reason, DisqualificationDetails? disqualification, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(bibs);
         await _state.WaitAsync(ct);
-        try { await CorrectStatusesLockedAsync(bibs, status, operatorName, reason, disqualification, ct); }
+        try { await CorrectStatusesLockedAsync(bibs, status, context, reason, disqualification, ct); }
         finally { _state.Release(); }
     }
 
     // Classifies the starter the operator saw as next, only while that bib is still the expected starter: a start
     // impulse processed since the screen refreshed must not shift the classification to the following competitor.
-    public async Task ClassifyExpectedStarterAsync(int bib, TimingStatus status, string operatorName, string reason,
+    public async Task ClassifyExpectedStarterAsync(int bib, TimingStatus status, CommandContext context, string reason,
         CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
         await _state.WaitAsync(ct);
         try
         {
             if (ExpectedBib(0) != bib)
             { throw new DomainValidationException($"Bib {bib} is no longer the next starter. Check the start queue and try again."); }
-            await CorrectStatusesLockedAsync([bib], status, operatorName, reason, null, ct);
+            await CorrectStatusesLockedAsync([bib], status, context, reason, null, ct);
         }
         finally { _state.Release(); }
     }
 
     private async Task CorrectStatusesLockedAsync(IReadOnlyList<int> bibs, TimingStatus? status,
-        string operatorName, string reason, DisqualificationDetails? disqualification, CancellationToken ct)
+        CommandContext context, string reason, DisqualificationDetails? disqualification, CancellationToken ct)
     {
         if (_snapshot is null || bibs.Count == 0 || bibs.Distinct().Count() != bibs.Count)
         { throw new DomainValidationException("Select one or more distinct starters in this run."); }
@@ -874,22 +878,23 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         }
         if (changes.Count == 0) { return; }
         var saved = await store.AppendTimingAuditBatchAsync(_snapshot.ListId, _snapshot.AuditVersion,
-            changes, operatorName, reason, _environment.Clock.GetUtcNow(), ct: ct);
+            changes, context.Operator, reason, _environment.Clock.GetUtcNow(), context, ct: ct);
         _audit.AddRange(saved);
         Rebuild();
         foreach (var change in changes) { ReconcileCorrectedQueue(change.Before, change.After); }
     }
 
-    public async Task ReturnToStartAsync(int bib, string startKey, string operatorName, CancellationToken ct = default)
+    public async Task ReturnToStartAsync(int bib, string startKey, CommandContext context, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
         await _state.WaitAsync(ct);
         try
         {
             var result = _snapshot?.Participants.SingleOrDefault(x => x.Bib == bib);
             if (!RaceFlow.CanReturnToStart(result) || result!.StartKey != startKey)
             { throw new DomainValidationException("Select a competitor on course with only a start impulse. Their timing may have changed; check the current row."); }
-            await AppendDecisionAsync(new(DecisionKind.Assignment, startKey, Ignored: true), operatorName,
-                "False start impulse — competitor returned to start");
+            await AppendDecisionAsync(new(DecisionKind.Assignment, startKey, Ignored: true), context.Operator,
+                "False start impulse — competitor returned to start", context);
             // Publish queue changes only after the correction is durable. Preserve operator holds.
             for (var channel = 1; channel < _expected.Length; channel++)
             { if (_expected[channel] == bib) { _expected[channel] = 0; } }
@@ -900,9 +905,10 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     }
 
     public async Task MoveToStartAsync(Guid listId, int bib, string? expectedStart,
-        IReadOnlyList<string> expectedAssignedKeys, string operatorName, TimingResult? expectedResult = null,
+        IReadOnlyList<string> expectedAssignedKeys, CommandContext context, TimingResult? expectedResult = null,
         CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
         await _state.WaitAsync(ct);
         try
         {
@@ -943,8 +949,8 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             foreach (var change in changes) { TimingEngine.ValidateDecision(change.After, _snapshot); }
             if (changes.Count > 0)
             {
-                var saved = await store.AppendTimingAuditBatchAsync(listId, _snapshot.AuditVersion, changes, operatorName,
-                    $"Restart {(result.IsForerunner ? $"forerunner {result.ForerunnerLetter}" : $"Bib {bib}")} at start; prior impulses retained", _environment.Clock.GetUtcNow(), ct: ct);
+                var saved = await store.AppendTimingAuditBatchAsync(listId, _snapshot.AuditVersion, changes, context.Operator,
+                    $"Restart {(result.IsForerunner ? $"forerunner {result.ForerunnerLetter}" : $"Bib {bib}")} at start; prior impulses retained", _environment.Clock.GetUtcNow(), context, ct: ct);
                 _audit.AddRange(saved); Rebuild();
             }
             for (var channel = 1; channel < _expected.Length; channel++)
@@ -956,8 +962,9 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     }
 
     public async Task MoveTimestampAsync(Guid listId, int bib, string key, TimingDecision expectedTarget,
-        IReadOnlyList<string> expectedSourceKeys, string operatorName, CancellationToken ct = default)
+        IReadOnlyList<string> expectedSourceKeys, CommandContext context, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
         await _state.WaitAsync(ct);
         try
         {
@@ -980,8 +987,8 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     new(DecisionKind.Assignment, x.Observation.Key))).ToList();
             changes.Add(new(expectedTarget, decision));
             foreach (var change in changes) { TimingEngine.ValidateDecision(change.After, _snapshot); }
-            var saved = await store.AppendTimingAuditBatchAsync(listId, _snapshot.AuditVersion, changes, operatorName,
-                $"Drag timestamp to Bib {bib}; displaced timestamps remain unassigned", _environment.Clock.GetUtcNow(),
+            var saved = await store.AppendTimingAuditBatchAsync(listId, _snapshot.AuditVersion, changes, context.Operator,
+                $"Drag timestamp to Bib {bib}; displaced timestamps remain unassigned", _environment.Clock.GetUtcNow(), context,
                 startsRun: target.Observation.Channel == 0, ct: ct);
             _audit.AddRange(saved); Rebuild();
             foreach (var change in changes) { ReconcileCorrectedQueue(change.Before, change.After); }
@@ -992,9 +999,10 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     // A timestamp that never arrived from the device, typed by the operator as a time of day. The entry is one audited
     // ManualTime decision (operator, reason, time and the device impulse whose clock it uses), committed before it is
     // shown; it starts unassigned and is assigned like any other timestamp. Works with or without a connected device.
-    public async Task<string> AddManualTimestampAsync(Guid listId, int channel, string timeOfDay, string operatorName,
+    public async Task<string> AddManualTimestampAsync(Guid listId, int channel, string timeOfDay, CommandContext context,
         string reason, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(timeOfDay);
         await _state.WaitAsync(ct);
         try
@@ -1004,7 +1012,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             { throw new DomainValidationException("Choose start, finish or an intermediate timing position of this run."); }
             if (!TimingTime.TryTimeOfDay(timeOfDay.Trim(), out var timeOfDayTicks, out var precision) || precision < 2)
             { throw new DomainValidationException("Enter the time of day as HH:mm:ss.ff with 2–7 decimals (for example 12:03:41.27)."); }
-            if (string.IsNullOrWhiteSpace(operatorName) || string.IsNullOrWhiteSpace(reason))
+            if (string.IsNullOrWhiteSpace(context.Operator) || string.IsNullOrWhiteSpace(reason))
             { throw new DomainValidationException("Enter an operator and a reason for the manual time."); }
             var reference = LatestImpulse();
             var timestamp = reference is { DeviceTicks: { } referenceTicks }
@@ -1012,7 +1020,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                 : new ManualTimestamp(channel, _list.Plan.Competition.Date.ToDateTime(TimeOnly.MinValue).Ticks + timeOfDayTicks,
                     precision, $"manual:{listId:N}");
             var key = ManualTimestamp.KeyPrefix + _environment.NewId().ToString("N");
-            await AppendDecisionAsync(new(DecisionKind.ManualTime, key, Timestamp: timestamp), operatorName.Trim(), reason.Trim());
+            await AppendDecisionAsync(new(DecisionKind.ManualTime, key, Timestamp: timestamp), context.Operator.Trim(), reason.Trim(), context);
             return key;
         }
         finally { _state.Release(); }
@@ -1022,9 +1030,10 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     // the device record, a hand/B reading, or an EET calculated from a backup time. The ManualTime entry, its
     // assignment to the competitor and the unassignment of the impulse it replaces are validated together on the
     // resulting replay and committed in one audited batch; the replaced impulse stays in the journal.
-    public async Task<string> EnterCompetitorTimeAsync(Guid listId, CompetitorTimeEntry entry, string operatorName,
+    public async Task<string> EnterCompetitorTimeAsync(Guid listId, CompetitorTimeEntry entry, CommandContext context,
         string reason, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(entry);
         await _state.WaitAsync(ct);
         try
@@ -1033,7 +1042,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             var result = _snapshot.Results.SingleOrDefault(x => x.Bib == entry.Bib)
                 ?? throw new DomainValidationException("Choose a competitor of this run. Enter forerunner times in Timestamps.");
             if (entry.Channel is not (0 or 1)) { throw new DomainValidationException("Choose start or finish. Intermediate times are entered in Timestamps."); }
-            if (string.IsNullOrWhiteSpace(operatorName) || string.IsNullOrWhiteSpace(reason))
+            if (string.IsNullOrWhiteSpace(context.Operator) || string.IsNullOrWhiteSpace(reason))
             { throw new DomainValidationException("Enter an operator and a reason for the time."); }
             var sourceReference = string.IsNullOrWhiteSpace(entry.SourceReference) ? null : entry.SourceReference.Trim();
             long timeOfDay; int precision;
@@ -1110,7 +1119,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             // Validate the complete change on the replay it produces before anything is written.
             var nextId = _audit.Count == 0 ? 1 : _audit[^1].Id + 1;
             var trialAudit = _audit.Concat(changes.Select((x, i) => new TimingAudit(nextId + i, listId, DateTimeOffset.UnixEpoch,
-                operatorName, reason, x.Before, x.After))).ToArray();
+                context.Operator, reason, x.Before, x.After))).ToArray();
             var trial = TimingEngine.Replay(_list, _observations, trialAudit, 0, 1, _forerunners);
             TimingEngine.ValidateDecision(assignment, trial);
             var outcome = trial.Results.Single(x => x.Bib == entry.Bib);
@@ -1133,8 +1142,8 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                 };
                 if (problem is not null) { throw new DomainValidationException($"Bib {entry.Bib}: {problem} Nothing was saved."); }
             }
-            var saved = await store.AppendTimingAuditBatchAsync(listId, _snapshot.AuditVersion, changes, operatorName.Trim(),
-                reason.Trim(), _environment.Clock.GetUtcNow(), startsRun: entry.Channel == 0, ct: ct);
+            var saved = await store.AppendTimingAuditBatchAsync(listId, _snapshot.AuditVersion, changes, context.Operator.Trim(),
+                reason.Trim(), _environment.Clock.GetUtcNow(), context, startsRun: entry.Channel == 0, ct: ct);
             _audit.AddRange(saved); Rebuild();
             foreach (var change in changes) { ReconcileCorrectedQueue(change.Before, change.After); }
             return key;
@@ -1143,7 +1152,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     }
 
 
-    private async Task AppendDecisionAsync(TimingDecision decision, string operatorName, string reason, long? reversesId = null)
+    private async Task AppendDecisionAsync(TimingDecision decision, string operatorName, string reason, CommandContext? context, long? reversesId = null)
     {
         if (_snapshot is null) { throw new DomainValidationException("Choose a run first."); }
         var effective = reversesId is not null && decision.Kind == DecisionKind.StartOrder
@@ -1156,20 +1165,21 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         var startsRun = decision.Kind == DecisionKind.Assignment && decision.Bib is not null
             && _snapshot.Observations.Any(x => x.Observation.Key == decision.ObservationKey && x.Observation.Channel == 0);
         var change = await store.AppendTimingAuditAsync(_snapshot.ListId, _snapshot.AuditVersion, before, decision,
-            operatorName, reason, _environment.Clock.GetUtcNow(), reversesId, startsRun: startsRun);
+            operatorName, reason, _environment.Clock.GetUtcNow(), context, reversesId, startsRun: startsRun);
         _audit.Add(change); Rebuild();
     }
 
     public async Task IgnoreTimestampsAsync(Guid listId, long runSelectionVersion, IReadOnlyList<TimestampIgnoreTarget> targets,
-        string operatorName, string reason, CancellationToken ct = default)
+        CommandContext context, string reason, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(targets);
         await _state.WaitAsync(ct);
         try
         {
             if (_snapshot?.ListId != listId || _runSelectionVersion != runSelectionVersion)
             { throw new DomainValidationException("The active run changed. Select timestamps in the current run and try again."); }
-            if (string.IsNullOrWhiteSpace(operatorName) || string.IsNullOrWhiteSpace(reason))
+            if (string.IsNullOrWhiteSpace(context.Operator) || string.IsNullOrWhiteSpace(reason))
             { throw new DomainValidationException("Enter an operator and a reason to ignore timestamps."); }
             if (targets.Count == 0 || targets.Select(x => x.Review.Observation.Key).Distinct().Count() != targets.Count
                 || targets.Any(x => x.Review.State != "Unassigned"))
@@ -1191,15 +1201,16 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                 changes.Add(new(before, after) { BatchId = batchId });
             }
             var saved = await store.AppendTimingAuditBatchAsync(listId, _snapshot.AuditVersion, changes,
-                operatorName, reason, _environment.Clock.GetUtcNow(), ct: ct);
+                context.Operator, reason, _environment.Clock.GetUtcNow(), context, ct: ct);
             _audit.AddRange(saved);
             Rebuild();
         }
         finally { _state.Release(); }
     }
 
-    public async Task UndoAsync(long auditId, string operatorName, string reason, CancellationToken ct = default)
+    public async Task UndoAsync(long auditId, CommandContext context, string reason, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
         await _state.WaitAsync(ct);
         try
         {
@@ -1217,14 +1228,14 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                     changes.Add(new(member.After, member.Before, member.Id) { BatchId = reversalId });
                 }
                 var saved = await store.AppendTimingAuditBatchAsync(snapshot.ListId, snapshot.AuditVersion, changes,
-                    operatorName, reason, _environment.Clock.GetUtcNow(), ct: ct);
+                    context.Operator, reason, _environment.Clock.GetUtcNow(), context, ct: ct);
                 _audit.AddRange(saved);
                 Rebuild();
                 return;
             }
             if (TimingEngine.CurrentDecision(action.After, _audit) != action.After)
             { throw new DomainValidationException("A later change affects the same value. Undo the later change first."); }
-            await AppendDecisionAsync(action.Before, operatorName, reason, action.Id);
+            await AppendDecisionAsync(action.Before, context.Operator, reason, context, action.Id);
             ReconcileCorrectedQueue(action.After, action.Before);
         }
         finally { _state.Release(); }
@@ -1238,8 +1249,9 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     }
 
     // The complete order is one audited value, so a move and its undo cannot leave duplicate positions.
-    public async Task MoveWaitingAsync(int bib, int direction, string operatorName, CancellationToken ct = default)
+    public async Task MoveWaitingAsync(int bib, int direction, CommandContext context, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
         await _state.WaitAsync(ct);
         try
         {
@@ -1255,15 +1267,16 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             var second = Array.IndexOf(order, waiting[other]);
             (order[first], order[second]) = (order[second], order[first]);
             await AppendDecisionAsync(new(DecisionKind.StartOrder, StartOrder: string.Join(',', order)),
-                operatorName, $"Move Bib {bib} in start order");
+                context.Operator, $"Move Bib {bib} in start order", context);
             _expected[0] = 0;
             AdvanceQueues();
         }
         finally { _state.Release(); }
     }
 
-    public async Task MoveWaitingToNextAsync(int bib, string operatorName, CancellationToken ct = default)
+    public async Task MoveWaitingToNextAsync(int bib, CommandContext context, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
         await _state.WaitAsync(ct);
         try
         {
@@ -1275,7 +1288,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             var next = RaceFlow.Waiting(_snapshot).FirstOrDefault(x => x.Bib != bib && !x.IsForerunner)?.Bib;
             order.Insert(next is null ? 0 : order.IndexOf(next.Value), bib);
             await AppendDecisionAsync(new(DecisionKind.StartOrder, StartOrder: string.Join(',', order)),
-                operatorName, $"Move Bib {bib} to next start");
+                context.Operator, $"Move Bib {bib} to next start", context);
             _expected[0] = _held[0] ? 0 : bib;
             AdvanceQueues();
         }
@@ -1283,8 +1296,9 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     }
 
     public async Task MoveWaitingRelativeAsync(int bib, int targetBib, bool visuallyAbove,
-        string operatorName, CancellationToken ct = default)
+        CommandContext context, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(context);
         await _state.WaitAsync(ct);
         try
         {
@@ -1298,7 +1312,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             // At start is displayed in reverse: visually above means later in the starting order.
             order.Insert(order.IndexOf(targetBib) + (visuallyAbove ? 1 : 0), bib);
             await AppendDecisionAsync(new(DecisionKind.StartOrder, StartOrder: string.Join(',', order)),
-                operatorName, $"Move Bib {bib} {(visuallyAbove ? "above" : "below")} Bib {targetBib} at start");
+                context.Operator, $"Move Bib {bib} {(visuallyAbove ? "above" : "below")} Bib {targetBib} at start", context);
             _expected[0] = 0;
             AdvanceQueues();
         }

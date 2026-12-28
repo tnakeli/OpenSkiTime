@@ -9,14 +9,15 @@ namespace OpenSkiTime.Persistence;
 internal sealed partial class SqliteSeriesFileSession : ILateEntryStore
 {
     public Task<DeskMutationResult<StartListRevision>> AddLateCompetitorAsync(AddLateCompetitor request, LateEntryTimingState? timing,
-        CancellationToken ct = default)
-        => WriteDeskAsync(RaceChange.LateEntry, async (db, series) =>
+        CommandContext context, CancellationToken ct = default)
+        => WriteDeskAsync(RaceChange.LateEntry, context, async (db, series) =>
         {
             var row = await db.StartLists.SingleOrDefaultAsync(x => x.Id == request.ListId, ct)
                 ?? throw new DomainValidationException("Select a saved Run 1 start list.");
             var run = await db.Runs.SingleAsync(x => x.Id == row.RunId, ct);
             if (run.Number != 1 || await db.StartLists.AnyAsync(x => x.RunId == run.Id && x.Revision > row.Revision, ct))
             { throw new DomainValidationException("Select the current Run 1 start list."); }
+            db.About(run.CompetitionId, run.Number);
             if (row.ApprovedAt is not null || await db.ApprovedResults.AnyAsync(x => x.FirstListId == row.Id, ct))
             { throw new DomainValidationException("This list has approved results. Refer the proposed correction to the Jury."); }
 

@@ -238,7 +238,7 @@ public sealed partial class MainViewModel
             EnsureDeskClean();
             await TimingListeningTask;
             if (CurrentSeries is not { } current) { return; }
-            await workspace.SetTrainingAsideAsync(list.Id, current.Revision, Operator, Clock.GetUtcNow());
+            await workspace.SetTrainingAsideAsync(list.Id, current.Revision, Command());
             saved = true;
         });
         if (saved) { await OpenTimingRunAsync(new(competition, run)); }

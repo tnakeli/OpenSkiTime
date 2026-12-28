@@ -14,7 +14,7 @@ public sealed record ApproveResultRequest(Guid CompetitionId, Guid FirstListId, 
 public interface IResultStore
 {
     Task<IReadOnlyList<ApprovedResult>> ReadApprovedResultsAsync(Guid competitionId, CancellationToken ct = default);
-    Task<ApprovedResult> ApproveResultAsync(ApproveResultRequest request, CancellationToken ct = default);
+    Task<ApprovedResult> ApproveResultAsync(ApproveResultRequest request, CommandContext context, CancellationToken ct = default);
 }
 
 public static class ResultSourceFingerprint

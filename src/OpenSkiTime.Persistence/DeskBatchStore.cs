@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
@@ -7,7 +6,7 @@ namespace OpenSkiTime.Persistence;
 
 internal sealed partial class SqliteSeriesFileSession
 {
-    public async Task<DeskBatchResult> ApplyDeskBatchAsync(DeskBatch batch, CancellationToken ct = default)
+    public async Task<DeskBatchResult> ApplyDeskBatchAsync(DeskBatch batch, CommandContext context, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(batch);
         CheckOpen();
@@ -16,12 +15,8 @@ internal sealed partial class SqliteSeriesFileSession
             throw new DomainValidationException("There are no pending competitor changes.");
         }
         // Registration changes wait for timing capture to drain, as every single-row desk change does.
-        using var idleLease = EnterChange(RaceChange.Competitors);
-        await _write.WaitAsync(ct);
-        try
+        return await ChangeAsync(RaceChange.Competitors, context, async db =>
         {
-            await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var series = await LoadForWriteAsync(db, batch.ExpectedRevision, ct);
             if (series.Id != batch.SeriesId) { throw new SeriesConflictException(); }
             var competitions = await db.Competitions.ToDictionaryAsync(x => x.Id, ct);
@@ -33,6 +28,7 @@ internal sealed partial class SqliteSeriesFileSession
             {
                 throw new SeriesConflictException();
             }
+            await FisPointsStore.ClearAsync(db, deletions, ct);
             foreach (var id in deletions)
             {
                 db.Competitors.Remove(competitors[id]);
@@ -124,22 +120,11 @@ internal sealed partial class SqliteSeriesFileSession
                 throw new DomainValidationException("A bib reference occurs more than once in a competition.");
             }
             series.Revision++;
-            try { await db.SaveChangesAsync(ct); }
-            catch (DbUpdateConcurrencyException) { throw new SeriesConflictException(); }
-            catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteErrorCode: 19 })
-            {
-                throw new DomainValidationException("The competitor changes conflict with existing data; nothing was saved.");
-            }
+            await db.SaveChangesAsync(ct);
             // Saved FIS points and their lists commit together with the competitor changes.
             await FisPointsStore.ClearAsync(db, pointsCleared, ct);
             await FisPointsStore.WriteAsync(db, points, pointLists, ct);
-            await transaction.CommitAsync(ct);
             return new DeskBatchResult(series.Revision, created, updated, deletions.Count);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
-        {
-            throw SqliteSeriesFileStore.FileError(ex);
-        }
-        finally { _write.Release(); }
+        }, ct, refused: _ => new DomainValidationException("The competitor changes conflict with existing data; nothing was saved."));
     }
 }

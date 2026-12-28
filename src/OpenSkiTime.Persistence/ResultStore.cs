@@ -34,7 +34,7 @@ internal sealed partial class SqliteSeriesFileSession : IResultStore
             .OrderBy(x => x.Revision).ToArrayAsync(ct)).Select(ToApproval).ToArray();
     }
 
-    public async Task<ApprovedResult> ApproveResultAsync(ApproveResultRequest request, CancellationToken ct = default)
+    public async Task<ApprovedResult> ApproveResultAsync(ApproveResultRequest request, CommandContext context, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.ApprovedBy))
@@ -50,8 +50,9 @@ internal sealed partial class SqliteSeriesFileSession : IResultStore
             { throw new DomainValidationException("The FIS XML does not match the approved penalty and result structure."); }
         }
         catch (System.Xml.XmlException ex) { throw new DomainValidationException("The generated FIS XML is invalid: " + ex.Message); }
-        var result = await WriteDeskAsync(RaceChange.ResultApproval, async (db, series) =>
+        var result = await WriteDeskAsync(RaceChange.ResultApproval, context, async (db, series) =>
         {
+            db.About(request.CompetitionId);
             var competition = await db.Competitions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == request.CompetitionId, ct)
                 ?? throw new DomainValidationException("The competition no longer exists.");
             if (competition.RunCount is not (1 or 2)

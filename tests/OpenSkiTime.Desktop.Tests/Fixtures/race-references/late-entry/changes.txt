@@ -1,0 +1,892 @@
+TABLE ChangeLog: 24 rows
+ ROW 1
+  Id: 1
+  RequestId: CommandReceipts-1
+  Event: Committed
+  At: 2026-12-27 20:15:14.8736824+00:00
+  Operator: Race Secretary
+  Revision: 2
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: SeriesCreated
+    rows: 
+     - 
+      table: Series
+      key: Series-1
+      action: added
+      new: {"EndDate":"2026-12-12","Location":"Synthetic Fell","Name":"Synthetic Alpine Cup 2026","Nation":"FIN","Organizer":"Synthetic Ski Club","Season":"2026/27","StartDate":"2026-12-12"}
+     - {"table":"CategoryRules","key":"CategoryRules-1","action":"added","new":{"BirthYearMax":2019,"BirthYearMin":2017,"DisplayOrder":0,"Gender":"Female","Label":"N10"}}
+     - {"table":"CategoryRules","key":"CategoryRules-2","action":"added","new":{"BirthYearMax":2019,"BirthYearMin":2017,"DisplayOrder":1,"Gender":"Male","Label":"M10"}}
+     - {"table":"CategoryRules","key":"CategoryRules-3","action":"added","new":{"BirthYearMax":2016,"BirthYearMin":2015,"DisplayOrder":2,"Gender":"Female","Label":"N12"}}
+     - {"table":"CategoryRules","key":"CategoryRules-4","action":"added","new":{"BirthYearMax":2016,"BirthYearMin":2015,"DisplayOrder":3,"Gender":"Male","Label":"M12"}}
+     - {"table":"CategoryRules","key":"CategoryRules-5","action":"added","new":{"BirthYearMax":2014,"BirthYearMin":2013,"DisplayOrder":4,"Gender":"Female","Label":"N14"}}
+     - {"table":"CategoryRules","key":"CategoryRules-6","action":"added","new":{"BirthYearMax":2014,"BirthYearMin":2013,"DisplayOrder":5,"Gender":"Male","Label":"M14"}}
+     - {"table":"CategoryRules","key":"CategoryRules-7","action":"added","new":{"BirthYearMax":2012,"BirthYearMin":2011,"DisplayOrder":6,"Gender":"Female","Label":"N16"}}
+     - {"table":"CategoryRules","key":"CategoryRules-8","action":"added","new":{"BirthYearMax":2012,"BirthYearMin":2011,"DisplayOrder":7,"Gender":"Male","Label":"M16"}}
+     - {"table":"CategoryRules","key":"CategoryRules-9","action":"added","new":{"BirthYearMax":2010,"BirthYearMin":2009,"DisplayOrder":8,"Gender":"Female","Label":"N18"}}
+     - {"table":"CategoryRules","key":"CategoryRules-10","action":"added","new":{"BirthYearMax":2010,"BirthYearMin":2009,"DisplayOrder":9,"Gender":"Male","Label":"M18"}}
+     - {"table":"CategoryRules","key":"CategoryRules-11","action":"added","new":{"BirthYearMax":2008,"BirthYearMin":2006,"DisplayOrder":10,"Gender":"Female","Label":"N21"}}
+     - {"table":"CategoryRules","key":"CategoryRules-12","action":"added","new":{"BirthYearMax":2008,"BirthYearMin":2006,"DisplayOrder":11,"Gender":"Male","Label":"M21"}}
+     - {"table":"CategoryRules","key":"CategoryRules-13","action":"added","new":{"BirthYearMax":2005,"BirthYearMin":1850,"DisplayOrder":12,"Gender":"Female","Label":"NY"}}
+     - {"table":"CategoryRules","key":"CategoryRules-14","action":"added","new":{"BirthYearMax":2005,"BirthYearMin":1850,"DisplayOrder":13,"Gender":"Male","Label":"MY"}}
+  Result: null
+  SendKey: null
+ ROW 2
+  Id: 2
+  RequestId: CommandReceipts-2
+  Event: Committed
+  At: 2026-12-27 20:15:14.9566519+00:00
+  Operator: Race Secretary
+  Revision: 3
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: CompetitionSettings
+    rows: 
+     - 
+      table: Competitions
+      key: Competitions-1
+      action: added
+      new: 
+       CalendarJson: {"Season":2027,"Location":"Synthetic Fell","Nation":"FIN","Category":"FIS","Gender":"W","TechnicalDelegate":{"LastName":"SYNTHDELEGATE","FirstName":"Tanja","Nation":"SWE","Number":"9001","OriginalName":""},"Source":"","RaceId":null}
+       CourseLengthMeters: 640
+       CourseName: Synthetic Fell
+       Date: 2026-12-12
+       Discipline: Slalom
+       FinishAltitudeMeters: 330
+       FisCode: 9123
+       HomologationNumber: 99999/12/26
+       IntermediateCount: 0
+       Name: Synthetic Women's Slalom
+       RaceType: Fis
+       RunCount: 2
+       ShortLabel: SLW
+       StartAltitudeMeters: 520
+       VerticalDropMeters: 190
+  Result: null
+  SendKey: null
+ ROW 3
+  Id: 3
+  RequestId: CommandReceipts-3
+  Event: Committed
+  At: 2026-12-27 20:15:14.9856683+00:00
+  Operator: Race Secretary
+  Revision: 4
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: Competitors
+    rows: 
+     - 
+      table: Competitors
+      key: Competitors-1
+      action: added
+      new: {"BirthYear":2007,"Club":"Glacier Line","FederationCode":"990104","FirstName":"Kaisu","Gender":"Female","Nation":"SUI","Surname":"VALUNEN"}
+     - {"table":"Participations","key":"Competitors-1/Competitions-1","action":"added","new":{"ImportedBib":null,"Participates":true,"StartOrder":null}}
+     - 
+      table: Competitors
+      key: Competitors-7
+      action: added
+      new: {"BirthYear":1998,"Club":"Driftwood Racing","FederationCode":"990110","FirstName":"Ines","Gender":"Female","Nation":"USA","Surname":"TUNAVIK"}
+     - {"table":"Participations","key":"Competitors-7/Competitions-1","action":"added","new":{"ImportedBib":null,"Participates":true,"StartOrder":null}}
+     - 
+      table: Competitors
+      key: Competitors-6
+      action: added
+      new: {"BirthYear":2004,"Club":"Glacier Line","FederationCode":"990118","FirstName":"Noora","Gender":"Female","Nation":"SLO","Surname":"KAROVIK"}
+     - {"table":"Participations","key":"Competitors-6/Competitions-1","action":"added","new":{"ImportedBib":null,"Participates":true,"StartOrder":null}}
+     - 
+      table: Competitors
+      key: Competitors-5
+      action: added
+      new: {"BirthYear":2007,"Club":"Highland Edge","FederationCode":"990127","FirstName":"Briita","Gender":"Female","Nation":"ITA","Surname":"SORASTO"}
+     - {"table":"Participations","key":"Competitors-5/Competitions-1","action":"added","new":{"ImportedBib":null,"Participates":true,"StartOrder":null}}
+     - 
+      table: Competitors
+      key: Competitors-3
+      action: added
+      new: {"BirthYear":2000,"Club":"Glacier Line","FederationCode":"990139","FirstName":"Freja","Gender":"Female","Nation":"SUI","Surname":"MERELLI"}
+     - {"table":"Participations","key":"Competitors-3/Competitions-1","action":"added","new":{"ImportedBib":null,"Participates":true,"StartOrder":null}}
+     - 
+      table: Competitors
+      key: Competitors-2
+      action: added
+      new: {"BirthYear":1999,"Club":"Juniper Slopes","FederationCode":"990153","FirstName":"Riina","Gender":"Female","Nation":"NOR","Surname":"LUMULLA"}
+     - {"table":"Participations","key":"Competitors-2/Competitions-1","action":"added","new":{"ImportedBib":null,"Participates":true,"StartOrder":null}}
+     - 
+      table: Competitors
+      key: Competitors-8
+      action: added
+      new: {"BirthYear":2002,"Club":"Cirrus Ski","FederationCode":"990171","FirstName":"Kaisu","Gender":"Female","Nation":"CAN","Surname":"HAVOLAN"}
+     - {"table":"Participations","key":"Competitors-8/Competitions-1","action":"added","new":{"ImportedBib":null,"Participates":true,"StartOrder":null}}
+     - 
+      table: Competitors
+      key: Competitors-4
+      action: added
+      new: {"BirthYear":2002,"Club":"Cirrus Ski","FederationCode":"990189","FirstName":"Freja","Gender":"Female","Nation":"SWE","Surname":"RINITTI"}
+     - {"table":"Participations","key":"Competitors-4/Competitions-1","action":"added","new":{"ImportedBib":null,"Participates":true,"StartOrder":null}}
+     - 
+      table: FisPointsLists
+      key: 0527
+      action: added
+      new: 
+       Code: 0527
+       Name: Synthetic FIS points list 5
+       ValidFrom: 2026-12-03
+       ValidTo: 2026-12-16
+       PenaltyRules: 
+        Season: 2027
+        Categories: [{"Category":"FIS","RaceLevel":3,"Minimum":23.00,"Maximum":999.99}]
+        Disciplines: [{"Discipline":"SL","Gender":0,"FValue":730,"MaximumPoints":165,"Correction":0.00,"Adders":[0,0,0,0,0]}]
+        IsSupportedSeason: true
+        UnsupportedSeasonMessage: The penalty calculation rules for season 2026/27 have not been reviewed (supported: 2025/26, 2026/27).
+     - {"table":"CompetitorFisPoints","key":"Competitors-1","action":"added","new":{"ListCode":"0527","Dh":null,"Sg":null,"Sl":12.20,"Gs":null,"Ac":null,"All":null}}
+     - {"table":"CompetitorFisPoints","key":"Competitors-7","action":"added","new":{"ListCode":"0527","Dh":null,"Sg":null,"Sl":20.03,"Gs":null,"Ac":null,"All":null}}
+     - {"table":"CompetitorFisPoints","key":"Competitors-6","action":"added","new":{"ListCode":"0527","Dh":null,"Sg":null,"Sl":31.90,"Gs":null,"Ac":null,"All":null}}
+     - {"table":"CompetitorFisPoints","key":"Competitors-5","action":"added","new":{"ListCode":"0527","Dh":null,"Sg":null,"Sl":44.93,"Gs":null,"Ac":null,"All":null}}
+     - {"table":"CompetitorFisPoints","key":"Competitors-3","action":"added","new":{"ListCode":"0527","Dh":null,"Sg":null,"Sl":59.34,"Gs":null,"Ac":null,"All":null}}
+     - {"table":"CompetitorFisPoints","key":"Competitors-2","action":"added","new":{"ListCode":"0527","Dh":null,"Sg":null,"Sl":79.81,"Gs":null,"Ac":null,"All":null}}
+     - {"table":"CompetitorFisPoints","key":"Competitors-8","action":"added","new":{"ListCode":"0527","Dh":null,"Sg":null,"Sl":103.67,"Gs":null,"Ac":null,"All":null}}
+     - {"table":"CompetitorFisPoints","key":"Competitors-4","action":"added","new":{"ListCode":"0527","Dh":null,"Sg":null,"Sl":129.06,"Gs":null,"Ac":null,"All":null}}
+  Result: null
+  SendKey: null
+ ROW 4
+  Id: 4
+  RequestId: CommandReceipts-4
+  Event: Committed
+  At: 2026-12-27 20:15:15.0107268+00:00
+  Operator: Race Secretary
+  Revision: 5
+  Reason: null
+  Step: null
+  Details: {"change":"RaceInformation","rows":[{"table":"RaceInformation","key":"Competitions-1/1","action":"added"}]}
+  Result: null
+  SendKey: null
+ ROW 5
+  Id: 5
+  RequestId: CommandReceipts-5
+  Event: Committed
+  At: 2026-12-27 20:15:15.0344849+00:00
+  Operator: Race Secretary
+  Revision: 6
+  Reason: null
+  Step: null
+  Details: {"change":"StartList","rows":[{"table":"Runs","key":"Runs-1","action":"added"},{"table":"StartLists","key":"StartLists-1","action":"added"}]}
+  Result: null
+  SendKey: null
+ ROW 6
+  Id: 6
+  RequestId: CommandReceipts-6
+  Event: Committed
+  At: 2026-12-27 20:15:15.2088098+00:00
+  Operator: Race Secretary
+  Revision: 7
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: LateEntry
+    rows: 
+     - 
+      table: Competitors
+      key: Competitors-9
+      action: added
+      new: {"BirthYear":2004,"Club":null,"FederationCode":"990999","FirstName":"Synthia","Gender":"Female","Nation":"FIN","Surname":"LATECOMER"}
+     - {"table":"Participations","key":"Competitors-9/Competitions-1","action":"added","new":{"ImportedBib":null,"Participates":true,"StartOrder":null}}
+     - {"table":"StartLists","key":"StartLists-1","action":"changed"}
+  Result: null
+  SendKey: null
+ ROW 7
+  Id: 7
+  RequestId: CommandReceipts-7
+  Event: Committed
+  At: 2026-12-27 20:15:16.4812242+00:00
+  Operator: Race Secretary
+  Revision: 8
+  Reason: null
+  Step: null
+  Details: {"change":"StartList","rows":[{"table":"Runs","key":"Runs-2","action":"added"},{"table":"StartLists","key":"StartLists-2","action":"added"}]}
+  Result: null
+  SendKey: null
+ ROW 8
+  Id: 8
+  RequestId: CommandReceipts-8
+  Event: Committed
+  At: 2026-12-27 20:15:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 9
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: ResultApproval
+    rows: [{"table":"RaceInformation","key":"Competitions-1/2","action":"added"},{"table":"ApprovedResults","key":"ApprovedResults-1","action":"added"}]
+  Result: null
+  SendKey: null
+ ROW 9
+  Id: 9
+  RequestId: CommandReceipts-9
+  Event: Committed
+  At: 2026-12-27 20:16:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 10
+  Reason: null
+  Step: null
+  Details: {"change":"TimingReport","rows":[{"table":"TimingReports","key":"Competitions-1/1","action":"added"}]}
+  Result: null
+  SendKey: null
+ ROW 10
+  Id: 10
+  RequestId: CommandReceipts-10
+  Event: Committed
+  At: 2026-12-27 20:16:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: {"change":"TimingReport","rows":[{"table":"ApprovedTimingReports","key":"ApprovedTimingReports-1","action":"added"}]}
+  Result: null
+  SendKey: null
+ ROW 11
+  Id: 11
+  RequestId: CommandReceipts-11
+  Event: Committed
+  At: 2026-12-27 20:17:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: PdfSettings
+    rows: 
+     - 
+      table: PdfFactory
+      key: report/Series-1/EventSeriesEntries/0
+      action: added
+      new: 
+       ReportId: Series-1/EventSeriesEntries/0
+       FileName: Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries.pdf
+       GeneratedAt: 2026-12-27T20:17:17.4066104+00:00
+       SourceVersion: hash-3
+       PdfHash: hash-17
+  Result: null
+  SendKey: null
+ ROW 12
+  Id: 12
+  RequestId: CommandReceipts-12
+  Event: Committed
+  At: 2026-12-27 20:17:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: PdfSettings
+    rows: 
+     - 
+      table: PdfFactory
+      key: report/Series-1/EventSeriesEntriesByNation/0
+      action: added
+      new: 
+       ReportId: Series-1/EventSeriesEntriesByNation/0
+       FileName: Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByNation.pdf
+       GeneratedAt: 2026-12-27T20:17:17.4066104+00:00
+       SourceVersion: hash-4
+       PdfHash: hash-18
+  Result: null
+  SendKey: null
+ ROW 13
+  Id: 13
+  RequestId: CommandReceipts-13
+  Event: Committed
+  At: 2026-12-27 20:17:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: PdfSettings
+    rows: 
+     - 
+      table: PdfFactory
+      key: report/Series-1/EventSeriesEntriesByCategory/0
+      action: added
+      new: 
+       ReportId: Series-1/EventSeriesEntriesByCategory/0
+       FileName: Synthetic_Alpine_Cup_2026_2026-12-12_EventSeriesEntries_ByCategory.pdf
+       GeneratedAt: 2026-12-27T20:17:17.4066104+00:00
+       SourceVersion: hash-5
+       PdfHash: hash-19
+  Result: null
+  SendKey: null
+ ROW 14
+  Id: 14
+  RequestId: CommandReceipts-14
+  Event: Committed
+  At: 2026-12-27 20:17:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: PdfSettings
+    rows: 
+     - 
+      table: PdfFactory
+      key: report/Competitions-1/CompetitionEntries/0
+      action: added
+      new: 
+       ReportId: Competitions-1/CompetitionEntries/0
+       FileName: SLW/SLW_2026-12-12_Entries.pdf
+       GeneratedAt: 2026-12-27T20:17:17.4066104+00:00
+       SourceVersion: hash-6
+       PdfHash: hash-20
+  Result: null
+  SendKey: null
+ ROW 15
+  Id: 15
+  RequestId: CommandReceipts-15
+  Event: Committed
+  At: 2026-12-27 20:17:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: PdfSettings
+    rows: 
+     - 
+      table: PdfFactory
+      key: report/Competitions-1/CompetitionEntriesByNation/0
+      action: added
+      new: 
+       ReportId: Competitions-1/CompetitionEntriesByNation/0
+       FileName: SLW/SLW_2026-12-12_Entries_ByNation.pdf
+       GeneratedAt: 2026-12-27T20:17:17.4066104+00:00
+       SourceVersion: hash-7
+       PdfHash: hash-21
+  Result: null
+  SendKey: null
+ ROW 16
+  Id: 16
+  RequestId: CommandReceipts-16
+  Event: Committed
+  At: 2026-12-27 20:17:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: PdfSettings
+    rows: 
+     - 
+      table: PdfFactory
+      key: report/Competitions-1/CompetitionEntriesByCategory/0
+      action: added
+      new: 
+       ReportId: Competitions-1/CompetitionEntriesByCategory/0
+       FileName: SLW/SLW_2026-12-12_Entries_ByCategory.pdf
+       GeneratedAt: 2026-12-27T20:17:17.4066104+00:00
+       SourceVersion: hash-8
+       PdfHash: hash-22
+  Result: null
+  SendKey: null
+ ROW 17
+  Id: 17
+  RequestId: CommandReceipts-17
+  Event: Committed
+  At: 2026-12-27 20:17:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: PdfSettings
+    rows: 
+     - 
+      table: PdfFactory
+      key: report/Competitions-1/CompetitionEntriesByPoints/0
+      action: added
+      new: 
+       ReportId: Competitions-1/CompetitionEntriesByPoints/0
+       FileName: SLW/SLW_2026-12-12_Entries_ByPoints.pdf
+       GeneratedAt: 2026-12-27T20:17:17.4066104+00:00
+       SourceVersion: hash-9
+       PdfHash: hash-23
+  Result: null
+  SendKey: null
+ ROW 18
+  Id: 18
+  RequestId: CommandReceipts-18
+  Event: Committed
+  At: 2026-12-27 20:17:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: PdfSettings
+    rows: 
+     - 
+      table: PdfFactory
+      key: report/Competitions-1/StartList/1
+      action: added
+      new: 
+       ReportId: Competitions-1/StartList/1
+       FileName: SLW/SLW_2026-12-12_StartList_Run1.pdf
+       GeneratedAt: 2026-12-27T20:17:17.4066104+00:00
+       SourceVersion: hash-10
+       PdfHash: hash-24
+  Result: null
+  SendKey: null
+ ROW 19
+  Id: 19
+  RequestId: CommandReceipts-19
+  Event: Committed
+  At: 2026-12-27 20:17:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: PdfSettings
+    rows: 
+     - 
+      table: PdfFactory
+      key: report/Competitions-1/RefereeReport/1
+      action: added
+      new: 
+       ReportId: Competitions-1/RefereeReport/1
+       FileName: SLW/SLW_2026-12-12_RefereeReport_Run1.pdf
+       GeneratedAt: 2026-12-27T20:17:17.4066104+00:00
+       SourceVersion: hash-11
+       PdfHash: hash-25
+  Result: null
+  SendKey: null
+ ROW 20
+  Id: 20
+  RequestId: CommandReceipts-20
+  Event: Committed
+  At: 2026-12-27 20:17:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: PdfSettings
+    rows: 
+     - 
+      table: PdfFactory
+      key: report/Competitions-1/StartList/2
+      action: added
+      new: 
+       ReportId: Competitions-1/StartList/2
+       FileName: SLW/SLW_2026-12-12_StartList_Run2.pdf
+       GeneratedAt: 2026-12-27T20:17:17.4066104+00:00
+       SourceVersion: hash-12
+       PdfHash: hash-26
+  Result: null
+  SendKey: null
+ ROW 21
+  Id: 21
+  RequestId: CommandReceipts-21
+  Event: Committed
+  At: 2026-12-27 20:17:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: PdfSettings
+    rows: 
+     - 
+      table: PdfFactory
+      key: report/Competitions-1/RefereeReport/2
+      action: added
+      new: 
+       ReportId: Competitions-1/RefereeReport/2
+       FileName: SLW/SLW_2026-12-12_RefereeReport_Run2.pdf
+       GeneratedAt: 2026-12-27T20:17:17.4066104+00:00
+       SourceVersion: hash-13
+       PdfHash: hash-27
+  Result: null
+  SendKey: null
+ ROW 22
+  Id: 22
+  RequestId: CommandReceipts-22
+  Event: Committed
+  At: 2026-12-27 20:17:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: PdfSettings
+    rows: 
+     - 
+      table: PdfFactory
+      key: report/Competitions-1/PenaltyCalculation/0
+      action: added
+      new: 
+       ReportId: Competitions-1/PenaltyCalculation/0
+       FileName: SLW/SLW_2026-12-12_PenaltyCalculation.pdf
+       GeneratedAt: 2026-12-27T20:17:17.4066104+00:00
+       SourceVersion: hash-14
+       PdfHash: hash-28
+  Result: null
+  SendKey: null
+ ROW 23
+  Id: 23
+  RequestId: CommandReceipts-23
+  Event: Committed
+  At: 2026-12-27 20:17:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: PdfSettings
+    rows: 
+     - 
+      table: PdfFactory
+      key: report/Competitions-1/OfficialResults/0
+      action: added
+      new: 
+       ReportId: Competitions-1/OfficialResults/0
+       FileName: SLW/SLW_2026-12-12_OfficialResults.pdf
+       GeneratedAt: 2026-12-27T20:17:17.4066104+00:00
+       SourceVersion: hash-15
+       PdfHash: hash-29
+  Result: null
+  SendKey: null
+ ROW 24
+  Id: 24
+  RequestId: CommandReceipts-24
+  Event: Committed
+  At: 2026-12-27 20:17:17.4066104+00:00
+  Operator: Race Secretary
+  Revision: 11
+  Reason: null
+  Step: null
+  Details: 
+   
+    change: PdfSettings
+    rows: 
+     - 
+      table: PdfFactory
+      key: report/Competitions-1/TimingReport/0
+      action: added
+      new: 
+       ReportId: Competitions-1/TimingReport/0
+       FileName: SLW/SLW_2026-12-12_TimingReport.pdf
+       GeneratedAt: 2026-12-27T20:17:17.4066104+00:00
+       SourceVersion: hash-16
+       PdfHash: hash-30
+  Result: null
+  SendKey: null
+TABLE CommandReceipts: 24 rows
+ ROW 1
+  RequestId: CommandReceipts-1
+  Command: SeriesCreated
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:15:14.8736824+00:00
+ ROW 2
+  RequestId: CommandReceipts-2
+  Command: CompetitionSettings
+  ContentHash: null
+  CompetitionId: Competitions-1
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:15:14.9566519+00:00
+ ROW 3
+  RequestId: CommandReceipts-3
+  Command: Competitors
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:15:14.9856683+00:00
+ ROW 4
+  RequestId: CommandReceipts-4
+  Command: RaceInformation
+  ContentHash: null
+  CompetitionId: Competitions-1
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:15:15.0107268+00:00
+ ROW 5
+  RequestId: CommandReceipts-5
+  Command: StartList
+  ContentHash: null
+  CompetitionId: Competitions-1
+  Run: 1
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:15:15.0344849+00:00
+ ROW 6
+  RequestId: CommandReceipts-6
+  Command: LateEntry
+  ContentHash: null
+  CompetitionId: Competitions-1
+  Run: 1
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:15:15.2088098+00:00
+ ROW 7
+  RequestId: CommandReceipts-7
+  Command: StartList
+  ContentHash: null
+  CompetitionId: Competitions-1
+  Run: 2
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:15:16.4812242+00:00
+ ROW 8
+  RequestId: CommandReceipts-8
+  Command: ResultApproval
+  ContentHash: null
+  CompetitionId: Competitions-1
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:15:17.4066104+00:00
+ ROW 9
+  RequestId: CommandReceipts-9
+  Command: TimingReport
+  ContentHash: null
+  CompetitionId: Competitions-1
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:16:17.4066104+00:00
+ ROW 10
+  RequestId: CommandReceipts-10
+  Command: TimingReport
+  ContentHash: null
+  CompetitionId: Competitions-1
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:16:17.4066104+00:00
+ ROW 11
+  RequestId: CommandReceipts-11
+  Command: PdfSettings
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:17:17.4066104+00:00
+ ROW 12
+  RequestId: CommandReceipts-12
+  Command: PdfSettings
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:17:17.4066104+00:00
+ ROW 13
+  RequestId: CommandReceipts-13
+  Command: PdfSettings
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:17:17.4066104+00:00
+ ROW 14
+  RequestId: CommandReceipts-14
+  Command: PdfSettings
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:17:17.4066104+00:00
+ ROW 15
+  RequestId: CommandReceipts-15
+  Command: PdfSettings
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:17:17.4066104+00:00
+ ROW 16
+  RequestId: CommandReceipts-16
+  Command: PdfSettings
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:17:17.4066104+00:00
+ ROW 17
+  RequestId: CommandReceipts-17
+  Command: PdfSettings
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:17:17.4066104+00:00
+ ROW 18
+  RequestId: CommandReceipts-18
+  Command: PdfSettings
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:17:17.4066104+00:00
+ ROW 19
+  RequestId: CommandReceipts-19
+  Command: PdfSettings
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:17:17.4066104+00:00
+ ROW 20
+  RequestId: CommandReceipts-20
+  Command: PdfSettings
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:17:17.4066104+00:00
+ ROW 21
+  RequestId: CommandReceipts-21
+  Command: PdfSettings
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:17:17.4066104+00:00
+ ROW 22
+  RequestId: CommandReceipts-22
+  Command: PdfSettings
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:17:17.4066104+00:00
+ ROW 23
+  RequestId: CommandReceipts-23
+  Command: PdfSettings
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:17:17.4066104+00:00
+ ROW 24
+  RequestId: CommandReceipts-24
+  Command: PdfSettings
+  ContentHash: null
+  CompetitionId: null
+  Run: null
+  Channel: Desktop
+  Client: null
+  ClientVersion: null
+  ConnectionId: null
+  Operator: Race Secretary
+  At: 2026-12-27 20:17:17.4066104+00:00

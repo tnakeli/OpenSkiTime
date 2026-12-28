@@ -290,8 +290,8 @@ public sealed partial class MainViewModel
             }
             var accepted = current with { Associations = assignments.ToArray(), Reviewed = false, CertifyFis = false,
                 Runs = current.Runs.Select(r => r with { First = Sample(r.Run, r.First), Last = Sample(r.Run, r.Last) }).ToArray() };
-            await workspace.ApplyTimingReportImportAsync(accepted, _importSeriesRevision, Operator,
-                "Operator verified " + _reportImportProvenance + ": " + ReportChangeReason, Clock.GetUtcNow());
+            await workspace.ApplyTimingReportImportAsync(accepted, _importSeriesRevision,
+                "Operator verified " + _reportImportProvenance + ": " + ReportChangeReason, Command());
             _reportDraft = accepted; _reportSaved = await workspace.ReadTimingReportAsync(current.CompetitionId);
             await workspace.ReloadAsync(); await PopulateReportAsync(accepted);
             HasTimingReportEdits = false; ClearReportPreview();

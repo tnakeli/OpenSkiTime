@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
@@ -7,17 +6,13 @@ namespace OpenSkiTime.Persistence;
 
 internal sealed partial class SqliteSeriesFileSession
 {
-    public async Task<ImportCommitResult> ApplyImportAsync(ImportCommit commit, CancellationToken ct = default)
+    public async Task<ImportCommitResult> ApplyImportAsync(ImportCommit commit, CommandContext context, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(commit);
         CheckOpen();
         // Registration changes wait for timing capture to drain, as every single-row desk change does.
-        using var idleLease = EnterChange(RaceChange.EntryImport);
-        await _write.WaitAsync(ct);
-        try
+        return await ChangeAsync(RaceChange.EntryImport, context, async db =>
         {
-            await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var series = await db.Series.SingleAsync(ct);
             if (series.Id != commit.SeriesId) { throw new SeriesConflictException(); }
             if (commit.SourceHash.Length != 64 || commit.Rows.Count == 0)
@@ -132,25 +127,14 @@ internal sealed partial class SqliteSeriesFileSession
                 SeriesId = series.Id, SourceHash = commit.SourceHash, Revision = series.Revision,
                 Created = created, Updated = updated,
             });
-            try { await db.SaveChangesAsync(ct); }
-            catch (DbUpdateConcurrencyException) { throw new SeriesConflictException(); }
-            catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteErrorCode: 19 })
-            {
-                throw new DomainValidationException("The import violates a database data rule; no rows were saved.");
-            }
+            await db.SaveChangesAsync(ct);
             await FisPointsStore.ClearAsync(db, pointsCleared, ct);
             if (pointChanges.Count > 0)
             {
                 var (points, pointLists) = await FisPointsStore.ValidateAsync(db, pointChanges, [FisPointsListInfo.General], ct);
                 await FisPointsStore.WriteAsync(db, points, pointLists, ct);
             }
-            await transaction.CommitAsync(ct);
             return new ImportCommitResult(series.Revision, created, updated);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
-        {
-            throw SqliteSeriesFileStore.FileError(ex);
-        }
-        finally { _write.Release(); }
+        }, ct, refused: _ => new DomainValidationException("The import violates a database data rule; no rows were saved."));
     }
 }

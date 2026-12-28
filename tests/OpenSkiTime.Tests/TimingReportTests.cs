@@ -416,7 +416,23 @@ public sealed class TimingReportTests
     private static async Task Until(Func<bool> condition)
         => await TimingStorageTests.UntilAsync(condition);
 
-    private static TimingReportDraft ValidDraft()
+    // A saved timing report is approved only while its source has this same hash, so the way of making it must not change.
+    [Fact]
+    public async Task TheFingerprintOfARecordedRaceIsTheOneItHadBeforeTheChangeLog()
+    {
+        var sources = await Rehearsal.RaceRecording.WithCopyAsync(Rehearsal.RaceRecording.Read("fis-slalom").EventFile, async workspace =>
+        {
+            var race = Assert.Single((await workspace.ReadAsync()).Competitions);
+            var lists = (await workspace.ReadStartListsAsync(race.Id)).Revisions.GroupBy(x => x.Plan.RunNumber).Select(x => x.MaxBy(y => y.Revision)!);
+            var data = new List<TimingReplayData>();
+            foreach (var list in lists) { data.Add(await workspace.ReadTimingAsync(list.Id)); }
+            return data;
+        });
+        Assert.Equal(2, sources.Count);
+        Assert.Equal("7255CA9FD375161808F62BB54B5F6F14898F097D8D7BCCD30B96F011BB2160B5", TimingReportProjection.Fingerprint(sources));
+    }
+
+    internal static TimingReportDraft ValidDraft()
     {
         var device = new TimingReportDevice("Synthetic", "Test", "SYNTH-1", "TEST.001");
         var start = new TimingReportStamp(TimeSpan.FromHours(12).Ticks + 1_234_567, 7, "synthetic");

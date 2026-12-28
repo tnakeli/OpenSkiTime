@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -57,7 +58,7 @@ internal sealed partial class SqliteSeriesFileSession : IAnnouncementStore
         { throw SqliteSeriesFileStore.FileError(ex); }
     }
 
-    public async Task<CompetitionAnnouncement[]> ChangeAnnouncementsAsync(Guid competitionId, AnnouncementChange change, CancellationToken ct)
+    public async Task<CompetitionAnnouncement[]> ChangeAnnouncementsAsync(Guid competitionId, AnnouncementChange change, CommandContext context, CancellationToken ct)
     {
         CheckOpen();
         ArgumentNullException.ThrowIfNull(change);
@@ -71,9 +72,9 @@ internal sealed partial class SqliteSeriesFileSession : IAnnouncementStore
             }))
         { throw new SeriesFileException("Enter an operator and a valid announcement of up to 250 characters without control characters."); }
 
-        using var idleLease = EnterChange(RaceChange.Announcement);
-        return await TimingWriteAsync(async db =>
+        return await ChangeAsync(RaceChange.Announcement, context, async db =>
         {
+            db.About(competitionId);
             if (!await db.Competitions.AnyAsync(race => race.Id == competitionId, ct))
             { throw new SeriesFileException("The selected competition is unavailable."); }
 
@@ -86,6 +87,8 @@ internal sealed partial class SqliteSeriesFileSession : IAnnouncementStore
                     INSERT INTO CompetitionAnnouncements (CompetitionId, Text, PostedTicks, Operator)
                     VALUES ({competitionId}, {change.Text}, {change.At.UtcTicks}, {change.Operator})
                     """, ct);
+                var id = await db.Database.SqlQueryRaw<long>("SELECT last_insert_rowid() AS Value").SingleAsync(ct);
+                db.Log?.Add("CompetitionAnnouncements", id.ToString(CultureInfo.InvariantCulture), ChangeRows.Added);
             }
             else
             {
@@ -98,6 +101,7 @@ internal sealed partial class SqliteSeriesFileSession : IAnnouncementStore
                         INSERT INTO CompetitionAnnouncementClears (AnnouncementId, ClearedTicks, Operator, ClearAll)
                         VALUES ({announcement.Id}, {change.At.UtcTicks}, {change.Operator}, {clearAll})
                         """, ct);
+                    db.Log?.Add("CompetitionAnnouncementClears", announcement.Id.ToString(CultureInfo.InvariantCulture), ChangeRows.Added);
                 }
             }
 

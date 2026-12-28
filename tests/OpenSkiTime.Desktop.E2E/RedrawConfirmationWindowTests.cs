@@ -3,6 +3,7 @@ using OpenSkiTime.Application;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Persistence;
+using OpenSkiTime.Tests;
 using OpenSkiTime.Tests.FullRace;
 using Xunit;
 

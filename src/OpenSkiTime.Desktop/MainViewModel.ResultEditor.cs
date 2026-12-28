@@ -193,7 +193,7 @@ public sealed partial class MainViewModel
             await timing.EnterCompetitorTimeAsync(listId,
                 new(row.Bib, TimeEntryChannel, TimeEntryKind, text, reference,
                     Replacing: _shownTiming is { } shown ? CompetitorTimeEntry.AssignedKeys(shown, row.Bib, TimeEntryChannel) : []),
-                Operator, TimeEntryReason);
+                Command(), TimeEntryReason);
             RefreshTiming();
             OnResultEditorTargetChanged();
             SetStatus($"Bib {row.Bib}: {position.ToLowerInvariant()} {text.Trim()} saved with correction history.");
@@ -389,7 +389,7 @@ public sealed partial class MainViewModel
             {
                 await timing.EnterCompetitorTimeAsync(listId, new(calculation.Bib, calculation.Channel, ManualTimeSource.Eet, Eet: calculation, Replacing: _eetReplacing,
                         ReferenceKeys: _eetPreparation is { } prepared ? CompetitorTimeEntry.EligibleKeys(EetPreparation.Placed(prepared, calculation.ResultTimeOfDay)) : null),
-                    Operator, $"EET for missing {position} from {(calculation.Source == EetBackupSource.SystemB ? "System B" : EetSheetBuilder.SourceLabel(calculation.Source).ToLowerInvariant())} · {calculation.ReplacementReason}");
+                    Command(), $"EET for missing {position} from {(calculation.Source == EetBackupSource.SystemB ? "System B" : EetSheetBuilder.SourceLabel(calculation.Source).ToLowerInvariant())} · {calculation.ReplacementReason}");
             }
             catch (DomainValidationException)
             {

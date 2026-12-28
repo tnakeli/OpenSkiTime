@@ -181,7 +181,7 @@ public partial class DesktopWorkflowTests
                     Set("LateYear", "2001");
                     Set("LateCode", athleteCode);
                     Set("LateNation", "FIN");
-                    Set("LateOperator", "Timer");
+                    Set("LateOperator", "Jury secretary");
                     Set("LateReason", "Omitted competitor");
                     Set("LateJuryReference", "Minute 07");
                     dialog.FindControl<ComboBox>("LateGender")!.SelectedItem = Gender.Female;
@@ -198,6 +198,7 @@ public partial class DesktopWorkflowTests
                 Assert.True(vm.IsTimingConnected, vm.StatusMessage);
                 await AddFrom("TimingAddCompetitorButton", "990012", "3");
                 await WaitTimingAsync(vm, () => vm.AtStartRows.Count == 3);
+                Assert.Equal(2, (await new SqliteAuditTrailReader().ReadAsync(path, new(Source: "ChangeLog", Operator: "Jury secretary"))).Records.Count);
                 Assert.Equal([3, 2, 1], vm.AtStartRows.Select(x => x.Bib));
                 await WaitTimingAsync(vm, () => vm.VisibleCompetitors.Any(x => x.FederationCode == "990012"));
                 Assert.True(workspace.Timing!.IsActive);

@@ -15,8 +15,9 @@
      <StackPanel Grid.Column="10" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="SEARCH" Classes="fieldLabel"/><TextBox Name="AuditSearchBox" Text="{Binding AuditSearch}" KeyDown="Search_KeyDown"/></StackPanel>
     </local:FormRow>
     <local:FormRow>
-     <StackPanel Grid.Column="0" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="FROM" Classes="fieldLabel"/><TextBox Text="{Binding AuditFrom}" PlaceholderText="Timestamp with UTC offset"/></StackPanel>
-     <StackPanel Grid.Column="4" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="UNTIL" Classes="fieldLabel"/><TextBox Text="{Binding AuditUntil}" PlaceholderText="Timestamp with UTC offset"/></StackPanel>
+     <StackPanel Grid.Column="0" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="FROM" Classes="fieldLabel"/><TextBox Text="{Binding AuditFrom}" PlaceholderText="Timestamp with UTC offset"/></StackPanel>
+     <StackPanel Grid.Column="3" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="UNTIL" Classes="fieldLabel"/><TextBox Text="{Binding AuditUntil}" PlaceholderText="Timestamp with UTC offset"/></StackPanel>
+     <StackPanel Grid.Column="6" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="CHANGED BY" Classes="fieldLabel"/><ComboBox Name="AuditChangedByBox" ItemsSource="{Binding AuditChangedByChoices}" SelectedItem="{Binding AuditChangedBy}"/></StackPanel>
      <Button Grid.Column="8" Grid.ColumnSpan="2" Name="AuditRefreshButton" Content="Refresh" Command="{Binding RefreshAuditCommand}" IsEnabled="{Binding !IsAuditBusy}" Classes="secondaryAction" VerticalAlignment="Bottom"/>
      <Button Grid.Column="10" Grid.ColumnSpan="2" Content="Clear filters" Command="{Binding ClearAuditFiltersCommand}" Classes="secondaryAction" VerticalAlignment="Bottom"/>
     </local:FormRow>
@@ -32,6 +33,7 @@
     <DataGridTextColumn Header="Bib" Binding="{Binding Bib}" Width="Auto"/>
     <local:CompetitorNameColumn Header="Name" Binding="{Binding Name}" Width="Auto"/>
     <DataGridTextColumn Header="Operator" Binding="{Binding Operator}" Width="Auto"/>
+    <DataGridTextColumn Header="Changed by" Binding="{Binding ChangedBy}" Width="Auto"/>
     <DataGridTextColumn Header="Summary" Binding="{Binding Summary}" Width="Auto"/>
     <local:ChipTextColumn Header="Provenance" Binding="{Binding Provenance}" Width="Auto"/>
    </DataGrid.Columns>

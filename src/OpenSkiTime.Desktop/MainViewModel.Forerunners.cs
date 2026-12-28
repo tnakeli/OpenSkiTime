@@ -121,7 +121,7 @@ public sealed partial class MainViewModel
         // the save runs, and timing changes only after it committed (a failed save leaves timing unchanged).
         EnsureSameRun();
         await workspace.SaveRaceInformationWithForerunnersAsync(competition.Id, updated, current.Revision,
-            Clock.GetUtcNow(), listId, runners.Select(ToTiming).ToArray());
+            listId, runners.Select(ToTiming).ToArray(), Command());
         // A Results draft queued meanwhile carries these forerunners too, so its later save cannot bring back the old
         // ones; a new generation makes an autosave already writing the older copy save again.
         if (_pendingInformation.TryGetValue((file, competition.Id), out var pending))

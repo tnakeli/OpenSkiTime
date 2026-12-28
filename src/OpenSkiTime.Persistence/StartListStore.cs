@@ -41,12 +41,13 @@ internal sealed partial class SqliteSeriesFileSession
         { throw new SeriesFileException("The saved start lists could not be read.", ex); }
     }
 
-    public async Task<StartListDesk> SaveStartListAsync(SaveStartList request, CancellationToken ct = default)
+    public async Task<StartListDesk> SaveStartListAsync(SaveStartList request, CommandContext context, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var plan = request.Plan;
-        await WriteDeskAsync(RaceChange.StartList, async (db, _) =>
+        await WriteDeskAsync(RaceChange.StartList, context, async (db, _) =>
         {
+            db.About(plan.CompetitionId, plan.RunNumber);
             if (string.IsNullOrWhiteSpace(request.Operator) || string.IsNullOrWhiteSpace(request.Reason))
             { throw new DomainValidationException("Enter the operator and reason for this start-list revision."); }
             await ValidateStartPlanAsync(db, plan, ct, savingRevision: true);
@@ -115,11 +116,12 @@ internal sealed partial class SqliteSeriesFileSession
         return await ReadStartListsAsync(plan.CompetitionId, ct);
     }
 
-    public async Task<StartListDesk> MarkRunStartedAsync(Guid listId, long expectedRevision, string operatorName, DateTimeOffset at, CancellationToken ct = default)
+    public async Task<StartListDesk> MarkRunStartedAsync(Guid listId, long expectedRevision, CommandContext context, CancellationToken ct = default)
     {
-        var result = await WriteDeskAsync(RaceChange.RunStart, async (db, _) =>
+        ArgumentNullException.ThrowIfNull(context);
+        var result = await WriteDeskAsync(RaceChange.RunStart, context, async (db, _) =>
         {
-            if (string.IsNullOrWhiteSpace(operatorName)) { throw new DomainValidationException("Enter the operator before marking the run started."); }
+            if (string.IsNullOrWhiteSpace(context.Operator)) { throw new DomainValidationException("Enter the operator before marking the run started."); }
             var row = await db.StartLists.SingleOrDefaultAsync(x => x.Id == listId, ct)
                 ?? throw new DomainValidationException("The start list no longer exists.");
             if (row.StartedAt is not null
@@ -128,8 +130,9 @@ internal sealed partial class SqliteSeriesFileSession
             var list = await ReadListAsync(db, row, ct);
             await ValidateStartPlanAsync(db, list.Plan, ct);
             await ValidateTimingSourceAsync(db, list.Plan, row.SourceTimingVersion, ct);
-            row.StartedAt = at;
-            row.StartedBy = operatorName.Trim();
+            db.About(list.Plan.CompetitionId, list.Plan.RunNumber);
+            row.StartedAt = context.At;
+            row.StartedBy = context.Operator.Trim();
             return list.Plan.CompetitionId;
         }, expectedRevision, ct);
         return await ReadStartListsAsync(result.Value, ct);

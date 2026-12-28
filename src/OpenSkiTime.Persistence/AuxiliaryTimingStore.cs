@@ -77,7 +77,7 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
                 || sameRole.Any(id => _auxiliaryCaptureGroups.GetValueOrDefault(id) != options.ClockGroup)))
             { throw new DomainValidationException("An auxiliary source is already connected for this role."); }
             EnsureCaptureLease();
-            var result = await TimingWriteAsync(async db =>
+            var result = await WriteAsync(async db =>
             {
                 var list = await db.StartLists.SingleOrDefaultAsync(x => x.Id == listId, ct)
                     ?? throw new DomainValidationException("Select a saved start list for auxiliary evidence.");
@@ -100,7 +100,7 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
     {
         ArgumentNullException.ThrowIfNull(packet);
         RequireAuxiliaryOwner(packet.SessionId);
-        return TimingWriteAsync(async db =>
+        return WriteAsync(async db =>
         {
             var session = await db.AuxiliaryCaptures.SingleOrDefaultAsync(x => x.Id == packet.SessionId, ct)
                 ?? throw new SeriesFileException("Auxiliary capture session is missing.");
@@ -143,7 +143,7 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
                 if (attempt.ListId != listId) { throw new DomainValidationException("Resolve the pending auxiliary run change before choosing another run."); }
                 if (!_auxiliaryCaptureIds.ContainsKey(sessionId)) { RequireAuxiliaryOwner(attempt.NextSessionId); }
             }
-            var next = await TimingWriteAsync(async db =>
+            var next = await WriteAsync(async db =>
             {
                 var previous = await db.AuxiliaryCaptures.SingleAsync(x => x.Id == sessionId, ct);
                 if (previous.CleanStop)
@@ -184,7 +184,7 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
             // A retry after a caller observed an uncertain commit must not reacquire or release another owner's lease.
             if (_closedAuxiliaryIds.Contains(sessionId)) { return; }
             RequireAuxiliaryOwner(sessionId);
-            await TimingWriteAsync(async db =>
+            await WriteAsync(async db =>
             {
                 var row = await db.AuxiliaryCaptures.SingleAsync(x => x.Id == sessionId, ct);
                 row.StoppedAt ??= at; row.CleanStop = true;

@@ -309,7 +309,7 @@ public sealed partial class MainViewModel
         if (SelectedTimingRow is not { } row || workspace.Timing is not { } timing) { return; }
         var channel = position switch
         { "start" => 0, "finish" => 1, _ => throw new DomainValidationException("Choose start or finish.") };
-        if (channel == 0) { await timing.MoveWaitingToNextAsync(row.Bib, Operator); }
+        if (channel == 0) { await timing.MoveWaitingToNextAsync(row.Bib, Command()); }
         else { await timing.ExpectAsync(channel, row.Bib); }
         RefreshTiming();
     });
@@ -327,7 +327,7 @@ public sealed partial class MainViewModel
             await MoveForerunnerInQueueAsync(row.Bib, forerunners[neighbour], laterThan: direction == "up");
             return;
         }
-        await timing.MoveWaitingAsync(row.Bib, direction == "up" ? 1 : -1, Operator);
+        await timing.MoveWaitingAsync(row.Bib, direction == "up" ? 1 : -1, Command());
         RefreshTiming();
     });
 
@@ -344,7 +344,7 @@ public sealed partial class MainViewModel
         if (_displayedNextStart is not { } bib || workspace.Timing is not { } timing) { return; }
         await GuardAsync(async () =>
         {
-            await timing.ClassifyExpectedStarterAsync(bib, TimingStatus.DNS, Operator,
+            await timing.ClassifyExpectedStarterAsync(bib, TimingStatus.DNS, Command(),
                 string.IsNullOrWhiteSpace(TimingReason) ? "Operator marked DNS" : TimingReason);
             RefreshTiming();
             SetStatus($"Bib {bib}: DNS saved with correction history.");
@@ -369,7 +369,7 @@ public sealed partial class MainViewModel
         if (workspace.Timing is not { } timing) { return; }
         var last = _displayedLastFinish;
         if (last is null) { return; }
-        await timing.CorrectAsync(new(DecisionKind.Assignment, last.Observation.Key, Ignored: true), Operator,
+        await timing.CorrectAsync(new(DecisionKind.Assignment, last.Observation.Key, Ignored: true), Command(),
             "False finish impulse — no competitor crossed the finish", new TimingDecision(DecisionKind.Assignment, last.Observation.Key, Bib: last.Bib));
         RefreshTiming();
         SetStatus(last.Bib is { } bib ? $"False finish removed from Bib {bib}. Original pulse retained; competitor returns to the course queue."

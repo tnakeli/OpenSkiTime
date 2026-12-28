@@ -79,6 +79,49 @@ public partial class DesktopWorkflowTests
         finally { Directory.Delete(root, true); }
     }
 
+    [AvaloniaTheory]
+    [InlineData(980, 680)]
+    [InlineData(1280, 800)]
+    public async Task TheAuditTrailShowsAndFindsWhoChangedTheRace(int width, int height)
+    {
+        var root = AuditFolder();
+        try
+        {
+            var path = Path.Combine(root, "changed-by.ost");
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var series = await workspace.CreateAsync(path, new("Synthetic", "Test", "Test", new(2026, 10, 3), new(2026, 10, 3), "FIN", "2026/27"));
+            var agent = new CommandContext(Guid.NewGuid(), new(ChangeChannel.Mcp, "Test client", "1.0", Guid.NewGuid()), "Race desk", new(2026, 10, 3, 9, 0, 0, TimeSpan.FromHours(3))) { Command = "add_competitor", ContentHash = new string('A', 64) };
+            await workspace.SaveDeskRowAsync(null, new("ADDED", "Synthetic", 2000, null, "FIN", "Test", null), null, false, null, series.Revision, agent);
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, fisStore: new(root), recentSeriesStore: new(root), uiPreferencesStore: new(root));
+            await vm.OpenSeriesCommand.ExecuteAsync(null); vm.AdvancedMode = true;
+            await vm.ShowAuditTrailCommand.ExecuteAsync(null);
+            Assert.Equal(["AI agent · Test client", "Desktop"], vm.AuditRecords.Where(x => x.Reference.Source == "ChangeLog").Select(x => x.ChangedBy).Order(StringComparer.Ordinal));
+            var window = new MainWindow { DataContext = vm, Width = width, Height = height, WindowState = WindowState.Normal };
+            window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            try
+            {
+                var choice = window.GetVisualDescendants().OfType<ComboBox>().Single(x => x.Name == "AuditChangedByBox");
+                WithinWindowWidth(window, choice);
+                choice.SelectedItem = vm.AuditChangedByChoices.Single(x => x.Channel == ChangeChannel.Mcp);
+                await vm.RefreshAuditCommand.ExecuteAsync(null);
+                vm.SelectedAuditRecord = Assert.Single(vm.AuditRecords);
+                Assert.Equal("add_competitor · Competitors added", vm.SelectedAuditRecord.Summary);
+                await vm.LoadAuditDetailCommand.ExecutionTask!;
+                Assert.Contains("Test client", vm.AuditDetails, StringComparison.Ordinal);
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+                CaptureSettingsWindow(window, width, height, "audit-trail-changed-by");
+                vm.ClearAuditFiltersCommand.Execute(null);
+                await vm.RefreshAuditCommand.ExecutionTask!;
+                Assert.Null(vm.AuditChangedBy.Channel);
+                Assert.True(vm.AuditRecords.Count > 1);
+                // The selected record stays selected, and its details are read again.
+                await vm.LoadAuditDetailCommand.ExecutionTask!;
+            }
+            finally { window.Close(); }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [AvaloniaFact]
     public async Task SwitchingSeriesInvalidatesHistoryAndBundlePreview()
     {

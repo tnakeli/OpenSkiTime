@@ -191,7 +191,7 @@ public sealed partial class MainViewModel
         try
         {
             var selected = !row.Live;
-            await Task.Run(() => workspace.SetPdfLiveForFileAsync(file, row.Descriptor.Id, selected));
+            await Task.Run(() => workspace.SetPdfLiveForFileAsync(file, row.Descriptor.Id, selected, expectedSha256: null, Command()));
             row.Live = selected;
             if (workspace.FilePath == file && PdfReports.FirstOrDefault(x => x.Descriptor.Id == row.Descriptor.Id) is { } current)
             { current.Live = selected; }
@@ -369,7 +369,7 @@ public sealed partial class MainViewModel
             var source = await Task.Run(() => new PdfReportSourceBuilder(new Devices.AlgeDecoderFactory()).BuildAsync(workspace, competitionId));
             async Task SaveMetadata(GeneratedPdf metadata)
             {
-                await Task.Run(() => workspace.SaveGeneratedPdfForFileAsync(source.FilePath, metadata));
+                await Task.Run(() => workspace.SaveGeneratedPdfForFileAsync(source.FilePath, metadata, Command()));
             }
             IReadOnlyList<PdfGenerationOutcome> outcomes;
             if (id is null) { outcomes = await _pdfGenerator.GenerateAllAsync(source, SaveMetadata, Clock.GetLocalNow()); }
@@ -439,7 +439,7 @@ public sealed partial class MainViewModel
         {
             var profile = CurrentPdfProfile();
             profile.Validate();
-            await Task.Run(() => workspace.SavePrintProfileAsync(profile));
+            await Task.Run(() => workspace.SavePrintProfileAsync(profile, Command()));
             InvalidateLivePdfInputs();
             await RefreshPdfFactoryAsync();
             SetStatus("Print profile saved. Existing PDFs can be regenerated with this profile.");

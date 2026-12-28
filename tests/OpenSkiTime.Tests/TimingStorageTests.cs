@@ -273,9 +273,10 @@ public sealed partial class TimingStorageTests
         return Assert.Single((await workspace.SaveStartListAsync(new(plan, revision, "Test operator", "Fixture", TimingRulesTests.At))).Revisions);
     }
 
+    // The limit only tells a hang from slow storage: the disk of a build machine has stood still for over 20 seconds.
     internal static async Task UntilAsync(Func<bool> condition)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         while (!condition()) { await Task.Delay(10, timeout.Token); }
     }
     private static CaptureOptions Options() => new("Test", "Synthetic", TimingRulesTests.Date, Simulation: true);
@@ -304,8 +305,8 @@ public sealed partial class TimingStorageTests
         }
         public Task EndCaptureAsync(Guid id, DateTimeOffset at, CancellationToken ct = default) => inner.EndCaptureAsync(id, at, ct);
         public Task<TimingAudit> AppendTimingAuditAsync(Guid id, long version, TimingDecision before, TimingDecision after,
-            string who, string why, DateTimeOffset at, long? undo = null, bool startsRun = false,
-            CancellationToken ct = default) => inner.AppendTimingAuditAsync(id, version, before, after, who, why, at, undo, startsRun, ct);
+            string who, string why, DateTimeOffset at, CommandContext? context, long? undo = null, bool startsRun = false,
+            CancellationToken ct = default) => inner.AppendTimingAuditAsync(id, version, before, after, who, why, at, context, undo, startsRun, ct);
     }
 
     private sealed class Folder : IDisposable
