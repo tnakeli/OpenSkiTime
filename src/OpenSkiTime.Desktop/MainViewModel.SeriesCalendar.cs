@@ -30,16 +30,9 @@ public sealed partial class MainViewModel
     {
         SeriesCalendarCompetitions.Clear();
         _calendarPreviewRevision = CurrentSeries?.Revision;
-        var races = value?.Competitions ?? [];
+        if (value is null) { return; }
         var existing = IsCreatingNew ? [] : Competitions.Select(x => x.Values).ToArray();
-        // The save rejects an ambiguous match; the preview then shows the races as supplied.
-        var matched = CalendarCompetitionMerge.Match(existing, races, out var ambiguous);
-        for (var i = 0; i < races.Count; i++)
-        {
-            var race = races[i];
-            SeriesCalendarCompetitions.Add(!ambiguous && matched[i] is { } index ? CalendarCompetitionMerge.Merge(existing[index],
-                value!.HasEventName ? race : race with { Name = existing[index].Name }).Validated() : race);
-        }
+        foreach (var race in FisEventPreparation.Preview(value, existing, out _)) { SeriesCalendarCompetitions.Add(race); }
     }
     private void FilterSeriesCalendar()
     {
@@ -124,11 +117,7 @@ public sealed partial class MainViewModel
                 if (generation != _calendarBrowseGeneration || path != workspace.FilePath || creating != IsCreatingNew
                     || revision != CurrentSeries?.Revision || SelectedSeriesCalendarEvent != selected)
                 { SeriesCalendarStatus = "The series or selection changed. Review the event again before importing."; return; }
-                var values = new SeriesValues(!IsCreatingNew && !selected.HasEventName ? Name : selected.Name,
-                    string.IsNullOrWhiteSpace(selected.Location) ? Location : selected.Location,
-                    string.IsNullOrWhiteSpace(selected.Organizer) ? Organizer : selected.Organizer,
-                    selected.StartDate, selected.EndDate, string.IsNullOrWhiteSpace(selected.Nation) ? Nation : selected.Nation,
-                    $"{selected.Season - 1}/{selected.Season % 100:00}");
+                var values = FisEventPreparation.Series(selected, IsCreatingNew, Name, Location, Organizer, Nation);
                 if (IsCreatingNew)
                 {
                     Name = values.Name; Location = values.Location; Organizer = values.Organizer;
