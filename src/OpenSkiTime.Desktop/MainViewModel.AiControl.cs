@@ -84,7 +84,11 @@ public sealed partial class MainViewModel
     {
         SkipApprovals = _allowWithoutAsking = changes && skipApprovals;
         AiChangesEnabled = changes;
-        if (changes) { Requests ??= new(workspace, () => !_allowWithoutAsking); }
+        if (changes)
+        {
+            Requests ??= new(workspace, () => !_allowWithoutAsking);
+            PublishOpenEdits();
+        }
     }
 
     internal void RefreshApproval() => Approval = Requests?.First;

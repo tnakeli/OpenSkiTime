@@ -658,8 +658,18 @@
     <local:TimingView Name="TimingWorkspace" Grid.Row="2" Margin="12,0,12,8" IsVisible="{Binding IsTimingSection}" />
     <local:ResultsView Grid.Row="2" Margin="{DynamicResource PageInset}" IsVisible="{Binding IsResultsSection}" />
     <local:TimingReportView Grid.Row="2" Margin="{DynamicResource PageInset}" IsVisible="{Binding IsTimingReportSection}" />
+    <StackPanel Grid.Row="3">
+    <Border Classes="card" Margin="12,0,12,4" IsVisible="{Binding HasEditConflict}">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+        <ScrollViewer MaxHeight="86" HorizontalScrollBarVisibility="Disabled">
+          <TextBlock Text="{Binding EditConflict}" TextWrapping="Wrap"/>
+        </ScrollViewer>
+        <Button Grid.Column="1" Content="Use saved" Command="{Binding ResolveEditCommand}" CommandParameter="saved"/>
+        <Button Grid.Column="2" Content="Keep my edit" IsVisible="{Binding CanKeepEdit}" Command="{Binding ResolveEditCommand}" CommandParameter="mine"/>
+      </Grid>
+    </Border>
     <!-- A dedicated row keeps the race controls usable. An approval is never a default button or a keyboard target. -->
-    <Border Grid.Row="3" Classes="card" Margin="12,0,12,4" IsVisible="{Binding HasApproval}" Name="ApprovalPanel">
+    <Border Classes="card" Margin="12,0,12,4" IsVisible="{Binding HasApproval}" Name="ApprovalPanel">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
         <StackPanel>
           <TextBlock FontWeight="SemiBold" TextWrapping="Wrap">
@@ -675,6 +685,7 @@
                 Command="{Binding ApproveRequestCommand}" CommandParameter="{Binding Approval}"/>
       </Grid>
     </Border>
+    </StackPanel>
     <Border Grid.Row="4" Classes="statusBar" Classes.error="{Binding IsError}"
             BorderThickness="0,1,0,0" Padding="12,4">
       <Grid ColumnDefinitions="*,Auto">

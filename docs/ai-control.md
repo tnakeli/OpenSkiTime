@@ -280,6 +280,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.ToggleAiApprovalsCommand` | Change the approval policy | Excluded because clients cannot change their own permissions | — | — |
 | `MainViewModel.ApproveRequestCommand` | Approve a preview | Excluded because consent must come from the operator | — | — |
 | `MainViewModel.RejectRequestCommand` | Reject a preview | Excluded because consent must come from the operator | — | — |
+| `MainViewModel.ResolveEditCommand` | Resolve a conflict with an open editor | Excluded because only the operator can choose what happens to unsaved edits | — | — |
 | `MainViewModel.ToggleChangeReviewCommand` | Toggle change review | Excluded because local presentation or clipboard only | — | — |
 | `MainViewModel.ToggleFisResponseCommand` | Toggle FIS response | Excluded because local presentation or clipboard only | — | — |
 | `MainViewModel.ToggleHandTimesCommand` | Toggle hand times | Excluded because local presentation or clipboard only | — | — |

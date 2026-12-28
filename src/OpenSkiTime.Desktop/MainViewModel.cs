@@ -427,7 +427,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             EnsureDeskClean();
             if (!await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
             await TimingListeningTask; // timing of the view just left has ended before this saves
-            var revision = CurrentSeries?.Revision ?? throw new SeriesFileException("Open an event series first.");
+            var revision = (await CheckedSeriesAsync()).Revision;
             var details = await workspace.SaveSeriesAsync(DraftSeries(), revision, Command());
             Apply(details);
             SetStatus("Event series saved.");
@@ -481,11 +481,10 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             EnsureDeskClean();
             if (!await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
             await TimingListeningTask; // timing of the view just left has ended before this saves
-            var revision = workspace.Timing?.IsActive == true
-                ? (await workspace.ReadAsync()).Revision
-                : CurrentSeries?.Revision ?? throw new SeriesFileException("Open an event series first.");
-            var values = DraftCompetition().Validated();
-            var details = await workspace.SaveCompetitionAsync(_editingCompetitionId, values, revision, shareCourse, shareTd, Command());
+            var current = await CheckedSeriesAsync(duringCapture: workspace.Timing?.IsActive == true);
+            var values = (DraftCompetition() with { IntermediateCount = current.Competitions
+                .FirstOrDefault(c => c.Id == _editingCompetitionId)?.Values.IntermediateCount ?? 0 }).Validated();
+            var details = await workspace.SaveCompetitionAsync(_editingCompetitionId, values, current.Revision, shareCourse, shareTd, Command());
             var id = _editingCompetitionId;
             if (shareCourse || shareTd) { InvalidateCompetitionInformation(details.Competitions.Select(c => c.Id)); }
             else if (id is { } savedId) { InvalidateCompetitionInformation([savedId]); }
@@ -518,7 +517,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
                 throw new SeriesFileException("Select a saved competition first.");
             }
             if (!await dialogs.ConfirmRemoveAsync(CompetitionShortLabel)) { return; }
-            var details = await workspace.RemoveCompetitionAsync(id, CurrentSeries.Revision, Command());
+            var details = await workspace.RemoveCompetitionAsync(id, (await CheckedSeriesAsync()).Revision, Command());
             ForgetRaceInformation(id);
             Apply(details);
             SelectedCompetition = null;
@@ -581,6 +580,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
     private void Apply(SeriesDetails details)
     {
         workspace.Session.Adopt(details);
+        _shownSeries = details;
         // Another file, or the same one opened again: nothing from before may stay on screen.
         if (_shownGeneration != workspace.Session.Generation)
         {
@@ -625,6 +625,8 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
 
     private async Task GuardAsync(Func<Task> action)
     {
+        _viewOperations++;
+        PublishOpenEdits();
         try { await action(); }
         catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException)
         {
@@ -634,6 +636,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         {
             SetStatus("The operation failed. Your edits remain on screen; check the file and try again.", error: true);
         }
+        finally { _viewOperations--; PublishOpenEdits(); }
     }
 
     internal void SetStatus(string text, bool error = false)

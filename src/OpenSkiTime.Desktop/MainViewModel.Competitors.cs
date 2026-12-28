@@ -59,7 +59,7 @@ public sealed partial class MainViewModel
 
     partial void OnSelectedCategoryRuleChanged(CategoryRuleDetails? value)
     {
-        if (value is null) { return; }
+        if (value is null || _applyingSavedData) { return; }
         CategoryLabel = value.Values.Label;
         CategoryMinYearText = value.Values.BirthYearMin.ToString(CultureInfo.InvariantCulture);
         CategoryMaxYearText = value.Values.BirthYearMax.ToString(CultureInfo.InvariantCulture);
@@ -71,6 +71,7 @@ public sealed partial class MainViewModel
 
     private void EnsureDeskClean(bool includeDrawInput = true)
     {
+        if (HasEditConflict) { throw new DomainValidationException("Resolve the conflicting changes first."); }
         if (includeDrawInput && HasUnsavedRunInput)
         { throw new DomainValidationException("Create the start list to save the Run 1 input, or discard changes before changing the event file."); }
         if (HasDeskDrafts)
@@ -152,6 +153,7 @@ public sealed partial class MainViewModel
 
     private void OnGridRowChanged(CompetitorGridRow row, PropertyChangedEventArgs args)
     {
+        if (_applyingSavedData) { return; }
         if (args.PropertyName is not (nameof(CompetitorGridRow.Surname) or nameof(CompetitorGridRow.FirstName)
             or nameof(CompetitorGridRow.BirthYearText) or nameof(CompetitorGridRow.GenderText)
             or nameof(CompetitorGridRow.Nation) or nameof(CompetitorGridRow.Club)
@@ -288,6 +290,7 @@ public sealed partial class MainViewModel
         if (!HasDeskChangeLog) { IsChangeReviewOpen = false; }
         OnPropertyChanged(nameof(HasDeskChangeLog));
         OnPropertyChanged(nameof(UnsavedChangesText));
+        PublishOpenEdits();
     }
 
     private void AddFieldChange(CompetitorGridRow row, string field, bool changed, string title, string label)
@@ -314,7 +317,7 @@ public sealed partial class MainViewModel
 
     private static string DisplayChangeValue(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
 
-    private static string? DescribePoints(CompetitorFisPoints? points)
+    internal static string? DescribePoints(CompetitorFisPoints? points)
     {
         if (points is null) { return null; }
         var values = new[] { ("Points", points.All), ("DH", points.Dh), ("SG", points.Sg), ("SL", points.Sl), ("GS", points.Gs), ("AC", points.Ac) }
@@ -450,13 +453,14 @@ public sealed partial class MainViewModel
     private async Task CommitDeskChangesAsync()
     {
         if (!HasDeskChangeLog) { return; }
+        if (HasEditConflict) { SetStatus("Resolve the conflicting changes first.", true); return; }
         await _deskCommitGate.WaitAsync();
         try
         {
             await GuardAsync(async () =>
             {
                 await TimingListeningTask; // timing of the view just left has ended before this saves
-                var series = CurrentSeries ?? throw new SeriesFileException("Open an event series first.");
+                var series = await CheckedDeskAsync();
                 var unapproved = _allCompetitorRows.Where(x => x.NeedsApproval && !x.WarningApproved).ToArray();
                 if (unapproved.Length > 0) { throw new DomainValidationException(RevealUnconfirmedMatch(unapproved)); }
                 var changedRows = _allCompetitorRows.Where(x => x.HasPendingChanges && !x.IsPendingDelete).ToArray();
@@ -523,7 +527,7 @@ public sealed partial class MainViewModel
         {
             EnsureDeskClean();
             await TimingListeningTask; // timing of the view just left has ended before this saves
-            var series = CurrentSeries ?? throw new SeriesFileException("Open an event series first.");
+            var series = await CheckedDeskAsync();
             if (!int.TryParse(CategoryMinYearText, NumberStyles.None, CultureInfo.InvariantCulture, out var min)
                 || !int.TryParse(CategoryMaxYearText, NumberStyles.None, CultureInfo.InvariantCulture, out var max)
                 || !int.TryParse(CategoryOrderText, NumberStyles.None, CultureInfo.InvariantCulture, out var order))
@@ -546,7 +550,7 @@ public sealed partial class MainViewModel
         {
             EnsureDeskClean();
             await TimingListeningTask; // timing of the view just left has ended before this saves
-            if (CurrentSeries is not { } series) { return; }
+            var series = await CheckedDeskAsync();
             await workspace.RemoveCategoryRuleAsync(selected.Id, series.Revision, Command());
             await LoadCompetitorDeskAsync();
             NewCategoryRule();
@@ -571,7 +575,7 @@ public sealed partial class MainViewModel
         {
             EnsureDeskClean();
             await TimingListeningTask; // timing of the view just left has ended before this saves
-            var series = CurrentSeries ?? throw new SeriesFileException("Open an event series first.");
+            var series = await CheckedDeskAsync();
             var rules = await _categoryRulePresetStore.LoadAsync();
             await workspace.ReplaceCategoryRulesAsync(rules, series.Revision, Command());
             await LoadCompetitorDeskAsync();
@@ -587,7 +591,7 @@ public sealed partial class MainViewModel
         {
             EnsureDeskClean();
             await TimingListeningTask; // timing of the view just left has ended before this saves
-            var series = CurrentSeries ?? throw new SeriesFileException("Open an event series first.");
+            var series = await CheckedDeskAsync();
             var rules = DefaultCategories.ForSeason(FisSeason.FromSeries(series.Values.Season, series.Values.StartDate));
             await workspace.ReplaceCategoryRulesAsync(rules, series.Revision, Command());
             await LoadCompetitorDeskAsync();
@@ -604,5 +608,5 @@ public sealed partial class MainViewModel
         _ => throw new DomainValidationException("Category gender must be Women or Men."),
     };
 
-    public void Dispose() { DisposeAiControl(); DetachSeriesBackup()?.Dispose(); DisposeUpdates(); DisposeAuditUi(); DisposeTimingUi(); DisposeReportUi(); DisposeInformationAutosave(); DisposeResultSubmission(); DisposePdfPreviews(); _customPdfStaging.Dispose(); if (_ownsInformationHttp) { _informationHttp.Dispose(); _fissiApiHttp.Dispose(); } _deskCommitGate.Dispose(); }
+    public void Dispose() { _disposed = true; StopObservingChanges(); DisposeAiControl(); DetachSeriesBackup()?.Dispose(); DisposeUpdates(); DisposeAuditUi(); DisposeTimingUi(); DisposeReportUi(); DisposeInformationAutosave(); DisposeResultSubmission(); DisposePdfPreviews(); _customPdfStaging.Dispose(); if (_ownsInformationHttp) { _informationHttp.Dispose(); _fissiApiHttp.Dispose(); } _deskCommitGate.Dispose(); }
 }
