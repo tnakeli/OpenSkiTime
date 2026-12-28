@@ -72,15 +72,23 @@ public sealed partial class ReadDispatcher
         })), new
         {
             competition = c.Id, provisional = source.Finals.Count == 0 || source.Finals.Any(f => !f.Approved),
-            missing, blockers = reading.Readiness().Runs, training = reading.Runs.Any(x => TimingReplay.UsesTraining(x.Source))
+            missing, blockers = Blockers(reading), training = reading.Runs.Any(x => TimingReplay.UsesTraining(x.Source))
         });
     }
 
     private static object Selection(PenaltySelection x) =>
         new { x.Competitor.Bib, x.Competitor.ListedPoints, x.UsedPoints, x.RacePoints, x.SubstitutedMaximum };
 
-    private static int[] MissingRuns(RaceReading reading) => Enumerable.Range(1, reading.Race.Competition.Values.RunCount)
-        .Except(reading.Runs.Select(x => x.List.Plan.RunNumber)).ToArray();
+    private static int[] MissingRuns(RaceReading reading, string? field = null) => Enumerable.Range(1, reading.Race.Competition.Values.RunCount)
+        .Except(reading.Runs.Where(x => field is null || (x.List.Plan.Gender == Gender.Male ? "M" : "W") == field)
+            .Select(x => x.List.Plan.RunNumber)).ToArray();
+
+    private static IEnumerable<object> Blockers(RaceReading reading, string? field = null) =>
+        reading.Blockers(field).Select(x => new
+        {
+            list = x.List.Id, x.List.Plan.Gender, x.Blocker.Run, isBlocked = true, x.Blocker.HasNoStarters,
+            x.Blocker.IncompleteBibs, x.Blocker.Observations, x.Blocker.CaptureIssue
+        });
 
     private static ControlReply Report(ReadQuery query, RaceReading reading)
     {
@@ -96,9 +104,10 @@ public sealed partial class ReadDispatcher
         }
         if (query.Name == "report.missing")
         {
+            var field = saved?.Values.Header.Gender;
             return query.Answer(new
             {
-                reading.IsLive, missingRuns = MissingRuns(reading), blockers = reading.Readiness().Runs,
+                reading.IsLive, missingRuns = MissingRuns(reading, field), blockers = Blockers(reading, field),
                 fields = saved is null ? ["Save the timing report draft first."] : TimingReportXml.Validate(saved.Values)
             });
         }

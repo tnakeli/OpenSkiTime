@@ -7,18 +7,13 @@ public sealed record RaceReading(RaceSnapshot Race, IReadOnlyList<RunReportData>
 {
     public bool IsLive => ActiveList is not null;
 
-    public RunReportData Run(int number)
-    {
-        var matches = Runs.Where(x => x.List.Plan.RunNumber == number).ToArray();
-        return matches.Length == 1 ? matches[0] :
-            throw new DomainValidationException("The selected run must have one current start list.");
-    }
-
     public async Task<IReadOnlyList<(RunPlacing Place, int? Rank)>> RankingAsync(RunReportData run, ITimingDecoderFactory decoders)
     {
         ArgumentNullException.ThrowIfNull(run);
+        if (run.List.SourceNeedsRebuild)
+        { throw new DomainValidationException("Rebuild the start list before reading the ranking."); }
         var previous = await PreviousRuns.ReadAsync(run.List, id => Task.FromResult(
-            Race.Timing.FirstOrDefault(x => x.List.Id == id) ?? throw new SeriesConflictException()), decoders);
+            Race.Timing.FirstOrDefault(x => x.List.Id == id) ?? throw new DomainValidationException("The previous start list is unavailable.")), decoders);
         var categories = Race.Desk.Categories;
         var byCategory = RunRanking.HasCategories(categories, Race.Competition.Values.RaceType);
         var totals = RunRanking.HasTotals(run.List.Plan.RunNumber, Race.Competition.Values.RunCount);
@@ -27,14 +22,21 @@ public sealed record RaceReading(RaceSnapshot Race, IReadOnlyList<RunReportData>
         return RunRanking.List(places, totals, categories);
     }
 
-    public TimingReportReadiness Readiness()
+    // Separate fields may both have a Run 1. Evaluate their evidence independently, as approval
+    // does for the field of the draft. A restarted capture cannot clear an earlier interruption.
+    public IEnumerable<(StartListRevision List, TimingReportRunBlockers Blocker)> Blockers(string? field = null)
     {
-        var issues = Runs.Where(x => x.List.Id != ActiveList)
-            .Select(x => (x.List.Plan.RunNumber,
-                x.Source.Sessions.Count == 0 ? TimingReportCaptureIssue.NotStarted :
-                x.Source.Sessions.Any(s => !s.CleanStop) ? TimingReportCaptureIssue.Interrupted : TimingReportCaptureIssue.None,
-                x.List.Plan.Entries.Count));
-        return TimingReportReadiness.Evaluate(Runs.Select(x => (x.List.Plan.RunNumber, x.Timing)), issues);
+        foreach (var run in Runs)
+        {
+            if (field is not null && (run.List.Plan.Gender == Gender.Male ? "M" : "W") != field) { continue; }
+            var number = run.List.Plan.RunNumber;
+            var sessions = run.Source.Sessions;
+            var issue = sessions.Count == 0 ? TimingReportCaptureIssue.NotStarted :
+                sessions.Any(s => (!s.CleanStop || s.StoppedAt is null) && !Race.ActiveCaptureIds.Contains(s.Id))
+                    ? TimingReportCaptureIssue.Interrupted : TimingReportCaptureIssue.None;
+            var readiness = TimingReportReadiness.Evaluate([(number, run.Timing)], [(number, issue, run.List.Plan.Entries.Count)]);
+            foreach (var blocker in readiness.Runs) { yield return (run.List, blocker); }
+        }
     }
 }
 

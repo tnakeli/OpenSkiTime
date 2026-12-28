@@ -44,9 +44,10 @@ public partial class DesktopWorkflowTests
         {
             var preferences = new UiPreferencesStore(root);
             preferences.SaveTimingDetails(true);
+            var catalog = new FakeDeviceCatalog();
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
             MainViewModel WindowModel() => new(workspace, new AuditFileDialogs(), recentSeriesStore: new(root),
-                timingPreferencesStore: new(root), reportDefaultsStore: new(root), uiPreferencesStore: preferences);
+                timingPreferencesStore: new(root), reportDefaultsStore: new(root), uiPreferencesStore: preferences, deviceCatalog: catalog);
             using (var vm = WindowModel())
             {
                 vm.LoadUiPreferences();
@@ -89,7 +90,11 @@ public partial class DesktopWorkflowTests
                     var settings = Path.Combine(root, "timing-roles.json");
                     var before = File.ReadAllBytes(settings);
                     Assert.Equal(record.Instance, (await Read("app.status")).GetProperty("instance").GetGuid());
-                    var devices = (await Read("devices.list")).GetProperty("devices");
+                    var savedDevices = await Read("devices.list");
+                    Assert.Equal("COM3", savedDevices.GetProperty("ports")[0].GetString());
+                    catalog.Ports.Clear();
+                    Assert.Empty((await Read("devices.list")).GetProperty("ports").EnumerateArray());
+                    var devices = savedDevices.GetProperty("devices");
                     Assert.Equal(2, devices.GetArrayLength());
                     Assert.DoesNotContain("Synthetic account", devices.GetRawText(), StringComparison.Ordinal);
                     Assert.DoesNotContain("4711", devices.GetRawText(), StringComparison.Ordinal);

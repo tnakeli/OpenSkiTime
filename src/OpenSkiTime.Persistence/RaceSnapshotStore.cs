@@ -59,7 +59,7 @@ internal sealed partial class SqliteSeriesFileSession : IRaceSnapshotStore
                     timing.Add(await ReadTimingAsync(db, list.Id, ct));
                     if (parts.HasFlag(RaceParts.SupportingClocks)) { supporting.Add(await ReadAuxiliaryTimingAsync(db, list.Id, ct)); }
                 }
-                race = race with { Timing = timing, SupportingClocks = supporting };
+                race = race with { Timing = timing, SupportingClocks = supporting, ActiveCaptureIds = _activeCaptureIds };
             }
             if (parts.HasFlag(RaceParts.Reports))
             {

@@ -381,6 +381,10 @@ public sealed class LateEntryTests
             new("ARCHIVE", null, null, 90m, null, null), otherEdition));
         var desk = await workspace.ReadStartListsAsync(competition);
         Assert.True(desk.Revisions.Single(x => x.Id == oldSecond.Id).SourceNeedsRebuild);
+        var decoders = new AlgeDecoderFactory();
+        var reading = await workspace.ReadRaceViewAsync(competition, RaceParts.Timing, decoders);
+        await Assert.ThrowsAsync<DomainValidationException>(() =>
+            reading.RankingAsync(reading.Runs.Single(x => x.List.Id == oldSecond.Id), decoders));
         var registration = await workspace.ReadCompetitorDeskAsync();
         Assert.Equal(3, registration.Competitors.Count);
         Assert.Equal(priorPoints, registration.FisPointsOf(reuse.Value.Id));

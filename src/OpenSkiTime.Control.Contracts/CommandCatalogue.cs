@@ -10,7 +10,9 @@ public static class CommandCatalogue
         "The race: its short name, FIS codex or ID, as competitions.list shows them.") { Required = true };
     private static readonly CommandParameter s_run = new("run", ParameterKind.WholeNumber, "The run number.") { Required = true, Minimum = 1, Maximum = 99 };
     private static readonly CommandParameter s_revision = new("revision", ParameterKind.WholeNumber, "An earlier revision of the list; the latest when left out.") { Minimum = 1 };
-    private static readonly CommandParameter s_bib = new("bib", ParameterKind.WholeNumber, "The bib number.") { Minimum = 1 };
+    private static readonly CommandParameter s_bib = new("bib", ParameterKind.WholeNumber, "The bib number.") { Minimum = 1, Maximum = 99999 };
+    private static readonly CommandParameter s_list = new("list", ParameterKind.Text,
+        "Start list ID from startlists.list. Use it to distinguish two fields with the same run number.");
     private static readonly CommandParameter s_limit = new("limit", ParameterKind.WholeNumber, $"How many rows to return: {DefaultPage} when left out, at most {MaxPage}.") { Minimum = 1, Maximum = MaxPage };
     private static readonly CommandParameter s_cursor = new("cursor", ParameterKind.Text, "\"next\" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.");
 
@@ -57,29 +59,29 @@ public static class CommandCatalogue
             "for each list: run, revision, when and by whom it was saved and why, starters, and whether it has timing.", s_competition),
         new("startlists.show", RiskClass.Read, "Shows the start list of a run.",
             "place, bib, name, code, nation, club, class, points and draw group of every starter, and the time of the run before.",
-            s_competition, s_run, s_revision, s_limit, s_cursor),
+            s_competition, s_run, s_revision, s_list, s_limit, s_cursor),
         new("startlists.evidence", RiskClass.Read, "Shows how a start list was made.",
             "the rule version, draw seed, options, points list, start blocks, and every later move, bib change and late entry with its reason.",
-            s_competition, s_run, s_revision),
+            s_competition, s_run, s_revision, s_list),
 
         new("timing.state", RiskClass.Read, "Tells how a run is going.",
             "counts by status, who starts next, who is on course with the running time, who is expected at the finish, positions on HOLD, input that needs review and the state of the connection.",
-            s_timingCompetition, s_timingRun),
+            s_timingCompetition, s_timingRun, s_list),
         new("timing.ranking", RiskClass.Read, "Shows the ranking of a run, also while it is going on.",
             "rank, time, difference and intermediates of every competitor by class, and from the second run on the total time and its rank. Unofficial: results.show gives the results of a FIS race.",
-            s_timingCompetition, s_timingRun, new("class", ParameterKind.Text, "Only this class."), s_limit, s_cursor),
+            s_timingCompetition, s_timingRun, s_list, new("class", ParameterKind.Text, "Only this class."), s_limit, s_cursor),
         new("timing.competitor", RiskClass.Read, "Explains the time of one competitor.",
             "status, time and how it was made, the timestamps assigned to the bib, unassigned timestamps received while the competitor was on course, and every change by the operator.",
-            s_timingCompetition, s_timingRun, s_bib with { Required = true }),
+            s_timingCompetition, s_timingRun, s_list, s_bib with { Required = true }),
         new("timing.timestamps", RiskClass.Read, "Lists the timestamps received for a run, the latest first.",
             "for each timestamp: key, exact device time, position, bib, state and where it came from.",
-            s_timingCompetition, s_timingRun,
+            s_timingCompetition, s_timingRun, s_list,
             new("state", ParameterKind.Choice, "Only these.") { Choices = ["unassigned", "review", "assigned", "ignored"] },
             new("position", ParameterKind.Text, "Only this position: \"start\", \"finish\" or an intermediate such as \"i1\"."),
             s_bib with { Description = "Only those of this bib." }, s_limit, s_cursor),
         new("timing.clocks", RiskClass.Read, "Compares System A with the B clock and the hand clocks of a run.",
             "for each start and finish the times of A, B and the hand clock with their differences, and whether each clock receives times.",
-            s_timingCompetition, s_timingRun, s_limit, s_cursor),
+            s_timingCompetition, s_timingRun, s_list, s_limit, s_cursor),
 
         new("devices.list", RiskClass.Read, "Lists the timing devices set for each task.",
             "for each task (start, finish, intermediates, B clock, hand clocks): device, connection, channel, whether it receives and its last impulse, and the serial ports of this computer. Passwords are never included."),

@@ -135,6 +135,109 @@ public sealed class ControlReadTests : IDisposable
     }
 
     [Fact]
+    public async Task SeparateFieldsOfTheSameRunKeepTheirOwnBlockersAndStartLists()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), _decoders);
+        var date = TimingRulesTests.Date;
+        var race = new CompetitionValues("Club race", "CR", date, Discipline.Slalom, RaceType.Club, 1, 0);
+        var series = await workspace.CreateAsync(FileName, new("Synthetic", "Test", "Test", date, date, "FIN", "2026/27"));
+        series = await workspace.SaveCompetitionAsync(null, race, series.Revision);
+        var id = series.Competitions[0].Id;
+        var revision = series.Revision;
+        var entrants = new List<DrawEntrant>();
+        foreach (var gender in new[] { Gender.Female, Gender.Male })
+        {
+            var athlete = new CompetitorValues("TEST", gender.ToString(), 2000, null, "FIN", "Club", gender);
+            var saved = await workspace.SaveDeskRowAsync(null, athlete, id, true, null, revision);
+            revision = saved.Revision;
+            entrants.Add(new(saved.Value.Id, athlete, null, "Open"));
+        }
+        foreach (var entrant in entrants)
+        {
+            var setup = new StartOrderSetup([new("Open", ["Open"], new(), new(), "synthetic")]);
+            var plan = FlexStartOrder.FirstRun(id, race, entrant.Athlete.Gender, [entrant], PointsListSource.None,
+                new(FirstBib: entrant.Athlete.Gender == Gender.Female ? 1 : 21), setup);
+            revision = (await workspace.SaveStartListAsync(new(plan, revision, "Operator", "Draw", TimingRulesTests.At))).SeriesRevision;
+        }
+        await using var host = Start(workspace);
+        var blockers = (await Read("report.missing", new { competition = "CR" })).GetProperty("blockers");
+        Assert.Equal(2, blockers.GetArrayLength());
+        Assert.All(blockers.EnumerateArray(), x => Assert.Equal("NotStarted", x.GetProperty("captureIssue").GetString()));
+        var male = blockers.EnumerateArray().Single(x => x.GetProperty("gender").GetString() == "Male");
+        var list = male.GetProperty("list").GetGuid();
+        Assert.Equal(ControlErrors.Invalid, (await Send("timing.state", new { competition = "CR", run = 1 })).Error!.Code);
+        var args = new { competition = "CR", run = 1, list };
+        Assert.Equal(21, (await Read("startlists.show", args)).GetProperty("rows")[0].GetProperty("bib").GetInt32());
+        Assert.Equal(21, (await Read("timing.state", args)).GetProperty("next")[0].GetProperty("bib").GetInt32());
+    }
+
+    [Fact]
+    public async Task RestartingTheSameListDoesNotHideAPreviousInterruptedSession()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), _decoders);
+        var list = await TimingStorageTests.SeedAsync(workspace, FileName, 1);
+        var options = new CaptureOptions("Simulator", "Test", TimingRulesTests.Date, Simulation: true);
+        await using (var session = await new SqliteSeriesFileStore().OpenAsync(FileName))
+        {
+            var store = (ITimingStore)session;
+            var capture = await store.BeginCaptureAsync(list.Id, options, "Operator", TimingRulesTests.At);
+            await store.EndCaptureAsync(capture.Id, TimingRulesTests.At);
+        }
+        // Model a crash at the persisted boundary, without leaving a live capture lease in the test process.
+        await using (var sql = new SqliteConnection($"Data Source={FileName};Pooling=False"))
+        {
+            await sql.OpenAsync();
+            using var interrupt = sql.CreateCommand();
+            interrupt.CommandText = "UPDATE TimingCaptures SET CleanStop=0, StoppedAt=NULL";
+            Assert.Equal(1, await interrupt.ExecuteNonQueryAsync());
+        }
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(list.Id);
+        await timing.StartAsync(new SimulatorTimingSource(), options, "Test");
+        await using var host = Start(workspace);
+        var missing = await Read("report.missing", new { competition = "SL1" });
+        Assert.True(missing.GetProperty("isLive").GetBoolean());
+        Assert.Equal("Interrupted", missing.GetProperty("blockers")[0].GetProperty("captureIssue").GetString());
+        Assert.True(missing.GetProperty("blockers")[0].GetProperty("isBlocked").GetBoolean());
+        await timing.StopAsync();
+    }
+
+    [Fact]
+    public async Task ForerunnerLettersAndUnmatchedBackupImpulsesAreNeverBibNumbers()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), _decoders);
+        var list = await TimingStorageTests.SeedAsync(workspace, FileName, 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(list.Id);
+        var runner = new TimingForerunner("A", "Synthetic", "TEST", "FIN");
+        await ForerunnerTimingTests.SaveForerunnersAsync(workspace, list, runner);
+        await timing.SetForerunnersAsync(list.Id, [runner]);
+        await timing.FollowStartOrderAsync(true);
+        var options = new CaptureOptions("Simulator", "Test", TimingRulesTests.Date, Simulation: true);
+        var source = new SimulatorTimingSource();
+        var backup = new SimulatorTimingSource();
+        await timing.StartAsync(source, options, "Test");
+        await workspace.Auxiliary!.StartAsync(list.Id, AuxiliaryTimingRole.B, backup, options, "Test");
+        await using var host = Start(workspace);
+        await source.PulseAsync(0, TimeSpan.FromHours(12).Ticks);
+        await backup.PulseAsync(1, TimeSpan.FromHours(13).Ticks);
+        await TimingStorageTests.UntilAsync(() => timing.ArmedFinish == runner.Key &&
+            workspace.Auxiliary.State(AuxiliaryTimingRole.B).SavedPackets == 1);
+        var finish = (await Read("timing.state")).GetProperty("positions")[1];
+        Assert.Equal(JsonValueKind.Null, finish.GetProperty("expected").ValueKind);
+        Assert.Equal("A", finish.GetProperty("expectedForerunner").GetString());
+        var stamp = (await Read("timing.timestamps")).GetProperty("rows")[0];
+        Assert.Equal(JsonValueKind.Null, stamp.GetProperty("bib").ValueKind);
+        Assert.Equal("A", stamp.GetProperty("forerunnerLetter").GetString());
+        var rows = (await Read("timing.clocks")).GetProperty("rows").EnumerateArray().ToArray();
+        Assert.All(rows, x => Assert.Equal(JsonValueKind.Null, x.GetProperty("bib").ValueKind));
+        Assert.Equal("finish", rows.Single(x => x.GetProperty("clock").GetString() == "B").GetProperty("position").GetString());
+        Assert.Equal("A", rows.Single(x => x.GetProperty("clock").GetString() == "hand").GetProperty("forerunnerLetter").GetString());
+        await workspace.Auxiliary.StopAsync(AuxiliaryTimingRole.B);
+        await timing.StopAsync();
+    }
+
+    [Fact]
     public async Task LiveReadsKeepTheExactTicksAndNeverTreatRunningCaptureAsInterrupted()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), _decoders);

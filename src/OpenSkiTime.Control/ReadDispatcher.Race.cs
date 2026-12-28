@@ -107,8 +107,10 @@ public sealed partial class ReadDispatcher
     {
         var run = query.Args.Number("run");
         var revision = query.Args.Number("revision");
-        var matches = (revision is null ? race.CurrentLists : race.StartLists.Revisions)
-            .Where(x => x.Plan.RunNumber == run && (revision is null || x.Revision == revision)).ToArray();
+        var id = query.Args.Text("list");
+        var matches = (revision is null && id is null ? race.CurrentLists : race.StartLists.Revisions)
+            .Where(x => x.Plan.RunNumber == run && (revision is null || x.Revision == revision)
+                && (id is null || x.Id.ToString().Equals(id, StringComparison.OrdinalIgnoreCase))).ToArray();
         if (matches.Length != 1) { throw CommandArguments.Invalid("Choose one saved run and revision from startlists.list."); }
         var list = matches[0];
         var plan = list.Plan;

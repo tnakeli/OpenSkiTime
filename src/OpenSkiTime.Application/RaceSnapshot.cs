@@ -39,6 +39,7 @@ public sealed record RaceSnapshot(string FilePath, SeriesDetails Series, Competi
     public SavedTimingReport? TimingReport { get; init; }
     public IReadOnlyList<TimingReportFile> TimingReportFiles { get; init; } = [];
     public IReadOnlyList<CompetitionAnnouncement> Announcements { get; init; } = [];
+    public IReadOnlySet<Guid> ActiveCaptureIds { get; init; } = new HashSet<Guid>();
     public PdfFactorySettings PdfSettings { get; init; } = new(new(), []);
 
     /// <summary>The race information as it is used: with the present course of the race, and empty when none is saved.</summary>

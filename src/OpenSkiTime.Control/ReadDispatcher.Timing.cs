@@ -8,7 +8,14 @@ public sealed partial class ReadDispatcher
 {
     private async Task<ControlReply> TimingAsync(ReadQuery query, RaceReading reading, int number)
     {
-        var run = reading.Run(number);
+        var requested = query.Args.Text("list");
+        var implicitTarget = query.Args.Text("competition") is null;
+        var matches = reading.Runs.Where(x => x.List.Plan.RunNumber == number &&
+            (requested is null || x.List.Id.ToString().Equals(requested, StringComparison.OrdinalIgnoreCase)) &&
+            (!implicitTarget || reading.ActiveList is null || reading.ActiveList == x.List.Id)).ToArray();
+        if (matches.Length != 1)
+        { throw CommandArguments.Invalid("Choose one current start list. Give its list ID from startlists.list."); }
+        var run = matches[0];
         var list = run.List;
         var snapshot = run.Timing;
         var active = reading.ActiveList == list.Id;
@@ -25,9 +32,14 @@ public sealed partial class ReadDispatcher
                     onCourse = RaceFlow.OnCourse(snapshot).Select(row => new
                     { athlete = Person(row), runningHundredths = timing?.RunningHundredths(row.StartKey) }),
                     snapshot.NeedsReview, snapshot.Unresolved, snapshot.Complete,
-                    positions = Enumerable.Range(0, 2 + list.Plan.Competition.IntermediateCount).Select(position => new
+                    positions = Enumerable.Range(0, 2 + list.Plan.Competition.IntermediateCount).Select(position =>
                     {
-                        position = Position(position), held = timing?.IsHeld(position), expected = timing?.ExpectedBib(position)
+                        var expected = timing?.ExpectedBib(position);
+                        return new
+                        {
+                            position = Position(position), held = timing?.IsHeld(position), expected = Bib(expected),
+                            expectedForerunner = Letter(snapshot, expected)
+                        };
                     }), pending = timing?.Pending, fault = timing?.Fault is not null, stopping = timing?.IsStopping
                 });
                 if (active && (timing is not { IsActive: true } || !ReferenceEquals(timing.Snapshot, snapshot)))
@@ -46,7 +58,7 @@ public sealed partial class ReadDispatcher
                 return query.Page(snapshot.Observations.Reverse().Where(x =>
                     (filter is null || x.State.Equals(filter, StringComparison.OrdinalIgnoreCase)) &&
                     (position is null || Position(x.Observation.Channel) == position) &&
-                    (query.Args.Number("bib") is not { } bib || x.Bib == bib)).Select(Stamp), context);
+                    (query.Args.Number("bib") is not { } bib || x.Bib == bib)).Select(x => Stamp(snapshot, x)), context);
             case "timing.competitor":
                 var result = snapshot.Results.FirstOrDefault(x => x.Bib == query.Args.Number("bib")) ??
                     throw CommandArguments.Invalid("The bib is not on this start list.");
@@ -57,9 +69,9 @@ public sealed partial class ReadDispatcher
                 {
                     context, athlete = Person(result), result.Status, result.Hundredths, result.Time, result.StartKey, result.FinishKey,
                     result.StartManual, result.FinishManual, result.StartEet, result.FinishEet, result.Splits, result.Disqualification,
-                    timestamps = snapshot.Observations.Where(x => x.Bib == result.Bib).Select(Stamp),
+                    timestamps = snapshot.Observations.Where(x => x.Bib == result.Bib).Select(x => Stamp(snapshot, x)),
                     unassigned = snapshot.Observations.Where(x => x.State == "Unassigned" && x.Observation.DeviceTicks is { } ticks
-                        && ticks >= start && (finish is null || ticks <= finish)).Select(Stamp),
+                        && ticks >= start && (finish is null || ticks <= finish)).Select(x => Stamp(snapshot, x)),
                     decisions = snapshot.Audit.Where(x => ForCompetitor(x.Before) || ForCompetitor(x.After)).Select(x =>
                         new { x.Id, x.Operator, x.Reason, x.At, x.Before, x.After, x.ReversesId })
                 });
@@ -90,14 +102,19 @@ public sealed partial class ReadDispatcher
         null => null, 0 => "start", 1 => "finish", _ => "i" + (value.Value - 1).ToString(CultureInfo.InvariantCulture)
     };
 
-    private static object Stamp(ObservationReview review)
+    private static int? Bib(int? key) => key is > 0 and < TimingForerunner.FirstKey ? key : null;
+
+    private static string? Letter(TimingSnapshot snapshot, int? key) => key is >= TimingForerunner.FirstKey
+        ? snapshot.Forerunners.FirstOrDefault(x => x.Bib == key)?.ForerunnerLetter : null;
+
+    private static object Stamp(TimingSnapshot snapshot, ObservationReview review)
     {
         var o = review.Observation;
         return new
         {
             o.Key, o.SessionId, o.PacketSequence, o.Kind, o.DeviceTicks, o.Precision, time = TimingTime.FormatTimeOfDay(o.DeviceTicks),
             position = Position(o.Channel), o.PhysicalChannel, o.RecordNumber, o.Manual, o.ManualEntry, o.EntrySource,
-            o.Memory, review.Bib, review.State, review.Ignored, review.DuplicateOf
+            o.Memory, bib = Bib(review.Bib), forerunnerLetter = Letter(snapshot, review.Bib), review.State, review.Ignored, review.DuplicateOf
         };
     }
 
@@ -117,11 +134,11 @@ public sealed partial class ReadDispatcher
         }).ToArray();
         return query.Page(backup.Rows.Where(x => !x.IsElapsed).Select(x => (object)new
         {
-            clock = "B", x.Bib, x.Position, x.ATicks, x.BTicks, x.DifferenceTicks,
+            clock = "B", bib = Bib(x.Bib), position = x.Position.ToLowerInvariant(), x.ATicks, x.BTicks, x.DifferenceTicks,
             a = TimingTime.FormatTimeOfDay(x.ATicks), b = TimingTime.FormatTimeOfDay(x.BTicks)
         }).Concat(hand.Select(x => new
         {
-            clock = "hand", x.Bib, x.ForerunnerLetter, position = Position(x.Position), x.ATicks, x.HandTicks, x.HandPrecision,
+            clock = "hand", bib = Bib(x.Bib), x.ForerunnerLetter, position = Position(x.Position), x.ATicks, x.HandTicks, x.HandPrecision,
             x.DifferenceTicks, x.State, a = TimingTime.FormatTimeOfDay(x.ATicks), hand = TimingTime.FormatTimeOfDay(x.HandTicks)
         })), new { run.List.Plan.CompetitionId, run.List.Plan.RunNumber, roles, tickUnit = "100 ns" });
     }

@@ -125,7 +125,8 @@ public sealed partial class MainViewModel
         var assignments = timingPreferencesStore?.Load()?.Assignments ?? [];
         return new()
         {
-            Ports = _connectedPorts.Select(x => x.Name).ToArray(),
+            // Enumerating serial ports does not open a device. The UI cache may never have been populated.
+            Ports = _deviceCatalog.SerialPorts().Select(x => x.Name).ToArray(),
             Devices = assignments.Select(DescribeDevice).ToArray()
         };
     }

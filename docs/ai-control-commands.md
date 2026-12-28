@@ -117,6 +117,7 @@ Shows the start list of a run.
 - `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
 - `--run` (WholeNumber, required, min 1, max 99) The run number.
 - `--revision` (WholeNumber, optional, min 1) An earlier revision of the list; the latest when left out.
+- `--list` (Text, optional) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
 - `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
 - `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
 
@@ -131,6 +132,7 @@ Shows how a start list was made.
 - `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
 - `--run` (WholeNumber, required, min 1, max 99) The run number.
 - `--revision` (WholeNumber, optional, min 1) An earlier revision of the list; the latest when left out.
+- `--list` (Text, optional) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
 
 ## `timing.state`
 
@@ -142,6 +144,7 @@ Tells how a run is going.
 
 - `--competition` (Text, optional) The race: its short name, FIS codex or ID. Leave out both race and run to read the run that receives times, or else the one open in Timing.
 - `--run` (WholeNumber, optional, min 1, max 99) The run number. Needed when the race is given.
+- `--list` (Text, optional) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
 
 ## `timing.ranking`
 
@@ -153,6 +156,7 @@ Shows the ranking of a run, also while it is going on.
 
 - `--competition` (Text, optional) The race: its short name, FIS codex or ID. Leave out both race and run to read the run that receives times, or else the one open in Timing.
 - `--run` (WholeNumber, optional, min 1, max 99) The run number. Needed when the race is given.
+- `--list` (Text, optional) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
 - `--class` (Text, optional) Only this class.
 - `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
 - `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
@@ -167,7 +171,8 @@ Explains the time of one competitor.
 
 - `--competition` (Text, optional) The race: its short name, FIS codex or ID. Leave out both race and run to read the run that receives times, or else the one open in Timing.
 - `--run` (WholeNumber, optional, min 1, max 99) The run number. Needed when the race is given.
-- `--bib` (WholeNumber, required, min 1) The bib number.
+- `--list` (Text, optional) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--bib` (WholeNumber, required, min 1, max 99999) The bib number.
 
 ## `timing.timestamps`
 
@@ -179,9 +184,10 @@ Lists the timestamps received for a run, the latest first.
 
 - `--competition` (Text, optional) The race: its short name, FIS codex or ID. Leave out both race and run to read the run that receives times, or else the one open in Timing.
 - `--run` (WholeNumber, optional, min 1, max 99) The run number. Needed when the race is given.
+- `--list` (Text, optional) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
 - `--state` (Choice, optional, unassigned / review / assigned / ignored) Only these.
 - `--position` (Text, optional) Only this position: "start", "finish" or an intermediate such as "i1".
-- `--bib` (WholeNumber, optional, min 1) Only those of this bib.
+- `--bib` (WholeNumber, optional, min 1, max 99999) Only those of this bib.
 - `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
 - `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
 
@@ -195,6 +201,7 @@ Compares System A with the B clock and the hand clocks of a run.
 
 - `--competition` (Text, optional) The race: its short name, FIS codex or ID. Leave out both race and run to read the run that receives times, or else the one open in Timing.
 - `--run` (WholeNumber, optional, min 1, max 99) The run number. Needed when the race is given.
+- `--list` (Text, optional) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
 - `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
 - `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
 
@@ -317,7 +324,7 @@ Searches the history of the event file.
 - `--area` (Choice, optional, events / raw_timing / current_state) What to search; events when left out.
 - `--competition` (Text, optional) Only this race: its short name, FIS codex or ID.
 - `--run` (WholeNumber, optional, min 1, max 99) Only this run.
-- `--bib` (WholeNumber, optional, min 1) Only this bib.
+- `--bib` (WholeNumber, optional, min 1, max 99999) Only this bib.
 - `--text` (Text, optional) Only records that contain this text.
 - `--operator` (Text, optional) Only changes by this operator.
 - `--changed-by` (Choice, optional, desktop / cli / mcp / system) Only changes asked for from here.
