@@ -105,6 +105,9 @@ jobs:
       - name: Audit all NuGet dependencies (including test tools)
         run: dotnet restore ${{ matrix.build }} -p:SecurityAudit=true
       - run: dotnet build ${{ matrix.build }} -c Release --no-restore
+      - name: Check the published command reference
+        if: matrix.name == 'core 1'
+        run: node scripts/ai-control.mjs
       # The time limit ends the test process while the step can still print its output. That output names every test that
       # has run for over two minutes ("Long Running Test"); the limit of the whole job would lose it.
       - name: Run tests

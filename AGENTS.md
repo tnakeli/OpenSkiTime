@@ -1,6 +1,7 @@
 # Repository engineering rules
 
 - Write all project documentation in English.
+- When adding, changing or removing an operator function, update the use case, control catalogue, [inventory](docs/ai-control.md), CLI and MCP tests, generated command reference, documentation and changelog in the same pull request. Record a reason for any exclusion. Raise the control protocol version for an incompatible change.
 
 - Target .NET 10 LTS. Build desktop-first and Windows-first with an isolated path to Linux support. Local race operation must work offline.
 - Separate UI, domain rules, timing calculations, persistence and device protocols. Domain/timing calculations have no UI, database, network or device I/O dependencies.
@@ -43,6 +44,7 @@ When reviewing changes, prioritize:
 - backwards compatibility of `.ost` files
 - security issues, secrets and unsafe external input handling
 - adequate automated tests for changed behavior
+- operator functions missing a control command or a documented inventory decision, including dialogs and drag and drop
 
 Treat timing, persistence and data-integrity regressions as high-severity findings.
 

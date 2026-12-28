@@ -1,5 +1,7 @@
 # Desktop UI guidelines
 
+When an operator function changes, update the use case, control command, [inventory](../../docs/ai-control.md), CLI and MCP tests, generated reference, documentation and changelog together, including a reason for any exclusion.
+
 These rules apply to `src/OpenSkiTime.Desktop`. The person name rule, which also covers the live page and PDF reports, is in the root `AGENTS.md`.
 
 - Keep density: this is a power-user race office tool, not a web page. Controls are 30 px high (`ControlHeight`), body text 13 px, labels 12 px. Do not enlarge them per view.

@@ -25,7 +25,7 @@ public static class CommandCatalogue
     public static IReadOnlyList<ControlCommand> All { get; } =
     [
         new("app.status", RiskClass.Read, "Tells what is open, what the operator is looking at and whether times are being received.",
-            "version; the open event series and its file; the run on screen, the run that receives times and the race given to Live; the state of timing and its last fault."),
+            "version, open event and file, viewed and armed runs, published race, timing state and fault indicators."),
 
         new("series.show", RiskClass.Read, "Shows the open event series.",
             "name, location, organizer, dates, nation, season and the number of races and competitors."),
@@ -87,8 +87,8 @@ public static class CommandCatalogue
         new("raceinfo.show", RiskClass.Read, "Shows the race information used in reports and result files.",
             "the jury, and for each run the course setter, course, gates, start time, forerunners and weather.", s_competition),
 
-        new("results.show", RiskClass.Read, "Shows the results of a completed race.",
-            "FIS race: rank, run times, total and race points. Other race: the results of each class. Tells what is missing when the results are not ready.",
+        new("results.show", RiskClass.Read, "Shows provisional standings during capture and results after the race.",
+            "the active run’s provisional ranking, FIS ranks with run times, totals and race points, or Club results by class. Missing runs are listed.",
             s_competition, s_limit, s_cursor),
         new("results.penalty", RiskClass.Read, "Shows how the FIS penalty of a race is calculated.",
             "rule values, the best five at the finish and at the start, sums A, B and C, the calculated and the applied penalty.", s_competition),
@@ -100,14 +100,14 @@ public static class CommandCatalogue
         new("report.missing", RiskClass.Read, "Tells what the timing report still lacks.",
             "what must be resolved in timing, and the fields the FIS file needs.", s_competition),
         new("report.files", RiskClass.Read, "Lists the timing report files (XML) saved for a race.",
-            "revision, file name, when and by whom it was approved, and the answer of FIS when it was sent.", s_competition),
+            "revision, file name, approval time, operator and the saved submission status and time.", s_competition),
 
         new("pdf.status", RiskClass.Read, "Lists the PDF reports and whether each is up to date.",
             "for each report: name, file, whether it is generated, outdated or cannot be made and why, and whether it is selected for Live.",
             s_competition with { Required = false, Description = "The race whose reports are listed too: its short name, FIS codex or ID." }),
 
         new("live.status", RiskClass.Read, "Tells the state of live timing.",
-            "the race given to Live, and for each channel its state, public address and last error."),
+            "the published race and each channel’s state, public address and error indicator."),
         new("announcements.list", RiskClass.Read, "Lists the announcements shown on the live page of a race.",
             "text, when and by whom it was posted.", s_competition),
 
