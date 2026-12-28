@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>OpenSkiTime.Control</RootNamespace>
+    <!-- openskitime.exe is published trimmed, so nothing here may need reflection. -->
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+</Project>

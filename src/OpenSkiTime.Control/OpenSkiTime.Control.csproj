@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../OpenSkiTime.Control.Contracts/OpenSkiTime.Control.Contracts.csproj" />
+    <ProjectReference Include="../OpenSkiTime.Application/OpenSkiTime.Application.csproj" />
+  </ItemGroup>
+</Project>

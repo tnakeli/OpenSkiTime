@@ -17,6 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.5.0" />
     <PackageVersion Include="QuestPDF" Version="2026.9.2" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <!-- Offline receipt OCR: PaddleOCR recognition model on ONNX Runtime, OpenCV layout analysis -->
