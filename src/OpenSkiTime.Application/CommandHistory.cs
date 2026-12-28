@@ -4,13 +4,21 @@ namespace OpenSkiTime.Application;
 public sealed record CommandTarget(long Generation, Guid SeriesId, Guid? CompetitionId = null, int? Run = null,
     DateTimeOffset? ApprovedAt = null);
 
-public enum RequestEvent { ApprovalAsked, Approved, Rejected, Expired, Lapsed, Failed, Committed, OutcomeUnknown, Started }
+public enum RequestEvent { ApprovalAsked, Approved, Rejected, Expired, Lapsed, Failed, Committed, OutcomeUnknown, Started, StepDone }
 
 public sealed record RequestRecord(string Command, string? ContentHash, Guid? ConnectionId, RequestEvent Last, long? Revision);
+
+public enum TimingAction { Open, Start, Stop, Hold, Resume, Expect, Clear, Follow, Reconnect, Restart, Pulse, SimulationClock }
+
+/// <summary>Operational requests have no effect on a replay. Only a deliberate action is recorded, never a screen refresh.</summary>
+public sealed record TimingOperation(Guid ListId, TimingAction Action, CaptureRole Role = CaptureRole.A,
+    int? Position = null, int? Bib = null, bool? Enabled = null, long? TimeTicks = null);
 
 public interface ICommandHistory
 {
     Task<RequestRecord?> FindRequestAsync(Guid requestId, CancellationToken ct);
+    Task RecordTimingOperationAsync(CommandContext context, TimingOperation operation, RequestEvent transition,
+        DateTimeOffset at, CancellationToken ct);
     Task RecordRequestAsync(CommandContext context, RequestEvent transition, DateTimeOffset at, string? reason, CancellationToken ct);
 }
 
@@ -36,6 +44,15 @@ public sealed partial class SeriesWorkspace
 
     public Task<RequestRecord?> FindRequestAsync(Guid requestId, CancellationToken ct = default)
         => WithSessionAsync(s => History(s).FindRequestAsync(requestId, ct), ct);
+
+    public Task RecordTimingOperationAsync(CommandContext context, TimingOperation operation, RequestEvent transition,
+        CancellationToken ct = default)
+        => WithSessionAsync(async session =>
+        {
+            CheckTarget(context);
+            await History(session).RecordTimingOperationAsync(context, operation, transition, Environment.Clock.GetUtcNow(), ct);
+            return true;
+        }, ct);
 
     public Task RecordRequestAsync(CommandContext context, RequestEvent transition, DateTimeOffset at, string? reason = null,
         CancellationToken ct = default)

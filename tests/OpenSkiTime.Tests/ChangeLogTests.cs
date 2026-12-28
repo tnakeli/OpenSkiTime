@@ -136,6 +136,25 @@ public sealed class ChangeLogTests : IDisposable
         Assert.Equal(RequestEvent.ApprovalAsked, (await history.FindRequestAsync(ask.RequestId, default))!.Last);
         _saved.Add(nameof(ICommandHistory.RecordRequestAsync));
 
+        var operation = new TimingOperation(list.Id, TimingAction.Expect, Position: 0, Bib: 1);
+        var expect = ask with { RequestId = Guid.NewGuid(), Command = "timing.expect", Target = ask.Target! with { Run = 1 } };
+        Task RecordAsync(RequestEvent step) => history.RecordTimingOperationAsync(expect, operation, step, s_at, default);
+        Execute("CREATE TRIGGER FailClaim BEFORE INSERT ON ChangeLog WHEN NEW.Event='StepDone' BEGIN SELECT RAISE(ABORT,'Test'); END");
+        var beforeClaim = Everything();
+        await Assert.ThrowsAsync<SeriesFileException>(() => RecordAsync(RequestEvent.StepDone));
+        Assert.Equal(beforeClaim, Everything());
+        Execute("DROP TRIGGER FailClaim");
+        await RecordAsync(RequestEvent.StepDone);
+        await Assert.ThrowsAsync<SeriesConflictException>(() => RecordAsync(RequestEvent.StepDone));
+        await Assert.ThrowsAsync<SeriesConflictException>(() => history.RecordTimingOperationAsync(expect, operation with { Bib = 2 },
+            RequestEvent.Committed, s_at, default));
+        Assert.Equal(RequestEvent.StepDone, (await history.FindRequestAsync(expect.RequestId, default))!.Last);
+        await RecordAsync(RequestEvent.Committed);
+        await Assert.ThrowsAsync<SeriesConflictException>(() => RecordAsync(RequestEvent.Failed));
+        Assert.Equal(RequestEvent.Committed, (await history.FindRequestAsync(expect.RequestId, default))!.Last);
+        await history.RecordTimingOperationAsync(TestCommand.New(RaceDesk, s_at), operation, RequestEvent.Committed, s_at, default);
+        _saved.Add(nameof(ICommandHistory.RecordTimingOperationAsync));
+
         // A local file action has no portable transaction. Its claim must survive failure of the
         // final append, and neither local event may enter the open event file.
         var local = new LocalCommandHistory(_root);
