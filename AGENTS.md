@@ -54,7 +54,7 @@ Before opening a pull request, or marking a draft ready:
 
 1. Build the solution without warnings and run the affected tests.
 2. Review the complete branch diff against the target branch, not only the latest edits. Check that it contains no unrelated changes, secrets, personal data, generated artifacts, temporary files or debug code.
-3. Run an independent review pass of the complete diff, separate from the implementation pass, with either of these reviewers. The reviewer reads code and does not run tests. They are equal; use the other one when one is unavailable (for example at its usage limit), and both for changes to timing or persistence when possible.
+3. Run an independent review pass of the complete diff, separate from the implementation pass, with one of these reviewers. This also applies to timing and persistence changes. The reviewer reads code and does not run tests. Either reviewer can do the review if the other is unavailable (for example at its usage limit).
    - Codex CLI: `codex review --base master` (or `--base <target-branch>` when the PR targets another branch).
    - Gemini 4 Neon with the Antigravity CLI, following [docs/review-with-gemini.md](docs/review-with-gemini.md). Run it only in a fresh clone outside the working directory, and never with `--dangerously-skip-permissions` on the host or anywhere outside the factory's isolated VM.
    A review counts only when it ended normally and returned findings or an explicit statement that it found none. An interrupted run, a usage-limit error or an empty answer is not a review. Never change the reviewer because of what it found. Name the reviewer and the reviewed commit in the pull request.
