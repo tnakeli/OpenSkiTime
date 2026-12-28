@@ -416,6 +416,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                 if (commit is not null) { throw new DomainValidationException("The timing run changed. Nothing was saved."); }
                 return;
             }
+            if (commit is null && _forerunners.SequenceEqual(forerunners)) { return; }
             var kept = forerunners.Select(x => x.Key).ToHashSet();
             var removed = _snapshot?.Forerunners.FirstOrDefault(x => !kept.Contains(x.Bib)
                 && _snapshot.Observations.Any(o => o.Bib == x.Bib && o.State == "Assigned"));

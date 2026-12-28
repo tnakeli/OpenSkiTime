@@ -91,6 +91,42 @@ public static partial class CommandCatalogue
         yield return new("import.apply", RiskClass.Approval, "Apply a reviewed table including changes to existing competitors.", Saved,
             RequestId, Basis("import.preview"), path, bibRace, review);
 
+        var role = new CommandParameter("function", ParameterKind.Choice, "Jury function. Set the technical delegate in competitions.save.")
+        {
+            Required = true, Choices = ["ChiefRace", "Referee", "ChiefCourse", "StartReferee", "FinishReferee", "ChiefTiming"]
+        };
+        CommandParameter surname = new("surname", ParameterKind.Text, "Surname.");
+        CommandParameter firstName = new("first_name", ParameterKind.Text, "First name.");
+        CommandParameter nation = new("nation", ParameterKind.Text, "Three-letter nation.");
+        var info = Basis("raceinfo.show");
+        yield return new("raceinfo.jury", RiskClass.Change, "Edit a race official. Omitted fields keep their saved values.", Saved,
+            RequestId, info, s_competition, role, surname, firstName, nation, new("clear", ParameterKind.YesNo, "Remove this official."),
+            new("share", ParameterKind.YesNo, "Copy the whole jury except technical delegates to all races."));
+        yield return new("raceinfo.run", RiskClass.Change, "Edit course, setter, weather or start details of a run.", Saved,
+            RequestId, info, s_competition, s_run, new("gates", ParameterKind.WholeNumber, "Gate count.") { Minimum = 1, Maximum = 1000 },
+            new("turns", ParameterKind.WholeNumber, "Changes of direction.") { Minimum = 1, Maximum = 1000 },
+            new("start_time", ParameterKind.Text, "Local start time, HH:mm."),
+            new("course", ParameterKind.Text, "Course name."), Metres("start_altitude"), Metres("finish_altitude"),
+            Metres("drop"), Metres("length"), new("homologation", ParameterKind.Text, "Homologation number."),
+            new("setter_surname", ParameterKind.Text, "Course setter surname."),
+            new("setter_first_name", ParameterKind.Text, "Course setter first name."),
+            new("setter_nation", ParameterKind.Text, "Course setter nation."),
+            new("conditions", ParameterKind.Text, "Weather conditions."), new("snow", ParameterKind.Text, "Snow conditions."),
+            new("start_temperature", ParameterKind.Text, "Measured start temperature in °C, as decimal text."),
+            new("finish_temperature", ParameterKind.Text, "Measured finish temperature in °C, as decimal text."),
+            new("air_temperature", ParameterKind.Text, "Air temperature in °C without a measured location, as decimal text."),
+            new("clear", ParameterKind.Choice, "Explicitly erase one field.")
+            {
+                Choices = ["gates", "turns", "start_time", "course", "start_altitude", "finish_altitude", "drop", "length",
+                    "homologation", "setter_surname", "setter_first_name", "setter_nation", "conditions", "snow",
+                    "start_temperature", "finish_temperature", "air_temperature"]
+            });
+        yield return new("raceinfo.forerunner", RiskClass.Change, "Add, edit, move or remove one forerunner. A timed forerunner must be kept.", Saved,
+            RequestId, info, s_competition, s_run,
+            new("action", ParameterKind.Choice, "Choose add, edit or remove.") { Required = true, Choices = ["add", "edit", "remove"] },
+            new("letter", ParameterKind.Text, "Forerunner letter or identifier.") { Required = true }, surname, firstName, nation,
+            new("position", ParameterKind.WholeNumber, "Place in start order, beginning at one.") { Minimum = 1 });
+
         static CommandParameter Metres(string name) => new(name, ParameterKind.WholeNumber, "Metres.") { Minimum = 0, Maximum = 9000 };
     }
 

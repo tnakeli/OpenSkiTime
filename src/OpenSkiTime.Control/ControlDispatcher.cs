@@ -33,6 +33,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         if (request.Id != args.RequestId) { throw CommandArguments.Invalid("The request IDs do not match."); }
         if (command.Name is "import.apply" or "import.add")
         { return await ImportTable.PrepareAsync(client.Instance, command, args, workspace, reads.Files, ct); }
+        if (command.Area == "raceinfo")
+        { return await PrepareRaceInformationAsync(client.Instance, command, args, ct); }
         var generation = workspace.Session.Generation;
         var view = await workspace.ReadOverviewAsync(ct: ct);
         var series = view.Series;
@@ -68,6 +70,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
             case "competitions.remove":
             {
                 var remove = race ?? throw ReadQuery.Conflict();
+                if (await workspace.ReadRaceInformationAsync(remove.Id, ct) is not null)
+                { throw CommandArguments.Invalid("This competition has saved race information and cannot be removed."); }
                 var entries = view.Desk.Participations.Count(x => x.CompetitionId == remove.Id && x.Participates);
                 return Plan(new(EditorKind.Competition, remove.Id, remove.Id), "Remove competition",
                     $"{series.Values.Name} · {remove.Values.ShortLabel} · {remove.Values.Name} · {entries} entries",

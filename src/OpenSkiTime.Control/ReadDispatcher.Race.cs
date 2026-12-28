@@ -59,7 +59,7 @@ public sealed partial class ReadDispatcher
                 });
             case "competitions.checklist": return Checklist(query, race);
             case "raceinfo.show":
-                var info = race.Information;
+                var info = race.Information.WithRunsFor(race.Competition.Values);
                 return query.Answer(new { info.Category, info.Jury, info.Runs, revision = race.SavedInformation?.Revision });
             case "announcements.list":
                 var announcements = race.Announcements;

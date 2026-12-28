@@ -1,10 +1,14 @@
 using System.Globalization;
 using OpenSkiTime.Domain;
+using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Application;
 
 public sealed record RaceOfficial(string Function, FisPerson Person);
-public sealed record RaceForerunner(string Letter, FisPerson Person);
+public sealed record RaceForerunner(string Letter, FisPerson Person)
+{
+    public TimingForerunner ForTiming() => new(Letter, Person.FirstName, Person.LastName, Person.Nation);
+}
 public sealed record RaceWeather(string Conditions = "", string Snow = "", decimal? StartTemperature = null,
     decimal? FinishTemperature = null, string Source = "", decimal? UnlocatedTemperature = null);
 public sealed record RaceRunInformation(int Number, FisPerson CourseSetter, int? Gates = null,
@@ -135,6 +139,40 @@ public sealed record RaceInformation(string Category, IReadOnlyList<RaceOfficial
 }
 
 public sealed record SavedRaceInformation(Guid CompetitionId, int Revision, RaceInformation Values, DateTimeOffset SavedAt);
+
+public sealed partial class SeriesWorkspace
+{
+    // Keep the series gate from read to queue refresh. A concurrent race information save must
+    // never install its new queue only to have it replaced by an older read from the editor.
+    public Task<IReadOnlyList<RaceForerunner>?> SynchronizeForerunnersAsync(Guid listId, CancellationToken ct = default)
+        => WithSessionAsync<IReadOnlyList<RaceForerunner>?>(async session =>
+        {
+            if (Timing is not { } timing || timing.ReadProjection() is not { } projection ||
+                projection.List.Id != listId) { return null; }
+            var plan = projection.List.Plan;
+            var store = session as IRaceInformationStore ?? throw new SeriesFileException("Race information storage is unavailable.");
+            var saved = await store.ReadRaceInformationAsync(plan.CompetitionId, ct);
+            var runners = saved?.Values.Runs.FirstOrDefault(x => x.Number == plan.RunNumber)?.Forerunners ?? [];
+            await timing.SetForerunnersAsync(listId, runners.Select(x => x.ForTiming()).ToArray(), ct);
+            return runners;
+        }, ct);
+
+    /// <summary>Save the shared race editors, including any forerunners currently in the timing queue.</summary>
+    public Task<long> SavePreparedRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedRevision,
+        bool shareJury, CommandContext context, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        if (Timing?.ReadProjection() is { } projection && projection.List.Plan.CompetitionId == competitionId)
+        {
+            var run = values.Runs.FirstOrDefault(x => x.Number == projection.List.Plan.RunNumber)
+                ?? throw new DomainValidationException("Keep the run currently selected in Timing.");
+            return SaveRaceInformationWithForerunnersAsync(competitionId, values, expectedRevision, projection.List.Id,
+                (run.Forerunners ?? []).Select(x => x.ForTiming()).ToArray(), shareJury, context, ct);
+        }
+        return SaveRaceInformationAsync(competitionId, values, expectedRevision, shareJury, context, ct);
+    }
+}
+
 public interface IRaceInformationStore
 {
     Task<SavedRaceInformation?> ReadRaceInformationAsync(Guid competitionId, CancellationToken ct = default);

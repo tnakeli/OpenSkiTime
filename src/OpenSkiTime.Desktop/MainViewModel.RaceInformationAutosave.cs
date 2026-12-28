@@ -103,15 +103,7 @@ public sealed partial class MainViewModel
                         NotifyConflicts();
                     }
                     if (HasEditConflict || !_pendingInformation.TryGetValue(key, out var draft)) { continue; }
-                    // For the timing run, the save and timing's forerunner change happen together under the capture
-                    // state gate (see SaveTimingForerunnersAsync).
-                    if (TimingCompetition?.Id == key.Item2 && workspace.Timing?.ListId is { } listId
-                        && draft.Values.Runs.FirstOrDefault(x => x.Number == TimingRun) is { } runInformation)
-                    {
-                        await workspace.SaveRaceInformationWithForerunnersAsync(key.Item2, draft.Values, current.Revision,
-                            listId, (runInformation.Forerunners ?? []).Select(ToTiming).ToArray(), draft.ShareJury, Command());
-                    }
-                    else { await workspace.SaveRaceInformationAsync(key.Item2, draft.Values, current.Revision, draft.ShareJury, Command()); }
+                    await workspace.SavePreparedRaceInformationAsync(key.Item2, draft.Values, current.Revision, draft.ShareJury, Command());
                     if (workspace.Session.Generation != opening) { continue; }
                     _informationBasis[key] = new((saved?.Revision ?? 0) + 1, race.Values, draft.Values);
                     if (draft.ShareJury) { ShareJuryWithOpenDrafts(key, draft.Values); }

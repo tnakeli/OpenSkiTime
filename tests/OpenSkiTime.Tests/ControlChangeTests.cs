@@ -104,6 +104,23 @@ public sealed class ControlChangeTests : IAsyncLifetime
         var competition = (await _workspace.ReadAsync()).Competitions.Single();
         Assert.Equal("0034", competition.Values.FisCode);
         Assert.Equal("TEST", competition.Values.Calendar!.TechnicalDelegate!.LastName);
+        await Change("raceinfo.jury", new { request_id = Guid.NewGuid(), basis = await Basis("raceinfo.show", race),
+            race.competition, function = "ChiefRace", first_name = "Synthetic", surname = "Example", nation = "fin" });
+        await Change("raceinfo.run", new { request_id = Guid.NewGuid(), basis = await Basis("raceinfo.show", race),
+            race.competition, run = 1, gates = 56, turns = 54, start_time = "10:00", start_temperature = "-1.50", setter_nation = "nor" });
+        await Change("raceinfo.forerunner", new { request_id = Guid.NewGuid(), basis = await Basis("raceinfo.show", race),
+            race.competition, run = 1, action = "add", letter = "a", surname = "First" });
+        await Change("raceinfo.forerunner", new { request_id = Guid.NewGuid(), basis = await Basis("raceinfo.show", race),
+            race.competition, run = 1, action = "add", letter = "B", position = 1 });
+        var information = (await _workspace.ReadRaceInformationAsync(competition.Id))!.Values;
+        Assert.Equal("EXAMPLE", information.Jury.Single(x => x.Function == "ChiefRace").Person.LastName);
+        Assert.Equal("NOR", information.Runs[0].CourseSetter.Nation);
+        Assert.Equal(54, information.Runs[0].TurningGates);
+        Assert.Equal(-1.5m, information.Runs[0].Weather!.StartTemperature);
+        Assert.Equal(["B", "A"], information.Runs[0].Forerunners!.Select(x => x.Letter));
+        Assert.Empty(information.Runs[1].Forerunners!);
+        await Change("raceinfo.forerunner", new { request_id = Guid.NewGuid(), basis = await Basis("raceinfo.show", race),
+            race.competition, run = 1, action = "remove", letter = "A" });
         await Change("categories.save", new { request_id = Guid.NewGuid(), basis = await Basis("categories.list"),
             label = "Test", min_year = 2000, max_year = 2008, gender = "Female" });
         var category = (await _workspace.ReadCompetitorDeskAsync()).Categories.Single();
@@ -135,8 +152,17 @@ public sealed class ControlChangeTests : IAsyncLifetime
         var imported = (await _workspace.ReadCompetitorDeskAsync()).Competitors.Single();
         Assert.Equal("SAMPLE", imported.Values.Surname);
         Assert.Equal("New", imported.Values.Club);
-        await Change("competitions.remove", new { request_id = Guid.NewGuid(), basis = await Basis("competitions.show", race), race.competition });
-        Assert.Empty((await _workspace.ReadAsync()).Competitions);
+        var protectedRace = new { request_id = Guid.NewGuid(), basis = await Basis("competitions.show", race), race.competition };
+        Assert.Equal(ControlErrors.Invalid, (await Send("competitions.remove", protectedRace, protectedRace.request_id)).Error?.Code);
+        Assert.Null(_requests.First);
+        await Change("competitions.save", new
+        {
+            request_id = Guid.NewGuid(), basis = await Basis("competitions.list"), name = "Other", label = "SL2",
+            date = "2026-12-01", discipline = "Slalom", type = "Fis", runs = 2, codex = "0035"
+        });
+        var other = new { competition = "SL2" };
+        await Change("competitions.remove", new { request_id = Guid.NewGuid(), basis = await Basis("competitions.show", other), other.competition });
+        Assert.Equal(competition.Id, Assert.Single((await _workspace.ReadAsync()).Competitions).Id);
         await _workspace.ReloadAsync();
         var backup = Path.Combine(_root.FullName, "copy.ost");
         await Change("series.backup", new { request_id = Guid.NewGuid(), series = series.Id, path = backup, basis = await Basis("app.status") });
@@ -162,6 +188,58 @@ public sealed class ControlChangeTests : IAsyncLifetime
         Assert.Equal(old, _workspace.FilePath);
         Assert.False(await _workspace.RequiresUpgradeAsync(old));
         Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read).Select(c => c.Name).Order(), _exercised.Order());
+    }
+
+    [Fact]
+    public async Task ForerunnerChangesReachTheSelectedQueueAndCannotRemoveAnAssignedImpulse()
+    {
+        _allow = true;
+        var list = await TimingStorageTests.SeedAsync(_workspace, Path.Combine(_root.FullName, "timed.ost"), 1);
+        var timing = _workspace.Timing!;
+        await timing.SelectRunAsync(list.Id);
+        await timing.FollowStartOrderAsync(true);
+        var race = new { competition = list.Plan.Competition.ShortLabel };
+        var source = new SimulatorTimingSource();
+        await timing.StartAsync(source, new("Simulator", "Test", TimingRulesTests.Date, Simulation: true), "Test");
+        try
+        {
+            await Change("raceinfo.forerunner", new { request_id = Guid.NewGuid(), basis = await Basis("raceinfo.show", race),
+                race.competition, run = 1, action = "add", letter = "A" });
+            var runner = Assert.Single(timing.Snapshot!.Forerunners);
+            Assert.Equal("A", runner.ForerunnerLetter);
+            Assert.Equal(runner.Bib, timing.ArmedStart);
+            await source.PulseAsync(0, TimeSpan.FromHours(12).Ticks);
+            await TimingStorageTests.UntilAsync(() => timing.ArmedFinish == runner.Bib);
+            var remove = new { request_id = Guid.NewGuid(), basis = await Basis("raceinfo.show", race),
+                race.competition, run = 1, action = "remove", letter = "A" };
+            Assert.Equal(ControlErrors.Invalid, (await Send("raceinfo.forerunner", remove, remove.request_id)).Error?.Code);
+            Assert.Equal(runner.Bib, timing.ArmedFinish);
+            var saved = (await _workspace.ReadRaceInformationAsync(list.Plan.CompetitionId))!.Values;
+            Assert.Equal("A", Assert.Single(saved.Runs[0].Forerunners!).Letter);
+        }
+        finally { await timing.StopAsync(); }
+    }
+
+    [Fact]
+    public async Task RaceInformationCannotEraseAnotherEditorsWorkOrSaveInvalidGateCounts()
+    {
+        _allow = true;
+        var initial = _workspace.Session.Series!;
+        var saved = await _workspace.SaveCompetitionAsync(null, new("Race", "SL", initial.Values.StartDate,
+            Discipline.Slalom, RaceType.Fis, 1, 0), initial.Revision);
+        var race = saved.Competitions.Single();
+        var basis = await Basis("raceinfo.show", new { competition = "SL" });
+        var request = new { request_id = Guid.NewGuid(), basis, competition = "SL", run = 1, gates = 45, turns = 46 };
+        Assert.Equal(ControlErrors.Invalid, (await Send("raceinfo.run", request, request.request_id)).Error?.Code);
+        var valid = request with { turns = 43 };
+        _workspace.Session.Edits.Replace([new(EditorKind.RaceInformation, Competition: race.Id)]);
+        Assert.Equal(ControlErrors.Blocked, (await Send("raceinfo.run", valid, valid.request_id)).Error?.Code);
+        Assert.Null(await _workspace.ReadRaceInformationAsync(race.Id));
+        _workspace.Session.Edits.Replace([]);
+        await Change("raceinfo.run", valid);
+        var stale = valid with { gates = 47, request_id = Guid.NewGuid() };
+        Assert.Equal(ControlErrors.Conflict, (await Send("raceinfo.run", stale, stale.request_id)).Error?.Code);
+        Assert.Equal(45, (await _workspace.ReadRaceInformationAsync(race.Id))!.Values.Runs.Single().Gates);
     }
 
     [Fact]

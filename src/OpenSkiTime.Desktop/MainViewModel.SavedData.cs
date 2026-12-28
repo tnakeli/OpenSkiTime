@@ -191,6 +191,11 @@ public sealed partial class MainViewModel
             var informationKey = _informationKey;
             var race = saved.Series.Competitions.FirstOrDefault(x => x.Id == informationKey?.Item2);
             var information = race is null ? null : await Task.Run(() => workspace.ReadRaceInformationAsync(race.Id));
+            if (CanRefresh && generation == workspace.Session.Generation && changes.Scopes.HasFlag(SessionScope.Timing) &&
+                workspace.Session.TimingVisible && workspace.Timing?.ListId is not null)
+            {
+                await LoadTimingForerunnersAsync(keepEditorDraft: ShowForerunnerEditor);
+            }
             if (!CanRefresh || previous != _desk || generation != workspace.Session.Generation ||
                 saved.Series.Id != previous.SeriesId || saved.Series.Revision < CurrentSeries?.Revision || _informationKey != informationKey) { return; }
             _applyingSavedData = _suspendDeskChangeLog = true;

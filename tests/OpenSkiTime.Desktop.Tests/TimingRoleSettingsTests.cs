@@ -317,7 +317,8 @@ public partial class DesktopWorkflowTests
     }
 
     private static async Task<(SeriesWorkspace Workspace, MainViewModel Vm)> CreateTimingRunAsync(string root, TimeProvider? timeProvider = null, UpdateClient? updateClient = null,
-        AutomaticBackupPreferencesStore? backupPreferencesStore = null, IAlgeDriverSetup? algeDriverSetup = null)
+        AutomaticBackupPreferencesStore? backupPreferencesStore = null, IAlgeDriverSetup? algeDriverSetup = null,
+        UiPreferencesStore? uiPreferencesStore = null)
     {
         var file = Path.Combine(root, "Synthetic-BClock.ost");
         var cache = new FisLocalStore(root);
@@ -336,7 +337,7 @@ public partial class DesktopWorkflowTests
         await SaveCachedFisPointsAsync(workspace, cache);
         var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
             fisStore: cache, recentSeriesStore: new RecentSeriesStore(root), timeProvider: timeProvider, updateClient: updateClient,
-            backupPreferencesStore: backupPreferencesStore, algeDriverSetup: algeDriverSetup);
+            backupPreferencesStore: backupPreferencesStore, algeDriverSetup: algeDriverSetup, uiPreferencesStore: uiPreferencesStore);
         await vm.OpenSeriesCommand.ExecuteAsync(null);
         await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
         await vm.PrepareDrawCommand.ExecuteAsync(null);

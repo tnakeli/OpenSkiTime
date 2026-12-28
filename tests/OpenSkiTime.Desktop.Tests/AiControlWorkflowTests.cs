@@ -40,6 +40,42 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    public async Task AiControlForerunnersRefreshTheOpenTimingViewAndRespectTheOperatorsDraft()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            var (workspace, vm) = await CreateTimingRunAsync(root, uiPreferencesStore: preferences);
+            await using var lifetime = workspace;
+            using var window = vm;
+            vm.LoadUiPreferences();
+            async Task<ControlReply> Add(string letter)
+            {
+                var race = new { competition = "SL" };
+                var basis = (await ControlCall(local, "raceinfo.show", race)).Basis;
+                var id = Guid.NewGuid();
+                return await ControlCall(local, "raceinfo.forerunner",
+                    new { request_id = id, basis, race.competition, run = 1, action = "add", letter }, id);
+            }
+            Assert.Null((await Add("A")).Error);
+            await vm.RefreshSavedDataAsync();
+            vm.RefreshTiming();
+            Assert.Equal("Forerunners: A", vm.ForerunnerSummary);
+            Assert.Equal("A", Assert.Single(vm.TimingForerunners).Letter);
+            Assert.Equal("F · A", vm.AtStartRows[^1].BibText);
+            vm.ShowForerunnerEditor = true;
+            vm.TimingForerunners[0].FirstName = "Draft";
+            Assert.Equal(ControlErrors.Blocked, (await Add("B")).Error?.Code);
+            Assert.Equal("Draft", Assert.Single(vm.TimingForerunners).FirstName);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public async Task AiControlFileCommandsUpdateTheRunningWindowAndCannotLeaveTimingOrDiscardEdits()
     {
         var root = AuditFolder();

@@ -273,6 +273,74 @@ Apply a reviewed table including changes to existing competitors.
 - `--competition` (Text, optional) Race for an unqualified Bib column. Keep this the same as in the preview.
 - `--reviewed` (YesNo, optional) Set true only after reviewing all warnings, uncertain matches and explicit clears.
 
+## `raceinfo.jury`
+
+Edit a race official. Omitted fields keep their saved values.
+
+**Change** · `openskitime raceinfo jury`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from raceinfo.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--function` (Choice, required, ChiefRace / Referee / ChiefCourse / StartReferee / FinishReferee / ChiefTiming) Jury function. Set the technical delegate in competitions.save.
+- `--surname` (Text, optional) Surname.
+- `--first-name` (Text, optional) First name.
+- `--nation` (Text, optional) Three-letter nation.
+- `--clear` (YesNo, optional) Remove this official.
+- `--share` (YesNo, optional) Copy the whole jury except technical delegates to all races.
+
+## `raceinfo.run`
+
+Edit course, setter, weather or start details of a run.
+
+**Change** · `openskitime raceinfo run`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from raceinfo.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--gates` (WholeNumber, optional, min 1, max 1000) Gate count.
+- `--turns` (WholeNumber, optional, min 1, max 1000) Changes of direction.
+- `--start-time` (Text, optional) Local start time, HH:mm.
+- `--course` (Text, optional) Course name.
+- `--start-altitude` (WholeNumber, optional, min 0, max 9000) Metres.
+- `--finish-altitude` (WholeNumber, optional, min 0, max 9000) Metres.
+- `--drop` (WholeNumber, optional, min 0, max 9000) Metres.
+- `--length` (WholeNumber, optional, min 0, max 9000) Metres.
+- `--homologation` (Text, optional) Homologation number.
+- `--setter-surname` (Text, optional) Course setter surname.
+- `--setter-first-name` (Text, optional) Course setter first name.
+- `--setter-nation` (Text, optional) Course setter nation.
+- `--conditions` (Text, optional) Weather conditions.
+- `--snow` (Text, optional) Snow conditions.
+- `--start-temperature` (Text, optional) Measured start temperature in °C, as decimal text.
+- `--finish-temperature` (Text, optional) Measured finish temperature in °C, as decimal text.
+- `--air-temperature` (Text, optional) Air temperature in °C without a measured location, as decimal text.
+- `--clear` (Choice, optional, gates / turns / start_time / course / start_altitude / finish_altitude / drop / length / homologation / setter_surname / setter_first_name / setter_nation / conditions / snow / start_temperature / finish_temperature / air_temperature) Explicitly erase one field.
+
+## `raceinfo.forerunner`
+
+Add, edit, move or remove one forerunner. A timed forerunner must be kept.
+
+**Change** · `openskitime raceinfo forerunner`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from raceinfo.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--action` (Choice, required, add / edit / remove) Choose add, edit or remove.
+- `--letter` (Text, required) Forerunner letter or identifier.
+- `--surname` (Text, optional) Surname.
+- `--first-name` (Text, optional) First name.
+- `--nation` (Text, optional) Three-letter nation.
+- `--position` (WholeNumber, optional, min 1) Place in start order, beginning at one.
+
 ## `series.show`
 
 Shows the open event series.

@@ -233,7 +233,7 @@ public sealed partial class MainViewModel
         foreach (var list in selected)
         {
             var data = await workspace.ReadTimingAsync(list.Id);
-            var forerunners = (information.Runs.FirstOrDefault(x => x.Number == list.Plan.RunNumber)?.Forerunners ?? []).Select(ToTiming).ToArray();
+            var forerunners = (information.Runs.FirstOrDefault(x => x.Number == list.Plan.RunNumber)?.Forerunners ?? []).Select(x => x.ForTiming()).ToArray();
             var snapshot = list.Id == current.ListId ? current : TimingReplay.Restore(data, new AlgeDecoderFactory(), forerunners: forerunners);
             if (!TimingReplay.HasInput(data, snapshot) && activeList.Plan.SourceListId == list.Id && activeList.Plan.SourceResults.Count > 0)
             {

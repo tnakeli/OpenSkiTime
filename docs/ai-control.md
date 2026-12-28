@@ -65,6 +65,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 |---|---|---|---|---|
 | `UI/Window` | Inspect the open series, active targets and capture status | `app.status` | Read | ControlReadTests |
 | `UI/Approval status` | Check the status of an action | `requests.wait` | Read | ControlReadTests |
+| `UI/Race officials` | Update a jury member or share the jury with all races | `raceinfo.jury` | Change | ControlChangeTests |
 | `UI/Series upgrade` | Back up and upgrade a supported older event | `series.upgrade` | Approval | ControlChangeTests |
 | `UI/Event` | Read event details | `series.show` | Read | ControlReadTests |
 | `UI/Recent files` | Inspect the recent event menu | `series.recent` | Read | ControlReadTests |
@@ -97,7 +98,8 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `UI/Import preview` | Review matches, blanks, entries and explicit clears | `import.preview` | Read | ControlReadTests |
 | `UI/Apply import` | Apply an accepted preview including changes to saved competitors | `import.apply` | Approval | ControlChangeTests |
 | `UI/Competitor grid` | Edit a row, category or late entry | Milestone 3b | — | — |
-| `UI/Race information dialog` | Edit jury, course, weather, equipment and forerunners | Milestone 3b | — | — |
+| `UI/Race information dialog` | Edit a run's start, course, setter and weather | `raceinfo.run` | Change | ControlChangeTests |
+| `UI/Report equipment` | Edit timing report equipment defaults in Race setup | Milestone 6b | — | — |
 | `UI/Draw block editor` | Change groups, exclusions, seeds and bib ranges | Milestone 4 | — | — |
 | `UI/Order editor` | Move starters or prepare the next run | Milestone 4 | — | — |
 | `UI/Timing drag and drop` | Reorder waiting racers or assign a signal to a racer | Milestone 5b | — | — |
@@ -332,7 +334,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `PdfFactoryRow.GenerateCommand` | Generate | Milestone 6c | — | — |
 | `PdfFactoryRow.OpenCommand` | Open | Excluded because local presentation or clipboard only | — | — |
 | `PdfFactoryRow.ToggleLiveCommand` | Toggle live | Milestone 6d | — | — |
-| `RaceRunEditor.AddForerunnerCommand` | Add forerunner | Milestone 3b | — | — |
-| `RaceRunEditor.RemoveForerunnerCommand` | Remove forerunner | Milestone 3b | — | — |
+| `RaceRunEditor.AddForerunnerCommand` | Add forerunner | `raceinfo.forerunner` | Change | ControlChangeTests |
+| `RaceRunEditor.RemoveForerunnerCommand` | Remove forerunner | `raceinfo.forerunner` | Change | ControlChangeTests |
 | `SkiAlpProImportViewModel.ImportCommand` | Import | Milestone 3b | — | — |
 | `TimingReportDeviceEditor.ClearCommand` | Clear | Milestone 6b | — | — |
