@@ -24,15 +24,19 @@ public partial class DesktopWorkflowTests
 
     private static async Task CompareTwoRunsAsync(DirectoryInfo root)
     {
-        var (seed, vm) = await CreateTimingRunAsync(root.FullName);
+        var (seed, vm) = await CreateTimingRunAsync(root.FullName, backupPreferencesStore: new(root.FullName));
         string[] channels = ["desktop", "cli", "mcp"];
         var paths = channels.ToDictionary(x => x, x => Path.Combine(root.FullName, x + ".ost"));
         await using (seed)
         using (vm)
         {
-            await vm.ShowCompetitorsCommand.ExecuteAsync(null);
-            await vm.TimingListeningTask;
-            foreach (var path in paths.Values) { await seed.BackupAsync(path); }
+            try
+            {
+                await vm.ShowCompetitorsCommand.ExecuteAsync(null);
+                await vm.TimingListeningTask;
+                foreach (var path in paths.Values) { await seed.BackupAsync(path); }
+            }
+            finally { Assert.True(await vm.PrepareWindowCloseAsync(), vm.StatusMessage); }
         }
         var expected = await TimeTwoRunsAsync(paths["desktop"], "desktop");
         foreach (var channel in channels.Skip(1))
@@ -49,8 +53,7 @@ public partial class DesktopWorkflowTests
         var settings = new TimingPreferencesStore(local);
         var simulator = new TimingConnection(TimingSourceType.Simulator);
         settings.Save(new([new(TimingRole.Start, simulator, 0), new(TimingRole.Finish, simulator, 1)]));
-        var desktop = channel == "desktop";
-        if (!desktop) { preferences.SaveAiControl(true, true); }
+        if (channel != "desktop") { preferences.SaveAiControl(true, true); }
         var decoders = new AlgeDecoderFactory();
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(decoders), decoders);
         using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
@@ -59,6 +62,17 @@ public partial class DesktopWorkflowTests
         vm.LoadTimingPreferences();
         vm.LoadUiPreferences();
         await vm.OpenSeriesCommand.ExecuteAsync(null);
+        // Closing the window waits for the automatic backup reader to release the file.
+        // Disposing the view model alone only requests cancellation on a background thread.
+        List<Guid> lists;
+        try { lists = await RunRaceAsync(workspace, vm, local, channel); }
+        finally { Assert.True(await vm.PrepareWindowCloseAsync(), vm.StatusMessage); }
+        return await ReplayRunsAsync(workspace, path, lists, decoders);
+    }
+
+    private static async Task<List<Guid>> RunRaceAsync(SeriesWorkspace workspace, MainViewModel vm, string local, string channel)
+    {
+        var desktop = channel == "desktop";
         vm.FollowTimingOrder = true;
         await using var client = new RaceClient(local, channel);
         await client.InitializeAsync();
@@ -157,6 +171,11 @@ public partial class DesktopWorkflowTests
             Assert.False(timing.IsActive);
         }
 
+        return lists;
+    }
+
+    private static async Task<string[]> ReplayRunsAsync(SeriesWorkspace workspace, string path, List<Guid> lists, AlgeDecoderFactory decoders)
+    {
         // Reconstruct from disk, including the original seven-decimal signals and the reverted jury decision.
         await workspace.OpenAsync(path);
         var facts = new List<string>();

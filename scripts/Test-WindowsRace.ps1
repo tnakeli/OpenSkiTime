@@ -8,6 +8,7 @@ $cli = Join-Path $package 'Cli/openskitime.exe'
 $desktop = Join-Path $package 'OpenSkiTime.Desktop.exe'
 $local = [IO.Directory]::CreateTempSubdirectory('OpenSkiTime-test-race-').FullName
 $file = Join-Path $local 'practice.ost'
+$desktopError = Join-Path $local 'desktop.err'
 $previousData = $env:OPENSKITIME_LOCAL_DATA
 $previousManifest = $env:OPENSKITIME_UPDATE_MANIFEST
 $app = $null
@@ -17,7 +18,7 @@ function Invoke-RaceCommand([string] $Command, [hashtable] $Fields = @{}) {
     foreach ($pair in $Fields.GetEnumerator()) { $options += @(('--' + $pair.Key), [string]$pair.Value) }
     $reply = & $cli $Command @options | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $reply.error -or $null -eq $reply.result) {
-        throw "$Command failed in the synthetic race. $($reply.error.code) $($reply.error.message)"
+        throw "$Command failed in the synthetic race (CLI exit $LASTEXITCODE). $($reply.error.code) $($reply.error.message)"
     }
     return $reply
 }
@@ -32,15 +33,24 @@ try {
     $env:OPENSKITIME_LOCAL_DATA = (New-Item -ItemType Directory -Path (Join-Path $local 'settings')).FullName
     $env:OPENSKITIME_UPDATE_MANIFEST = 'off'
     Set-Content -LiteralPath (Join-Path $env:OPENSKITIME_LOCAL_DATA 'ui-preferences.json') -Value '{"Version":1,"AiControl":true,"AiChanges":true}'
-    $app = Start-Process -FilePath $desktop -WorkingDirectory $package -WindowStyle Hidden -PassThru
+    $app = Start-Process -FilePath $desktop -WorkingDirectory $package -WindowStyle Hidden -PassThru -RedirectStandardError $desktopError
+    # Discovery happens during window construction. Wait for a reply from that exact instance.
+    # Only the first read can retry exit 5 (not_available). Never repeat a change.
     $deadline = [DateTimeOffset]::UtcNow.AddSeconds(45)
+    $instance = $null
     do {
-        if ($app.HasExited -or [DateTimeOffset]::UtcNow -ge $deadline) { throw 'The packaged desktop did not start.' }
-        Start-Sleep -Milliseconds 250
-        $running = @((& $cli instances --json | ConvertFrom-Json) | Where-Object { $_.processId -eq $app.Id })
-    } until ($running.Count -eq 1)
-    $instance = $running[0].instance
-    $status = Invoke-RaceCommand 'app.status'
+        if ($app.WaitForExit(250) -or [DateTimeOffset]::UtcNow -ge $deadline) { throw 'The packaged desktop did not become ready.' }
+        if (!$instance) {
+            $running = @((& $cli instances --json | ConvertFrom-Json) | Where-Object { $_.processId -eq $app.Id })
+            if ($LASTEXITCODE -ne 0) { throw 'The packaged CLI could not list instances.' }
+            if ($running.Count -ne 1) { continue }
+            $instance = $running[0].instance
+        }
+        $status = & $cli app.status --instance $instance --json | ConvertFrom-Json
+        if ($LASTEXITCODE -eq 5) { continue }
+        if ($LASTEXITCODE -ne 0 -or $status.result.instance -ne $instance) { throw 'The packaged desktop returned an invalid initial status.' }
+        break
+    } while ($true)
     if ($status.result.series -or $status.result.access -ne 'change') { throw 'Expected an empty, isolated desktop.' }
 
     Save-RaceChange 'devices.configure' (Invoke-RaceCommand 'devices.list') @{
@@ -78,6 +88,13 @@ try {
         throw 'The installed application did not preserve the expected time and rank.'
     }
     Write-Host 'The installed desktop and CLI completed a simulated race and read the result after reopening.'
+}
+catch {
+    if ($app -and $app.WaitForExit(1000)) {
+        Write-Host "The packaged desktop exited with code $($app.ExitCode)."
+        Get-Content -LiteralPath $desktopError -Tail 30 -ErrorAction SilentlyContinue | Write-Host
+    }
+    throw
 }
 finally {
     $env:OPENSKITIME_LOCAL_DATA = $previousData
