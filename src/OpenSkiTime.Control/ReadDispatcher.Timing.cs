@@ -128,7 +128,7 @@ public sealed partial class ReadDispatcher
 
     private static object Person(TimingResult row) => new
     {
-        bib = row.IsForerunner ? (int?)null : row.Bib, row.ForerunnerLetter, row.Entry.Entrant.Athlete.Surname, row.Entry.Entrant.Athlete.FirstName
+        bib = row.IsForerunner ? (int?)null : row.Bib, row.ForerunnerLetter, row.CompetitorId, row.Entry.Entrant.Athlete.Surname, row.Entry.Entrant.Athlete.FirstName
     };
 
     private static object Placing((RunPlacing Place, int? Rank) ranked)

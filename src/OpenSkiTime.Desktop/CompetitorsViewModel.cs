@@ -13,7 +13,25 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
     CategoryRulePresetStore? categoryRulePresetStore, HttpClient? informationHttp)
     : WorkspaceViewModel(views), IDisposable
 {
-    internal CompetitorDeskDetails? ShownDesk { get; set; }
+    internal CompetitorDeskDetails? ShownDesk
+    {
+        get;
+        set { field = value; RefreshAliases(); }
+    }
+
+    internal void RefreshAliases() => OnPropertyChanged(nameof(SelectedAliases));
+
+    public string? SelectedAliases
+    {
+        get
+        {
+            if (!Views.Control.AiPseudonyms || !Views.Control.AiControlEnabled || SelectedCompetitorRow?.Id is not { } id ||
+                ShownDesk?.Competitors.FirstOrDefault(x => x.Id == id) is not { } saved) { return null; }
+            var aliases = workspace.Session.Aliases;
+            var person = aliases.Competitor(id);
+            return aliases.Club(saved.Values.Club) is { } club ? $"{person}    {club}" : person;
+        }
+    }
     internal List<CompetitorGridRow> AllCompetitorRows { get; } = [];
     private readonly SemaphoreSlim _deskCommitGate = new(1, 1);
     internal CategoryRulePresetStore CategoryRulePresetStore { get; } = categoryRulePresetStore ?? new();
@@ -52,7 +70,8 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         }
     }
 
-    [ObservableProperty] private CompetitorGridRow? _selectedCompetitorRow;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SelectedAliases))]
+    private CompetitorGridRow? _selectedCompetitorRow;
     [ObservableProperty] private CategoryRuleDetails? _selectedCategoryRule;
     [ObservableProperty] private string _categoryLabel = string.Empty;
     [ObservableProperty] private string _categoryMinYearText = string.Empty;

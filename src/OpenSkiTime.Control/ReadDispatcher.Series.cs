@@ -1,3 +1,4 @@
+using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.AiControl;
@@ -6,13 +7,37 @@ public sealed partial class ReadDispatcher
 {
     private async Task<ControlReply> OverviewAsync(ReadQuery query, CancellationToken ct)
     {
-        Guid? id = null;
-        if (query.Args.Text("id") is { } identifier)
-        { id = Guid.TryParse(identifier, out var guid) ? guid : throw CommandArguments.Invalid("Give an ID from competitors.find."); }
+        var id = CompetitorId(query.Args, "id");
+        long? listRevision = null;
+        Guid? listCompetition = null;
+        if (query.Name == "competitors.show" && (id is null || query.Args.Text("competition") is not null ||
+            query.Args.Number("run") is not null || query.Args.Number("bib") is not null || query.Args.Text("list") is not null))
+        {
+            if (id is not null || query.Args.Text("competition") is not { } target ||
+                query.Args.Number("run") is not { } run || query.Args.Number("bib") is not { } bib)
+            { throw CommandArguments.Invalid("Give either an ID or a competition, run and bib."); }
+            var index = await workspace.ReadRaceIndexAsync(ct);
+            var competition = ReadQuery.Resolve(index, target);
+            listCompetition = competition.Id;
+            var deskLists = await workspace.ReadStartListsAsync(competition.Id, ct);
+            if (index.Revision != deskLists.SeriesRevision) { throw ReadQuery.Conflict(); }
+            var listId = query.Args.Id("list");
+            var lists = RaceSnapshot.Current(deskLists).Where(x => x.Plan.RunNumber == run &&
+                (listId is null || x.Id == listId)).ToArray();
+            if (lists.Length != 1 || lists[0].SourceNeedsRebuild)
+            { throw CommandArguments.Invalid("Choose one current start list from startlists.list."); }
+            var entriesOnList = lists[0].Plan.Entries.Where(x => x.Bib == bib).ToArray();
+            if (entriesOnList.Length != 1) { throw CommandArguments.Invalid("The bib must identify one starter."); }
+            id = entriesOnList[0].Entrant.CompetitorId;
+            listRevision = deskLists.SeriesRevision;
+        }
         var view = await workspace.ReadOverviewAsync(id, query.Name == "pdf.status", ct);
+        if (listRevision is not null && (view.Series.Revision != listRevision ||
+            ReadQuery.Resolve(view.Series, query.Args.Text("competition")!).Id != listCompetition))
+        { throw ReadQuery.Conflict(); }
         var series = view.Series;
         var desk = view.Desk;
-        var race = query.Args.Text("competition") is { } name ? ReadQuery.Resolve(series, name) : null;
+        var race = query.Name != "competitors.show" && query.Args.Text("competition") is { } name ? ReadQuery.Resolve(series, name) : null;
         query.Basis = query.Basis with { Series = series.Id, SeriesRevision = series.Revision, Competition = race?.Id };
         var entries = desk.Participations.Where(x => x.Participates);
         switch (query.Name)
@@ -37,7 +62,7 @@ public sealed partial class ReadDispatcher
                 var entered = entries.ToLookup(x => x.CompetitorId, x => x.CompetitionId);
                 var category = query.Args.Text("category");
                 return query.Page(desk.Competitors.Where(x => (race is null || entered[x.Id].Contains(race.Id))
-                        && Matches(x.Values, query.Args.Text("text")))
+                        && Matches(x.Id, x.Values, query.Args.Text("text")))
                     .OrderBy(x => x.Values.Surname, StringComparer.Ordinal).ThenBy(x => x.Values.FirstName, StringComparer.Ordinal)
                     .ThenBy(x => x.Id).Select(x => new
                     {
@@ -85,7 +110,15 @@ public sealed partial class ReadDispatcher
         }
     }
 
-    private static bool Matches(CompetitorValues athlete, string? text) => text is null ||
-        new[] { athlete.Surname + " " + athlete.FirstName, athlete.FirstName + " " + athlete.Surname, athlete.FederationCode,
-            athlete.Nation, athlete.Club }.Any(value => value?.Contains(text, StringComparison.OrdinalIgnoreCase) == true);
+    internal Guid? CompetitorId(CommandArguments args, string key) =>
+        Aliases is { } aliases && args.Text(key) is { } alias
+            ? aliases.FindCompetitor(alias) ?? throw ProtectedReplies.InvalidReference()
+            : args.Id(key);
+
+    private bool Matches(Guid id, CompetitorValues athlete, string? text) => text is null ||
+        (Aliases is { } aliases
+            ? aliases.FindCompetitor(text) == id || aliases.FindClub(text) is { } club && athlete.Club == club
+            : new[] { athlete.Surname + " " + athlete.FirstName, athlete.FirstName + " " + athlete.Surname,
+                athlete.FederationCode, athlete.Nation, athlete.Club }
+                .Any(value => value?.Contains(text, StringComparison.OrdinalIgnoreCase) == true));
 }

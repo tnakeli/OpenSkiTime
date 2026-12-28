@@ -24,9 +24,9 @@ public sealed partial class ControlDispatcher
         var desk = await workspace.ReadCompetitorDeskAsync(ct);
         var series = workspace.Session.Series ?? throw new SeriesConflictException();
         if (desk.Revision != stamp.SeriesRevision || target.SeriesId != series.Id) { throw new SeriesConflictException(); }
-        var id = args.Id("competitor");
+        var id = reads.CompetitorId(args, "competitor");
         var old = id is null ? null : desk.Competitors.SingleOrDefault(x => x.Id == id) ?? throw ReadQuery.Conflict();
-        var athlete = CompetitorFields(args, old?.Values, series.Values.EndDate.Year);
+        var athlete = CompetitorFields(args, old?.Values, series.Values.EndDate.Year, desk);
         var list = loadedList?.Invoke();
         var (points, info, offline) = LateEntryPoints.Resolve(run.List, desk, list, id, LateEntryPoints.VerifiedMatch(athlete, list));
         return new(target, command.Risk, "Late entry", athlete.Surname, args.Text("basis")!, edit,

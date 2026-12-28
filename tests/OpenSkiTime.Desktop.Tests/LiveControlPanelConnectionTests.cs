@@ -10,6 +10,17 @@ namespace OpenSkiTime.Tests;
 
 public sealed class LiveControlPanelConnectionTests
 {
+    // These tests set the session directly. The pipe server can accept the connection before
+    // the panel has created its writer. Its first status proves it can send a snapshot request.
+    private static async Task WaitForInitialStatusAsync(StreamReader reader)
+    {
+        var line = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.NotNull(line);
+        var status = JsonSerializer.Deserialize<ControlPanelOutput>(line, LiveJson.Options);
+        Assert.NotNull(status);
+        Assert.Null(status.SnapshotRequestId);
+    }
+
     [Fact]
     public async Task ReviewedStartChecksTheActualFormAndAnOldStartCannotUndoADetach()
     {
@@ -153,6 +164,7 @@ public sealed class LiveControlPanelConnectionTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await parent.WaitForConnectionAsync(timeout.Token);
         using var reader = new StreamReader(parent, leaveOpen: true);
+        await WaitForInitialStatusAsync(reader);
         var writer = new StreamWriter(parent, leaveOpen: true) { AutoFlush = true };
 
         var competition = Guid.NewGuid();
@@ -281,6 +293,7 @@ public sealed class LiveControlPanelConnectionTests
         var connectionTask = connection.RunAsync();
         await parent.WaitForConnectionAsync().WaitAsync(TimeSpan.FromSeconds(5));
         using var reader = new StreamReader(parent, leaveOpen: true);
+        await WaitForInitialStatusAsync(reader);
         var writer = new StreamWriter(parent, leaveOpen: true) { AutoFlush = true };
         async Task<LiveConnectionSettings> ReplyAsync(Guid competition, LiveSnapshot fresh)
         {
@@ -411,6 +424,7 @@ public sealed class LiveControlPanelConnectionTests
         var connectionTask = connection.RunAsync();
         await parent.WaitForConnectionAsync().WaitAsync(TimeSpan.FromSeconds(5));
         using var reader = new StreamReader(parent, leaveOpen: true);
+        await WaitForInitialStatusAsync(reader);
         var writer = new StreamWriter(parent, leaveOpen: true) { AutoFlush = true };
         var competitionId = Guid.NewGuid();
         var time = DateTimeOffset.UnixEpoch;

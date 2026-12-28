@@ -54,6 +54,7 @@ public partial class DesktopWorkflowTests
         var simulator = new TimingConnection(TimingSourceType.Simulator);
         settings.Save(new([new(TimingRole.Start, simulator, 0), new(TimingRole.Finish, simulator, 1)]));
         if (channel != "desktop") { preferences.SaveAiControl(true, true); }
+        if (channel == "mcp") { preferences.SaveAiPseudonyms(true); }
         var decoders = new AlgeDecoderFactory();
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(decoders), decoders);
         using var vm = new DesktopViewModels(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
@@ -93,6 +94,14 @@ public partial class DesktopWorkflowTests
                 else
                 {
                     var preview = await client.CallAsync("startlists.preview", new { competition, run });
+                    if (channel == "mcp")
+                    {
+                        var rows = preview.Result!.Value.GetProperty("rows").EnumerateArray().ToArray();
+                        Assert.Equal(6, rows.Length);
+                        Assert.Equal(6, rows.Select(x => x.GetProperty("bib").GetInt32()).Distinct().Count());
+                        Assert.Equal(Enumerable.Range(1, 6), rows.Select(x => x.GetProperty("position").GetInt32()));
+                        Assert.All(rows, x => Assert.StartsWith("Competitor ", x.GetProperty("competitorId").GetString(), StringComparison.Ordinal));
+                    }
                     await client.CallAsync("startlists.prepare", new { request_id = Guid.NewGuid(), basis = preview.Basis, competition, run });
                 }
             }

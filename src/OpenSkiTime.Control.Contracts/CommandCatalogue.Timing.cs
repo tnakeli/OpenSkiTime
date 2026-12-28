@@ -71,7 +71,9 @@ public static partial class CommandCatalogue
             new("surname", ParameterKind.Text, "Surname."), new("first_name", ParameterKind.Text, "First name."),
             new("year", ParameterKind.WholeNumber, "Birth year.") { Minimum = 1850 },
             new("code", ParameterKind.Text, "Federation code."), new("nation", ParameterKind.Text, "Three-letter nation."),
-            new("club", ParameterKind.Text, "Club."), new("gender", ParameterKind.Choice, "Competitor gender.") { Choices = ["Female", "Male", "Other"] }]);
+            new("club", ParameterKind.Text, "Club name or the exact Club alias supplied by the app."),
+            new("club_name", ParameterKind.Text, "Explicit real name beginning with Club, supplied directly by the operator. Omit club."),
+            new("gender", ParameterKind.Choice, "Competitor gender.") { Choices = ["Female", "Male", "Other"] }]);
         yield return new("timing.set-aside", RiskClass.Approval, "Keep training input in the previous list and create a fresh revision. Leave Timing first.",
             Saved, run);
         yield return new("timing.ignore-warning", RiskClass.Change, "Ignore the current B Clock warnings. A timing and later warnings are unchanged.",

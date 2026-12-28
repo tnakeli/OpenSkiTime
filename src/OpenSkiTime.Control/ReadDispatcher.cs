@@ -30,19 +30,34 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
     IControlAuditReader audit, Func<string, DesktopStatus> desktop,
     Func<PdfReportSource, PdfReportDescriptor, PdfReportStatus> pdfStatus, Func<ChangeRequests?>? changes = null,
     ControlFiles? files = null, ControlPreferences? preferences = null, SkiAlpProControl? skiAlpPro = null,
-    ControlPoints? points = null, ControlDevices? devices = null, ControlReports? reports = null, IPdfOutput? pdf = null) : IControlDispatcher
+    ControlPoints? points = null, ControlDevices? devices = null, ControlReports? reports = null, IPdfOutput? pdf = null,
+    bool pseudonymise = false) : IControlDispatcher
 {
     internal ControlDevices Devices => devices ?? throw new ControlException(ControlErrors.Blocked, "Device settings are unavailable.");
     internal ControlPoints Points => points is not null && changes?.Invoke() is not null ? points
         : throw new ControlException(ControlErrors.Blocked, "Local FIS list access requires change access in OpenSkiTime.");
     internal SkiAlpProControl TestImport => skiAlpPro ?? throw new ControlException(ControlErrors.Blocked, "Test import is unavailable.");
     internal ControlPreferences Preferences => preferences ?? throw new ControlException(ControlErrors.Blocked, "Local preferences are unavailable.");
-    public string? SeriesName => workspace.Session.Series?.Values.Name;
+    public string? SeriesName => pseudonymise ? null : workspace.Session.Series?.Values.Name;
+    internal SeriesAliases? Aliases => pseudonymise ? workspace.Session.Aliases : null;
+    internal async Task<ControlReply> RespondAsync(ControlRequest request, Func<Task<ControlReply>> execute)
+    {
+        if (Aliases is not { } aliases) { return await execute(); }
+        var reply = await ProtectedReplies.ExecuteAsync(request, aliases, execute);
+        if (!request.CanChange && request.Command != "requests.wait" && Aliases != aliases) { throw ReadQuery.Conflict(); }
+        return reply;
+    }
     internal ControlFiles Files => files is not null && changes?.Invoke() is not null ? files
         : throw new ControlException(ControlErrors.Blocked, "Local file access requires change access in OpenSkiTime.");
     private int _reading;
 
-    public async Task<ControlReply> ExecuteAsync(ControlHello client, ControlRequest request, CancellationToken ct)
+    public Task<ControlReply> ExecuteAsync(ControlHello client, ControlRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return RespondAsync(request, () => ReadRequestAsync(client, request, ct));
+    }
+
+    private async Task<ControlReply> ReadRequestAsync(ControlHello client, ControlRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(request);
@@ -50,6 +65,9 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
         { throw CommandArguments.Invalid("Give a request ID and a known read command."); }
 
         var args = new CommandArguments(command, request.Arguments);
+        if (pseudonymise && (request.Command == "competitors.find" && args.Text("category") is not null ||
+            request.Command == "timing.ranking" && args.Text("class") is not null))
+        { throw CommandArguments.Invalid("Class filters are unavailable with pseudonyms."); }
         if (request.Command == "requests.wait")
         {
             if (request.Id != args.RequestId) { throw CommandArguments.Invalid("Give the original request ID."); }
@@ -159,9 +177,11 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
         return query.Answer(new
         {
             query.Basis.Instance, version = ControlProtocol.Build, protocol = ControlProtocol.Version,
+            pseudonymised = pseudonymise,
             access = coordinator is null ? "read" : "change", pendingApprovals = coordinator?.Count ?? 0,
             openEditors = coordinator is null ? [] : session.Edits.Kinds,
-            series = session.Series is { } s ? new { s.Id, s.Values.Name, file = workspace.FilePath } : null,
+            series = session.Series is { } s ? new { s.Id, name = pseudonymise ? null : s.Values.Name,
+                file = pseudonymise ? null : workspace.FilePath } : null,
             session.Viewed, session.Armed, session.Published, timing
         });
     }

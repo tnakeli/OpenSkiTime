@@ -8,6 +8,7 @@ public sealed record UiPreferences(bool AdvancedMode, IReadOnlyList<PdfReportSco
     public bool AiControl { get; init; }
     public bool AiChanges { get; init; }
     public bool SkipAiApprovals { get; init; }
+    public bool AiPseudonyms { get; init; }
     public static UiPreferences Default { get; } = new(false, []);
 }
 
@@ -18,7 +19,7 @@ public sealed class UiPreferencesStore(string? directory = null)
     // TimingDetails came later still: a file without it reads as details hidden.
     internal string LocalDirectory => Path.GetDirectoryName(_path)!;
     private sealed record Document(int Version, bool AdvancedMode, string[]? CollapsedPdfGroups = null, bool TimingDetails = false,
-        bool AiControl = false, bool AiChanges = false, bool SkipAiApprovals = false);
+        bool AiControl = false, bool AiChanges = false, bool SkipAiApprovals = false, bool AiPseudonyms = false);
 
     public UiPreferences Load()
     {
@@ -30,7 +31,7 @@ public sealed class UiPreferencesStore(string? directory = null)
         return new(saved.AdvancedMode, Enum.GetValues<PdfReportScope>().Where(x => names.Contains(x.ToString(), StringComparer.Ordinal)).ToArray(),
             saved.TimingDetails)
         {
-            AiControl = saved.AiControl, AiChanges = saved.AiControl && saved.AiChanges,
+            AiPseudonyms = saved.AiPseudonyms, AiControl = saved.AiControl, AiChanges = saved.AiControl && saved.AiChanges,
             SkipAiApprovals = saved.AiControl && saved.AiChanges && saved.SkipAiApprovals
         };
     }
@@ -40,6 +41,8 @@ public sealed class UiPreferencesStore(string? directory = null)
     public void SaveAdvancedMode(bool advancedMode) => Update(x => x with { AdvancedMode = advancedMode });
 
     public void SaveTimingDetails(bool timingDetails) => Update(x => x with { TimingDetails = timingDetails });
+
+    public void SaveAiPseudonyms(bool enabled) => Update(x => x with { AiPseudonyms = enabled });
 
     public void SaveAiControl(bool enabled, bool changes = false, bool skipApprovals = false) => Update(x => x with
     {
@@ -88,7 +91,7 @@ public sealed class UiPreferencesStore(string? directory = null)
             {
                 JsonSerializer.Serialize(stream, new Document(1, preferences.AdvancedMode,
                     preferences.CollapsedPdfGroups.Select(x => x.ToString()).ToArray(), preferences.TimingDetails,
-                    preferences.AiControl, preferences.AiChanges, preferences.SkipAiApprovals));
+                    preferences.AiControl, preferences.AiChanges, preferences.SkipAiApprovals, preferences.AiPseudonyms));
                 stream.Flush(flushToDisk: true);
             }
             File.Move(temporary, _path, overwrite: true);

@@ -17,6 +17,10 @@ public sealed class RaceSession
     private SeriesDetails? _series;
     private RunSelection? _viewed;
     private long _generation;
+    private SeriesAliases _aliases = new();
+
+    /// <summary>One set per opening, shared by local clients of this window. Never stored in the event file.</summary>
+    public SeriesAliases Aliases => Volatile.Read(ref _aliases);
     private Guid? _published;
     private string _operatorText;
     private volatile bool _timingVisible;
@@ -123,13 +127,13 @@ public sealed class RaceSession
 
     internal void Opened(SeriesDetails details)
     {
-        lock (_change) { _generation++; _published = null; Volatile.Write(ref _series, details); Volatile.Write(ref _viewed, null); }
+        lock (_change) { _generation++; Volatile.Write(ref _aliases, new()); _published = null; Volatile.Write(ref _series, details); Volatile.Write(ref _viewed, null); }
         Changes.Publish(SessionScope.All);
     }
 
     internal void Closed()
     {
-        lock (_change) { _generation++; _published = null; Volatile.Write(ref _series, null); Volatile.Write(ref _viewed, null); }
+        lock (_change) { _generation++; Volatile.Write(ref _aliases, new()); _published = null; Volatile.Write(ref _series, null); Volatile.Write(ref _viewed, null); }
         Changes.Publish(SessionScope.All);
     }
 

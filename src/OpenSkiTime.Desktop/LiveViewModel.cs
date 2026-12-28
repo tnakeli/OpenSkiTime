@@ -32,6 +32,7 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasLiveTimingError))] private string _liveTimingError = "";
     public bool HasLiveTimingError => !string.IsNullOrEmpty(LiveTimingError);
     private readonly SemaphoreSlim _liveControlGate = new(1,1);
+    internal bool LiveControlBusy => _liveControlGate.CurrentCount == 0;
     private DispatcherTimer? _liveTimer;
     internal Action<string>? LaunchLivePanel { get; set; }
     // What the panel was given last. It outlives the open file for a moment: the change of it is what moves or stops the channels.
@@ -388,14 +389,14 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
         {
             if (_liveGeneration != workspace.Session.Generation)
             {
-                if (_liveControlGate.CurrentCount > 0) { _ = RunLiveControlAsync(EndPanelAsync); }
+                if (!LiveControlBusy) { _ = RunLiveControlAsync(EndPanelAsync); }
                 return;
             }
             if (_stagingLive) { return; }
             ApplyLivePanelState(LivePanel.State, LivePanel.IsConnected);
             if (!LivePanel.IsConnected)
             {
-                if (_liveControlGate.CurrentCount > 0) { ReleaseLiveDestination(); }
+                if (!LiveControlBusy) { ReleaseLiveDestination(); }
                 return;
             }
             if (PreDrawCompetition is { } preDraw)
@@ -407,7 +408,7 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
                 else
                 {
                     if (Views.Timing.TimingCompetition?.Id == preDraw.Id && workspace.Timing?.ReadProjection() is { } next
-                        && next.List.Id == Views.Timing.TimingList?.Id && next.Snapshot.StartOrder.Count > 0 && _liveControlGate.CurrentCount > 0)
+                        && next.List.Id == Views.Timing.TimingList?.Id && next.Snapshot.StartOrder.Count > 0 && !LiveControlBusy)
                     { _ = RunLiveControlAsync(BuildLiveSnapshotAsync); }
                     // Documents are shared before the draw too: series PDFs, competition PDFs and generated entry lists.
                     Views.PdfFactory.OfferLivePdfsWhenDue(preDraw.Id, workspace.Timing, null);
@@ -416,7 +417,7 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
             }
             if (LiveCompetitionId != Views.Timing.TimingCompetition?.Id)
             {
-                if (_liveControlGate.CurrentCount == 0 || DateTimeOffset.UtcNow < _liveSwitchRetryAt) { return; }
+                if (LiveControlBusy || DateTimeOffset.UtcNow < _liveSwitchRetryAt) { return; }
                 LiveCompetitionId = Views.Timing.TimingCompetition?.Id; _liveSnapshot = null;
                 LivePanel.ClearSnapshot();
                 Views.PdfFactory.ResetLiveOffer();

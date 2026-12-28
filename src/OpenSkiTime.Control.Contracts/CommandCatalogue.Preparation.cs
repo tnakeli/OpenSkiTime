@@ -132,13 +132,14 @@ public static partial class CommandCatalogue
         yield return new("competitions.remove", RiskClass.Approval, "Remove an existing race.", Saved,
             RequestId, Basis("competitions.show"), s_competition);
 
-        CommandParameter competitor = new("id", ParameterKind.Text, "Competitor ID from competitors.find. Omit to add a new person.");
+        CommandParameter competitor = new("id", ParameterKind.Text, "Competitor ID or alias from competitors.show. Omit to add a new person.");
         yield return new("competitors.save", RiskClass.Change, "Add or edit a competitor and optionally change one race entry. Omitted fields keep their saved values.",
             Saved, RequestId, Basis("competitors.show for edits or series.show for additions"), competitor,
             new("surname", ParameterKind.Text, "Surname."), new("first_name", ParameterKind.Text, "First name."),
             new("year", ParameterKind.WholeNumber, "Birth year.") { Minimum = 1850 },
             new("code", ParameterKind.Text, "Federation code. Changing it clears the old athlete's points."),
-            new("nation", ParameterKind.Text, "Three-letter nation."), new("club", ParameterKind.Text, "Club."),
+            new("nation", ParameterKind.Text, "Three-letter nation."), new("club", ParameterKind.Text, "Club name or the exact Club alias supplied by the app."),
+            new("club_name", ParameterKind.Text, "Explicit real name beginning with Club, supplied directly by the operator. Omit club."),
             new("gender", ParameterKind.Choice, "Competitor gender.") { Choices = ["Female", "Male", "Other"] },
             new("clear", ParameterKind.Choice, "Explicitly erase one optional field.") { Choices = ["first_name", "year", "code", "nation", "club", "gender"] },
             s_competition with { Required = false, Description = "Race to enter or withdraw from. Supply entered too." },

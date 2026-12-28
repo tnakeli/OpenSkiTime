@@ -9,7 +9,10 @@ namespace OpenSkiTime.Application;
 /// (DNS, DNF, DSQ, NPS) and, for a disqualification, its gate or reason.
 /// </summary>
 public sealed record ClassResultRow(int? Rank, int Bib, CompetitorValues Athlete, IReadOnlyList<string> RunTimes,
-    long? TotalHundredths, string Difference, string Status, TimingStatus? Outcome = null, int OutcomeRun = 0, string Detail = "");
+    long? TotalHundredths, string Difference, string Status, TimingStatus? Outcome = null, int OutcomeRun = 0, string Detail = "")
+{
+    public Guid CompetitorId { get; init; }
+}
 public sealed record ClassResultGroup(string Class, IReadOnlyList<ClassResultRow> Rows)
 {
     public IEnumerable<ClassResultRow> Classified => Rows.Where(x => x.TotalHundredths is not null);
@@ -70,7 +73,8 @@ public static class ClassResultsBuilder
             }
             var className = entry.Entrant.Class.Length > 0 ? entry.Entrant.Class : source.Desk.Categories.Count == 0 ? string.Empty
                 : CategoryResolver.Resolve(entry.Entrant.Athlete, source.Desk.Categories);
-            rows.Add((className, new(null, entry.Bib, entry.Entrant.Athlete, times, total, string.Empty, status, outcome, outcomeRun, detail)));
+            rows.Add((className, new(null, entry.Bib, entry.Entrant.Athlete, times, total, string.Empty, status, outcome, outcomeRun, detail)
+                { CompetitorId = entry.Entrant.CompetitorId }));
         }
         // Classes in the order they start.
         var order = starters.Select(x => x.Entrant.Class).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();

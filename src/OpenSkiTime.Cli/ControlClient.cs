@@ -33,7 +33,15 @@ public sealed class ControlClient(string localData, string channel, string clien
         var records = Instances();
         // Never silently switch to another application when the intended instance is busy, updating or closing.
         if (instance is null && records.Count > 1)
-        { throw new ControlException(ControlErrors.Invalid, "Several applications are open. Choose an instance: " + string.Join(", ", records.Select(x => x.Instance))); }
+        {
+            // Giving an assistant every ID here encouraged it to open each race to decide which one to use.
+            if (channel == "mcp")
+            {
+                throw new ControlException(ControlErrors.Invalid,
+                    "Several windows are open. Ask the operator for the Instance ID in Settings → AI control in the intended window before reading any race.");
+            }
+            throw new ControlException(ControlErrors.Invalid, "Several applications are open. Choose an instance: " + string.Join(", ", records.Select(x => x.Instance)));
+        }
         return records.FirstOrDefault(x => instance is null || instance == x.Instance) ??
             throw new ControlException(ControlErrors.NotAvailable, "Open OpenSkiTime and turn on AI control in Settings. Check the instance ID if supplied.");
     }

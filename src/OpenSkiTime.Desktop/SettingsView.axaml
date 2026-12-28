@@ -257,6 +257,11 @@
        <TextBlock Classes="supportingText" TextWrapping="Wrap"
                   Text="Your AI client may send personal data to its provider. Check its privacy settings before enabling access. You are responsible for the data you share."/>
        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Text="Pseudonyms hide names and clubs in CLI and MCP replies. Bibs and results can still identify people. Files you share directly are outside this setting. Switching renews the window ID."
+                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Name="ToggleAiPseudonymsButton" Content="{Binding Views.Control.PseudonymsAction}" Command="{Binding Views.Control.ToggleAiPseudonymsCommand}"/>
+       </Grid>
+       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <StackPanel VerticalAlignment="Center">
          <TextBlock Name="AiControlStatusText" Text="{Binding Views.Control.AiControlStatus}" TextWrapping="Wrap"/>
          <SelectableTextBlock Text="{Binding Views.Control.AiControlInstance}" IsVisible="{Binding Views.Control.AiControlEnabled}" Classes="supportingText"/>
