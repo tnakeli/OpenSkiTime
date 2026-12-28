@@ -10,6 +10,41 @@ namespace OpenSkiTime.Tests;
 public sealed partial class ControlChangeTests
 {
     [Fact]
+    public async Task TimingLateEntryRefreshesTheRunAndSettingAsidePreservesTrainingEvidence()
+    {
+        _allow = true;
+        var path = Path.Combine(_root.FullName, "training.ost");
+        var saved = await TimingStorageTests.SeedAsync(_workspace, path, 2);
+        var list = saved.Id;
+        var competition = saved.Plan.Competition.ShortLabel;
+        const int run = 1;
+        var target = new { competition, run, list };
+        _workspace.Session.TimingVisible = true;
+        var timing = _workspace.Timing!;
+        await timing.SelectRunAsync(list);
+        var simulator = new SimulatorTimingSource();
+        await timing.StartAsync(simulator, new("Training", "Synthetic", TimingRulesTests.Date, Simulation: true), "Operator");
+        await timing.HoldAllAsync();
+        Task<string> Read() => Basis("timing.state", target);
+        await Change("timing.late-entry", new { request_id = Guid.NewGuid(), basis = await Read(), competition, run, list,
+            reason = "Late arrival", position = 3, bib = 8, surname = "Late", first_name = "Synthetic", year = 2000,
+            code = "990001", nation = "FIN", gender = "Female", missing_points = true, jury = "Jury minute 01" });
+        Assert.Equal(8, timing.Snapshot!.StartOrder[^1]);
+        await simulator.PulseAndSaveAsync(0, TimeSpan.FromHours(11).Ticks, TestContext.Current.CancellationToken);
+        var blocked = new { request_id = Guid.NewGuid(), basis = await Read(), competition, run, list };
+        Assert.Equal(ControlErrors.Blocked, (await Send("timing.set-aside", blocked, blocked.request_id)).Error?.Code);
+        await timing.StopAsync();
+        _workspace.Session.TimingVisible = false;
+        await Change("timing.set-aside", new { request_id = Guid.NewGuid(), basis = await Read(), competition, run, list });
+        await _workspace.OpenAsync(path);
+        Assert.Single((await _workspace.ReadTimingAsync(list)).Packets);
+        var next = (await _workspace.ReadStartListsAsync(saved.Plan.CompetitionId)).Revisions.MaxBy(x => x.Revision)!;
+        Assert.Equal(saved.Revision + 1, next.Revision);
+        Assert.Equal(3, next.Plan.Entries.Count);
+        Assert.Empty((await _workspace.ReadTimingAsync(next.Id)).Packets);
+    }
+
+    [Fact]
     public async Task TimingEetCommitsOnlyThePreviewedCalculationAndKeepsTheReferenceEvidence()
     {
         _allow = true;

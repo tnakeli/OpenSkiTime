@@ -6,6 +6,36 @@ namespace OpenSkiTime.AiControl;
 
 public sealed partial class ControlDispatcher
 {
+    private async Task<PreparedChange> PrepareTimedListAsync(ControlHello client, ControlCommand command,
+        ControlRequest request, CancellationToken ct)
+    {
+        var args = new CommandArguments(command, request.Arguments);
+        if (request.Id != args.RequestId) { throw CommandArguments.Invalid("The request IDs do not match."); }
+        var (run, stamp, target, _) = await reads.TimingTargetAsync(client.Instance, args, eet: false, ct);
+        var edit = new OpenEdit(EditorKind.StartList, Competition: target.CompetitionId);
+        if (command.Name == "timing.set-aside")
+        {
+            if (workspace.Session.TimingVisible || workspace.Timing?.IsActive == true || workspace.Auxiliary?.IsActive == true || !TimingReplay.UsesTraining(run.Source))
+            { throw new TimingBlockedException("Choose a training run and leave Timing first."); }
+            return new(target, command.Risk, "Set training aside",
+                $"{run.List.Plan.Competition.ShortLabel} · Run {target.Run} · preserve {run.Source.Packets.Count} packets on list revision {run.List.Revision} and create a new list.",
+                args.Text("basis")!, edit, (context, token) => workspace.SetTrainingAsideAsync(stamp.ListId, stamp.SeriesRevision, context, token));
+        }
+        var desk = await workspace.ReadCompetitorDeskAsync(ct);
+        var series = workspace.Session.Series ?? throw new SeriesConflictException();
+        if (desk.Revision != stamp.SeriesRevision || target.SeriesId != series.Id) { throw new SeriesConflictException(); }
+        var id = args.Id("competitor");
+        var old = id is null ? null : desk.Competitors.SingleOrDefault(x => x.Id == id) ?? throw ReadQuery.Conflict();
+        var athlete = CompetitorFields(args, old?.Values, series.Values.EndDate.Year);
+        var list = loadedList?.Invoke();
+        var (points, info, offline) = LateEntryPoints.Resolve(run.List, desk, list, id, LateEntryPoints.VerifiedMatch(athlete, list));
+        return new(target, command.Risk, "Late entry", athlete.Surname, args.Text("basis")!, edit,
+            (context, token) => workspace.AddLateCompetitorAsync(new(stamp.ListId, desk.Revision, id, athlete,
+                args.Text("class") ?? "", args.Number("bib")!.Value, args.Number("position")!.Value, context.Operator, args.Text("reason")!,
+                context.At, args.Text("jury"), args.Flag("missing_points") == true, offline ? points : null, offline ? info : null),
+                context with { Timing = stamp }, token));
+    }
+
     private async Task<PreparedChange> PrepareCorrectionAsync(ControlHello client, ControlCommand command,
         ControlRequest request, CancellationToken ct)
     {

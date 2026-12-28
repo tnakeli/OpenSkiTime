@@ -207,6 +207,13 @@ public sealed partial class MainViewModel
             if (CanRefresh && generation == workspace.Session.Generation && changes.Scopes.HasFlag(SessionScope.Timing) &&
                 workspace.Session.TimingVisible && workspace.Timing?.ListId is not null)
             {
+                if (workspace.Timing.ReadProjection() is { } current && _timingList?.Id == current.List.Id &&
+                    _timingList != current.List)
+                {
+                    _timingList = current.List;
+                    RefreshTiming();
+                    PollLiveTiming();
+                }
                 await LoadTimingForerunnersAsync(keepEditorDraft: ShowForerunnerEditor);
             }
             if (!CanRefresh || previous != _desk || generation != workspace.Session.Generation ||

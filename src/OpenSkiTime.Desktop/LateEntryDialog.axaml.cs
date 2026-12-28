@@ -71,14 +71,7 @@ public sealed partial class LateEntryDialog : Window
         matches.IsVisible = query.Length > 0;
     }
 
-    private FisAthlete? VerifiedFisMatch(CompetitorValues saved)
-    {
-        if (saved.FederationCode is not { } code || _fisList?.Athletes.GetValueOrDefault(code) is not { } fis) { return null; }
-        return string.Equals(fis.Surname, saved.Surname, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(fis.FirstName, saved.FirstName, StringComparison.OrdinalIgnoreCase)
-            && fis.BirthYear == saved.BirthYear && fis.Gender == saved.Gender
-            && string.Equals(fis.Nation, saved.Nation, StringComparison.OrdinalIgnoreCase) ? fis : null;
-    }
+    private FisAthlete? VerifiedFisMatch(CompetitorValues saved) => LateEntryPoints.VerifiedMatch(saved, _fisList);
 
     private void MatchSelected(object? sender, SelectionChangedEventArgs e)
     {
@@ -143,23 +136,7 @@ public sealed partial class LateEntryDialog : Window
         => points?.For(CompetitorFisPoints.DisciplineCode(_list.Plan.Competition.Discipline));
 
     private (CompetitorFisPoints? Points, FisPointsListInfo? Info, bool FromOffline) ResolvePoints(Match? match)
-    {
-        var saved = match?.Id is { } id ? _desk.FisPointsOf(id) : null;
-        var savedInfo = saved is null ? null : _desk.PointsList(saved.ListCode);
-        if (savedInfo is null || (IsFis && saved?.ListCode == CompetitorFisPoints.GeneralListCode))
-        { saved = null; savedInfo = null; }
-        var list = _fisList;
-        if (list is not null && match?.Fis is { } fis)
-        {
-            var points = CompetitorFisPoints.FromList(list.ListCode, fis.Points);
-            var info = new FisPointsListInfo(list.ListCode, list.Name, list.ValidFrom, list.ValidTo, list.PenaltyRules);
-            if (saved is null || (IsFis && DisciplinePoints(points) is not null
-                && (DisciplinePoints(saved) is null || (_list.Plan.PointsList.IsSameEdition(info.ToSource())
-                    && !_list.Plan.PointsList.IsSameEdition(savedInfo?.ToSource())))))
-            { return (points, info, true); }
-        }
-        return (saved, savedInfo, false);
-    }
+        => LateEntryPoints.Resolve(_list, _desk, _fisList, match?.Id, match?.Fis);
 
     private void ClassChanged(object? sender, SelectionChangedEventArgs? e)
     {

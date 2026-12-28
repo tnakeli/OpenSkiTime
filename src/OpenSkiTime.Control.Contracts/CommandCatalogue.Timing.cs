@@ -48,6 +48,18 @@ public static partial class CommandCatalogue
             Saved, [.. run, why, new("audit", ParameterKind.Text, "Decimal decision ID from timing.history.") { Required = true }]);
         yield return new("timing.history", RiskClass.Read, "Inspect timing decision IDs and sources, newest first.",
             "audit rows with decision details, reasons and undo references.", s_timingCompetition, s_timingRun, s_list, s_limit, s_cursor);
+        yield return new("timing.late-entry", RiskClass.Change, "Add a late competitor to the current Run 1 list, preserving existing race evidence.",
+            Saved, [.. run, bib, why, new("position", ParameterKind.WholeNumber, "Starting position after those already timed.") { Required = true, Minimum = 1 },
+            new("class", ParameterKind.Text, "Saved class label, if the race has classes."),
+            new("jury", ParameterKind.Text, "Jury decision reference."),
+            new("missing_points", ParameterKind.YesNo, "Explicitly acknowledge missing points on the draw edition."),
+            new("competitor", ParameterKind.Text, "Saved competitor ID. For a new person give their details instead."),
+            new("surname", ParameterKind.Text, "Surname."), new("first_name", ParameterKind.Text, "First name."),
+            new("year", ParameterKind.WholeNumber, "Birth year.") { Minimum = 1850 },
+            new("code", ParameterKind.Text, "Federation code."), new("nation", ParameterKind.Text, "Three-letter nation."),
+            new("club", ParameterKind.Text, "Club."), new("gender", ParameterKind.Choice, "Competitor gender.") { Choices = ["Female", "Male", "Other"] }]);
+        yield return new("timing.set-aside", RiskClass.Approval, "Keep training input in the previous list and create a fresh revision. Leave Timing first.",
+            Saved, run);
         yield return new("timing.open", RiskClass.Change, "Open the saved run in Timing. The same rules as opening Timing in the window apply, including HOLD.",
             Saved, run);
         yield return new("timing.start", RiskClass.Change, "Start receiving on the visible run with the saved devices. All positions start on HOLD.",

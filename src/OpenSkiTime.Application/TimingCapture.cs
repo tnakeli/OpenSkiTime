@@ -443,12 +443,13 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         finally { _state.Release(); }
     }
 
-    internal async Task<DeskMutationResult<StartListRevision>> AddLateCompetitorAsync(Guid listId,
+    internal async Task<DeskMutationResult<StartListRevision>> AddLateCompetitorAsync(Guid listId, CommandContext context,
         Func<LateEntryTimingState?, CancellationToken, Task<DeskMutationResult<StartListRevision>>> commit, CancellationToken ct)
     {
         await _state.WaitAsync(ct);
         try
         {
+            if (_list?.Id == listId) { CheckCorrection(context); }
             if (IsActive && _list?.Id != listId)
             { throw new DomainValidationException("Select the active timing run before adding a competitor."); }
             // During capture a raw packet may already be durable and still be waiting for this lock for attribution.
