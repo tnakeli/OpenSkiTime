@@ -7,7 +7,7 @@ using OpenSkiTime.Application;
 namespace OpenSkiTime.Persistence;
 
 /// <summary>Read-only, paged projections over existing history. No schema changes or write pragmas.</summary>
-public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory = null) : IAuditTrailReader
+public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory = null) : IControlAuditReader
 {
     private sealed record Source(string Table, AuditArea Area, string From, string Time = "NULL",
         string CompetitionId = "NULL", string Run = "NULL", string Operator = "''", string Bib = "NULL",
@@ -211,6 +211,45 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
         if (hasMore) { records.RemoveAt(records.Count - 1); }
         var last = records.LastOrDefault();
         return new(records, hasMore && last is not null ? new(last.TimeTicks, last.Reference.Source, last.Reference.RowId) : null);
+    }
+
+    public async Task<AuditFields> ReadFieldsAsync(string path, AuditReference reference, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        var source = s_sources.SingleOrDefault(x => x.Table == reference.Source) ?? throw new ArgumentException("Unknown source.", nameof(reference));
+        await using var connection = await OpenAsync(path, ct);
+        using var transaction = connection.BeginTransaction(deferred: true);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"{source.Detail ?? $"SELECT * FROM {source.Table} t"} WHERE t.rowid=$id AND ($key IS NULL OR {IdentitySql(source.Table)}=$key)";
+        command.Parameters.AddWithValue("$id", reference.RowId);
+        command.Parameters.AddWithValue("$key", (object?)reference.StoredKey ?? DBNull.Value);
+        using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) { throw new SeriesConflictException(); }
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal);
+        for (var i = 0; i < reader.FieldCount; i++)
+        {
+            var name = reader.GetName(i);
+            if (name is "Id" or "RequestId" or "Operator" or "Reason" or "Channel" or "Command" or "Event" or "At"
+                or "Client" or "ClientVersion" or "CompetitionId" or "CompetitorId" or "SeriesId" or "Run" or "RunId"
+                or "ListId" or "SessionId" or "Revision" or "SavedAt" or "CreatedAt" or "ApprovedAt" or "ApprovedBy"
+                or "StartedAt" or "StoppedAt" or "CleanStop" or "Role" or "Sequence" or "Protocol" or "ReceivedAt"
+                or "Bib" or "Position" or "Surname" or "FirstName" or "Nation" or "Club" or "FederationCode"
+                or "BirthYear" or "Gender" or "Label" or "Name" or "ShortLabel" or "Date" or "Discipline" or "Number"
+                or "Status" or "ReversesId" or "BeforeJson" or "AfterJson" or "Text" or "Participates" or "ImportedBib"
+                || source.Table == "ChangeLog" && name == "Details")
+            { values[name] = reader.IsDBNull(i) ? null : Convert.ToString(reader.GetValue(i), CultureInfo.InvariantCulture); }
+        }
+        reader.Close();
+        var links = new List<AuditLink>();
+        if (source.Table == "ChangeLog" && values.GetValueOrDefault("Details") is { } details)
+        {
+            try { await AppendChangedRowsAsync(command, details, new StringBuilder(), links, ct); }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
+            { /* Damaged records keep the original text, without inferred links. */ }
+        }
+        else if (source.Area != AuditArea.RawTiming) { await AppendChangesOfRowAsync(command, source.Table, reference.RowId, links, ct); }
+        return new(values, links);
     }
 
     public async Task<AuditDetail> ReadDetailAsync(string path, AuditReference reference, CancellationToken ct = default)

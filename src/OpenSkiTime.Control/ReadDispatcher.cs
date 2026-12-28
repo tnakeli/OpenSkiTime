@@ -1,0 +1,103 @@
+using OpenSkiTime.Application;
+using OpenSkiTime.Domain;
+
+namespace OpenSkiTime.Control;
+
+public sealed record DeviceStatus(string Role, string Device, string Connection, int Channel, bool Receiving, DateTimeOffset? LastImpulse);
+public sealed record LiveChannelStatus(string Channel, string State, string? PublicAddress, bool HasError);
+
+/// <summary>Saved settings and operational indicators only. No pending edits, credentials or diagnostic text.</summary>
+public sealed record DesktopStatus
+{
+    public IReadOnlyList<string> RecentFiles { get; init; } = [];
+    public IReadOnlyList<DeviceStatus> Devices { get; init; } = [];
+    public IReadOnlyList<string> Ports { get; init; } = [];
+    public IReadOnlyList<LiveChannelStatus> Channels { get; init; } = [];
+    public IReadOnlyList<SetupItem> TimingReportSetup { get; init; } = [];
+}
+
+public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDecoderFactory decoders,
+    IControlAuditReader audit, Func<DesktopStatus> desktop,
+    Func<PdfReportSource, PdfReportDescriptor, PdfReportStatus> pdfStatus) : IControlDispatcher
+{
+    public string? SeriesName => workspace.Session.Series?.Values.Name;
+    private int _reading;
+
+    public async Task<ControlReply> ExecuteAsync(ControlHello client, ControlRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Id == Guid.Empty || CommandCatalogue.Find(request.Command) is not { Risk: RiskClass.Read } command)
+        { throw CommandArguments.Invalid("Give a request ID and a known read command."); }
+
+        var args = new CommandArguments(command, request.Arguments);
+        var session = workspace.Session;
+        var generation = session.Generation;
+        var series = session.Series;
+        var query = new ReadQuery(request, args, new(client.Instance, generation, series?.Id, series?.Revision));
+        ct.ThrowIfCancellationRequested();
+
+        try
+        {
+            var answer = await ReadAsync(query, session, command, ct);
+            return generation == session.Generation ? answer : throw ReadQuery.Conflict();
+        }
+        catch (SeriesConflictException) { throw ReadQuery.Conflict(); }
+        catch (DomainValidationException) { throw new ControlException(ControlErrors.Blocked, "Check the selected race and its saved data in OpenSkiTime."); }
+        catch (SeriesFileException) { throw new ControlException(ControlErrors.Failed, "Could not read the open event file. Check storage in OpenSkiTime."); }
+    }
+
+    private async Task<ControlReply> ReadAsync(ReadQuery query, RaceSession session, ControlCommand command, CancellationToken ct)
+    {
+        if (query.Name == "app.status") { return Status(query, session); }
+        if (query.Name == "series.recent") { return query.Answer(new { files = desktop().RecentFiles }); }
+        if (query.Name == "devices.list")
+        {
+            var state = desktop();
+            return query.Answer(new { state.Devices, state.Ports });
+        }
+        if (query.Name == "live.status") { return query.Answer(new { session.Published, desktop().Channels }); }
+        if (session.Series is null) { throw new ControlException(ControlErrors.Blocked, "Open an event series in OpenSkiTime first."); }
+        var readers = Interlocked.Increment(ref _reading);
+        try
+        {
+            if (readers > 2 || CaptureNeedsStorage())
+            { throw new ControlException(ControlErrors.Blocked, "The application is busy. Check app.status and retry when storage has caught up."); }
+            return command.Area switch
+            {
+                "series" or "competitors" or "categories" or "points" => await OverviewAsync(query, ct),
+                "competitions" when query.Name == "competitions.list" => await OverviewAsync(query, ct),
+                "pdf" when query.Args.Text("competition") is null => await OverviewAsync(query, ct),
+                "audit" => await AuditAsync(query, ct),
+                _ => await RaceAsync(query, ct)
+            };
+        }
+        finally { Interlocked.Decrement(ref _reading); }
+    }
+
+    private bool CaptureNeedsStorage()
+    {
+        if (workspace.Timing is { Pending: >= 512 } or { Pending: > 0, Fault: not null }) { return true; }
+        return workspace.Auxiliary is { } aux && Enum.GetValues<AuxiliaryTimingRole>()
+            .Any(role => aux.State(role) is { Pending: >= 512 } or { Pending: > 0, Fault: not null });
+    }
+
+    private ControlReply Status(ReadQuery query, RaceSession session)
+    {
+        var primary = workspace.Timing;
+        var support = workspace.Auxiliary;
+        var timing = new
+        {
+            active = primary?.IsActive ?? false, stopping = primary?.IsStopping ?? false,
+            pending = primary?.Pending ?? 0, fault = primary?.Fault is not null,
+            roles = support is null ? [] : Enum.GetValues<AuxiliaryTimingRole>().Select(support.State)
+                .Select(x => new { x.Role, x.ListId, x.IsActive, x.IsReceiving, x.Pending, fault = x.Fault is not null }).ToArray()
+        };
+        return query.Answer(new
+        {
+            query.Basis.Instance, version = ControlProtocol.Build, protocol = ControlProtocol.Version,
+            series = session.Series is { } s ? new { s.Id, s.Values.Name, file = workspace.FilePath } : null,
+            session.Viewed, session.Armed, session.Published, timing
+        });
+    }
+}

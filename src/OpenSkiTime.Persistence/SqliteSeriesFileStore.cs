@@ -396,8 +396,11 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         try
         {
             await db.Database.OpenConnectionAsync(ct);
-            await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL", ct);
-            await db.Database.ExecuteSqlRawAsync("PRAGMA synchronous=FULL", ct);
+            if (mode != SqliteOpenMode.ReadOnly)
+            {
+                await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL", ct);
+                await db.Database.ExecuteSqlRawAsync("PRAGMA synchronous=FULL", ct);
+            }
             await db.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys=ON", ct);
             // Schema objects may not call functions with side effects (defense in depth behind the schema check on open).
             await db.Database.ExecuteSqlRawAsync("PRAGMA trusted_schema=OFF", ct);

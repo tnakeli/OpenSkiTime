@@ -17,6 +17,13 @@ public enum RaceParts
 
 public sealed record TimingReportFile(ApprovedTimingReport File, TimingReportSubmission? Submission);
 
+public sealed record ListedRun(Guid CompetitionId, int Number, Guid ListId, int Revision);
+public sealed record StartPlace(Guid ListId, int Position, int Bib);
+
+/// <summary>One consistent view of the desk, current lists and, when requested, one competitor's places.</summary>
+public sealed record SeriesOverview(SeriesDetails Series, CompetitorDeskDetails Desk, IReadOnlyList<ListedRun> Runs,
+    IReadOnlyList<StartPlace> Places, PdfFactorySettings? PdfSettings);
+
 /// <summary>
 /// What is saved about one race, read from the event file at one moment. Timing decisions leave the series revision as it
 /// is, so parts read one after another could belong to different moments without anybody noticing.
@@ -48,12 +55,17 @@ public sealed record RaceSnapshot(string FilePath, SeriesDetails Series, Competi
 
 public interface IRaceSnapshotStore
 {
+    Task<SeriesOverview> ReadOverviewAsync(Guid? competitorId, bool includePdfSettings, CancellationToken ct);
     /// <summary>Changes nothing. Fails when the race no longer exists.</summary>
     Task<RaceSnapshot> ReadRaceAsync(Guid competitionId, RaceParts parts, CancellationToken ct = default);
 }
 
 public sealed partial class SeriesWorkspace
 {
+    public Task<SeriesOverview> ReadOverviewAsync(Guid? competitorId = null, bool includePdfSettings = false, CancellationToken ct = default)
+        => WithSessionAsync(s => (s as IRaceSnapshotStore ?? throw new SeriesFileException("Reading the event overview is unavailable."))
+            .ReadOverviewAsync(competitorId, includePdfSettings, ct), ct);
+
     public Task<RaceSnapshot> ReadRaceAsync(Guid competitionId, RaceParts parts, CancellationToken ct = default)
         => WithSessionAsync(s => (s as IRaceSnapshotStore ?? throw new SeriesFileException("Reading a whole race is unavailable."))
             .ReadRaceAsync(competitionId, parts, ct), ct);

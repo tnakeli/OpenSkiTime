@@ -124,7 +124,7 @@ public static class CommandCatalogue
             new("until", ParameterKind.DateTime, "Only before this moment."),
             s_limit, s_cursor),
         new("audit.show", RiskClass.Read, "Shows one record of the history in full.",
-            "everything saved about it, with old and new values, and the records it belongs with.",
+            "saved fields, old and new values and related records. Raw bytes, attachments, XML and connection settings stay in the application.",
             new CommandParameter("record", ParameterKind.Text, "\"record\" of a row from audit.search.") { Required = true }),
     ];
 
