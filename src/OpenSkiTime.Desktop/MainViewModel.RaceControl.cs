@@ -95,10 +95,10 @@ public sealed partial class MainViewModel
         await TimingListeningTask;
     }
 
-    [RelayCommand] private async Task ApplyFollowTimingOrderAsync()
+    [RelayCommand] private Task ApplyFollowTimingOrderAsync() => GuardAsync(async () =>
     {
         if (workspace.Timing is not null) { await Capture.FollowStartOrderAsync(FollowTimingOrder); RefreshTiming(); }
-    }
+    });
     private void ConfigureTimingCheckpoints()
     {
         TimingCheckpoints.Clear();

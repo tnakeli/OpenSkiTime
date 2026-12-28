@@ -446,7 +446,7 @@ public sealed partial class MainViewModel
         {
             if (workspace.Timing is not { } timing) { return; }
             var text = string.IsNullOrWhiteSpace(StartBibText) ? SelectedTimingRow?.Bib.ToString(CultureInfo.InvariantCulture) ?? "" : StartBibText;
-            await Capture.ArmAsync(ReadBib(text), timing.ArmedFinish); StartBibText = ""; RefreshTiming();
+            await Capture.ArmAsync(ReadBib(text), timing.ArmedFinish, 0); StartBibText = ""; RefreshTiming();
         });
     }
     [RelayCommand]
@@ -456,11 +456,13 @@ public sealed partial class MainViewModel
         {
             if (workspace.Timing is not { } timing) { return; }
             var text = string.IsNullOrWhiteSpace(FinishBibText) ? SelectedTimingRow?.Bib.ToString(CultureInfo.InvariantCulture) ?? "" : FinishBibText;
-            await Capture.ArmAsync(timing.ArmedStart, ReadBib(text)); FinishBibText = ""; RefreshTiming();
+            await Capture.ArmAsync(timing.ArmedStart, ReadBib(text), 1); FinishBibText = ""; RefreshTiming();
         });
     }
-    [RelayCommand] private async Task ClearArmedBibsAsync()
-    { if (workspace.Timing is not null) { await Capture.ArmAsync(null, null); RefreshTiming(); } }
+    [RelayCommand] private Task ClearArmedBibsAsync() => GuardAsync(async () =>
+    {
+        if (workspace.Timing is not null) { await Capture.ArmAsync(null, null); RefreshTiming(); }
+    });
 
     [RelayCommand]
     private async Task SimulatePulseAsync(string channel)

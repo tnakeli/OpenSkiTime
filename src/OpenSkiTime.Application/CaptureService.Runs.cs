@@ -44,6 +44,7 @@ public sealed partial class CaptureService
         if (changingRun && timing.IsActive) { QueueLiveHandRunSwitches(); }
         await timing.FollowStartOrderAsync(followOrder, CancellationToken.None);
         if (entering || changingRun) { await timing.HoldAllAsync(CancellationToken.None); }
+        if (!fromClient && (entering || changingRun)) { await RecordDesktopAsync(new(list.Id, TimingAction.Open)); }
         return changingRun;
     }
 
@@ -127,18 +128,43 @@ public sealed partial class CaptureService
         return note;
     }
 
-    public Task FollowStartOrderAsync(bool follow) => VisibleTiming().FollowStartOrderAsync(follow);
+    private Task RecordDesktopAsync(TimingOperation operation)
+        => workspace.RecordTimingOperationAsync(workspace.NewCommand(), operation, RequestEvent.Committed);
 
-    public Task TogglePositionAsync(int channel)
+    public async Task FollowStartOrderAsync(bool follow)
+    {
+        var timing = VisibleTiming();
+        var list = timing.ListId;
+        await timing.FollowStartOrderAsync(follow);
+        if (list is { } id) { await RecordDesktopAsync(new(id, TimingAction.Follow, Enabled: follow)); }
+    }
+
+    public async Task TogglePositionAsync(int channel)
     {
         var timing = VisibleTiming();
         if (channel is < 0 or >= 22) { throw new DomainValidationException("Choose a configured timing position."); }
         if (channel >= 2 && !timing.ActiveCaptureOptions.Any(x => x.Channel(channel) is not null))
         { throw new DomainValidationException($"Configure the channel for intermediate {channel - 1} in Settings, then reconnect timing."); }
-        return timing.ExpectAsync(channel, null, !timing.IsHeld(channel));
+        var list = timing.ListId;
+        var hold = !timing.IsHeld(channel);
+        await timing.ExpectAsync(channel, null, hold);
+        await RecordDesktopAsync(new(list!.Value, hold ? TimingAction.Hold : TimingAction.Resume, Position: channel));
     }
 
-    public Task ExpectFinishAsync(int bib) => VisibleTiming().ExpectAsync(1, bib);
+    public async Task ExpectFinishAsync(int bib)
+    {
+        var timing = VisibleTiming();
+        var list = timing.ListId;
+        await timing.ExpectAsync(1, bib);
+        await RecordDesktopAsync(new(list!.Value, TimingAction.Expect, Position: 1, Bib: bib));
+    }
 
-    public Task ArmAsync(int? start, int? finish) => VisibleTiming().ArmAsync(start, finish);
+    public async Task ArmAsync(int? start, int? finish, int? position = null)
+    {
+        var timing = VisibleTiming();
+        var list = timing.ListId ?? throw new DomainValidationException("Choose a timing run first.");
+        await timing.ArmAsync(start, finish);
+        await RecordDesktopAsync(new(list, position is null ? TimingAction.Clear : TimingAction.Expect,
+            Position: position, Bib: position == 0 ? start : finish));
+    }
 }
