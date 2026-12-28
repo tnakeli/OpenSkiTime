@@ -32,9 +32,15 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AiControlAction), nameof(AiControlInstance))]
     private bool _aiControlEnabled;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PseudonymsAction), nameof(AccessLabel))]
+    private bool _aiPseudonyms;
+    public string PseudonymsAction => AiPseudonyms ? "Use real names" : "Use pseudonyms";
     [ObservableProperty] private string _aiControlStatus = "Read access is off.";
     public string AiControlAction => _retryDisable ? "Save off setting again" : AiControlEnabled ? "Turn off access" : "Allow read access";
     public string AiControlInstance => _control is { } host ? $"Instance {host.Record.Instance}" : "";
+
+    partial void OnAiControlEnabledChanged(bool value) => Views.Competitors.RefreshAliases();
 
     internal void StartAiControl(bool changes = false, bool skipApprovals = false)
     {
@@ -52,7 +58,7 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
                     .DownloadAsync(date, Views.Competitors.FisStore.ReadApiKey() ?? "", token), StorePointsFromClientAsync),
                 new ControlDevices(() => timingPreferencesStore?.Load(), Views.Timing.SetDevicesFromClientAsync, Views.Timing.FetchDevicesFromClientAsync),
                 new ControlReports(TimingReportViewModel.ReportSoftwareVersion, Views.Settings.ReportDefaultsStore.Load, SetReportDefaultsFromClientAsync, RefreshReportCatalogueAsync,
-                    Views.TimingReport.ReportRecognizer.RecognizeAsync, ReadReportEvidenceFromClientAsync), new QuestPdfRenderer());
+                    Views.TimingReport.ReportRecognizer.RecognizeAsync, ReadReportEvidenceFromClientAsync), new QuestPdfRenderer(), pseudonymise: AiPseudonyms);
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync,
                 new WeatherBrowseClient(Views.RaceSetup.InformationHttp), new FisEventService(Views.RaceSetup.InformationHttp, Views.Competitors.FisStore.ReadApiKey),
                 new RegistrationLookup(Views.Competitors.FissiApiHttp, Views.Competitors.ReadFissiApiKey), () => Views.Competitors.FisList, Views.Timing.Capture, Views.Timing.TimingFromClientAsync,
@@ -298,7 +304,8 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
     public bool HasApproval => Approval is not null;
     public string ChangesAction => AiChangesEnabled ? "Return to read only" : "Allow changes";
     public string ApprovalsAction => SkipApprovals ? "Require approval" : "Skip optional approvals";
-    public string AccessLabel => !AiChangesEnabled ? "AI read access on" : SkipApprovals ? "AI changes · approvals off" : "AI changes on";
+    public string AccessLabel => (!AiChangesEnabled ? "AI read access on" : SkipApprovals ? "AI changes · approvals off" : "AI changes on")
+        + (AiPseudonyms ? " · pseudonyms" : "");
 
     private void SetAccess(bool changes, bool skipApprovals)
     {
@@ -375,13 +382,40 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
     }
 
     [RelayCommand]
+    private async Task ToggleAiPseudonymsAsync()
+    {
+        if (_savingAccess || Views.Window.ChangingSeriesFile || _retryDisable) { return; }
+        _savingAccess = true;
+        try
+        {
+            // Retire the old listener and its pending approvals before the setting changes. An old instance ID
+            // must never silently connect to a window which has just started sharing real names.
+            var restart = AiControlEnabled;
+            var changes = AiChangesEnabled;
+            var skip = SkipApprovals;
+            if (restart) { await StopAiControlAsync(); }
+            var enable = !AiPseudonyms;
+            await Task.Run(() => Views.AuditTrail.UiPreferences.SaveAiPseudonyms(enable));
+            AiPseudonyms = enable;
+            Views.Window.RecordDesktopAction(enable ? "access.pseudonyms" : "access.realNames");
+            if (restart) { StartAiControl(changes, skip); }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AiControlStatus = "Access is off in this window. Could not save the name setting. Check settings before restarting.";
+        }
+        finally { _savingAccess = false; }
+    }
+
+    [RelayCommand]
     private async Task ToggleAiControlAsync()
     {
         if (_savingAccess || Views.Window.ChangingSeriesFile) { return; }
+        _savingAccess = true;
         var enable = !_retryDisable && !AiControlEnabled;
-        if (!enable) { await StopAiControlAsync(); }
         try
         {
+            if (!enable) { await StopAiControlAsync(); }
             await Task.Run(() => Views.AuditTrail.UiPreferences.SaveAiControl(enable));
             Views.Window.RecordDesktopAction(enable ? "access.readOnly" : "access.off");
             _retryDisable = false;
@@ -409,6 +443,7 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
             AiControlStatus = enable ? "Could not save the setting. Read access is off." :
                 "Access is off in this window. Saving failed. Retry before restarting or opening another window.";
         }
+        finally { _savingAccess = false; }
     }
 
     private async ValueTask StopAiControlAsync()

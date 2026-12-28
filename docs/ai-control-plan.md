@@ -409,7 +409,10 @@ Sharing a pull request changes neither the order nor what "Done when" asks for: 
 | **6d Live** | Channels, consent scope, documents, announcements, radio | No path publishes outside the approved scope |
 | **7 AI repository** | Skills, client packages, evals, setup sentence | With OpenSkiTime installed and AI control turned on, Claude Code and Codex are set up from one sentence; Claude Desktop from the package |
 | **8 UI cleanup** | One view model per view | `MainViewModel` holds only navigation |
+| **8.1 Optional two-way pseudonymisation** | Operator setting, session aliases for competitors and clubs, protected CLI and MCP responses, runtime checks in the client skills | Assign a club by bib on a specific list, edit the same person by alias across clients and verify real names locally in approvals and a PDF. Reject ambiguous, unknown, stale and out-of-scope references. Check previews, history, file metadata and errors for disclosure, then check normal operation with protection off |
 | **9 Release** | Website, README, privacy, user guide, changelog, tutorial | A new MINOR version is released, then the site is deployed |
+
+For 8.1 the running application alone keeps the mapping in memory. An alias follows the person through edits and bib changes. Closing or switching events discards it. Local imports and reports still work without returning source rows or documents to the model. The user can also give their assistant a spreadsheet or PDF directly and enter data from it. That choice and data already seen by the assistant are outside this protection. Bibs and results can still identify people.
 
 Each feature moves in the same way: check that the rehearsal covers it, move the decision into a use case, make the view model call it, register the command, delete the old code. No second path is left behind, and the architecture tests tighten in the same pull request. Moving code and changing behaviour are never in the same commit.
 

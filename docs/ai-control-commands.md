@@ -10,7 +10,7 @@ Tells what is open, what the operator is looking at and whether times are being 
 
 **Read** · `openskitime app status`
 
-**Response** · Version, open event and file, viewed and armed runs, published race, timing state, fault indicators, access, pending approvals and editor types.
+**Response** · Version, pseudonymised (whether to use aliases), open event and file when visible, viewed and armed runs, published race, timing state, fault indicators, access, pending approvals and editor types.
 
 ## `requests.wait`
 
@@ -501,13 +501,13 @@ Add or edit a competitor and optionally change one race entry. Omitted fields ke
 
 - `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
 - `--basis` (Text, required) Exact basis token from competitors.show for edits or series.show for additions in this application instance.
-- `--id` (Text, optional) Competitor ID from competitors.find. Omit to add a new person.
+- `--id` (Text, optional) Competitor ID or alias from competitors.show. Omit to add a new person.
 - `--surname` (Text, optional) Surname.
 - `--first-name` (Text, optional) First name.
 - `--year` (WholeNumber, optional, min 1850) Birth year.
 - `--code` (Text, optional) Federation code. Changing it clears the old athlete's points.
 - `--nation` (Text, optional) Three-letter nation.
-- `--club` (Text, optional) Club.
+- `--club` (Text, optional) Club name or the exact Club alias supplied by the app.
 - `--gender` (Choice, optional, Female / Male / Other) Competitor gender.
 - `--clear` (Choice, optional, first_name / year / code / nation / club / gender) Explicitly erase one optional field.
 - `--competition` (Text, optional) Race to enter or withdraw from. Supply entered too.
@@ -2043,7 +2043,7 @@ Tells what the setup of a race still lacks.
 
 ## `competitors.find`
 
-Finds competitors by name, code, club or nation.
+Finds competitors by name, code, club or nation. With pseudonymisation use exact app-issued competitor or club aliases.
 
 **Read** · `openskitime competitors find`
 
@@ -2063,7 +2063,11 @@ Shows one competitor.
 
 **Response** · The competitor's details, category, saved FIS points by discipline, and for each race the entry, imported bib and start list places.
 
-- `--id` (Text, required) The competitor's ID from competitors.find.
+- `--id` (Text, optional) ID or Competitor alias from competitors.find. Alternatively give competition, run and bib on a current list.
+- `--competition` (Text, optional) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, optional, min 1, max 99) The run number.
+- `--bib` (WholeNumber, optional, min 1, max 99999) The bib number.
+- `--list` (Text, optional) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
 
 ## `categories.list`
 

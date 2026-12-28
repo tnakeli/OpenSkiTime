@@ -98,6 +98,7 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
             var saved = UiPreferences.Load();
             AdvancedMode = saved.AdvancedMode;
             Views.Timing.ShowTimingDetails = saved.TimingDetails;
+            Views.Control.AiPseudonyms = saved.AiPseudonyms;
             if (saved.AiControl) { Views.Control.StartAiControl(saved.AiChanges, saved.SkipAiApprovals); }
             Views.PdfFactory.CollapsedPdfGroups.UnionWith(saved.CollapsedPdfGroups);
         }

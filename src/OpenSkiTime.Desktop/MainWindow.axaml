@@ -479,7 +479,7 @@
     </ScrollViewer>
     <!-- Competitors fill the window: the grid takes the free height, so its header and horizontal scroll bar stay in
          view and the mouse wheel never scrolls a page under it. The tools below the grid scroll on their own. -->
-    <Grid Grid.Row="2" Name="CompetitorsWorkspace" Margin="{DynamicResource PageInset}" RowDefinitions="Auto,Auto,*,Auto,Auto" SizeChanged="CompetitorsWorkspace_SizeChanged" IsVisible="{Binding Navigation.IsCompetitorsSection}">
+    <Grid Grid.Row="2" Name="CompetitorsWorkspace" Margin="{DynamicResource PageInset}" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" SizeChanged="CompetitorsWorkspace_SizeChanged" IsVisible="{Binding Navigation.IsCompetitorsSection}">
       <!-- Desk status and save: edits in the grid stay pending until Save. -->
       <Border Grid.Row="0" Classes="card" Padding="12,8" Margin="{DynamicResource StackGapBelow}">
         <Grid ColumnDefinitions="Auto,8,*,Auto,8,Auto" VerticalAlignment="Center">
@@ -551,7 +551,10 @@
             <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" SortMemberPath="Category" IsReadOnly="True" Width="125" MinWidth="80" />
           </DataGrid.Columns>
         </DataGrid>
-      <Border Grid.Row="3" Name="CompetitorReviewNote" Classes="infoNote" Margin="{DynamicResource StackGapAbove}" IsVisible="{Binding Competitors.SelectedCompetitorRow.HasReviewText}">
+      <SelectableTextBlock Grid.Row="3" Name="CompetitorAliases" Classes="supportingText" Margin="{DynamicResource StackGapAbove}"
+                           IsVisible="{Binding !!Competitors.SelectedAliases}" Text="{Binding Competitors.SelectedAliases}"
+                           ToolTip.Tip="Pseudonyms for the saved competitor and club in this window"/>
+      <Border Grid.Row="4" Name="CompetitorReviewNote" Classes="infoNote" Margin="{DynamicResource StackGapAbove}" IsVisible="{Binding Competitors.SelectedCompetitorRow.HasReviewText}">
         <!-- The text wraps (three lines at most, all of it in the tooltip) so Match checked always stays in view. -->
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <TextBlock Text="{Binding Competitors.SelectedCompetitorRow.ReviewText}" ToolTip.Tip="{Binding Competitors.SelectedCompetitorRow.ReviewText}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
@@ -559,7 +562,7 @@
         </Grid>
       </Border>
       <!-- One tool open at a time; they take the height left over (set in code) and scroll on their own. -->
-      <ScrollViewer Grid.Row="4" Name="CompetitorToolsScroll" Margin="{DynamicResource StackGapAbove}" HorizontalScrollBarVisibility="Disabled">
+      <ScrollViewer Grid.Row="5" Name="CompetitorToolsScroll" Margin="{DynamicResource StackGapAbove}" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="8">
         <Expander Header="Update from FIS" IsExpanded="{Binding Competitors.IsFisPanelOpen}" Expanded="CompetitorTool_Expanded" HorizontalAlignment="Stretch">
           <StackPanel Spacing="{DynamicResource FormGap}">

@@ -70,6 +70,22 @@ Read `announcements.list` for the published competition before using `announceme
 
 Use `live.radio` to set the competition's commentary, voice, budget in USD and optional local music folder. Select only MP3 files you may share. Enabling radio on an active channel can start paid services immediately. A client-started channel needs fresh consent for radio when it follows the next competition. Service keys and the speech region stay in the application.
 
+## Pseudonyms for competitors and clubs
+
+In **Settings → AI control**, select **Use pseudonyms** before allowing access. Only the operator can change this setting. Switching modes closes the old listener, cancels pending approvals and gives this window a new instance ID. Other open windows keep their own mode. Check `pseudonymised` in `app.status` (MCP `status`) in the intended window. If that field is missing, protection is unverified. **Use real names** returns the window to ordinary operation.
+
+Select a saved row in **Competitors** to copy its competitor and club aliases. The application keeps the correspondence in memory for this opening of the series. Both local clients use the same aliases. Editing a name or changing a bib keeps the competitor alias. Closing or switching events discards it. A club is identified by its exact saved text. A club alias must still refer to a club in the current desk.
+
+To change the club of bib 54, use these steps.
+
+1. Choose the competition from `competitions.list` and the current list from `startlists.list`. Check the run and field with the operator. When several lists have the same run number, give the list ID.
+2. Run `competitors.show` with `competition`, `run`, `list` and `bib` set to 54. Alternatively, pass only `id` with a current Competitor alias from the operator or `competitors.find`.
+3. Give `competitors.save` the returned `id`, that person's `basis`, a new `request_id` and the exact Club alias in `club`. Omit unchanged fields. On a conflict, check the selection again. Confirm the saved record and check the real names on the desktop.
+
+With protection on, free-text searches for personal data are unavailable. Use exact aliases. Replies omit names, federation codes, personal details, free text, file paths and document contents. Some commands return only a summary or `withheld`. Never treat withheld values as empty or reviewed. A local `import.preview` gives counts and review flags with `rowsWithheld`. Review the source and any uncertain matches or clears locally before applying it. An operator can also import in the desktop. Generate reports locally with `pdf.status` and `pdf.generate`. Approvals and the resulting files still use real data.
+
+This setting covers replies from this window's CLI and MCP connection. Bibs, results and information combined with other sources can still identify people. Your assistant may have other access to local files. Pseudonyms cannot take back data it has already seen. You can give it a spreadsheet or PDF directly and enter real data from that file. Anything you share directly, including file names, falls outside this protection.
+
 ## Open, create, back up or close an event
 
 Read `app.status` in the intended window first. Use its basis with `series.open`, `series.create`, `series.close` or `series.backup`. Give the open event ID for a close or backup. Creation uses the same default age classes as the application. An older supported file requires `series.upgrade`, which backs up the original before upgrading and opening it. Check the file path on the approval card.
@@ -464,6 +480,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `ResultsViewModel.StopResultsSubmissionPollingCommand` | Stop results submission polling | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `TimingReportViewModel.StopTimingReportStatusCheckCommand` | Stop timing report status check | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `ClientControl.ToggleAiControlCommand` | Toggle AI control | Excluded because the operator alone grants access | — | — |
+| `ClientControl.ToggleAiPseudonymsCommand` | Choose real names or pseudonyms | Excluded because the operator alone decides what to share | — | — |
 | `ClientControl.ToggleAiChangesCommand` | Allow local clients to change data | Excluded because the operator alone grants access | — | — |
 | `ClientControl.ToggleAiApprovalsCommand` | Change the approval policy | Excluded because clients cannot change their own permissions | — | — |
 | `ClientControl.ApproveRequestCommand` | Approve a preview | Excluded because consent must come from the operator | — | — |

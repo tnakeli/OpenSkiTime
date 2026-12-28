@@ -71,7 +71,7 @@ public sealed partial class ReadDispatcher
         {
             return query.Page(ClassResultsBuilder.Build(source).SelectMany(group => group.Rows.Select(x => new
             {
-                group.Class, x.Rank, x.Bib, x.Athlete.Surname, x.Athlete.FirstName, x.RunTimes, x.TotalHundredths,
+                group.Class, x.Rank, x.Bib, x.CompetitorId, x.Athlete.Surname, x.Athlete.FirstName, x.RunTimes, x.TotalHundredths,
                 time = TimingTime.Format(x.TotalHundredths), x.Difference, x.Status, x.Outcome, x.OutcomeRun
             })), new
             {
@@ -81,7 +81,7 @@ public sealed partial class ReadDispatcher
         }
         return query.Page(source.Finals.SelectMany(final => final.Race.Rows.Select(x => new
         {
-            final.Race.FirstList.Plan.Gender, x.Rank, x.Entry.Bib, x.Entry.Entrant.Athlete.Surname, x.Entry.Entrant.Athlete.FirstName,
+            final.Race.FirstList.Plan.Gender, x.Rank, x.Entry.Bib, x.Entry.Entrant.CompetitorId, x.Entry.Entrant.Athlete.Surname, x.Entry.Entrant.Athlete.FirstName,
             x.Status, x.StatusRun, x.Run1Hundredths, x.Run2Hundredths, x.TotalHundredths, time = TimingTime.Format(x.TotalHundredths),
             racePoints = final.Penalty is { } p && p.RacePoints.TryGetValue(x.Entry.Bib, out var points) ? (decimal?)points : null
         })), new

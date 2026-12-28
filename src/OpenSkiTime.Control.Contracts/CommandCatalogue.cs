@@ -27,7 +27,7 @@ public static partial class CommandCatalogue
     public static IReadOnlyList<ControlCommand> All { get; } =
     [
         new("app.status", RiskClass.Read, "Tells what is open, what the operator is looking at and whether times are being received.",
-            "version, open event and file, viewed and armed runs, published race, timing state, fault indicators, access, pending approvals and editor types."),
+            "version, pseudonymised (whether to use aliases), open event and file when visible, viewed and armed runs, published race, timing state, fault indicators, access, pending approvals and editor types."),
         .. Preparation(),
         .. StartLists(),
         .. TimingChanges(),
@@ -48,7 +48,7 @@ public static partial class CommandCatalogue
         new("competitions.checklist", RiskClass.Read, "Tells what the setup of a race still lacks.",
             "the setup items of the race with whether each is given, as counted in Race setup, and the saved timing report defaults of this computer.", s_competition),
 
-        new("competitors.find", RiskClass.Read, "Finds competitors by name, code, club or nation.",
+        new("competitors.find", RiskClass.Read, "Finds competitors by name, code, club or nation. With pseudonymisation use exact app-issued competitor or club aliases.",
             "for each competitor: ID, name, birth year, code, nation, club, gender, category and the races entered.",
             new("text", ParameterKind.Text, "Part of a name, code, club or nation. Everybody when left out."),
             s_competition with { Required = false, Description = "Only those entered in this race: its short name, FIS codex or ID." },
@@ -56,7 +56,8 @@ public static partial class CommandCatalogue
             s_limit, s_cursor),
         new("competitors.show", RiskClass.Read, "Shows one competitor.",
             "the competitor's details, category, saved FIS points by discipline, and for each race the entry, imported bib and start list places.",
-            new CommandParameter("id", ParameterKind.Text, "The competitor's ID from competitors.find.") { Required = true }),
+            new CommandParameter("id", ParameterKind.Text, "ID or Competitor alias from competitors.find. Alternatively give competition, run and bib on a current list."),
+            s_competition with { Required = false }, s_run with { Required = false }, s_bib, s_list),
         new("categories.list", RiskClass.Read, "Lists the categories of the event series.",
             "label, birth years, gender, order and the number of competitors."),
         new("points.lists", RiskClass.Read, "Lists the FIS points lists whose points are saved in the event series.",

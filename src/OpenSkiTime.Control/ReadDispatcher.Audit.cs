@@ -13,13 +13,15 @@ public sealed partial class ReadDispatcher
     private string Encode<T>(T value, string scope)
     {
         var data = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(value));
-        return data + "." + Convert.ToHexString(HMACSHA256.HashData(_referenceKey, Encoding.UTF8.GetBytes(scope + "." + data)));
+        var token = data + "." + Convert.ToHexString(HMACSHA256.HashData(_referenceKey, Encoding.UTF8.GetBytes(scope + "." + data)));
+        return Aliases?.Record(token) ?? token;
     }
 
     private T Decode<T>(string token, string scope) where T : class
     {
         try
         {
+            if (Aliases is { } aliases) { token = aliases.FindRecord(token) ?? throw ReadQuery.Conflict(); }
             var fields = token.Split('.');
             if (fields.Length != 2 || !CryptographicOperations.FixedTimeEquals(Convert.FromHexString(fields[1]),
                 HMACSHA256.HashData(_referenceKey, Encoding.UTF8.GetBytes(scope + "." + fields[0]))))
@@ -32,6 +34,8 @@ public sealed partial class ReadDispatcher
     private async Task<ControlReply> AuditAsync(ReadQuery query, CancellationToken ct)
     {
         var args = query.Args;
+        if (pseudonymise && (args.Text("operator") is not null || args.Text("text") is not null))
+        { throw CommandArguments.Invalid("Free text audit filters are unavailable with pseudonyms."); }
         var path = workspace.FilePath ?? throw ReadQuery.Conflict();
         var summary = await audit.ReadSummaryAsync(path, ct);
         if (summary.SeriesId != query.Basis.Series) { throw ReadQuery.Conflict(); }

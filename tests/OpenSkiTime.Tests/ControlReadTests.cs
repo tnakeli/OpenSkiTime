@@ -70,6 +70,69 @@ public sealed class ControlReadTests : IDisposable
     }
 
     [Fact]
+    public async Task PseudonymsKeepLocalSourceRowsAndHistoryOutOfClientReplies()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), _decoders);
+        var date = TimingRulesTests.Date;
+        await workspace.CreateAsync(FileName, new("PrivateEvent", "Venue", "HiddenClub", date, date, "FIN", "2026/27"));
+        await using var changes = new ChangeRequests(workspace, () => true, new LocalCommandHistory(_folder.FullName));
+        var reads = new ReadDispatcher(workspace, _decoders, new SqliteAuditTrailReader(_decoders),
+            _ => new DesktopStatus { RecentFiles = [FileName] }, ReportStatusService.GetStatus, () => changes,
+            new ControlFiles(Path.Combine(_folder.FullName, "settings"), () => workspace.FilePath, () => ""), pseudonymise: true);
+        Assert.Null(reads.SeriesName);
+        await using var host = new ControlHost(_folder.FullName, new ControlDispatcher(workspace, reads, () => changes));
+        var path = Path.Combine(_folder.FullName, "HiddenClub.tsv");
+        await File.WriteAllTextAsync(path, "Code\tSurname\tClub\n990432\tSecretName\tHiddenClub\n990433\tOtherName\tHiddenClub");
+        var preview = await Send("import.preview", new { path, limit = 1 });
+        Assert.Null(preview.Error);
+        var totals = preview.Result!.Value;
+        Assert.False(totals.TryGetProperty("rows", out _));
+        Assert.True(totals.GetProperty("rowsWithheld").GetBoolean());
+        Assert.Equal(2, totals.GetProperty("context").GetProperty("additions").GetInt32());
+        var id = Guid.NewGuid();
+        var request = new { request_id = id, basis = preview.Basis, path };
+        var client = new ControlClient(_folder.FullName, "mcp", "SecretName", "1");
+        var change = await client.SendAsync(null, new(id, "import.add", JsonSerializer.SerializeToElement(request)),
+            TestContext.Current.CancellationToken);
+        Assert.Null(change.Error);
+        var saved = await workspace.ReadCompetitorDeskAsync();
+        Assert.Equal(2, saved.Competitors.Count);
+        Assert.All(saved.Competitors, x => Assert.Equal("HiddenClub", x.Values.Club));
+
+        var people = await Read("competitors.find");
+        var rows = people.GetProperty("rows");
+        var first = rows[0].GetProperty("id").GetString();
+        var club = rows[0].GetProperty("club").GetString();
+        Assert.NotEqual(first, rows[1].GetProperty("id").GetString());
+        Assert.Equal(club, rows[1].GetProperty("club").GetString());
+        Assert.Equal(2, (await Read("competitors.find", new { text = club })).GetProperty("total").GetInt32());
+        Assert.Equal(1, (await Read("competitors.find", new { text = first })).GetProperty("total").GetInt32());
+        var history = await Read("audit.search", new { area = "current_state", limit = 1 });
+        var record = history.GetProperty("rows")[0].GetProperty("record").GetString();
+        Assert.StartsWith("Record ", record, StringComparison.Ordinal);
+        var blocked = await Send("audit.search", new { text = "SecretName" });
+        Assert.Equal(ControlErrors.Invalid, blocked.Error?.Code);
+        var missing = await Send("import.preview", new { path = Path.Combine(_folder.FullName, "SecretName.tsv") });
+        Assert.NotNull(missing.Error);
+        foreach (var reply in new[] { preview, change, blocked, missing, await Send("app.status"), await Send("competitors.find"),
+            await Send("series.show"), await Send("series.recent"), await Send("audit.search"), await Send("audit.show", new { record }) })
+        {
+            var json = JsonSerializer.Serialize(reply, ControlJson.Default.ControlReply);
+            foreach (var value in new[] { "SecretName", "OtherName", "990432", "990433", "HiddenClub", "PrivateEvent", "test.ost" })
+            { Assert.DoesNotContain(value, json, StringComparison.OrdinalIgnoreCase); }
+            Assert.All(saved.Competitors, x => Assert.DoesNotContain(x.Id.ToString(), json, StringComparison.OrdinalIgnoreCase));
+        }
+
+        await workspace.CloseAsync();
+        Assert.Null(workspace.Session.Aliases.FindCompetitor(first!));
+        Assert.Null(workspace.Session.Aliases.FindClub(club!));
+        await workspace.CreateAsync(Path.Combine(_folder.FullName, "next.ost"), new("Next", "Venue", "Club", date, date, "FIN", "2026/27"));
+        Assert.Equal(ControlErrors.Invalid, (await Send("competitors.show", new { id = first })).Error?.Code);
+        Assert.NotNull((await Send("audit.show", new { record })).Error);
+        Assert.Empty((await workspace.ReadCompetitorDeskAsync()).Competitors);
+    }
+
+    [Fact]
     public async Task McpAsksForTheOperatorsWindowBeforeReadingAnyRace()
     {
         await using var first = new SeriesWorkspace(new SqliteSeriesFileStore(), _decoders);
@@ -268,6 +331,11 @@ public sealed class ControlReadTests : IDisposable
         var list = male.GetProperty("list").GetGuid();
         Assert.Equal(ControlErrors.Invalid, (await Send("timing.state", new { competition = "CR", run = 1 })).Error!.Code);
         var args = new { competition = "CR", run = 1, list };
+        var target = new { competition = "CR", run = 1, bib = 21 };
+        Assert.Equal(ControlErrors.Invalid, (await Send("competitors.show", target)).Error?.Code);
+        Assert.Equal(entrants[1].CompetitorId,
+            (await Read("competitors.show", new { target.competition, target.run, target.bib, list })).GetProperty("id").GetGuid());
+        Assert.Equal(ControlErrors.Invalid, (await Send("competitors.show", new { target.competition, target.run, bib = 1, list })).Error?.Code);
         Assert.Equal(21, (await Read("startlists.show", args)).GetProperty("rows")[0].GetProperty("bib").GetInt32());
         Assert.Equal(21, (await Read("timing.state", args)).GetProperty("next")[0].GetProperty("bib").GetInt32());
 

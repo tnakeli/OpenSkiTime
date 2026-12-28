@@ -20,6 +20,11 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         if (request.Command is null || CommandCatalogue.Find(request.Command) is not { } command)
         { throw CommandArguments.Invalid("Unknown command. Check the command catalogue."); }
         if (command.Risk == RiskClass.Read) { return reads.ExecuteAsync(client, request, ct); }
+        return reads.RespondAsync(request, () => ChangeAsync(client, request, command, ct));
+    }
+
+    private Task<ControlReply> ChangeAsync(ControlHello client, ControlRequest request, ControlCommand command, CancellationToken ct)
+    {
         if (command.Risk == RiskClass.ApplicationOnly)
         { throw new ControlException(ControlErrors.Blocked, "Only the operator can do this in OpenSkiTime."); }
         if (changes() is not { } coordinator)
@@ -156,7 +161,7 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         var view = await workspace.ReadOverviewAsync(ct: ct);
         var series = view.Series;
         var race = args.Text("competition") is { } name ? ReadQuery.Resolve(series, name) : null;
-        var id = args.Id("id");
+        var id = command.Area == "competitors" ? reads.CompetitorId(args, "id") : args.Id("id");
         var competition = command.Area == "competitions" ? race?.Id : null;
         var evidence = command.Area == "competitors" && id is { } athlete ? ReadQuery.Digest(athlete) : null;
         var basis = new ReadBasis(client.Instance, generation, series.Id, series.Revision, competition, Evidence: evidence);
@@ -208,12 +213,12 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
                     if (old is null) { throw ReadQuery.Conflict(); }
                     var entries = view.Desk.Participations.Count(x => x.CompetitorId == old.Id && x.Participates);
                     return Plan(edit, "Remove competitor",
-                        $"{series.Values.Name} · {old.Values.Surname} {old.Values.FirstName} · {old.Values.FederationCode} · {entries} entries · {old.Id}",
+                        $"{series.Values.Name} · {old.Values.Surname} {old.Values.FirstName} · {old.Values.FederationCode} · {old.Values.Club} · {entries} entries · {old.Id}",
                         (context, token) => workspace.ApplyDeskBatchAsync(new(series.Id, series.Revision, [], [old.Id]), context, token));
                 }
                 var entered = args.Flag("entered");
                 if ((race is null) != (entered is null)) { throw CommandArguments.Invalid("Give both competition and entered."); }
-                var values = CompetitorFields(args, old?.Values, series.Values.EndDate.Year);
+                var values = CompetitorFields(args, old?.Values, series.Values.EndDate.Year, view.Desk);
                 var row = new DeskBatchRow(id, values, race is null ? [] : [new(race.Id, entered, false, null)]);
                 return Plan(edit, "Save competitor", values.Surname,
                     (context, token) => workspace.ApplyDeskBatchAsync(new(series.Id, series.Revision, [row], []), context, token));
@@ -259,15 +264,25 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         args.Date("end_date") ?? old?.EndDate ?? throw Missing("end_date"), args.Text("nation") ?? old?.Nation ?? "",
         args.Text("season") ?? old?.Season ?? "").Validated();
 
-    private static CompetitorValues CompetitorFields(CommandArguments args, CompetitorValues? old, int year)
+    private CompetitorValues CompetitorFields(CommandArguments args, CompetitorValues? old, int year, CompetitorDeskDetails desk)
     {
         var clear = args.Text("clear");
         if (clear is not null && (old is null || (clear == "year" ? args.Number(clear) is not null : args.Text(clear) is not null)))
         { throw CommandArguments.Invalid("Clear a saved field without also giving it a value."); }
         string? Value(string name, string? saved) => clear == name ? null : args.Text(name) ?? saved;
+        var club = Value("club", old?.Club);
+        if (args.Text("club") is { } supplied && ProtectedReplies.IsReference(supplied) &&
+            (reads.Aliases is not null || ProtectedReplies.LooksGenerated(supplied)))
+        {
+            club = reads.Aliases?.FindClub(supplied) ?? throw ProtectedReplies.InvalidReference();
+            if (!desk.Competitors.Any(person => person.Values.Club == club)) { throw ReadQuery.Conflict(); }
+        }
+        if (reads.Aliases is not null && (ProtectedReplies.IsReference(args.Text("surname")) ||
+            ProtectedReplies.IsReference(args.Text("first_name"))))
+        { throw ProtectedReplies.InvalidReference(); }
         return new CompetitorValues(args.Text("surname") ?? old?.Surname ?? "", Value("first_name", old?.FirstName) ?? "",
             clear == "year" ? null : args.Number("year") ?? old?.BirthYear, Value("code", old?.FederationCode),
-            Value("nation", old?.Nation), Value("club", old?.Club), clear == "gender" ? null :
+            Value("nation", old?.Nation), club, clear == "gender" ? null :
                 args.Text("gender") is { } gender ? Enum.Parse<Gender>(gender) : old?.Gender).Validated(year);
     }
 
