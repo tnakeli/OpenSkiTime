@@ -67,6 +67,16 @@ public partial class DesktopWorkflowTests
             await WaitTimingAsync(vm, () => Enum.GetValues<AuxiliaryTimingRole>().All(x => workspace.Auxiliary!.State(x).IsReceiving));
             Assert.Equal(ControlErrors.Blocked, (await Configure(70)).Error?.Code);
             Assert.Equal(60, devices.Load()!.BackupWarnings.StartWarningMilliseconds);
+            var hand = workspace.Auxiliary!.State(AuxiliaryTimingRole.HandFinish).SessionId;
+            var partner = workspace.Auxiliary.State(AuxiliaryTimingRole.HandStart).SessionId;
+            Assert.Equal(ControlErrors.Blocked, (await Send("reconnect", await Args(new { role = "HandFinish" }))).Error?.Code);
+            await Change("restart", new { role = "HandFinish" });
+            Assert.NotEqual(hand, workspace.Auxiliary.State(AuxiliaryTimingRole.HandFinish).SessionId);
+            Assert.Equal(partner, workspace.Auxiliary.State(AuxiliaryTimingRole.HandStart).SessionId);
+            var app = await ControlCall(local, "app.status");
+            var retry = Guid.NewGuid();
+            Assert.Null((await ControlCall(local, "timing.retry-storage",
+                new { request_id = retry, basis = app.Basis, role = "B" }, retry)).Error);
             var bib = timing.Snapshot!.StartOrder[0];
             var held = await Args(new { position = "start", bib });
             Assert.Equal(ControlErrors.Blocked, (await Send("expect", held)).Error?.Code);
@@ -84,6 +94,7 @@ public partial class DesktopWorkflowTests
             Assert.Equal(1, timing.SavedPackets);
             Assert.Equal(bib, Assert.Single(RaceFlow.OnCourse(timing.Snapshot!)).Bib);
             Assert.Equal(ControlErrors.Blocked, (await Send("stop", await Args())).Error?.Code);
+            Assert.Equal(ControlErrors.Blocked, (await Send("restart", await Args(new { role = "B" }))).Error?.Code);
             Assert.True(timing.IsReceiving);
             await Change("pulse", new { position = "start", role = "B", time = "11:12:13.2250000" });
             await WaitTimingAsync(vm, () => vm.CanIgnoreBackupWarning);

@@ -74,6 +74,77 @@ public sealed class CaptureServiceTests : IDisposable
         }
     }
 
+    private sealed class DelayedSwitch : ITimingSource, IOrderedTimingSource
+    {
+        public SimulatorTimingSource Source { get; } = new();
+        public TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
+            => Source.ReceiveAsync(receive, status, ct);
+        public Task DeliverReceivedAsync(CancellationToken ct)
+        {
+            Waiting.TrySetResult();
+            return Release.Task.WaitAsync(ct);
+        }
+        public ValueTask DisposeAsync() => Source.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task DelayedSupportingClocksFollowTheLastSelectionWhenTheOperatorReturnsToTheFirstRun()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, Path.Combine(_root.FullName, "rapid.ost"), 1);
+        await workspace.MarkRunStartedAsync(first.Id, (await workspace.ReadAsync()).Revision, "Operator", TimingRulesTests.At);
+        var plan = FisStartOrder.SecondRun(first,
+            first.Plan.Entries.Select(x => new RunFinish(x.Entrant.CompetitorId, FinishStatus.Finished, 6000)).ToArray());
+        var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision, "Operator", "Run 2",
+            TimingRulesTests.At, TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        var sources = Enum.GetValues<AuxiliaryTimingRole>().ToDictionary(role => role, _ => new DelayedSwitch());
+        var service = new CaptureService(workspace, TimeProvider.System,
+            (_, role) => role is { } support ? sources[support] : new SimulatorTimingSource());
+        workspace.Session.TimingVisible = true;
+        await service.OpenRunFromClientAsync(first, true, true);
+        try
+        {
+            Assert.True((await service.StartAsync(first.Id, TimingRulesTests.Date, WithSupportingClocks(), true)).Started);
+            await Task.WhenAll(service.BackupClockTask, service.HandClockTask);
+            await service.OpenRunFromClientAsync(second, false, true);
+            await Task.WhenAll(sources.Values.Select(source => source.Waiting.Task)).WaitAsync(TimeSpan.FromSeconds(5));
+            var roles = Enum.GetValues<CaptureRole>().Where(x => x != CaptureRole.A).ToArray();
+            Assert.All(roles, role =>
+            {
+                var state = service.RoleStatus(role);
+                Assert.True(state.SwitchPending);
+                Assert.Equal(first.Id, state.ActualRun);
+                Assert.Equal(second.Id, state.DesiredRun);
+            });
+
+            await service.OpenRunFromClientAsync(first, false, true);
+            foreach (var source in sources.Values) { source.Release.TrySetResult(); }
+            await TimingStorageTests.UntilAsync(() => roles.All(role => !service.RoleStatus(role).SwitchPending));
+            Assert.All(roles, role =>
+            {
+                var state = service.RoleStatus(role);
+                Assert.Equal(first.Id, state.DesiredRun);
+                Assert.Equal(first.Id, state.ActualRun);
+                Assert.True(state.Receiving);
+                Assert.False(state.Fault);
+            });
+            foreach (var (role, source) in sources)
+            {
+                await source.Source.PulseAndSaveAsync(role == AuxiliaryTimingRole.HandFinish ? 1 : 0,
+                    TimeSpan.FromHours(11).Ticks, TestContext.Current.CancellationToken);
+            }
+        }
+        finally
+        {
+            foreach (var source in sources.Values) { source.Release.TrySetResult(); }
+            await service.StopForCloseAsync();
+        }
+        Assert.Equal(3, (await workspace.ReadAuxiliaryTimingAsync(first.Id)).Packets.Count);
+        Assert.Empty((await workspace.ReadAuxiliaryTimingAsync(second.Id)).Packets);
+    }
+
     private sealed class SlowHandClock : ITimingSource
     {
         private readonly SimulatorTimingSource _device = new();

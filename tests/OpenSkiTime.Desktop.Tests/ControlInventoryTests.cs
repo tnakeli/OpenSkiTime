@@ -74,8 +74,7 @@ public sealed class ControlInventoryTests
             Assert.True(action.Length > 0 && seen.Add(action) && cells[2].Length > 0, line);
             if (!action.StartsWith("UI/", StringComparison.Ordinal)) { documented.Add(action); }
             var decision = cells[3].Trim('`');
-            if (decision is "Milestone 5b" or
-                "Milestone 6a" or "Milestone 6b" or "Milestone 6c" or "Milestone 6d") { continue; }
+            if (decision is "Milestone 6a" or "Milestone 6b" or "Milestone 6c" or "Milestone 6d") { continue; }
             if (decision.StartsWith("Excluded ", StringComparison.Ordinal))
             {
                 Assert.True(decision[9..].Trim().Length > 5, line);
@@ -84,7 +83,9 @@ public sealed class ControlInventoryTests
             var command = CommandCatalogue.Find(decision);
             Assert.True(command is not null, line);
             Assert.Equal(command.Risk.ToString(), cells[4]);
-            Assert.Equal(command.Risk == RiskClass.Read ? "ControlReadTests" : "ControlChangeTests", cells[5]);
+            var desktop = command.Name == "devices.configure" || command.Area == "timing" &&
+                command.Risk == RiskClass.Change && !CommandCatalogue.IsTimingCorrection(command.Name) && command.Name != "timing.late-entry";
+            Assert.Equal(command.Risk == RiskClass.Read ? "ControlReadTests" : desktop ? nameof(DesktopWorkflowTests) : "ControlChangeTests", cells[5]);
             mapped.Add(command.Name);
         }
         Assert.Equal(expected.Order(), documented.Order());
