@@ -47,24 +47,6 @@ public sealed partial class MainViewModel
         catch (IOException ex) { throw new DomainValidationException(ex.Message); }
     }
 
-    // FIS competitions are registered in regs.fissi.fi, other competitions in regs-youth.fissi.fi; each service is read
-    // with its own key, and only when one of its competitions has a codex to look up.
-    private async Task<IReadOnlyList<FissiCompetition>> ReadFissiRegistrationsAsync(IReadOnlyList<CompetitionDetails> competitions, HashSet<Guid> locked)
-    {
-        var found = new Dictionary<Guid, FissiCompetition>();
-        foreach (var service in new[] { FissiService.Fis, FissiService.Youth })
-        {
-            var own = competitions.Where(x => FissiService.For(x.Values) == service).ToArray();
-            if (own.Length == 0) { continue; }
-            // A youth competition without a codex that can be identified is looked for by its date, so the key is read for it too.
-            var series = competitions.Select(x => x.Values).ToArray();
-            var key = own.Any(x => !locked.Contains(x.Id) && (service.Codex(x.Values.FisCode) is not null || service.LooksUpByDay(x.Values, series)))
-                ? ReadFissiApiKey(service) : string.Empty;
-            foreach (var race in await new FissiApiClient(_fissiApiHttp, key, service).GetAsync(own, locked, series)) { found[race.CompetitionId] = race; }
-        }
-        return competitions.Select(x => found[x.Id]).ToArray();
-    }
-
     // Reads the registrations of every competition and stages the differences; Save keeps them. The registrations are
     // compared with the saved competitors, so pending edits are saved or discarded first.
     [RelayCommand]
@@ -82,11 +64,11 @@ public sealed partial class MainViewModel
             ImportWarnings.Clear();
             ClearFissiApiRaces();
             SetStatus("Reading registrations from fissi.fi…");
-            var (locked, _, _) = await ReadStartListLocksAsync(series.Competitions);
-            var registrations = await ReadFissiRegistrationsAsync(series.Competitions, locked);
+            var (locked, _, _) = await workspace.ReadStartListLocksAsync(series.Competitions);
+            var registrations = await new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey).ReadAsync(series.Competitions, locked);
             if (workspace.FilePath != path || CurrentSeries?.Id != series.Id) { return; }
             // Start lists, competitors and competitions may have changed while the registrations were read.
-            var (lockedCompetitions, lockedCompetitors, revisions) = await ReadStartListLocksAsync(series.Competitions);
+            var (lockedCompetitions, lockedCompetitors, revisions) = await workspace.ReadStartListLocksAsync(series.Competitions);
             var desk = await workspace.ReadCompetitorDeskAsync();
             var saved = await workspace.ReadAsync();
             if (workspace.FilePath != path || CurrentSeries is not { } current || current.Id != series.Id) { return; }
@@ -131,23 +113,6 @@ public sealed partial class MainViewModel
             + $"{plan.Rows.Count - created} changed, {plan.Races.Sum(x => x.Added)} entries added, {plan.Races.Sum(x => x.Removed)} removed."
             + (plan.Warnings.Count > 0 ? $" {plan.Warnings.Count} warnings." : "");
         SetStatus(summary + (plan.Rows.Count > 0 ? " Review the highlighted cells, then Save." : " Nothing to save."));
-    }
-
-    // A competition with a saved start list keeps its entries, and its starters keep their details.
-    private async Task<(HashSet<Guid> Competitions, HashSet<Guid> Competitors, HashSet<long> Revisions)> ReadStartListLocksAsync(
-        IReadOnlyList<CompetitionDetails> competitions)
-    {
-        var revisions = new HashSet<long>();
-        var locked = new HashSet<Guid>();
-        var starters = new HashSet<Guid>();
-        foreach (var competition in competitions)
-        {
-            var lists = await workspace.ReadStartListsAsync(competition.Id);
-            revisions.Add(lists.SeriesRevision);
-            if (lists.Revisions.Count > 0) { locked.Add(competition.Id); }
-            starters.UnionWith(lists.Revisions.SelectMany(x => x.Plan.Entries).Select(x => x.Entrant.CompetitorId));
-        }
-        return (locked, starters, revisions);
     }
 
     // The grid rows still show the saved competitors and entries the plan is compared with.
