@@ -24,7 +24,13 @@ public sealed class CategoryRulePresetStore(string? localDataDirectory = null)
 
     public async Task<IReadOnlyList<CategoryRuleValues>> LoadAsync()
     {
-        if (!File.Exists(_path)) { throw new DomainValidationException("No saved category rule set was found on this computer."); }
+        var saved = await ReadAsync();
+        return saved.Count != 0 ? saved : throw new DomainValidationException("No saved category rule set was found on this computer.");
+    }
+
+    internal async Task<IReadOnlyList<CategoryRuleValues>> ReadAsync()
+    {
+        if (!File.Exists(_path)) { return []; }
         Preset? preset;
         try { preset = JsonSerializer.Deserialize<Preset>(await File.ReadAllTextAsync(_path)); }
         catch (JsonException) { throw new DomainValidationException("The saved category rule set cannot be read."); }

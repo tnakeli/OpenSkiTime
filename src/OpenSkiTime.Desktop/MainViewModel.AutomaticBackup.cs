@@ -3,6 +3,7 @@ using System.Text.Json;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenSkiTime.Application;
 using OpenSkiTime.Persistence;
 
 namespace OpenSkiTime.Desktop;
@@ -64,19 +65,25 @@ public sealed partial class MainViewModel
             }
             var settings = new AutomaticBackupSettings(AutomaticBackupsEnabled,
                 folder.Length == 0 ? _backupPreferences.Defaults.Directory : Path.GetFullPath(folder));
-            await Task.Run(() => _backupPreferences.Save(settings));
+            await StoreBackupSettingsAsync(settings);
             RecordDesktopAction("preferences.backup");
-            _automaticBackupSettings = settings;
-            AutomaticBackupFolder = settings.Directory;
-            if (_automaticBackup is { } backup)
-            {
-                backup.UpdateSettings(settings);
-                ShowSeriesBackupStatus(backup.Status);
-            }
-            BackupPreferencesStatus = "Backup settings saved.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         { BackupPreferencesStatus = "Could not save backup settings. Check the folder path and local data permissions."; }
+    }
+
+    private async Task StoreBackupSettingsAsync(AutomaticBackupSettings settings)
+    {
+        await Task.Run(() => _backupPreferences.Save(settings));
+        _automaticBackupSettings = settings;
+        AutomaticBackupsEnabled = settings.Enabled;
+        AutomaticBackupFolder = settings.Directory;
+        if (_automaticBackup is { } backup)
+        {
+            backup.UpdateSettings(settings);
+            ShowSeriesBackupStatus(backup.Status);
+        }
+        BackupPreferencesStatus = "Backup settings saved.";
     }
 
     private (Task Ready, Task PreviousFinished) ChangeSeriesBackup(bool newlyCreated = false)
