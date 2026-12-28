@@ -68,6 +68,11 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
                 {
                     await _workspace.ApplySkiAlpProImportAsync(commit, context, ct);
                     await _workspace.OpenAsync(_workspace.FilePath!, ct);
+                }), new ControlPoints(() => _cache, (_, _) => Task.FromResult(_download), (bytes, _, hash, _) =>
+                {
+                    if (FisPointsListReader.ArchiveId(_cache) != hash) { throw new SeriesConflictException(); }
+                    _cache = bytes;
+                    return Task.CompletedTask;
                 }));
         _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access,
             (operation, ct) => operation.Execute(ct),
@@ -289,6 +294,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         Assert.False(await _workspace.RequiresUpgradeAsync(old));
         await CheckFisEventPreparationAsync();
         await CheckFissiRegistrationAsync();
+        await CheckFisPointsAsync();
         Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read).Select(c => c.Name).Order(), _exercised.Order());
     }
 

@@ -19,8 +19,11 @@ public sealed record DesktopStatus
 public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDecoderFactory decoders,
     IControlAuditReader audit, Func<string, DesktopStatus> desktop,
     Func<PdfReportSource, PdfReportDescriptor, PdfReportStatus> pdfStatus, Func<ChangeRequests?>? changes = null,
-    ControlFiles? files = null, ControlPreferences? preferences = null, SkiAlpProControl? skiAlpPro = null) : IControlDispatcher
+    ControlFiles? files = null, ControlPreferences? preferences = null, SkiAlpProControl? skiAlpPro = null,
+    ControlPoints? points = null) : IControlDispatcher
 {
+    internal ControlPoints Points => points is not null && changes?.Invoke() is not null ? points
+        : throw new ControlException(ControlErrors.Blocked, "Local FIS list access requires change access in OpenSkiTime.");
     internal SkiAlpProControl TestImport => skiAlpPro ?? throw new ControlException(ControlErrors.Blocked, "Test import is unavailable.");
     internal ControlPreferences Preferences => preferences ?? throw new ControlException(ControlErrors.Blocked, "Local preferences are unavailable.");
     public string? SeriesName => workspace.Session.Series?.Values.Name;
@@ -64,6 +67,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
         if (query.Name == "app.status") { return Status(query, session); }
         if (query.Name == "lookups.show")
         { return changes?.Invoke()?.ReadLookup(query) ?? throw new ControlException(ControlErrors.Blocked, "Change access is off."); }
+        if (query.Name == "points.search") { return Points.Search(query); }
         if (query.Name == "backups.settings")
         {
             var backup = Preferences.ReadBackup();
@@ -87,6 +91,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
             return query.Name switch
             {
                 "import.preview" => await ImportTable.PreviewAsync(query, workspace, Files, ct),
+                "points.preview" => await Points.ReadPreviewAsync(query, workspace, ct),
                 "categories.preset" => await PresetAsync(query, ct),
                 "copy.sources" or "copy.preview" => await RaceCopies.ReadAsync(query, workspace, this, ct),
                 "skialp.preview" => await TestImport.PreviewAsync(query, workspace, Files, ct),

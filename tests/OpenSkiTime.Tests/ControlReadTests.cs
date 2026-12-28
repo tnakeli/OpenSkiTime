@@ -67,6 +67,7 @@ public sealed class ControlReadTests : IDisposable
             ["app.status"] = null, ["series.show"] = null, ["series.recent"] = null,
             ["backups.settings"] = null, ["categories.preset"] = null,
             ["lookups.show"] = new { operation = Guid.NewGuid() },
+            ["points.search"] = new { search = "990" }, ["points.preview"] = null,
             ["skialp.preview"] = new { path = Path.Combine(_folder.FullName, "Event901.scdb"), scope = "Competitors" },
             ["copy.sources"] = null, ["copy.preview"] = new { part = "CategoryRules", path = Path.Combine(_folder.FullName, "other.ost") },
             ["requests.wait"] = new { request_id = Guid.NewGuid() },
@@ -93,7 +94,7 @@ public sealed class ControlReadTests : IDisposable
                 continue;
             }
             if (name is "results.penalty" or "import.preview" or "backups.settings" or "categories.preset" or "copy.preview" or
-                "skialp.preview" or "lookups.show")
+                "skialp.preview" or "lookups.show" or "points.search" or "points.preview")
             { Assert.Equal(ControlErrors.Blocked, (await Send(name, args)).Error!.Code); continue; }
             var result = await Read(name, args);
             Assert.True(result.ValueKind is JsonValueKind.Array or JsonValueKind.Object);

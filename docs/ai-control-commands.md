@@ -360,6 +360,88 @@ Apply the reviewed fissi.fi registration changes, including entry removals.
 - `--operation` (Text, required) Operation UUID of the lookup in this window.
 - `--reviewed` (YesNo, required) Confirm review of all races, warnings, matches and removed entries.
 
+## `points.download`
+
+Download and validate the FIS points list for a date without replacing the cache.
+
+**Change** · `openskitime points download`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--date` (Date, required) Effective date.
+
+## `points.store`
+
+Save the first FIS list for offline searches.
+
+**Change** · `openskitime points store`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from lookups.show for points.download in this application instance.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+
+## `points.replace`
+
+Replace the saved local FIS list with the downloaded list.
+
+**Approval** · `openskitime points replace`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from lookups.show for points.download in this application instance.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+
+## `points.search`
+
+Search the local FIS list offline. Requires access to local files.
+
+**Read** · `openskitime points search`
+
+**Response** · List details and up to 40 matches.
+
+- `--search` (Text, required) Code or name, at least two characters.
+
+## `points.preview`
+
+Preview an addition or updates to all unique saved codes from the offline list.
+
+**Read** · `openskitime points preview`
+
+**Response** · Proposed competitor details, points and counts of skipped duplicates and missing codes.
+
+- `--code` (Text, optional) Exact code from points.search to add one new athlete. Omit for a bulk update.
+- `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
+- `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
+
+## `points.add`
+
+Add one new athlete from the offline FIS list.
+
+**Change** · `openskitime points add`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from points.preview for this code in this application instance.
+- `--code` (Text, required) Exact code from points.search to add one new athlete. Omit for a bulk update.
+
+## `points.apply`
+
+Apply the proposed FIS identities and points, retaining general points.
+
+**Approval** · `openskitime points apply`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from points.preview without a code in this application instance.
+- `--reviewed` (YesNo, required) Confirm review including missing codes and cleared discipline points.
+
 ## `competitions.save`
 
 Add or edit a race. New races require name, label, date, discipline, type and runs. Omitted settings on an existing race stay unchanged.

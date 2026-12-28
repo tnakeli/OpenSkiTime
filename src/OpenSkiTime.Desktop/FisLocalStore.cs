@@ -1,3 +1,5 @@
+using OpenSkiTime.Application;
+
 namespace OpenSkiTime.Desktop;
 
 // Credentials belong to the current Windows user. The original ZIP is kept outside event files and the repository.
@@ -24,9 +26,19 @@ public sealed class FisLocalStore
         _archivePath = Path.Combine(directory, "fis-points-list.zip");
     }
 
-    public byte[]? LoadList() => File.Exists(_archivePath) ? File.ReadAllBytes(_archivePath) : null;
+    public byte[]? LoadList()
+    {
+        var archive = new FileInfo(_archivePath);
+        if (!archive.Exists) { return null; }
+        if (archive.Length > 40_000_000 || archive.LinkTarget is not null) { throw new IOException("Check the cached FIS list."); }
+        return File.ReadAllBytes(_archivePath);
+    }
 
-    public async Task SaveListAsync(byte[] bytes)
+    public Task SaveListAsync(byte[] bytes) => StoreAsync(bytes, false, null);
+
+    internal Task SaveCheckedListAsync(byte[] bytes, string? expected) => StoreAsync(bytes, true, expected);
+
+    private async Task StoreAsync(byte[] bytes, bool check, string? expected)
     {
         var directory = Path.GetDirectoryName(_archivePath)!;
         Directory.CreateDirectory(directory);
@@ -34,7 +46,10 @@ public sealed class FisLocalStore
         try
         {
             await File.WriteAllBytesAsync(temporary, bytes);
-            File.Move(temporary, _archivePath, overwrite: true);
+            // Serialize the final check and atomic rename across desktop windows, including manual downloads.
+            using var guard = new FileStream(_archivePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            if (check && FisPointsListReader.ArchiveId(LoadList()) != expected) { throw new SeriesConflictException(); }
+            File.Move(temporary, _archivePath, overwrite: !check || expected is not null);
         }
         finally { if (File.Exists(temporary)) { File.Delete(temporary); } }
     }

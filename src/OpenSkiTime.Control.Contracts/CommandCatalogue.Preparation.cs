@@ -93,6 +93,22 @@ public static partial class CommandCatalogue
         yield return new("fissi.apply", RiskClass.Approval, "Apply the reviewed fissi.fi registration changes, including entry removals.", Saved,
             RequestId, Basis("lookups.show for fissi.preview"), operation,
             new("reviewed", ParameterKind.YesNo, "Confirm review of all races, warnings, matches and removed entries.") { Required = true });
+        yield return new("points.download", RiskClass.Change, "Download and validate the FIS points list for a date without replacing the cache.",
+            started, RequestId, Basis("app.status"), new("date", ParameterKind.Date, "Effective date.") { Required = true });
+        yield return new("points.store", RiskClass.Change, "Save the first FIS list for offline searches.", Saved,
+            RequestId, Basis("lookups.show for points.download"), operation);
+        yield return new("points.replace", RiskClass.Approval, "Replace the saved local FIS list with the downloaded list.", Saved,
+            RequestId, Basis("lookups.show for points.download"), operation);
+        yield return new("points.search", RiskClass.Read, "Search the local FIS list offline. Requires access to local files.",
+            "list details and up to 40 matches.", new CommandParameter("search", ParameterKind.Text, "Code or name, at least two characters.") { Required = true });
+        CommandParameter code = new("code", ParameterKind.Text, "Exact code from points.search to add one new athlete. Omit for a bulk update.");
+        yield return new("points.preview", RiskClass.Read, "Preview an addition or updates to all unique saved codes from the offline list.",
+            "proposed competitor details, points and counts of skipped duplicates and missing codes.", code, s_limit, s_cursor);
+        yield return new("points.add", RiskClass.Change, "Add one new athlete from the offline FIS list.", Saved,
+            RequestId, Basis("points.preview for this code"), code with { Required = true });
+        yield return new("points.apply", RiskClass.Approval, "Apply the proposed FIS identities and points, retaining general points.", Saved,
+            RequestId, Basis("points.preview without a code"),
+            new("reviewed", ParameterKind.YesNo, "Confirm review including missing codes and cleared discipline points.") { Required = true });
         yield return new("competitions.save", RiskClass.Change,
             "Add or edit a race. New races require name, label, date, discipline, type and runs. Omitted settings on an existing race stay unchanged.",
             Saved, RequestId, Basis("competitions.show for edits or competitions.list for additions"), race,

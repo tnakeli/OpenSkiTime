@@ -22,6 +22,7 @@ public sealed partial class ControlDispatcher
             Evidence: args.Id("operation") is { } operation ? ReadQuery.Digest(operation) : null);
         if (args.Text("basis") != ReadQuery.Digest(basis)) { throw ReadQuery.Conflict(); }
         var target = new CommandTarget(generation, series?.Id ?? Guid.Empty);
+        if (command.Name == "points.download") { return reads.Points.Download(target, args); }
         var clock = workspace.Environment.Clock;
         if (weather is null) { throw new ControlException(ControlErrors.Blocked, "Weather service is unavailable."); }
         if (command.Name == "weather.places")

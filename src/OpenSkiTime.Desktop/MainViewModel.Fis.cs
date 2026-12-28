@@ -21,7 +21,8 @@ public sealed record FisSearchResult(FisAthlete Athlete)
 public sealed partial class MainViewModel
 {
     private readonly FisLocalStore _fisStore = fisStore ?? new();
-    private readonly FisPointsDownloader _fisDownloader = new(new HttpClient { Timeout = TimeSpan.FromMinutes(2) });
+    private readonly HttpClient _pointsHttp = informationHttp ?? new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        { Timeout = TimeSpan.FromMinutes(2) };
     private volatile FisPointsList? _fisList;
     private bool _fisCacheLoaded;
 
@@ -253,7 +254,7 @@ public sealed partial class MainViewModel
     {
         _stagedPointsLists[list.ListCode] = list.Info;
         // A Points value typed in or imported for the competitor stays when the FIS list is updated.
-        return CompetitorFisPoints.FromList(list.ListCode, athlete?.Points) with { All = general };
+        return FisPointsUpdate.Points(list, athlete, general);
     }
 
     // A changed Code takes that athlete's points from the loaded list (a staged change); the saved Code restores the
@@ -293,12 +294,8 @@ public sealed partial class MainViewModel
                 throw new DomainValidationException("Set the FIS API key in Settings first.");
             }
             SetStatus("Downloading FIS points list…");
-            var bytes = await _fisDownloader.DownloadAsync(date, key);
-            var parsed = FisPointsListReader.Read(bytes);
-            if (date < parsed.ValidFrom || date > parsed.ValidTo)
-            {
-                throw new DomainValidationException("Downloaded FIS list is not effective on the selected date.");
-            }
+            var bytes = await new FisPointsDownloader(_pointsHttp).DownloadAsync(date, key);
+            var parsed = FisPointsListReader.ReadEffective(bytes, date);
             await _fisStore.SaveListAsync(bytes);
             _fisList = parsed;
             _fisCacheLoaded = true;
@@ -424,15 +421,15 @@ public sealed partial class MainViewModel
     // Returns true when a value of the row changed.
     private bool ApplyFisValues(CompetitorGridRow row, FisAthlete athlete)
     {
-        if (string.IsNullOrWhiteSpace(athlete.Surname)) { return false; }
+        if (FisIdentity.From(athlete) is not { } identity) { return false; }
         var before = Snapshot(row);
-        row.FederationCode = athlete.Code;
-        row.Surname = athlete.Surname;
-        if (athlete.FirstName.Length > 0) { row.FirstName = athlete.FirstName; }
-        if (athlete.BirthYear is { } year) { row.BirthYearText = year.ToString(CultureInfo.InvariantCulture); }
-        if (athlete.Gender is { } gender) { row.GenderText = GenderLabels.Format(gender); }
-        if (athlete.Nation is { Length: 3 } nation) { row.Nation = nation; }
-        if (!string.IsNullOrWhiteSpace(athlete.Club)) { row.Club = athlete.Club; }
+        row.FederationCode = identity.Code;
+        row.Surname = identity.Surname;
+        if (identity.FirstName is { } first) { row.FirstName = first; }
+        if (identity.BirthYear is { } year) { row.BirthYearText = year.ToString(CultureInfo.InvariantCulture); }
+        if (identity.Gender is { } gender) { row.GenderText = GenderLabels.Format(gender); }
+        if (identity.Nation is { } nation) { row.Nation = nation; }
+        if (identity.Club is { } club) { row.Club = club; }
         // The name now comes from the FIS list: a note about a name split or a missing identifier no longer applies.
         row.NoteText = string.Empty;
         UpdateCategory(row);

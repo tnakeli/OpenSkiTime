@@ -22,12 +22,22 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { throw new ControlException(ControlErrors.Blocked, "Only the operator can do this in OpenSkiTime."); }
         if (changes() is not { } coordinator)
         { throw new ControlException(ControlErrors.Blocked, "Change access is off. The operator can allow changes in Settings."); }
-        if (command.Name is "weather.places" or "weather.hours" or "fis.calendar" or "fis.check" or "fis.race" or "fis.courses" or "fissi.preview")
+        if (command.Name is "weather.places" or "weather.hours" or "fis.calendar" or "fis.check" or "fis.race" or "fis.courses" or
+            "fissi.preview" or "points.download")
         { return coordinator.StartLookupAsync(client, request, token => PrepareLookupAsync(client, command, request, coordinator, token), ct); }
         if (command.Name == "app.navigate")
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareNavigationAsync(client, command, request, token), ct); }
         if (command.Name is "backups.configure" or "categories.store")
         { return coordinator.SubmitLocalAsync(client, request, token => PreparePreferenceAsync(client, command, request, token), ct); }
+        if (command.Name is "points.store" or "points.replace")
+        { return coordinator.SubmitLocalAsync(client, request, _ =>
+            {
+                var args = new CommandArguments(command, request.Arguments);
+                if (request.Id != args.RequestId) { throw CommandArguments.Invalid("The request IDs do not match."); }
+                if (reads.CaptureNeedsStorage()) { throw new ControlException(ControlErrors.Blocked, "Timing is waiting for storage."); }
+                return Task.FromResult(reads.Points.PrepareStore(client.Instance, workspace, coordinator, command, args));
+            }, ct);
+        }
         if (command.Name == "categories.load")
         { return coordinator.SubmitAsync(client, request, token => PreparePreferenceAsync(client, command, request, token), ct); }
         if (command.Name is "series.create" or "series.open" or "series.upgrade" or "series.close" or "series.backup" or "fis.create")
@@ -83,6 +93,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { return await PrepareFisAsync(client.Instance, command, args, ct); }
         if (command.Name == "fissi.apply")
         { return await PrepareRegistrationsAsync(client.Instance, command, args, ct); }
+        if (command.Name is "points.add" or "points.apply")
+        { return await reads.Points.PrepareAsync(client.Instance, workspace, command, args, ct); }
         var generation = workspace.Session.Generation;
         var view = await workspace.ReadOverviewAsync(ct: ct);
         var series = view.Series;

@@ -623,7 +623,7 @@ public sealed partial class MainViewModel
         DisposeResultSubmission();
         DisposePdfPreviews();
         _customPdfStaging.Dispose();
-        if (_ownsInformationHttp) { _informationHttp.Dispose(); _fissiApiHttp.Dispose(); }
+        if (_ownsInformationHttp) { _informationHttp.Dispose(); _fissiApiHttp.Dispose(); _pointsHttp.Dispose(); }
         _deskCommitGate.Dispose();
         TimingDetailsSaving.GetAwaiter().GetResult();
         LocalHistorySaved.GetAwaiter().GetResult();

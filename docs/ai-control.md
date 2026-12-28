@@ -47,6 +47,10 @@ For a single competition, use `fis.race` with the season and four-digit codex. I
 
 Use `fissi.preview` with the basis from `series.show`. The desktop chooses the FIS or youth registration service for each race. A saved start list protects its entries and the starters' details. Inspect all pages of `lookups.show`, including matches, warnings and proposed entry removals. Use that basis and operation ID with `fissi.apply` and `reviewed=true` to request approval. This saves the preview without a second network request. A changed event requires a new lookup.
 
+Use `points.download` with an effective date. `lookups.show` reports the list metadata and whether it replaces the saved archive. Use the same operation and the page's basis with `points.store` for the first list or `points.replace` for a replacement. A changed archive invalidates the approval. Neither step changes competitors.
+
+`points.search` searches the saved list offline. To add one athlete, use the exact code with `points.preview` and `points.add`. To update saved competitors, omit the code from `points.preview`. Check the details and points on every page before calling `points.apply` with its basis and `reviewed=true`. Duplicate codes are skipped. A code missing from the list loses discipline points. Manually entered general points are preserved.
+
 If separate fields share a run number, use the `list` ID from `startlists.list` to distinguish them. Timing reads use the current revision. A start list read can also use the ID of an earlier revision. Club results stay provisional when any field is missing a run or needs a new list.
 
 Timing shows a forerunner by letter, with a null bib. A clock impulse without a matching starter also has a null bib. Audit search marks forerunners with `isForerunner`. Report checks use the field of the draft, or all fields for mixed or unspecified drafts. An interrupted earlier capture remains visible in `report.missing` during a later capture. A read during a switch may return `conflict` until the new run is visible.
@@ -97,6 +101,10 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `UI/Registration row` | Check entries, points, bibs and start positions | `competitors.show` | Read | ControlReadTests |
 | `UI/Category rules` | Inspect age group definitions | `categories.list` | Read | ControlReadTests |
 | `UI/Points` | Inspect saved points lists | `points.lists` | Read | ControlReadTests |
+| `UI/Offline FIS list` | Save an initial points list | `points.store` | Change | ControlChangeTests |
+| `UI/Replace FIS list` | Replace a saved list with a new one | `points.replace` | Approval | ControlChangeTests |
+| `UI/FIS search` | Search the cached FIS list | `points.search` | Read | ControlReadTests |
+| `UI/FIS points changes` | Inspect updates from the cached list | `points.preview` | Read | ControlReadTests |
 | `UI/Draw revision` | List start list revisions | `startlists.list` | Read | ControlReadTests |
 | `UI/Start order` | Read bibs and starting positions | `startlists.show` | Read | ControlReadTests |
 | `UI/Draw history` | Check the draw seed and evidence | `startlists.evidence` | Read | ControlReadTests |
@@ -213,7 +221,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.CreateSeriesCommand` | Create series | `series.create` | Change | ControlChangeTests |
 | `MainViewModel.DiscardDeskChangesCommand` | Discard desk changes | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.DiscardRunInputCommand` | Discard run input | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.DownloadFisListCommand` | Download FIS list | Milestone 3b | — | — |
+| `MainViewModel.DownloadFisListCommand` | Download FIS list | `points.download` | Change | ControlChangeTests |
 | `MainViewModel.DownloadUpdateCommand` | Download update | Excluded because software and driver installation belongs to the operator | — | — |
 | `MainViewModel.DrawSelectedBlockAgainCommand` | Draw selected block again | Milestone 4 | — | — |
 | `MainViewModel.ExpectSelectedCommand` | Expect selected | Milestone 5b | — | — |
@@ -332,8 +340,8 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.SimulateBackupPulseCommand` | Simulate backup pulse | Milestone 5b | — | — |
 | `MainViewModel.SimulateHandPulseCommand` | Simulate hand pulse | Milestone 5b | — | — |
 | `MainViewModel.SimulatePulseCommand` | Simulate pulse | Milestone 5b | — | — |
-| `MainViewModel.StageFisUpdatesCommand` | Stage FIS updates | Milestone 3b | — | — |
-| `MainViewModel.StageSelectedFisAthleteCommand` | Stage selected FIS athlete | Milestone 3b | — | — |
+| `MainViewModel.StageFisUpdatesCommand` | Stage FIS updates | `points.apply` | Approval | ControlChangeTests |
+| `MainViewModel.StageSelectedFisAthleteCommand` | Stage selected FIS athlete | `points.add` | Change | ControlChangeTests |
 | `MainViewModel.StopReportDeviceCommand` | Stop report device | Milestone 6b | — | — |
 | `MainViewModel.StopResultsSubmissionPollingCommand` | Stop results submission polling | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.StopTimingReportStatusCheckCommand` | Stop timing report status check | Excluded because the operator owns unsaved edits and dialogs | — | — |

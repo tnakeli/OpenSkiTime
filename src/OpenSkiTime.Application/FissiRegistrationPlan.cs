@@ -38,7 +38,7 @@ public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows,
             if (list is null || row.Values.FederationCode is not { } code || !row.IsNew && !row.ChangedFields.Contains("Code"))
             { return new DeskBatchRow(row.CompetitorId, row.Values, row.Entries); }
             list.Athletes.TryGetValue(code, out var athlete);
-            return new DeskBatchRow(row.CompetitorId, row.Values, row.Entries, CompetitorFisPoints.FromList(list.ListCode, athlete?.Points), true);
+            return new DeskBatchRow(row.CompetitorId, row.Values, row.Entries, FisPointsUpdate.Points(list, athlete), true);
         }).ToArray();
         return new(desk.SeriesId, desk.Revision, rows, [], list is not null && rows.Any(x => x.FisPointsSpecified) ? [list.Info] : []);
     }

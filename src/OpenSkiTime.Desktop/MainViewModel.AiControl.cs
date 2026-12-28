@@ -43,7 +43,9 @@ public sealed partial class MainViewModel
                 new ControlPreferences(_backupPreferences.Load, SetBackupsFromClientAsync, _categoryRulePresetStore.ReadAsync,
                     StoreCategoriesFromClientAsync),
                 new SkiAlpProControl(() => _uiPreferences.Load().AdvancedMode, new AlgeDecoderFactory(),
-                    SkiAlpProFileReader.ReadCheckedAsync, ReadStoredPointsLists, ImportTestRaceFromClientAsync));
+                    SkiAlpProFileReader.ReadCheckedAsync, ReadStoredPointsLists, ImportTestRaceFromClientAsync),
+                new ControlPoints(_fisStore.LoadList, (date, token) => new FisPointsDownloader(_pointsHttp)
+                    .DownloadAsync(date, _fisStore.ReadApiKey() ?? "", token), StorePointsFromClientAsync));
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync,
                 new WeatherBrowseClient(_informationHttp), new FisEventService(_informationHttp, _fisStore.ReadApiKey),
                 new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey), () => _fisList);
@@ -61,6 +63,27 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(AiControlAction));
             AiControlStatus = "Could not start read access. Turn off the saved setting or check local application data permissions.";
         }
+    }
+
+    private async Task StorePointsFromClientAsync(byte[] bytes, FisPointsList parsed, string? expected, CancellationToken ct)
+    {
+        await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            ct.ThrowIfCancellationRequested();
+            if (_disposed || Requests is null || _changingSeriesFile || _savingAccess ||
+                IsFisBusy || IsFissiBusy || OpenEditors().Any())
+            { throw new ControlException(ControlErrors.Blocked, "Finish the open editor or operation first."); }
+            IsFisBusy = true;
+            try
+            {
+                await _fisStore.SaveCheckedListAsync(bytes, expected);
+                _fisList = parsed;
+                _fisCacheLoaded = true;
+                ShowFisListInfo();
+                RefreshFisSearch();
+            }
+            finally { IsFisBusy = false; }
+        });
     }
 
     private string SavedBackupDirectory()

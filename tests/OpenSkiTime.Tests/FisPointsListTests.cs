@@ -37,7 +37,7 @@ public sealed class FisPointsListTests
         Assert.Throws<DomainValidationException>(() => FisPointsListReader.Read(mismatched));
     }
 
-    private static byte[] Archive(string competitors, string points)
+    internal static byte[] Archive(string competitors, string points)
     {
         using var output = new MemoryStream();
         using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))

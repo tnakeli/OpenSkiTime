@@ -38,6 +38,17 @@ public sealed class FisPointsList(
 
 public static class FisPointsListReader
 {
+    public static string? ArchiveId(byte[]? archive) => archive is null
+        ? null : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(archive));
+
+    public static FisPointsList ReadEffective(byte[] archive, DateOnly date)
+    {
+        var parsed = Read(archive);
+        if (date < parsed.ValidFrom || date > parsed.ValidTo)
+        { throw new DomainValidationException("Downloaded FIS list is not effective on the selected date."); }
+        return parsed;
+    }
+
     public static FisPointsList Read(byte[] archive)
     {
         ArgumentNullException.ThrowIfNull(archive);

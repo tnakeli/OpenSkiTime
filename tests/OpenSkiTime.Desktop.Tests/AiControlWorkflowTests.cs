@@ -40,6 +40,58 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    public async Task AiControlPointsUseTheSavedKeyAndRefreshTheOfflineListWithoutExposingTheArchive()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            var calls = 0;
+            var bytes = SyntheticFisArchive();
+            using var http = new HttpClient(new CalendarUiHandler(request =>
+            {
+                Interlocked.Increment(ref calls);
+                Assert.Equal("api.fis-ski.com", request.RequestUri!.Host);
+                Assert.Equal("synthetic-key", Assert.Single(request.Headers.GetValues("X-CSRF-TOKEN")));
+                return new(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+            }));
+            var cache = new FisLocalStore(local, new CalendarTestCredential());
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: cache, informationHttp: http);
+            vm.LoadUiPreferences();
+            vm.FisApiKeyInput = "unsaved";
+            var id = Guid.NewGuid();
+            var basis = (await ControlCall(local, "app.status")).Basis;
+            Assert.Null((await ControlCall(local, "points.download", new { request_id = id, basis, date = "2026-09-24" }, id)).Error);
+            Assert.Null((await ControlCall(local, "requests.wait", new { request_id = id, seconds = 3 }, id)).Error);
+            var page = await ControlCall(local, "lookups.show", new { operation = id });
+            Assert.Null(page.Error);
+            Assert.DoesNotContain("synthetic-key", page.Result!.Value.GetRawText());
+            Assert.DoesNotContain("123456", page.Result!.Value.GetRawText());
+            Assert.Null(cache.LoadList());
+            var save = Guid.NewGuid();
+            var result = await ControlCall(local, "points.store", new { request_id = save, basis = page.Basis, operation = id }, save);
+            Assert.Null(result.Error);
+            Assert.Equal(bytes, cache.LoadList());
+            Assert.Contains("1327", vm.FisListDisplay);
+            vm.FisSearchText = "123456";
+            Assert.Single(vm.FisSearchResults);
+            Assert.Null((await ControlCall(local, "points.search", new { search = "123456" })).Error);
+            Assert.Equal(1, calls);
+            var other = new FisLocalStore(local, new CalendarTestCredential());
+            var expected = FisPointsListReader.ArchiveId(bytes);
+            await other.SaveListAsync([1, 2, 3]);
+            await Assert.ThrowsAsync<SeriesConflictException>(() => cache.SaveCheckedListAsync(bytes, expected));
+            Assert.Equal(new byte[] { 1, 2, 3 }, other.LoadList());
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public async Task AiControlForerunnersRefreshTheOpenTimingViewAndRespectTheOperatorsDraft()
     {
         var root = AuditFolder();
