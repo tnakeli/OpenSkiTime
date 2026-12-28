@@ -181,22 +181,24 @@ public sealed class AuditTrailTests
     [InlineData("""{"rows":null}""")]
     [InlineData("""{"rows":7}""")]
     [InlineData("""{"rows":[{}]}""")]
+    [InlineData("""{"rows":{"x":{"table":"Competitors","key":"KEY","action":"added"}}}""")]
     [InlineData("""{"rows":[7,"text",null]}""")]
     [InlineData("""{"rows":[{"table":1,"key":2,"action":3}]}""")]
     [InlineData("""{"rows":[{"table":"Competitors","key":"\ud800","action":"changed","old":{"\ud800":1},"new":{}}]}""")]
     public async Task ADamagedRecordOfAChangeHidesNothingElse(string details)
     {
+        ArgumentNullException.ThrowIfNull(details);
         using var folder = new Folder();
         var path = folder.PathFor("damaged.ost");
         await using (var workspace = new SeriesWorkspace(new SqliteSeriesFileStore())) { await TimingStorageTests.SeedAsync(workspace, path, 1); }
         var reader = new SqliteAuditTrailReader();
         var before = (await reader.ReadAsync(path, new())).Records.Count;
         var competitor = Assert.Single((await reader.ReadAsync(path, new(AuditArea.CurrentState, "Competitors"))).Records);
-        Insert(path, "damaged", "Committed", details);
+        Insert(path, "damaged", "Committed", details.Replace("KEY", competitor.Reference.StoredKey, StringComparison.Ordinal));
         var records = (await reader.ReadAsync(path, new())).Records;
         Assert.Equal(before + 1, records.Count);
         Assert.Equal(competitor, Assert.Single((await reader.ReadAsync(path, new(AuditArea.CurrentState, "Competitors"))).Records));
-        Assert.NotEmpty((await reader.ReadDetailAsync(path, competitor.Reference)).Links);
+        Assert.Equal(["Changed by Competitors · Desktop"], (await reader.ReadDetailAsync(path, competitor.Reference)).Links.Select(x => x.Label));
         var detail = await reader.ReadDetailAsync(path, records.Single(x => x.Summary.StartsWith("damaged", StringComparison.Ordinal)).Reference);
         Assert.Contains("Change summary unavailable", detail.Text, StringComparison.Ordinal);
     }
