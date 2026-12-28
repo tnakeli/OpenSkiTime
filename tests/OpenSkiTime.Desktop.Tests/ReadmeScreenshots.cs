@@ -206,7 +206,7 @@ public partial class DesktopWorkflowTests
                 Assert.True(vm.Control.AiControlEnabled, vm.Control.AiControlStatus);
                 Assert.False(vm.Control.AiChangesEnabled);
                 window.Width = 1220;
-                CaptureDraw(window, output, "14-ai-control.png", captureHeight: 382);
+                CaptureDraw(window, output, "14-ai-control.png", captureHeight: 430);
                 await vm.Control.ToggleAiControlCommand.ExecuteAsync(null);
             }
             finally { window.Close(); }

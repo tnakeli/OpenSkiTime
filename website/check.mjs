@@ -46,7 +46,7 @@ for (const page of ['index.html', 'fi/index.html', 'tutorials/index.html', 'fi/o
     for (const [lang, route] of [['en', '/ai/'], ['fi', '/fi/tekoaly/']]) {
       assert(html.includes(`<link rel="alternate" hreflang="${lang}" href="https://openskiti.me${route}">`));
     }
-    for (const fact of ['Allow read access', 'Allow changes', 'Approve', 'Reject', 'Turn off access', 'ChangeLog',
+    for (const fact of ['Use pseudonyms', 'Allow read access', 'Allow changes', 'Approve', 'Reject', 'Turn off access', 'ChangeLog',
       'Take OpenSkiTime AI into use from github.com/tnakeli/openskitime-ai.', 'openskitime.mcpb', '/privacy/#ai-control',
       'Codex', 'Claude Code', 'Claude Desktop', '/assets/14-ai-control.png']) {
       assert(html.includes(fact), `Missing ${fact} in ${page}`);
