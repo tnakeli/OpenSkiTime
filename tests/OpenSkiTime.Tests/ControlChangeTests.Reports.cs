@@ -1,0 +1,139 @@
+using System.Security.Cryptography;
+using OpenSkiTime.AiControl;
+using OpenSkiTime.Application;
+using Xunit;
+
+namespace OpenSkiTime.Tests;
+
+public sealed partial class ControlChangeTests
+{
+    private bool _skipApprovals;
+    private TimingReportDefaults _reportSettings = TimingReportTests.ValidDraft().Defaults;
+
+    private async Task CheckReportCommandsAsync()
+    {
+        const string competition = "SLW";
+        var race = new { competition };
+        var id = (await _workspace.ReadAsync()).Competitions.Single(x => x.Values.ShortLabel == competition).Id;
+        Task<string> Current() => Basis("report.missing", race);
+        async Task<SavedTimingReport> Read() => (await _workspace.ReadTimingReportAsync(id))!;
+        await Change("report.refresh", new { request_id = Guid.NewGuid(), competition, basis = await Current() });
+        var initial = (await Read()).Values;
+        var first = initial.Runs[0].First;
+        await Change("report.edit", new { request_id = Guid.NewGuid(), competition, basis = await Current(),
+            run = 1, level = 3, comment = "Synthetic" });
+        await Change("report.replacement", new { request_id = Guid.NewGuid(), competition, basis = await Current(),
+            run = 1, bib = first.Bib, source = "System B", reason = "Synthetic" });
+        Assert.False((await Read()).Values.Runs[0].AllResultsA);
+        await Change("report.replacement", new { request_id = Guid.NewGuid(), competition, basis = await Current(),
+            run = 1, bib = first.Bib, clear = true });
+        Assert.DoesNotContain((await Read()).Values.Runs[0].MissedA, x => x.Bib == first.Bib);
+        foreach (var run in initial.Runs)
+        {
+            foreach (var missed in run.MissedA)
+            {
+                await Change("report.replacement", new { request_id = Guid.NewGuid(), competition, basis = await Current(),
+                    run = run.Run, bib = missed.Bib, source = "Manual", reason = "Synthetic replacement" });
+            }
+        }
+
+        var forged = new { request_id = Guid.NewGuid(), competition, basis = await Current(), field = "Sync",
+            time = "11:00:00", verified = true, source = "Operator" };
+        Assert.Equal(ControlErrors.Invalid, (await Send("report.time", forged, forged.request_id)).Error?.Code);
+        foreach (var field in new[] { "Sync", "HandSync", "SyncCheckA", "SyncCheckB" })
+        {
+            await Change("report.time", new { request_id = Guid.NewGuid(), competition, basis = await Current(),
+                field, time = "11:00:00.1234567" });
+        }
+        foreach (var run in initial.Runs)
+        {
+            foreach (var sample in new[] { run.First, run.Last }.DistinctBy(x => x.Bib))
+            {
+                foreach (var field in new[] { "BStart", "BFinish", "HandStart", "HandFinish" })
+                {
+                    var value = field is "BStart" or "HandStart" ? sample.AStart! : sample.AFinish!;
+                    await Change("report.time", new { request_id = Guid.NewGuid(), competition, basis = await Current(),
+                        field, run = run.Run, bib = sample.Bib, time = TimingReportXml.FormatStamp(value) });
+                }
+            }
+        }
+        var original = await Read();
+        Assert.False(original.Values.Reviewed);
+        Assert.False(original.Values.CertifyFis);
+        Assert.False(original.Values.Sync!.Verified);
+        Assert.Equal("11:00:00.1234567", TimingReportXml.FormatStamp(original.Values.Sync));
+        Assert.Equal(ReportTimeMethod.Agent, original.Values.Sync.Source!.Method);
+        var review = ReportReview.Prepare(original, "1.2.3");
+        Assert.Throws<OpenSkiTime.Domain.DomainValidationException>(() => TimingReportXml.Create(original.Values, "1.2.3"));
+        _skipApprovals = true;
+        var earlier = _uploads.Sent.Count;
+        var create = new { request_id = Guid.NewGuid(), competition, basis = await Current() };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("report.create", create, create.request_id)).Error?.Code);
+        var card = _requests.First!;
+        Assert.Contains("Agent · Sync · 11:00:00.1234567", card.Preview, StringComparison.Ordinal);
+        Assert.Contains("Agent · Run 1 bib " + first.Bib + " B start", card.Preview, StringComparison.Ordinal);
+        Assert.Contains(review.XmlHash, card.Preview, StringComparison.Ordinal);
+        Assert.Contains("certify", card.Preview, StringComparison.Ordinal);
+        Assert.Empty(await _workspace.ReadApprovedTimingReportsAsync(id));
+        await _requests.DecideAsync(card.Key, false);
+        Assert.Equal(original.Revision, (await Read()).Revision);
+        Assert.Empty(await _workspace.ReadApprovedTimingReportsAsync(id));
+
+        var pending = create with { request_id = Guid.NewGuid() };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("report.send", pending, pending.request_id)).Error?.Code);
+        card = _requests.First!;
+        // No XML field changed, but the operator entered a time that previously came from the agent.
+        var edited = original.Values with { Sync = ReportTimes.Typed(original.Values.Sync, _workspace.Session.Operator) };
+        await _workspace.SaveTimingReportAsync(edited, (await _workspace.ReadAsync()).Revision, "Operator", "Source changed", TimingRulesTests.At);
+        var updated = ReportReview.Prepare(await Read(), "1.2.3");
+        Assert.Equal(review.XmlHash, updated.XmlHash);
+        Assert.NotEqual(review.DraftHash, updated.DraftHash);
+        Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(card.Key, true))!.Error?.Code);
+        Assert.Equal(earlier, _uploads.Sent.Count);
+        Assert.Empty(await _workspace.ReadApprovedTimingReportsAsync(id));
+        await Change("report.create", create with { request_id = Guid.NewGuid(), basis = await Current() });
+        var certified = await Read();
+        var xml = Assert.Single(await _workspace.ReadApprovedTimingReportsAsync(id));
+        Assert.Equal(updated.XmlHash, Convert.ToHexString(SHA256.HashData(xml.Xml)));
+        Assert.True(certified.Values.Reviewed && certified.Values.CertifyFis);
+        Assert.Equal(certified.Revision, xml.DraftRevision);
+        Assert.Equal(ReportTimeMethod.Operator, certified.Values.Sync!.Source!.Method);
+        Assert.All(certified.Values.Associations, row =>
+        {
+            Assert.True(row.Stamp.Verified);
+            Assert.Equal(ReportTimeMethod.Agent, row.Stamp.Source!.Method);
+            Assert.Equal(xml.ApprovedAt, row.Stamp.Source.ConfirmedAt);
+            Assert.Equal(xml.ApprovedBy, row.Stamp.Source.ConfirmedBy);
+        });
+        var path = Path.Combine(_root.FullName, "report.xml");
+        var export = new { request_id = Guid.NewGuid(), competition, basis = await Current(), path, revision = xml.Revision };
+        await Change("report.export", export);
+        Assert.Equal(xml.Xml, await File.ReadAllBytesAsync(path));
+        await File.WriteAllTextAsync(path, "old");
+        await Change("report.replace", export with { request_id = Guid.NewGuid() });
+        Assert.Equal(xml.Xml, await File.ReadAllBytesAsync(path));
+        foreach (var name in new[] { "report.test", "report.send" })
+        {
+            _exercised.Add(name);
+            var request = Guid.NewGuid();
+            var basis = await Current();
+            object args = name == "report.test" ? new { request_id = request, competition, basis, scenario = "ValidateOnly" }
+                : new { request_id = request, competition, basis };
+            var before = _uploads.Sent.Count;
+            Assert.Equal(ControlErrors.ApprovalRequired, (await Send(name, args, request)).Error?.Code);
+            Assert.Equal(before, _uploads.Sent.Count);
+            var started = await _requests.DecideAsync(_requests.First!.Key, true);
+            Assert.Null(started!.Error);
+            var answer = await Send("requests.wait", new { request_id = request, seconds = 5 }, request);
+            Assert.Equal("received", answer.Result!.Value.GetProperty("state").GetString());
+            Assert.Equal(answer.Result!.Value.GetRawText(), (await Send(name, args, request)).Result!.Value.GetRawText());
+            Assert.Equal(before + 1, _uploads.Sent.Count);
+            Assert.Equal(name == "report.test", _uploads.Sent[^1].Test);
+            Assert.Equal(xml.Xml, _uploads.Sent[^1].Bytes);
+            var latest = (await _workspace.ReadApprovedTimingReportsAsync(id))[^1];
+            Assert.Equal((await Read()).Revision, latest.DraftRevision);
+            Assert.NotEqual(xml.Id, latest.Id);
+        }
+        _skipApprovals = false;
+    }
+}

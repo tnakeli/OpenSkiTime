@@ -14,6 +14,7 @@ public static class ReportTimes
         return stamp.Source ?? stamp.SourceReference switch
         {
             "" or "manual" => new(ReportTimeMethod.Unknown, null, null),
+            var key when key.StartsWith(ManualTimestamp.KeyPrefix, StringComparison.Ordinal) => new(ReportTimeMethod.Unknown, key, null),
             var key when key.StartsWith("image:", StringComparison.Ordinal) => new(ReportTimeMethod.Receipt, key, null),
             var key => new(ReportTimeMethod.Captured, key, "OpenSkiTime")
         };

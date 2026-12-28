@@ -29,7 +29,7 @@ public sealed partial class ReadDispatcher
             var revision = args.Number("revision")!.Value;
             var saved = race.ResultFiles.SingleOrDefault(x => x.Revision == revision)
                 ?? throw CommandArguments.Invalid("Choose a saved XML revision from results.files.");
-            return await PrepareExportAsync(target, edit, command, args, saved, ct);
+            return await PrepareExportAsync(target, edit, command, args, saved.Id, saved.XmlFileName, saved.Xml, null, ct);
         }
 
         var live = command.Name == "results.send";
@@ -48,23 +48,23 @@ public sealed partial class ReadDispatcher
     }
 
     private async Task<PreparedChange> PrepareExportAsync(CommandTarget target, OpenEdit edit, ControlCommand command,
-        CommandArguments args, ApprovedResult saved, CancellationToken ct)
+        CommandArguments args, Guid approval, string name, byte[] xml, ReportReview? review, CancellationToken ct, string? description = null)
     {
         FilePreview file;
         try { file = await Files.PreviewAsync(args.Text("path")!, ControlFileKind.Results, source: false, ct); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { throw new ControlException(ControlErrors.Blocked, "Check access to the selected XML file."); }
-        if (file.Exists != (command.Name == "results.replace"))
-        { throw new ControlException(ControlErrors.Blocked, file.Exists ? "Use results.replace to review the existing file." : "Use results.export for a new file."); }
-        var digest = Convert.ToHexString(SHA256.HashData(saved.Xml));
-        var title = file.Exists ? "Replace results XML" : "Export results XML";
-        var summary = $"{file.Path} · {saved.XmlFileName} · revision {saved.Revision} · SHA-256 {digest}" +
-            (file.Exists ? $" · replacing SHA-256 {file.ContentHash}" : "");
-        return new(target, command.Risk, title, summary, ReadQuery.Digest(new { target, saved.Id, file, digest }), edit,
+        if (file.Exists != command.Name.EndsWith(".replace", StringComparison.Ordinal))
+        { throw new ControlException(ControlErrors.Blocked, file.Exists ? $"Use {command.Area}.replace to review the existing file." : $"Use {command.Area}.export for a new file."); }
+        var digest = Convert.ToHexString(SHA256.HashData(xml));
+        var title = $"{(file.Exists ? "Replace" : "Export")} {(review is null ? "results" : "timing report")} XML";
+        var summary = $"{file.Path} · {name} · revision {args.Number("revision")} · SHA-256 {digest}" +
+            (file.Exists ? $" · replacing SHA-256 {file.ContentHash}" : "") + (description is null ? "" : "\n" + description);
+        return new(target, command.Risk, title, summary, ReadQuery.Digest(new { target, approval, file, digest, review }), edit,
             async (_, token) =>
             {
                 if (workspace.Session.Generation != target.Generation) { throw new SeriesConflictException(); }
-                await Files.WriteAsync(file, saved.Xml, token);
+                await Files.WriteAsync(file, xml, token);
             });
     }
 }

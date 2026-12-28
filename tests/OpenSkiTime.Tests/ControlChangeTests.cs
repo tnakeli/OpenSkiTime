@@ -64,7 +64,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
     {
         var date = new DateOnly(2026, 12, 1);
         await _workspace.CreateAsync(FileName, new("Example", "Test", "Club", date, date, "FIN", "2026/27"));
-        _requests = new(_workspace, () => true, new LocalCommandHistory(_root.FullName));
+        _requests = new(_workspace, () => !_skipApprovals, new LocalCommandHistory(_root.FullName));
         ChangeRequests? Access() => _allow ? _requests : null;
         var decoders = new AlgeDecoderFactory();
         var reads = new ReadDispatcher(_workspace, decoders, new SqliteAuditTrailReader(decoders), _ => new DesktopStatus(),
@@ -93,7 +93,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
                 {
                     Assert.Equal(SavedAccount, account);
                     return Task.FromResult<IReadOnlyList<AccountDevice>>([new("123", "Trainer", "MT1")]);
-                }));
+                }), new ControlReports("1.2.3", () => _reportSettings));
         _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access,
             (operation, ct) => operation.Execute(ct),
             (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }, _weather, _fis, _registrations,
@@ -142,7 +142,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         _exercised.Add(name);
         var id = JsonSerializer.SerializeToElement(values).GetProperty("request_id").GetGuid();
         var answer = await Send(name, values, id);
-        if (CommandCatalogue.Find(name)!.Risk == RiskClass.Approval)
+        if (CommandCatalogue.Find(name)!.Risk is RiskClass.Approval or RiskClass.ApprovalAlways)
         {
             Assert.True(answer.Error?.Code == ControlErrors.ApprovalRequired, name + " " + answer.Error);
             Assert.Equal(id, _requests.First!.RequestId);
@@ -334,6 +334,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         Assert.Equal(old, _workspace.FilePath);
         Assert.False(await _workspace.RequiresUpgradeAsync(old));
         await CheckResultCommandsAsync();
+        await CheckReportCommandsAsync();
         await _workspace.ReloadAsync();
         await CheckFisEventPreparationAsync();
         await CheckFissiRegistrationAsync();

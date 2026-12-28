@@ -41,7 +41,7 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { return coordinator.StartLookupAsync(client, request, token => PrepareLookupAsync(client, command, request, coordinator, token), ct); }
         if (command.Name == "app.navigate")
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareNavigationAsync(client, command, request, token), ct); }
-        if (command.Name is "results.export" or "results.replace")
+        if (command.Name is "results.export" or "results.replace" or "report.export" or "report.replace")
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareAsync(client, command, request, token), ct); }
         if (command.Name is "backups.configure" or "categories.store")
         { return coordinator.SubmitLocalAsync(client, request, token => PreparePreferenceAsync(client, command, request, token), ct); }
@@ -127,6 +127,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { return await reads.Points.PrepareAsync(client.Instance, workspace, command, args, ct); }
         if (command.Area == "startlists")
         { return await reads.PrepareListChangeAsync(client.Instance, command, args, ct); }
+        if (command.Area == "report")
+        { return await reads.PrepareReportAsync(client.Instance, command, args, submissions, ct); }
         if (command.Area == "results")
         { return await reads.PrepareResultsAsync(client.Instance, command, args, loadedList?.Invoke(), submissions, ct); }
         var generation = workspace.Session.Generation;

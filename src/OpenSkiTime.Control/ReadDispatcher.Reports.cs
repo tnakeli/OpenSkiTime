@@ -100,15 +100,17 @@ public sealed partial class ReadDispatcher
             x.Blocker.IncompleteBibs, x.Blocker.Observations, x.Blocker.CaptureIssue
         });
 
-    private static ControlReply Report(ReadQuery query, RaceReading reading)
+    private async Task<ControlReply> ReportAsync(ReadQuery query, RaceReading reading, CancellationToken ct)
     {
         var race = reading.Race;
         var saved = race.TimingReport;
         if (query.Name == "report.files")
         {
+            var sends = await workspace.ReadFisSendsAsync(race.Competition.Id, ct);
             return query.Answer(race.TimingReportFiles.Select(x => new
             {
                 x.File.Id, x.File.Revision, x.File.DraftRevision, x.File.XmlFileName, x.File.ApprovedAt, x.File.ApprovedBy,
+                uploads = sends.Where(s => s.Delivery.ApprovalId == x.File.Id).Take(10).Select(Submission),
                 submission = x.Submission is { } s ? new { s.Status, s.At } : null
             }));
         }

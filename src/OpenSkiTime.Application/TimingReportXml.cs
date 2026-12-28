@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
 using OpenSkiTime.Domain;
@@ -10,7 +11,9 @@ public static class TimingReportXml
 {
     public static string FileName(TimingReportDraft report)
     { ArgumentNullException.ThrowIfNull(report); return report.Header.Nation + report.Header.Codex + ".xml"; }
-    public static IReadOnlyList<string> Validate(TimingReportDraft report)
+    public static IReadOnlyList<string> Validate(TimingReportDraft report) => Validate(report, forReview: false);
+
+    private static List<string> Validate(TimingReportDraft report, bool forReview)
     {
         ArgumentNullException.ThrowIfNull(report);
         var errors = new List<string>();
@@ -35,7 +38,7 @@ public static class TimingReportXml
             {
                 long scale = 1; for (var i = s.Precision; i < 7; i++) { scale *= 10; }
                 if (s.Ticks % scale != 0) { errors.Add(label + " contains more precision than its source declares."); }
-                if (!s.Verified) { errors.Add(label + " must be verified against its source."); }
+                if (!forReview && !s.Verified) { errors.Add(label + " must be verified against its source."); }
             }
         }
         void Bib(TimingReportBib b, string label)
@@ -106,8 +109,8 @@ public static class TimingReportXml
             { errors.Add("A B/hand timestamp association has an invalid run, bib or channel."); }
             Stamp(a.Stamp, $"Run {a.Run} bib {a.Bib} {a.Role} evidence");
         }
-        if (!report.Reviewed) { errors.Add("Review and verify the complete report before approval."); }
-        if (!report.CertifyFis) { errors.Add("Confirm that timing and calculations adhered to FIS rules."); }
+        if (!forReview && !report.Reviewed) { errors.Add("Review and verify the complete report before approval."); }
+        if (!forReview && !report.CertifyFis) { errors.Add("Confirm that timing and calculations adhered to FIS rules."); }
         return errors;
     }
 
@@ -118,9 +121,19 @@ public static class TimingReportXml
         return stream.ToArray();
     }
 
-    private static void WriteDocument(TimingReportDraft report, string softwareVersion, Stream stream)
+    // A card can bind the future bytes, but cannot obtain, store or send an uncertified document.
+    internal static string PreviewHash(TimingReportDraft report, string softwareVersion)
     {
-        var errors = Validate(report);
+        using var hash = SHA256.Create();
+        using var sink = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write);
+        WriteDocument(report, softwareVersion, sink, forReview: true);
+        sink.FlushFinalBlock();
+        return Convert.ToHexString(hash.Hash!);
+    }
+
+    private static void WriteDocument(TimingReportDraft report, string softwareVersion, Stream stream, bool forReview = false)
+    {
+        var errors = Validate(report, forReview);
         if (errors.Count > 0) { throw TimingReportApprovalFailure.Tag(new DomainValidationException(string.Join("\n", errors)), TimingReportApprovalFailureKind.Fields); }
         if (string.IsNullOrWhiteSpace(softwareVersion)) { throw new DomainValidationException("Results software version is required."); }
         // Text that bypassed validation must not crash the application: XmlWriter rejects control characters.

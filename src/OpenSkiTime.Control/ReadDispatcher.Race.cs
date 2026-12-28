@@ -39,7 +39,8 @@ public sealed partial class ReadDispatcher
             "announcements.list" => RaceParts.Announcements,
             "timing.clocks" or "timing.eet-preview" => RaceParts.Timing | RaceParts.SupportingClocks,
             "report.show" or "report.files" => RaceParts.Reports,
-            "results.show" or "results.penalty" or "results.files" or "pdf.status" or "report.missing" => RaceParts.Timing | RaceParts.Reports,
+            "report.missing" => ReportParts,
+            "results.show" or "results.penalty" or "results.files" or "pdf.status" => RaceParts.Timing | RaceParts.Reports,
             _ when query.Name.StartsWith("timing.", StringComparison.Ordinal) => RaceParts.Timing,
             _ => RaceParts.None
         };
@@ -49,7 +50,7 @@ public sealed partial class ReadDispatcher
             implicitRun && (session.Armed ?? session.Viewed) != target) { throw ReadQuery.Conflict(); }
 
         query.Basis = RaceBasis(query.Basis, reading, competition, parts);
-        if (query.Name is "results.show" or "results.penalty" or "results.files")
+        if (query.Name is "results.show" or "results.penalty" or "results.files" or "report.missing")
         { query.Basis = ResultsBasis(query.Basis, reading); }
         var c = race.Competition.Values;
         if (query.Name is "competitions.show" or "raceinfo.show")
@@ -82,7 +83,7 @@ public sealed partial class ReadDispatcher
             case "startlists.show" or "startlists.evidence":
                 return StartList(query, race);
             case "report.show" or "report.missing" or "report.files":
-                return Report(query, reading);
+                return await ReportAsync(query, reading, ct);
             case "results.show" or "results.penalty" or "results.files" or "pdf.status":
                 return await ResultsAsync(query, reading);
             default:

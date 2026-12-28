@@ -6,7 +6,8 @@ namespace OpenSkiTime.Application;
 public static class ReportPreparation
 {
     public static (TimingReportDraft Draft, bool Stale) Refresh(SeriesDetails series, CompetitionDetails competition,
-        SavedTimingReport? saved, IReadOnlyList<TimingReplayData> sources, TimingReportDefaults defaults, ITimingDecoderFactory decoders)
+        SavedTimingReport? saved, IReadOnlyList<TimingReplayData> sources, TimingReportDefaults defaults, ITimingDecoderFactory decoders,
+        IReadOnlyList<RunReportData>? projected = null)
     {
         ArgumentNullException.ThrowIfNull(series);
         ArgumentNullException.ThrowIfNull(competition);
@@ -20,7 +21,8 @@ public static class ReportPreparation
             calendar?.Category ?? "", calendar?.Gender ?? "", c.Name,
             calendar?.Location is { Length: > 0 } place ? place : series.Values.Location, c.Date);
         var draft = saved?.Values ?? new TimingReportDraft { CompetitionId = competition.Id, Defaults = defaults };
-        var runs = sources.OrderBy(s => s.List.Plan.RunNumber).Select(s => TimingReportProjection.FromTiming(s, TimingReplay.Restore(s, decoders)))
+        var runs = sources.OrderBy(s => s.List.Plan.RunNumber).Select(s => TimingReportProjection.FromTiming(s,
+            projected?.Single(x => x.List.Id == s.List.Id).Timing ?? TimingReplay.Restore(s, decoders)))
             .Select(run => run with { Comment = draft.Runs.FirstOrDefault(r => r.Run == run.Run)?.Comment ?? "",
                 AllResultsA = draft.Runs.FirstOrDefault(r => r.Run == run.Run)?.AllResultsA ?? run.AllResultsA,
                 MissedA = draft.Runs.FirstOrDefault(r => r.Run == run.Run) is { } savedRun
@@ -32,8 +34,9 @@ public static class ReportPreparation
         header = draft.Header.TimingLevel is null || draft.Header.TimingLevelFromCategory
             ? header with { TimingLevel = categoryLevel, TimingLevelFromCategory = categoryLevel is not null }
             : header with { TimingLevel = draft.Header.TimingLevel };
-        var stale = draft.SourceFingerprint != fingerprint || draft.Header != header || draft.Defaults != defaults;
-        draft = draft with { Defaults = defaults, Header = header, TechnicalDelegate = td is null ? new() : new(td.FirstName, td.LastName, td.Nation, Number: td.Number),
+        var technicalDelegate = td is null ? new TimingReportPerson() : new(td.FirstName, td.LastName, td.Nation, Number: td.Number);
+        var stale = draft.SourceFingerprint != fingerprint || draft.Header != header || draft.Defaults != defaults || draft.TechnicalDelegate != technicalDelegate;
+        draft = draft with { Defaults = defaults, Header = header, TechnicalDelegate = technicalDelegate,
             Runs = runs, SourceFingerprint = fingerprint, Reviewed = !stale && draft.Reviewed, CertifyFis = !stale && draft.CertifyFis };
         return (draft, stale);
     }

@@ -46,7 +46,8 @@ public sealed partial class MainViewModel
                     SkiAlpProFileReader.ReadCheckedAsync, ReadStoredPointsLists, ImportTestRaceFromClientAsync),
                 new ControlPoints(_fisStore.LoadList, (date, token) => new FisPointsDownloader(_pointsHttp)
                     .DownloadAsync(date, _fisStore.ReadApiKey() ?? "", token), StorePointsFromClientAsync),
-                new ControlDevices(() => timingPreferencesStore?.Load(), SetDevicesFromClientAsync, FetchDevicesFromClientAsync));
+                new ControlDevices(() => timingPreferencesStore?.Load(), SetDevicesFromClientAsync, FetchDevicesFromClientAsync),
+                new ControlReports(ReportSoftwareVersion, _reportDefaultsStore.Load));
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync,
                 new WeatherBrowseClient(_informationHttp), new FisEventService(_informationHttp, _fisStore.ReadApiKey),
                 new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey), () => _fisList, Capture, TimingFromClientAsync,

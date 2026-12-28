@@ -95,7 +95,7 @@ public sealed record SavedTimingReport(Guid CompetitionId, int Revision, TimingR
 public sealed record ApprovedTimingReport(Guid Id, Guid CompetitionId, int Revision, int DraftRevision,
     string SourceFingerprint, DateTimeOffset ApprovedAt, string ApprovedBy, string XmlFileName, byte[] Xml);
 public sealed record ApproveTimingReportRequest(Guid CompetitionId, int DraftRevision, long ExpectedSeriesRevision,
-    string ApprovedBy, DateTimeOffset At, string SoftwareVersion);
+    string ApprovedBy, DateTimeOffset At, string SoftwareVersion, ReportReview? Review = null);
 public sealed record TimingReportSubmission(Guid ApprovalId, Guid Uuid, string Status, string Response, DateTimeOffset At);
 public interface ITimingReportStore
 {

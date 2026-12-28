@@ -32,6 +32,7 @@ public static partial class CommandCatalogue
         .. StartLists(),
         .. TimingChanges(),
         .. Results(),
+        .. Reports(),
 
         new("series.show", RiskClass.Read, "Shows the open event series.",
             "name, location, organizer, dates, nation, season and the number of races and competitors."),
