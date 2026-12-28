@@ -70,6 +70,7 @@ dotnet build OpenSkiTime.slnx -c Release
 | `website/`, `scripts/*.mjs`, `.github/workflows/` | Website and script tests | seconds |
 | Scripts of the live page (`src/OpenSkiTime.LiveTiming.Server/wwwroot/`) | Website and script tests, live page tests | seconds |
 | `Desktop` | Desktop tests | about 4 min |
+| `Control.Contracts`, `Control`, `Cli`, control inventory or reference | Core and desktop tests, then `node scripts/ai-control.mjs` | about 8 min |
 | `LiveTiming.*` | Live timing tests and desktop tests | about 7 min |
 | `Domain`, `Timing`, `Application`, `Persistence`, `Devices`, `TimyUsbHost`, `Recognition`, `Reporting` | Core tests; CI runs the desktop tests | about 3.5 min |
 | A test file | The test projects that compile it. The desktop tests also compile some files of the other two | |

@@ -3,6 +3,9 @@
 param([Parameter(Mandatory)][string] $PackageDirectory)
 $ErrorActionPreference = 'Stop'
 $package = [IO.Path]::GetFullPath($PackageDirectory)
+$cli = Join-Path $package 'Cli/openskitime.exe'
+$commands = & $cli describe --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or 'app.status' -notin $commands.name) { throw 'The packaged CLI could not list its commands.' }
 $workerPath = Join-Path $package 'LiveTiming/Worker/OpenSkiTime.LiveTiming.Worker.exe'
 $serverPath = Join-Path $package 'LiveTiming/Server/OpenSkiTime.LiveTiming.Server.dll'
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)

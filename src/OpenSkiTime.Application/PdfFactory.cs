@@ -413,71 +413,66 @@ public sealed class PdfReportSourceBuilder(ITimingDecoderFactory decoders)
     public async Task<PdfReportSource> BuildAsync(SeriesWorkspace workspace, Guid? competitionId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(workspace);
+        // This read also gives back the space of PDFs removed during timing, for which building a report is a good moment.
+        var settings = await workspace.ReadPdfFactoryAsync(ct);
         var path = workspace.FilePath ?? "";
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var series = await workspace.ReadAsync(ct);
-            var competition = series.Competitions.FirstOrDefault(x => x.Id == competitionId);
+            if (series.Competitions.Any(x => x.Id == competitionId))
+            { return Build(await workspace.ReadRaceAsync(competitionId!.Value, RaceParts.Timing | RaceParts.Reports, ct)); }
             var desk = await workspace.ReadCompetitorDeskAsync(ct);
-            var settings = await workspace.ReadPdfFactoryAsync(ct);
-            var runs = new List<RunReportData>();
-            var finals = new List<FinalReportData>();
-            RaceInformation? information = null;
-            SavedTimingReport? timingReport = null;
-            if (competition is not null)
-            {
-                information = (await workspace.ReadRaceInformationAsync(competition.Id, ct))?.Values.WithCompetitionCourse(competition.Values)
-                    ?? RaceInformation.Empty(competition.Values);
-                timingReport = await workspace.ReadTimingReportAsync(competition.Id, ct);
-                var lists = await workspace.ReadStartListsAsync(competition.Id, ct);
-                foreach (var list in lists.Revisions.GroupBy(x => (x.Plan.Gender, x.Plan.RunNumber))
-                    .Select(x => x.OrderByDescending(y => y.Revision).First()).OrderBy(x => x.Plan.Gender).ThenBy(x => x.Plan.RunNumber))
-                {
-                    var replay = await workspace.ReadTimingAsync(list.Id, ct);
-                    runs.Add(new(list, TimingReplay.Restore(replay, decoders), replay));
-                }
-                var approvals = await workspace.ReadApprovedResultsAsync(competition.Id, ct);
-                if (competition.Values.RaceType == RaceType.Fis)
-                {
-                    foreach (var first in runs.Where(x => x.List.Plan.RunNumber == 1))
-                    {
-                        var second = runs.FirstOrDefault(x => x.List.Plan.RunNumber == 2 && x.List.Plan.Gender == first.List.Plan.Gender);
-                        try
-                        {
-                            var race = FisRaceResults.Assemble(first.List, first.Timing, second?.List, second?.Timing);
-                            FisPenaltyResult? penalty = null;
-                            string? penaltyReason = null;
-                            try
-                            {
-                                var rules = first.List.Plan.PointsList.PenaltyRules ?? throw new DomainValidationException("Penalty rules are missing from the drawn points list.");
-                                if (!rules.IsSupportedSeason) { throw new DomainValidationException(rules.UnsupportedSeasonMessage); }
-                                var points = first.List.Plan.PointsList;
-                                if (competition.Values.Date < points.ValidFrom || competition.Values.Date > points.ValidTo)
-                                { throw new DomainValidationException("The drawn points list is not valid on race day."); }
-                                var profile = rules.Resolve(competition.Values.Calendar?.Category ?? information.Category,
-                                    competition.Values.Discipline, first.List.Plan.Gender ?? throw new DomainValidationException("FIS results need a start list for one gender."));
-                                penalty = FisPenalty.Calculate(profile, race.PenaltyCompetitors);
-                            }
-                            catch (DomainValidationException ex) { penaltyReason = ex.Message; }
-                            var fingerprint = ResultSourceFingerprint.Create(first.Source, second?.Source);
-                            var approval = approvals.Where(x => x.FirstListId == first.List.Id && x.SecondListId == second?.List.Id
-                                && x.SourceFingerprint == fingerprint).OrderByDescending(x => x.Revision).FirstOrDefault();
-                            // Timing approval does not approve later jury/course/category edits or a different penalty.
-                            if (approval is not null && (approval.Information is null
-                                || JsonSerializer.Serialize(approval.Information) != JsonSerializer.Serialize(information)
-                                || approval.Information.Category != (competition.Values.Calendar?.Category ?? information.Category)
-                                || penalty is not null && (approval.CalculatedPenalty != penalty.Calculated || approval.AppliedPenalty != penalty.Applied)))
-                            { approval = null; }
-                            finals.Add(new(race, penalty, approval, penaltyReason));
-                        }
-                        catch (DomainValidationException) { /* Incomplete results stay unavailable; no competing calculation. */ }
-                    }
-                }
-            }
-            var after = await workspace.ReadAsync(ct);
-            if (after.Revision != series.Revision || workspace.FilePath != path) { continue; }
-            return new(path, series, competition, desk, settings, runs.ToArray(), finals.ToArray(), information, timingReport);
+            if (desk.Revision == series.Revision && workspace.FilePath == path) { return new(path, series, null, desk, settings, [], [], null, null); }
+            settings = await workspace.ReadPdfFactoryAsync(ct);
+            path = workspace.FilePath ?? "";
         }
         throw new SeriesConflictException();
+    }
+
+    /// <summary>The runs, results and approvals of a race read with its <see cref="RaceParts.Timing"/> and <see cref="RaceParts.Reports"/>.</summary>
+    public PdfReportSource Build(RaceSnapshot saved)
+    {
+        ArgumentNullException.ThrowIfNull(saved);
+        var competition = saved.Competition;
+        var information = saved.Information;
+        var runs = saved.CurrentLists.Zip(saved.Timing, (list, timing) => new RunReportData(list, TimingReplay.Restore(timing, decoders), timing)).ToArray();
+        var finals = new List<FinalReportData>();
+        if (competition.Values.RaceType == RaceType.Fis)
+        {
+            foreach (var first in runs.Where(x => x.List.Plan.RunNumber == 1))
+            {
+                var second = runs.FirstOrDefault(x => x.List.Plan.RunNumber == 2 && x.List.Plan.Gender == first.List.Plan.Gender);
+                try
+                {
+                    var race = FisRaceResults.Assemble(first.List, first.Timing, second?.List, second?.Timing);
+                    FisPenaltyResult? penalty = null;
+                    string? penaltyReason = null;
+                    try
+                    {
+                        var rules = first.List.Plan.PointsList.PenaltyRules ?? throw new DomainValidationException("Penalty rules are missing from the drawn points list.");
+                        if (!rules.IsSupportedSeason) { throw new DomainValidationException(rules.UnsupportedSeasonMessage); }
+                        var points = first.List.Plan.PointsList;
+                        if (competition.Values.Date < points.ValidFrom || competition.Values.Date > points.ValidTo)
+                        { throw new DomainValidationException("The drawn points list is not valid on race day."); }
+                        var profile = rules.Resolve(competition.Values.Calendar?.Category ?? information.Category,
+                            competition.Values.Discipline, first.List.Plan.Gender ?? throw new DomainValidationException("FIS results need a start list for one gender."));
+                        penalty = FisPenalty.Calculate(profile, race.PenaltyCompetitors);
+                    }
+                    catch (DomainValidationException ex) { penaltyReason = ex.Message; }
+                    var fingerprint = ResultSourceFingerprint.Create(first.Source, second?.Source);
+                    var approval = saved.ResultFiles.Where(x => x.FirstListId == first.List.Id && x.SecondListId == second?.List.Id
+                        && x.SourceFingerprint == fingerprint).OrderByDescending(x => x.Revision).FirstOrDefault();
+                    // Timing approval does not approve later jury/course/category edits or a different penalty.
+                    if (approval is not null && (approval.Information is null
+                        || JsonSerializer.Serialize(approval.Information) != JsonSerializer.Serialize(information)
+                        || approval.Information.Category != (competition.Values.Calendar?.Category ?? information.Category)
+                        || penalty is not null && (approval.CalculatedPenalty != penalty.Calculated || approval.AppliedPenalty != penalty.Applied)))
+                    { approval = null; }
+                    finals.Add(new(race, penalty, approval, penaltyReason));
+                }
+                catch (DomainValidationException) { /* Incomplete results stay unavailable; no competing calculation. */ }
+            }
+        }
+        return new(saved.FilePath, saved.Series, competition, saved.Desk, saved.PdfSettings, runs, finals.ToArray(), information, saved.TimingReport);
     }
 }

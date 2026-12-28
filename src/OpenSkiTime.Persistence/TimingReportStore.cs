@@ -64,6 +64,10 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
     {
         CheckOpen();
         await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
+        return await ReadTimingReportSubmissionAsync(db, approvalId, ct);
+    }
+    private static async Task<TimingReportSubmission?> ReadTimingReportSubmissionAsync(SeriesDbContext db, Guid approvalId, CancellationToken ct)
+    {
         var row = await db.Set<TimingReportSubmissionRow>().AsNoTracking().Where(x => x.ApprovalId == approvalId).OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
         return row is null ? null : new(row.ApprovalId, row.Uuid, row.Status, row.Response, row.At);
     }
@@ -87,6 +91,10 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
     {
         CheckOpen();
         await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
+        return await ReadTimingReportAsync(db, competitionId, ct);
+    }
+    private static async Task<SavedTimingReport?> ReadTimingReportAsync(SeriesDbContext db, Guid competitionId, CancellationToken ct)
+    {
         var row = await db.Set<TimingReportRow>().AsNoTracking().Where(x => x.CompetitionId == competitionId).OrderByDescending(x => x.Revision).FirstOrDefaultAsync(ct);
         return row is null ? null : Report(row);
     }
@@ -157,9 +165,11 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
     {
         CheckOpen();
         await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
-        return (await db.Set<ApprovedTimingReportRow>().AsNoTracking().Where(x => x.CompetitionId == competitionId)
-            .OrderBy(x => x.Revision).ToArrayAsync(ct)).Select(Approval).ToArray();
+        return await ReadApprovedTimingReportsAsync(db, competitionId, ct);
     }
+    private static async Task<IReadOnlyList<ApprovedTimingReport>> ReadApprovedTimingReportsAsync(SeriesDbContext db, Guid competitionId, CancellationToken ct)
+        => (await db.Set<ApprovedTimingReportRow>().AsNoTracking().Where(x => x.CompetitionId == competitionId)
+            .OrderBy(x => x.Revision).ToArrayAsync(ct)).Select(Approval).ToArray();
     private sealed record ReportTiming(TimingReportRow Row, TimingReportDraft Draft, int RunCount, List<TimingReplayData> Sources,
         List<(int Run, TimingReportCaptureIssue Issue, int Starters)> CaptureIssues);
 

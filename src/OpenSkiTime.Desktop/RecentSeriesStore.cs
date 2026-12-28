@@ -10,14 +10,19 @@ public sealed class RecentSeriesStore(string? localDataDirectory = null)
     private static readonly StringComparer s_pathComparer = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
-    public IReadOnlyList<string> Load()
+    public IReadOnlyList<string> Load() => Read(true);
+
+    // Do not probe a removable or network location in response to a client read.
+    internal IReadOnlyList<string> RecordedPaths() => Read(false);
+
+    private string[] Read(bool checkExists)
     {
         if (!File.Exists(_path)) { return []; }
         try
         {
             var paths = JsonSerializer.Deserialize<string[]>(File.ReadAllText(_path)) ?? [];
             return paths.Where(path => !string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path)
-                    && File.Exists(path))
+                    && (!checkExists || File.Exists(path)))
                 .Distinct(s_pathComparer).Take(MaxEntries).ToArray();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)

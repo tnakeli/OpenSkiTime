@@ -672,8 +672,9 @@
         </Grid>
         <!-- The capture label takes the star width and trims; the backup status takes at most 320 px and wraps. An Auto
              label column would measure a long label at its full width and push it under the Timing summary. -->
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
           <TextBlock Text="{Binding TimingCaptureLabel}" FontSize="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding IsTimingConnected}" />
+          <TextBlock Grid.Column="2" Classes="statusText" Text="AI read access on" ToolTip.Tip="{Binding AiControlStatus}" IsVisible="{Binding AiControlEnabled}"/>
           <TextBlock Grid.Column="1" Name="AutomaticBackupStatusText" Text="{Binding AutomaticBackupStatusText}" Classes="statusText" MaxWidth="320"
                      Classes.error="{Binding AutomaticBackupWarning}" TextWrapping="Wrap" IsVisible="{Binding HasAutomaticBackupStatus}" />
         </Grid>

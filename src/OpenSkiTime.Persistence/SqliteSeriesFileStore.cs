@@ -396,8 +396,11 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         try
         {
             await db.Database.OpenConnectionAsync(ct);
-            await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL", ct);
-            await db.Database.ExecuteSqlRawAsync("PRAGMA synchronous=FULL", ct);
+            if (mode != SqliteOpenMode.ReadOnly)
+            {
+                await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL", ct);
+                await db.Database.ExecuteSqlRawAsync("PRAGMA synchronous=FULL", ct);
+            }
             await db.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys=ON", ct);
             // Schema objects may not call functions with side effects (defense in depth behind the schema check on open).
             await db.Database.ExecuteSqlRawAsync("PRAGMA trusted_schema=OFF", ct);
@@ -524,23 +527,33 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
     private bool _disposed;
     public string FilePath { get; } = filePath;
 
-    public async Task<SeriesDetails> ReadAsync(CancellationToken ct = default)
+    // Normal open establishes WAL and lets SQLite clean up the sidecars after closing the last writer.
+    // A control query only inspects an event the application has already opened.
+    public Task<SeriesDetails> ReadAsync(CancellationToken ct = default) => ReadIndexAsync(SqliteOpenMode.ReadWrite, ct);
+    public Task<SeriesDetails> ReadRaceIndexAsync(CancellationToken ct) => ReadIndexAsync(SqliteOpenMode.ReadOnly, ct);
+
+    private async Task<SeriesDetails> ReadIndexAsync(SqliteOpenMode mode, CancellationToken ct)
     {
         CheckOpen();
         try
         {
-            await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
-            var series = await db.Series.AsNoTracking().SingleAsync(ct);
-            var competitions = await db.Competitions.AsNoTracking()
-                .OrderBy(x => x.Date).ThenBy(x => x.ShortLabel)
-                .ToListAsync(ct);
-            return new SeriesDetails(series.Id, SqliteSeriesFileStore.Values(series), series.Revision,
-                competitions.Select(x => new CompetitionDetails(x.Id, Values(x))).ToArray());
+            await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, mode, ct);
+            return await ReadSeriesAsync(db, ct);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
         {
             throw SqliteSeriesFileStore.FileError(ex);
         }
+    }
+
+    private static async Task<SeriesDetails> ReadSeriesAsync(SeriesDbContext db, CancellationToken ct)
+    {
+        var series = await db.Series.AsNoTracking().SingleAsync(ct);
+        var competitions = await db.Competitions.AsNoTracking()
+            .OrderBy(x => x.Date).ThenBy(x => x.ShortLabel)
+            .ToListAsync(ct);
+        return new SeriesDetails(series.Id, SqliteSeriesFileStore.Values(series), series.Revision,
+            competitions.Select(x => new CompetitionDetails(x.Id, Values(x))).ToArray());
     }
 
     public Task<SeriesDetails> SaveSeriesAsync(SeriesValues values, long expectedRevision, CommandContext context, CancellationToken ct = default)

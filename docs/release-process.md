@@ -116,7 +116,7 @@ No long-lived signing secret is stored in GitHub. The TOTP seed behind the mobil
 
 ### What is signed
 
-`scripts/WindowsSigning.psm1` defines the scope: OpenSkiTime's own `OpenSkiTime.*.exe`/`.dll` files (including the copies used by the live control panel), `TimyUsbHost.exe`, the installer and its uninstaller. The .NET runtime keeps Microsoft's signatures; third-party libraries are not re-signed. Signatures use SHA-256 and an RFC 3161 timestamp from `time.certum.pl`, so they stay valid after the certificate expires.
+`scripts/WindowsSigning.psm1` covers OpenSkiTime's own `OpenSkiTime.*.exe`/`.dll` files (including the live control panel copies), `TimyUsbHost.exe`, `Cli/openskitime.exe`, the installer and its uninstaller. The .NET runtime keeps Microsoft's signatures. Third-party libraries are not re-signed. Signatures use SHA-256 and an RFC 3161 timestamp from `time.certum.pl`, so they stay valid after the certificate expires.
 
 The expected certificate's SHA-1 thumbprint is pinned in `deploy/windows/signing-certificate.txt`. A signature by any other certificate, or one without a timestamp, fails the release. Update the thumbprint in a reviewed pull request when the certificate is renewed.
 

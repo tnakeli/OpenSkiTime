@@ -23,13 +23,21 @@ internal sealed partial class SqliteSeriesFileSession : IRaceInformationStore
         try
         {
             await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
-            var row = await db.Set<RaceInformationRow>().AsNoTracking().Where(x => x.CompetitionId == competitionId)
-                .OrderByDescending(x => x.Revision).FirstOrDefaultAsync(ct);
+            return await ReadRaceInformationAsync(db, competitionId, ct);
+        }
+        catch (SqliteException ex) { throw SqliteSeriesFileStore.FileError(ex); }
+    }
+
+    private static async Task<SavedRaceInformation?> ReadRaceInformationAsync(SeriesDbContext db, Guid competitionId, CancellationToken ct)
+    {
+        var row = await db.Set<RaceInformationRow>().AsNoTracking().Where(x => x.CompetitionId == competitionId)
+            .OrderByDescending(x => x.Revision).FirstOrDefaultAsync(ct);
+        try
+        {
             return row is null ? null : new(row.CompetitionId, row.Revision,
                 JsonSerializer.Deserialize<RaceInformation>(row.ValuesJson) ?? throw new SeriesFileException("Race information is unreadable."), row.SavedAt);
         }
         catch (JsonException ex) { throw new SeriesFileException("Race information is unreadable. Restore a backup or contact support.", ex); }
-        catch (SqliteException ex) { throw SqliteSeriesFileStore.FileError(ex); }
     }
 
     public Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedSeriesRevision,

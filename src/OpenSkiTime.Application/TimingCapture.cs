@@ -265,6 +265,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     private bool _followOrder;
     private bool _stopRequested;
     public bool IsActive => _producer is not null;
+    public bool IsReceiving => _producer is { IsCompleted: false } && !IsStopping;
     // Stop was requested and could not finish yet (for example while storage needs attention). Nothing more is received.
     public bool IsStopping => IsActive && Volatile.Read(ref _stopRequested);
     public string Connection

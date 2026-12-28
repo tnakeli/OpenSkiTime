@@ -41,17 +41,24 @@ if ($Stage -ne 'Assemble') {
     Publish-Project 'OpenSkiTime.LiveTiming.Worker' (Join-Path $app 'LiveTiming/Worker')
     Publish-Project 'OpenSkiTime.LiveTiming.RadioWorker' (Join-Path $app 'LiveTiming/RadioWorker')
     Publish-Project 'OpenSkiTime.LiveTiming.Server' (Join-Path $app 'LiveTiming/Server')
+    # Clients can keep the MCP server running across an update. Only this one file may be in use.
+    & $Dotnet publish (Join-Path $repository 'src/OpenSkiTime.Cli/OpenSkiTime.Cli.csproj') -c Release -r win-x64 --self-contained true `
+        -p:PublishSingleFile=true -p:PublishTrimmed=true -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:DebugType=None -p:DebugSymbols=false -p:PublishDocumentationFile=false -p:PublishReferencesDocumentationFiles=false `
+        "-p:Version=$Version" "-p:AssemblyVersion=$assemblyVersion" "-p:FileVersion=$assemblyVersion" -o (Join-Path $app 'Cli')
+    if ($LASTEXITCODE -ne 0) { throw 'Publish failed: OpenSkiTime.Cli' }
     Copy-Item -LiteralPath (Join-Path $repository 'LICENSE') -Destination (Join-Path $app 'LICENSE.txt')
     Copy-Item -LiteralPath (Join-Path $repository 'deploy/windows/NOTICE.txt') -Destination (Join-Path $app 'NOTICE.txt')
     Add-AlgeComponents (Join-Path $app 'alge')
 }
 foreach ($relative in @('OpenSkiTime.Desktop.exe','TimyUsbHost.exe','models/ch_PP-OCRv4_rec_infer.onnx','OpenCvSharpExtern.dll','onnxruntime.dll',
-    'alge/TimyUSB_Driver_Setup_2.80.0.exe','alge/AlgeTimyUsb.dll',
+    'Cli/openskitime.exe','alge/TimyUSB_Driver_Setup_2.80.0.exe','alge/AlgeTimyUsb.dll',
     'LiveTiming/ControlPanel/OpenSkiTime.LiveTiming.ControlPanel.exe','LiveTiming/Worker/OpenSkiTime.LiveTiming.Worker.exe',
     'LiveTiming/RadioWorker/OpenSkiTime.LiveTiming.RadioWorker.exe','LiveTiming/Server/wwwroot/live-radio.js',
     'LiveTiming/Server/OpenSkiTime.LiveTiming.Server.exe','LiveTiming/Server/wwwroot/live.js')) {
     if (!(Test-Path -LiteralPath (Join-Path $app $relative))) { throw "Missing package component: $relative" }
 }
+if (@(Get-ChildItem -LiteralPath (Join-Path $app 'Cli') -Force).Count -ne 1) { throw 'The CLI must be a single executable.' }
 foreach ($directory in @($app,(Join-Path $app 'LiveTiming/ControlPanel'),(Join-Path $app 'LiveTiming/Worker'),(Join-Path $app 'LiveTiming/RadioWorker'),(Join-Path $app 'LiveTiming/Server'))) {
     if (!(Test-Path -LiteralPath (Join-Path $directory 'coreclr.dll'))) { throw "Missing self-contained runtime in $directory" }
 }

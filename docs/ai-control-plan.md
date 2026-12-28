@@ -1,6 +1,6 @@
 # AI control plan
 
-Status: proposal, not implemented. Written 2026-12-27 against `master` at `35979c0`. Revised the same day after two independent reviews and further decisions (D8–D11); see [section 16](#16-review-record).
+Implementation is in progress under [#292](https://github.com/tnakeli/OpenSkiTime/issues/292). The original plan was written on 2026-12-27 against `master` at `35979c0` and revised after two independent reviews and further decisions (D8–D11). See [section 16](#16-review-record).
 
 ## 1. Goal
 
@@ -413,7 +413,7 @@ Sharing a pull request changes neither the order nor what "Done when" asks for: 
 
 Each feature moves in the same way: check that the rehearsal covers it, move the decision into a use case, make the view model call it, register the command, delete the old code. No second path is left behind, and the architecture tests tighten in the same pull request. Moving code and changing behaviour are never in the same commit.
 
-Milestones 1b, 5a and 5b change persistence and timing. They are reviewed by both reviewers. One reviewer is enough for the others.
+One independent reviewer reads the complete branch diff for each pull request, including changes to timing and persistence. Investigate findings, verify fixes with the affected tests and follow the [pre-PR review rules](../AGENTS.md#pre-pr-review) for any further review by the same reviewer.
 
 ## 12. Proving that nothing broke
 

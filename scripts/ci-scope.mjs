@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url';
 
 const versionFile = 'Directory.Build.props';
 
-const documentation = [/^(website|docs)\//, /^[^/]+\.md$/, /^\.github\/workflows\/website\.yml$/];
+// The control inventory and generated command reference are checked against the compiled application.
+const documentation = [/^website\//, /^docs\/(?!ai-control(?:-commands)?\.md$)/, /^[^/]+\.md$/, /^\.github\/workflows\/website\.yml$/];
 
 // Files that decide how the Windows package is built, installed, signed or scanned. The list is short on purpose:
 // other changes can break the package too, and master, which always runs everything, finds those.

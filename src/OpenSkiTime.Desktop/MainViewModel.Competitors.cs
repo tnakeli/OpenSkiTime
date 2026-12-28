@@ -604,5 +604,5 @@ public sealed partial class MainViewModel
         _ => throw new DomainValidationException("Category gender must be Women or Men."),
     };
 
-    public void Dispose() { DetachSeriesBackup()?.Dispose(); DisposeUpdates(); DisposeAuditUi(); DisposeTimingUi(); DisposeReportUi(); DisposeInformationAutosave(); DisposeResultSubmission(); DisposePdfPreviews(); _customPdfStaging.Dispose(); if (_ownsInformationHttp) { _informationHttp.Dispose(); _fissiApiHttp.Dispose(); } _deskCommitGate.Dispose(); }
+    public void Dispose() { DisposeAiControl(); DetachSeriesBackup()?.Dispose(); DisposeUpdates(); DisposeAuditUi(); DisposeTimingUi(); DisposeReportUi(); DisposeInformationAutosave(); DisposeResultSubmission(); DisposePdfPreviews(); _customPdfStaging.Dispose(); if (_ownsInformationHttp) { _informationHttp.Dispose(); _fissiApiHttp.Dispose(); } _deskCommitGate.Dispose(); }
 }

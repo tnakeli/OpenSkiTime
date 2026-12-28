@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/OpenSkiTime.Reporting/OpenSkiTime.Reporting.csproj" />
+    <ProjectReference Include="../../src/OpenSkiTime.Control/OpenSkiTime.Control.csproj" />
+    <ProjectReference Include="../../src/OpenSkiTime.Cli/OpenSkiTime.Cli.csproj" />
     <Content Include="Fixtures/timing-receipt.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures/timing-receipt-blot.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures/timing-receipt-noisy.png" CopyToOutputDirectory="PreserveNewest" />

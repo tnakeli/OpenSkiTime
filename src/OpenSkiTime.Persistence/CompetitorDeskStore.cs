@@ -13,23 +13,28 @@ internal sealed partial class SqliteSeriesFileSession
         try
         {
             await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
-            var series = await db.Series.AsNoTracking().SingleAsync(ct);
-            var competitors = await db.Competitors.AsNoTracking()
-                .OrderBy(x => x.Surname).ThenBy(x => x.FirstName).ToListAsync(ct);
-            var participations = await db.Participations.AsNoTracking().ToListAsync(ct);
-            var categories = await db.CategoryRules.AsNoTracking()
-                .OrderBy(x => x.DisplayOrder).ThenBy(x => x.Label).ToListAsync(ct);
-            var (points, lists) = await FisPointsStore.ReadAsync(db, ct);
-            return new CompetitorDeskDetails(series.Id, series.Revision,
-                competitors.Select(x => new CompetitorDetails(x.Id, Values(x))).ToArray(),
-                participations.Select(x => new ParticipationDetails(x.CompetitorId, x.CompetitionId,
-                    x.Participates, x.ImportedBib, x.StartOrder)).ToArray(),
-                categories.Select(x => new CategoryRuleDetails(x.Id, Values(x))).ToArray(), points, lists);
+            return await ReadCompetitorDeskAsync(db, ct);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
         {
             throw SqliteSeriesFileStore.FileError(ex);
         }
+    }
+
+    private static async Task<CompetitorDeskDetails> ReadCompetitorDeskAsync(SeriesDbContext db, CancellationToken ct)
+    {
+        var series = await db.Series.AsNoTracking().SingleAsync(ct);
+        var competitors = await db.Competitors.AsNoTracking()
+            .OrderBy(x => x.Surname).ThenBy(x => x.FirstName).ToListAsync(ct);
+        var participations = await db.Participations.AsNoTracking().ToListAsync(ct);
+        var categories = await db.CategoryRules.AsNoTracking()
+            .OrderBy(x => x.DisplayOrder).ThenBy(x => x.Label).ToListAsync(ct);
+        var (points, lists) = await FisPointsStore.ReadAsync(db, ct);
+        return new CompetitorDeskDetails(series.Id, series.Revision,
+            competitors.Select(x => new CompetitorDetails(x.Id, Values(x))).ToArray(),
+            participations.Select(x => new ParticipationDetails(x.CompetitorId, x.CompetitionId,
+                x.Participates, x.ImportedBib, x.StartOrder)).ToArray(),
+            categories.Select(x => new CategoryRuleDetails(x.Id, Values(x))).ToArray(), points, lists);
     }
 
     public Task<DeskMutationResult<CompetitorDetails>> SaveDeskRowAsync(Guid? id, CompetitorValues values,

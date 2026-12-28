@@ -17,6 +17,8 @@ test('documentation and the website need only the light checks', () => {
 });
 
 test('application code needs the tests but not the installer', () => {
+  assert.deepEqual(classify({ files: ['docs/ai-control.md'] }), tests);
+  assert.deepEqual(classify({ files: ['docs/ai-control-commands.md'] }), tests);
   assert.deepEqual(classify({ files: ['docs/timing.md', 'src/OpenSkiTime.Timing/RaceFlow.cs'] }), tests);
   // Only Markdown in the root folder is documentation without exceptions.
   assert.deepEqual(classify({ files: ['src/OpenSkiTime.Desktop/AGENTS.md'] }), tests);

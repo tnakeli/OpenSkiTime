@@ -19,6 +19,13 @@ public sealed record AuditRecord(AuditReference Reference, DateTimeOffset? At, s
 public sealed record AuditPage(IReadOnlyList<AuditRecord> Records, AuditCursor? Next);
 public sealed record AuditLink(string Label, AuditReference Reference);
 public sealed record AuditDetail(string Text, IReadOnlyList<AuditLink> Links);
+public sealed record AuditFields(IReadOnlyDictionary<string, string?> Values, IReadOnlyList<AuditLink> Links);
+
+/// <summary>Restricted inspection outside the desktop. Never returns raw device bytes, XML, files or connection data.</summary>
+public interface IControlAuditReader : IAuditTrailReader
+{
+    Task<AuditFields> ReadFieldsAsync(string path, AuditReference reference, CancellationToken ct);
+}
 public sealed record AuditTableCount(string Source, long Count);
 public sealed record AuditSeriesSummary(string Format, long Revision, IReadOnlyList<AuditTableCount> Tables,
     [property: System.Text.Json.Serialization.JsonIgnore] Guid SeriesId = default);
