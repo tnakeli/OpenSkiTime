@@ -46,7 +46,10 @@ public sealed partial class MainViewModel
             AuxiliaryTimingRole.B => _backupSimulator = new(),
             _ => _handSimulators[role.Value] = new()
         };
-        return TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, TimyName, Simulator, live: true);
+        // Client connections cannot consume a password being edited, change Remember or touch the operator's session cache.
+        return TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp,
+            device.SavedCredentialsOnly ? username => new AlgeAccountEditor(username).PeekPassword() : AlgePassword,
+            TimyName, Simulator, live: true);
     }
 
     private TimingSignalMonitor? _signalMonitor;

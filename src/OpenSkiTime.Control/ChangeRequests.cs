@@ -7,7 +7,10 @@ namespace OpenSkiTime.AiControl;
 
 /// <summary>Built by a use case from saved data. Save closes over the exact values that were previewed.</summary>
 public sealed record PreparedChange(CommandTarget Target, RiskClass Risk, string Title, string Preview, string Fingerprint,
-    OpenEdit Edit, Func<CommandContext, CancellationToken, Task> Save);
+    OpenEdit Edit, Func<CommandContext, CancellationToken, Task> Save)
+{
+    internal bool StorageRetry { get; init; }
+}
 
 /// <summary>Only the desktop sees the card key. The request ID can ask for status, never give consent.</summary>
 public sealed record ApprovalCard(Guid Key, Guid RequestId, string Client, string Title, string Preview, DateTimeOffset Expires);
@@ -73,7 +76,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         { throw new SeriesConflictException(); }
         if (change.Risk is not (RiskClass.Change or RiskClass.Approval or RiskClass.ApprovalAlways))
         { throw new ControlException(ControlErrors.Blocked, "Only the operator can do this in OpenSkiTime."); }
-        if (workspace.Session.Edits.Blocking(change.Edit, navigation: localAction) is { } edit)
+        if (!change.StorageRetry && workspace.Session.Edits.Blocking(change.Edit, navigation: localAction) is { } edit)
         { throw new ControlException(ControlErrors.Blocked, $"The operator is editing {edit.Kind} in OpenSkiTime."); }
         if (Volatile.Read(ref _paused) != 0) { throw new ControlException(ControlErrors.Blocked, "Changes are paused."); }
     }
@@ -128,6 +131,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
                 return previous.ContentHash == hash && previous.Command == request.Command ? Reply(id, previous)
                     : Error(id, ControlErrors.Invalid, "This request ID was already used with different content.");
             }
+            if (_timingWork is not null && request.Command != "timing.retry-storage") { return Busy(id); }
             if (!localAction && !workspace.IsOpen) { return Error(id, ControlErrors.Blocked, "Open the event first."); }
             if (Volatile.Read(ref _paused) != 0) { return Busy(id); }
             var origin = new ChangeOrigin(client.Channel == "mcp" ? ChangeChannel.Mcp : ChangeChannel.Cli,
@@ -234,6 +238,16 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
     public async Task<ControlReply> WaitAsync(Guid id, TimeSpan wait, CancellationToken ct = default)
     {
         if (wait < TimeSpan.Zero || wait > ControlProtocol.CommandTimeout) { throw CommandArguments.Invalid("Wait at most 45 seconds."); }
+        if (wait > TimeSpan.Zero && _timingWork is { } timing && timing.Context.RequestId == id)
+        {
+            try
+            {
+                if (Interlocked.Increment(ref _waiters) <= ControlProtocol.MaxConnections / 2)
+                { return await timing.Completion.Task.WaitAsync(wait, ct); }
+            }
+            catch (TimeoutException) { return Unknown(id); }
+            finally { Interlocked.Decrement(ref _waiters); }
+        }
         if (_lookups.TryGetValue(id, out var lookup))
         {
             if (wait > TimeSpan.Zero && !lookup.Completion.Task.IsCompleted)
@@ -272,6 +286,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             if (item is null) { return null; }
             if (item.Card.Expires <= Now) { return await EndAsync(item, RequestEvent.Expired); }
             if (!approve) { return await EndAsync(item, RequestEvent.Rejected); }
+            if (_timingWork is not null) { return Busy(item.Card.RequestId); }
             var context = item.Context;
             try
             {
@@ -337,6 +352,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         await _admission.WaitAsync();
         try
         {
+            if (_timingWork is { } timing) { await timing.Completion.Task; }
             await CancelLookupsAsync();
             foreach (var item in _pending.Values) { await EndAsync(item, RequestEvent.Lapsed); }
         }

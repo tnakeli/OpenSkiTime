@@ -30,6 +30,7 @@ public static partial class CommandCatalogue
             "version, open event and file, viewed and armed runs, published race, timing state, fault indicators, access, pending approvals and editor types."),
         .. Preparation(),
         .. StartLists(),
+        .. TimingChanges(),
 
         new("series.show", RiskClass.Read, "Shows the open event series.",
             "name, location, organizer, dates, nation, season and the number of races and competitors."),

@@ -403,6 +403,7 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                         if (wrapped.Observation.Kind != ObservationKind.Information || observation.ReceivedAt is null) { _observations.Add(wrapped); }
                     }
                     ReleaseHeld();
+                    packet.Processed?.TrySetResult();
                 }
                 if (change is not null && !_decoders.HasPendingInput)
                 {

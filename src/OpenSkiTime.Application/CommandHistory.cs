@@ -8,7 +8,7 @@ public enum RequestEvent { ApprovalAsked, Approved, Rejected, Expired, Lapsed, F
 
 public sealed record RequestRecord(string Command, string? ContentHash, Guid? ConnectionId, RequestEvent Last, long? Revision);
 
-public enum TimingAction { Open, Start, Stop, Hold, Resume, Expect, Clear, Follow, Reconnect, Restart, Pulse, SimulationClock }
+public enum TimingAction { Open, Start, Stop, Hold, Resume, Expect, Clear, Follow, RetryStorage, Reconnect, Restart, Pulse, SimulationClock }
 
 /// <summary>Operational requests have no effect on a replay. Only a deliberate action is recorded, never a screen refresh.</summary>
 public sealed record TimingOperation(Guid ListId, TimingAction Action, CaptureRole Role = CaptureRole.A,

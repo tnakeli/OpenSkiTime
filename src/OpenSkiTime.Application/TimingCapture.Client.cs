@@ -1,3 +1,4 @@
+using OpenSkiTime.Domain;
 using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Application;
@@ -5,8 +6,58 @@ namespace OpenSkiTime.Application;
 /// <summary>A capture safeguard that an approval cannot override.</summary>
 public sealed class TimingBlockedException(string message) : Exception(message);
 
+public sealed record TimingTarget(Guid ListId, long RunSelection, long AuditVersion, long PositionVersion, bool Active);
+
 public sealed partial class TimingWorkspace
 {
+    private long _positionVersion;
+    public long PositionVersion => Interlocked.Read(ref _positionVersion);
+    public bool FollowsOrder => _followOrder;
+
+    private void PositionChanged()
+    {
+        Interlocked.Increment(ref _positionVersion);
+        Changes?.Publish(SessionScope.Timing);
+    }
+
+    public void CheckTarget(TimingTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var snapshot = ReadSnapshot(out var version);
+        if (snapshot?.ListId != target.ListId || snapshot.AuditVersion != target.AuditVersion ||
+            target.RunSelection != version || target.PositionVersion != PositionVersion || IsActive != target.Active)
+        { throw new SeriesConflictException(); }
+    }
+
+    public async Task SetPositionFromClientAsync(TimingOperation operation, TimingTarget target, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        await _state.WaitAsync(ct);
+        try
+        {
+            CheckTarget(target);
+            if (operation.ListId != target.ListId || !IsReceiving || Fault is not null)
+            { throw new TimingBlockedException("Start receiving on this run first."); }
+            switch (operation.Action)
+            {
+                case TimingAction.Follow when operation.Enabled is { } enabled:
+                    SetFollowOrder(enabled);
+                    break;
+                case TimingAction.Clear:
+                    _expected[0] = _expected[1] = 0;
+                    PositionChanged();
+                    break;
+                case TimingAction.Hold or TimingAction.Resume or TimingAction.Expect when operation.Position is { } channel:
+                    if (channel >= 2 && !ActiveCaptureOptions.Any(x => x.Channel(channel) is not null))
+                    { throw new DomainValidationException("Configure the intermediate channel and reconnect first."); }
+                    SetPosition(channel, operation.Bib, operation.Action == TimingAction.Hold, operation.Action == TimingAction.Expect);
+                    break;
+                default: throw new DomainValidationException("Choose a timing position action.");
+            }
+        }
+        finally { _state.Release(); }
+    }
+
     private sealed record ClientBoundary(long Version, Task? Writer, Task Failed, Func<Task> Begin, RunChange? Change,
         CancellationToken Token)
     {

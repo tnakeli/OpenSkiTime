@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
+using OpenSkiTime.AiControl;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Timing;
@@ -323,17 +324,20 @@ public sealed partial class MainViewModel
 
     internal const string DeviceMemoryWaitMessage = "The timing device is sending its memory (printing). The run changes when the printout has ended.";
 
-    private async Task ShowTimingRunAsync(DrawDestination destination)
+    private async Task ShowTimingRunAsync(DrawDestination destination, TimingControl? request = null, CancellationToken ct = default)
     {
         EnsureDeskClean();
         // Timing that was left a moment ago has stopped before the run is read again.
         await TimingListeningTask;
         var timing = workspace.Timing ?? throw new SeriesFileException("Timing is unavailable in this workspace.");
-        var list = await Capture.FindRunAsync(destination.Competition.Id, destination.Run);
+        var list = request?.List ?? await Capture.FindRunAsync(destination.Competition.Id, destination.Run);
+        if (list.SourceNeedsRebuild && !list.HasCapture)
+        { throw new DomainValidationException("The source changed. Recreate this start list before opening Timing."); }
         var entering = !IsTimingSection;
         SwitchSection(WorkspaceSection.Timing);
         if (!IsTimingSection) { return; }
-        var changingRun = await Capture.OpenRunAsync(list, entering, FollowTimingOrder);
+        var changingRun = request is null ? await Capture.OpenRunAsync(list, entering, FollowTimingOrder)
+            : await Capture.OpenRunFromClientAsync(list, entering, FollowTimingOrder, ct);
         var currentCompetition = (CurrentSeries?.Competitions ?? Competitions).Single(x => x.Id == destination.Competition.Id);
         if (changingRun)
         {
@@ -361,7 +365,7 @@ public sealed partial class MainViewModel
         if (!timing.IsActive)
         {
             SelectedTimingRow = null; StartBibText = FinishBibText = "";
-            if (!_timingConfigured && timing.LastCaptureGroup is { Count: > 0 } last)
+            if (request is null && !_timingConfigured && timing.LastCaptureGroup is { Count: > 0 } last)
             {
                 // No saved preferences: rebuild the primary roles from this run's last capture session.
                 // The replay path is not part of the saved session; keep the one already entered.

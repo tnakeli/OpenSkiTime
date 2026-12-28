@@ -86,6 +86,8 @@ public sealed record TransportPacket(string Protocol, string Source, string Stre
     /// Orders input against a run change whatever the wall clock does; never journalled. Capture stamps it on arrival
     /// when the source does not.</summary>
     public long? Monotonic { get; init; }
+    // Optional acknowledgement for a simulated impulse. Never part of the journal.
+    public TaskCompletionSource? Processed { get; init; }
 }
 public sealed record RawTimingPacket(Guid SessionId, long Sequence, DateTimeOffset ReceivedAt,
     string Protocol, string Source, string Stream, byte[] Bytes);
@@ -615,6 +617,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
                     }
                 }
                 finally { _state.Release(); }
+                packet.Processed?.TrySetResult();
             }
             // Finish a fragmented device line in its original run before moving the routing boundary.
             if (change is not null && !_decoders.HasPendingInput)
@@ -820,6 +823,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
             foreach (var bib in new[] { startBib, finishBib }.OfType<int>())
             { if (_snapshot is null || !_snapshot.Participants.Any(x => x.Bib == bib)) { throw new DomainValidationException("Choose a bib on this start list."); } }
             _expected[0] = startBib ?? 0; _expected[1] = finishBib ?? 0;
+            PositionChanged();
         }
         finally { _state.Release(); }
     }
@@ -1260,8 +1264,15 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
     public async Task FollowStartOrderAsync(bool enabled, CancellationToken ct = default)
     {
         await _state.WaitAsync(ct);
-        try { _followOrder = enabled; if (enabled) { AdvanceQueues(); } }
+        try { SetFollowOrder(enabled); }
         finally { _state.Release(); }
+    }
+
+    private void SetFollowOrder(bool enabled)
+    {
+        _followOrder = enabled;
+        if (enabled) { AdvanceQueues(); }
+        PositionChanged();
     }
 
     // The complete order is one audited value, so a move and its undo cannot leave duplicate positions.
@@ -1351,19 +1362,21 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
     private async Task SetPositionAsync(int channel, int? bib, bool held, bool requireResumed, CancellationToken ct)
     {
         await _state.WaitAsync(ct);
-        try
-        {
-            if (_snapshot is null || channel < 0 || channel >= 2 + _list!.Plan.Competition.IntermediateCount)
-            { throw new DomainValidationException("Choose a timing position in this run."); }
-            if (requireResumed && _held[channel])
-            { throw new TimingBlockedException("This position is on HOLD. Resume it before choosing the expected competitor."); }
-            if (bib is not null && !RaceFlow.Expected(_snapshot, channel).Any(x => x.Bib == bib))
-            { throw new DomainValidationException("Choose a competitor waiting at this timing position."); }
-            _expected[channel] = held ? 0 : bib ?? 0; _held[channel] = held;
-            AdvanceQueues();
-            Changes?.Publish(SessionScope.Timing);
-        }
+        try { SetPosition(channel, bib, held, requireResumed); }
         finally { _state.Release(); }
+    }
+
+    private void SetPosition(int channel, int? bib, bool held, bool requireResumed)
+    {
+        if (_snapshot is null || channel < 0 || channel >= 2 + _list!.Plan.Competition.IntermediateCount)
+        { throw new DomainValidationException("Choose a timing position in this run."); }
+        if (requireResumed && _held[channel])
+        { throw new TimingBlockedException("This position is on HOLD. Resume it before choosing the expected competitor."); }
+        if (bib is not null && !RaceFlow.Expected(_snapshot, channel).Any(x => x.Bib == bib))
+        { throw new DomainValidationException("Choose a competitor waiting at this timing position."); }
+        _expected[channel] = held ? 0 : bib ?? 0; _held[channel] = held;
+        AdvanceQueues();
+        PositionChanged();
     }
 
     public async Task HoldAllAsync(CancellationToken ct = default)
@@ -1375,7 +1388,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
             for (var channel = 0; channel < 2 + _list.Plan.Competition.IntermediateCount; channel++)
             { _expected[channel] = 0; _held[channel] = true; }
             AdvanceQueues();
-            Changes?.Publish(SessionScope.Timing);
+            PositionChanged();
         }
         finally { _state.Release(); }
     }

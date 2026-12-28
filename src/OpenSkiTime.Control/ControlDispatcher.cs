@@ -8,7 +8,7 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
     Func<ChangeRequests?> changes, Func<EventFileOperation, CancellationToken, Task>? changeFile = null,
     Func<ControlView, CommandTarget, CancellationToken, Task>? navigate = null, IWeatherService? weather = null,
     IFisEventService? fis = null, IRegistrationLookup? registrations = null, Func<FisPointsList?>? loadedList = null,
-    CaptureService? capture = null) : IControlDispatcher
+    CaptureService? capture = null, Func<TimingControl, CancellationToken, Task>? timingControl = null) : IControlDispatcher
 {
     public string? SeriesName => reads.SeriesName;
 
@@ -23,6 +23,10 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { throw new ControlException(ControlErrors.Blocked, "Only the operator can do this in OpenSkiTime."); }
         if (changes() is not { } coordinator)
         { throw new ControlException(ControlErrors.Blocked, "Change access is off. The operator can allow changes in Settings."); }
+        if (command.Name == "timing.retry-storage")
+        { return coordinator.SubmitLocalAsync(client, request, _ => Task.FromResult(PrepareStorageRetry(client, command, request)), ct); }
+        if (command.Name.StartsWith("timing.", StringComparison.Ordinal))
+        { return coordinator.SubmitTimingAsync(client, request, token => PrepareTimingAsync(client, command, request, token), ct); }
         if (ChangeRequests.IsLookup(command.Name))
         { return coordinator.StartLookupAsync(client, request, token => PrepareLookupAsync(client, command, request, coordinator, token), ct); }
         if (command.Name == "app.navigate")

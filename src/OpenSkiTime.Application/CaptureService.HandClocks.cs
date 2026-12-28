@@ -49,7 +49,11 @@ public sealed partial class CaptureService
         var devices = new List<(AuxiliaryTimingRole Role, TimingCaptureSource Source)>();
         foreach (var role in configuration.HandClocks.Select(x => HandRole(x.Role)))
         {
-            try { devices.Add((role, HandCapture(configuration, role, date, since, workspace.Environment.NewId().ToString("N")))); }
+            try
+            {
+                var device = HandCapture(configuration, role, date, since, workspace.Environment.NewId().ToString("N"));
+                devices.Add((role, device with { SavedCredentialsOnly = settings.SavedCredentialsOnly }));
+            }
             catch (DomainValidationException ex) { lock (_clockStatus) { _handClockErrors[role] = "settings: " + ex.Message; } }
         }
         lock (_clockStatus) { foreach (var device in devices) { _handClockConnecting.Add(device.Role); } }

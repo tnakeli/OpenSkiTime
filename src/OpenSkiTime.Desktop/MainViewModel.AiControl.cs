@@ -48,7 +48,7 @@ public sealed partial class MainViewModel
                     .DownloadAsync(date, _fisStore.ReadApiKey() ?? "", token), StorePointsFromClientAsync));
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync,
                 new WeatherBrowseClient(_informationHttp), new FisEventService(_informationHttp, _fisStore.ReadApiKey),
-                new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey), () => _fisList, Capture);
+                new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey), () => _fisList, Capture, TimingFromClientAsync);
             _control = new ControlHost(_uiPreferences.LocalDirectory, dispatcher);
             SetAccess(changes, skipApprovals);
             AiControlEnabled = true;

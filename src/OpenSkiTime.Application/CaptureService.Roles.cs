@@ -95,6 +95,7 @@ public sealed partial class CaptureService
         bool followOrder, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        settings = settings with { SavedCredentialsOnly = true };
         var timing = VisibleTiming();
         if (timing.ListId is not { } list || !Connected || _primaryConnecting)
         { throw new TimingBlockedException("Start timing for the selected run first."); }
@@ -155,7 +156,7 @@ public sealed partial class CaptureService
                 _handClockErrors.Remove(clockRole);
             }
             AddHandDevices([device!.Options]);
-            _handClockTask = ConnectHandClocksAsync(_handClockTask, _handClockGeneration, [(clockRole, device)]);
+            _handClockTask = ConnectHandClocksAsync(_handClockTask, _handClockGeneration, [(clockRole, device with { SavedCredentialsOnly = true })]);
             HandStatusChanged?.Invoke();
             await _handClockTask;
         }

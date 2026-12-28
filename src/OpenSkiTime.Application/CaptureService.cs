@@ -7,6 +7,7 @@ namespace OpenSkiTime.Application;
 // valid assignments so it never blocks the primary clock or another independent device.
 public sealed record CaptureSettings(TimingRoleConfiguration Configuration)
 {
+    public bool SavedCredentialsOnly { get; init; }
     public IReadOnlyDictionary<TimingRole, string> Errors { get; init; } = new Dictionary<TimingRole, string>();
 }
 
@@ -100,7 +101,7 @@ public sealed partial class CaptureService(SeriesWorkspace workspace, TimeProvid
         {
             foreach (var device in capture)
             {
-                inputs.Add(new(openSource(device, null), device.Options with
+                inputs.Add(new(openSource(device with { SavedCredentialsOnly = settings.SavedCredentialsOnly }, null), device.Options with
                 { ContinuesClock = true, LateReadingsWait = true, RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting }));
             }
             await timing.FollowStartOrderAsync(followOrder);
