@@ -113,16 +113,20 @@ public static class TimingReportXml
 
     public static byte[] Create(TimingReportDraft report, string softwareVersion)
     {
+        using var stream = new MemoryStream();
+        WriteDocument(report, softwareVersion, stream);
+        return stream.ToArray();
+    }
+
+    private static void WriteDocument(TimingReportDraft report, string softwareVersion, Stream stream)
+    {
         var errors = Validate(report);
         if (errors.Count > 0) { throw TimingReportApprovalFailure.Tag(new DomainValidationException(string.Join("\n", errors)), TimingReportApprovalFailureKind.Fields); }
         if (string.IsNullOrWhiteSpace(softwareVersion)) { throw new DomainValidationException("Results software version is required."); }
-        using var stream = new MemoryStream();
         // Text that bypassed validation must not crash the application: XmlWriter rejects control characters.
         try { Write(); }
         catch (ArgumentException ex) when (ex is not ArgumentNullException)
         { throw new DomainValidationException(FisResultXml.XmlTextError); }
-        return stream.ToArray();
-
         void Write()
         {
             // Fixed line endings, as in the result XML: the approved bytes must not depend on the operating system.
