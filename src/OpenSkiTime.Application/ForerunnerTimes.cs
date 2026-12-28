@@ -25,13 +25,16 @@ public sealed record ForerunnerTimesSheet(string Event, CompetitionValues Compet
         DateTimeOffset at, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(workspace);
-        var file = workspace.FilePath;
-        var series = await workspace.ReadAsync(ct);
-        var competition = series.Competitions.FirstOrDefault(x => x.Id == competitionId)
-            ?? throw new DomainValidationException("The competition no longer exists.");
-        var lists = (await workspace.ReadStartListsAsync(competitionId, ct)).Revisions.GroupBy(x => (x.Plan.Gender, x.Plan.RunNumber))
-            .Select(x => x.MaxBy(y => y.Revision)!).ToLookup(x => x.Plan.RunNumber);
-        var saved = (await workspace.ReadRaceInformationAsync(competitionId, ct))?.Values;
+        var reading = await workspace.ReadRaceViewAsync(competitionId, RaceParts.Timing, decoders, ct);
+        return FromRuns(reading.Race.Series, reading.Race.Competition, reading.Race.Information, reading.Runs, at);
+    }
+
+    public static ForerunnerTimesSheet FromRuns(SeriesDetails series, CompetitionDetails competition,
+        RaceInformation? saved, IReadOnlyList<RunReportData> data, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(competition);
+        var lists = data.ToLookup(x => x.List.Plan.RunNumber);
         var runs = new List<ForerunnerRun>();
         foreach (var number in Enumerable.Range(1, competition.Values.RunCount).Union(lists.Select(x => x.Key)).Order())
         {
@@ -42,14 +45,11 @@ public sealed record ForerunnerTimesSheet(string Event, CompetitionValues Compet
                 runs.Add(new(number, null, entered.Select(x => new ForerunnerTimeRow(x.Letter, x.Person.LastName, x.Person.FirstName, null, NotStarted)).ToArray()));
                 continue;
             }
-            foreach (var list in lists[number].OrderBy(x => x.Plan.Gender))
+            foreach (var list in lists[number].OrderBy(x => x.List.Plan.Gender))
             {
-                var snapshot = TimingReplay.Restore(await workspace.ReadTimingAsync(list.Id, ct), decoders);
-                runs.Add(new(number, lists[number].Count() > 1 ? list.Plan.Gender : null, snapshot.Forerunners.Select(Row).ToArray()));
+                runs.Add(new(number, lists[number].Count() > 1 ? list.List.Plan.Gender : null, list.Timing.Forerunners.Select(Row).ToArray()));
             }
         }
-        // Every read takes the open series: one opened meanwhile may be a copy with the same race and lists.
-        if (workspace.FilePath != file) { throw new SeriesConflictException(); }
         return new(series.Values.Name, competition.Values, runs, at);
     }
 
