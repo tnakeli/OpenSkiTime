@@ -6,6 +6,8 @@ namespace OpenSkiTime.Desktop;
 public sealed record UiPreferences(bool AdvancedMode, IReadOnlyList<PdfReportScope> CollapsedPdfGroups, bool TimingDetails = false)
 {
     public bool AiControl { get; init; }
+    public bool AiChanges { get; init; }
+    public bool SkipAiApprovals { get; init; }
     public static UiPreferences Default { get; } = new(false, []);
 }
 
@@ -15,7 +17,8 @@ public sealed class UiPreferencesStore(string? directory = null)
     // CollapsedPdfGroups was added later: files without it read as no folded groups, and older versions ignore it.
     // TimingDetails came later still: a file without it reads as details hidden.
     internal string LocalDirectory => Path.GetDirectoryName(_path)!;
-    private sealed record Document(int Version, bool AdvancedMode, string[]? CollapsedPdfGroups = null, bool TimingDetails = false, bool AiControl = false);
+    private sealed record Document(int Version, bool AdvancedMode, string[]? CollapsedPdfGroups = null, bool TimingDetails = false,
+        bool AiControl = false, bool AiChanges = false, bool SkipAiApprovals = false);
 
     public UiPreferences Load()
     {
@@ -25,7 +28,11 @@ public sealed class UiPreferencesStore(string? directory = null)
         // Unknown group names (from a newer version) are skipped rather than failing the other preferences.
         var names = saved.CollapsedPdfGroups ?? [];
         return new(saved.AdvancedMode, Enum.GetValues<PdfReportScope>().Where(x => names.Contains(x.ToString(), StringComparer.Ordinal)).ToArray(),
-            saved.TimingDetails) { AiControl = saved.AiControl };
+            saved.TimingDetails)
+        {
+            AiControl = saved.AiControl, AiChanges = saved.AiControl && saved.AiChanges,
+            SkipAiApprovals = saved.AiControl && saved.AiChanges && saved.SkipAiApprovals
+        };
     }
 
     // Each preference is written over the current file, so one window saving its folded groups keeps the advanced mode
@@ -34,7 +41,10 @@ public sealed class UiPreferencesStore(string? directory = null)
 
     public void SaveTimingDetails(bool timingDetails) => Update(x => x with { TimingDetails = timingDetails });
 
-    public void SaveAiControl(bool enabled) => Update(x => x with { AiControl = enabled });
+    public void SaveAiControl(bool enabled, bool changes = false, bool skipApprovals = false) => Update(x => x with
+    {
+        AiControl = enabled, AiChanges = enabled && changes, SkipAiApprovals = enabled && changes && skipApprovals
+    });
 
     public void SaveCollapsedPdfGroups(IEnumerable<PdfReportScope> collapsed)
     {
@@ -77,7 +87,8 @@ public sealed class UiPreferencesStore(string? directory = null)
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 JsonSerializer.Serialize(stream, new Document(1, preferences.AdvancedMode,
-                    preferences.CollapsedPdfGroups.Select(x => x.ToString()).ToArray(), preferences.TimingDetails, preferences.AiControl));
+                    preferences.CollapsedPdfGroups.Select(x => x.ToString()).ToArray(), preferences.TimingDetails,
+                    preferences.AiControl, preferences.AiChanges, preferences.SkipAiApprovals));
                 stream.Flush(flushToDisk: true);
             }
             File.Move(temporary, _path, overwrite: true);

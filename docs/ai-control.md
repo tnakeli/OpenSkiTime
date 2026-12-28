@@ -2,6 +2,10 @@
 
 Open the desktop application and enable **Settings → AI control → Allow read access**. Access is off by default. It applies to programs running as the same local user. A connected client can read personal race data, including audit history and local file names, and may send it to its provider. Check the client's privacy settings and your authority to share this data. Turn access off in each open window when finished.
 
+**Allow changes** is a separate choice. Turning it off keeps read access and cancels pending requests. Irreversible actions ask for approval in the application by default. **Skip optional approvals** lets local clients perform those actions without asking. Timing report certification always requires your decision. Returning to read only or turning off access restores the default approval policy.
+
+Review the action and its target on the approval card. The client supplies its own name. Click **Approve** or **Reject** within ten minutes. Enter and Space keep working in the active editor. A decision applies only to the preview you saw. If the event changes, ask the client to read the data again. Closing or switching files cancels pending approvals.
+
 The Windows package includes `Cli/openskitime.exe`. Run these commands from its directory.
 
 ```powershell
@@ -272,6 +276,10 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.StopResultsSubmissionPollingCommand` | Stop results submission polling | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.StopTimingReportStatusCheckCommand` | Stop timing report status check | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.ToggleAiControlCommand` | Toggle AI control | Excluded because the operator alone grants access | — | — |
+| `MainViewModel.ToggleAiChangesCommand` | Allow local clients to change data | Excluded because the operator alone grants access | — | — |
+| `MainViewModel.ToggleAiApprovalsCommand` | Change the approval policy | Excluded because clients cannot change their own permissions | — | — |
+| `MainViewModel.ApproveRequestCommand` | Approve a preview | Excluded because consent must come from the operator | — | — |
+| `MainViewModel.RejectRequestCommand` | Reject a preview | Excluded because consent must come from the operator | — | — |
 | `MainViewModel.ToggleChangeReviewCommand` | Toggle change review | Excluded because local presentation or clipboard only | — | — |
 | `MainViewModel.ToggleFisResponseCommand` | Toggle FIS response | Excluded because local presentation or clipboard only | — | — |
 | `MainViewModel.ToggleHandTimesCommand` | Toggle hand times | Excluded because local presentation or clipboard only | — | — |

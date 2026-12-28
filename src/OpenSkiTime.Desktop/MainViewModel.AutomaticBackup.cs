@@ -14,6 +14,8 @@ public sealed partial class MainViewModel
     private AutomaticSeriesBackup? _automaticBackup;
     private string? _automaticBackupPath;
     private bool _changingSeriesFile;
+    private long? _finishedGeneration;
+    private bool _restartBackup;
 
     [ObservableProperty] private bool _automaticBackupsEnabled;
     [ObservableProperty] private string _automaticBackupFolder = "";
@@ -134,10 +136,44 @@ public sealed partial class MainViewModel
 
     private async Task ChangeSeriesFileAsync(Func<Task> action)
     {
-        if (_changingSeriesFile || !await ConfirmLeavingTimingAsync()) { return; }
+        if (_changingSeriesFile) { return; }
         _changingSeriesFile = true;
-        try { await GuardAsync(action); }
-        finally { _changingSeriesFile = false; }
+        try
+        {
+            await PauseChangesAsync();
+            if (await ConfirmLeavingTimingAsync()) { await GuardAsync(action); }
+        }
+        finally { ResumeChanges(); }
+    }
+
+    private async Task PauseChangesAsync()
+    {
+        if (Requests is not { } requests) { return; }
+        await Task.Run(requests.PauseAsync);
+        RefreshApproval();
+    }
+
+    private void ResumeChanges()
+    {
+        _changingSeriesFile = false;
+        // An open or upgrade may have been refused after the previous backup finished.
+        // Restore the old file's observer and the devices of the view that remains open.
+        if (_finishedGeneration == workspace.Session.Generation && workspace.IsOpen)
+        {
+            if (_restartBackup) { ChangeSeriesBackup(); }
+            UpdateTimingListening();
+        }
+        _finishedGeneration = null;
+        Requests?.Resume();
+    }
+
+    private async Task<bool> FinishOpenSeriesAsync()
+    {
+        if (!await FlushRaceInformationAsync() || !await StopTimingForCloseAsync()) { return false; }
+        _finishedGeneration = workspace.Session.Generation;
+        _restartBackup = _automaticBackup is not null;
+        await FinishSeriesBackupAsync(DetachSeriesBackup());
+        return true;
     }
 
     internal async Task<bool> PrepareWindowCloseAsync()
@@ -147,7 +183,9 @@ public sealed partial class MainViewModel
         var ready = false;
         try
         {
-            if (!await FlushRaceInformationAsync() || !await StopTimingForCloseAsync()) { return false; }
+            await PauseChangesAsync();
+            if (!CanLeaveDrawInput() || HasDeskDrafts && !await dialogs.ConfirmDiscardChangesAsync(DeskChangeLog.Count)
+                || !await ConfirmLeavingTimingAsync() || !await FinishOpenSeriesAsync()) { return false; }
             // The last Details choice is written before the window goes; its own failure was already reported.
             await TimingDetailsSaving;
             await GuardAsync(async () =>
@@ -158,6 +196,6 @@ public sealed partial class MainViewModel
             });
             return ready;
         }
-        finally { if (!ready) { _changingSeriesFile = false; } }
+        finally { if (!ready) { ResumeChanges(); } }
     }
 }

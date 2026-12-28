@@ -13,6 +13,10 @@ namespace OpenSkiTime.Desktop;
 public sealed partial class MainViewModel
 {
     private ControlHost? _control;
+    internal ChangeRequests? Requests { get; private set; }
+    private volatile bool _allowWithoutAsking;
+    private bool _refreshingControl;
+    private bool _savingAccess;
     private DispatcherTimer? _controlTimer;
     private volatile LiveChannelStatus[] _controlChannels = [];
     private bool _controlDisposed;
@@ -25,7 +29,7 @@ public sealed partial class MainViewModel
     public string AiControlAction => _retryDisable ? "Save off setting again" : AiControlEnabled ? "Turn off access" : "Allow read access";
     public string AiControlInstance => _control is { } host ? $"Instance {host.Record.Instance}" : "";
 
-    private void StartAiControl()
+    private void StartAiControl(bool changes = false, bool skipApprovals = false)
     {
         if (_control is not null || _controlDisposed) { return; }
         try
@@ -33,6 +37,7 @@ public sealed partial class MainViewModel
             var dispatcher = new ReadDispatcher(workspace, new AlgeDecoderFactory(), new SqliteAuditTrailReader(),
                 ReadControlStatus, ReportStatusService.GetStatus);
             _control = new ControlHost(_uiPreferences.LocalDirectory, dispatcher);
+            SetAccess(changes, skipApprovals);
             AiControlEnabled = true;
             UpdateControlStatus();
             _controlTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -47,7 +52,92 @@ public sealed partial class MainViewModel
         }
     }
 
-    private void ControlStatusTick(object? sender, EventArgs args) => UpdateControlStatus();
+    private async void ControlStatusTick(object? sender, EventArgs args)
+    {
+        UpdateControlStatus();
+        if (Requests is not { } requests || _refreshingControl) { return; }
+        _refreshingControl = true;
+        try
+        {
+            await Task.Run(requests.ExpireAsync);
+            RefreshApproval();
+        }
+        catch (ObjectDisposedException) when (Requests != requests) { /* Access was turned off. */ }
+        finally { _refreshingControl = false; }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChangesAction), nameof(AccessLabel))]
+    private bool _aiChangesEnabled;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ApprovalsAction), nameof(AccessLabel))]
+    private bool _skipApprovals;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasApproval))]
+    private ApprovalCard? _approval;
+    public bool HasApproval => Approval is not null;
+    public string ChangesAction => AiChangesEnabled ? "Return to read only" : "Allow changes";
+    public string ApprovalsAction => SkipApprovals ? "Require approval" : "Skip optional approvals";
+    public string AccessLabel => !AiChangesEnabled ? "AI read access on" : SkipApprovals ? "AI changes · approvals off" : "AI changes on";
+
+    private void SetAccess(bool changes, bool skipApprovals)
+    {
+        SkipApprovals = _allowWithoutAsking = changes && skipApprovals;
+        AiChangesEnabled = changes;
+        if (changes) { Requests ??= new(workspace, () => !_allowWithoutAsking); }
+    }
+
+    internal void RefreshApproval() => Approval = Requests?.First;
+
+    private async Task EndChangesAsync()
+    {
+        var requests = Requests;
+        Requests = null;
+        SetAccess(false, false);
+        RefreshApproval();
+        if (requests is not null) { await Task.Run(async () => await requests.DisposeAsync()).ConfigureAwait(false); }
+    }
+
+    [RelayCommand]
+    private Task ToggleAiChangesAsync() => ChangeAccessAsync(!AiChangesEnabled, false);
+
+    [RelayCommand]
+    private Task ToggleAiApprovalsAsync() => ChangeAccessAsync(AiChangesEnabled, !SkipApprovals);
+
+    private async Task ChangeAccessAsync(bool changes, bool skip)
+    {
+        if (!AiControlEnabled || _changingSeriesFile || _savingAccess) { return; }
+        _savingAccess = true;
+        try
+        {
+            if (!changes) { await EndChangesAsync(); }
+            else if (!skip) { SkipApprovals = _allowWithoutAsking = false; }
+            await Task.Run(() => _uiPreferences.SaveAiControl(true, changes, skip));
+            if (AiControlEnabled && !_controlDisposed) { SetAccess(changes, skip); }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { SetStatus("Could not save AI access. Check the settings again before restarting.", error: true); }
+        finally { _savingAccess = false; }
+    }
+
+    [RelayCommand]
+    private Task ApproveRequestAsync(ApprovalCard card) => DecideRequestAsync(card, true);
+
+    [RelayCommand]
+    private Task RejectRequestAsync(ApprovalCard card) => DecideRequestAsync(card, false);
+
+    private async Task DecideRequestAsync(ApprovalCard card, bool approve)
+    {
+        if (Requests is not { } requests || Approval != card) { return; }
+        try
+        {
+            var reply = await Task.Run(() => requests.DecideAsync(card.Key, approve));
+            if (Requests != requests || reply is null) { return; }
+            SetStatus(reply.Error?.Message ?? "Approved change saved.", error: reply.Error is not null && approve);
+            RefreshApproval();
+        }
+        catch (ObjectDisposedException) when (Requests != requests) { /* Access was turned off. */ }
+    }
 
     private void UpdateControlStatus()
     {
@@ -60,6 +150,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task ToggleAiControlAsync()
     {
+        if (_savingAccess || _changingSeriesFile) { return; }
         var enable = !_retryDisable && !AiControlEnabled;
         if (!enable) { await StopAiControlAsync(); }
         try
@@ -91,13 +182,15 @@ public sealed partial class MainViewModel
         }
     }
 
-    private ValueTask StopAiControlAsync()
+    private async ValueTask StopAiControlAsync()
     {
         if (_controlTimer is { } timer) { timer.Stop(); timer.Tick -= ControlStatusTick; _controlTimer = null; }
         var host = _control;
         _control = null;
         AiControlEnabled = false;
-        return host?.DisposeAsync() ?? ValueTask.CompletedTask;
+        var closing = EndChangesAsync();
+        if (host is not null) { await host.DisposeAsync().ConfigureAwait(false); }
+        await closing.ConfigureAwait(false);
     }
 
     private void DisposeAiControl()

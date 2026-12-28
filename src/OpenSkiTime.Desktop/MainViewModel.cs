@@ -281,10 +281,10 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         await ChangeSeriesFileAsync(async () =>
         {
             EnsureDeskClean();
-            if (!await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
             var values = DraftSeries().Validated();
             var path = await dialogs.ChooseNewAsync(SafeFileName(values.Name));
             if (path is null) { return; }
+            if (workspace.IsOpen && !await FinishOpenSeriesAsync()) { return; }
             // Every season starts with its age classes; the rules can be changed or replaced in Competitors.
             var details = await workspace.CreateAsync(path, values, _pendingCalendarCompetitions,
                 DefaultCategories.ForSeason(FisSeason.FromSeries(values.Season, values.StartDate)), Command());
@@ -332,8 +332,8 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
 
     private async Task OpenPathAsync(string path)
     {
-        if (!await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
-        await TimingListeningTask; // the view just left has released its devices
+        if (workspace.IsOpen && !await FinishOpenSeriesAsync()) { return; }
+        await TimingListeningTask;
         SeriesDetails details;
         try { details = await workspace.OpenAsync(path); }
         catch (SeriesUpgradeRequiredException)
@@ -387,8 +387,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         await ChangeSeriesFileAsync(async () =>
         {
             EnsureDeskClean();
-            if (!await FlushRaceInformationAsync() || !await FlushTimingReportAsync()) { return; }
-            await TimingListeningTask; // the view just left has released its devices
+            if (!await FinishOpenSeriesAsync()) { return; }
             await workspace.CloseAsync();
             var backupFinished = ChangeSeriesBackup().PreviousFinished;
             StopInformationTracking(); _informationKey = null; _informationCompetition = null; _setupCompetitionId = null;

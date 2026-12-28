@@ -263,6 +263,16 @@
         </StackPanel>
         <Button Grid.Column="1" Name="ToggleAiControlButton" Classes="primaryAction" Content="{Binding AiControlAction}" Command="{Binding ToggleAiControlCommand}"/>
        </Grid>
+       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding AiControlEnabled}">
+        <TextBlock Text="Programs with change access can edit saved race data. Approvals for irreversible actions are on by default."
+                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Name="ToggleAiChangesButton" Content="{Binding ChangesAction}" Command="{Binding ToggleAiChangesCommand}"/>
+       </Grid>
+       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding AiChangesEnabled}">
+        <TextBlock Text="Skipping approvals lets a client remove a competition or redraw a list without asking. Timing report certification always requires your approval."
+                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Name="ToggleAiApprovalsButton" Content="{Binding ApprovalsAction}" Command="{Binding ToggleAiApprovalsCommand}"/>
+       </Grid>
       </StackPanel>
      </Border>
     </StackPanel>

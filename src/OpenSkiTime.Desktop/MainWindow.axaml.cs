@@ -67,7 +67,7 @@ public partial class MainWindow : Window
         var ready = false;
         try
         {
-            ready = vm.CanLeaveDrawInput() && await vm.ConfirmLeavingTimingAsync() && await vm.PrepareWindowCloseAsync();
+            ready = await vm.PrepareWindowCloseAsync();
         }
         finally
         {
@@ -339,6 +339,9 @@ public partial class MainWindow : Window
     private void OnGridViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.CalendarFiltersVersion)) { UpdateCalendarHeaders(); }
+        if (e.PropertyName == nameof(MainViewModel.Approval) && _gridViewModel?.Approval is not null &&
+            !IsActive && OperatingSystem.IsWindows() && TryGetPlatformHandle() is { HandleDescriptor: "HWND" } window)
+        { TaskbarAttention.Flash(window.Handle); }
     }
 
     private void ClearCompetitorSortHeader()

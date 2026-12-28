@@ -1,6 +1,8 @@
 using System.IO.Pipes;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using OpenSkiTime.AiControl;
@@ -14,6 +16,71 @@ namespace OpenSkiTime.Tests;
 
 public partial class DesktopWorkflowTests
 {
+    [AvaloniaFact]
+    public async Task AiControlApprovalLeavesKeysWithTheEditorAndDisablingChangesLapsesTheRequest()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var preferences = new UiPreferencesStore(root);
+            preferences.SaveAiControl(true);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var date = new DateOnly(2026, 10, 3);
+            var series = await workspace.CreateAsync(Path.Combine(root, "race.ost"), new("Test", "Test", "Test", date, date, "FIN", "2026/27"));
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+                recentSeriesStore: new(root), backupPreferencesStore: new(root));
+            vm.LoadUiPreferences();
+            Assert.True(vm.AiControlEnabled);
+            Assert.Null(vm.Requests);
+            await vm.ToggleAiChangesCommand.ExecuteAsync(null);
+            Assert.True(preferences.Load().AiChanges);
+            Assert.False(preferences.Load().SkipAiApprovals);
+            var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
+            window.Show();
+            try
+            {
+                var editor = window.FindControl<TextBox>("SeriesStartDateInput")!;
+                Assert.True(editor.Focus());
+                var record = Assert.Single(InstanceRecord.ReadAll(root));
+                var hello = new ControlHello(record.Protocol, record.Instance, ControlProtocol.Build, "cli", "Client", "1");
+                var id = Guid.NewGuid();
+                var reply = await vm.Requests!.SubmitAsync(hello, new(id, "test.edit", System.Text.Json.JsonSerializer.SerializeToElement(new { series.Id })),
+                    _ => Task.FromResult(new PreparedChange(new(workspace.Session.Generation, series.Id), RiskClass.Approval,
+                        "Test change", "Test preview", "one", new(EditorKind.Series), (_, _) => throw new InvalidOperationException())));
+                Assert.Equal(ControlErrors.ApprovalRequired, reply.Error!.Code);
+                vm.RefreshApproval();
+                window.UpdateLayout();
+                var card = vm.Approval!;
+                Assert.True(editor.IsFocused);
+                foreach (var name in new[] { "ApproveRequestButton", "RejectRequestButton" })
+                {
+                    var button = window.FindControl<Button>(name)!;
+                    Assert.True(button.IsEffectivelyVisible);
+                    Assert.False(button.Focusable);
+                    Assert.False(button.IsTabStop);
+                    Assert.Same(card, button.CommandParameter);
+                }
+                window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Same(card, vm.Approval);
+                Assert.Equal(RequestEvent.ApprovalAsked, (await workspace.FindRequestAsync(id))!.Last);
+                await vm.ToggleAiApprovalsCommand.ExecuteAsync(null);
+                Assert.True(preferences.Load().SkipAiApprovals);
+                Assert.Same(card, vm.Requests.First);
+                await vm.ToggleAiChangesCommand.ExecuteAsync(null);
+                Assert.Null(vm.Approval);
+                Assert.Null(vm.Requests);
+                Assert.True(vm.AiControlEnabled);
+                Assert.False(preferences.Load().SkipAiApprovals);
+                Assert.Equal(RequestEvent.Lapsed, (await workspace.FindRequestAsync(id))!.Last);
+            }
+            finally { window.Close(); }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [AvaloniaFact]
     public async Task AiControlDoesNotSaveConsentWhenTheDiscoveryFolderIsBlocked()
     {
