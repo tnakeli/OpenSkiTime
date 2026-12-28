@@ -17,10 +17,9 @@ public sealed class ControlInventoryTests
     public void RaceDecisionsAndDrawSeedsStayOutOfPresentationAndTransport()
     {
         Assert.Equal([
-            "FisResultXml.Create", "FisResultXml.FileName",
             "FisStartOrder.DefaultLateBib", "FisStartOrder.DefaultLatePosition",
             "TimingReplay.HasInput", "TimingReplay.HasSourceTiming", "TimingReplay.HasTrainingInput",
-            "TimingReplay.InputVersion", "TimingReplay.Restore", "TimingReplay.UsesTraining"
+            "TimingReplay.InputVersion", "TimingReplay.Restore"
         ], RaceCalls(typeof(MainViewModel).Assembly));
         // ReadDispatcher creates a per-instance key to authenticate audit references.
         Assert.Equal(["RandomNumberGenerator.GetBytes", "TimingReplay.UsesTraining"], RaceCalls(typeof(ControlHost).Assembly));
