@@ -84,6 +84,8 @@ The comparison is exact. An identity is written as its table and row number, so 
 
 The fixed references predate the change log entries for opening a run, holding or resuming a channel and choosing the next finisher. The replay derives these actions from the recorded operator steps and the run on screen. It checks each new receipt and its matching change in order, including the operator, time, run, start list, revision and action details. A missing, extra or mismatched action fails the race. Only then does the replay compare all the original rows with their original numbering. Random races, crash tests and the reference writer retain the full log.
 
+The recordings also predate the source details on timing report stamps. The recorded operator fills missing times and confirms the report in the step that saves it. The replay checks the entry method, evidence, author, confirming operator and confirmation time on each sync time, association and copy in the first and last bibs. It then compares all original fields, including the capture references and verification flags, against the fixed files.
+
 The application takes the present time, new identities, draw seeds and the name of the Windows account from `RaceEnvironment`. The test supplies the clock, the seeds and the racer identities of the recording. The draw sorts racers without a FIS code by their identity, so a Club race needs those too. Every other identity is a rising number, and the clock stands still during a step, so a race runs the same way every time.
 
 The timing devices are scripted, but the capture, the event file and the calculations are the real ones.

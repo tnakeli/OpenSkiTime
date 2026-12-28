@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Avalonia.Headless.XUnit;
+using OpenSkiTime.Application;
 using OpenSkiTime.Timing;
 using Xunit;
 
@@ -6,6 +8,23 @@ namespace OpenSkiTime.Tests.Rehearsal;
 
 public sealed class RaceEnvironmentTests
 {
+    [Fact]
+    public void TheFixedReferenceNeedsTheSourceAndConfirmationOfEveryReportedTime()
+    {
+        const string actor = DesktopRaceDriver.Operator;
+        var at = DateTimeOffset.UnixEpoch;
+        var time = new TimingReportStamp(123, 4, "manual");
+        var source = new ReportTimeSource(ReportTimeMethod.Operator, null, actor, actor, at);
+        string Check(ReportTimeSource? value) => EventFileText.CheckReportSources(
+            JsonSerializer.Serialize(new TimingReportDraft { Sync = time with { Source = value } }), at);
+
+        Assert.Equal(JsonSerializer.Serialize(new TimingReportDraft { Sync = time }), Check(source));
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => Check(null));
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => Check(source with { EnteredBy = "Another operator" }));
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => Check(source with { Method = ReportTimeMethod.Agent }));
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => Check(source with { ConfirmedAt = at.AddTicks(1) }));
+    }
+
     [AvaloniaFact]
     public async Task TheFixedReferenceNeedsExactlyTheClockActionsOfTheOperator()
     {
