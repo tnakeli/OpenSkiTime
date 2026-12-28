@@ -99,6 +99,7 @@ public partial class DesktopWorkflowTests
             Assert.Null((await Navigate("RunInput", 2)).Error);
             Assert.Equal(2, vm.DrawRun);
             Assert.True(vm.IsResultInputOpen);
+            Assert.True(await vm.PrepareWindowCloseAsync());
         }
         finally { Directory.Delete(root, true); }
     }
@@ -221,6 +222,18 @@ public partial class DesktopWorkflowTests
             Assert.Equal("First", vm.Name);
             Assert.Equal(path, vm.FileLabel);
             Assert.NotEmpty(vm.CategoryRules);
+            Assert.Null((await Navigate("Competitions")).Error);
+            Assert.True(vm.IsCompetitionEditing);
+            Assert.Empty(vm.CompetitionName);
+            vm.CompetitionRunCount = 1;
+            Assert.Equal(ControlErrors.Blocked, (await Navigate("Series")).Error?.Code);
+            Assert.Equal(1, vm.CompetitionRunCount);
+            vm.CompetitionRunCount = 2;
+            vm.CompetitionTdLastName = "Synthetic";
+            var unsaved = new { request_id = Guid.NewGuid(), basis = await Status(), series = workspace.Session.Series!.Id };
+            Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.close", unsaved, unsaved.request_id)).Error?.Code);
+            Assert.Equal("Synthetic", vm.CompetitionTdLastName);
+            vm.CompetitionTdLastName = "";
             Assert.Null((await Navigate("Competitors")).Error);
             Assert.True(vm.IsCompetitorsSection);
             vm.SetDialogOpen(true);

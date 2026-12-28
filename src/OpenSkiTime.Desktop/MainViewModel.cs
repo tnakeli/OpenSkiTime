@@ -490,6 +490,9 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         CompetitionRunCount = 2;
         IsCompetitionEditing = true;
         LoadCompetitionCalendar(null);
+        // Even an unnamed race can have a date, course or TD draft. Remember the initial form values.
+        _newCompetitionDefaults = DraftCompetition();
+        PublishOpenEdits();
     }
 
     [RelayCommand]

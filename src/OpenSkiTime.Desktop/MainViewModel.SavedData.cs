@@ -94,12 +94,14 @@ public sealed partial class MainViewModel
         return series;
     }
 
+    private CompetitionValues? _newCompetitionDefaults;
+
     private bool CompetitionDirty()
     {
         if (!IsCompetitionEditing) { return false; }
-        if (_editingCompetitionId is null) { return CompetitionName.Length != 0 || CompetitionShortLabel.Length != 0; }
-        if (Competitions.FirstOrDefault(x => x.Id == _editingCompetitionId) is not { } current) { return true; }
-        return CompetitionFields(current.Values, current.Values, apply: false) || SaveCourseToAllRaces || SaveTdToAllRaces;
+        var original = _editingCompetitionId is { } id
+            ? Competitions.FirstOrDefault(x => x.Id == id)?.Values : _newCompetitionDefaults;
+        return original is null || CompetitionFields(original, original, apply: false) || SaveCourseToAllRaces || SaveTdToAllRaces;
     }
 
     private IEnumerable<OpenEdit> OpenEditors()
