@@ -130,8 +130,8 @@ public sealed partial class ReadDispatcher
                 reading.IsLive, missingRuns = reading.MissingRuns(field), blockers = Blockers(reading, field),
                 fis = race.Competition.Values.RaceType == RaceType.Fis,
                 training = sources.Any(TimingReplay.UsesTraining),
-                refresh = saved is null || settings is not null && saved.Values.Defaults != settings ||
-                    !reading.IsLive && saved.Values.SourceFingerprint != TimingReportProjection.Fingerprint(sources),
+                refresh = saved is null || ReportPreparation.RefreshMetadata(race.Series, race.Competition, saved.Values,
+                    settings ?? saved.Values.Defaults, reading.IsLive ? saved.Values.SourceFingerprint : TimingReportProjection.Fingerprint(sources)).Stale,
                 fields = saved is null ? ["Save the timing report draft first."] : TimingReportXml.Validate(saved.Values)
             });
         }

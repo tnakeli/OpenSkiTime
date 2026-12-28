@@ -60,6 +60,8 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             item.Context.Target!.Generation == workspace.Session.Generation && item.Card.Expires > Now => Waiting(item.Card),
         RequestEvent.Rejected => Error(id, ControlErrors.Blocked, "The operator rejected this request."),
         RequestEvent.Expired or RequestEvent.Lapsed or RequestEvent.ApprovalAsked => Conflict(id),
+        RequestEvent.Failed when record.FailureReason == UnresolvedUpload => Error(id, ControlErrors.Blocked, FisSendBlockedException.Recovery),
+        RequestEvent.Failed when record.FailureReason == UploadLimit => Busy(id),
         RequestEvent.Failed => Error(id, ControlErrors.Failed, "The change failed. Nothing was saved."),
         _ => Unknown(id)
     };
@@ -104,6 +106,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             var id = request.Id;
             var change = await prepare(ct);
             Check(change, generation, localAction);
+            if (UploadBusy(change)) { return Busy(id); }
             var context = attempt with { Target = change.Target };
             if (change.Risk == RiskClass.ApprovalAlways || change.Risk == RiskClass.Approval && approvalsEnabled())
             {
@@ -160,9 +163,10 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         return workspace.IsOpen ? await workspace.FindRequestAsync(id, ct) : null;
     }
 
-    private Task RecordAsync(CommandContext context, bool localAction, RequestEvent transition, DateTimeOffset at, CancellationToken ct)
+    private Task RecordAsync(CommandContext context, bool localAction, RequestEvent transition, DateTimeOffset at, CancellationToken ct,
+        string? reason = null)
         => localAction ? localHistory!.AppendAsync(context, transition, at, workspace.Session.Series?.Id, ct: ct)
-            : workspace.RecordRequestAsync(context, transition, at, ct: ct);
+            : workspace.RecordRequestAsync(context, transition, at, reason, ct);
 
     // There is no transaction spanning the old file, the new file and the local log. Claim the ID
     // durably first. If the operation is interrupted, a retry can only report an unknown outcome.
@@ -335,8 +339,11 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
                 if (item.Card.Expires <= at) { return await EndAsync(item, RequestEvent.Expired); }
                 var approved = context with { Target = context.Target with { ApprovedAt = at } };
                 if (item.LocalAction) { return Complete(item, await SaveLocalAsync(item.Change, approved, CancellationToken.None)); }
+                if (UploadBusy(item.Change)) { return await EndAsync(item, RequestEvent.Failed, UploadLimit); }
                 var result = await SaveAsync(item.Change, approved, CancellationToken.None);
                 if (result.Error?.Code == ControlErrors.Conflict) { return await EndAsync(item, RequestEvent.Lapsed); }
+                if (item.Change.Upload is not null && result.Error?.Code == ControlErrors.Blocked)
+                { return await EndAsync(item, RequestEvent.Failed, UnresolvedUpload); }
                 if (result.Error is { Code: not ControlErrors.OutcomeUnknown }) { return await EndAsync(item, RequestEvent.Failed); }
                 return Complete(item, result);
             }
@@ -353,13 +360,14 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         return reply;
     }
 
-    private async Task<ControlReply> EndAsync(Pending item, RequestEvent transition)
+    private async Task<ControlReply> EndAsync(Pending item, RequestEvent transition, string? reason = null)
     {
         var context = item.Context;
         try
         {
-            await RecordAsync(context, item.LocalAction, transition, Now, CancellationToken.None);
-            return Complete(item, Reply(context.RequestId, new(context.Command!, context.ContentHash, context.Origin.ConnectionId, transition, null)));
+            await RecordAsync(context, item.LocalAction, transition, Now, CancellationToken.None, reason);
+            return Complete(item, Reply(context.RequestId, new(context.Command!, context.ContentHash, context.Origin.ConnectionId,
+                transition, null, FailureReason: reason)));
         }
         catch (SeriesConflictException) { return Complete(item, Conflict(context.RequestId)); }
         catch (SeriesFileException) { return Complete(item, Unknown(context.RequestId)); }

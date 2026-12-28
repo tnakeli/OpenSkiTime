@@ -11,7 +11,9 @@ namespace OpenSkiTime.Desktop;
 
 public sealed partial class MainViewModel
 {
-    private TimingDeviceRead? _clientReportRead;
+    // Only the UI thread starts a read. Cleanup releases the reservation after disposing the device,
+    // without waiting for the UI thread that may be shutting down the control host.
+    private volatile TimingDeviceRead? _clientReportRead;
 
     private void CheckReportEndpoint(CaptureOptions options)
     {
@@ -50,12 +52,12 @@ public sealed partial class MainViewModel
                 return _clientReportRead = job;
             }
             catch { _ = source.DisposeAsync().AsTask(); throw; }
-        });
+        }, DispatcherPriority.Normal, ct);
         try
         {
             await using (read)
             {
-                await Task.WhenAny(read.Completion, finish, Task.Delay(TimeSpan.FromSeconds(90), ct));
+                await Task.WhenAny(read.Completion, finish, Task.Delay(TimeSpan.FromSeconds(90), ct)).ConfigureAwait(false);
                 await read.StopAsync();
                 ct.ThrowIfCancellationRequested();
                 if (read.Fault is not null || read.Truncated) { throw new TimingBlockedException("Incomplete timing device read."); }
@@ -63,7 +65,7 @@ public sealed partial class MainViewModel
                 return DeviceEvidence.ToEvidence(read.Decode(new AlgeDecoderFactory()), DeviceEvidence.Provenance(options.Device, endpoint)).Evidence;
             }
         }
-        finally { await Dispatcher.UIThread.InvokeAsync(() => { _clientReportRead = null; }); }
+        finally { _clientReportRead = null; }
     }
 
     private async Task SetReportDefaultsFromClientAsync(ReportSettingsChange change, CancellationToken ct)

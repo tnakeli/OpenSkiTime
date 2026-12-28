@@ -139,7 +139,7 @@ Use `requests.wait` with the original request ID while the state is `sending`. A
 
 ## Timing reports
 
-Read `report.missing` for the competition before each draft change. Use its basis with `report.refresh` to bring the race, A samples, supporting clocks and saved equipment into the draft. Check `report.show` after saving. Use `report.edit` for a comment or timing level and `report.replacement` for a missed A time. A draft can be prepared during capture. Stop capture and resolve all timing blockers before certification.
+Read `report.missing` for the competition before each draft change. The `refresh` flag also covers changes to the competition header, technical delegate and equipment. Use its basis with `report.refresh` to bring the race, A samples, supporting clocks and saved equipment into the draft. Check `report.show` after saving. Use `report.edit` for a comment or timing level and `report.replacement` for a missed A time. A draft can be prepared during capture. Stop capture and resolve all timing blockers before certification.
 
 `report.time` accepts a synchronization time or a B or hand time for a run and bib. Enter the original precision, up to seven decimals. Changing the source counts as an edit even when the value stays the same. A client entry is labelled Agent and remains unconfirmed. Old manual entries have unknown origin.
 
@@ -147,7 +147,7 @@ For a receipt, give `report.receipt` the local image path, run and clock. For a 
 
 Use `report.settings` and `report.configure` to inspect and change local defaults. These preferences stay on this computer. Use `report.homologations` to refresh the FIS catalogue. Select a model with its operation and item number to retain its validity information. Editing the brand, model or homologation manually removes that information.
 
-`report.create`, `report.test` and `report.send` always wait for the operator to confirm the times and certify the exact report in OpenSkiTime. A test or official send includes creation in the same approval. Only `report.send` submits it for official processing. Follow the submission as for results, checking `report.files` for upload history. Never retry an unknown outcome. To write a certified revision to disk, use `report.export` or `report.replace` and its revision from `report.files`. Both require the operator's approval.
+`report.create`, `report.test` and `report.send` always wait for the operator to confirm the times and certify the exact report in OpenSkiTime. A test or official send includes creation in the same approval. Only `report.send` submits it for official processing. Follow the submission as for results, checking `report.files` for upload history. Never retry an unknown outcome. To write a certified revision to disk, use `report.export` or `report.replace` with the XML revision for the current draft from `report.files`. Both require the operator's approval. A source change requires a new certification even when the XML bytes stay the same.
 
 ## Operator inventory
 

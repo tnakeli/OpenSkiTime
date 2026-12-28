@@ -24,7 +24,7 @@ internal sealed partial class SqliteSeriesFileSession : ICommandHistory
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            SELECT q.Command, q.ContentHash, q.ConnectionId, e.Event, e.Revision, e.Result
+            SELECT q.Command, q.ContentHash, q.ConnectionId, e.Event, e.Revision, e.Result, e.Reason
             FROM CommandReceipts q LEFT JOIN ChangeLog e ON e.RequestId = q.RequestId
             WHERE q.RequestId = $request ORDER BY e.Id DESC LIMIT 1
             """;
@@ -38,7 +38,8 @@ internal sealed partial class SqliteSeriesFileSession : ICommandHistory
             last,
             reader.IsDBNull(4) ? null : reader.GetInt64(4),
             last == RequestEvent.ResponseReceived && !reader.IsDBNull(5)
-                ? StoredJson.ReadOptional<FisDeliveryResult>(reader.GetString(5), "FIS delivery result") : null);
+                ? StoredJson.ReadOptional<FisDeliveryResult>(reader.GetString(5), "FIS delivery result") : null,
+            last == RequestEvent.Failed && !reader.IsDBNull(6) ? reader.GetString(6) : null);
     }
 
     // A device operation cannot share a transaction with the journal. Claim a client ID before dispatch, then

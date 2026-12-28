@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using OpenSkiTime.AiControl;
 using OpenSkiTime.Application;
+using OpenSkiTime.Domain;
+using OpenSkiTime.Tests.Rehearsal;
 using Xunit;
 
 namespace OpenSkiTime.Tests;
@@ -8,8 +10,69 @@ namespace OpenSkiTime.Tests;
 public sealed partial class ControlChangeTests
 {
     private TimingReportStamp? _reportDeviceTime;
+    private Func<CancellationToken, Task>? _holdDeviceOpen;
     private bool _skipApprovals;
     private TimingReportDefaults _reportSettings = TimingReportTests.ValidDraft().Defaults;
+
+    [Fact]
+    public async Task ReportMissingRequiresRefreshWhenOnlyTheHeaderOrDelegateChanged()
+    {
+        _allow = true;
+        var series = _workspace.Session.Series!;
+        var values = new CompetitionValues("Original", "SL", series.Values.StartDate, Discipline.Slalom, RaceType.Fis, 2, 0, "0034")
+        { Calendar = new(2027, "Test", "FIN", "NJR", "M", new("Example", "Test", "FIN", "1")) };
+        series = await _workspace.SaveCompetitionAsync(null, values, series.Revision);
+        var race = new { competition = Assert.Single(series.Competitions).Id };
+        async Task Refresh()
+        {
+            var read = await Send("report.missing", race);
+            Assert.True(read.Result!.Value.GetProperty("refresh").GetBoolean());
+            await Change("report.refresh", new { request_id = Guid.NewGuid(), race.competition, basis = read.Basis });
+            Assert.False((await Send("report.missing", race)).Result!.Value.GetProperty("refresh").GetBoolean());
+        }
+        await Refresh();
+        values = values with { Name = "Renamed" };
+        await _workspace.SaveCompetitionAsync(race.competition, values, (await _workspace.ReadAsync()).Revision);
+        await Refresh();
+        values = values with { Calendar = values.Calendar! with { TechnicalDelegate = new("Changed", "Test", "FIN", "2") } };
+        await _workspace.SaveCompetitionAsync(race.competition, values, (await _workspace.ReadAsync()).Revision);
+        await Refresh();
+    }
+
+    [Fact]
+    public async Task PausingChangesWaitsForTheReportDeviceToReleaseItsPort()
+    {
+        _allow = true;
+        var path = Path.Combine(_root.FullName, "race.ost");
+        await File.WriteAllBytesAsync(path, RaceRecording.Read("fis-slalom").EventFile);
+        await _workspace.UpgradeAsync(path);
+        await _workspace.OpenAsync(path);
+        var race = new { competition = "SLW" };
+        await Change("report.refresh", new { request_id = Guid.NewGuid(), race.competition, basis = await Basis("report.missing", race) });
+        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _holdDeviceOpen = async ct =>
+        {
+            opened.SetResult();
+            try { await Task.Delay(Timeout.Infinite, ct); }
+            finally { stopping.SetResult(); await release.Task; }
+        };
+        var read = new { request_id = Guid.NewGuid(), race.competition, run = 1, role = "B", source = "TimyUsb",
+            basis = await Basis("report.missing", race) };
+        Assert.Null((await Send("report.device", read, read.request_id)).Error);
+        await opened.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var pause = _requests.PauseAsync();
+        try
+        {
+            await stopping.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Assert.ThrowsAsync<TimeoutException>(() => pause.WaitAsync(TimeSpan.FromMilliseconds(250)));
+        }
+        finally { release.TrySetResult(); }
+        await pause.WaitAsync(TimeSpan.FromSeconds(5));
+        _requests.Resume();
+        Assert.Equal(ControlErrors.Failed, (await Send("report.device", read, read.request_id)).Error?.Code);
+    }
 
     [Fact]
     public async Task ClubReportsCanHaveDraftsButNeverAnXmlApprovalOrUpload()
@@ -200,6 +263,25 @@ public sealed partial class ControlChangeTests
             Assert.Equal((await Read()).Revision, latest.DraftRevision);
             Assert.NotEqual(xml.Id, latest.Id);
         }
+        // Even with optional approvals off, a second report card cannot commit another certification
+        // or dispatch the same test XML while its previous outcome is unknown.
+        _uploads.Pause = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _uploads.Pause.SetException(new IOException("response lost"));
+        var lost = new { request_id = Guid.NewGuid(), competition, basis = await Current(), scenario = "ValidateOnly" };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("report.test", lost, lost.request_id)).Error?.Code);
+        Assert.Null((await _requests.DecideAsync(_requests.First!.Key, true))!.Error);
+        Assert.Equal(ControlErrors.OutcomeUnknown, (await _requests.WaitAsync(lost.request_id, TimeSpan.FromSeconds(5))).Error?.Code);
+        var sent = _uploads.Sent.Count;
+        var previous = await Read();
+        var retry = lost with { request_id = Guid.NewGuid(), basis = await Current() };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("report.test", retry, retry.request_id)).Error?.Code);
+        var refusal = (await _requests.DecideAsync(_requests.First!.Key, true))!.Error;
+        Assert.Equal(ControlErrors.Blocked, refusal?.Code);
+        Assert.Equal(refusal, (await Send("report.test", retry, retry.request_id)).Error);
+        Assert.Equal(previous.Revision, (await Read()).Revision);
+        Assert.Equal(previous.Revision, (await _workspace.ReadApprovedTimingReportsAsync(id))[^1].DraftRevision);
+        Assert.Equal(sent, _uploads.Sent.Count);
+        _uploads.Pause = null;
         _skipApprovals = false;
     }
 }

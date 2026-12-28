@@ -51,6 +51,22 @@ public partial class DesktopWorkflowTests
             Assert.Equal(ReportTimeMethod.Agent, draft.Sync!.Source!.Method);
             Assert.False(draft.Sync.Verified);
             Assert.False(draft.CertifyFis);
+            // These readings have the original values and different sources. The operator certifies this draft on
+            // the desktop. Its approval must point to it, including when a client later exports the identical XML.
+            await vm.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
+            vm.ReportReviewed = true; vm.ReportCertified = true;
+            await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
+            Assert.False(vm.IsError, vm.StatusMessage + " / " + vm.ReportValidation);
+            var latest = (await f.Workspace.ReadApprovedTimingReportsAsync(f.CompetitionId))[^1];
+            Assert.Equal(expected, latest.Xml);
+            Assert.Equal((await f.Workspace.ReadTimingReportAsync(f.CompetitionId))!.Revision, latest.DraftRevision);
+            var export = new { request_id = Guid.NewGuid(), basis = (await client.CallAsync("report.missing", race)).Basis!,
+                race.competition, revision = latest.Revision, path = Path.Combine(f.Folder, "certified.xml") };
+            await client.CallAsync("report.export", export, expectApproval: true);
+            vm.RefreshApproval();
+            await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
+            await client.CallAsync("requests.wait", new { export.request_id, seconds = 10 });
+            Assert.Equal(expected, await File.ReadAllBytesAsync(export.path));
             var request = new { request_id = Guid.NewGuid(), basis = (await client.CallAsync("report.missing", race)).Basis!,
                 race.competition, scenario = "ValidateOnly" };
             await client.CallAsync("report.test", request, expectApproval: true);

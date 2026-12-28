@@ -118,6 +118,17 @@ public sealed partial class ControlChangeTests
         var wait = await Send("requests.wait", new { request_id = request.request_id, seconds = 5 }, request.request_id);
         Assert.Equal(ControlErrors.OutcomeUnknown, wait.Error?.Code);
         Assert.Equal(ControlErrors.OutcomeUnknown, (await Send("results.send", request, request.request_id)).Error?.Code);
+        // A new approval cannot release the unknown send. Both callers and durable replay need the recovery instruction.
+        var retry = request with { request_id = Guid.NewGuid(), basis = await Basis("results.files", new { competition }) };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("results.send", retry, retry.request_id)).Error?.Code);
+        var blocked = (await _requests.DecideAsync(_requests.First!.Key, true))!.Error;
+        Assert.Equal(ControlErrors.Blocked, blocked?.Code);
+        Assert.Contains("resolve", blocked!.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(_requests.First);
+        Assert.Equal(RequestEvent.Failed, (await _workspace.FindRequestAsync(retry.request_id))!.Last);
+        await _workspace.OpenAsync(path);
+        Assert.Equal(blocked, (await Send("requests.wait", new { retry.request_id, seconds = 0 }, retry.request_id)).Error);
+        Assert.Equal(blocked, (await Send("results.send", retry, retry.request_id)).Error);
         Assert.Single(_uploads.Sent);
     }
 }

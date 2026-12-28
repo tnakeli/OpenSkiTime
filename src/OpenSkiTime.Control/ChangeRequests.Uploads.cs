@@ -19,6 +19,9 @@ public sealed partial class ChangeRequests
     }
 
     private readonly ConcurrentDictionary<Guid, UploadWork> _uploads = new();
+    private const string UnresolvedUpload = "UnresolvedFisUpload";
+    private const string UploadLimit = "FisUploadLimit";
+    private bool UploadBusy(PreparedChange change) => change.Upload is not null && _uploads.Count >= 3;
 
     private static ControlReply Uploading(Guid id) =>
         new(id, JsonSerializer.SerializeToElement(new { operation = id, state = "sending" }));
@@ -33,7 +36,6 @@ public sealed partial class ChangeRequests
     private async Task<ControlReply> StartUploadAsync(PreparedChange change, PreparedUpload upload,
         CommandContext context, CancellationToken ct)
     {
-        if (_uploads.Count >= 3) { return Busy(context.RequestId); }
         var dispatch = workspace.BeginFisSend(context, upload.Scenario);
         try
         {

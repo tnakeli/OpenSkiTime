@@ -262,10 +262,12 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
             ApprovedTimingReport Use(ApprovedTimingReportRow saved)
             {
                 var approval = Approval(saved);
-                context.Dispatch?.Bind(approval, draftRevision);
+                context.Dispatch?.Bind(approval);
                 return approval;
             }
-            if (!client && newest is not null && newest.SourceFingerprint == draft.SourceFingerprint && newest.Xml.AsSpan().SequenceEqual(xml)) { return Use(newest); }
+            if (!client && newest is not null && newest.DraftRevision == draftRevision &&
+                newest.SourceFingerprint == draft.SourceFingerprint && newest.Xml.AsSpan().SequenceEqual(xml))
+            { return Use(newest); }
             var approved = new ApprovedTimingReportRow { Id = _environment.NewId(), CompetitionId = request.CompetitionId,
                 Revision = (await db.Set<ApprovedTimingReportRow>().Where(x => x.CompetitionId == request.CompetitionId).MaxAsync(x => (int?)x.Revision, ct) ?? 0) + 1,
                 DraftRevision = draftRevision, SourceFingerprint = draft.SourceFingerprint, ApprovedAt = request.At,

@@ -27,8 +27,10 @@ public interface IFisSendStore
         FisDeliveryResult? result, string? reason, CancellationToken ct);
 }
 
-public sealed class FisSendBlockedException() : SeriesFileException(
-    "This file is already being sent or its previous outcome is unknown. Check the submission at FIS and resolve it in OpenSkiTime.");
+public sealed class FisSendBlockedException() : SeriesFileException(Recovery)
+{
+    public const string Recovery = "This file is already being sent or its previous outcome is unknown. Check the submission at FIS and resolve it in OpenSkiTime.";
+}
 
 /// <summary>
 /// One use of a saved XML revision. The store binds the actual revision (including reuse) while approving it.
@@ -89,10 +91,10 @@ public sealed class FisDispatch : IDisposable
         Bind(approval.Id, approval.Revision, null, approval.XmlFileName, approval.Xml);
     }
 
-    public void Bind(ApprovedTimingReport approval, int reviewedDraft)
+    public void Bind(ApprovedTimingReport approval)
     {
         ArgumentNullException.ThrowIfNull(approval);
-        Bind(approval.Id, approval.Revision, reviewedDraft, approval.XmlFileName, approval.Xml);
+        Bind(approval.Id, approval.Revision, approval.DraftRevision, approval.XmlFileName, approval.Xml);
     }
 
     private void Bind(Guid id, int revision, int? draft, string name, byte[] xml)

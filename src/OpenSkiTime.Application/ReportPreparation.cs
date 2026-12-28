@@ -14,12 +14,6 @@ public static class ReportPreparation
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(defaults);
         ArgumentNullException.ThrowIfNull(decoders);
-        var c = competition.Values; var calendar = c.Calendar; var td = calendar?.TechnicalDelegate;
-        var header = new TimingReportHeader(calendar?.Season ?? (c.Date.Month >= 7 ? c.Date.Year + 1 : c.Date.Year),
-            c.FisCode ?? "", calendar?.Nation is { Length: > 0 } nation ? nation : series.Values.Nation,
-            c.Discipline switch { Discipline.Slalom => "SL", Discipline.GiantSlalom => "GS", Discipline.SuperG => "SG", Discipline.Downhill => "DH", _ => "" },
-            calendar?.Category ?? "", calendar?.Gender ?? "", c.Name,
-            calendar?.Location is { Length: > 0 } place ? place : series.Values.Location, c.Date);
         var draft = saved?.Values ?? new TimingReportDraft { CompetitionId = competition.Id, Defaults = defaults };
         var runs = sources.OrderBy(s => s.List.Plan.RunNumber).Select(s => TimingReportProjection.FromTiming(s,
             projected?.Single(x => x.List.Id == s.List.Id).Timing ?? TimingReplay.Restore(s, decoders)))
@@ -28,7 +22,23 @@ public static class ReportPreparation
                 MissedA = draft.Runs.FirstOrDefault(r => r.Run == run.Run) is { } savedRun
                     ? savedRun.AllResultsA ? [] : savedRun.MissedA.GroupBy(m => m.Bib).Select(g => g.Last()).ToArray()
                     : run.MissedA }).ToArray();
-        var fingerprint = TimingReportProjection.Fingerprint(sources);
+        var (updated, stale) = RefreshMetadata(series, competition, draft, defaults, TimingReportProjection.Fingerprint(sources));
+        return (updated with { Runs = runs }, stale);
+    }
+
+    // Readiness and mutation use the same test for a changed race, delegate, equipment or timing.
+    public static (TimingReportDraft Draft, bool Stale) RefreshMetadata(SeriesDetails series, CompetitionDetails competition,
+        TimingReportDraft draft, TimingReportDefaults defaults, string fingerprint)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(competition);
+        ArgumentNullException.ThrowIfNull(draft);
+        var c = competition.Values; var calendar = c.Calendar; var td = calendar?.TechnicalDelegate;
+        var header = new TimingReportHeader(calendar?.Season ?? (c.Date.Month >= 7 ? c.Date.Year + 1 : c.Date.Year),
+            c.FisCode ?? "", calendar?.Nation is { Length: > 0 } nation ? nation : series.Values.Nation,
+            c.Discipline switch { Discipline.Slalom => "SL", Discipline.GiantSlalom => "GS", Discipline.SuperG => "SG", Discipline.Downhill => "DH", _ => "" },
+            calendar?.Category ?? "", calendar?.Gender ?? "", c.Name,
+            calendar?.Location is { Length: > 0 } place ? place : series.Values.Location, c.Date);
         // A level not chosen comes from the FIS category of the race and follows it; a chosen level stays.
         var categoryLevel = FisTimingLevels.ForCategory(calendar?.Category);
         header = draft.Header.TimingLevel is null || draft.Header.TimingLevelFromCategory
@@ -37,7 +47,7 @@ public static class ReportPreparation
         var technicalDelegate = td is null ? new TimingReportPerson() : new(td.FirstName, td.LastName, td.Nation, Number: td.Number);
         var stale = draft.SourceFingerprint != fingerprint || draft.Header != header || draft.Defaults != defaults || draft.TechnicalDelegate != technicalDelegate;
         draft = draft with { Defaults = defaults, Header = header, TechnicalDelegate = technicalDelegate,
-            Runs = runs, SourceFingerprint = fingerprint, Reviewed = !stale && draft.Reviewed, CertifyFis = !stale && draft.CertifyFis };
+            SourceFingerprint = fingerprint, Reviewed = !stale && draft.Reviewed, CertifyFis = !stale && draft.CertifyFis };
         return (draft, stale);
     }
 

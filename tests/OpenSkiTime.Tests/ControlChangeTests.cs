@@ -104,6 +104,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
                 async (device, finish, ct) =>
                 {
                     Assert.Equal(TimingSourceType.TimyUsb, device.Connection.Source);
+                    if (_holdDeviceOpen is not null) { await _holdDeviceOpen(ct); }
                     await finish.WaitAsync(ct);
                     return [new("device:Timy:1", _reportDeviceTime!.Ticks, _reportDeviceTime.Precision, 0, "Test")];
                 }));

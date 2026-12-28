@@ -59,8 +59,7 @@ public sealed partial class ChangeRequests
     {
         var outstanding = _lookups.Values.Select(x => x.Completion.Task).ToArray();
         ForgetOldLookups();
-        // FetchAsync waits through a cancellable proxy, even if an HTTP handler ignores cancellation.
-        // Allow the local receipt to finish before the user closes the application.
+        // Drain temporary device handles and final receipts before the user closes the application.
         await Task.WhenAll(outstanding);
         _lookups.Clear();
     }
@@ -111,8 +110,11 @@ public sealed partial class ChangeRequests
             if (Current(work))
             {
                 var token = work.Cancellation.Token;
-                result = await Task.Run(() => plan.Fetch(token), token).WaitAsync(token);
-                if (!Current(work)) { result = null; }
+                // A network handler can ignore cancellation. A device read owns a port until its cleanup completes.
+                result = plan.FinishRead is null
+                    ? await Task.Run(() => plan.Fetch(token), token).WaitAsync(token)
+                    : await plan.Fetch(token);
+                if (token.IsCancellationRequested || !Current(work)) { result = null; }
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
