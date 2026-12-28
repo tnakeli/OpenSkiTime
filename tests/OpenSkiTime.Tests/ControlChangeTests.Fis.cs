@@ -1,6 +1,7 @@
 using OpenSkiTime.AiControl;
 using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
+using OpenSkiTime.Persistence;
 using Xunit;
 
 namespace OpenSkiTime.Tests;
@@ -101,7 +102,7 @@ public sealed partial class ControlChangeTests
         basis = await Basis("competitions.show", race);
         var courses = await Lookup("fis.courses", new { request_id = Guid.NewGuid(), basis, race.competition });
         await Change("fis.course", new { request_id = Guid.NewGuid(), basis, race.competition, operation = courses.Operation, item = 1 });
-        await _workspace.ReloadAsync();
+        Assert.NotEqual(_workspace.Session.Series!.Revision, (await _workspace.ReadRaceIndexAsync()).Revision);
         calendar = await Lookup("fis.calendar", new { request_id = Guid.NewGuid(), basis = await Basis("app.status"), season = 2027 });
         preview = await Lookup("fis.check", new { request_id = Guid.NewGuid(), basis = calendar.Page.Basis,
             operation = calendar.Operation, item = 1, mode = "Merge" });
@@ -118,11 +119,47 @@ public sealed partial class ControlChangeTests
         var stale = new { request_id = Guid.NewGuid(), basis = await Basis("competitions.show", race), race.competition,
             operation = courses.Operation, item = 1 };
         Assert.Equal(ControlErrors.Conflict, (await Send("fis.course", stale, stale.request_id)).Error?.Code);
-        await _workspace.ReloadAsync();
         var staleMerge = new { request_id = Guid.NewGuid(), basis = await Basis("lookups.show", new { operation = preview.Operation }),
             operation = preview.Operation };
         Assert.Equal(ControlErrors.Conflict, (await Send("fis.apply", staleMerge, staleMerge.request_id)).Error?.Code);
         Assert.Null(_requests.First);
+    }
+
+    [Fact]
+    public async Task PublishingProtectsTheSameRaceAcrossWindowsAndWhileACalendarApprovalIsPending()
+    {
+        _allow = true;
+        var series = _workspace.Session.Series!;
+        var values = new CompetitionValues("North", "SL", series.Values.StartDate, Discipline.Slalom, RaceType.Fis, 2, 0,
+            "0034", Calendar: new(2027, "Slope", "FIN", "FIS", "M", RaceId: 7));
+        var race = Assert.Single((await _workspace.SaveCompetitionAsync(null, values, series.Revision)).Competitions);
+        var selector = new { competition = race.Id };
+        var basis = await Basis("competitions.show", selector);
+        var edit = new { request_id = Guid.NewGuid(), basis, selector.competition, codex = "0099" };
+        _workspace.Session.Published = race.Id;
+        Assert.Equal(ControlErrors.Blocked, (await Send("competitions.save", edit, edit.request_id)).Error?.Code);
+        _workspace.Session.Published = null;
+        var calendar = await Lookup("fis.calendar", new { request_id = Guid.NewGuid(), basis = await Basis("app.status"), season = 2027 });
+        var preview = await Lookup("fis.check", new { request_id = Guid.NewGuid(), basis = calendar.Page.Basis,
+            operation = calendar.Operation, item = 1, mode = "Merge" });
+        var merge = new { request_id = Guid.NewGuid(), basis = preview.Page.Basis, operation = preview.Operation };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("fis.apply", merge, merge.request_id)).Error?.Code);
+        await using var other = new SeriesWorkspace(new SqliteSeriesFileStore());
+        await other.OpenAsync(FileName);
+        using (LiveDestinationGuard.Publish(other, race.Id))
+        {
+            var decision = await _requests.DecideAsync(_requests.First!.Key, true);
+            Assert.Equal(ControlErrors.Conflict, decision!.Error?.Code);
+            Assert.Equal(ControlErrors.Blocked, (await Send("competitions.save", edit, edit.request_id)).Error?.Code);
+            var check = await Lookup("fis.race", new { request_id = Guid.NewGuid(), basis, selector.competition, codex = "0034", season = 2027 });
+            var save = new { request_id = Guid.NewGuid(), basis, selector.competition, operation = check.Operation, item = 1 };
+            Assert.Equal(ControlErrors.Blocked, (await Send("fis.save", save, save.request_id)).Error?.Code);
+            Assert.Null(_requests.First);
+            Assert.Equal(race.Values, Assert.Single((await other.ReadRaceIndexAsync()).Competitions).Values);
+            await Change("competitions.save", new { request_id = Guid.NewGuid(), basis, selector.competition, name = "Renamed" });
+        }
+        await Change("competitions.save", edit with { basis = await Basis("competitions.show", selector) });
+        Assert.Equal("0099", Assert.Single((await other.ReadRaceIndexAsync()).Competitions).Values.FisCode);
     }
 
     [Fact]

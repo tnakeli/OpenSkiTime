@@ -84,7 +84,7 @@ public sealed class SkiAlpProControl(Func<bool> advanced, ITimingDecoderFactory 
             if (old.DeviceSessions > 0) { description += " Includes timing from real devices."; }
         }
         var target = new CommandTarget(proposal.Basis.Generation, commit.SeriesId, proposal.Basis.Competition);
-        return new(target, command.Risk, commit.IsNewCompetition ? "Create a test race" : "Replace all race data with test data",
+        var change = new PreparedChange(target, command.Risk, commit.IsNewCompetition ? "Create a test race" : "Replace all race data with test data",
             description, hash, new(EditorKind.Import), async (context, token) =>
             {
                 Check(workspace);
@@ -92,5 +92,6 @@ public sealed class SkiAlpProControl(Func<bool> advanced, ITimingDecoderFactory 
                 { throw new SeriesConflictException(); }
                 await save(commit, context, token);
             });
+        return commit.IsNewCompetition ? change : LiveDestinationGuard.Protect(workspace, change, commit.CompetitionId);
     }
 }

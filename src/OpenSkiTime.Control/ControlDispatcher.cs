@@ -132,8 +132,10 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
                 var shareCourse = args.Flag("share_course") == true;
                 var shareTd = args.Flag("share_td") == true;
                 var affected = shareCourse || shareTd ? null : race?.Id;
-                return Plan(new(EditorKind.Competition, affected, affected), "Save competition", values.ShortLabel,
+                var change = Plan(new(EditorKind.Competition, affected, affected), "Save competition", values.ShortLabel,
                     (context, token) => workspace.SaveCompetitionAsync(race?.Id, values, series.Revision, shareCourse, shareTd, context, token));
+                return race is not null && LiveDestination.Changes(race.Values, values)
+                    ? LiveDestinationGuard.Protect(workspace, change, race.Id) : change;
             }
             case "competitions.remove":
             {
@@ -141,9 +143,10 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
                 if (await workspace.ReadRaceInformationAsync(remove.Id, ct) is not null)
                 { throw CommandArguments.Invalid("This competition has saved race information and cannot be removed."); }
                 var entries = view.Desk.Participations.Count(x => x.CompetitionId == remove.Id && x.Participates);
-                return Plan(new(EditorKind.Competition, remove.Id, remove.Id), "Remove competition",
+                var change = Plan(new(EditorKind.Competition, remove.Id, remove.Id), "Remove competition",
                     $"{series.Values.Name} · {remove.Values.ShortLabel} · {remove.Values.Name} · {entries} entries",
                     (context, token) => workspace.RemoveCompetitionAsync(remove.Id, series.Revision, context, token));
+                return LiveDestinationGuard.Protect(workspace, change, remove.Id);
             }
             case "competitors.save":
             case "competitors.remove":

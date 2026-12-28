@@ -55,6 +55,8 @@ If separate fields share a run number, use the `list` ID from `startlists.list` 
 
 Timing shows a forerunner by letter, with a null bib. A clock impulse without a matching starter also has a null bib. Audit search marks forerunners with `isForerunner`. Report checks use the field of the draft, or all fields for mixed or unspecified drafts. An interrupted earlier capture remains visible in `report.missing` during a later capture. A read during a switch may return `conflict` until the new run is visible.
 
+While a competition is selected in the Live panel, a client cannot redirect that competition, remove it or replace it with test data. This includes changes through a FIS calendar merge or a second window. Close the panel before changing the codex, race type, date, discipline, field or FIS identity. The empty `.live.lock` file next to the event holds no race data and can stay there after closing. Only the event file is needed for transfer.
+
 ## Open, create, back up or close an event
 
 Read `app.status` in the intended window first. Use its basis with `series.open`, `series.create`, `series.close` or `series.backup`. Give the open event ID for a close or backup. Creation uses the same default age classes as the application. An older supported file requires `series.upgrade`, which backs up the original before upgrading and opening it. Check the file path on the approval card.
@@ -83,7 +85,7 @@ Use `startlists.preview` with the competition and run. For Run 1 it shows the en
 - `startlists.redraw` requests approval to redraw Run 1 or drop moves when rebuilding a later run.
 - `startlists.block` redraws one saved Club block after approval. Include the same one-based `block` number in the preview and the change. The other blocks keep their seeds.
 
-The FIS draw uses the whole competition and the points saved in the event file. Choose a first group from 1 to 15 and a Run 2 reversal of 15 or 30. A Club draw uses all entrants unless you select a separate `Male` or `Female` field. Omit `blocks` to take the saved settings or the default block for each class. To customize them, pass a JSON array as text in start order. Include each class once. For example, two blocks with separate bib ranges can use
+The FIS draw uses the whole competition and the points saved in the event file. Choose a first group from 1 to 15 and a Run 2 reversal of 15 or 30. A Club draw uses all entrants unless you select a separate `Male` or `Female` field. Separate fields need distinct bib ranges. The preview checks the other field's current and last approved list and rejects a combined list if a separate one already exists. Omit `blocks` to take the saved settings or the default block for each class. To customize them, pass a JSON array as text in start order. Include each class once. For example, two blocks with separate bib ranges can use
 
 ```json
 [{"classes":["U12"],"first":"ByPoints","group":8,"later":"ReverseResults","reverse":null},{"classes":["U14"],"firstBib":51}]

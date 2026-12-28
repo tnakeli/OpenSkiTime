@@ -7,8 +7,12 @@ public sealed partial class ControlDispatcher
 {
     private sealed record CheckedEvent(FisEventPreview Preview) : LookupData
     {
-        internal override ControlReply Page(ReadQuery query) => query.Page(Preview.Races,
-            new { mode = Preview.ExistingRevision.HasValue ? "Merge" : "Create", Preview.Event, Preview.ExistingRevision });
+        internal override ControlReply Page(ReadQuery query)
+        {
+            if (Preview.ExistingRevision is { } revision) { query.Basis = query.Basis with { SeriesRevision = revision }; }
+            return query.Page(Preview.Races,
+                new { mode = Preview.ExistingRevision.HasValue ? "Merge" : "Create", Preview.Event, Preview.ExistingRevision });
+        }
     }
 
     private sealed record CourseChoice(FisCourseFilter Filter, FisCourseHomologation Course);
@@ -21,7 +25,7 @@ public sealed partial class ControlDispatcher
         var generation = workspace.Session.Generation;
         var series = workspace.Session.Series;
         var raceLookup = command.Name is "fis.race" or "fis.courses";
-        if (raceLookup || args.Text("mode") == "Merge")
+        if (raceLookup)
         {
             if (series is null) { throw new ControlException(ControlErrors.Blocked, "Open an event first."); }
             series = await workspace.ReadRaceIndexAsync(ct);
@@ -53,6 +57,13 @@ public sealed partial class ControlDispatcher
             var create = args.Text("mode") == "Create";
             if (!create && (args.Text("location") ?? args.Text("organizer") ?? args.Text("nation")) is not null)
             { throw CommandArguments.Invalid("Supply missing event details only in Create mode."); }
+            // The calendar page describes a service response. Build a merge from the saved race index,
+            // which may be ahead of the version the desktop has finished displaying.
+            if (!create)
+            {
+                if (series is null) { throw new ControlException(ControlErrors.Blocked, "Open an event first."); }
+                series = await workspace.ReadRaceIndexAsync(ct);
+            }
             var preview = FisEventPreview.Prepare(selected, create ? null : series,
                 args.Text("location") ?? "", args.Text("organizer") ?? "", args.Text("nation") ?? "");
             return new(target, async token =>
@@ -109,10 +120,11 @@ public sealed partial class ControlDispatcher
         {
             var preview = coordinator.LookupResult<CheckedEvent>(args).Preview;
             if (preview.ExistingRevision != series.Revision) { throw ReadQuery.Conflict(); }
-            return new(target, command.Risk, "Merge FIS calendar",
+            var merge = new PreparedChange(target, command.Risk, "Merge FIS calendar",
                 $"{series.Values.Name} → {preview.Event.Name} · {preview.Event.Location} · {preview.Races.Count} races",
                 ReadQuery.Digest(new { basis, preview }), new(EditorKind.Import),
                 (context, token) => workspace.ApplyCalendarAsync(preview.Event, preview.Races, series.Revision, context, token));
+            return LiveDestinationGuard.Protect(workspace, merge, LiveDestination.CalendarChanges(series, preview.Races));
         }
         CompetitionValues values;
         if (command.Name == "fis.course")
@@ -127,8 +139,10 @@ public sealed partial class ControlDispatcher
             if (choice.Revision != series.Revision) { throw ReadQuery.Conflict(); }
             values = choice.Values;
         }
-        return new(target, command.Risk, "Save FIS competition", values.ShortLabel,
+        var change = new PreparedChange(target, command.Risk, "Save FIS competition", values.ShortLabel,
             ReadQuery.Digest(new { basis, operation, values }), new(EditorKind.Competition, race?.Id, race?.Id),
             (context, token) => workspace.SaveCompetitionAsync(race?.Id, values, series.Revision, context, token));
+        return race is not null && LiveDestination.Changes(race.Values, values)
+            ? LiveDestinationGuard.Protect(workspace, change, race.Id) : change;
     }
 }
