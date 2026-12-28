@@ -14,13 +14,13 @@
     <article id="access">
       <span class="feature-number">01 / ACCESS</span>
       <h2>Start with read access.</h2>
-      <p>Keep <a href="/download/">OpenSkiTime</a> open on the same Windows computer as your assistant. Go to <strong>Settings → AI control</strong>. To hide names and clubs in replies, select <strong>Use pseudonyms</strong> before granting access. OpenSkiTime keeps the mapping in memory until you close or switch event series. Changing this setting gives the window a new ID.</p>
+      <p>Keep <a href="/download/">OpenSkiTime</a> open on the same Windows computer as your assistant. Go to <strong>Settings → AI control</strong>. To hide names and clubs in replies, select <strong>Use pseudonyms</strong> before granting access. OpenSkiTime keeps the mapping in memory until you close or switch event series.</p>
       <p>Select <strong>Allow read access</strong>. Programs running under your Windows account can now read saved data and follow live timing. Changes stay off.</p>
       <p>In <strong>Competitors</strong>, select a saved row to copy the competitor or club alias. For example, give the assistant the target club alias and ask it to change the club of bib 54 on the first slalom start list. A competitor keeps the same alias after a bib change. Check the real names on the desktop.</p>
       <p>Local imports can show counts without sharing the rows. Approvals and generated PDFs still show real names. Bibs and results can identify people. You can also give the assistant a spreadsheet or PDF directly and ask it to enter details. That file and anything it has already seen are outside this protection.</p>
       <figure>
-        <a href="/assets/14-ai-control.png"><img src="/assets/14-ai-control.png" width="1220" height="430" alt="AI control settings showing Use pseudonyms, the window ID and the separate Allow changes button"></a>
-        <figcaption>If several windows are open, give the assistant the Instance ID from the one you want to use.</figcaption>
+        <a href="/assets/14-ai-control.png"><img src="/assets/14-ai-control.png" width="1220" height="510" alt="AI control with Allow read access checked, Allow changes unchecked and setup instructions for MCP and CLI"></a>
+        <figcaption>If several windows are open, expand <strong>Using more than one OpenSkiTime window?</strong> and give the assistant the ID of the window you want.</figcaption>
       </figure>
       <p>AI control is optional and off by default. Local race operation works offline. A cloud assistant needs internet access and may send names, results and audit history to its provider. Check the service’s terms and your permission to share <a href="/privacy/#ai-control">personal data</a> before connecting. Practice with fictional competitors.</p>
     </article>
@@ -28,10 +28,10 @@
       <span class="feature-number">02 / SETUP</span>
       <h2>Connect your assistant.</h2>
       <p><strong>Codex or Claude Code.</strong> In a session with shell access, send this request.</p>
-      <p class="ai-prompt">Take OpenSkiTime AI into use from github.com/tnakeli/openskitime-ai.</p>
+      <p class="ai-prompt">Set up OpenSkiTime AI from github.com/tnakeli/openskitime-ai.</p>
       <p>Review the proposed setup. It registers a local MCP server and installs seven skills. Start a new conversation after setup. If you use ChatGPT, open Codex for this workflow.</p>
       <p><strong>Claude Desktop.</strong> With the default Windows installation, open <code>openskitime.mcpb</code> from the <a href="https://github.com/tnakeli/openskitime-ai/releases">extension releases</a> in Claude Desktop. Review the extension, install it and restart the client. For a custom path, follow the <a href="https://github.com/tnakeli/openskitime-ai">client setup guide</a>.</p>
-      <p>Ask “Which OpenSkiTime window are you connected to, and what access do you have?” Check the instance ID and access level in Settings. If the connection fails, run <code>.\openskitime.exe doctor</code> in PowerShell from the installed <code>Cli</code> folder. The command line and the MCP server ship with the application and connect to the open window locally.</p>
+      <p>Ask “Which OpenSkiTime window are you connected to, and what access do you have?” Check the window and the selected permissions in Settings. If the connection fails, run <code>.\openskitime.exe doctor</code> in PowerShell from the installed <code>Cli</code> folder. The command line and the MCP server ship with the application and connect to the open window locally.</p>
     </article>
     <article id="practice">
       <span class="feature-number">03 / PRACTICE</span>
@@ -50,7 +50,7 @@
       <span class="feature-number">05 / HISTORY</span>
       <h2>See who changed the race.</h2>
       <p>In advanced mode, open <strong>Audit trail</strong>, select <strong>ChangeLog</strong> and filter by <strong>Changed by</strong>. Compare the old and new values. The event file carries its change history when you make a backup or transfer it.</p>
-      <p>Choose <strong>Return to read only</strong> to stop edits or <strong>Turn off access</strong> in each window to disconnect. See the <a href="https://github.com/tnakeli/OpenSkiTime/blob/master/docs/ai-control.md">CLI and MCP guide</a> for commands and troubleshooting.</p>
+      <p>Clear <strong>Allow changes</strong> to stop edits. To disconnect, clear <strong>Allow read access</strong> in each window. See the <a href="https://github.com/tnakeli/OpenSkiTime/blob/master/docs/ai-control.md">CLI and MCP guide</a> for commands and troubleshooting.</p>
     </article>
   </div>
 </section>

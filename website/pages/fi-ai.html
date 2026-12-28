@@ -14,13 +14,13 @@
     <article id="access">
       <span class="feature-number">01 / KÄYTTÖOIKEUDET</span>
       <h2>Aloita lukuoikeudella.</h2>
-      <p>Pidä <a href="/download/">OpenSkiTime</a> auki samalla Windows-koneella kuin avustaja. Avaa <strong>Settings → AI control</strong>. Jos haluat piilottaa nimet ja seurat vastauksista, valitse <strong>Use pseudonyms</strong> ennen lukuoikeuden antamista. OpenSkiTime pitää peitenimien ja oikeiden tietojen vastaavuudet muistissa, kunnes suljet kilpailusarjan tai vaihdat sitä. Asetuksen vaihtaminen uusii ikkunan tunnisteen.</p>
+      <p>Pidä <a href="/download/">OpenSkiTime</a> auki samalla Windows-koneella kuin avustaja. Avaa <strong>Settings → AI control</strong>. Jos haluat piilottaa nimet ja seurat vastauksista, valitse <strong>Use pseudonyms</strong> ennen lukuoikeuden antamista. OpenSkiTime pitää peitenimien ja oikeiden tietojen vastaavuudet muistissa, kunnes suljet kilpailusarjan tai vaihdat sitä.</p>
       <p>Valitse <strong>Allow read access</strong>. Windows-tililläsi toimivat ohjelmat voivat nyt lukea tallennettuja tietoja ja seurata ajanottoa. Muokkausoikeus pysyy pois päältä.</p>
       <p>Valitse tallennettu rivi <strong>Competitors</strong>-näkymässä ja kopioi kilpailijan tai seuran peitenimi. Voit esimerkiksi antaa avustajalle seuran peitenimen ja pyytää sitä vaihtamaan pujottelun ensimmäisen kierroksen lähtölistalla numerolla 54 olevan kilpailijan seuran. Kilpailijan peitenimi säilyy, vaikka lähtönumero vaihtuu. Tarkista oikeat tiedot ohjelmasta.</p>
       <p>Paikallisessa tuonnissa avustaja voi nähdä lukumäärät ilman lähdetiedoston rivejä. Hyväksyntäpyynnöissä ja PDF-tiedostoissa näkyvät oikeat nimet. Lähtönumerot ja tulokset voivat silti paljastaa henkilöllisyyden. Voit myös antaa Excel- tai PDF-tiedoston suoraan avustajalle ja pyytää sitä syöttämään tiedot. Suojaus ei kata näin jakamaasi tiedostoa eikä tietoja, jotka avustaja on jo nähnyt.</p>
       <figure>
-        <a href="/assets/14-ai-control.png"><img src="/assets/14-ai-control.png" width="1220" height="430" alt="AI control -asetuksissa näkyvät Use pseudonyms -painike, ikkunan tunniste ja erillinen Allow changes -painike"></a>
-        <figcaption>Jos auki on useita ikkunoita, anna avustajalle haluamasi ikkunan Instance-tunniste.</figcaption>
+        <a href="/assets/14-ai-control.png"><img src="/assets/14-ai-control.png" width="1220" height="510" alt="AI control -asetuksissa on valittu vain lukuoikeus. Vieressä näkyvät MCP:n ja komentorivin käyttöönotto-ohjeet."></a>
+        <figcaption>Jos ohjelmassa on auki useita ikkunoita, avaa <strong>Using more than one OpenSkiTime window?</strong> ja anna avustajalle haluamasi ikkunan tunniste.</figcaption>
       </figure>
       <p>Tekoälyohjaus on oletuksena pois päältä. Kilpailun voi hoitaa ilman verkkoyhteyttä. Pilvipalvelua käyttävä avustaja tarvitsee verkkoyhteyden ja voi välittää palveluntarjoajalle nimiä, tuloksia ja muutoshistoriaa. Vastaat käsittelemistäsi <a href="/privacy/#ai-control">henkilötiedoista</a>. Tarkista palvelun ehdot ja oikeutesi jakaa tietoja. Harjoittele keksityillä kilpailijoilla.</p>
     </article>
@@ -28,10 +28,10 @@
       <span class="feature-number">02 / KÄYTTÖÖNOTTO</span>
       <h2>Yhdistä avustaja.</h2>
       <p><strong>Codex tai Claude Code.</strong> Avaa keskustelu, jossa avustaja voi käyttää komentoriviä. Lähetä sille tämä pyyntö englanniksi.</p>
-      <p class="ai-prompt" lang="en">Take OpenSkiTime AI into use from github.com/tnakeli/openskitime-ai.</p>
+      <p class="ai-prompt" lang="en">Set up OpenSkiTime AI from github.com/tnakeli/openskitime-ai.</p>
       <p>Tarkista ehdotetut muutokset. Asennus rekisteröi paikallisen MCP-palvelimen ja lisää seitsemän tehtäväkohtaista ohjetta. Aloita asennuksen jälkeen uusi keskustelu. Jos käytät ChatGPT:tä, avaa tätä varten Codex.</p>
       <p><strong>Claude Desktop.</strong> Jos asensit OpenSkiTimen oletuskansioon, lataa <code>openskitime.mcpb</code> <a href="https://github.com/tnakeli/openskitime-ai/releases">laajennuksen julkaisusivulta</a>. Avaa paketti Claude Desktopissa, tarkista ja asenna laajennus ja käynnistä Claude Desktop uudelleen. Jos valitsit muun asennuskansion, katso <a href="https://github.com/tnakeli/openskitime-ai">asennusohje</a>.</p>
-      <p>Kysy avustajalta ”Mihin OpenSkiTime-ikkunaan olet yhteydessä ja mitkä oikeudet sinulla on?” Vertaa vastausta asetuksissa näkyvään tunnisteeseen ja käyttöoikeuteen. Jos yhteys ei toimi, suorita PowerShellissä <code>.\openskitime.exe doctor</code> asennuksen <code>Cli</code>-kansiossa. Komentorivityökalu ja MCP-palvelin tulevat ohjelman mukana ja ottavat paikallisen yhteyden avoimeen ikkunaan.</p>
+      <p>Kysy avustajalta ”Mihin OpenSkiTime-ikkunaan olet yhteydessä ja mitkä oikeudet sinulla on?” Tarkista ikkuna ja valitut käyttöoikeudet asetuksista. Jos yhteys ei toimi, suorita PowerShellissä <code>.\openskitime.exe doctor</code> asennuksen <code>Cli</code>-kansiossa. Komentorivityökalu ja MCP-palvelin tulevat ohjelman mukana ja ottavat paikallisen yhteyden avoimeen ikkunaan.</p>
     </article>
     <article id="practice">
       <span class="feature-number">03 / HARJOITUS</span>
@@ -50,7 +50,7 @@
       <span class="feature-number">05 / MUUTOSHISTORIA</span>
       <h2>Tarkista, kuka muutti tietoja.</h2>
       <p>Avaa laajennetussa tilassa <strong>Audit trail</strong>, valitse <strong>ChangeLog</strong> ja rajaa tiedot <strong>Changed by</strong> -suodattimella. Vertaa vanhoja ja uusia arvoja. Muutoshistoria kulkee kilpailutiedoston mukana myös varmuuskopioissa ja siirroissa.</p>
-      <p>Poista muokkausoikeus valitsemalla <strong>Return to read only</strong> tai katkaise yhteys valitsemalla jokaisessa ikkunassa <strong>Turn off access</strong>. Lisätietoja on <a href="https://github.com/tnakeli/OpenSkiTime/blob/master/docs/ai-control.md">komentorivin ja MCP:n käyttöohjeessa</a>.</p>
+      <p>Estä muokkaukset poistamalla valinta kohdasta <strong>Allow changes</strong>. Katkaise yhteys poistamalla valinta kohdasta <strong>Allow read access</strong> jokaisessa ikkunassa. Lisätietoja on <a href="https://github.com/tnakeli/OpenSkiTime/blob/master/docs/ai-control.md">komentorivin ja MCP:n käyttöohjeessa</a>.</p>
     </article>
   </div>
 </section>
