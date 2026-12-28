@@ -59,6 +59,12 @@ public partial class DesktopWorkflowTests
             await Open();
             Assert.Single(session.PreDraw.Entries);
             await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            // A timer tick can already be closing the previous panel. Live rejects commands
+            // until its pipe has shut down, even after the panel reference is cleared.
+            vm.Live.PollLiveTiming();
+            await ProcessFixture.Until(() => !vm.Live.LiveControlBusy);
+            Assert.Null(vm.Live.LivePanel);
+            await panels[0].Run.WaitAsync(TimeSpan.FromSeconds(12));
             await Open();
             Assert.Equal(2, panels.Count);
             Assert.False(session.PreDraw!.EntriesPublished);
