@@ -445,6 +445,82 @@ public sealed class AuxiliaryTimingStorageTests
     }
 
     [Fact]
+    public async Task TwoDevicesRollBackTogetherThenRecoverOneBoundaryAfterLostAcknowledgement()
+    {
+        using var folder = new Folder();
+        var path = folder.PathFor("group.ost");
+        Guid firstId; Guid secondId;
+        await using (var setup = new SeriesWorkspace(new SqliteSeriesFileStore()))
+        {
+            var first = await TimingStorageTests.SeedAsync(setup, path, 1); firstId = first.Id;
+            await setup.MarkRunStartedAsync(first.Id, (await setup.ReadAsync()).Revision, "Operator", TimingRulesTests.At);
+            var plan = FisStartOrder.SecondRun(first,
+                first.Plan.Entries.Select(x => new RunFinish(x.Entrant.CompetitorId, FinishStatus.Finished, 6000)).ToArray());
+            secondId = (await setup.SaveStartListAsync(new(plan, (await setup.ReadAsync()).Revision,
+                "Operator", "Synthetic second run", TimingRulesTests.At))).Revisions.Single(x => x.Plan.RunNumber == 2).Id;
+        }
+
+        const AuxiliaryTimingRole role = AuxiliaryTimingRole.B;
+        await using (var session = await new SqliteSeriesFileStore().OpenAsync(path))
+        {
+            var store = (IAuxiliaryTimingStore)session;
+            await using var auxiliary = new AuxiliaryTimingWorkspace(new UncertainStore(store, failSwitch: true), new AlgeDecoderFactory());
+            var left = new PacketSource(); var right = new PacketSource();
+            await auxiliary.StartAsync(firstId, role, [
+                new(left, Options("left") with { ClockGroup = "local" }),
+                new(right, Options("right") with { ClockGroup = "local" })], "Operator");
+            var before = (await store.ReadAuxiliaryTimingAsync(firstId)).Sessions;
+            Assert.Equal(2, before.Count);
+            await Assert.ThrowsAsync<DomainValidationException>(() =>
+                store.SwitchAuxiliaryCaptureAsync(before[0].Capture.Id, secondId, TimingRulesTests.At));
+
+            await using var sql = new SqliteConnection($"Data Source={path};Pooling=False");
+            await sql.OpenAsync();
+            using var command = sql.CreateCommand();
+            command.CommandText = """
+                CREATE TRIGGER FailSecond BEFORE INSERT ON AuxiliaryCaptures
+                WHEN (SELECT count(*) FROM AuxiliaryCaptures WHERE ListId = NEW.ListId) = 1
+                BEGIN SELECT RAISE(ABORT, 'Injected write failure'); END;
+                """;
+            await command.ExecuteNonQueryAsync();
+            var switching = auxiliary.SwitchRunAsync(role, secondId);
+            try
+            {
+                await TimingStorageTests.UntilAsync(() => auxiliary.State(role).Fault is not null);
+                Assert.All((await store.ReadAuxiliaryTimingAsync(firstId)).Sessions, x => Assert.False(x.Capture.CleanStop));
+                Assert.Empty((await store.ReadAuxiliaryTimingAsync(secondId)).Sessions);
+                command.CommandText = "DROP TRIGGER FailSecond";
+                await command.ExecuteNonQueryAsync();
+                auxiliary.RetryStorage(role);
+                await TimingStorageTests.UntilAsync(() => auxiliary.State(role).Fault is not null);
+                Assert.Equal(firstId, auxiliary.State(role).ListId);
+                Assert.Equal(2, (await store.ReadAuxiliaryTimingAsync(secondId)).Sessions.Count);
+            }
+            finally { auxiliary.RetryStorage(role); }
+            await switching.WaitAsync(TimeSpan.FromSeconds(5));
+            await left.SendAsync("0001 C0 12:00:00.0001\r");
+            await right.SendAsync("0001 C1 12:00:17.9999\r");
+            await TimingStorageTests.UntilAsync(() => auxiliary.State(role).SavedPackets == 2);
+            await auxiliary.StopAsync(role);
+        }
+
+        await using var reopened = await new SqliteSeriesFileStore().OpenAsync(path);
+        var original = await ((IAuxiliaryTimingStore)reopened).ReadAuxiliaryTimingAsync(firstId);
+        var next = await ((IAuxiliaryTimingStore)reopened).ReadAuxiliaryTimingAsync(secondId);
+        Assert.Equal(2, next.Sessions.Count);
+        var boundary = Assert.Single(next.Sessions.Select(x => x.Capture.StartedAt).Distinct());
+        Assert.All(original.Sessions, x => { Assert.True(x.Capture.CleanStop); Assert.Equal(boundary, x.Capture.StoppedAt); });
+        Assert.All(next.Sessions, x => Assert.True(x.Capture.CleanStop));
+        Assert.Equal(2, next.Packets.Count);
+        foreach (var device in next.Sessions)
+        {
+            var packet = Assert.Single(next.Packets, x => x.SessionId == device.Capture.Id);
+            Assert.Equal(device.Capture.Options.Endpoint == "left" ? "0001 C0 12:00:00.0001\r" : "0001 C1 12:00:17.9999\r",
+                Encoding.ASCII.GetString(packet.Bytes));
+        }
+    }
+
+    [Fact]
     public async Task UncertainRunSwitchCommitRecoversExactlyOneBoundaryBeforeDrainingPendingInput()
     {
         using var folder = new Folder();
@@ -626,9 +702,10 @@ public sealed class AuxiliaryTimingStorageTests
             if (!failSwitch && !_failed) { _failed = true; throw new IOException("Injected uncertain commit"); }
         }
         public Task<IReadOnlyList<RunWindow>> ReadRunWindowsAsync(CancellationToken ct = default) => inner.ReadRunWindowsAsync(ct);
-        public async Task<AuxiliaryCaptureSession> SwitchAuxiliaryCaptureAsync(Guid sessionId, Guid listId, DateTimeOffset at, CancellationToken ct = default)
+        public async Task<IReadOnlyList<AuxiliaryCaptureSession>> SwitchAuxiliaryCaptureGroupAsync(
+            IReadOnlyList<Guid> previousSessionIds, Guid listId, DateTimeOffset at, CancellationToken ct = default)
         {
-            var result = await inner.SwitchAuxiliaryCaptureAsync(sessionId, listId, at, ct);
+            var result = await inner.SwitchAuxiliaryCaptureGroupAsync(previousSessionIds, listId, at, ct);
             if (failSwitch && !_failed) { _failed = true; throw new IOException("Injected uncertain switch commit"); }
             return result;
         }

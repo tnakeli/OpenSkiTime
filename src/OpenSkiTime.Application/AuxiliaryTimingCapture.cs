@@ -144,6 +144,13 @@ public interface IAuxiliaryTimingStore
     Task EndAuxiliaryCaptureAsync(Guid sessionId, DateTimeOffset at, CancellationToken ct = default);
     Task<AuxiliaryCaptureSession> SwitchAuxiliaryCaptureAsync(Guid sessionId, Guid listId, DateTimeOffset at,
         CancellationToken ct = default) => throw new NotSupportedException("This auxiliary store cannot switch runs during capture.");
+    async Task<IReadOnlyList<AuxiliaryCaptureSession>> SwitchAuxiliaryCaptureGroupAsync(IReadOnlyList<Guid> previousSessionIds,
+        Guid listId, DateTimeOffset at, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(previousSessionIds);
+        if (previousSessionIds.Count != 1) { throw new NotSupportedException("This store cannot switch several auxiliary devices together."); }
+        return [await SwitchAuxiliaryCaptureAsync(previousSessionIds[0], listId, at, ct)];
+    }
     // Every capture session of the series (A and supporting clocks) as RunWindows. Session metadata only.
     Task<IReadOnlyList<RunWindow>> ReadRunWindowsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RunWindow>>([]);
 }
@@ -399,14 +406,12 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                 {
                     try
                     {
-                        var nextSessions = new AuxiliaryCaptureSession[sessions.Length];
-                        for (var i = 0; i < sessions.Length; i++)
-                        {
-                            AuxiliaryCaptureSession? next = null;
-                            var previousId = sessions[i].Capture.Id; var nextListId = change.ListId; var changedAt = clock.GetUtcNow();
-                            await DurableAsync(async () => { next = await store.SwitchAuxiliaryCaptureAsync(previousId, nextListId, changedAt); });
-                            nextSessions[i] = next!;
-                        }
+                        var previousIds = sessions.Select(x => x.Capture.Id).ToArray();
+                        var changedAt = clock.GetUtcNow();
+                        var target = change.ListId;
+                        AuxiliaryCaptureSession[] nextSessions = [];
+                        await DurableAsync(async () => nextSessions =
+                            (await store.SwitchAuxiliaryCaptureGroupAsync(previousIds, target, changedAt)).ToArray());
                         switchedAt = System.Diagnostics.Stopwatch.GetTimestamp();
                         foreach (var set in prior) { set.Clear(); }
                         _decoders.Clear(); _observations.Clear(); _held.Clear(); Array.Clear(sequences);
