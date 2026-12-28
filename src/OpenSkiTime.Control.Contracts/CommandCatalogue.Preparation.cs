@@ -16,9 +16,21 @@ public static partial class CommandCatalogue
 
     private static IEnumerable<ControlCommand> Preparation()
     {
-        yield return new("requests.wait", RiskClass.Read, "Check a change or wait for the operator's decision in OpenSkiTime.",
+        yield return new("requests.wait", RiskClass.Read, "Check a change or wait for a lookup or operator decision in OpenSkiTime.",
             Saved, RequestId with { Description = "The original request UUID." },
             new("seconds", ParameterKind.WholeNumber, "Seconds to wait. Omit for an immediate check.") { Minimum = 0, Maximum = 40 });
+
+        CommandParameter operation = new("operation", ParameterKind.Text, "Operation UUID of the lookup in this window.") { Required = true };
+        CommandParameter item = new("item", ParameterKind.WholeNumber, "Item number from lookups.show.") { Required = true, Minimum = 1 };
+        const string started = "operation ID, state and expiry. Use requests.wait, then lookups.show.";
+        yield return new("lookups.show", RiskClass.Read, "Inspect a lookup in this window without contacting the service.",
+            "running state or numbered rows with a page cursor.", operation, s_limit, s_cursor);
+        yield return new("weather.places", RiskClass.Change, "Search Open-Meteo online for a location.", started,
+            RequestId, Basis("app.status"), new("location", ParameterKind.Text, "Location to search for.") { Required = true });
+        yield return new("weather.hours", RiskClass.Change, "Fetch an hourly forecast from Open-Meteo for one of the returned locations.",
+            started, RequestId, Basis("lookups.show"), operation, item, new("date", ParameterKind.Date, "Forecast day. Defaults to today."));
+        yield return new("weather.apply", RiskClass.Change, "Apply a forecast hour without replacing manual measurements.", Saved,
+            RequestId, Basis("raceinfo.show"), s_competition, s_run, operation, item);
 
         yield return new("app.navigate", RiskClass.Change, "Show a view while Timing is closed and the operator is not editing.", Saved,
             RequestId, Basis("app.status"),

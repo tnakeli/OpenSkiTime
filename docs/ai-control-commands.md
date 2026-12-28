@@ -14,7 +14,7 @@ Tells what is open, what the operator is looking at and whether times are being 
 
 ## `requests.wait`
 
-Check a change or wait for the operator's decision in OpenSkiTime.
+Check a change or wait for a lookup or operator decision in OpenSkiTime.
 
 **Read** · `openskitime requests wait`
 
@@ -22,6 +22,59 @@ Check a change or wait for the operator's decision in OpenSkiTime.
 
 - `--request-id` (Text, required) The original request UUID.
 - `--seconds` (WholeNumber, optional, min 0, max 40) Seconds to wait. Omit for an immediate check.
+
+## `lookups.show`
+
+Inspect a lookup in this window without contacting the service.
+
+**Read** · `openskitime lookups show`
+
+**Response** · Running state or numbered rows with a page cursor.
+
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
+- `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
+
+## `weather.places`
+
+Search Open-Meteo online for a location.
+
+**Change** · `openskitime weather places`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--location` (Text, required) Location to search for.
+
+## `weather.hours`
+
+Fetch an hourly forecast from Open-Meteo for one of the returned locations.
+
+**Change** · `openskitime weather hours`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from lookups.show in this application instance.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--item` (WholeNumber, required, min 1) Item number from lookups.show.
+- `--date` (Date, optional) Forecast day. Defaults to today.
+
+## `weather.apply`
+
+Apply a forecast hour without replacing manual measurements.
+
+**Change** · `openskitime weather apply`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from raceinfo.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--item` (WholeNumber, required, min 1) Item number from lookups.show.
 
 ## `app.navigate`
 

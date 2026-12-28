@@ -10,7 +10,8 @@ namespace OpenSkiTime.Desktop;
 
 public sealed partial class MainViewModel
 {
-    private readonly HttpClient _informationHttp = informationHttp ?? new() { Timeout = TimeSpan.FromSeconds(20) };
+    private readonly HttpClient _informationHttp = informationHttp ?? new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        { Timeout = TimeSpan.FromSeconds(20) };
     private readonly bool _ownsInformationHttp = informationHttp is null;
     private readonly Dictionary<(string?, Guid), (string Category, RacePersonEditor[] Jury, RaceRunEditor[] Runs, string Source)> _informationDrafts = [];
     private (string?, Guid)? _informationKey;
@@ -145,7 +146,9 @@ public sealed partial class MainViewModel
 
     [RelayCommand] private void ApplyWeatherToRun(RaceRunEditor? run)
     {
-        if (SelectedWeatherHour is { } hour && run is not null && ResultsRuns.Contains(run)) { run.ApplyForecast(hour); }
+        if (SelectedWeatherHour is not { } hour || run is null || !ResultsRuns.Contains(run)) { return; }
+        try { run.ApplyForecast(hour); }
+        catch (DomainValidationException ex) { SetStatus(ex.Message, error: true); }
     }
 
     private async Task InformationRequestAsync(Func<Task> action)

@@ -62,6 +62,8 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
     private async Task<ControlReply> ReadAsync(ReadQuery query, RaceSession session, CancellationToken ct)
     {
         if (query.Name == "app.status") { return Status(query, session); }
+        if (query.Name == "lookups.show")
+        { return changes?.Invoke()?.ReadLookup(query) ?? throw new ControlException(ControlErrors.Blocked, "Change access is off."); }
         if (query.Name == "backups.settings")
         {
             var backup = Preferences.ReadBackup();

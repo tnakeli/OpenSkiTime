@@ -37,6 +37,10 @@ public sealed partial class ControlDispatcher
             {
                 "raceinfo.run" => RunDetails(args, run),
                 "raceinfo.forerunner" => Forerunners(args, run),
+                "weather.apply" => run with
+                {
+                    Weather = ForecastUpdate.Apply((changes() ?? throw ReadQuery.Conflict()).LookupItem<WeatherHour>(args), run.Weather ?? new())
+                },
                 _ => throw CommandArguments.Invalid("Unknown race information command.")
             };
             values = values with { Runs = values.Runs.Select(x => x.Number == number ? edited : x).ToArray() };
@@ -125,7 +129,8 @@ public sealed partial class ControlDispatcher
                 StartTemperature = Temperature("start_temperature", weather.StartTemperature),
                 FinishTemperature = Temperature("finish_temperature", weather.FinishTemperature),
                 UnlocatedTemperature = Temperature("air_temperature", weather.UnlocatedTemperature),
-                Source = args.Text("air_temperature") is not null || clear == "air_temperature" ? "" : weather.Source
+                Source = args.Text("air_temperature") is not null || clear == "air_temperature"
+                    ? ForecastUpdate.ManualSource(weather.Source) : weather.Source
             }
         };
     }

@@ -23,6 +23,29 @@ public sealed class ControlChangeTests : IAsyncLifetime
     private readonly List<(ControlView View, Guid? Competition)> _views = [];
     private IReadOnlyList<CategoryRuleValues> _preset = [];
     private AutomaticBackupSettings _backup = new(false, "");
+    private readonly TestWeather _weather = new();
+
+    private sealed class TestWeather : IWeatherService
+    {
+        public int Searches;
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public async Task<IReadOnlyList<WeatherPlace>> SearchAsync(string location, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref Searches);
+            if (location == "fail") { throw new HttpRequestException("private response"); }
+            if (location == "slow")
+            {
+                Started.TrySetResult();
+                await Resume.Task.WaitAsync(ct);
+            }
+            return [new(location, 60.1m, 28.1m, "FIN", null, "Europe/Helsinki")];
+        }
+
+        public Task<IReadOnlyList<WeatherHour>> BrowseAsync(WeatherPlace place, DateOnly forecastDate, DateTimeOffset retrievedAt,
+            CancellationToken ct = default) => Task.FromResult<IReadOnlyList<WeatherHour>>(
+                [new(forecastDate.ToDateTime(new(12, 0)), place.Timezone, -3.2m, 71, "Synthetic", retrievedAt)]);
+    }
     private ControlClient Client => new(_root.FullName, "mcp", "Synthetic", "1");
     private string FileName => Path.Combine(_root.FullName, "test.ost");
 
@@ -48,7 +71,7 @@ public sealed class ControlChangeTests : IAsyncLifetime
                 }));
         _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access,
             (operation, ct) => operation.Execute(ct),
-            (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }));
+            (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }, _weather));
     }
 
     public async ValueTask DisposeAsync()
@@ -68,6 +91,23 @@ public sealed class ControlChangeTests : IAsyncLifetime
         var read = await Send(name, args);
         Assert.True(read.Error is null, name + " " + read.Error);
         return read.Basis!;
+    }
+
+    private async Task<(Guid Operation, ControlReply Page)> Lookup(string name, object values)
+    {
+        _exercised.Add(name);
+        var id = JsonSerializer.SerializeToElement(values).GetProperty("request_id").GetGuid();
+        var started = await Send(name, values, id);
+        Assert.True(started.Error is null, name + " " + started.Error);
+        Assert.Equal(id, started.Result!.Value.GetProperty("operation").GetGuid());
+        var answer = await Send("requests.wait", new { request_id = id, seconds = 5 }, id);
+        Assert.True(answer.Error is null, name + " " + answer.Error);
+        Assert.Equal("ready", answer.Result!.Value.GetProperty("state").GetString());
+        Assert.Equal(RequestEvent.Committed, (await new LocalCommandHistory(_root.FullName).FindRequestAsync(id))!.Last);
+        Assert.Equal("ready", (await Send(name, values, id)).Result!.Value.GetProperty("state").GetString());
+        var page = await Send("lookups.show", new { operation = id });
+        Assert.Null(page.Error);
+        return (id, page);
     }
 
     private async Task<ControlReply> Change(string name, object values)
@@ -136,6 +176,17 @@ public sealed class ControlChangeTests : IAsyncLifetime
         Assert.Equal("NOR", information.Runs[0].CourseSetter.Nation);
         Assert.Equal(54, information.Runs[0].TurningGates);
         Assert.Equal(-1.5m, information.Runs[0].Weather!.StartTemperature);
+        var places = await Lookup("weather.places", new { request_id = Guid.NewGuid(), basis = await Basis("app.status"), location = "Slope" });
+        var hours = await Lookup("weather.hours", new { request_id = Guid.NewGuid(), basis = places.Page.Basis,
+            operation = places.Operation, item = 1, date = "2026-12-01" });
+        Assert.Equal("-3.2", hours.Page.Result!.Value.GetProperty("rows")[0].GetProperty("value").GetProperty("temperature").GetString());
+        await Change("weather.apply", new { request_id = Guid.NewGuid(), basis = await Basis("raceinfo.show", race),
+            race.competition, run = 1, operation = hours.Operation, item = 1 });
+        var weather = (await _workspace.ReadRaceInformationAsync(competition.Id))!.Values.Runs[0].Weather!;
+        Assert.Equal(-1.5m, weather.StartTemperature);
+        Assert.Equal(-3.2m, weather.UnlocatedTemperature);
+        Assert.Contains("Open-Meteo", weather.Source);
+        Assert.Equal(1, _weather.Searches);
         Assert.Equal(["B", "A"], information.Runs[0].Forerunners!.Select(x => x.Letter));
         Assert.Empty(information.Runs[1].Forerunners!);
         await Change("raceinfo.forerunner", new { request_id = Guid.NewGuid(), basis = await Basis("raceinfo.show", race),
@@ -237,6 +288,44 @@ public sealed class ControlChangeTests : IAsyncLifetime
         Assert.Equal(old, _workspace.FilePath);
         Assert.False(await _workspace.RequiresUpgradeAsync(old));
         Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read).Select(c => c.Name).Order(), _exercised.Order());
+    }
+
+    [Fact]
+    public async Task TurningOffAccessCancelsLookupsAndNeverRunsTheSameRequestAgain()
+    {
+        _allow = true;
+        var place = new { request_id = Guid.NewGuid(), basis = await Basis("app.status"), location = "slow" };
+        Assert.Null((await Send("weather.places", place, place.request_id)).Error);
+        await _weather.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await _requests.PauseAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        _requests.Resume();
+        Assert.Equal(ControlErrors.Conflict, (await Send("lookups.show", new { operation = place.request_id })).Error?.Code);
+        Assert.Equal(ControlErrors.Failed, (await Send("weather.places", place, place.request_id)).Error?.Code);
+        Assert.Equal(1, _weather.Searches);
+    }
+
+    [Fact]
+    public async Task ABlockedOnlineLookupDoesNotHoldAdmissionOrSurviveAFileChange()
+    {
+        _allow = true;
+        var place = new { request_id = Guid.NewGuid(), basis = await Basis("app.status"), location = "slow" };
+        var reply = await Send("weather.places", place, place.request_id);
+        Assert.Equal("running", reply.Result!.Value.GetProperty("state").GetString());
+        await _weather.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Null((await Send("weather.places", place, place.request_id)).Error);
+        var page = new { operation = place.request_id };
+        Assert.Equal("running", (await Send("lookups.show", page)).Result!.Value.GetProperty("state").GetString());
+        await Change("series.edit", new { request_id = Guid.NewGuid(), basis = await Basis("series.show"),
+            series = _workspace.Session.Series!.Id, name = "Edited while waiting" });
+        await _workspace.OpenAsync(FileName);
+        _weather.Resume.TrySetResult();
+        Assert.Equal(ControlErrors.Conflict, (await Send("lookups.show", page)).Error?.Code);
+        Assert.Equal(1, _weather.Searches);
+        var fail = new { request_id = Guid.NewGuid(), basis = await Basis("app.status"), location = "fail" };
+        await Send("weather.places", fail, fail.request_id);
+        var failed = await Send("requests.wait", new { fail.request_id, seconds = 5 }, fail.request_id);
+        Assert.Equal(ControlErrors.Failed, failed.Error?.Code);
+        Assert.DoesNotContain("private response", failed.Error!.Message);
     }
 
     [Fact]

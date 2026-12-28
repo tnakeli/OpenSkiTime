@@ -6,6 +6,7 @@ using OpenSkiTime.Application;
 using OpenSkiTime.AiControl;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
+using OpenSkiTime.Integrations;
 using OpenSkiTime.Persistence;
 using OpenSkiTime.Reporting;
 
@@ -43,7 +44,8 @@ public sealed partial class MainViewModel
                     StoreCategoriesFromClientAsync),
                 new SkiAlpProControl(() => _uiPreferences.Load().AdvancedMode, new AlgeDecoderFactory(),
                     SkiAlpProFileReader.ReadCheckedAsync, ReadStoredPointsLists, ImportTestRaceFromClientAsync));
-            var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync);
+            var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync,
+                new WeatherBrowseClient(_informationHttp));
             _control = new ControlHost(_uiPreferences.LocalDirectory, dispatcher);
             SetAccess(changes, skipApprovals);
             AiControlEnabled = true;

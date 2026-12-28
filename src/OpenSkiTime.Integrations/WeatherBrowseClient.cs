@@ -6,7 +6,7 @@ using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Integrations;
 
-public sealed class WeatherBrowseClient(HttpClient client)
+public sealed class WeatherBrowseClient(HttpClient client) : IWeatherService
 {
     private sealed record Places(WeatherPlace[]? Results);
     private sealed record Forecast(string Timezone, Hours? Hourly);
@@ -21,7 +21,7 @@ public sealed class WeatherBrowseClient(HttpClient client)
         return result?.Results ?? [];
     }
 
-    public async Task<IReadOnlyList<WeatherHour>> BrowseAsync(WeatherPlace place, DateOnly date, DateTimeOffset retrievedAt,
+    public async Task<IReadOnlyList<WeatherHour>> BrowseAsync(WeatherPlace place, DateOnly forecastDate, DateTimeOffset retrievedAt,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(place);
@@ -35,7 +35,7 @@ public sealed class WeatherBrowseClient(HttpClient client)
         {
             if (!DateTime.TryParseExact(hourly.Time[i], "yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
             { throw new DomainValidationException("Weather service returned an invalid local time."); }
-            if (DateOnly.FromDateTime(time) == date)
+            if (DateOnly.FromDateTime(time) == forecastDate)
             { hours.Add(new(time, forecast.Timezone, hourly.Temperature[i], hourly.Code[i], url, retrievedAt)); }
         }
         if (hours.Count == 0) { throw new DomainValidationException("The date is outside the available forecast. Enter weather manually."); }

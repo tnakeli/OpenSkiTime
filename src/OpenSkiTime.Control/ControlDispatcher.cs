@@ -6,7 +6,7 @@ namespace OpenSkiTime.AiControl;
 /// <summary>Classify on the application side. A caller never supplies a risk, approval or operator.</summary>
 public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDispatcher reads,
     Func<ChangeRequests?> changes, Func<EventFileOperation, CancellationToken, Task>? changeFile = null,
-    Func<ControlView, CommandTarget, CancellationToken, Task>? navigate = null) : IControlDispatcher
+    Func<ControlView, CommandTarget, CancellationToken, Task>? navigate = null, IWeatherService? weather = null) : IControlDispatcher
 {
     public string? SeriesName => reads.SeriesName;
 
@@ -21,6 +21,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { throw new ControlException(ControlErrors.Blocked, "Only the operator can do this in OpenSkiTime."); }
         if (changes() is not { } coordinator)
         { throw new ControlException(ControlErrors.Blocked, "Change access is off. The operator can allow changes in Settings."); }
+        if (command.Name is "weather.places" or "weather.hours")
+        { return coordinator.StartLookupAsync(client, request, token => PrepareLookupAsync(client, command, request, coordinator, token), ct); }
         if (command.Name == "app.navigate")
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareNavigationAsync(client, command, request, token), ct); }
         if (command.Name is "backups.configure" or "categories.store")
@@ -70,7 +72,7 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         if (request.Id != args.RequestId) { throw CommandArguments.Invalid("The request IDs do not match."); }
         if (command.Name is "import.apply" or "import.add")
         { return await ImportTable.PrepareAsync(client.Instance, command, args, workspace, reads.Files, ct); }
-        if (command.Area == "raceinfo")
+        if (command.Area == "raceinfo" || command.Name == "weather.apply")
         { return await PrepareRaceInformationAsync(client.Instance, command, args, ct); }
         if (command.Name == "copy.apply")
         { return await RaceCopies.PrepareAsync(client.Instance, command, args, workspace, reads, ct); }

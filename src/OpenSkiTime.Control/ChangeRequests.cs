@@ -16,7 +16,7 @@ public sealed record ApprovalCard(Guid Key, Guid RequestId, string Client, strin
 /// Short, transactional changes to the open race. No admission is held while a client waits or the operator decides.
 /// Operations that can wait for devices or external services must not run inside this gate.
 /// </summary>
-public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approvalsEnabled,
+public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool> approvalsEnabled,
     ILocalCommandHistory? localHistory = null) : IAsyncDisposable
 {
     private sealed record Pending(ApprovalCard Card, CommandContext Context, PreparedChange Change,
@@ -42,6 +42,8 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
 
     private ControlReply Reply(Guid id, RequestRecord record) => record.Last switch
     {
+        RequestEvent.Started or RequestEvent.Committed when _lookups.TryGetValue(id, out var operation) =>
+            LookupReply(id, operation),
         RequestEvent.Committed when record.Revision is { } revision =>
             new(id, JsonSerializer.SerializeToElement(new { revision = revision.ToString(System.Globalization.CultureInfo.InvariantCulture) })),
         RequestEvent.ApprovalAsked when _pending.TryGetValue(id, out var item) && item.Context.Origin.ConnectionId == record.ConnectionId &&
@@ -83,12 +85,35 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
         Func<CancellationToken, Task<PreparedChange>> prepare, CancellationToken ct = default)
         => SubmitCoreAsync(client, request, prepare, localAction: true, ct);
 
-    private async Task<ControlReply> SubmitCoreAsync(ControlHello client, ControlRequest request,
+    private Task<ControlReply> SubmitCoreAsync(ControlHello client, ControlRequest request,
         Func<CancellationToken, Task<PreparedChange>> prepare, bool localAction, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(prepare);
+        return AdmitAsync(client, request, localAction, async (attempt, generation) =>
+        {
+            var id = request.Id;
+            var change = await prepare(ct);
+            Check(change, generation, localAction);
+            var context = attempt with { Target = change.Target };
+            if (change.Risk == RiskClass.ApprovalAlways || change.Risk == RiskClass.Approval && approvalsEnabled())
+            {
+                if (_pending.Count >= 8) { return Error(id, ControlErrors.Blocked, "Finish the pending approvals first."); }
+                var card = new ApprovalCard(workspace.Environment.NewRequestId(), id, client.Client, change.Title,
+                    change.Preview, context.At.AddMinutes(10));
+                await RecordAsync(context, localAction, RequestEvent.ApprovalAsked, context.At, ct);
+                _pending[id] = new(card, context, change, prepare, localAction);
+                return Waiting(card);
+            }
+            if (localAction) { return await SaveLocalAsync(change, context, ct); }
+            return await SaveAsync(change, context, ct);
+        }, ct);
+    }
+
+    private async Task<ControlReply> AdmitAsync(ControlHello client, ControlRequest request, bool localAction,
+        Func<CommandContext, long, Task<ControlReply>> run, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(prepare);
         var id = request.Id;
         if (id == Guid.Empty) { throw CommandArguments.Invalid("Give a request ID."); }
         var hash = ContentHash(request);
@@ -104,23 +129,11 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
             }
             if (!localAction && !workspace.IsOpen) { return Error(id, ControlErrors.Blocked, "Open the event first."); }
             if (Volatile.Read(ref _paused) != 0) { return Busy(id); }
-            var change = await prepare(ct);
-            Check(change, generation, localAction);
             var origin = new ChangeOrigin(client.Channel == "mcp" ? ChangeChannel.Mcp : ChangeChannel.Cli,
                 client.Client, client.ClientVersion, workspace.Environment.NewRequestId());
             var context = new CommandContext(id, origin, workspace.Session.Operator, Now)
-            { Command = request.Command, ContentHash = hash, Target = change.Target };
-            if (change.Risk == RiskClass.ApprovalAlways || change.Risk == RiskClass.Approval && approvalsEnabled())
-            {
-                if (_pending.Count >= 8) { return Error(id, ControlErrors.Blocked, "Finish the pending approvals first."); }
-                var card = new ApprovalCard(workspace.Environment.NewRequestId(), id, client.Client, change.Title,
-                    change.Preview, context.At.AddMinutes(10));
-                await RecordAsync(context, localAction, RequestEvent.ApprovalAsked, context.At, ct);
-                _pending[id] = new(card, context, change, prepare, localAction);
-                return Waiting(card);
-            }
-            if (localAction) { return await SaveLocalAsync(change, context, ct); }
-            return await SaveAsync(change, context, ct);
+            { Command = request.Command, ContentHash = hash };
+            return await run(context, generation);
         }
         catch (SeriesConflictException) { return Conflict(id); }
         catch (DomainValidationException ex) { return Error(id, ControlErrors.Invalid, ex.Message); }
@@ -218,6 +231,20 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
     public async Task<ControlReply> WaitAsync(Guid id, TimeSpan wait, CancellationToken ct = default)
     {
         if (wait < TimeSpan.Zero || wait > ControlProtocol.CommandTimeout) { throw CommandArguments.Invalid("Wait at most 45 seconds."); }
+        if (_lookups.TryGetValue(id, out var lookup))
+        {
+            if (wait > TimeSpan.Zero && !lookup.Completion.Task.IsCompleted)
+            {
+                try
+                {
+                    if (Interlocked.Increment(ref _waiters) <= ControlProtocol.MaxConnections / 2)
+                    { await lookup.Completion.Task.WaitAsync(wait, ct); }
+                }
+                catch (TimeoutException) { /* Return the current state below. */ }
+                finally { Interlocked.Decrement(ref _waiters); }
+            }
+            return LookupReply(id, lookup);
+        }
         if (wait > TimeSpan.Zero && _pending.TryGetValue(id, out var item) && item.Card.Expires > Now &&
             item.Context.Target!.Generation == workspace.Session.Generation)
         {
@@ -286,6 +313,7 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
 
     public async Task ExpireAsync()
     {
+        ForgetOldLookups();
         if (_pending.IsEmpty || !await _admission.WaitAsync(0)) { return; }
         try
         {
@@ -304,7 +332,11 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
     {
         StopAccepting();
         await _admission.WaitAsync();
-        try { foreach (var item in _pending.Values) { await EndAsync(item, RequestEvent.Lapsed); } }
+        try
+        {
+            await CancelLookupsAsync();
+            foreach (var item in _pending.Values) { await EndAsync(item, RequestEvent.Lapsed); }
+        }
         finally { _admission.Release(); }
     }
 

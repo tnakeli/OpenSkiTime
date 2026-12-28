@@ -37,6 +37,10 @@ If the reply is `approval_required`, tell the operator to approve the request in
 
 Queries read saved data. They do not select a race, finish a run, start a device, contact online services or change the event. During capture, timing uses the live projection. Rankings are provisional. When no race and run are given for timing, the run receiving impulses takes precedence over the viewed run. Use `app.status` to distinguish them. Keep exact ticks and decimal values as strings. Each successful read returns an opaque `basis`. For another page, supply `next` as `cursor` with the original options. After a conflict start again. See [protocol and exit codes](ai-control-plan.md#repeating-a-request).
 
+Online lookups require change access. The initial reply gives an operation ID and a state. Use `requests.wait` with the original request ID, then `lookups.show` with the operation ID to inspect numbered items. This step reads the local answer. Results are available for up to ten minutes in that window. Switching events or revoking changes discards them. At most three lookups run at once and the window keeps the latest twelve.
+
+Use `weather.places` with a location name to search Open-Meteo. Use the resulting page's basis, operation ID and item number with `weather.hours`. Select a local hour from that second lookup. Use its operation ID and item number with `weather.apply` and the target's `raceinfo.show` basis. A forecast may fill the air temperature when the measuring location is unspecified. It preserves manual entries and measured start and finish temperatures. Weather data is provided by Open-Meteo under CC BY 4.0.
+
 If separate fields share a run number, use the `list` ID from `startlists.list` to distinguish them. Timing reads use the current revision. A start list read can also use the ID of an earlier revision. Club results stay provisional when any field is missing a run or needs a new list.
 
 Timing shows a forerunner by letter, with a null bib. A clock impulse without a matching starter also has a null bib. Audit search marks forerunners with `isForerunner`. Report checks use the field of the draft, or all fields for mixed or unspecified drafts. An interrupted earlier capture remains visible in `report.missing` during a later capture. A read during a switch may return `conflict` until the new run is visible.
@@ -72,6 +76,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | Action | Use case | Command or decision | Risk | Test |
 |---|---|---|---|---|
 | `UI/Window` | Inspect the open series, active targets and capture status | `app.status` | Read | ControlReadTests |
+| `UI/Lookup results` | Inspect completed lookups without contacting an online service | `lookups.show` | Read | ControlReadTests |
 | `UI/Automatic backup preferences` | Inspect the saved backup folder and whether backups are enabled | `backups.settings` | Read | ControlReadTests |
 | `UI/Category preset` | Inspect the saved local category rules | `categories.preset` | Read | ControlReadTests |
 | `UI/Approval status` | Check the status of an action | `requests.wait` | Read | ControlReadTests |
@@ -156,14 +161,14 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.ApplyCompetitionHomologationCommand` | Apply competition homologation | Milestone 3b | — | — |
 | `MainViewModel.ApplyDrawBlockToAllCommand` | Apply draw block to all | Milestone 4 | — | — |
 | `MainViewModel.ApplyFollowTimingOrderCommand` | Apply follow timing order | Milestone 5b | — | — |
-| `MainViewModel.ApplyWeatherToRunCommand` | Apply weather to run | Milestone 3b | — | — |
+| `MainViewModel.ApplyWeatherToRunCommand` | Apply weather to run | `weather.apply` | Change | ControlChangeTests |
 | `MainViewModel.ArmFinishCommand` | Arm finish | Milestone 5b | — | — |
 | `MainViewModel.ArmStartCommand` | Arm start | Milestone 5b | — | — |
 | `MainViewModel.AssignBibsCommand` | Assign bibs | Milestone 4 | — | — |
 | `MainViewModel.BackupCommand` | Backup | `series.backup` | Change | ControlChangeTests |
 | `MainViewModel.BrowseCompetitionHomologationsCommand` | Browse competition homologations | Milestone 3b | — | — |
 | `MainViewModel.BrowseSeriesCalendarCommand` | Browse series calendar | Milestone 3b | — | — |
-| `MainViewModel.BrowseWeatherHoursCommand` | Browse weather hours | Milestone 3b | — | — |
+| `MainViewModel.BrowseWeatherHoursCommand` | Browse weather hours | `weather.hours` | Change | ControlChangeTests |
 | `MainViewModel.CalculateResultsPenaltyCommand` | Calculate results penalty | `results.penalty` | Read | ControlReadTests |
 | `MainViewModel.CancelDebugBundleCommand` | Cancel debug bundle | Excluded because diagnostics may include private data | — | — |
 | `MainViewModel.CancelManualTimestampCommand` | Cancel manual timestamp | Excluded because the operator owns unsaved edits and dialogs | — | — |
@@ -294,7 +299,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.SaveTimingForerunnersCommand` | Save timing forerunners | Milestone 5b | — | — |
 | `MainViewModel.SaveTimingReportDefaultsCommand` | Save timing report defaults | Milestone 6b | — | — |
 | `MainViewModel.SaveTimingReportXmlCommand` | Save timing report XML | Milestone 6b | — | — |
-| `MainViewModel.SearchWeatherPlacesCommand` | Search weather places | Milestone 3b | — | — |
+| `MainViewModel.SearchWeatherPlacesCommand` | Search weather places | `weather.places` | Change | ControlChangeTests |
 | `MainViewModel.SelectActiveCompetitionCommand` | Select active competition | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.SendTimingReportToFisCommand` | Send timing report to FIS | Milestone 6b | — | — |
 | `MainViewModel.SendToFisCommand` | Send to FIS | Milestone 6a | — | — |
