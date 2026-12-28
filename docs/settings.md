@@ -1,6 +1,6 @@
 # Settings
 
-Settings has six tabs (**API keys**, **Timing devices**, **Timing report**, **Live timing**, **Backups** and **About**). **About** is always the last tab, in the view and in the **Settings** menu. Each tab groups its fields in cards on one page column, like the event series form; a tab that saves several cards together ends with one action bar whose save button is on the right.
+Settings has seven tabs (**API keys**, **Timing devices**, **Timing report**, **Live timing**, **Backups**, **AI control** and **About**). **About** is always the last tab, in the view and in the **Settings** menu. Each tab groups its fields in cards on one page column. A tab that saves several cards together ends with one action bar whose save button is on the right.
 
 ## API keys
 
@@ -63,6 +63,12 @@ Enter the Cloud server address and save its **publisher key**. A Cloud live timi
 **Enable automatic backups** is on by default. The default destination is `%LOCALAPPDATA%\OpenSkiTime\Backups`. When `OPENSKITIME_LOCAL_DATA` redirects local data, the default is the `Backups` folder there. Enter an absolute path or select **Browse…** to choose a folder. Clear the path to return to the default. Select **Save backup settings** to apply your changes and keep them for the next launch. These preferences stay outside the event series file.
 
 The status bar shows the last successful automatic backup for the open series and any failure or overdue warning. See [Automatic backups and restore](backups.md) for when copies are made and how to recover a series.
+
+## AI control
+
+The checkboxes show the permissions in effect in this window. To hide names and clubs in replies, select **Use pseudonyms** before you select **Allow read access**. Keep **Allow changes** clear if you only want to ask questions. To disconnect, clear **Allow read access**.
+
+For an AI assistant, copy the setup request into Codex or Claude Code and follow the [setup guide and skills](https://github.com/tnakeli/openskitime-ai). For the command line, open PowerShell in the installation’s `Cli` folder and run `.\openskitime.exe doctor`. See [Local control](ai-control.md) for privacy, approvals and multiple windows.
 
 ## About
 

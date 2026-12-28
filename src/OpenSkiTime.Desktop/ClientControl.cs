@@ -27,18 +27,16 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
     private volatile PanelStatus? _controlPanelStatus;
     internal PanelStatus? LivePanelStatus { get => _controlPanelStatus; set => _controlPanelStatus = value; }
     private bool _controlDisposed;
-    private bool _retryDisable;
+    [ObservableProperty] private bool _retryDisable;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AiControlAction), nameof(AiControlInstance))]
+    [NotifyPropertyChangedFor(nameof(AiControlInstance))]
     private bool _aiControlEnabled;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PseudonymsAction), nameof(AccessLabel))]
+    [NotifyPropertyChangedFor(nameof(AccessLabel))]
     private bool _aiPseudonyms;
-    public string PseudonymsAction => AiPseudonyms ? "Use real names" : "Use pseudonyms";
     [ObservableProperty] private string _aiControlStatus = "Read access is off.";
-    public string AiControlAction => _retryDisable ? "Save off setting again" : AiControlEnabled ? "Turn off access" : "Allow read access";
-    public string AiControlInstance => _control is { } host ? $"Instance {host.Record.Instance}" : "";
+    public string AiControlInstance => _control?.Record.Instance.ToString() ?? "";
 
     partial void OnAiControlEnabledChanged(bool value) => Views.Competitors.RefreshAliases();
 
@@ -73,9 +71,8 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
         {
-            _retryDisable = true;
-            OnPropertyChanged(nameof(AiControlAction));
-            AiControlStatus = "Could not start read access. Turn off the saved setting or check local application data permissions.";
+            RetryDisable = true;
+            AiControlStatus = "Could not start read access. Save the off setting before restarting.";
         }
     }
 
@@ -293,17 +290,15 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ChangesAction), nameof(AccessLabel))]
+    [NotifyPropertyChangedFor(nameof(AccessLabel))]
     private bool _aiChangesEnabled;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ApprovalsAction), nameof(AccessLabel))]
+    [NotifyPropertyChangedFor(nameof(AccessLabel))]
     private bool _skipApprovals;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasApproval))]
     private ApprovalCard? _approval;
     public bool HasApproval => Approval is not null;
-    public string ChangesAction => AiChangesEnabled ? "Return to read only" : "Allow changes";
-    public string ApprovalsAction => SkipApprovals ? "Require approval" : "Skip optional approvals";
     public string AccessLabel => (!AiChangesEnabled ? "AI read access on" : SkipApprovals ? "AI changes · approvals off" : "AI changes on")
         + (AiPseudonyms ? " · pseudonyms" : "");
 
@@ -377,14 +372,14 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
     {
         if (_control is not { } host) { return; }
         AiControlStatus = host.Connections > 0 ? $"Connected clients: {host.Connections}" :
-            host.LastConnection is { } at ? "Listening · Last connection " + at.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
-                : "Listening for local clients.";
+            host.LastConnection is { } at ? "Last connection " + at.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
+                : "Ready to connect.";
     }
 
     [RelayCommand]
     private async Task ToggleAiPseudonymsAsync()
     {
-        if (_savingAccess || Views.Window.ChangingSeriesFile || _retryDisable) { return; }
+        if (_savingAccess || Views.Window.ChangingSeriesFile || RetryDisable) { return; }
         _savingAccess = true;
         try
         {
@@ -412,25 +407,23 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
     {
         if (_savingAccess || Views.Window.ChangingSeriesFile) { return; }
         _savingAccess = true;
-        var enable = !_retryDisable && !AiControlEnabled;
+        var enable = !RetryDisable && !AiControlEnabled;
         try
         {
             if (!enable) { await StopAiControlAsync(); }
             await Task.Run(() => Views.AuditTrail.UiPreferences.SaveAiControl(enable));
             Views.Window.RecordDesktopAction(enable ? "access.readOnly" : "access.off");
-            _retryDisable = false;
-            OnPropertyChanged(nameof(AiControlAction));
+            RetryDisable = false;
             if (enable)
             {
                 StartAiControl();
-                if (_retryDisable)
+                if (RetryDisable)
                 {
                     // The discovery directory can be unavailable even when preferences are writable.
                     enable = false;
                     await Task.Run(() => Views.AuditTrail.UiPreferences.SaveAiControl(false));
                     Views.Window.RecordDesktopAction("access.off");
-                    _retryDisable = false;
-                    OnPropertyChanged(nameof(AiControlAction));
+                    RetryDisable = false;
                     AiControlStatus = "Could not start read access. Access is off. Check local application data permissions.";
                 }
             }
@@ -438,8 +431,7 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _retryDisable = !enable;
-            OnPropertyChanged(nameof(AiControlAction));
+            RetryDisable = !enable;
             AiControlStatus = enable ? "Could not save the setting. Read access is off." :
                 "Access is off in this window. Saving failed. Retry before restarting or opening another window.";
         }
