@@ -31,7 +31,16 @@ public sealed record TimingReportHeader(int Season = 0, string Codex = "", strin
     // Absent in drafts saved before; a level saved then counts as chosen.
     public bool TimingLevelFromCategory { get; init; }
 }
-public sealed record TimingReportStamp(long Ticks, int Precision, string SourceReference = "", bool Verified = true);
+public enum ReportTimeMethod { Unknown, Captured, DeviceRead, Receipt, Agent, Operator }
+public sealed record ReportTimeSource(ReportTimeMethod Method, string? Evidence, string? EnteredBy,
+    string? ConfirmedBy = null, DateTimeOffset? ConfirmedAt = null);
+
+public sealed record TimingReportStamp(long Ticks, int Precision, string SourceReference = "", bool Verified = true)
+{
+    // Older manual values include typed and imported times. Preserve that uncertainty, also after a review.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ReportTimeSource? Source { get; init; }
+}
 public sealed record TimingReportBib
 {
     public int? Bib { get; init; }

@@ -272,9 +272,12 @@ public sealed partial class MainViewModel
             foreach (var row in ReportImportPreview.Where(x => x.Accept && x.Stamp is not null))
             {
                 var existing = assignments.FindIndex(x => x.Run == row.Run && x.Bib == row.Bib && x.Channel == row.Channel && x.Role == row.Role);
-                if (existing >= 0 && assignments[existing].Stamp.Ticks == row.Stamp!.Ticks
-                    && assignments[existing].Stamp.Precision == row.Stamp.Precision && assignments[existing].Stamp.Verified) { continue; }
-                var replacement = new TimingReportAssociation(row.Run, row.Bib, row.Channel, row.Role, row.Stamp! with { Verified = true, SourceReference = "manual" });
+                var source = row.ImageId is { } id && ReportImages.FirstOrDefault(image => image.Id == id) is { } image
+                    ? ReportTimes.Receipt(row.Stamp!, image, Operator)
+                    : ReportTimes.DeviceRead(row.Stamp!, Operator);
+                if (existing >= 0 && ReportTimes.SameReading(assignments[existing].Stamp, source)) { continue; }
+                var replacement = new TimingReportAssociation(row.Run, row.Bib, row.Channel, row.Role,
+                    ReportTimes.Confirm(source, Operator, Clock.GetUtcNow()));
                 if (existing >= 0) { assignments[existing] = replacement; } else { assignments.Add(replacement); }
                 count++;
             }

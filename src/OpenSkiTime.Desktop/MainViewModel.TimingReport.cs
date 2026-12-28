@@ -73,7 +73,12 @@ public sealed partial class MainViewModel
         if (!_reportLoading) { _reportLevelFromCategory = false; }
         ReportChanged();
     }
-    partial void OnReportReviewedChanged(bool value) => ReportChanged(false);
+    private DateTimeOffset? _reportReviewAt;
+    partial void OnReportReviewedChanged(bool value)
+    {
+        if (!_reportLoading) { _reportReviewAt = value ? Clock.GetUtcNow() : null; }
+        ReportChanged(false);
+    }
     partial void OnReportCertifiedChanged(bool value) => ReportChanged(false);
     private void ReportChanged(bool invalidateReview = true)
     {
@@ -199,6 +204,7 @@ public sealed partial class MainViewModel
             ReportCheckA = TimingReportEvidenceRow.Format(draft.SyncCheckA); ReportCheckB = TimingReportEvidenceRow.Format(draft.SyncCheckB);
             ReportCheckAStart = TimingReportEvidenceRow.Format(draft.SyncCheckAStart); ReportCheckBStart = TimingReportEvidenceRow.Format(draft.SyncCheckBStart);
             ReportLevel = draft.Header.TimingLevel; _reportLevelFromCategory = draft.Header.TimingLevelFromCategory;
+            _reportReviewAt = null;
             ReportReviewed = draft.Reviewed; ReportCertified = draft.CertifyFis;
             var dropped = false;
             foreach (var source in _reportSources.OrderBy(x => x.List.Plan.RunNumber))
@@ -284,7 +290,7 @@ public sealed partial class MainViewModel
             {
                 var match = proposal.Single(); var found = match.Evidence!;
                 if (match.Target.Key.StartsWith("other:", StringComparison.Ordinal) || !rows.TryGetValue(match.Target.Bib, out var row) || row.Sample.Length == 0) { continue; }
-                SetReportStamp(rows[match.Target.Bib], role, match.Target.Channel, new(found.Ticks, found.Precision, found.Key), false);
+                SetReportStamp(rows[match.Target.Bib], role, match.Target.Channel, ReportTimes.Captured(found), false);
             }
         }
     }
@@ -313,7 +319,7 @@ public sealed partial class MainViewModel
             void Add(TimingReportImageRole role, int channel, string text, TimingReportStamp? original, TimingReportStamp? reference)
             {
                 if (row.Read(text, original, reference is null ? date : DateOnly.FromDateTime(new(reference.Ticks))) is { } stamp)
-                { associations.Add(new(row.Run, row.Bib, channel, role, stamp)); }
+                { associations.Add(new(row.Run, row.Bib, channel, role, stamp == original ? stamp : ReportTimes.Typed(stamp, Operator))); }
             }
             Add(TimingReportImageRole.B, 0, row.BStart, row.OriginalBStart, row.AStartStamp);
             Add(TimingReportImageRole.B, 1, row.BFinish, row.OriginalBFinish, row.AFinishStamp);
@@ -322,13 +328,16 @@ public sealed partial class MainViewModel
         }
         TimingReportBib Sample(int run, TimingReportBib sample) => ReportPreparation.Sample(run, sample, associations);
         var parser = new TimingReportEvidenceRow();
-        return draft with { Sync = parser.Read(ReportSync, draft.Sync, date), HandSync = parser.Read(ReportHandSync, draft.HandSync, date),
-            SyncCheckA = parser.Read(ReportCheckA, draft.SyncCheckA, date), SyncCheckB = parser.Read(ReportCheckB, draft.SyncCheckB, date),
-            SyncCheckAStart = parser.Read(ReportCheckAStart, draft.SyncCheckAStart, date), SyncCheckBStart = parser.Read(ReportCheckBStart, draft.SyncCheckBStart, date),
+        TimingReportStamp? Sync(string text, TimingReportStamp? old) => parser.Read(text, old, date) is { } stamp
+            ? stamp == old ? stamp : ReportTimes.Typed(stamp, Operator) : null;
+        var current = draft with { Sync = Sync(ReportSync, draft.Sync), HandSync = Sync(ReportHandSync, draft.HandSync),
+            SyncCheckA = Sync(ReportCheckA, draft.SyncCheckA), SyncCheckB = Sync(ReportCheckB, draft.SyncCheckB),
+            SyncCheckAStart = Sync(ReportCheckAStart, draft.SyncCheckAStart), SyncCheckBStart = Sync(ReportCheckBStart, draft.SyncCheckBStart),
             Defaults = ReportDefaults, Header = draft.Header with { TimingLevel = ReportLevel, TimingLevelFromCategory = _reportLevelFromCategory && ReportLevel is not null },
             Reviewed = ReportReviewed, CertifyFis = ReportCertified, Associations = associations.ToArray(),
             Runs = ReportRuns.Select(r => r.Source with { First = Sample(r.Run, r.Source.First), Last = Sample(r.Run, r.Source.Last), Comment = r.Comment, AllResultsA = r.AllResultsA,
                 MissedA = r.AllResultsA ? [] : ReportMissed.Where(m => m.Run == r.Run).Select(m => new TimingReportMissed(m.Bib, m.Reason, m.TimeFrom)).ToArray() }).ToArray() };
+        return ReportReviewed && _reportReviewAt is { } at ? ReportTimes.Confirm(current, Operator, at) : current;
     }
 
     private void NotifyReportDefaults() { OnPropertyChanged(nameof(ReportEquipmentSummary)); OnPropertyChanged(nameof(ReportHasStartTimerA)); OnPropertyChanged(nameof(ReportHasStartTimerB)); }
@@ -359,7 +368,18 @@ public sealed partial class MainViewModel
         if (saved?.Revision != (_reportSaved?.Revision ?? 0) + 1)
         { throw new DomainValidationException("The saved report changed again. Reopen the report before editing it further."); }
         _reportSaved = saved;
-        if (generation == _reportEditGeneration) { _reportDraft = draft; HasTimingReportEdits = false; }
+        if (generation == _reportEditGeneration)
+        {
+            _reportDraft = draft; HasTimingReportEdits = false;
+            // Compare subsequent edits with the durable source, including a change from agent to operator.
+            var originals = draft.Associations.ToDictionary(x => (x.Run, x.Bib, x.Role, x.Channel), x => x.Stamp);
+            foreach (var row in ReportEvidence)
+            {
+                TimingReportStamp? Get(TimingReportImageRole role, int channel) => originals.GetValueOrDefault((row.Run, row.Bib, role, channel));
+                row.OriginalBStart = Get(TimingReportImageRole.B, 0); row.OriginalBFinish = Get(TimingReportImageRole.B, 1);
+                row.OriginalHandStart = Get(TimingReportImageRole.HandStart, 0); row.OriginalHandFinish = Get(TimingReportImageRole.HandFinish, 1);
+            }
+        }
         await workspace.ReloadAsync();
         ReportValidation = string.Join("\n", TimingReportXml.Validate(draft));
         if (!HasTimingReportEdits) { ReportStatus = "All changes saved."; SetStatus(ReportStatus); }
