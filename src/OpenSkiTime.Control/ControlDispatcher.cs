@@ -48,6 +48,10 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { return coordinator.StartLookupAsync(client, request, token => PrepareLookupAsync(client, command, request, coordinator, token), ct); }
         if (command.Name == "app.navigate")
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareNavigationAsync(client, command, request, token), ct); }
+        if (command.Name is "pdf.preview" or "pdf.eet" or "pdf.eet-draft" or "pdf.forerunners")
+        { return coordinator.SubmitLocalAsync(client, request, token => PrepareAsync(client, command, request, token), ct); }
+        if (command.Name is "pdf.generate" or "pdf.regenerate")
+        { return coordinator.SubmitPdfAsync(client, request, token => PrepareAsync(client, command, request, token), reads.Files, ct); }
         if (command.Name is "results.export" or "results.replace" or "report.export" or "report.replace")
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareAsync(client, command, request, token), ct); }
         if (command.Name is "backups.configure" or "categories.store")
@@ -118,6 +122,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { throw new ControlException(ControlErrors.Blocked, "Timing is waiting for storage. Check app.status."); }
         var args = new CommandArguments(command, request.Arguments);
         if (request.Id != args.RequestId) { throw CommandArguments.Invalid("The request IDs do not match."); }
+        if (command.Area == "pdf" || command.Name is "live.publish" or "live.withdraw")
+        { return await reads.PreparePdfAsync(client.Instance, command, args, ct); }
         if (command.Name is "import.apply" or "import.add")
         { return await ImportTable.PrepareAsync(client.Instance, command, args, workspace, reads.Files, ct); }
         if (command.Area == "raceinfo" || command.Name == "weather.apply")

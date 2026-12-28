@@ -48,7 +48,7 @@ public sealed partial class MainViewModel
                     .DownloadAsync(date, _fisStore.ReadApiKey() ?? "", token), StorePointsFromClientAsync),
                 new ControlDevices(() => timingPreferencesStore?.Load(), SetDevicesFromClientAsync, FetchDevicesFromClientAsync),
                 new ControlReports(ReportSoftwareVersion, _reportDefaultsStore.Load, SetReportDefaultsFromClientAsync, RefreshReportCatalogueAsync,
-                    _reportRecognizer.RecognizeAsync, ReadReportEvidenceFromClientAsync));
+                    _reportRecognizer.RecognizeAsync, ReadReportEvidenceFromClientAsync), new QuestPdfRenderer());
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync,
                 new WeatherBrowseClient(_informationHttp), new FisEventService(_informationHttp, _fisStore.ReadApiKey),
                 new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey), () => _fisList, Capture, TimingFromClientAsync,

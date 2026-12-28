@@ -8,8 +8,30 @@ using QuestPDF.Infrastructure;
 
 namespace OpenSkiTime.Reporting;
 
-public sealed class QuestPdfRenderer : IReportPdfRenderer
+public sealed class QuestPdfRenderer : IReportPdfRenderer, IPdfOutput
 {
+    void IPdfOutput.CheckTemplate(byte[] bytes) => ValidateTemplate(bytes);
+    byte[] IPdfOutput.Preview(EventPrintProfile profile) => InTemporaryFile(path => RenderPrintProfilePreview(profile, path));
+    byte[] IPdfOutput.Print(ForerunnerTimesSheet sheet) => ForerunnerTimesPdf.Render(sheet);
+    byte[] IPdfOutput.Print(EetSheet sheet) => EetCalculationPdf.Render(sheet);
+    (byte[] Bytes, string Version) IPdfOutput.Print(PdfReportSource source, PdfReportDescriptor report, DateTimeOffset at)
+    {
+        var data = ReportContent.Data(source, report, at);
+        return (InTemporaryFile(path => Render(data, path)), ReportContent.Version(data));
+    }
+
+    private static byte[] InTemporaryFile(Action<string> render)
+    {
+        var folder = Directory.CreateTempSubdirectory("openskitime-print-");
+        try
+        {
+            var file = Path.Combine(folder.FullName, "print.pdf");
+            render(file);
+            return File.ReadAllBytes(file);
+        }
+        finally { folder.Delete(true); }
+    }
+
     internal const float FontSize = 8;
     static QuestPdfRenderer() { QuestPDF.Settings.License = LicenseType.Community; }
     public void Render(PdfReportData data, string destination)

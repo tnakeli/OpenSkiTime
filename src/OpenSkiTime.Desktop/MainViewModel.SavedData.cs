@@ -115,6 +115,7 @@ public sealed partial class MainViewModel
         if (HasDrawDraft || IsDrawBusy) { yield return new(EditorKind.StartList, Competition: DrawCompetition?.Id); }
         if (HasTimingReportEdits || IsReportBusy || ReportImportPreview.Count > 0)
         { yield return new(EditorKind.TimingReport, Competition: _reportDraft?.CompetitionId); }
+        if (IsPdfBusy || IsPdfFactorySection && CurrentPdfProfile() != _pdfProfile) { yield return new(EditorKind.Pdf); }
         foreach (var key in _pendingInformation.Keys.Concat(_informationErrors.Keys).Where(x => x.Item1 == workspace.FilePath))
         { yield return new(EditorKind.RaceInformation, Competition: key.Item2); }
         if (IsTimingDevicesOpen) { yield return new(EditorKind.Devices); }
@@ -139,6 +140,8 @@ public sealed partial class MainViewModel
             nameof(HasUnsavedRunInput) or nameof(IsDrawBusy) or nameof(ActiveSection) or
             nameof(DrawMoveToPosition) or nameof(DrawMoveReason) or nameof(DrawMoveJuryReference) or nameof(DrawMoveOperator) or
             nameof(HasTimingReportEdits) or nameof(IsReportBusy) or
+            nameof(PdfTopMargin) or nameof(PdfBottomMargin) or nameof(PdfLeftMargin) or nameof(PdfRightMargin) or
+            nameof(PdfShowCodesInNonFisReports) or nameof(IsPdfBusy) or
             nameof(ShowTimingCorrection) or nameof(ShowTimingClassificationEditor) or nameof(ShowManualTimestampEditor) or
             nameof(ShowForerunnerEditor) or nameof(IsTimingDevicesOpen) or nameof(HasEditConflict) or
             nameof(AutomaticBackupsEnabled) or nameof(AutomaticBackupFolder) ||
@@ -196,6 +199,12 @@ public sealed partial class MainViewModel
         {
             var changes = await Task.Run(() => workspace.ChangesSinceAsync(_seenChanges));
             if (changes.Sequence == _seenChanges || !CanRefresh || workspace.Session.Generation != generation) { return; }
+            if (changes.Scopes.HasFlag(SessionScope.Pdf))
+            {
+                InvalidateLivePdfInputs();
+                if (IsPdfFactorySection && !IsPdfBusy && CurrentPdfProfile() == _pdfProfile)
+                { await RefreshPdfFactoryAsync(keepEdits: true); }
+            }
             var latest = await Task.Run(() => workspace.ReadRaceIndexAsync());
             if (!CanRefresh || previous != _desk || generation != workspace.Session.Generation) { return; }
             if (latest.Id != previous.SeriesId || latest.Revision <= Math.Min(previous.Revision, _shownSeries!.Revision))

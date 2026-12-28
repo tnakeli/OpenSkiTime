@@ -18,6 +18,8 @@ Every change of the race that somebody asked for leaves a record in the event fi
 - **Not in the change log:** times received from devices, which are in the raw timing journal, automatic assignments, which are in `TimingAudit`, and a request that changed nothing.
 - The history begins when the file is created or upgraded to version 6. What was saved earlier has an empty **Changed by**.
 
+PDF Factory records a client generation in two steps. The `rendered` step reserves the request ID before installing the file. It records the report ID, relative output name, generation time, content version, hashes and previous generation receipt. The event folder is represented by a hash. Only `Committed` means the file was installed and the generation receipt saved. An interrupted request can finish the registration on retry if the file still matches and the report has not since been replaced. The retry never writes another PDF.
+
 **Changed by** shows where a change was asked for: `Desktop` is the operator in the views of the application, `AI agent` and `CLI` are followed by the name of the client, and `System` is the application itself. An event shows who made it, and a record of the present state shows who changed it last. The filter of the same name finds the changes of one origin. The details of a record have a button for each of its latest changes, and the details of a change have buttons for the records it wrote.
 
 ## Inspecting a series

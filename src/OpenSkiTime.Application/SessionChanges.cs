@@ -4,7 +4,8 @@ namespace OpenSkiTime.Application;
 public enum SessionScope
 {
     None = 0, Series = 1, Desk = 2, Lists = 4, Timing = 8, Reports = 16, Live = 32, Audit = 64, Selection = 128,
-    All = Series | Desk | Lists | Timing | Reports | Live | Audit | Selection
+    Pdf = 256,
+    All = Series | Desk | Lists | Timing | Reports | Live | Audit | Selection | Pdf
 }
 
 public readonly record struct SessionChanged(long Sequence, SessionScope Scopes);
@@ -53,7 +54,7 @@ public sealed class SessionChanges
         RaceChange.TimingDecision => SessionScope.Timing | SessionScope.Reports | SessionScope.Live,
         RaceChange.TimingReport or RaceChange.ResultApproval => SessionScope.Reports,
         RaceChange.Announcement or RaceChange.LiveLedger => SessionScope.Live,
-        RaceChange.PdfSettings or RaceChange.CustomPdfContent => SessionScope.Reports | SessionScope.Live,
+        RaceChange.PdfSettings or RaceChange.CustomPdfContent => SessionScope.Reports | SessionScope.Live | SessionScope.Pdf,
         _ => SessionScope.All
     });
 }

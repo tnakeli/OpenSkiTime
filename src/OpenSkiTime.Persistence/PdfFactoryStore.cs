@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
@@ -8,6 +9,66 @@ namespace OpenSkiTime.Persistence;
 internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
 {
     private sealed record PdfLiveChoice(bool Enabled);
+
+    // Reserve the ID before exposing the file. The report row itself is written only after the
+    // final file has been installed. Recovery can never authorize another file move.
+    private Task<bool> RecordRenderingAsync(CommandContext context, PdfWrite proof, DateTimeOffset at, CancellationToken ct)
+    {
+        if (context.Target is not { } target || target.SeriesId != proof.Series || target.CompetitionId != proof.Competition ||
+            context.Command is not ("pdf.generate" or "pdf.regenerate") || proof.Before.Id != proof.Report.ReportId ||
+            context.Origin.ConnectionId is null || context.Origin.Channel is not (ChangeChannel.Cli or ChangeChannel.Mcp) ||
+            string.IsNullOrEmpty(context.ContentHash) || proof.Operator != context.Operator)
+        { throw new SeriesConflictException(); }
+        return WriteAsync(async db =>
+        {
+            if (!await db.Series.AnyAsync(s => s.Id == target.SeriesId, ct)) { throw new SeriesConflictException(); }
+            var (connection, transaction) = Raw(db);
+            await CheckPdfAsync(new(connection, transaction), proof.Before, true, ct);
+            var prior = await FindRequestAsync(connection, transaction, context.RequestId, ct);
+            if (target.ApprovedAt is { } approved)
+            {
+                RequireWaiting(prior, context);
+                await AppendEventAsync(db, context, RequestEvent.Approved, approved, null, ct);
+            }
+            else
+            {
+                if (prior is not null) { throw new SeriesConflictException(); }
+                await InsertReceiptAsync(db, context.Command, context, target.CompetitionId, null, ct);
+            }
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO ChangeLog (RequestId, Event, At, Operator, Step, Details, Result)
+                VALUES ({Key(context.RequestId)}, 'StepDone', {at}, {context.Operator}, 'rendered', json_object(), {JsonSerializer.Serialize(proof)})
+                """, ct);
+            return true;
+        }, ct, scope: SessionScope.Audit);
+    }
+
+    private static async Task CheckPdfAsync(PdfRows pdf, PdfExpectation before, bool checkRevision, CancellationToken ct)
+    {
+        if (checkRevision && await CountAsync(pdf, "SELECT Revision FROM Series", ct) != before.Revision)
+        { throw new SeriesConflictException(); }
+        if (await TableMissingAsync(pdf, ct))
+        {
+            if (before.Custom is not null || before.Generated is not null || before.Live ||
+                before.ProfileHash is { } hash && hash != PdfExpectation.ProfileVersion(new())) { throw new SeriesConflictException(); }
+            return;
+        }
+        if (before.ProfileHash is { } profile)
+        {
+            var current = StoredJson.ReadOptional<EventPrintProfile>(await ReadRowAsync(pdf, "profile", ct), "print profile") ?? new();
+            if (PdfExpectation.ProfileVersion(current) != profile) { throw new SeriesConflictException(); }
+            return;
+        }
+        var live = StoredJson.ReadOptional<PdfLiveChoice>(await ReadRowAsync(pdf, "live/" + before.Id, ct), "Live selection")?.Enabled == true;
+        if (live != before.Live) { throw new SeriesConflictException(); }
+        if (CustomPdfInfo.TryParseReportId(before.Id, out _))
+        {
+            var current = StoredJson.ReadOptional<StoredCustomPdf>(await ReadRowAsync(pdf, before.Id, ct), "custom PDF");
+            if (current?.ToInfo() != (before.Custom is null ? null : before.Custom with { Live = false })) { throw new SeriesConflictException(); }
+        }
+        else if (StoredJson.ReadOptional<GeneratedPdf>(await ReadRowAsync(pdf, "report/" + before.Id, ct), "generated PDF") != before.Generated)
+        { throw new SeriesConflictException(); }
+    }
 
     // Optional extension table, created on the first PDF settings save; a file is valid with or without it.
     internal const string PdfFactorySchema = "CREATE TABLE IF NOT EXISTS PdfFactory (Id TEXT PRIMARY KEY NOT NULL, Json TEXT NOT NULL)";
@@ -62,6 +123,8 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
     public Task SaveGeneratedPdfAsync(GeneratedPdf report, CommandContext context, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(report);
+        if (context.RenderedPdf is { } proof && (proof.Report != report || proof.Before != context.ExpectedPdf))
+        { throw new SeriesConflictException(); }
         return SavePdfSettingAsync("report/" + report.ReportId, JsonSerializer.Serialize(report), context, ct);
     }
     public Task SetPdfLiveAsync(string reportId, bool enabled, string? expectedSha256, CommandContext context, CancellationToken ct = default)

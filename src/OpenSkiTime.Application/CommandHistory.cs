@@ -8,7 +8,7 @@ public enum RequestEvent { ApprovalAsked, Approved, Rejected, Expired, Lapsed, F
     SendStarted, ResponseReceived, Reconciled }
 
 public sealed record RequestRecord(string Command, string? ContentHash, Guid? ConnectionId, RequestEvent Last, long? Revision,
-    FisDeliveryResult? Delivery = null, string? FailureReason = null);
+    FisDeliveryResult? Delivery = null, string? FailureReason = null, PdfWrite? RenderedPdf = null);
 
 public enum TimingAction { Open, Start, Stop, Hold, Resume, Expect, Clear, Follow, RetryStorage, Reconnect, Restart, Pulse, SimulationClock, IgnoreWarning }
 

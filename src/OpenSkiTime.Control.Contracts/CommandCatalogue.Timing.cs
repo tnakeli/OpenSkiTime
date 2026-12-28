@@ -49,6 +49,8 @@ public static partial class CommandCatalogue
             new("exclude", ParameterKind.Text, "JSON object mapping excluded reference bibs to reasons."), why];
         yield return new("timing.eet-preview", RiskClass.Read, "Calculate a replacement time using the same evidence and selection as the EET dialog.",
             "reference pairs, exclusions, source, correction and calculated time.", eet);
+        yield return new("pdf.eet-draft", RiskClass.Change, "Print the previewed EET as a draft without saving it to the result.",
+            Saved, [RequestId, Basis("timing.eet-preview with the same arguments"), .. eet, PdfPath()]);
         yield return new("timing.eet", RiskClass.Change, "Save the exact previewed replacement time and its supporting calculation.",
             Saved, [RequestId, Basis("timing.eet-preview with the same arguments"), .. eet]);
         yield return new("timing.return", RiskClass.Change, "Return an on-course or finished racer to the start queue, retaining the original impulses.",

@@ -107,7 +107,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
                     if (_holdDeviceOpen is not null) { await _holdDeviceOpen(ct); }
                     await finish.WaitAsync(ct);
                     return [new("device:Timy:1", _reportDeviceTime!.Ticks, _reportDeviceTime.Precision, 0, "Test")];
-                }));
+                }), new QuestPdfRenderer());
         _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access,
             (operation, ct) => operation.Execute(ct),
             (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }, _weather, _fis, _registrations,
@@ -354,8 +354,11 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         await CheckFissiRegistrationAsync();
         await CheckFisPointsAsync();
         await CheckStartListsAsync();
+        await CheckPdfCommandsAsync();
+        await CheckForerunnerSheetAsync();
+        await CheckTimingSheetsAsync();
         Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read && c.Area != "timing")
-            .Select(c => c.Name).Order(), _exercised.Order());
+            .Select(c => c.Name).Order(), _exercised.Where(name => !name.StartsWith("timing.", StringComparison.Ordinal)).Order());
     }
 
     [Fact]
@@ -568,7 +571,9 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ForerunnerChangesReachTheSelectedQueueAndCannotRemoveAnAssignedImpulse()
+    public Task ForerunnerChangesReachTheSelectedQueueAndCannotRemoveAnAssignedImpulse() => CheckForerunnerSheetAsync();
+
+    private async Task CheckForerunnerSheetAsync()
     {
         _allow = true;
         var list = await TimingStorageTests.SeedAsync(_workspace, Path.Combine(_root.FullName, "timed.ost"), 1);
@@ -593,6 +598,12 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
             Assert.Equal(runner.Bib, timing.ArmedFinish);
             var saved = (await _workspace.ReadRaceInformationAsync(list.Plan.CompetitionId))!.Values;
             Assert.Equal("A", Assert.Single(saved.Runs[0].Forerunners!).Letter);
+            await source.PulseAndSaveAsync(1, TimeSpan.FromMinutes(721).Ticks, TestContext.Current.CancellationToken);
+            var path = Path.Combine(_root.FullName, "forerunners.pdf");
+            await Change("pdf.forerunners", new { request_id = Guid.NewGuid(), basis = await Basis("pdf.status", race),
+                race.competition, path });
+            Assert.True(File.Exists(path));
+            Assert.True(timing.IsActive);
         }
         finally { await timing.StopAsync(); }
     }

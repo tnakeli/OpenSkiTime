@@ -996,6 +996,28 @@ Calculate a replacement time using the same evidence and selection as the EET di
 - `--exclude` (Text, optional) JSON object mapping excluded reference bibs to reasons.
 - `--reason` (Text, required) Why this timing correction is needed.
 
+## `pdf.eet-draft`
+
+Print the previewed EET as a draft without saving it to the result.
+
+**Change** · `openskitime pdf eet-draft`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.eet-preview with the same arguments in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--bib` (WholeNumber, required, min 1, max 99999) The bib number.
+- `--position` (Text, required) start, finish or a configured intermediate such as i1.
+- `--source` (Choice, required, SystemB / HandTime / PhotoFinish) Backup source.
+- `--time` (Text, optional) Target time of day. Omit only when the backup clock has exactly one matching time.
+- `--references` (Text, optional) JSON object mapping reference bibs to backup times of day. Captured pairs are used by default.
+- `--exclude` (Text, optional) JSON object mapping excluded reference bibs to reasons.
+- `--reason` (Text, required) Why this timing correction is needed.
+- `--path` (Text, required) Absolute local path of a new PDF file.
+
 ## `timing.eet`
 
 Save the exact previewed replacement time and its supporting calculation.
@@ -1637,6 +1659,178 @@ Replace an existing XML file with a certified timing report.
 - `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
 - `--revision` (WholeNumber, required, min 1) XML revision of the current certified draft from report.files.
 - `--path` (Text, required) Absolute local path ending in .xml.
+
+## `pdf.profile`
+
+Save the A4 print settings. Omitted values stay as they are.
+
+**Change** · `openskitime pdf profile`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from pdf.status for the same scope in this application instance.
+- `--top` (Text, optional) Margin in millimetres, 5 to 80. Use a decimal point.
+- `--bottom` (Text, optional) Margin in millimetres, 5 to 80. Use a decimal point.
+- `--left` (Text, optional) Margin in millimetres, 5 to 80. Use a decimal point.
+- `--right` (Text, optional) Margin in millimetres, 5 to 80. Use a decimal point.
+- `--show-codes` (YesNo, optional) Print competitor codes also on non-FIS reports.
+- `--background` (Text, optional) Absolute path of a local A4 PDF up to 20 MB, or remove. Omit to keep the current background.
+
+## `pdf.preview`
+
+Write a preview of the proposed print settings without saving them.
+
+**Change** · `openskitime pdf preview`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from pdf.status for the same scope in this application instance.
+- `--top` (Text, optional) Margin in millimetres, 5 to 80. Use a decimal point.
+- `--bottom` (Text, optional) Margin in millimetres, 5 to 80. Use a decimal point.
+- `--left` (Text, optional) Margin in millimetres, 5 to 80. Use a decimal point.
+- `--right` (Text, optional) Margin in millimetres, 5 to 80. Use a decimal point.
+- `--show-codes` (YesNo, optional) Print competitor codes also on non-FIS reports.
+- `--background` (Text, optional) Absolute path of a local A4 PDF up to 20 MB, or remove. Omit to keep the current background.
+- `--path` (Text, required) Absolute local path of a new PDF file.
+
+## `pdf.add`
+
+Embed a custom document. It starts off Live.
+
+**Change** · `openskitime pdf add`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from pdf.status for the same scope in this application instance.
+- `--competition` (Text, optional) Competition from pdf.status. Omit for series scope.
+- `--title` (Text, required) Document title, up to 100 characters.
+- `--path` (Text, required) Existing local PDF up to 10 MiB.
+
+## `pdf.replace`
+
+Replace an embedded document and withdraw it from Live.
+
+**Approval** · `openskitime pdf replace`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from pdf.status for the same scope in this application instance.
+- `--competition` (Text, optional) Competition from pdf.status. Omit for series scope.
+- `--report` (Text, required) Report ID from pdf.status.
+- `--path` (Text, required) Existing local PDF up to 10 MiB.
+
+## `pdf.rename`
+
+Rename an embedded document. If public, its title changes on Live too.
+
+**Change** · `openskitime pdf rename`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from pdf.status for the same scope in this application instance.
+- `--competition` (Text, optional) Competition from pdf.status. Omit for series scope.
+- `--report` (Text, required) Report ID from pdf.status.
+- `--title` (Text, required) Document title, up to 100 characters.
+
+## `pdf.remove`
+
+Remove an embedded document and its Live selection.
+
+**Approval** · `openskitime pdf remove`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from pdf.status for the same scope in this application instance.
+- `--competition` (Text, optional) Competition from pdf.status. Omit for series scope.
+- `--report` (Text, required) Report ID from pdf.status.
+
+## `pdf.generate`
+
+Generate one new report beside the event. For all, repeat for each eligible report using fresh pdf.status.
+
+**Change** · `openskitime pdf generate`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from pdf.status for the same scope in this application instance.
+- `--competition` (Text, optional) Competition from pdf.status. Omit for series scope.
+- `--report` (Text, required) Report ID from pdf.status.
+
+## `pdf.regenerate`
+
+Replace the reviewed PDF Factory output with a fresh report.
+
+**Approval** · `openskitime pdf regenerate`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from pdf.status for the same scope in this application instance.
+- `--competition` (Text, optional) Competition from pdf.status. Omit for series scope.
+- `--report` (Text, required) Report ID from pdf.status.
+
+## `pdf.forerunners`
+
+Write the recorded forerunner times of every run to a new PDF.
+
+**Change** · `openskitime pdf forerunners`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from pdf.status for the same scope in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--path` (Text, required) Absolute local path of a new PDF file.
+
+## `pdf.eet`
+
+Write the EET currently assigned to the competitor to a new PDF.
+
+**Change** · `openskitime pdf eet`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--bib` (WholeNumber, required, min 1, max 99999) The bib number.
+- `--position` (Choice, required, start / finish) Position with a saved EET.
+- `--path` (Text, required) Absolute local path of a new PDF file.
+
+## `live.publish`
+
+Select a report or embedded document for automatic Local and Cloud publication, including later report generations.
+
+**Approval** · `openskitime live publish`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from pdf.status for the same scope in this application instance.
+- `--competition` (Text, optional) Competition from pdf.status. Omit for series scope.
+- `--report` (Text, required) Report ID from pdf.status.
+
+## `live.withdraw`
+
+Withdraw a document from Local and Cloud publication.
+
+**Change** · `openskitime live withdraw`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from pdf.status for the same scope in this application instance.
+- `--competition` (Text, optional) Competition from pdf.status. Omit for series scope.
+- `--report` (Text, required) Report ID from pdf.status.
 
 ## `series.show`
 

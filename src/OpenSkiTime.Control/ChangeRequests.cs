@@ -11,6 +11,7 @@ public sealed record PreparedChange(CommandTarget Target, RiskClass Risk, string
 {
     internal bool StorageRetry { get; init; }
     internal PreparedUpload? Upload { get; init; }
+    internal PreparedPrint? Print { get; init; }
 }
 
 /// <summary>Only the desktop sees the card key. The request ID can ask for status, never give consent.</summary>
@@ -47,6 +48,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
 
     private ControlReply Reply(Guid id, RequestRecord record) => record.Last switch
     {
+        RequestEvent.StepDone when record.RenderedPdf is not null => PrintIncomplete(id),
         RequestEvent.SendStarted when _uploads.TryGetValue(id, out var work) &&
             work.Context.Origin.ConnectionId == record.ConnectionId => Uploading(id),
         RequestEvent.ResponseReceived when record.Delivery is { } result => DeliveryReply(id, result),
@@ -97,8 +99,12 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         Func<CancellationToken, Task<PreparedChange>> prepare, CancellationToken ct = default)
         => SubmitCoreAsync(client, request, prepare, localAction: true, ct);
 
+    internal Task<ControlReply> SubmitPdfAsync(ControlHello client, ControlRequest request,
+        Func<CancellationToken, Task<PreparedChange>> prepare, ControlFiles files, CancellationToken ct)
+        => SubmitCoreAsync(client, request, prepare, localAction: false, ct, files);
+
     private Task<ControlReply> SubmitCoreAsync(ControlHello client, ControlRequest request,
-        Func<CancellationToken, Task<PreparedChange>> prepare, bool localAction, CancellationToken ct)
+        Func<CancellationToken, Task<PreparedChange>> prepare, bool localAction, CancellationToken ct, ControlFiles? pdfFiles = null)
     {
         ArgumentNullException.ThrowIfNull(prepare);
         return AdmitAsync(client, request, localAction, async (attempt, generation) =>
@@ -119,11 +125,11 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             }
             if (localAction) { return await SaveLocalAsync(change, context, ct); }
             return await SaveAsync(change, context, ct);
-        }, ct);
+        }, ct, pdfFiles);
     }
 
     private async Task<ControlReply> AdmitAsync(ControlHello client, ControlRequest request, bool localAction,
-        Func<CommandContext, long, Task<ControlReply>> run, CancellationToken ct)
+        Func<CommandContext, long, Task<ControlReply>> run, CancellationToken ct, ControlFiles? pdfFiles = null)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(request);
@@ -135,8 +141,12 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         try
         {
             if (localAction && localHistory is null) { return Error(id, ControlErrors.Blocked, "Local history is unavailable."); }
+            if (_printing?.RequestId == id) { return Busy(id); }
             if (await FindAsync(id, ct) is { } previous)
             {
+                if (previous.ContentHash == hash && previous.Command == request.Command && previous.RenderedPdf is { } proof &&
+                    pdfFiles is not null && Volatile.Read(ref _paused) == 0 && _timingWork is null && _leavingTiming is null)
+                { return await FinishPrintedAsync(id, generation, previous, proof, pdfFiles, ct); }
                 return previous.ContentHash == hash && previous.Command == request.Command ? Reply(id, previous)
                     : Error(id, ControlErrors.Invalid, "This request ID was already used with different content.");
             }
@@ -231,6 +241,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         var id = context.RequestId;
         try
         {
+            if (change.Print is { } print) { return await PrintAsync(change, print, context, ct); }
             if (change.Upload is { } upload) { return await StartUploadAsync(change, upload, context, ct); }
             await change.Save(context, ct);
         }
@@ -323,6 +334,8 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         {
             var item = _pending.Values.FirstOrDefault(x => x.Card.Key == key);
             if (item is null) { return null; }
+            if (_printing is not null && (item.Change.Print is not null || _printing.RequestId == item.Card.RequestId))
+            { return Busy(item.Card.RequestId); }
             if (_leavingTiming is not null) { return Busy(item.Card.RequestId); }
             if (item.Card.Expires <= Now) { return await EndAsync(item, RequestEvent.Expired); }
             if (!approve) { return await EndAsync(item, RequestEvent.Rejected); }
@@ -344,7 +357,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
                 if (result.Error?.Code == ControlErrors.Conflict) { return await EndAsync(item, RequestEvent.Lapsed); }
                 if (item.Change.Upload is not null && result.Error?.Code == ControlErrors.Blocked)
                 { return await EndAsync(item, RequestEvent.Failed, UnresolvedUpload); }
-                if (result.Error is { Code: not ControlErrors.OutcomeUnknown }) { return await EndAsync(item, RequestEvent.Failed); }
+                if (result.Error is { Code: not (ControlErrors.OutcomeUnknown or ControlErrors.Incomplete) }) { return await EndAsync(item, RequestEvent.Failed); }
                 return Complete(item, result);
             }
             catch (Exception ex) when (ex is ControlException or TimingBlockedException or SeriesConflictException or DomainValidationException or SeriesFileException)
@@ -382,6 +395,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             if (Volatile.Read(ref _paused) == 0) { ForgetOldLookups(); }
             foreach (var item in _pending.Values)
             {
+                if (_printing?.RequestId == item.Card.RequestId) { continue; }
                 if (item.Card.Expires <= Now) { await EndAsync(item, RequestEvent.Expired); }
                 else if (item.Context.Target!.Generation != workspace.Session.Generation) { await EndAsync(item, RequestEvent.Lapsed); }
             }
@@ -404,6 +418,12 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
                 await _admission.WaitAsync();
             }
             if (_timingWork is { } timing) { await timing.ReplyAsync(CancellationToken.None); }
+            if (_printing is { } print)
+            {
+                _admission.Release();
+                await print.Done.Task;
+                await _admission.WaitAsync();
+            }
             CancelUploads();
             await CancelLookupsAsync();
             foreach (var item in _pending.Values) { await EndAsync(item, RequestEvent.Lapsed); }

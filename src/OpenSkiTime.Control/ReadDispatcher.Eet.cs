@@ -7,6 +7,50 @@ namespace OpenSkiTime.AiControl;
 
 public sealed partial class ReadDispatcher
 {
+    private async Task<PreparedChange> PrepareEetSheetAsync(Guid instance, ControlCommand command, CommandArguments args, CancellationToken ct)
+    {
+        var draft = command.Name == "pdf.eet-draft";
+        var generation = workspace.Session.Generation;
+        var name = args.Text("competition")!;
+        var id = ReadQuery.Resolve(await workspace.ReadRaceIndexAsync(ct), name).Id;
+        var parts = draft ? RaceParts.Timing | RaceParts.SupportingClocks : RaceParts.Timing;
+        var reading = await workspace.ReadRaceViewAsync(id, parts, decoders, ct);
+        var race = reading.Race;
+        var number = args.Number("run")!.Value;
+        var run = reading.Runs.SingleOrDefault(x => x.List.Id == args.Id("list") && x.List.Plan.RunNumber == number)
+            ?? throw ReadQuery.Conflict();
+        var snapshot = run.Timing;
+        var basis = ForTiming(RaceBasis(new(instance, generation, null, null), reading, id, parts),
+            run.List.Id, run.List.Revision, workspace.Timing?.PositionVersion ?? 0);
+        var entry = draft ? PrepareEet(args, reading, run) : null;
+        if (entry is not null) { basis = EetBasis(basis, entry, args); }
+        if (ReadQuery.Resolve(race.Series, name).Id != id || args.Text("basis") != ReadQuery.Digest(basis))
+        { throw ReadQuery.Conflict(); }
+        var result = snapshot.Results.SingleOrDefault(x => x.Bib == args.Number("bib"))
+            ?? throw CommandArguments.Invalid("Give a competitor bib on this start list.");
+        var start = args.Text("position") == "start";
+        var key = start ? result.StartKey : result.FinishKey;
+        var saved = !draft && (start ? result.StartEet : result.FinishEet)
+            ? snapshot.Audit.LastOrDefault(x => x.After.Kind == DecisionKind.ManualTime && x.After.ObservationKey == key &&
+                x.After.Timestamp?.Eet is not null) : null;
+        var calculation = entry?.Eet ?? saved?.After.Timestamp?.Eet ??
+            throw new ControlException(ControlErrors.Blocked, "No saved EET at this position. Use pdf.eet-draft for a preview.");
+        var status = saved is null ? $"Calculated by {workspace.Session.Operator} (draft)" :
+            FormattableString.Invariant($"Saved to the result {saved.At:yyyy-MM-dd HH:mm:ss zzz} by {saved.Operator}. History: {saved.Reason}");
+        var values = race.Competition.Values;
+        var label = string.Join(" | ", new[] { values.Name, values.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            values.Discipline.ToString(), run.List.Plan.Gender is { } gender ? GenderLabels.Format(gender) : "",
+            values.FisCode is { Length: > 0 } codex ? "Codex " + codex : "", $"Run {number}" }.Where(x => x.Length != 0));
+        var opposite = snapshot.Observations.FirstOrDefault(x => x.Observation.Key == (start ? result.FinishKey : result.StartKey))?.Observation;
+        var net = EetSheetBuilder.NetTime(calculation.Channel, calculation.ResultTimeOfDay, calculation.ResultPrecision, true, opposite);
+        var sheet = EetSheetBuilder.Build(calculation, snapshot.StartOrder,
+            snapshot.Results.ToDictionary(x => x.Bib, x => new EetSheetName(x.Entry.Entrant.Athlete.Surname, x.Entry.Entrant.Athlete.FirstName)),
+            snapshot.Results.Where(x => x.Status != TimingStatus.Finished).ToDictionary(x => x.Bib, x => x.Status.ToString()),
+            race.Series.Values.Name, label, net.StartsWith("Net ", StringComparison.Ordinal) ? net[4..] : net,
+            draft, status, workspace.Environment.Clock.GetLocalNow());
+        return await NewSheetAsync(new(generation, race.Series.Id, id, number), args, () => Printer.Print(sheet), ct);
+    }
+
     private static Dictionary<int, string> EetValues(string? text)
     {
         if (text is null) { return []; }
