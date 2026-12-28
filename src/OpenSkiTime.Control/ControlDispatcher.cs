@@ -6,7 +6,8 @@ namespace OpenSkiTime.AiControl;
 /// <summary>Classify on the application side. A caller never supplies a risk, approval or operator.</summary>
 public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDispatcher reads,
     Func<ChangeRequests?> changes, Func<EventFileOperation, CancellationToken, Task>? changeFile = null,
-    Func<ControlView, CommandTarget, CancellationToken, Task>? navigate = null, IWeatherService? weather = null) : IControlDispatcher
+    Func<ControlView, CommandTarget, CancellationToken, Task>? navigate = null, IWeatherService? weather = null,
+    IFisEventService? fis = null) : IControlDispatcher
 {
     public string? SeriesName => reads.SeriesName;
 
@@ -21,7 +22,7 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { throw new ControlException(ControlErrors.Blocked, "Only the operator can do this in OpenSkiTime."); }
         if (changes() is not { } coordinator)
         { throw new ControlException(ControlErrors.Blocked, "Change access is off. The operator can allow changes in Settings."); }
-        if (command.Name is "weather.places" or "weather.hours")
+        if (command.Name is "weather.places" or "weather.hours" or "fis.calendar" or "fis.check" or "fis.race" or "fis.courses")
         { return coordinator.StartLookupAsync(client, request, token => PrepareLookupAsync(client, command, request, coordinator, token), ct); }
         if (command.Name == "app.navigate")
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareNavigationAsync(client, command, request, token), ct); }
@@ -29,7 +30,7 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { return coordinator.SubmitLocalAsync(client, request, token => PreparePreferenceAsync(client, command, request, token), ct); }
         if (command.Name == "categories.load")
         { return coordinator.SubmitAsync(client, request, token => PreparePreferenceAsync(client, command, request, token), ct); }
-        if (command.Name is "series.create" or "series.open" or "series.upgrade" or "series.close" or "series.backup")
+        if (command.Name is "series.create" or "series.open" or "series.upgrade" or "series.close" or "series.backup" or "fis.create")
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareFileAsync(client, command, request, token), ct); }
         return coordinator.SubmitAsync(client, request, token => PrepareAsync(client, command, request, token), ct);
     }
@@ -78,6 +79,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { return await RaceCopies.PrepareAsync(client.Instance, command, args, workspace, reads, ct); }
         if (command.Name == "skialp.import")
         { return await reads.TestImport.PrepareAsync(client.Instance, command, args, workspace, reads.Files, ct); }
+        if (command.Name is "fis.apply" or "fis.save" or "fis.course")
+        { return await PrepareFisAsync(client.Instance, command, args, ct); }
         var generation = workspace.Session.Generation;
         var view = await workspace.ReadOverviewAsync(ct: ct);
         var series = view.Series;

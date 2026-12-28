@@ -18,7 +18,7 @@ public sealed partial class ControlDispatcher
         if (request.Id != args.RequestId) { throw CommandArguments.Invalid("The request IDs do not match."); }
         var action = command.Name switch
         {
-            "series.create" => EventFileAction.Create,
+            "series.create" or "fis.create" => EventFileAction.Create,
             "series.open" => EventFileAction.Open,
             "series.upgrade" => EventFileAction.Upgrade,
             "series.close" => EventFileAction.Close,
@@ -27,12 +27,16 @@ public sealed partial class ControlDispatcher
         };
         var generation = workspace.Session.Generation;
         var current = workspace.Session.Series;
-        var basis = new ReadBasis(client.Instance, generation, current?.Id, current?.Revision);
+        var basis = new ReadBasis(client.Instance, generation, current?.Id, current?.Revision,
+            Evidence: args.Id("operation") is { } operation ? ReadQuery.Digest(operation) : null);
         if (args.Text("basis") != ReadQuery.Digest(basis) || args.Id("series") is { } id && current?.Id != id)
         { throw ReadQuery.Conflict(); }
         var target = new CommandTarget(generation, current?.Id ?? Guid.Empty);
         var files = reads.Files;
-        var values = action == EventFileAction.Create ? SeriesFields(args, null) : null;
+        var calendar = command.Name == "fis.create"
+            ? (changes() ?? throw ReadQuery.Conflict()).LookupResult<CheckedEvent>(args).Preview : null;
+        if (calendar?.ExistingRevision is not null) { throw ReadQuery.Conflict(); }
+        var values = calendar?.Event ?? (action == EventFileAction.Create ? SeriesFields(args, null) : null);
         var input = action is EventFileAction.Open or EventFileAction.Upgrade;
         await CheckAsync(ct);
         FilePreview? preview = null;
@@ -64,7 +68,7 @@ public sealed partial class ControlDispatcher
         var summary = action == EventFileAction.Upgrade
             ? $"Back up and upgrade {preview!.Path}, then open it in this window."
             : preview?.Path ?? current?.Values.Name ?? "";
-        var fingerprint = ReadQuery.Digest(new { basis, action, preview, values });
+        var fingerprint = ReadQuery.Digest(new { basis, action, preview, values, calendar });
         return new(target, command.Risk, $"{action} event", summary, fingerprint,
             new(action == EventFileAction.Backup ? EditorKind.Backup : EditorKind.Series),
             (context, token) => changeFile(new(action, target, async cancellation =>
@@ -79,7 +83,7 @@ public sealed partial class ControlDispatcher
                 switch (action)
                 {
                     case EventFileAction.Create:
-                        return await workspace.CreateSeasonAsync(preview!.Path, values!, null, context, cancellation);
+                        return await workspace.CreateSeasonAsync(preview!.Path, values!, calendar?.Races, context, cancellation);
                     case EventFileAction.Open:
                         return await workspace.OpenAsync(preview!.Path, cancellation);
                     case EventFileAction.Upgrade:

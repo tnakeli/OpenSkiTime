@@ -11,10 +11,10 @@ internal abstract record LookupData
     internal abstract ControlReply Page(ReadQuery query);
 }
 
-internal sealed record LookupRows<T>(IReadOnlyList<T> Values, object? Context = null) : LookupData
+internal sealed record LookupRows<T>(IReadOnlyList<T> Values, object? Context = null, Func<T, object>? Display = null) : LookupData
 {
     internal override ControlReply Page(ReadQuery query) =>
-        query.Page(Values.Select((value, i) => new { item = i + 1, value }), Context);
+        query.Page(Values.Select((row, i) => new { item = i + 1, value = Display is null ? (object?)row : Display(row) }), Context);
 }
 
 public sealed partial class ChangeRequests
@@ -76,12 +76,12 @@ public sealed partial class ChangeRequests
             ForgetOldLookups();
             if (_lookups.Values.Count(x => !x.Completion.Task.IsCompleted) >= 3)
             { return Error(request.Id, ControlErrors.Blocked, "Wait for a running lookup to finish."); }
+            var plan = await prepare(ct);
             if (_lookups.Count >= 12)
             {
                 var oldest = _lookups.Values.Where(x => x.Completion.Task.IsCompleted).MinBy(x => x.Expires);
                 if (oldest is not null) { _lookups.TryRemove(oldest.Context.RequestId, out _); }
             }
-            var plan = await prepare(ct);
             if (plan.Target.Generation != generation || generation != workspace.Session.Generation ||
                 plan.Target.SeriesId != (workspace.Session.Series?.Id ?? Guid.Empty) || Volatile.Read(ref _paused) != 0)
             { throw new SeriesConflictException(); }
@@ -142,13 +142,19 @@ public sealed partial class ChangeRequests
         return rows.Page(query);
     }
 
-    internal T LookupItem<T>(CommandArguments args, Guid? competition = null)
+    internal T LookupResult<T>(CommandArguments args, Guid? competition = null) where T : LookupData
     {
         var lookup = GetLookup(args.Id("operation")!.Value);
         if (!lookup.Completion.Task.IsCompletedSuccessfully) { throw new ControlException(ControlErrors.Blocked, "Wait for this lookup to finish."); }
         if (lookup.Context.Target!.CompetitionId != competition) { throw ReadQuery.Conflict(); }
+        return lookup.Completion.Task.Result as T ?? throw CommandArguments.Invalid("Give the matching completed lookup.");
+    }
+
+    internal T LookupItem<T>(CommandArguments args, Guid? competition = null)
+    {
+        var rows = LookupResult<LookupRows<T>>(args, competition);
         var item = args.Number("item")!.Value;
-        return lookup.Completion.Task.Result is LookupRows<T> rows && item > 0 && item <= rows.Values.Count
+        return item > 0 && item <= rows.Values.Count
             ? rows.Values[item - 1] : throw CommandArguments.Invalid("Give an item number from the matching lookup.");
     }
 }

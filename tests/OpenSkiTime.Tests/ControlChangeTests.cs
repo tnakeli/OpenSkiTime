@@ -11,7 +11,7 @@ using Xunit;
 
 namespace OpenSkiTime.Tests;
 
-public sealed class ControlChangeTests : IAsyncLifetime
+public sealed partial class ControlChangeTests : IAsyncLifetime
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("openskitime-change-");
     private readonly SeriesWorkspace _workspace = new(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
@@ -71,7 +71,7 @@ public sealed class ControlChangeTests : IAsyncLifetime
                 }));
         _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access,
             (operation, ct) => operation.Execute(ct),
-            (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }, _weather));
+            (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }, _weather, _fis));
     }
 
     public async ValueTask DisposeAsync()
@@ -287,6 +287,7 @@ public sealed class ControlChangeTests : IAsyncLifetime
         await Change("series.upgrade", open with { request_id = Guid.NewGuid() });
         Assert.Equal(old, _workspace.FilePath);
         Assert.False(await _workspace.RequiresUpgradeAsync(old));
+        await CheckFisEventPreparationAsync();
         Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read).Select(c => c.Name).Order(), _exercised.Order());
     }
 

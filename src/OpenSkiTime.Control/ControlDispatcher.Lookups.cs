@@ -4,7 +4,7 @@ namespace OpenSkiTime.AiControl;
 
 public sealed partial class ControlDispatcher
 {
-    private Task<OnlineQuery> PrepareLookupAsync(ControlHello client, ControlCommand command, ControlRequest request,
+    private async Task<OnlineQuery> PrepareLookupAsync(ControlHello client, ControlCommand command, ControlRequest request,
         ChangeRequests coordinator, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -14,6 +14,8 @@ public sealed partial class ControlDispatcher
         { throw new ControlException(ControlErrors.Blocked, "Timing is waiting for storage. Check app.status."); }
         var generation = workspace.Session.Generation;
         var series = workspace.Session.Series;
+        if (command.Area == "fis")
+        { return await PrepareFisLookupAsync(client.Instance, command, args, coordinator, ct); }
         var basis = new ReadBasis(client.Instance, generation, series?.Id, series?.Revision,
             Evidence: args.Id("operation") is { } operation ? ReadQuery.Digest(operation) : null);
         if (args.Text("basis") != ReadQuery.Digest(basis)) { throw ReadQuery.Conflict(); }
@@ -24,13 +26,12 @@ public sealed partial class ControlDispatcher
         {
             var location = args.Text("location")!;
             if (location.Length > 160) { throw CommandArguments.Invalid("Choose a shorter location name."); }
-            return Task.FromResult(new OnlineQuery(target, async token =>
-                new LookupRows<WeatherPlace>(await weather.SearchAsync(location, token))));
+            return new(target, async token => new LookupRows<WeatherPlace>(await weather.SearchAsync(location, token)));
         }
         var place = coordinator.LookupItem<WeatherPlace>(args);
         var date = args.Date("date") ?? DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-        return Task.FromResult(new OnlineQuery(target, async token =>
+        return new(target, async token =>
             new LookupRows<WeatherHour>(await weather.BrowseAsync(place, date, clock.GetUtcNow(), token),
-                new { place.Name, date, source = "Open-Meteo (CC BY 4.0)" })));
+                new { place.Name, date, source = "Open-Meteo (CC BY 4.0)" }));
     }
 }

@@ -227,6 +227,115 @@ Save a portable backup of the open event without overwriting a file.
 - `--series` (Text, required) Open event ID from app.status.
 - `--path` (Text, required) Absolute local path for a new .ost file. Existing files are refused.
 
+## `fis.calendar`
+
+Fetch the alpine calendar using the saved FIS key.
+
+**Change** · `openskitime fis calendar`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--season` (WholeNumber, required, min 1900, max 2999) FIS season year.
+- `--search` (Text, optional) Filter by location, event, nation, organizer or codex.
+
+## `fis.check`
+
+Check one calendar event online and preview the proposed event and races.
+
+**Change** · `openskitime fis check`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from lookups.show for fis.calendar in this application instance.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--item` (WholeNumber, required, min 1) Item number from lookups.show.
+- `--mode` (Choice, required, Create / Merge) Create a new file or merge with the open event.
+- `--location` (Text, optional) Fallback location for Create.
+- `--organizer` (Text, optional) Fallback organizer for Create.
+- `--nation` (Text, optional) Fallback three-letter nation for Create.
+
+## `fis.apply`
+
+Merge the checked calendar preview into the same event.
+
+**Approval** · `openskitime fis apply`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from lookups.show for fis.check in Merge mode in this application instance.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+
+## `fis.create`
+
+Create and open a new event from the checked calendar preview.
+
+**Change** · `openskitime fis create`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from lookups.show for fis.check in Create mode in this application instance.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--path` (Text, required) Absolute local path for a new .ost file. Existing files are refused.
+
+## `fis.race`
+
+Fetch one FIS race online and preview its competition details.
+
+**Change** · `openskitime fis race`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from competitions.show for edits or competitions.list for additions in this application instance.
+- `--competition` (Text, optional) ID, short label or codex of an existing race. Omit to add a race.
+- `--season` (WholeNumber, required, min 1900, max 2999) FIS season year.
+- `--codex` (Text, required) Four-digit FIS codex.
+
+## `fis.save`
+
+Save the competition preview from fis.race for the same target.
+
+**Change** · `openskitime fis save`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from competitions.show for edits or competitions.list for additions in this application instance.
+- `--competition` (Text, optional) ID, short label or codex of an existing race. Omit to add a race.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--item` (WholeNumber, required, min 1) Item number from lookups.show.
+
+## `fis.courses`
+
+Fetch valid FIS homologations for the competition.
+
+**Change** · `openskitime fis courses`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from competitions.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+
+## `fis.course`
+
+Save a selected homologation from fis.courses to the same race.
+
+**Change** · `openskitime fis course`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from competitions.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--item` (WholeNumber, required, min 1) Item number from lookups.show.
+
 ## `competitions.save`
 
 Add or edit a race. New races require name, label, date, discipline, type and runs. Omitted settings on an existing race stay unchanged.

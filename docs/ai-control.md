@@ -41,6 +41,10 @@ Online lookups require change access. The initial reply gives an operation ID an
 
 Use `weather.places` with a location name to search Open-Meteo. Use the resulting page's basis, operation ID and item number with `weather.hours`. Select a local hour from that second lookup. Use its operation ID and item number with `weather.apply` and the target's `raceinfo.show` basis. A forecast may fill the air temperature when the measuring location is unspecified. It preserves manual entries and measured start and finish temperatures. Weather data is provided by Open-Meteo under CC BY 4.0.
 
+Use `fis.calendar` to search an alpine season, then `fis.check` to validate the selected event against FIS. In `Create` mode, supply missing organizer, location or nation details. Review the event and every competition with `lookups.show` before using its basis and operation ID with `fis.create` and a new local file path. In `Merge` mode the preview incorporates the saved competitions. Use `fis.apply` to request approval for this exact merge. A changed event requires a new check.
+
+For a single competition, use `fis.race` with the season and four-digit codex. Inspect the cancellation flag, note and proposed fields. Use `fis.save` with the same target and basis. Use `fis.courses` and `fis.course` to select and save a homologation. A change to the race date, discipline, nation or gender invalidates the course selection. The application reads its saved FIS credentials locally.
+
 If separate fields share a run number, use the `list` ID from `startlists.list` to distinguish them. Timing reads use the current revision. A start list read can also use the ID of an earlier revision. Club results stay provisional when any field is missing a run or needs a new list.
 
 Timing shows a forerunner by letter, with a null bib. A clock impulse without a matching starter also has a null bib. Audit search marks forerunners with `isForerunner`. Report checks use the field of the draft, or all fields for mixed or unspecified drafts. An interrupted earlier capture remains visible in `report.missing` during a later capture. A read during a switch may return `conflict` until the new run is visible.
@@ -109,7 +113,9 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `UI/Announcements dialog` | Read earlier announcements | `announcements.list` | Read | ControlReadTests |
 | `UI/Race copy preview` | Review field changes before copying settings | `copy.preview` | Read | ControlReadTests |
 | `UI/Race copy dialog` | Choose a source race and copy selected settings | `copy.apply` | Approval | ControlChangeTests |
-| `UI/FIS calendar dialog` | Search and apply a calendar event | Milestone 3b | — | — |
+| `UI/FIS calendar dialog` | Search and apply a calendar event | `fis.check` | Change | ControlChangeTests |
+| `UI/FIS event creation` | Create the checked event and competitions | `fis.create` | Change | ControlChangeTests |
+| `UI/FIS competition save` | Save the competition returned by FIS | `fis.save` | Change | ControlChangeTests |
 | `UI/Competitor context menu` | Add competitors or change participation | `competitors.save` | Change | ControlChangeTests |
 | `UI/Competitor paste` | Apply a reviewed table to existing rows | `import.apply` | Approval | ControlChangeTests |
 | `UI/Competitor deletion` | Remove a selected competitor and their entries | `competitors.remove` | Approval | ControlChangeTests |
@@ -158,7 +164,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.AddReportReplacementCommand` | Add report replacement | Milestone 6b | — | — |
 | `MainViewModel.AddTimingForerunnerCommand` | Add timing forerunner | Milestone 5b | — | — |
 | `MainViewModel.AddTimingIntermediateCommand` | Add timing intermediate | Milestone 5b | — | — |
-| `MainViewModel.ApplyCompetitionHomologationCommand` | Apply competition homologation | Milestone 3b | — | — |
+| `MainViewModel.ApplyCompetitionHomologationCommand` | Apply competition homologation | `fis.course` | Change | ControlChangeTests |
 | `MainViewModel.ApplyDrawBlockToAllCommand` | Apply draw block to all | Milestone 4 | — | — |
 | `MainViewModel.ApplyFollowTimingOrderCommand` | Apply follow timing order | Milestone 5b | — | — |
 | `MainViewModel.ApplyWeatherToRunCommand` | Apply weather to run | `weather.apply` | Change | ControlChangeTests |
@@ -166,8 +172,8 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.ArmStartCommand` | Arm start | Milestone 5b | — | — |
 | `MainViewModel.AssignBibsCommand` | Assign bibs | Milestone 4 | — | — |
 | `MainViewModel.BackupCommand` | Backup | `series.backup` | Change | ControlChangeTests |
-| `MainViewModel.BrowseCompetitionHomologationsCommand` | Browse competition homologations | Milestone 3b | — | — |
-| `MainViewModel.BrowseSeriesCalendarCommand` | Browse series calendar | Milestone 3b | — | — |
+| `MainViewModel.BrowseCompetitionHomologationsCommand` | Browse competition homologations | `fis.courses` | Change | ControlChangeTests |
+| `MainViewModel.BrowseSeriesCalendarCommand` | Browse series calendar | `fis.calendar` | Change | ControlChangeTests |
 | `MainViewModel.BrowseWeatherHoursCommand` | Browse weather hours | `weather.hours` | Change | ControlChangeTests |
 | `MainViewModel.CalculateResultsPenaltyCommand` | Calculate results penalty | `results.penalty` | Read | ControlReadTests |
 | `MainViewModel.CancelDebugBundleCommand` | Cancel debug bundle | Excluded because diagnostics may include private data | — | — |
@@ -211,7 +217,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.FetchAlgeDevicesCommand` | Fetch ALGE devices | Milestone 5b | — | — |
 | `MainViewModel.FetchReportDeviceAlgeDevicesCommand` | Fetch report device ALGE devices | Milestone 6b | — | — |
 | `MainViewModel.GenerateAllPdfsCommand` | Generate all PDFS | Milestone 6c | — | — |
-| `MainViewModel.GetCompetitionDataCommand` | Get competition data | Milestone 3b | — | — |
+| `MainViewModel.GetCompetitionDataCommand` | Get competition data | `fis.race` | Change | ControlChangeTests |
 | `MainViewModel.HideBackupCommand` | Hide backup | Excluded because local presentation or clipboard only | — | — |
 | `MainViewModel.HoldTimingPositionCommand` | Hold timing position | Milestone 5b | — | — |
 | `MainViewModel.IgnoreBackupWarningCommand` | Ignore backup warning | Milestone 5b | — | — |
@@ -344,7 +350,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.UndoTimingChangeCommand` | Undo timing change | Milestone 5b | — | — |
 | `MainViewModel.UpdateCategoriesCommand` | Recalculate categories from saved rules and competitor details | `competitors.find` | Read | ControlReadTests |
 | `MainViewModel.UpdateFromFissiApiCommand` | Update from FISSI API | Milestone 3b | — | — |
-| `MainViewModel.UseSeriesCalendarEventCommand` | Use series calendar event | Milestone 3b | — | — |
+| `MainViewModel.UseSeriesCalendarEventCommand` | Use series calendar event | `fis.apply` | Approval | ControlChangeTests |
 | `PanelViewModel.ControlCommand` | Control | Milestone 6d | — | — |
 | `PanelViewModel.CopyUrlCommand` | Copy url | Excluded because local presentation or clipboard only | — | — |
 | `PanelViewModel.OpenUrlCommand` | Open url | Excluded because local presentation or clipboard only | — | — |

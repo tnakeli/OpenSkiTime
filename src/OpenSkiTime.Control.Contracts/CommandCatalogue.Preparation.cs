@@ -67,6 +67,27 @@ public static partial class CommandCatalogue
             RequestId, Basis("app.status"), series, destination);
 
         CommandParameter race = s_competition with { Required = false, Description = "ID, short label or codex of an existing race. Omit to add a race." };
+        CommandParameter year = new("season", ParameterKind.WholeNumber, "FIS season year.") { Required = true, Minimum = 1900, Maximum = 2999 };
+        yield return new("fis.calendar", RiskClass.Change, "Fetch the alpine calendar using the saved FIS key.", started,
+            RequestId, Basis("app.status"), year, new("search", ParameterKind.Text, "Filter by location, event, nation, organizer or codex."));
+        yield return new("fis.check", RiskClass.Change, "Check one calendar event online and preview the proposed event and races.", started,
+            RequestId, Basis("lookups.show for fis.calendar"), operation, item,
+            new("mode", ParameterKind.Choice, "Create a new file or merge with the open event.") { Required = true, Choices = ["Create", "Merge"] },
+            new("location", ParameterKind.Text, "Fallback location for Create."), new("organizer", ParameterKind.Text, "Fallback organizer for Create."),
+            new("nation", ParameterKind.Text, "Fallback three-letter nation for Create."));
+        yield return new("fis.apply", RiskClass.Approval, "Merge the checked calendar preview into the same event.", Saved,
+            RequestId, Basis("lookups.show for fis.check in Merge mode"), operation);
+        yield return new("fis.create", RiskClass.Change, "Create and open a new event from the checked calendar preview.", Saved,
+            RequestId, Basis("lookups.show for fis.check in Create mode"), operation, destination);
+        var raceBasis = Basis("competitions.show for edits or competitions.list for additions");
+        yield return new("fis.race", RiskClass.Change, "Fetch one FIS race online and preview its competition details.", started,
+            RequestId, raceBasis, race, year, new("codex", ParameterKind.Text, "Four-digit FIS codex.") { Required = true });
+        yield return new("fis.save", RiskClass.Change, "Save the competition preview from fis.race for the same target.", Saved,
+            RequestId, raceBasis, race, operation, item);
+        yield return new("fis.courses", RiskClass.Change, "Fetch valid FIS homologations for the competition.", started,
+            RequestId, Basis("competitions.show"), s_competition);
+        yield return new("fis.course", RiskClass.Change, "Save a selected homologation from fis.courses to the same race.", Saved,
+            RequestId, Basis("competitions.show"), s_competition, operation, item);
         yield return new("competitions.save", RiskClass.Change,
             "Add or edit a race. New races require name, label, date, discipline, type and runs. Omitted settings on an existing race stay unchanged.",
             Saved, RequestId, Basis("competitions.show for edits or competitions.list for additions"), race,
