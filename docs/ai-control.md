@@ -6,6 +6,8 @@ Open the desktop application and enable **Settings → AI control → Allow read
 
 Review the action and its target on the approval card. The client supplies its own name. Click **Approve** or **Reject** within ten minutes. Enter and Space keep working in the active editor. A decision applies only to the preview you saw. If the event changes, ask the client to read the data again. Closing or switching files cancels pending approvals.
 
+The application checks the open event for changes from other windows. It updates untouched fields and keeps your edits. When the same field changes in both places, compare the two values and choose **Use saved** or **Keep my edit**. Race information saves automatically after the decision. Save other edits as usual. The order and identities of forerunners are reviewed as a single list.
+
 The Windows package includes `Cli/openskitime.exe`. Run these commands from its directory.
 
 ```powershell

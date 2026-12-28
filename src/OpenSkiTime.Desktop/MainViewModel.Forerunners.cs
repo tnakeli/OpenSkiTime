@@ -13,6 +13,7 @@ namespace OpenSkiTime.Desktop;
 public sealed partial class MainViewModel
 {
     public ObservableCollection<ForerunnerEditor> TimingForerunners { get; } = [];
+    private IReadOnlyList<RaceForerunner> _shownForerunners = [];
     [ObservableProperty] private ForerunnerEditor? _selectedTimingForerunner;
     [ObservableProperty] private bool _showForerunnerEditor;
     [ObservableProperty] private string _forerunnerSummary = "No forerunners";
@@ -37,13 +38,19 @@ public sealed partial class MainViewModel
         var runners = information.Runs.FirstOrDefault(x => x.Number == run)?.Forerunners ?? [];
         if (!keepEditorDraft)
         {
-            TimingForerunners.Clear();
-            foreach (var runner in runners)
-            { TimingForerunners.Add(new() { Letter = runner.Letter, FirstName = runner.Person.FirstName, LastName = runner.Person.LastName, Nation = runner.Person.Nation }); }
+            PresentForerunners(runners);
         }
         ForerunnerSummary = runners.Count == 0 ? "No forerunners" : $"Forerunners: {string.Join(", ", runners.Select(x => x.Letter))}";
         await timing.SetForerunnersAsync(listId, runners.Select(ToTiming).ToArray());
         OnPropertyChanged(nameof(CanCopyForerunnersFromRunOne));
+    }
+
+    private void PresentForerunners(IReadOnlyList<RaceForerunner> runners)
+    {
+        _shownForerunners = runners;
+        TimingForerunners.Clear();
+        foreach (var runner in runners)
+        { TimingForerunners.Add(new() { Letter = runner.Letter, FirstName = runner.Person.FirstName, LastName = runner.Person.LastName, Nation = runner.Person.Nation }); }
     }
 
     [RelayCommand]
@@ -86,7 +93,18 @@ public sealed partial class MainViewModel
     {
         var runners = TimingForerunners.Select(x => x.Values).ToArray();
         TimingForerunner.Validate(runners.Select(ToTiming).ToArray());
-        if (await SaveRunForerunnersAsync(_ => runners) is not { } run) { return; }
+        if (HasEditConflict) { throw new DomainValidationException("Resolve the conflicting changes first."); }
+        if (await SaveRunForerunnersAsync(saved =>
+        {
+            if (!saved.SequenceEqual(_shownForerunners) && !saved.SequenceEqual(runners))
+            {
+                Conflict("Forerunners", DescribeForerunners(runners), DescribeForerunners(saved),
+                    () => PresentForerunners(saved), () => _shownForerunners = saved);
+                NotifyConflicts();
+                throw new DomainValidationException("The saved forerunners changed. Resolve the conflicting changes first.");
+            }
+            return runners;
+        }) is not { } run) { return; }
         ShowForerunnerEditor = false;
         SetStatus(runners.Length == 0 ? $"Run {run}: no forerunners." : $"Run {run} forerunners saved: {string.Join(", ", runners.Select(x => x.Letter))}. They are shown in Results.");
     });

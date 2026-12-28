@@ -18,6 +18,62 @@ namespace OpenSkiTime.Tests;
 public partial class DesktopWorkflowTests
 {
     [AvaloniaFact]
+    public async Task AiControlRaceInformationMergesUnrelatedFieldsAndStopsAutosaveOnAConflict()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var path = Path.Combine(root, "race.ost");
+            var local = Path.Combine(root, "local");
+            var date = new DateOnly(2026, 10, 3);
+            await using var other = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var series = await other.CreateAsync(path, new("Test", "Test", "Test", date, date, "FIN", "2026/27"));
+            series = await other.SaveCompetitionAsync(null, new("Test", "SL", date, Discipline.Slalom, RaceType.Fis, 1, 0, "0034"), series.Revision);
+            var race = Assert.Single(series.Competitions);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.LoadUiPreferences();
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.ShowResultsCommand.ExecuteAsync(null);
+            await vm.LoadResultsCommand.ExecuteAsync(null);
+            var editor = Assert.Single(vm.ResultsRuns);
+            editor.Gates = "4x";
+            Assert.NotNull(workspace.Session.Edits.Blocking(new(EditorKind.RaceInformation, Competition: race.Id)));
+            var blank = RaceInformation.Empty(race.Values);
+            var first = blank with { Runs = [blank.Runs.Single() with { Weather = new(Snow: "Hard") }] };
+            await other.SaveRaceInformationAsync(race.Id, first, series.Revision, DateTimeOffset.UnixEpoch);
+            await vm.RefreshSavedDataAsync();
+            Assert.Same(editor, vm.ResultsRuns.Single());
+            Assert.Equal("4x", editor.Gates);
+            Assert.Equal("Hard", editor.Snow);
+            Assert.False(vm.HasEditConflict);
+            var second = first with { Runs = [first.Runs.Single() with { Gates = 48, StartTime = "10:00" }] };
+            var outside = await other.SaveRaceInformationAsync(race.Id, second, (await other.ReadAsync()).Revision, DateTimeOffset.UnixEpoch);
+            editor.Gates = "46";
+            // Save before any notification. Reading the latest series revision alone used to overwrite 48.
+            Assert.False(await vm.FlushRaceInformationAsync());
+            Assert.Equal(outside, (await other.ReadAsync()).Revision);
+            Assert.True(vm.HasEditConflict);
+            Assert.Contains("48", vm.EditConflict, StringComparison.Ordinal);
+            Assert.Contains("46", vm.EditConflict, StringComparison.Ordinal);
+            Assert.Equal("10:00", editor.StartTime);
+            vm.ResolveEditCommand.Execute("mine");
+            Assert.True(await vm.FlushRaceInformationAsync(), vm.RaceInformationStatus);
+            var saved = (await other.ReadRaceInformationAsync(race.Id))!.Values.Runs.Single();
+            Assert.Equal(46, saved.Gates);
+            Assert.Equal("10:00", saved.StartTime);
+            Assert.Equal("Hard", saved.Weather!.Snow);
+            Assert.Null(workspace.Session.Edits.Blocking(new(EditorKind.RaceInformation, Competition: race.Id)));
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public async Task AiControlDoesNotLendTheRevisionOfAnotherViewToAnOldEditor()
     {
         var root = AuditFolder();

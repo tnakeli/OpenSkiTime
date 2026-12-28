@@ -585,6 +585,12 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         if (_shownGeneration != workspace.Session.Generation)
         {
             _shownGeneration = workspace.Session.Generation;
+            StopInformationTracking();
+            _informationKey = null;
+            _informationCompetition = null;
+            _informationDrafts.Clear();
+            _informationBasis.Clear();
+            _legacyDelegates.Clear();
             ResetSeriesCalendar();
             ClearActiveRace();
             _setupCompetitionId = null;

@@ -50,9 +50,10 @@ public sealed partial class MainViewModel
 
     private void QueueInformationSave()
     {
-        if (_informationKey is not { } key || _informationCompetition?.Id != key.Item2 || !workspace.IsOpen) { return; }
+        if (_mergingInformation || _informationKey is not { } key || _informationCompetition?.Id != key.Item2 || !workspace.IsOpen) { return; }
         _informationSaveDelay?.Cancel(); _informationSaveDelay?.Dispose();
         _informationSaveDelay = new();
+        RememberInformationDraft();
         try
         {
             var values = CurrentRaceInformation();
@@ -65,7 +66,8 @@ public sealed partial class MainViewModel
             RaceInformationStatus = "Not saved: " + ex.Message;
             return;
         }
-        RememberInformationDraft();
+        finally { PublishOpenEdits(); }
+        if (HasEditConflict) { return; }
         _informationSaveTask = SaveInformationAfterPauseAsync(_informationSaveDelay.Token);
         _informationSaveTasks.RemoveAll(x => x.IsCompleted);
         _informationSaveTasks.Add(_informationSaveTask);
@@ -82,13 +84,25 @@ public sealed partial class MainViewModel
         await _informationSaveGate.WaitAsync();
         try
         {
-            foreach (var (key, draft) in _pendingInformation.ToArray())
+            foreach (var key in _pendingInformation.Keys.ToArray())
             {
-                if (workspace.FilePath != key.Item1) { continue; }
+                if (workspace.FilePath != key.Item1 || HasEditConflict) { continue; }
                 try
                 {
+                    var opening = workspace.Session.Generation;
                     var current = await workspace.ReadAsync();
-                    if (workspace.FilePath != key.Item1) { continue; }
+                    var saved = await workspace.ReadRaceInformationAsync(key.Item2);
+                    if (workspace.FilePath != key.Item1 || workspace.Session.Generation != opening) { continue; }
+                    var race = current.Competitions.FirstOrDefault(x => x.Id == key.Item2) ?? throw new SeriesConflictException();
+                    if (!_informationBasis.TryGetValue(key, out var basis)) { throw new SeriesConflictException(); }
+                    if (basis.Revision > (saved?.Revision ?? 0)) { throw new SeriesConflictException(); }
+                    if (basis.Revision != (saved?.Revision ?? 0) || basis.Competition != race.Values)
+                    {
+                        if (_informationKey != key) { throw new SeriesConflictException(); }
+                        MergeInformation(race, saved);
+                        NotifyConflicts();
+                    }
+                    if (HasEditConflict || !_pendingInformation.TryGetValue(key, out var draft)) { continue; }
                     // For the timing run, the save and timing's forerunner change happen together under the capture
                     // state gate (see SaveTimingForerunnersAsync).
                     if (TimingCompetition?.Id == key.Item2 && workspace.Timing?.ListId is { } listId
@@ -98,6 +112,8 @@ public sealed partial class MainViewModel
                             listId, (runInformation.Forerunners ?? []).Select(ToTiming).ToArray(), draft.ShareJury, Command());
                     }
                     else { await workspace.SaveRaceInformationAsync(key.Item2, draft.Values, current.Revision, draft.ShareJury, Command()); }
+                    if (workspace.Session.Generation != opening) { continue; }
+                    _informationBasis[key] = new((saved?.Revision ?? 0) + 1, race.Values, draft.Values);
                     if (draft.ShareJury) { ShareJuryWithOpenDrafts(key, draft.Values); }
                     if (_pendingInformation.TryGetValue(key, out var latest) && latest.Generation == draft.Generation)
                     { _pendingInformation.Remove(key); _informationErrors.Remove(key); }
@@ -119,13 +135,18 @@ public sealed partial class MainViewModel
                 }
             }
         }
-        finally { _informationSaveGate.Release(); }
+        finally { _informationSaveGate.Release(); PublishOpenEdits(); }
     }
 
     // The jury just saved to every race replaces the jury of the other races' unsaved drafts too, so a later save of such
     // a draft does not bring back the old jury. Their other edits are kept.
     private void ShareJuryWithOpenDrafts((string?, Guid) source, RaceInformation values)
     {
+        foreach (var (key, basis) in _informationBasis.ToArray().Where(x => x.Key != source && x.Key.Item1 == source.Item1))
+        {
+            var shared = basis.Values.WithJuryOf(values);
+            if (!shared.Jury.SequenceEqual(basis.Values.Jury)) { _informationBasis[key] = basis with { Revision = basis.Revision + 1, Values = shared }; }
+        }
         foreach (var (key, pending) in _pendingInformation.ToArray().Where(x => x.Key != source && x.Key.Item1 == source.Item1))
         { _pendingInformation[key] = pending with { Values = pending.Values.WithJuryOf(values) }; }
         foreach (var (key, draft) in _informationDrafts.Where(x => x.Key != source && x.Key.Item1 == source.Item1))
@@ -151,6 +172,8 @@ public sealed partial class MainViewModel
         _informationSaveDelay?.Cancel();
         await _informationSaveTask;
         await DrainInformationSavesAsync();
+        if (HasEditConflict && _pendingInformation.Count > 0)
+        { SetStatus("Resolve conflicting race information before continuing.", error: true); return false; }
         if (_pendingInformation.Count == 0 && _informationErrors.Count == 0) { return true; }
         var error = _informationErrors.FirstOrDefault();
         var race = CurrentSeries?.Competitions.FirstOrDefault(x => x.Id == error.Key.Item2)?.Values.ShortLabel ?? "Race";

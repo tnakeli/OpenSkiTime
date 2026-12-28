@@ -167,6 +167,13 @@ public partial class DesktopWorkflowTests
             Assert.True(await vm.FlushRaceInformationAsync());
             Assert.Contains(workspace.Timing.Snapshot!.Forerunners, x => x.ForerunnerLetter == "C");
             Assert.Equal("Draft", vm.TimingForerunners[1].FirstName);
+            await vm.SaveTimingForerunnersCommand.ExecuteAsync(null);
+            Assert.True(vm.HasEditConflict);
+            Assert.Contains("Draft", vm.EditConflict, StringComparison.Ordinal);
+            Assert.Contains("Cy", vm.EditConflict, StringComparison.Ordinal);
+            Assert.Equal(3, (await workspace.ReadRaceInformationAsync(competition.Id))!.Values.Runs[0].Forerunners!.Count);
+            vm.ResolveEditCommand.Execute("saved");
+            Assert.Equal("Cy", vm.TimingForerunners[2].FirstName);
             await vm.CancelTimingForerunnersCommand.ExecuteAsync(null);
             Assert.Equal(["A", "B", "C"], vm.TimingForerunners.Select(x => x.Letter));
             // An invalid unsaved Results edit stops a forerunner save; the Results edit stays and can be corrected.

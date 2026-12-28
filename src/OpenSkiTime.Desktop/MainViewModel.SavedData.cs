@@ -47,7 +47,11 @@ public sealed partial class MainViewModel
         finally { _applyingSavedData = _suspendDeskChangeLog = false; }
         NotifyConflicts();
         RebuildChangeLog();
-        if (!HasEditConflict) { SetStatus("Review your edits before saving."); }
+        if (!HasEditConflict)
+        {
+            if (_informationKey is { } key && _pendingInformation.ContainsKey(key)) { QueueInformationSave(); }
+            SetStatus("Review your edits before saving.");
+        }
     }
 
     private bool SeriesDirty() => IsCreatingNew
@@ -166,7 +170,8 @@ public sealed partial class MainViewModel
     }
 
     private bool CanRefresh => !_disposed && IsEditingSeries && !_changingSeriesFile && !_modal && !HasEditConflict &&
-        _viewOperations == 0 && _deskCommitGate.CurrentCount > 0 && _desk is not null && _shownSeries is not null;
+        _viewOperations == 0 && _deskCommitGate.CurrentCount > 0 && _informationSaveGate.CurrentCount > 0 &&
+        _desk is not null && _shownSeries is not null;
 
     internal async Task RefreshSavedDataAsync()
     {
@@ -183,13 +188,23 @@ public sealed partial class MainViewModel
             if (latest.Id != previous.SeriesId || latest.Revision <= Math.Min(previous.Revision, _shownSeries!.Revision))
             { _seenChanges = changes.Sequence; return; }
             var saved = await Task.Run(() => workspace.ReadOverviewAsync());
+            var informationKey = _informationKey;
+            var race = saved.Series.Competitions.FirstOrDefault(x => x.Id == informationKey?.Item2);
+            var information = race is null ? null : await Task.Run(() => workspace.ReadRaceInformationAsync(race.Id));
             if (!CanRefresh || previous != _desk || generation != workspace.Session.Generation ||
-                saved.Series.Id != previous.SeriesId || saved.Series.Revision < CurrentSeries?.Revision) { return; }
+                saved.Series.Id != previous.SeriesId || saved.Series.Revision < CurrentSeries?.Revision || _informationKey != informationKey) { return; }
             _applyingSavedData = _suspendDeskChangeLog = true;
             try
             {
                 MergeSeries(saved.Series);
                 MergeDesk(saved.Desk);
+                if (race is not null) { MergeInformation(race, information); }
+                else if (informationKey is { } removed)
+                {
+                    if (_pendingInformation.ContainsKey(removed) || _informationErrors.ContainsKey(removed))
+                    { Conflict("Race information", "Open edits", "Competition removed", () => ForgetRaceInformation(removed.Item2), canKeep: false); }
+                    else { ForgetRaceInformation(removed.Item2); }
+                }
                 _shownSeries = saved.Series;
                 workspace.Session.Adopt(saved.Series);
                 _seenChanges = changes.Sequence;
