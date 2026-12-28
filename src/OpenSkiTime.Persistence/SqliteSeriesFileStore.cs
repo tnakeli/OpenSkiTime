@@ -699,6 +699,7 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
     {
         if (_captureLease is not null) { throw new SeriesFileException("Timing capture must drain before closing this series."); }
         _disposed = true;
+        _observer?.Dispose();
         _write.Dispose();
         return ValueTask.CompletedTask;
     }

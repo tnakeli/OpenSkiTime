@@ -205,7 +205,9 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
 
             _session = replacement;
             Session.Opened(details);
-            if (timingDecoders is not null && replacement is ITimingStore timingStore) { Timing = new(timingStore, timingDecoders, Environment); }
+            if (replacement is ISessionChangeSource source) { source.Attach(Session.Changes); }
+            if (timingDecoders is not null && replacement is ITimingStore timingStore)
+            { Timing = new(timingStore, timingDecoders, Environment) { Changes = Session.Changes }; }
             if (timingDecoders is not null && replacement is IAuxiliaryTimingStore auxiliaryStore) { Auxiliary = new(auxiliaryStore, timingDecoders, Environment.Clock); }
             return details;
         }

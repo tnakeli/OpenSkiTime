@@ -227,6 +227,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     private long _runSelectionVersion;
     private sealed record TimingProjection(StartListRevision List, TimingSnapshot Snapshot, long RunSelectionVersion);
     private TimingProjection? _projection;
+    internal SessionChanges? Changes { get; init; }
     private TimingSnapshot? _snapshot => Snapshot;
     private ITimingSource[] _sources = [];
     private string[] _labels = [];
@@ -729,6 +730,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         Volatile.Write(ref _hasTrainingInput, TimingReplay.HasTrainingInput(_sessions, s => _delivered.Contains(s.Id)));
         if (_list is { } list)
         { Volatile.Write(ref _projection, new(list, TimingEngine.Replay(list, _observations, _audit, 0, 1, _forerunners), _runSelectionVersion)); }
+        Changes?.Publish(SessionScope.Timing);
     }
 
     // An uncertain commit (saved, then a storage error reported) makes the retry meet a newer durable audit. Reload it
@@ -1338,6 +1340,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             { throw new DomainValidationException("Choose a competitor waiting at this timing position."); }
             _expected[channel] = held ? 0 : bib ?? 0; _held[channel] = held;
             AdvanceQueues();
+            Changes?.Publish(SessionScope.Timing);
         }
         finally { _state.Release(); }
     }
@@ -1351,6 +1354,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             for (var channel = 0; channel < 2 + _list.Plan.Competition.IntermediateCount; channel++)
             { _expected[channel] = 0; _held[channel] = true; }
             AdvanceQueues();
+            Changes?.Publish(SessionScope.Timing);
         }
         finally { _state.Release(); }
     }

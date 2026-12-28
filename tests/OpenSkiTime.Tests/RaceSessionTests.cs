@@ -15,6 +15,56 @@ public sealed class RaceSessionTests : IDisposable
         => new(new SqliteSeriesFileStore(), new AlgeDecoderFactory(), RaceEnvironment.System with { AccountName = account });
 
     [Fact]
+    public async Task ASlowReaderKeepsAllScopesAndNeverSeesAnUncommittedSave()
+    {
+        await using var workspace = NewWorkspace();
+        var list = await TimingStorageTests.SeedAsync(workspace, FileFor("race.ost"), 1);
+        var session = workspace.Session;
+        var before = session.Changes.Since(0);
+        Assert.Equal(SessionScope.All, before.Scopes);
+        var series = session.Series!;
+        await Assert.ThrowsAsync<SeriesConflictException>(() => workspace.ReplaceCategoryRulesAsync([], series.Revision - 1));
+        Assert.Equal(SessionScope.None, session.Changes.Since(before.Sequence).Scopes);
+        await workspace.ReplaceCategoryRulesAsync([], series.Revision);
+        var saved = session.Changes.Since(before.Sequence);
+        Assert.True(saved.Scopes.HasFlag(SessionScope.Desk | SessionScope.Audit));
+        session.View(new(list.Plan.CompetitionId, 1));
+        await workspace.Timing!.SelectRunAsync(list.Id);
+        var selected = session.Changes.Since(saved.Sequence);
+        await workspace.Timing.HoldAllAsync();
+        Assert.Equal(SessionScope.Timing, session.Changes.Since(selected.Sequence).Scopes);
+        var slow = session.Changes.Since(before.Sequence);
+        Assert.True(slow.Sequence > selected.Sequence);
+        Assert.True(slow.Scopes.HasFlag(SessionScope.Selection | SessionScope.Timing | SessionScope.Desk | SessionScope.Audit));
+        Assert.Equal(SessionScope.None, session.Changes.Since(slow.Sequence).Scopes);
+    }
+
+    [Fact]
+    public async Task FileObserverSeesAnotherWindowsTimingCommitWithoutAdvancingTheEditingRevision()
+    {
+        var path = FileFor("race.ost");
+        await using var workspace = NewWorkspace();
+        await using var other = NewWorkspace();
+        var list = await TimingStorageTests.SeedAsync(workspace, path, 1);
+        var seen = workspace.Session.Series!;
+        await other.OpenAsync(path);
+        var before = await workspace.ChangesSinceAsync(0);
+        Assert.Equal(SessionScope.None, (await workspace.ChangesSinceAsync(before.Sequence)).Scopes);
+        await other.Timing!.SelectRunAsync(list.Id);
+        await other.Timing.CorrectAsync(new(OpenSkiTime.Timing.DecisionKind.Time,
+            CompetitorId: list.Plan.Entries[0].Entrant.CompetitorId, Hundredths: 6000), "Test", "Synthetic verified time");
+        Assert.Equal(seen.Revision, (await workspace.ReadAsync()).Revision);
+        var after = await workspace.ChangesSinceAsync(before.Sequence);
+        Assert.True(after.Scopes.HasFlag(SessionScope.Timing));
+        await other.SaveSeriesAsync(seen.Values with { Location = "Other slope" }, seen.Revision);
+        Assert.True((await workspace.ChangesSinceAsync(after.Sequence)).Scopes.HasFlag(SessionScope.Series));
+        Assert.Same(seen, workspace.Session.Series);
+        await other.CloseAsync();
+        await workspace.CloseAsync();
+        File.Move(path, FileFor("closed.ost"));
+    }
+
+    [Fact]
     public async Task EveryOpeningAndClosingIsANewGenerationWithNothingFromBefore()
     {
         await using var workspace = NewWorkspace();

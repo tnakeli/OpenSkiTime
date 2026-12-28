@@ -82,7 +82,7 @@ internal sealed partial class SqliteSeriesFileSession
             await db.SaveChangesAsync(ct);
             await RecordAsync(db, kind.ToString(), context, log, ct);
             return result;
-        }, ct, refused, committing);
+        }, ct, refused, committing, SessionChanges.Affected(kind));
     }
 
     /// <summary>
@@ -90,7 +90,8 @@ internal sealed partial class SqliteSeriesFileSession
     /// <paramref name="committing"/> the change may be saved even when an error is reported.
     /// </summary>
     private async Task<T> WriteAsync<T>(Func<SeriesDbContext, Task<T>> change, CancellationToken ct,
-        Func<SqliteException, Exception>? refused = null, Action? committing = null)
+        Func<SqliteException, Exception>? refused = null, Action? committing = null,
+        SessionScope scope = SessionScope.Timing | SessionScope.Reports | SessionScope.Live | SessionScope.Audit)
     {
         CheckOpen();
         await _write.WaitAsync(ct);
@@ -106,6 +107,7 @@ internal sealed partial class SqliteSeriesFileSession
             await db.SaveChangesAsync(ct);
             committing?.Invoke();
             await transaction.CommitAsync(ct);
+            _changes?.Publish(scope);
             return result;
         }
         catch (DbUpdateConcurrencyException) { throw new SeriesConflictException(); }
