@@ -727,7 +727,7 @@ Edit course, setter, weather or start details of a run.
 
 ## `raceinfo.forerunner`
 
-Add, edit, move or remove one forerunner. A timed forerunner must be kept.
+Add, edit, move or remove a forerunner or copy Run 1. A timed forerunner must be kept.
 
 **Change** · `openskitime raceinfo forerunner`
 
@@ -737,8 +737,8 @@ Add, edit, move or remove one forerunner. A timed forerunner must be kept.
 - `--basis` (Text, required) Exact basis token from raceinfo.show in this application instance.
 - `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
 - `--run` (WholeNumber, required, min 1, max 99) The run number.
-- `--action` (Choice, required, add / edit / remove) Choose add, edit or remove.
-- `--letter` (Text, required) Forerunner letter or identifier.
+- `--action` (Choice, required, add / edit / remove / copy-first) Choose add, edit, remove or copy-first to replace this run's forerunners with Run 1.
+- `--letter` (Text, optional) Forerunner letter or identifier. Omit only for copy-first.
 - `--surname` (Text, optional) Surname.
 - `--first-name` (Text, optional) First name.
 - `--nation` (Text, optional) Three-letter nation.
@@ -853,6 +853,482 @@ Number the Run 1 starters in the current order.
 - `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
 - `--first-bib` (WholeNumber, required, min 1, max 99999) First bib of Run 1.
 - `--skip` (Text, optional) Skipped bibs, e.g. 13,27,40-42. Use none to clear.
+
+## `devices.configure`
+
+Replace the saved roles on this computer when all clocks and device reads are stopped.
+
+**Change** · `openskitime devices configure`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from devices.list in this application instance.
+- `--assignments` (Text, required) JSON array of {role,source,channel}. Roles Start, Finish, i1…i20, BackupStart, BackupFinish, HandStart, HandFinish. Sources Simulator, TimyUsb (optional usbId), Mt1Serial (port, optional baudRate), ReplayFile (path), AlgeResults (accountFrom saved role, deviceId).
+- `--start-ms` (WholeNumber, optional, min 1, max 10000) B start warning in milliseconds.
+- `--finish-ms` (WholeNumber, optional, min 1, max 10000) B finish warning in milliseconds.
+- `--wait-seconds` (WholeNumber, optional, min 1, max 300) Missing signal wait in seconds.
+
+## `devices.fetch`
+
+Fetch MT1 device IDs and names from ALGE Results using the saved account of a role.
+
+**Change** · `openskitime devices fetch`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from devices.list in this application instance.
+- `--role` (Text, required) A saved ALGE Results role such as Start or HandFinish.
+
+## `timing.signal`
+
+Assign, move, release or ignore a recorded impulse by key. Moving keeps displaced impulses unassigned.
+
+**Change** · `openskitime timing signal`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--reason` (Text, required) Why this timing correction is needed.
+- `--key` (Text, required) Exact timestamp key from timing.timestamps.
+- `--action` (Choice, required, assign / move / release / ignore) Use assign or move with one bib or forerunner. Release clears the assignment or ignore mark.
+- `--bib` (WholeNumber, optional, min 1, max 99999) The bib number.
+- `--forerunner` (Text, optional) Forerunner letter instead of a bib.
+
+## `timing.classify`
+
+Set or clear a classification. A disqualification can include the gate, rule and judge.
+
+**Change** · `openskitime timing classify`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--reason` (Text, required) Why this timing correction is needed.
+- `--bib` (WholeNumber, optional, min 1, max 99999) The bib number.
+- `--forerunner` (Text, optional) Forerunner letter instead of a bib.
+- `--status` (Choice, required, DNS / DNF / DSQ / NPS / clear) Classification or clear.
+- `--gate` (WholeNumber, optional, min 1) Gate number.
+- `--rule` (Text, optional) Disqualification details.
+- `--judge` (Text, optional) Gate judge.
+- `--expected` (YesNo, optional) For DNS, require that this bib is still expected at start.
+
+## `timing.time`
+
+Correct a competitor's elapsed time or remove the correction.
+
+**Change** · `openskitime timing time`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--bib` (WholeNumber, required, min 1, max 99999) The bib number.
+- `--reason` (Text, required) Why this timing correction is needed.
+- `--hundredths` (WholeNumber, optional, min 1) Exact elapsed hundredths. Omit only with clear.
+- `--clear` (YesNo, optional) Remove the elapsed-time correction.
+
+## `timing.timestamp`
+
+Record an unassigned manual timestamp for a timing position.
+
+**Change** · `openskitime timing timestamp`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--position` (Text, required) start, finish or a configured intermediate such as i1.
+- `--time` (Text, required) Device time of day, HH:mm:ss with two to seven fractional digits.
+- `--reason` (Text, required) Why this timing correction is needed.
+
+## `timing.enter`
+
+Enter a start or finish from a hand clock or device record. Previous impulses remain available for review.
+
+**Change** · `openskitime timing enter`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--bib` (WholeNumber, required, min 1, max 99999) The bib number.
+- `--position` (Text, required) start, finish or a configured intermediate such as i1.
+- `--time` (Text, required) Device time of day, HH:mm:ss with two to seven fractional digits.
+- `--reason` (Text, required) Why this timing correction is needed.
+- `--source` (Choice, required, Hand / DeviceRecord) Origin of the typed timestamp.
+- `--reference` (Text, optional) Source record or note.
+
+## `timing.eet-preview`
+
+Calculate a replacement time using the same evidence and selection as the EET dialog.
+
+**Read** · `openskitime timing eet-preview`
+
+**Response** · Reference pairs, exclusions, source, correction and calculated time.
+
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--bib` (WholeNumber, required, min 1, max 99999) The bib number.
+- `--position` (Text, required) start, finish or a configured intermediate such as i1.
+- `--source` (Choice, required, SystemB / HandTime / PhotoFinish) Backup source.
+- `--time` (Text, optional) Target time of day. Omit only when the backup clock has exactly one matching time.
+- `--references` (Text, optional) JSON object mapping reference bibs to backup times of day. Captured pairs are used by default.
+- `--exclude` (Text, optional) JSON object mapping excluded reference bibs to reasons.
+- `--reason` (Text, required) Why this timing correction is needed.
+
+## `timing.eet`
+
+Save the exact previewed replacement time and its supporting calculation.
+
+**Change** · `openskitime timing eet`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.eet-preview with the same arguments in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--bib` (WholeNumber, required, min 1, max 99999) The bib number.
+- `--position` (Text, required) start, finish or a configured intermediate such as i1.
+- `--source` (Choice, required, SystemB / HandTime / PhotoFinish) Backup source.
+- `--time` (Text, optional) Target time of day. Omit only when the backup clock has exactly one matching time.
+- `--references` (Text, optional) JSON object mapping reference bibs to backup times of day. Captured pairs are used by default.
+- `--exclude` (Text, optional) JSON object mapping excluded reference bibs to reasons.
+- `--reason` (Text, required) Why this timing correction is needed.
+
+## `timing.return`
+
+Return an on-course or finished racer to the start queue, retaining the original impulses.
+
+**Change** · `openskitime timing return`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--bib` (WholeNumber, optional, min 1, max 99999) The bib number.
+- `--forerunner` (Text, optional) Forerunner letter instead of a bib.
+- `--reason` (Text, required) Why this timing correction is needed.
+
+## `timing.reorder`
+
+Move a waiting bib before or after another waiting bib, or to the next start.
+
+**Change** · `openskitime timing reorder`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--bib` (WholeNumber, required, min 1, max 99999) The bib number.
+- `--place` (Choice, required, before / after / next) Position in starting order.
+- `--other` (WholeNumber, optional, min 1, max 99999) Other bib for before or after.
+
+## `timing.undo`
+
+Reverse a specific timing decision or its whole batch, adding history.
+
+**Change** · `openskitime timing undo`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--reason` (Text, required) Why this timing correction is needed.
+- `--audit` (Text, required) Decimal decision ID from timing.history.
+
+## `timing.history`
+
+Inspect timing decision IDs and sources, newest first.
+
+**Read** · `openskitime timing history`
+
+**Response** · Audit rows with decision details, reasons and undo references.
+
+- `--competition` (Text, optional) The race: its short name, FIS codex or ID. Leave out both race and run to read the run that receives times, or else the one open in Timing.
+- `--run` (WholeNumber, optional, min 1, max 99) The run number. Needed when the race is given.
+- `--list` (Text, optional) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
+- `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
+
+## `timing.late-entry`
+
+Add a late competitor to the current Run 1 list, preserving existing race evidence.
+
+**Change** · `openskitime timing late-entry`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--bib` (WholeNumber, required, min 1, max 99999) The bib number.
+- `--reason` (Text, required) Why this timing correction is needed.
+- `--position` (WholeNumber, required, min 1) Starting position after those already timed.
+- `--class` (Text, optional) Saved class label, if the race has classes.
+- `--jury` (Text, optional) Jury decision reference.
+- `--missing-points` (YesNo, optional) Explicitly acknowledge missing points on the draw edition.
+- `--competitor` (Text, optional) Saved competitor ID. For a new person give their details instead.
+- `--surname` (Text, optional) Surname.
+- `--first-name` (Text, optional) First name.
+- `--year` (WholeNumber, optional, min 1850) Birth year.
+- `--code` (Text, optional) Federation code.
+- `--nation` (Text, optional) Three-letter nation.
+- `--club` (Text, optional) Club.
+- `--gender` (Choice, optional, Female / Male / Other) Competitor gender.
+
+## `timing.set-aside`
+
+Keep training input in the previous list and create a fresh revision. Leave Timing first.
+
+**Approval** · `openskitime timing set-aside`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+
+## `timing.ignore-warning`
+
+Ignore the current B Clock warnings. A timing and later warnings are unchanged.
+
+**Change** · `openskitime timing ignore-warning`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.clocks for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--warnings` (Text, required) The current context.warnings.key from timing.clocks.
+
+## `timing.open`
+
+Open the saved run in Timing. The same rules as opening Timing in the window apply, including HOLD.
+
+**Change** · `openskitime timing open`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+
+## `timing.start`
+
+Start receiving on the visible run with the saved devices. All positions start on HOLD.
+
+**Change** · `openskitime timing start`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+
+## `timing.stop`
+
+Drain and disconnect all clocks. Only the operator can stop with competitors on course.
+
+**Change** · `openskitime timing stop`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+
+## `timing.hold`
+
+Keep incoming impulses at this position unassigned.
+
+**Change** · `openskitime timing hold`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--position` (Text, required) start, finish or a configured intermediate such as i1.
+
+## `timing.resume`
+
+Release HOLD for this position.
+
+**Change** · `openskitime timing resume`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--position` (Text, required) start, finish or a configured intermediate such as i1.
+
+## `timing.expect`
+
+Expect a waiting bib or forerunner at a resumed position.
+
+**Change** · `openskitime timing expect`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--position` (Text, required) start, finish or a configured intermediate such as i1.
+- `--bib` (WholeNumber, optional, min 1, max 99999) The bib number.
+- `--forerunner` (Text, optional) Forerunner letter instead of a bib.
+
+## `timing.clear`
+
+Clear the armed start and finish bibs without releasing HOLD.
+
+**Change** · `openskitime timing clear`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+
+## `timing.follow`
+
+Follow or stop following the race queues automatically.
+
+**Change** · `openskitime timing follow`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--enabled` (YesNo, required) Use true to enable or false to disable.
+
+## `timing.retry-storage`
+
+Retry saving queued input without reconnecting any device. Works after A stops.
+
+**Change** · `openskitime timing retry-storage`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--role` (Choice, required, A / B / HandStart / HandFinish) One clock, including all its device connections.
+
+## `timing.reconnect`
+
+Reconnect a clock whose reader has ended. Other clocks keep receiving.
+
+**Change** · `openskitime timing reconnect`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--role` (Choice, required, A / B / HandStart / HandFinish) One clock, including all its device connections.
+
+## `timing.restart`
+
+Stop and reopen one receiving clock if nobody is on course.
+
+**Change** · `openskitime timing restart`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--role` (Choice, required, A / B / HandStart / HandFinish) One clock, including all its device connections.
+
+## `timing.pulse`
+
+Send one training impulse to a connected simulator. Cannot send to a real device.
+
+**Change** · `openskitime timing pulse`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--role` (Choice, required, A / B / HandStart / HandFinish) One clock, including all its device connections.
+- `--position` (Text, required) start, finish or a configured intermediate such as i1.
+- `--time` (Text, required) Device time of day, HH:mm:ss with two to seven fractional digits.
+
+## `timing.simulation-clock`
+
+Run or pause the visible training clock.
+
+**Change** · `openskitime timing simulation-clock`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from timing.state for this run in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--enabled` (YesNo, required) Use true to enable or false to disable.
 
 ## `series.show`
 

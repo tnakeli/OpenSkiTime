@@ -36,4 +36,7 @@ public sealed record CommandContext(Guid RequestId, ChangeOrigin Origin, string 
     public string? ContentHash { get; init; }
     /// <summary>Set by the application for a client change to a particular opening of a series.</summary>
     public CommandTarget? Target { get; init; }
+    /// <summary>A timing correction is bound to the displayed run and the evidence read by the caller.</summary>
+    public TimingTarget? Timing { get; init; }
+    public string? TimingReason { get; init; }
 }

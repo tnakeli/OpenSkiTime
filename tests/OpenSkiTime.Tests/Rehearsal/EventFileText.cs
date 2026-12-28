@@ -52,12 +52,19 @@ internal sealed partial class EventFileText
     public static EventFileText Read(byte[] eventFile, byte[]? older = null, string? version = null) => RaceRecording.ReadDatabase(eventFile, connection => Read(connection, older, version));
 
     public static EventFileText Read(SqliteConnection connection, byte[]? older = null, string? version = null)
+        => FromTables(Tables(connection, older), version);
+
+    private static (string Name, (string Column, object? Value)[][] Rows)[] Tables(SqliteConnection connection, byte[]? older)
     {
-        var result = new EventFileText(version ?? ProductInfo.Version);
         var known = older is null ? null : RaceRecording.ReadDatabase(older, Columns);
-        var tables = Columns(connection).Where(x => known?.ContainsKey(x.Key) != false).OrderBy(x => x.Key, StringComparer.Ordinal)
+        return Columns(connection).Where(x => known?.ContainsKey(x.Key) != false).OrderBy(x => x.Key, StringComparer.Ordinal)
             .Select(x => (Name: x.Key, Rows: RaceRecording.Rows(connection, $"SELECT * FROM \"{x.Key}\"{Order(connection, x.Key)}")
                 .Select(row => row.Where(value => known?[x.Key].Contains(value.Column) != false).ToArray()).ToArray())).ToArray();
+    }
+
+    private static EventFileText FromTables((string Name, (string Column, object? Value)[][] Rows)[] tables, string? version)
+    {
+        var result = new EventFileText(version ?? ProductInfo.Version);
         foreach (var (name, rows) in tables)
         {
             for (var i = 0; i < rows.Length; i++)

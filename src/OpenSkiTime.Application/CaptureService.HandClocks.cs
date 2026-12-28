@@ -11,6 +11,7 @@ public sealed partial class CaptureService
     private volatile Task _handClockTask = Task.CompletedTask;
     private volatile bool _handClockExpected;
     private readonly HashSet<AuxiliaryTimingRole> _handClockConnecting = [];
+    private readonly HashSet<AuxiliaryTimingRole> _configuredHands = [];
     private readonly Dictionary<AuxiliaryTimingRole, string> _handClockErrors = [];
     private readonly List<CaptureOptions> _handDevices = [];
     private DateOnly _handClockDate;
@@ -38,14 +39,21 @@ public sealed partial class CaptureService
             _handClockErrors.Clear(); _handClockConnecting.Clear();
             foreach (var (role, error) in settings.Errors.Where(x => x.Key.IsHand))
             { _handClockErrors[HandRole(role)] = "settings: " + error; }
-            _handClockExpected = configuration.HasHandClock || _handClockErrors.Count != 0;
+            _configuredHands.Clear();
+            _configuredHands.UnionWith(configuration.HandClocks.Select(x => HandRole(x.Role)));
+            _configuredHands.UnionWith(_handClockErrors.Keys);
+            _handClockExpected = _configuredHands.Count != 0;
         }
         if (!_handClockExpected) { HandStatusChanged?.Invoke(); return; }
         since ??= clock.GetUtcNow();
         var devices = new List<(AuxiliaryTimingRole Role, TimingCaptureSource Source)>();
         foreach (var role in configuration.HandClocks.Select(x => HandRole(x.Role)))
         {
-            try { devices.Add((role, HandCapture(configuration, role, date, since, workspace.Environment.NewId().ToString("N")))); }
+            try
+            {
+                var device = HandCapture(configuration, role, date, since, workspace.Environment.NewId().ToString("N"));
+                devices.Add((role, device with { SavedCredentialsOnly = settings.SavedCredentialsOnly }));
+            }
             catch (DomainValidationException ex) { lock (_clockStatus) { _handClockErrors[role] = "settings: " + ex.Message; } }
         }
         lock (_clockStatus) { foreach (var device in devices) { _handClockConnecting.Add(device.Role); } }
@@ -166,7 +174,7 @@ public sealed partial class CaptureService
         lock (_clockStatus)
         {
             _handClockGeneration++;
-            _handClockExpected = false; _handClockConnecting.Clear(); _handClockErrors.Clear();
+            _handClockExpected = false; _handClockConnecting.Clear(); _handClockErrors.Clear(); _configuredHands.Clear();
         }
     }
 

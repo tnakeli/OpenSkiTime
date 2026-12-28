@@ -191,10 +191,14 @@ public sealed partial class MainViewModel
         }
     }
 
+    private TimingRoleConfiguration? _savedTimingPreferences;
+    private bool _timingSettingsNotSaved;
+
     public void LoadTimingPreferences()
     {
         _knownTimys = timingPreferencesStore?.LoadKnownTimys() ?? _knownTimys;
         if (timingPreferencesStore?.LoadWithNotes() is not { } loaded) { return; }
+        _savedTimingPreferences = loaded.Configuration;
         ApplyTimingConfiguration(loaded.Configuration, primary: true, backup: true);
         _reportTimyNumbers = ReportTimyNumbers(); // already in the report equipment, or changed there by the operator
         _timingConfigured = true;

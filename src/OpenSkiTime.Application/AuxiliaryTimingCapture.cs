@@ -144,6 +144,13 @@ public interface IAuxiliaryTimingStore
     Task EndAuxiliaryCaptureAsync(Guid sessionId, DateTimeOffset at, CancellationToken ct = default);
     Task<AuxiliaryCaptureSession> SwitchAuxiliaryCaptureAsync(Guid sessionId, Guid listId, DateTimeOffset at,
         CancellationToken ct = default) => throw new NotSupportedException("This auxiliary store cannot switch runs during capture.");
+    async Task<IReadOnlyList<AuxiliaryCaptureSession>> SwitchAuxiliaryCaptureGroupAsync(IReadOnlyList<Guid> previousSessionIds,
+        Guid listId, DateTimeOffset at, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(previousSessionIds);
+        if (previousSessionIds.Count != 1) { throw new NotSupportedException("This store cannot switch several auxiliary devices together."); }
+        return [await SwitchAuxiliaryCaptureAsync(previousSessionIds[0], listId, at, ct)];
+    }
     // Every capture session of the series (A and supporting clocks) as RunWindows. Session metadata only.
     Task<IReadOnlyList<RunWindow>> ReadRunWindowsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RunWindow>>([]);
 }
@@ -160,6 +167,7 @@ public sealed record AuxiliaryCaptureState(AuxiliaryTimingRole Role, Guid? ListI
     // False once every device source of an active capture has ended (transport failure or a completed source): the
     // capture still holds its saved input but receives nothing until it is reconnected.
     public bool IsReceiving { get; init; }
+    public bool IsStopping { get; init; }
     // ALGE Results readings are held back (saved, not shown) until the run windows can be read again (RunWindows).
     public bool EvidenceHeld { get; init; }
 }
@@ -302,6 +310,7 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                         { SessionId = sessions[0].Capture.Id, Options = sessions[0].Capture.Options,
                           AllOptions = sessions.Select(x => x.Capture.Options).ToArray(), Signals = IsActive ? _signals.Values.ToArray() : [],
                           IsReceiving = _producer is { IsCompleted: false } && !_cancel.IsCancellationRequested,
+                          IsStopping = IsActive && _cancel.IsCancellationRequested,
                           EvidenceHeld = !Volatile.Read(ref _windowsKnown) };
                 }
             }
@@ -394,19 +403,18 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                         if (wrapped.Observation.Kind != ObservationKind.Information || observation.ReceivedAt is null) { _observations.Add(wrapped); }
                     }
                     ReleaseHeld();
+                    packet.Processed?.TrySetResult();
                 }
                 if (change is not null && !_decoders.HasPendingInput)
                 {
                     try
                     {
-                        var nextSessions = new AuxiliaryCaptureSession[sessions.Length];
-                        for (var i = 0; i < sessions.Length; i++)
-                        {
-                            AuxiliaryCaptureSession? next = null;
-                            var previousId = sessions[i].Capture.Id; var nextListId = change.ListId; var changedAt = clock.GetUtcNow();
-                            await DurableAsync(async () => { next = await store.SwitchAuxiliaryCaptureAsync(previousId, nextListId, changedAt); });
-                            nextSessions[i] = next!;
-                        }
+                        var previousIds = sessions.Select(x => x.Capture.Id).ToArray();
+                        var changedAt = clock.GetUtcNow();
+                        var target = change.ListId;
+                        AuxiliaryCaptureSession[] nextSessions = [];
+                        await DurableAsync(async () => nextSessions =
+                            (await store.SwitchAuxiliaryCaptureGroupAsync(previousIds, target, changedAt)).ToArray());
                         switchedAt = System.Diagnostics.Stopwatch.GetTimestamp();
                         foreach (var set in prior) { set.Clear(); }
                         _decoders.Clear(); _observations.Clear(); _held.Clear(); Array.Clear(sequences);
@@ -508,7 +516,7 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
 
         public void RetryStorage()
         {
-            if (_writer?.IsFaulted == true) { return; }
+            if (_fault is null || _writer?.IsFaulted == true) { return; }
             _failed = NewSignal(); _fault = null; _retry.TrySetResult();
         }
         public void RequestStop()

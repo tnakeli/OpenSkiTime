@@ -16,22 +16,35 @@ public sealed partial class CaptureService
         return list;
     }
 
-    public async Task<bool> OpenRunAsync(StartListRevision list, bool entering, bool followOrder)
+    public Task<bool> OpenRunAsync(StartListRevision list, bool entering, bool followOrder)
+        => OpenRunCoreAsync(list, entering, followOrder, fromClient: false, CancellationToken.None);
+
+    public Task<bool> OpenRunFromClientAsync(StartListRevision list, bool entering, bool followOrder, CancellationToken ct = default)
+        => OpenRunCoreAsync(list, entering, followOrder, fromClient: true, ct);
+
+    private async Task<bool> OpenRunCoreAsync(StartListRevision list, bool entering, bool followOrder, bool fromClient, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(list);
         var timing = VisibleTiming();
-        if (entering && timing.IsActive && timing.ListId is not null) { await timing.HoldAllAsync(); }
+        if (entering && timing.IsActive && timing.ListId is not null) { await timing.HoldAllAsync(ct); }
         var changingRun = timing.ListId != list.Id;
-        if (changingRun || !timing.IsActive) { await SelectTimingRunAsync(timing, list.Id); }
+        if (changingRun || !timing.IsActive)
+        {
+            if (fromClient && !entering && changingRun) { CheckClientLeave(); }
+            lock (_clockStatus) { _desiredRun = list.Id; }
+            try { await SelectTimingRunAsync(timing, list.Id, fromClient, ct); }
+            finally { lock (_clockStatus) { if (_desiredRun == list.Id) { _desiredRun = null; } } }
+        }
         else if (timing.ReadProjection()?.List.Plan.Competition.IntermediateCount !=
             workspace.Session.Series?.Competitions.Single(x => x.Id == list.Plan.CompetitionId).Values.IntermediateCount)
-        { await timing.RefreshIntermediateCountAsync(); }
+        { await timing.RefreshIntermediateCountAsync(ct); }
         if (changingRun && timing.IsActive && workspace.Auxiliary is { } auxiliary
             && auxiliary.State(AuxiliaryTimingRole.B) is { IsActive: true, Live: true })
         { QueueLiveBackupRunSwitch(auxiliary, list.Id); }
         if (changingRun && timing.IsActive) { QueueLiveHandRunSwitches(); }
-        await timing.FollowStartOrderAsync(followOrder);
-        if (entering || changingRun) { await timing.HoldAllAsync(); }
+        await timing.FollowStartOrderAsync(followOrder, CancellationToken.None);
+        if (entering || changingRun) { await timing.HoldAllAsync(CancellationToken.None); }
+        if (!fromClient && (entering || changingRun)) { await RecordDesktopAsync(new(list.Id, TimingAction.Open)); }
         return changingRun;
     }
 
@@ -41,25 +54,50 @@ public sealed partial class CaptureService
         if (timing.IsActive) { await timing.HoldAllAsync(); }
     }
 
-    // Changing runs while timing is received keeps the device open. A run the running capture cannot continue into (for
-    // example one with training times) is still opened; the view then says why nothing is received.
-    private async Task SelectTimingRunAsync(TimingWorkspace timing, Guid listId)
+    // A client's live switch must be atomic. Never turn a refusal (including an obsolete
+    // revision or incompatible input) into permission to stop and open the rejected run.
+    private async Task SelectTimingRunAsync(TimingWorkspace timing, Guid listId, bool fromClient, CancellationToken ct)
     {
+        // A failed restart of A can leave B and the hands protecting the old run. Without
+        // a primary session there is no live switch to follow, so drain them before selection.
+        var supportingOnly = !timing.IsActive && timing.ListId != listId &&
+            (HasLiveClocks || !_backupClockTask.IsCompleted || !_handClockTask.IsCompleted);
+        if (fromClient && (timing.IsActive || supportingOnly))
+        {
+            if (timing.IsReceiving)
+            {
+                try { await timing.SwitchFromClientAsync(listId, ct); return; }
+                catch (DomainValidationException ex)
+                { throw new TimingBlockedException(ex.Message + " The active run has been kept. Check Timing before stopping it."); }
+            }
+            await StopFromClientAsync(ct);
+            await timing.SelectRunAsync(listId, ct);
+            return;
+        }
+        if (supportingOnly) { await StopBeforeSelectionAsync(); }
         try
         {
-            var change = timing.SelectRunAsync(listId);
+            var change = timing.SelectRunAsync(listId, ct);
             var waits = !change.IsCompleted && timing.IsReceivingDeviceMemory;
             if (waits) { WaitingForMemory?.Invoke(true); }
             await change;
             if (waits) { WaitingForMemory?.Invoke(false); }
         }
         // Input the source had received but not delivered keeps the run: stopping to change it anyway would lose its place.
-        catch (Exception ex) when (ex is DomainValidationException or SeriesFileException && ex.InnerException is not TimingInputUndeliveredException
+        catch (Exception ex) when (!fromClient && ex is DomainValidationException or SeriesFileException && ex.InnerException is not TimingInputUndeliveredException
             && timing is { IsActive: true, Fault: null, Snapshot: { } snapshot } && RaceFlow.OnCourse(snapshot).Count == 0)
         {
-            await StopAsync();
-            await timing.SelectRunAsync(listId);
+            await StopBeforeSelectionAsync();
+            await timing.SelectRunAsync(listId, ct);
         }
+    }
+
+    private async Task StopBeforeSelectionAsync()
+    {
+        await StopAsync();
+        await Task.WhenAll(_backupClockTask, _handClockTask);
+        if (HasLiveClocks)
+        { throw new SeriesFileException("A clock is still saving input for this run. Check storage before changing runs."); }
     }
 
     public Task ConfigureActiveRunAsync(Guid listId, TimingRoleConfiguration settings)
@@ -103,18 +141,43 @@ public sealed partial class CaptureService
         return note;
     }
 
-    public Task FollowStartOrderAsync(bool follow) => VisibleTiming().FollowStartOrderAsync(follow);
+    private Task RecordDesktopAsync(TimingOperation operation)
+        => workspace.RecordTimingOperationAsync(workspace.NewCommand(), operation, RequestEvent.Committed);
 
-    public Task TogglePositionAsync(int channel)
+    public async Task FollowStartOrderAsync(bool follow)
+    {
+        var timing = VisibleTiming();
+        var list = timing.ListId;
+        await timing.FollowStartOrderAsync(follow);
+        if (list is { } id) { await RecordDesktopAsync(new(id, TimingAction.Follow, Enabled: follow)); }
+    }
+
+    public async Task TogglePositionAsync(int channel)
     {
         var timing = VisibleTiming();
         if (channel is < 0 or >= 22) { throw new DomainValidationException("Choose a configured timing position."); }
         if (channel >= 2 && !timing.ActiveCaptureOptions.Any(x => x.Channel(channel) is not null))
         { throw new DomainValidationException($"Configure the channel for intermediate {channel - 1} in Settings, then reconnect timing."); }
-        return timing.ExpectAsync(channel, null, !timing.IsHeld(channel));
+        var list = timing.ListId;
+        var hold = !timing.IsHeld(channel);
+        await timing.ExpectAsync(channel, null, hold);
+        await RecordDesktopAsync(new(list!.Value, hold ? TimingAction.Hold : TimingAction.Resume, Position: channel));
     }
 
-    public Task ExpectFinishAsync(int bib) => VisibleTiming().ExpectAsync(1, bib);
+    public async Task ExpectFinishAsync(int bib)
+    {
+        var timing = VisibleTiming();
+        var list = timing.ListId;
+        await timing.ExpectAsync(1, bib);
+        await RecordDesktopAsync(new(list!.Value, TimingAction.Expect, Position: 1, Bib: bib));
+    }
 
-    public Task ArmAsync(int? start, int? finish) => VisibleTiming().ArmAsync(start, finish);
+    public async Task ArmAsync(int? start, int? finish, int? position = null)
+    {
+        var timing = VisibleTiming();
+        var list = timing.ListId ?? throw new DomainValidationException("Choose a timing run first.");
+        await timing.ArmAsync(start, finish);
+        await RecordDesktopAsync(new(list, position is null ? TimingAction.Clear : TimingAction.Expect,
+            Position: position, Bib: position == 0 ? start : finish));
+    }
 }

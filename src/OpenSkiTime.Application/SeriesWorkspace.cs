@@ -62,8 +62,7 @@ public sealed class SeriesConflictException() : Exception("The series changed si
 
 public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecoderFactory? timingDecoders = null, RaceEnvironment? environment = null) : IAsyncDisposable
 {
-    // Until the capture service can make a coordinated transition, only the operator can
-    // leave Timing or switch files with an active, stopping or faulted timing source.
+    // File replacement without a coordinated stop (for example a Ski-Alp-Pro import) requires idle capture outside Timing.
     public bool CanSwitchFileFromClient => !Session.TimingVisible && Timing is not ({ IsActive: true } or
         { IsReceiving: true } or { IsStopping: true } or { Pending: > 0 } or { Fault: not null }) &&
         (Auxiliary is not { } support || !Enum.GetValues<AuxiliaryTimingRole>()

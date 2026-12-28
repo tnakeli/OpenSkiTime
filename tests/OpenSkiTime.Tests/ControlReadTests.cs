@@ -77,6 +77,9 @@ public sealed class ControlReadTests : IDisposable
             ["startlists.list"] = race, ["startlists.show"] = run, ["startlists.evidence"] = run,
             ["startlists.preview"] = run,
             ["timing.state"] = null, ["timing.ranking"] = run, ["timing.competitor"] = new { bib = 1 },
+            ["timing.history"] = run,
+            ["timing.eet-preview"] = new { run.competition, run.run, list = list.Id, bib = 1, position = "start",
+                source = "HandTime", time = "10:00:00.15", reason = "Missing start" },
             ["timing.timestamps"] = run, ["timing.clocks"] = null, ["devices.list"] = null,
             ["raceinfo.show"] = race, ["results.show"] = race, ["results.penalty"] = race, ["results.files"] = race,
             ["report.show"] = race, ["report.missing"] = race, ["report.files"] = race,
@@ -94,7 +97,7 @@ public sealed class ControlReadTests : IDisposable
                 Assert.Equal(ControlErrors.Blocked, answer.Error!.Code);
                 continue;
             }
-            if (name is "results.penalty" or "import.preview" or "backups.settings" or "categories.preset" or "copy.preview" or
+            if (name is "timing.eet-preview" or "results.penalty" or "import.preview" or "backups.settings" or "categories.preset" or "copy.preview" or
                 "skialp.preview" or "lookups.show" or "points.search" or "points.preview" or "startlists.preview")
             { Assert.Equal(ControlErrors.Blocked, (await Send(name, args)).Error!.Code); continue; }
             var result = await Read(name, args);
@@ -392,14 +395,14 @@ public sealed class ControlReadTests : IDisposable
     private async Task CheckClientsOnCourseAsync(JsonElement state)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        using var cli = ControlPipeTests.StartClient(_folder.FullName, "timing", "state", "--json");
+        using var cli = ControlProcess.Start(_folder.FullName, "timing", "state", "--json");
         var output = await cli.StandardOutput.ReadToEndAsync(timeout.Token);
         await cli.WaitForExitAsync(timeout.Token);
         Assert.Equal(0, cli.ExitCode);
         var expected = state.GetProperty("onCourse")[0].GetProperty("athlete");
         Assert.Equal(expected.GetRawText(), OnCourse(output).GetRawText());
 
-        using var server = ControlPipeTests.StartClient(_folder.FullName, "mcp");
+        using var server = ControlProcess.Start(_folder.FullName, "mcp");
         try
         {
             await server.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"race","version":"1"}}}""");

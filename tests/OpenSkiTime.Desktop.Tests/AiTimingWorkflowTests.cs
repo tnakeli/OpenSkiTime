@@ -1,0 +1,145 @@
+using System.Text.Json;
+using Avalonia.Headless.XUnit;
+using OpenSkiTime.AiControl;
+using OpenSkiTime.Application;
+using OpenSkiTime.Desktop;
+using OpenSkiTime.Timing;
+using Xunit;
+
+namespace OpenSkiTime.Tests;
+
+public partial class DesktopWorkflowTests
+{
+    [AvaloniaFact]
+    public async Task AiTimingUsesSavedDevicesGuardsPositionsAndDoesNotRepeatAnImpulseOrStop()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            var devices = new TimingPreferencesStore(local);
+            var roles = new[] { "Start", "Finish", "BackupStart", "BackupFinish", "HandStart", "HandFinish" };
+            var (workspace, vm) = await CreateTimingRunAsync(root, uiPreferencesStore: preferences, timingPreferencesStore: devices);
+            await using var lifetime = workspace;
+            using var window = vm;
+            vm.LoadUiPreferences();
+            var timing = workspace.Timing!;
+            var list = timing.ListId!.Value;
+            await vm.ShowCompetitorsCommand.ExecuteAsync(null);
+            await vm.TimingListeningTask;
+            Assert.False(timing.IsActive);
+
+            async Task<ControlReply> Configure(int threshold)
+            {
+                var request = Guid.NewGuid();
+                var settings = await ControlCall(local, "devices.list", new { });
+                var rows = roles.Select((role, i) => new { role, source = "Simulator", channel = i % 2 });
+                return await ControlCall(local, "devices.configure", new { request_id = request, basis = settings.Basis,
+                    assignments = JsonSerializer.Serialize(rows), start_ms = threshold }, request);
+            }
+            Assert.Null((await Configure(60)).Error);
+            Assert.Equal(60, vm.BackupStartWarningMilliseconds);
+            Assert.Equal(6, devices.Load()!.Assignments.Count);
+
+            async Task<Dictionary<string, object>> Args(object? more = null)
+            {
+                var state = await ControlCall(local, "timing.state", new { competition = "SL", run = 1, list });
+                Assert.Null(state.Error);
+                var args = new Dictionary<string, object> { ["request_id"] = Guid.NewGuid(), ["basis"] = state.Basis!,
+                    ["competition"] = "SL", ["run"] = 1, ["list"] = list };
+                if (more is not null)
+                {
+                    foreach (var item in JsonSerializer.SerializeToElement(more).EnumerateObject()) { args[item.Name] = item.Value; }
+                }
+                return args;
+            }
+            Task<ControlReply> Send(string command, Dictionary<string, object> args)
+                => ControlCall(local, "timing." + command, args, (Guid)args["request_id"]);
+            async Task Change(string command, object? more = null)
+                => Assert.Null((await Send(command, await Args(more))).Error);
+
+            await Change("open");
+            Assert.True(vm.IsTimingSection);
+            Assert.True(timing.IsReceiving);
+            await WaitTimingAsync(vm, () => Enum.GetValues<AuxiliaryTimingRole>().All(x => workspace.Auxiliary!.State(x).IsReceiving));
+            Assert.Equal(ControlErrors.Blocked, (await Configure(70)).Error?.Code);
+            Assert.Equal(60, devices.Load()!.BackupWarnings.StartWarningMilliseconds);
+            var hand = workspace.Auxiliary!.State(AuxiliaryTimingRole.HandFinish).SessionId;
+            var partner = workspace.Auxiliary.State(AuxiliaryTimingRole.HandStart).SessionId;
+            Assert.Equal(ControlErrors.Blocked, (await Send("reconnect", await Args(new { role = "HandFinish" }))).Error?.Code);
+            await Change("restart", new { role = "HandFinish" });
+            Assert.NotEqual(hand, workspace.Auxiliary.State(AuxiliaryTimingRole.HandFinish).SessionId);
+            Assert.Equal(partner, workspace.Auxiliary.State(AuxiliaryTimingRole.HandStart).SessionId);
+            var app = await ControlCall(local, "app.status");
+            var retry = Guid.NewGuid();
+            Assert.Null((await ControlCall(local, "timing.retry-storage",
+                new { request_id = retry, basis = app.Basis, role = "B" }, retry)).Error);
+            var bib = timing.Snapshot!.StartOrder[0];
+            var held = await Args(new { position = "start", bib });
+            Assert.Equal(ControlErrors.Blocked, (await Send("expect", held)).Error?.Code);
+            Assert.True(timing.IsHeld(0));
+            var stale = await Args(new { position = "start" });
+            await Change("resume", new { position = "start" });
+            Assert.Equal(ControlErrors.Conflict, (await Send("hold", stale)).Error?.Code);
+            await Change("expect", new { position = "start", bib });
+            await Change("follow", new { enabled = true });
+            await Change("simulation-clock", new { enabled = false });
+            Assert.False(vm.IsSimulationClockRunning);
+            var start = await Args(new { position = "start", role = "A", time = "11:12:13.1234567" });
+            Assert.Null((await Send("pulse", start)).Error);
+            Assert.Null((await Send("pulse", start)).Error);
+            Assert.Equal(1, timing.SavedPackets);
+            Assert.Equal(bib, Assert.Single(RaceFlow.OnCourse(timing.Snapshot!)).Bib);
+            Assert.Equal(ControlErrors.Blocked, (await Send("stop", await Args())).Error?.Code);
+            Assert.Equal(ControlErrors.Blocked, (await Send("restart", await Args(new { role = "B" }))).Error?.Code);
+            Assert.True(timing.IsReceiving);
+            await Change("pulse", new { position = "start", role = "B", time = "11:12:13.2250000" });
+            await WaitTimingAsync(vm, () => vm.CanIgnoreBackupWarning);
+            var clocks = await ControlCall(local, "timing.clocks", new { competition = "SL", run = 1, list });
+            var key = clocks.Result!.Value.GetProperty("context").GetProperty("warnings").GetProperty("key").GetString();
+            var ignore = await Args(new { warnings = "stale", basis = clocks.Basis });
+            Assert.Equal(ControlErrors.Conflict, (await Send("ignore-warning", ignore)).Error?.Code);
+            Assert.True(vm.CanIgnoreBackupWarning);
+            Assert.Null((await Send("ignore-warning", await Args(new { warnings = key, basis = clocks.Basis }))).Error);
+            Assert.False(vm.CanIgnoreBackupWarning);
+            await Change("pulse", new { position = "start", role = "HandStart", time = "11:12:13.1610000" });
+            await Change("pulse", new { position = "finish", role = "HandFinish", time = "11:13:13.1900000" });
+            await Change("resume", new { position = "finish" });
+            await Change("pulse", new { position = "finish", role = "A", time = "11:13:13.1334567" });
+            Assert.Equal(6001L, timing.Snapshot!.Results.Single(x => x.Bib == bib).Hundredths);
+            await Change("clear");
+            var stop = await Args();
+            Assert.Null((await Send("stop", stop)).Error);
+            Assert.False(timing.IsActive);
+            Assert.False(workspace.Auxiliary!.IsActive);
+            Assert.Equal(3, (await workspace.ReadAuxiliaryTimingAsync(list)).Packets.Count);
+            await Change("start");
+            Assert.Null((await Send("stop", stop)).Error);
+            Assert.True(timing.IsReceiving);
+            Assert.True(timing.IsHeld(0));
+            Assert.True(timing.IsHeld(1));
+            await Change("stop");
+            var pulses = await workspace.ReadTimingAsync(list);
+            Assert.Equal(2, pulses.Packets.Count);
+            Assert.Contains("11:12:13.1234567", System.Text.Encoding.ASCII.GetString(pulses.Packets[0].Bytes), StringComparison.Ordinal);
+
+            // A second window changed the saved settings while this window still has the old editors.
+            var changed = devices.Load()! with { BackupWarnings = new(70, 120, 6) };
+            new TimingPreferencesStore(local).Save(changed);
+            Assert.Equal(ControlErrors.Conflict, (await Send("open", await Args())).Error?.Code);
+            Assert.False(timing.IsActive);
+            vm.BackupStartWarningMilliseconds = 80;
+            Assert.False(vm.SaveTimingSettings());
+            Assert.Equal(80, vm.BackupStartWarningMilliseconds);
+            Assert.Equal(70, devices.Load()!.BackupWarnings.StartWarningMilliseconds);
+            Assert.Equal(ControlErrors.Blocked, (await Configure(90)).Error?.Code);
+            Assert.Equal(ControlErrors.Blocked, (await Send("open", await Args())).Error?.Code);
+            Assert.Equal(ControlErrors.Blocked, (await Send("start", await Args())).Error?.Code);
+            Assert.False(timing.IsActive);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+}

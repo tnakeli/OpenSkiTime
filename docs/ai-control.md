@@ -61,11 +61,11 @@ While a competition is selected in the Live panel, a client cannot redirect that
 
 Read `app.status` in the intended window first. Use its basis with `series.open`, `series.create`, `series.close` or `series.backup`. Give the open event ID for a close or backup. Creation uses the same default age classes as the application. An older supported file requires `series.upgrade`, which backs up the original before upgrading and opening it. Check the file path on the approval card.
 
-Use `app.navigate` with that window's status basis to show a view. An optional competition selects the race for Results, PDF Factory or Timing Report. Use `StartLists` with a competition and run to display a list, or `RunInput` with a later run to show its input. Settings opens on Backups. Choose TimingDevices explicitly to open the signal monitor. A view change is blocked while Timing is open, a dialog is active or the operator is editing. Read the status again after the operator has finished.
+Use `app.navigate` with that window's status basis to show a view. An optional competition selects the race for Results, PDF Factory or Timing Report. Use `StartLists` with a competition and run to display a list, or `RunInput` with a later run to show its input. Settings opens on Backups. Choose TimingDevices explicitly to open the signal monitor. A view change is blocked while a competitor is on course, a dialog is active or the operator is editing. Read the status again after the operator has finished.
 
 Read `backups.settings` before using `backups.configure`. Choose an existing local folder separate from the event file. Read `categories.preset` before copying a set of age classes. `categories.store` saves the event's rules for reuse on this computer. `categories.load` replaces the event's rules with that set. Check the direction of the copy before approving it.
 
-Use absolute local paths outside the application, settings and automatic backup directories. Choose a new name for each event or portable backup. An agent cannot leave Timing, switch files during capture, respond to a dialog or discard pending edits. If SQLite still has unsaved pages beside the file, open it in the desktop application first.
+Use absolute local paths outside the application, settings and automatic backup directories. Choose a new name for each event or portable backup. Switching files drains capture under the same rules as leaving Timing. An agent cannot respond to a dialog or discard pending edits. If SQLite still has unsaved pages beside the file, open it in the desktop application first.
 
 Use `copy.sources` to find another race in this event or give the path of a separate event file. With `copy.preview`, specify the source ID, destination competition and one group of settings. Review all pages, including any fields that become blank. For CategoryRules, give the other event's path and omit both races. Use the same options and preview basis with `copy.apply`. The operator can approve the copy only while the data still matches the preview.
 
@@ -97,9 +97,41 @@ Once the previous run has started, later lists can use its saved results. If the
 
 To edit an unlocked list, use its ID, competition, run and `startlists.show` basis. `startlists.bibs` numbers Run 1 in the current order, skipping the specified bibs. `startlists.move` keeps the starter's bib. Supply a reason and, for the first two runs, the Jury reference. OpenSkiTime records the operator and time.
 
+## Timing and devices
+
+Use `devices.list` to see the saved roles, available serial ports and USB choices. The clock status shows the desired and actual run, pending switches, unsaved input, connection state and recovery action for A, B and each hand clock. A read never connects a device. For an ALGE Results role, `devices.fetch` uses that role's saved account. Read its reply with `lookups.show`. Enter passwords only in the application.
+
+To change devices, stop all clocks, finish device reads and leave the device editor. Use the basis from `devices.list` and pass the **complete** set of roles to `devices.configure` as a JSON string in `assignments`. Omitting an optional role removes it. Omitted warning limits keep their saved values. For example, to train with a simulator and one intermediate, use
+
+```json
+[{"role":"Start","source":"Simulator","channel":0},{"role":"Finish","source":"Simulator","channel":1},{"role":"i1","source":"Simulator","channel":2}]
+```
+
+Channels range from 0 to 8. For Timy USB, omit `usbId` for the first available device or use a listed ID. For MT1 serial, use the COM port and baud rate. An ALGE Results assignment uses `accountFrom` with a saved role name and `deviceId` with the selected MT1 ID. A replay uses an absolute local path to a growing ALGE ASCII file with extension `.txt`, `.alge`, `.csv` or `.log`. The [device settings](settings.md) rules for shared devices, independent clocks and training sources apply.
+
+### Run a race
+
+1. Read `timing.state` with the competition, run and start list ID. Repeat this read before each change to the run. Use the returned basis with the same target and a new request ID. The MCP shortcuts `control_timing` and `correct_timing` take a command name and an arguments object.
+2. Use `timing.open` to show the run and connect the saved devices. Check `devices.list` before proceeding. Finish device edits first. If another window changed the saved settings, reopen the application to load them. A refused live switch keeps the current run. An open run can be disconnected, for example when it contains real times and the selected device is a simulator. Use `timing.start` to connect a stopped run in the Timing view. Opening a run, starting capture and changing runs put every position on **HOLD**.
+3. Use `timing.resume` with `position` set to `start`, `finish` or an intermediate such as `i1`. Set `timing.follow` to follow the queues automatically or use `timing.expect` for a specific bib or forerunner letter. Expect refuses a held position. `timing.clear` clears the armed start and finish. `timing.hold` keeps receiving and recording impulses without assigning them from that position's queue.
+4. For training, `timing.pulse` sends one simulated impulse to a connected simulator. Give the clock role, position and exact time of day, for example `11:03:00.1234567`. `timing.simulation-clock` runs or pauses the simulator display.
+5. Use `timing.stop` to finish receiving and save outstanding input. An agent cannot stop, restart a receiving clock, leave Timing, switch files or change runs with a competitor on course. The application checks earlier input in the capture queue first. If blocked, ask the operator to handle it in the application. An unassigned impulse alone does not prevent leaving.
+
+Use `timing.retry-storage` with the `app.status` basis and the affected role to retry saving, even after A has stopped. If saving failed while restarting a supporting clock, retrying finishes closing the old session. Check `devices.list` and use `timing.reconnect` for the disconnected reader. Use `timing.restart` for a receiving clock. Each targets one role.
+
+If A fails to restart, the supporting clocks can keep recording the current run. Changing runs then waits for their input to be saved and their sessions to close. Check the actual run of each supporting clock after a switch. Use `timing.clocks` to compare evidence. To dismiss the current B warnings, use that read's basis and `context.warnings.key` as `warnings` with `timing.ignore-warning`. New warnings stay visible.
+
+### Corrections and evidence
+
+Use `timing.timestamps` to find the impulse key for `timing.signal`. Check the bib and exact device ticks before assigning, moving, releasing or ignoring an impulse. Use `timing.classify` for a status, `timing.return` to return a racer to the start queue, `timing.reorder` for a waiting racer and `timing.time` for an exact elapsed time in hundredths. `timing.timestamp` adds an unassigned timestamp. `timing.enter` records a hand or device time and its reference. Give the reason for the correction. Use the decision ID from `timing.history` with `timing.undo` or its MCP shortcut `undo_change`. Undo adds a new decision and preserves the earlier evidence.
+
+For an equivalent electronic time, call `timing.eet-preview` with the target bib, position, source and reason. Check the reference pairs, exclusions and calculated time. Use that preview's basis and the same inputs with `timing.eet`. If evidence changed, inspect a fresh calculation before saving.
+
+Use `timing.late-entry` to add a competitor to Run 1 with a bib, position and the required Jury details. Use `raceinfo.forerunner` with `copy-first` to copy the saved Run 1 group into a later run. To switch from training to real timing, leave Timing and request `timing.set-aside`. After approval, read the new list ID. Training evidence stays on the previous revision.
+
 ## Operator inventory
 
-The desktop tests compare the tables below with the compiled relay commands of the desktop and live control panel, including commands on individual rows. The core tests call every catalogue entry through the pipe with a synthetic race. The UI rows cover interactions without a relay command. Review those manually when an editor, dialog, gesture or keyboard shortcut changes.
+The desktop tests compare the tables below with the compiled relay commands of the desktop and live control panel, including commands on individual rows. The core and desktop tests call catalogue entries through the pipe with synthetic races. The UI rows cover interactions without a relay command. Review those manually when an editor, dialog, gesture or keyboard shortcut changes.
 
 A milestone number points to the [remaining work](ai-control-plan.md#11-order-of-work). For an implemented action, give its catalogue name, risk and test. For an exclusion give the reason. After a catalogue change, build the CLI in Release mode and run `node scripts/ai-control.mjs --write` from the repository root.
 
@@ -130,6 +162,11 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `UI/Draw revision` | List start list revisions | `startlists.list` | Read | ControlReadTests |
 | `UI/Start order` | Read bibs and starting positions | `startlists.show` | Read | ControlReadTests |
 | `UI/Draw history` | Check the draw seed and evidence | `startlists.evidence` | Read | ControlReadTests |
+| `UI/Timing history` | Inspect saved decisions and references for undo | `timing.history` | Read | ControlReadTests |
+| `UI/EET calculation` | Check the proposed pairs, exclusions and calculated timestamp | `timing.eet-preview` | Read | ControlReadTests |
+| `UI/Clock restart` | Disconnect and reopen one receiving clock | `timing.restart` | Change | DesktopWorkflowTests |
+| `UI/Connect clocks` | Start timing on the selected run | `timing.start` | Change | DesktopWorkflowTests |
+| `UI/Disconnect clocks` | Drain clocks when nobody is on course | `timing.stop` | Change | DesktopWorkflowTests |
 | `UI/Timing board` | Inspect waiting, on-course and finished racers | `timing.state` | Read | ControlReadTests |
 | `UI/Ranking` | Inspect provisional standings | `timing.ranking` | Read | ControlReadTests |
 | `UI/Bib details` | Inspect one competitor’s times | `timing.competitor` | Read | ControlReadTests |
@@ -155,16 +192,16 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `UI/Import preview` | Review matches, blanks, entries and explicit clears | `import.preview` | Read | ControlReadTests |
 | `UI/Apply import` | Apply an accepted preview including changes to saved competitors | `import.apply` | Approval | ControlChangeTests |
 | `UI/Competitor grid` | Edit a row and recalculate its category | `competitors.save` | Change | ControlChangeTests |
-| `UI/Competitor late entry` | Add a late entry to an existing start list | Milestone 5b | — | — |
+| `UI/Competitor late entry` | Add a late entry to an existing start list | `timing.late-entry` | Change | ControlChangeTests |
 | `UI/Race information dialog` | Edit a run's start, course, setter and weather | `raceinfo.run` | Change | ControlChangeTests |
 | `UI/Report equipment` | Edit timing report equipment defaults in Race setup | Milestone 6b | — | — |
 | `UI/Draw block editor` | Preview groups, exclusions and bib ranges | `startlists.preview` | Read | ControlReadTests |
 | `UI/Order editor` | Replace a draw or drop manual moves | `startlists.redraw` | Approval | ControlChangeTests |
-| `UI/Timing drag and drop` | Reorder waiting racers or assign a signal to a racer | Milestone 5b | — | — |
-| `UI/Timing context menu` | Change classification, enter a time or calculate an EET | Milestone 5b | — | — |
-| `UI/Forerunner dialog` | Reorder forerunners by dragging | Milestone 5b | — | — |
-| `UI/Timing keyboard shortcuts` | Arm bibs, hold, resume and assign times | Milestone 5b | — | — |
-| `UI/Timing settings` | Edit device connections, roles, channels and replay file | Milestone 5b | — | — |
+| `UI/Timing drag and drop` | Reorder waiting racers or assign a signal to a racer | `timing.reorder` | Change | ControlChangeTests |
+| `UI/Timing context menu` | Change classification, enter a time or calculate an EET | `timing.classify` | Change | ControlChangeTests |
+| `UI/Forerunner dialog` | Reorder forerunners by dragging | `raceinfo.forerunner` | Change | ControlChangeTests |
+| `UI/Timing keyboard shortcuts` | Arm bibs, hold, resume and assign times | `timing.expect` | Change | DesktopWorkflowTests |
+| `UI/Timing settings` | Edit device connections, roles, channels and replay file | `devices.configure` | Change | DesktopWorkflowTests |
 | `UI/Result review dialog` | Review XML and test or send results | Milestone 6a | — | — |
 | `UI/Timing report editor` | Change receipt times and evidence sources | Milestone 6b | — | — |
 | `UI/Receipt dialog` | Drop or choose images and review the matches | Milestone 6b | — | — |
@@ -192,17 +229,17 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `LiveTimingChannel.StartCommand` | Start | Milestone 6d | — | — |
 | `LiveTimingChannel.StopCommand` | Stop | Milestone 6d | — | — |
 | `MainViewModel.AcceptReportImageMatchesCommand` | Accept report image matches | Milestone 6b | — | — |
-| `MainViewModel.AddBackupClockCommand` | Add backup clock | Milestone 5b | — | — |
-| `MainViewModel.AddHandClockCommand` | Add hand clock | Milestone 5b | — | — |
+| `MainViewModel.AddBackupClockCommand` | Add backup clock | `devices.configure` | Change | DesktopWorkflowTests |
+| `MainViewModel.AddHandClockCommand` | Add hand clock | `devices.configure` | Change | DesktopWorkflowTests |
 | `MainViewModel.AddReportReplacementCommand` | Add report replacement | Milestone 6b | — | — |
-| `MainViewModel.AddTimingForerunnerCommand` | Add timing forerunner | Milestone 5b | — | — |
-| `MainViewModel.AddTimingIntermediateCommand` | Add timing intermediate | Milestone 5b | — | — |
+| `MainViewModel.AddTimingForerunnerCommand` | Add timing forerunner | `raceinfo.forerunner` | Change | ControlChangeTests |
+| `MainViewModel.AddTimingIntermediateCommand` | Add timing intermediate | `devices.configure` | Change | DesktopWorkflowTests |
 | `MainViewModel.ApplyCompetitionHomologationCommand` | Apply competition homologation | `fis.course` | Change | ControlChangeTests |
 | `MainViewModel.ApplyDrawBlockToAllCommand` | Apply draw block to all | `startlists.prepare` | Change | ControlChangeTests |
-| `MainViewModel.ApplyFollowTimingOrderCommand` | Apply follow timing order | Milestone 5b | — | — |
+| `MainViewModel.ApplyFollowTimingOrderCommand` | Apply follow timing order | `timing.follow` | Change | DesktopWorkflowTests |
 | `MainViewModel.ApplyWeatherToRunCommand` | Apply weather to run | `weather.apply` | Change | ControlChangeTests |
-| `MainViewModel.ArmFinishCommand` | Arm finish | Milestone 5b | — | — |
-| `MainViewModel.ArmStartCommand` | Arm start | Milestone 5b | — | — |
+| `MainViewModel.ArmFinishCommand` | Arm finish | `timing.expect` | Change | DesktopWorkflowTests |
+| `MainViewModel.ArmStartCommand` | Arm start | `timing.expect` | Change | DesktopWorkflowTests |
 | `MainViewModel.AssignBibsCommand` | Assign bibs | `startlists.bibs` | Change | ControlChangeTests |
 | `MainViewModel.BackupCommand` | Backup | `series.backup` | Change | ControlChangeTests |
 | `MainViewModel.BrowseCompetitionHomologationsCommand` | Browse competition homologations | `fis.courses` | Change | ControlChangeTests |
@@ -217,15 +254,15 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.CancelSendToFisCommand` | Cancel send to FIS | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.CancelTimingForerunnersCommand` | Cancel timing forerunners | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.CancelUpdateDownloadCommand` | Cancel update download | Excluded because software and driver installation belongs to the operator | — | — |
-| `MainViewModel.ChangeObservationCommand` | Change observation | Milestone 5b | — | — |
+| `MainViewModel.ChangeObservationCommand` | Change observation | `timing.signal` | Change | ControlChangeTests |
 | `MainViewModel.CheckForUpdatesCommand` | Check for updates | Excluded because software and driver installation belongs to the operator | — | — |
 | `MainViewModel.CheckResultsSubmissionCommand` | Check results submission | Milestone 6a | — | — |
 | `MainViewModel.CheckTimingReportSubmissionCommand` | Check timing report submission | Milestone 6b | — | — |
 | `MainViewModel.ChooseAutomaticBackupFolderCommand` | Choose automatic backup folder | `backups.configure` | Approval | ControlChangeTests |
-| `MainViewModel.ClassifyTimingCommand` | Classify timing | Milestone 5b | — | — |
-| `MainViewModel.ClearArmedBibsCommand` | Clear armed bibs | Milestone 5b | — | — |
+| `MainViewModel.ClassifyTimingCommand` | Classify timing | `timing.classify` | Change | ControlChangeTests |
+| `MainViewModel.ClearArmedBibsCommand` | Clear armed bibs | `timing.clear` | Change | DesktopWorkflowTests |
 | `MainViewModel.ClearAuditFiltersCommand` | Clear audit filters | `audit.search` | Read | ControlReadTests |
-| `MainViewModel.ClearBackupClockCommand` | Clear backup clock | Milestone 5b | — | — |
+| `MainViewModel.ClearBackupClockCommand` | Clear backup clock | `devices.configure` | Change | DesktopWorkflowTests |
 | `MainViewModel.ClearCalendarFiltersCommand` | Clear calendar filters | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.ClearFisSearchCommand` | Clear FIS search | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.CloseDebugBundleReviewCommand` | Close debug bundle review | Excluded because diagnostics may include private data | — | — |
@@ -235,26 +272,26 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.CommitDeskChangesCommand` | Commit desk changes | `competitors.save` | Change | ControlChangeTests |
 | `MainViewModel.ConfirmSendTimingReportCommand` | Confirm send timing report | Excluded because only the operator confirms delivery | — | — |
 | `MainViewModel.ConfirmSendToFisCommand` | Confirm send to FIS | Excluded because only the operator confirms delivery | — | — |
-| `MainViewModel.CopyForerunnersFromRunOneCommand` | Copy forerunners from run one | Milestone 5b | — | — |
+| `MainViewModel.CopyForerunnersFromRunOneCommand` | Copy forerunners from run one | `raceinfo.forerunner` | Change | ControlChangeTests |
 | `MainViewModel.CopySelectedCompetitorCommand` | Copy selected competitor | Excluded because local presentation or clipboard only | — | — |
-| `MainViewModel.CorrectCompetitorFinishCommand` | Correct competitor finish | Milestone 5b | — | — |
-| `MainViewModel.CorrectLastFinishCommand` | Correct last finish | Milestone 5b | — | — |
-| `MainViewModel.CorrectTimingTimeCommand` | Correct timing time | Milestone 5b | — | — |
+| `MainViewModel.CorrectCompetitorFinishCommand` | Correct competitor finish | `timing.signal` | Change | ControlChangeTests |
+| `MainViewModel.CorrectLastFinishCommand` | Correct last finish | `timing.signal` | Change | ControlChangeTests |
+| `MainViewModel.CorrectTimingTimeCommand` | Correct timing time | `timing.time` | Change | ControlChangeTests |
 | `MainViewModel.CreateSeriesCommand` | Create series | `series.create` | Change | ControlChangeTests |
 | `MainViewModel.DiscardDeskChangesCommand` | Discard desk changes | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.DiscardRunInputCommand` | Discard run input | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.DownloadFisListCommand` | Download FIS list | `points.download` | Change | ControlChangeTests |
 | `MainViewModel.DownloadUpdateCommand` | Download update | Excluded because software and driver installation belongs to the operator | — | — |
 | `MainViewModel.DrawSelectedBlockAgainCommand` | Draw selected block again | `startlists.block` | Approval | ControlChangeTests |
-| `MainViewModel.ExpectSelectedCommand` | Expect selected | Milestone 5b | — | — |
-| `MainViewModel.FetchAlgeDevicesCommand` | Fetch ALGE devices | Milestone 5b | — | — |
+| `MainViewModel.ExpectSelectedCommand` | Expect selected | `timing.expect` | Change | DesktopWorkflowTests |
+| `MainViewModel.FetchAlgeDevicesCommand` | Fetch ALGE devices | `devices.fetch` | Change | ControlChangeTests |
 | `MainViewModel.FetchReportDeviceAlgeDevicesCommand` | Fetch report device ALGE devices | Milestone 6b | — | — |
 | `MainViewModel.GenerateAllPdfsCommand` | Generate all PDFS | Milestone 6c | — | — |
 | `MainViewModel.GetCompetitionDataCommand` | Get competition data | `fis.race` | Change | ControlChangeTests |
 | `MainViewModel.HideBackupCommand` | Hide backup | Excluded because local presentation or clipboard only | — | — |
-| `MainViewModel.HoldTimingPositionCommand` | Hold timing position | Milestone 5b | — | — |
-| `MainViewModel.IgnoreBackupWarningCommand` | Ignore backup warning | Milestone 5b | — | — |
-| `MainViewModel.IgnoreLastFinishCommand` | Ignore last finish | Milestone 5b | — | — |
+| `MainViewModel.HoldTimingPositionCommand` | Hold timing position | `timing.hold` | Change | DesktopWorkflowTests |
+| `MainViewModel.IgnoreBackupWarningCommand` | Ignore backup warning | `timing.ignore-warning` | Change | DesktopWorkflowTests |
+| `MainViewModel.IgnoreLastFinishCommand` | Ignore last finish | `timing.signal` | Change | ControlChangeTests |
 | `MainViewModel.InstallAlgeDriverCommand` | Install ALGE driver | Excluded because software and driver installation belongs to the operator | — | — |
 | `MainViewModel.LoadAuditDetailCommand` | Load audit detail | `audit.show` | Read | ControlReadTests |
 | `MainViewModel.LoadCategoryRulesPresetCommand` | Load category rules preset | `categories.load` | Approval | ControlChangeTests |
@@ -264,12 +301,12 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.MoveDrawBlockDownCommand` | Move draw block down | `startlists.prepare` | Change | ControlChangeTests |
 | `MainViewModel.MoveDrawBlockUpCommand` | Move draw block up | `startlists.prepare` | Change | ControlChangeTests |
 | `MainViewModel.MoveDrawEntryCommand` | Move draw entry | `startlists.move` | Change | ControlChangeTests |
-| `MainViewModel.MoveStartRowCommand` | Move start row | Milestone 5b | — | — |
+| `MainViewModel.MoveStartRowCommand` | Move start row | `timing.reorder` | Change | ControlChangeTests |
 | `MainViewModel.NewCategoryRuleCommand` | New category rule | `categories.save` | Change | ControlChangeTests |
 | `MainViewModel.NewCompetitionCommand` | New competition | `competitions.save` | Change | ControlChangeTests |
 | `MainViewModel.NewSeriesCommand` | New series | `series.create` | Change | ControlChangeTests |
 | `MainViewModel.NextAuditPageCommand` | Next audit page | `audit.search` | Read | ControlReadTests |
-| `MainViewModel.NextStartDnsCommand` | Next start DNS | Milestone 5b | — | — |
+| `MainViewModel.NextStartDnsCommand` | Next start DNS | `timing.classify` | Change | ControlChangeTests |
 | `MainViewModel.OpenAnnouncementsCommand` | Open announcements | Milestone 6d | — | — |
 | `MainViewModel.OpenCompetitionAnnouncementsCommand` | Open competition announcements | Milestone 6d | — | — |
 | `MainViewModel.OpenCompetitionLiveTimingCommand` | Open competition live timing | Milestone 6d | — | — |
@@ -278,7 +315,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.OpenLiveTimingCommand` | Open live timing | Milestone 6d | — | — |
 | `MainViewModel.OpenRecentSeriesCommand` | Open recent series | `series.open` | Change | ControlChangeTests |
 | `MainViewModel.OpenSeriesCommand` | Open series | `series.open` | Change | ControlChangeTests |
-| `MainViewModel.OpenTimingRunCommand` | Open timing run | Milestone 5b | — | — |
+| `MainViewModel.OpenTimingRunCommand` | Open timing run | `timing.open` | Change | DesktopWorkflowTests |
 | `MainViewModel.PasteDrawResultsCommand` | Paste draw results | `startlists.preview` | Read | ControlReadTests |
 | `MainViewModel.PasteFromExcelCommand` | Add new competitors from a table | `import.add` | Change | ControlChangeTests |
 | `MainViewModel.PrepareDrawCommand` | Prepare draw | `startlists.prepare` | Change | ControlChangeTests |
@@ -300,28 +337,28 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.RemoveFisMemberTokenCommand` | Remove FIS member token | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.RemoveFissiApiKeyCommand` | Remove FISSI API key | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.RemoveFissiYouthApiKeyCommand` | Remove FISSI youth API key | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.RemoveHandClockCommand` | Remove hand clock | Milestone 5b | — | — |
+| `MainViewModel.RemoveHandClockCommand` | Remove hand clock | `devices.configure` | Change | DesktopWorkflowTests |
 | `MainViewModel.RemoveLivePublisherKeyCommand` | Remove live publisher key | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.RemoveLiveRadioKeyCommand` | Remove live radio key | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.RemovePdfTemplateCommand` | Remove PDF template | Milestone 6c | — | — |
 | `MainViewModel.RemoveReportReplacementCommand` | Remove report replacement | Milestone 6b | — | — |
-| `MainViewModel.RemoveTimingForerunnerCommand` | Remove timing forerunner | Milestone 5b | — | — |
-| `MainViewModel.RemoveTimingIntermediateCommand` | Remove timing intermediate | Milestone 5b | — | — |
+| `MainViewModel.RemoveTimingForerunnerCommand` | Remove timing forerunner | `raceinfo.forerunner` | Change | ControlChangeTests |
+| `MainViewModel.RemoveTimingIntermediateCommand` | Remove timing intermediate | `devices.configure` | Change | DesktopWorkflowTests |
 | `MainViewModel.RestartToUpdateCommand` | Restart to update | Excluded because software and driver installation belongs to the operator | — | — |
 | `MainViewModel.RestoreDeskChangeCommand` | Restore desk change | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.RestoreSelectedRowCommand` | Restore selected row | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.RetryBackupClockCommand` | Retry backup clock | Milestone 5b | — | — |
-| `MainViewModel.RetryHandClockCommand` | Retry hand clock | Milestone 5b | — | — |
-| `MainViewModel.RetryTimingStorageCommand` | Retry timing storage | Milestone 5b | — | — |
-| `MainViewModel.ReturnToStartCommand` | Return to start | Milestone 5b | — | — |
-| `MainViewModel.ReturnToTimingCommand` | Return to timing | Milestone 5b | — | — |
+| `MainViewModel.RetryBackupClockCommand` | Retry backup clock | `timing.reconnect` | Change | DesktopWorkflowTests |
+| `MainViewModel.RetryHandClockCommand` | Retry hand clock | `timing.reconnect` | Change | DesktopWorkflowTests |
+| `MainViewModel.RetryTimingStorageCommand` | Retry timing storage | `timing.retry-storage` | Change | DesktopWorkflowTests |
+| `MainViewModel.ReturnToStartCommand` | Return to start | `timing.return` | Change | ControlChangeTests |
+| `MainViewModel.ReturnToTimingCommand` | Return to timing | `timing.open` | Change | DesktopWorkflowTests |
 | `MainViewModel.ReviewDebugBundleCommand` | Review debug bundle | Excluded because diagnostics may include private data | — | — |
 | `MainViewModel.SaveAutomaticBackupSettingsCommand` | Save automatic backup settings | `backups.configure` | Approval | ControlChangeTests |
 | `MainViewModel.SaveCategoryRuleCommand` | Save category rule | `categories.save` | Change | ControlChangeTests |
 | `MainViewModel.SaveCategoryRulesPresetCommand` | Save category rules preset | `categories.store` | Approval | ControlChangeTests |
 | `MainViewModel.SaveCompetitionCommand` | Save competition | `competitions.save` | Change | ControlChangeTests |
 | `MainViewModel.SaveDebugBundleCommand` | Save debug bundle | Excluded because diagnostics may include private data | — | — |
-| `MainViewModel.SaveEetCommand` | Save EET | Milestone 5b | — | — |
+| `MainViewModel.SaveEetCommand` | Save EET | `timing.eet` | Change | ControlChangeTests |
 | `MainViewModel.SaveEetPdfCommand` | Save EET PDF | Milestone 6c | — | — |
 | `MainViewModel.SaveFisApiKeyCommand` | Save FIS API key | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.SaveFisMemberTokenCommand` | Save FIS member token | Excluded because credentials stay with the operator | — | — |
@@ -330,19 +367,19 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.SaveFisXmlCommand` | Save FIS XML | Milestone 6a | — | — |
 | `MainViewModel.SaveLivePublisherKeyCommand` | Save live publisher key | Excluded because credentials stay with the operator | — | — |
 | `MainViewModel.SaveLiveRadioKeyCommand` | Save live radio key | Excluded because credentials stay with the operator | — | — |
-| `MainViewModel.SaveManualTimestampCommand` | Save manual timestamp | Milestone 5b | — | — |
+| `MainViewModel.SaveManualTimestampCommand` | Save manual timestamp | `timing.timestamp` | Change | ControlChangeTests |
 | `MainViewModel.SavePdfProfileCommand` | Save PDF profile | Milestone 6c | — | — |
 | `MainViewModel.SaveSeriesCommand` | Save series | `series.edit` | Change | ControlChangeTests |
-| `MainViewModel.SaveTimeEntryCommand` | Save time entry | Milestone 5b | — | — |
-| `MainViewModel.SaveTimingClassificationCommand` | Save timing classification | Milestone 5b | — | — |
-| `MainViewModel.SaveTimingForerunnersCommand` | Save timing forerunners | Milestone 5b | — | — |
+| `MainViewModel.SaveTimeEntryCommand` | Save time entry | `timing.enter` | Change | ControlChangeTests |
+| `MainViewModel.SaveTimingClassificationCommand` | Save timing classification | `timing.classify` | Change | ControlChangeTests |
+| `MainViewModel.SaveTimingForerunnersCommand` | Save timing forerunners | `raceinfo.forerunner` | Change | ControlChangeTests |
 | `MainViewModel.SaveTimingReportDefaultsCommand` | Save timing report defaults | Milestone 6b | — | — |
 | `MainViewModel.SaveTimingReportXmlCommand` | Save timing report XML | Milestone 6b | — | — |
 | `MainViewModel.SearchWeatherPlacesCommand` | Search weather places | `weather.places` | Change | ControlChangeTests |
 | `MainViewModel.SelectActiveCompetitionCommand` | Select active competition | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.SendTimingReportToFisCommand` | Send timing report to FIS | Milestone 6b | — | — |
 | `MainViewModel.SendToFisCommand` | Send to FIS | Milestone 6a | — | — |
-| `MainViewModel.SetTrainingAsideCommand` | Set training aside | Milestone 5b | — | — |
+| `MainViewModel.SetTrainingAsideCommand` | Set training aside | `timing.set-aside` | Approval | ControlChangeTests |
 | `MainViewModel.ShowAboutCommand` | Show about | Excluded because local presentation or clipboard only | — | — |
 | `MainViewModel.ShowAuditTrailCommand` | Show audit trail | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowBackupCommand` | Show backup | Excluded because local presentation or clipboard only | — | — |
@@ -359,9 +396,9 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.ShowTimingDevicesCommand` | Show timing devices | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowTimingReportCommand` | Show timing report | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowTimingReportSettingsCommand` | Show timing report settings | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.SimulateBackupPulseCommand` | Simulate backup pulse | Milestone 5b | — | — |
-| `MainViewModel.SimulateHandPulseCommand` | Simulate hand pulse | Milestone 5b | — | — |
-| `MainViewModel.SimulatePulseCommand` | Simulate pulse | Milestone 5b | — | — |
+| `MainViewModel.SimulateBackupPulseCommand` | Simulate backup pulse | `timing.pulse` | Change | DesktopWorkflowTests |
+| `MainViewModel.SimulateHandPulseCommand` | Simulate hand pulse | `timing.pulse` | Change | DesktopWorkflowTests |
+| `MainViewModel.SimulatePulseCommand` | Simulate pulse | `timing.pulse` | Change | DesktopWorkflowTests |
 | `MainViewModel.StageFisUpdatesCommand` | Stage FIS updates | `points.apply` | Approval | ControlChangeTests |
 | `MainViewModel.StageSelectedFisAthleteCommand` | Stage selected FIS athlete | `points.add` | Change | ControlChangeTests |
 | `MainViewModel.StopReportDeviceCommand` | Stop report device | Milestone 6b | — | — |
@@ -377,10 +414,10 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.ToggleFisResponseCommand` | Toggle FIS response | Excluded because local presentation or clipboard only | — | — |
 | `MainViewModel.ToggleHandTimesCommand` | Toggle hand times | Excluded because local presentation or clipboard only | — | — |
 | `MainViewModel.ToggleReportFisResponseCommand` | Toggle report FIS response | Excluded because local presentation or clipboard only | — | — |
-| `MainViewModel.ToggleSimulationClockCommand` | Toggle simulation clock | Milestone 5b | — | — |
-| `MainViewModel.ToggleTimingChannelCommand` | Toggle timing channel | Milestone 5b | — | — |
-| `MainViewModel.UndoLastTimingChangeCommand` | Undo last timing change | Milestone 5b | — | — |
-| `MainViewModel.UndoTimingChangeCommand` | Undo timing change | Milestone 5b | — | — |
+| `MainViewModel.ToggleSimulationClockCommand` | Toggle simulation clock | `timing.simulation-clock` | Change | DesktopWorkflowTests |
+| `MainViewModel.ToggleTimingChannelCommand` | Toggle timing channel | `timing.resume` | Change | DesktopWorkflowTests |
+| `MainViewModel.UndoLastTimingChangeCommand` | Undo last timing change | `timing.undo` | Change | ControlChangeTests |
+| `MainViewModel.UndoTimingChangeCommand` | Undo timing change | `timing.undo` | Change | ControlChangeTests |
 | `MainViewModel.UpdateCategoriesCommand` | Recalculate categories from saved rules and competitor details | `competitors.find` | Read | ControlReadTests |
 | `MainViewModel.UpdateFromFissiApiCommand` | Update from FISSI API | `fissi.preview` | Change | ControlChangeTests |
 | `MainViewModel.UseSeriesCalendarEventCommand` | Use series calendar event | `fis.apply` | Approval | ControlChangeTests |

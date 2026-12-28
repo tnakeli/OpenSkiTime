@@ -30,9 +30,8 @@ internal sealed record RaceReference(string Name, IReadOnlyDictionary<string, st
         return steps.Select((x, i) => x with { Clock = last.AddMinutes(i + 1) }).ToArray();
     }
 
-    public static RaceReference Create(string name, byte[] eventFile, string folder, LiveText live, IEnumerable<RaceStep> afterRace)
+    public static RaceReference Create(string name, EventFileText file, string folder, LiveText live, IEnumerable<RaceStep> afterRace)
     {
-        var file = EventFileText.Read(eventFile);
         var after = new StringBuilder();
         foreach (var step in afterRace)
         {

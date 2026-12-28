@@ -17,9 +17,10 @@ public sealed class RaceReplayTests
     [MemberData(nameof(Recordings))]
     public async Task ARecordedRaceHasTheSameOutcomeWhenItIsRunAgain(string name)
     {
-        var (now, _) = await RaceReplay.RunAsync(RaceRecording.Read(name));
+        var folder = Environment.GetEnvironmentVariable(FolderVariable);
+        var (now, _) = await RaceReplay.RunAsync(RaceRecording.Read(name), fixedReference: string.IsNullOrEmpty(folder));
         // A new reference is a decision of a person: it is written to the given folder and never into the repository.
-        if (Environment.GetEnvironmentVariable(FolderVariable) is { Length: > 0 } target) { now.Write(target); return; }
+        if (folder is { Length: > 0 } target) { now.Write(target); return; }
         if (RaceReplay.Differences(now) is { Length: > 0 } differences) { Assert.Fail(differences); }
     }
 }

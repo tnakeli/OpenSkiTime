@@ -22,7 +22,8 @@ internal static class McpControl
         ["search_audit"] = "audit.search",
         ["wait_for_approval"] = "requests.wait",
         ["change_competitors"] = "competitors.save",
-        ["prepare_start_list"] = "startlists.prepare"
+        ["prepare_start_list"] = "startlists.prepare",
+        ["undo_change"] = "timing.undo"
     };
 
     private static readonly CommandParameter s_instance = new("instance", ParameterKind.Text, "Application ID, required when several are running.");
@@ -56,6 +57,15 @@ internal static class McpControl
             Schema([new("text", ParameterKind.Text, "Keyword or command name.") { Required = true }])));
         var run = Schema([new("command", ParameterKind.Text, "Name from find_command.") { Required = true }, s_instance]);
         run["properties"]!["arguments"] = new JsonObject { ["type"] = "object", ["description"] = "Parameters from find_command." };
+        foreach (var name in new[] { "control_timing", "correct_timing" })
+        {
+            var schema = (JsonObject)run.DeepClone();
+            var allowed = CommandCatalogue.All.Where(x => TimingToolAccepts(name, x));
+            schema["properties"]!["command"]!["enum"] = new JsonArray(allowed.Select(x => (JsonNode?)x.Name).ToArray());
+            tools.Add(Definition(name, name == "control_timing"
+                ? "Operate a visible run, its clocks and positions. Use find_command for arguments."
+                : "Correct race timing using the saved evidence. Use find_command for arguments.", schema, RiskClass.Change));
+        }
         tools.Add(Definition("run_read", "Run a read command with its arguments.", run));
         tools.Add(Definition("run_change", "Run a Change command. Put request_id, basis and other parameters in arguments.", run, RiskClass.Change));
         tools.Add(Definition("run_with_approval", "Run an Approval or ApprovalAlways command. Put request_id, basis and other parameters in arguments. The operator decides in OpenSkiTime.", run, RiskClass.Approval));
@@ -87,6 +97,10 @@ internal static class McpControl
         return new() { ["type"] = "object", ["properties"] = properties, ["additionalProperties"] = false, ["required"] = required };
     }
 
+    private static bool TimingToolAccepts(string tool, ControlCommand command) =>
+        command.Area == "timing" && command.Risk == RiskClass.Change &&
+        CommandCatalogue.IsTimingCorrection(command.Name) == (tool == "correct_timing");
+
     private static ControlCommand Allowed(string tool, string name)
     {
         var command = CommandCatalogue.Find(name) ?? throw Invalid("Unknown command. Use find_command.");
@@ -94,6 +108,7 @@ internal static class McpControl
         {
             "run_read" => command.Risk == RiskClass.Read,
             "run_change" => command.Risk == RiskClass.Change,
+            "control_timing" or "correct_timing" => TimingToolAccepts(tool, command),
             "run_with_approval" => command.Risk is RiskClass.Approval or RiskClass.ApprovalAlways,
             _ => false
         };
@@ -122,7 +137,7 @@ internal static class McpControl
 
             ControlCommand command;
             JsonElement? values;
-            if (input.Name is "run_read" or "run_change" or "run_with_approval")
+            if (input.Name is "run_read" or "run_change" or "run_with_approval" or "control_timing" or "correct_timing")
             {
                 if (!args.Remove("command", out var name) || name.ValueKind != JsonValueKind.String) { throw Invalid("Give a command."); }
                 command = Allowed(input.Name, name.GetString()!);

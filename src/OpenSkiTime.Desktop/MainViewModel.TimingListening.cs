@@ -46,9 +46,14 @@ public sealed partial class MainViewModel
             AuxiliaryTimingRole.B => _backupSimulator = new(),
             _ => _handSimulators[role.Value] = new()
         };
-        return TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, TimyName, Simulator, live: true);
+        if (device.SavedCredentialsOnly) { CheckClientReplay(device.Connection); }
+        // Client connections cannot consume a password being edited, change Remember or touch the operator's session cache.
+        return TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp,
+            device.SavedCredentialsOnly ? SavedAlgePassword : AlgePassword,
+            TimyName, Simulator, live: true);
     }
 
+    private bool _clientSignalMonitor;
     private TimingSignalMonitor? _signalMonitor;
     // B Clock devices are monitored and released on their own, so a slow B never delays A.
     private TimingSignalMonitor? _backupSignalMonitor;
@@ -99,13 +104,15 @@ public sealed partial class MainViewModel
         {
             if (!IsTimingDevicesOpen)
             {
+                _clientSignalMonitor = false;
                 CommitTimingSettings();
                 await StopSignalMonitorAsync();
             }
-            if (!IsTimingSection && workspace.Timing?.IsActive == true) { await StopTimingAsync(leaving: true); }
-            if (IsTimingSection && !_openingTimingRun) { await StartTimingAsync(); }
+            if (!IsTimingSection && Capture.HasLiveClocks) { await StopTimingAsync(leaving: true); }
+            if (IsTimingSection && !_openingTimingRun && !ChangingEventFromClient) { await StartTimingAsync(); }
             if (IsTimingDevicesOpen)
             {
+                if (ChangingEventFromClient) { _clientSignalMonitor = true; }
                 _timingConfigured = true; // the shown devices are the ones in use
                 RefreshAlgeDriver();
                 RefreshTimingDevices();
@@ -156,7 +163,7 @@ public sealed partial class MainViewModel
 
     internal async Task StopTimingAsync(bool leaving = false)
     {
-        if (workspace.Timing is not { IsActive: true } timing) { return; }
+        if (!Capture.HasLiveClocks) { return; }
         _timingRetryAt = long.MaxValue;
         IsTimingBusy = true;
         try
@@ -168,7 +175,7 @@ public sealed partial class MainViewModel
                 { SetStatus($"Timing is off: {onCourse} competitor(s) on course. Impulses are not received until Timing is open again.", error: true); }
             });
             RefreshTiming();
-            if (timing.IsActive) { RetryTimingLater(); }
+            if (workspace.Timing?.IsActive == true) { RetryTimingLater(); }
         }
         finally { IsTimingBusy = false; }
     }
@@ -222,6 +229,7 @@ public sealed partial class MainViewModel
     private void OnAlgePasswordChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(AlgeAccountEditor.Password) || sender is not AlgeAccountEditor { Password.Length: > 0 }) { return; }
+        _clientSignalMonitor = false;
         _signalMonitorKey = "";
         StartTimingSettingsTimer();
     }
@@ -255,16 +263,25 @@ public sealed partial class MainViewModel
             configuration.Validate();
             if (timingPreferencesStore is not null)
             {
-                timingPreferencesStore.Save(configuration);
+                timingPreferencesStore.Save(configuration, _savedTimingPreferences);
+                _savedTimingPreferences = configuration;
                 RecordDesktopAction("devices.configuration");
             }
+            _timingSettingsNotSaved = false;
             TimingMigrationNotes = "";
             TimingSettingsStatus = "Timing settings saved on this computer." + UseTimyNumbersInReport();
             RefreshBackupClockStatus(); RefreshHandClockStatus();
             return true;
         }
+        catch (SeriesConflictException)
+        {
+            _timingSettingsNotSaved = true;
+            TimingSettingsStatus = "Not saved · Device settings changed in another window. Reopen OpenSkiTime to load them.";
+            return false;
+        }
         catch (Exception ex) when (ex is DomainValidationException or IOException or UnauthorizedAccessException)
         {
+            _timingSettingsNotSaved = true;
             TimingSettingsStatus = "Not saved · " + ex.Message;
             return false;
         }
@@ -328,7 +345,9 @@ public sealed partial class MainViewModel
                     try
                     {
                         // A printed device memory must not show old times as the latest signal.
-                        inputs.Add(new(TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp, AlgePassword, TimyName, live: true),
+                        if (_clientSignalMonitor) { CheckClientReplay(device.Connection); }
+                        inputs.Add(new(TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp,
+                            _clientSignalMonitor ? SavedAlgePassword : AlgePassword, TimyName, live: true),
                             device.Options with { RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting }));
                         opened.Add(device);
                     }

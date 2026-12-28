@@ -312,20 +312,8 @@ public sealed partial class MainViewModel
                 else { problems.Add($"Bib {row.Bib}: enter the backup time as HH:mm:ss.ff."); }
             }
             var excluded = EetRows.Where(x => x.CanEdit && x.Excluded).Select(x => x.Bib).ToHashSet();
-            EetSelection SelectAt(EetPreparationResult place) => EetCalculator.Select(EetPreparation.Candidates(place, values, excluded), preparation.Bib);
-            var selection = SelectAt(preparation);
-            // A missing start takes its place in the actual start order from its time on the System A scale: the backup
-            // start minus the mean difference of the references, repeated until the place is stable.
-            if (preparation.Channel == 0 && TimingTime.TryTimeOfDay(EetBackupText.Trim(), out var typedBackup, out var typedPrecision) && typedPrecision >= 2)
-            {
-                for (var i = 0; i < 4 && selection.Pairs.Count > 0; i++)
-                {
-                    var estimate = typedBackup - selection.Pairs.Sum(x => x.DifferenceTicks) / selection.Pairs.Count;
-                    var next = SelectAt(EetPreparation.Placed(preparation, (estimate % TimeSpan.TicksPerDay + TimeSpan.TicksPerDay) % TimeSpan.TicksPerDay));
-                    if (next.Pairs.Select(x => x.Bib).SequenceEqual(selection.Pairs.Select(x => x.Bib))) { break; }
-                    selection = next;
-                }
-            }
+            var selection = EetPreparation.SelectReferences(preparation, values, excluded,
+                TimingTime.TryTimeOfDay(EetBackupText.Trim(), out var typedBackup, out var typedPrecision) && typedPrecision >= 2 ? typedBackup : null);
             var used = selection.Pairs.ToDictionary(x => x.Bib);
             foreach (var row in EetRows.Where(x => !x.IsTarget))
             {

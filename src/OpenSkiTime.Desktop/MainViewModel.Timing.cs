@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
+using OpenSkiTime.AiControl;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Timing;
@@ -323,17 +324,21 @@ public sealed partial class MainViewModel
 
     internal const string DeviceMemoryWaitMessage = "The timing device is sending its memory (printing). The run changes when the printout has ended.";
 
-    private async Task ShowTimingRunAsync(DrawDestination destination)
+    private async Task ShowTimingRunAsync(DrawDestination destination, TimingControl? request = null, CaptureSettings? saved = null,
+        CancellationToken ct = default)
     {
         EnsureDeskClean();
         // Timing that was left a moment ago has stopped before the run is read again.
         await TimingListeningTask;
         var timing = workspace.Timing ?? throw new SeriesFileException("Timing is unavailable in this workspace.");
-        var list = await Capture.FindRunAsync(destination.Competition.Id, destination.Run);
+        var list = request?.List ?? await Capture.FindRunAsync(destination.Competition.Id, destination.Run);
+        if (list.SourceNeedsRebuild && !list.HasCapture)
+        { throw new DomainValidationException("The source changed. Recreate this start list before opening Timing."); }
         var entering = !IsTimingSection;
         SwitchSection(WorkspaceSection.Timing);
         if (!IsTimingSection) { return; }
-        var changingRun = await Capture.OpenRunAsync(list, entering, FollowTimingOrder);
+        var changingRun = request is null ? await Capture.OpenRunAsync(list, entering, FollowTimingOrder)
+            : await Capture.OpenRunFromClientAsync(list, entering, FollowTimingOrder, ct);
         var currentCompetition = (CurrentSeries?.Competitions ?? Competitions).Single(x => x.Id == destination.Competition.Id);
         if (changingRun)
         {
@@ -350,18 +355,18 @@ public sealed partial class MainViewModel
             { IntermediateCount = TimingCompetition.Values.IntermediateCount } } };
         // Capture that stays open into another run gives that race the configured intermediates, as starting timing does,
         // so its intermediate impulses are timed rather than ignored.
-        if (timing.IsActive && _timingConfigured)
+        if (timing.IsActive && (request is null ? _timingConfigured : saved is not null))
         {
             try
             {
-                await Capture.ConfigureActiveRunAsync(list.Id, new(PrimaryTimingRoles.Select(x => x.ToAssignment()).ToArray()));
+                await Capture.ConfigureActiveRunAsync(list.Id, saved?.Configuration ?? new(PrimaryTimingRoles.Select(x => x.ToAssignment()).ToArray()));
             }
             catch (DomainValidationException ex) { SetTimingProblem(ex.Message); }
         }
         if (!timing.IsActive)
         {
             SelectedTimingRow = null; StartBibText = FinishBibText = "";
-            if (!_timingConfigured && timing.LastCaptureGroup is { Count: > 0 } last)
+            if (request is null && !_timingConfigured && timing.LastCaptureGroup is { Count: > 0 } last)
             {
                 // No saved preferences: rebuild the primary roles from this run's last capture session.
                 // The replay path is not part of the saved session; keep the one already entered.
@@ -442,7 +447,7 @@ public sealed partial class MainViewModel
         {
             if (workspace.Timing is not { } timing) { return; }
             var text = string.IsNullOrWhiteSpace(StartBibText) ? SelectedTimingRow?.Bib.ToString(CultureInfo.InvariantCulture) ?? "" : StartBibText;
-            await Capture.ArmAsync(ReadBib(text), timing.ArmedFinish); StartBibText = ""; RefreshTiming();
+            await Capture.ArmAsync(ReadBib(text), timing.ArmedFinish, 0); StartBibText = ""; RefreshTiming();
         });
     }
     [RelayCommand]
@@ -452,11 +457,13 @@ public sealed partial class MainViewModel
         {
             if (workspace.Timing is not { } timing) { return; }
             var text = string.IsNullOrWhiteSpace(FinishBibText) ? SelectedTimingRow?.Bib.ToString(CultureInfo.InvariantCulture) ?? "" : FinishBibText;
-            await Capture.ArmAsync(timing.ArmedStart, ReadBib(text)); FinishBibText = ""; RefreshTiming();
+            await Capture.ArmAsync(timing.ArmedStart, ReadBib(text), 1); FinishBibText = ""; RefreshTiming();
         });
     }
-    [RelayCommand] private async Task ClearArmedBibsAsync()
-    { if (workspace.Timing is not null) { await Capture.ArmAsync(null, null); RefreshTiming(); } }
+    [RelayCommand] private Task ClearArmedBibsAsync() => GuardAsync(async () =>
+    {
+        if (workspace.Timing is not null) { await Capture.ArmAsync(null, null); RefreshTiming(); }
+    });
 
     [RelayCommand]
     private async Task SimulatePulseAsync(string channel)

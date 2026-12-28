@@ -13,7 +13,7 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
     // Several sessions may serve one role only when they belong to the same multi-device capture (clock group).
     private readonly ConcurrentDictionary<Guid, string?> _auxiliaryCaptureGroups = new();
     private readonly HashSet<Guid> _closedAuxiliaryIds = [];
-    private sealed record AuxiliarySwitch(Guid NextSessionId, Guid ListId, DateTimeOffset At);
+    private sealed record AuxiliarySwitch(Guid[] Previous, Guid[] Next, Guid ListId, DateTimeOffset At);
     private readonly Dictionary<Guid, AuxiliarySwitch> _auxiliarySwitches = [];
 
     public async Task<AuxiliaryTimingData> ReadAuxiliaryTimingAsync(Guid listId, CancellationToken ct = default)
@@ -126,54 +126,80 @@ internal sealed partial class SqliteSeriesFileSession : IAuxiliaryTimingStore
 
     public async Task<AuxiliaryCaptureSession> SwitchAuxiliaryCaptureAsync(Guid sessionId, Guid listId,
         DateTimeOffset at, CancellationToken ct = default)
+        => (await SwitchAuxiliaryCaptureGroupAsync([sessionId], listId, at, ct))[0];
+
+    public async Task<IReadOnlyList<AuxiliaryCaptureSession>> SwitchAuxiliaryCaptureGroupAsync(
+        IReadOnlyList<Guid> previousSessionIds, Guid listId, DateTimeOffset at, CancellationToken ct = default)
     {
+        var ids = previousSessionIds.ToArray();
+        if (ids.Length == 0 || ids.Distinct().Count() != ids.Length)
+        { throw new DomainValidationException("Supply every device of the auxiliary clock once."); }
         await _captureOwnership.WaitAsync(ct);
-        var newAttempt = false;
         try
         {
-            if (!_auxiliarySwitches.TryGetValue(sessionId, out var attempt))
+            // Reserve the same successor IDs across both a rollback and a lost acknowledgement.
+            var attempt = _auxiliarySwitches.GetValueOrDefault(ids[0]);
+            if (attempt is not null && (attempt.ListId != listId || !ids.SequenceEqual(attempt.Previous)))
+            { throw new DomainValidationException("Resolve the pending auxiliary run change before choosing another run."); }
+            var owned = attempt is not null && !_auxiliaryCaptureIds.ContainsKey(ids[0]) ? attempt.Next : ids;
+            foreach (var id in owned) { RequireAuxiliaryOwner(id); }
+            var role = _auxiliaryCaptureIds[owned[0]];
+            if (!_auxiliaryCaptureIds.Where(x => x.Value == role).Select(x => x.Key).ToHashSet().SetEquals(owned)
+                || ids.Any(id => _auxiliarySwitches.GetValueOrDefault(id) != attempt))
+            { throw new DomainValidationException("Switch the whole auxiliary clock together."); }
+
+            var change = attempt ?? new AuxiliarySwitch(ids, ids.Select(_ => _environment.NewId()).ToArray(), listId, at);
+            foreach (var id in ids) { _auxiliarySwitches[id] = change; }
+            AuxiliaryCaptureSession[] next;
+            try { next = await WriteAsync(db => SwitchAuxiliaryGroupAsync(db, change, role, ct), ct); }
+            catch (DomainValidationException)
             {
-                RequireAuxiliaryOwner(sessionId);
-                attempt = new(_environment.NewId(), listId, at);
-                _auxiliarySwitches.Add(sessionId, attempt);
-                newAttempt = true;
+                foreach (var id in ids) { _auxiliarySwitches.Remove(id); }
+                throw;
             }
-            else
+            if (owned == ids)
             {
-                if (attempt.ListId != listId) { throw new DomainValidationException("Resolve the pending auxiliary run change before choosing another run."); }
-                if (!_auxiliaryCaptureIds.ContainsKey(sessionId)) { RequireAuxiliaryOwner(attempt.NextSessionId); }
-            }
-            var next = await WriteAsync(async db =>
-            {
-                var previous = await db.AuxiliaryCaptures.SingleAsync(x => x.Id == sessionId, ct);
-                if (previous.CleanStop)
+                for (var i = 0; i < ids.Length; i++)
                 {
-                    // Commit may have succeeded before a storage/caller failure was observed. Recover the exact boundary.
-                    var committed = await db.AuxiliaryCaptures.SingleOrDefaultAsync(x => x.Id == attempt.NextSessionId, ct);
-                    if (committed is null || committed.ListId != listId || committed.Role != previous.Role)
-                    { throw new SeriesFileException("The previous auxiliary run ended without the expected next session. Preserve the series for review."); }
-                    return ToAuxiliaryCapture(committed);
+                    _auxiliaryCaptureIds.TryRemove(ids[i], out _);
+                    _auxiliaryCaptureGroups.TryRemove(ids[i], out var group);
+                    _auxiliaryCaptureIds[change.Next[i]] = role;
+                    _auxiliaryCaptureGroups[change.Next[i]] = group;
+                    _closedAuxiliaryIds.Add(ids[i]);
                 }
-                if (!previous.Live) { throw new DomainValidationException("Temporary imports remain in their selected run."); }
-                var list = await db.StartLists.SingleOrDefaultAsync(x => x.Id == listId, ct)
-                    ?? throw new DomainValidationException("Select a saved start list for auxiliary capture.");
-                if (await db.StartLists.AnyAsync(x => x.RunId == list.RunId && x.Revision > list.Revision, ct))
-                { throw new DomainValidationException("Choose the latest start-list revision for auxiliary capture."); }
-                previous.StoppedAt = attempt.At; previous.CleanStop = true;
-                var row = new AuxiliaryCaptureRow { Id = attempt.NextSessionId, ListId = listId,
-                    Role = previous.Role, Live = true, OptionsJson = previous.OptionsJson, StartedAt = attempt.At };
-                db.AuxiliaryCaptures.Add(row);
-                return ToAuxiliaryCapture(row);
-            }, ct);
-            _auxiliaryCaptureIds.TryRemove(sessionId, out _);
-            _auxiliaryCaptureIds.TryAdd(next.Capture.Id, next.Role);
-            _auxiliaryCaptureGroups.TryRemove(sessionId, out var switchedGroup);
-            _auxiliaryCaptureGroups[next.Capture.Id] = switchedGroup;
-            _closedAuxiliaryIds.Add(sessionId);
+            }
             return next;
         }
-        catch (DomainValidationException) { if (newAttempt) { _auxiliarySwitches.Remove(sessionId); } throw; }
         finally { _captureOwnership.Release(); }
+    }
+
+    private static async Task<AuxiliaryCaptureSession[]> SwitchAuxiliaryGroupAsync(SeriesDbContext db,
+        AuxiliarySwitch change, AuxiliaryTimingRole role, CancellationToken ct)
+    {
+        var rows = await db.AuxiliaryCaptures.Where(x => change.Previous.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+        if (rows.Count != change.Previous.Length || rows.Values.Any(x => x.Role != role) ||
+            rows.Values.Select(x => x.ListId).Distinct().Count() != 1)
+        { throw new SeriesFileException("The auxiliary clock sessions do not match. Preserve the series for review."); }
+        var previous = change.Previous.Select(id => rows[id]).ToArray();
+        if (previous.Any(x => !x.Live)) { throw new DomainValidationException("Temporary imports remain in their selected run."); }
+        if (previous.Any(x => x.CleanStop))
+        {
+            var committed = await db.AuxiliaryCaptures.Where(x => change.Next.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+            if (previous.Any(x => !x.CleanStop || x.StoppedAt != change.At) ||
+                previous.Where((x, i) => !committed.TryGetValue(change.Next[i], out var row) || !row.Live || row.CleanStop ||
+                    row.StartedAt != change.At || row.ListId != change.ListId || row.Role != role || row.OptionsJson != x.OptionsJson).Any())
+            { throw new SeriesFileException("The auxiliary run ended without the expected next sessions. Preserve the series for review."); }
+            return change.Next.Select(id => ToAuxiliaryCapture(committed[id])).ToArray();
+        }
+        var list = await db.StartLists.SingleOrDefaultAsync(x => x.Id == change.ListId, ct)
+            ?? throw new DomainValidationException("Select a saved start list for auxiliary capture.");
+        if (await db.StartLists.AnyAsync(x => x.RunId == list.RunId && x.Revision > list.Revision, ct))
+        { throw new DomainValidationException("Choose the latest start-list revision for auxiliary capture."); }
+        var next = previous.Select((x, i) => new AuxiliaryCaptureRow { Id = change.Next[i], ListId = change.ListId,
+            Role = role, Live = true, OptionsJson = x.OptionsJson, StartedAt = change.At }).ToArray();
+        foreach (var row in previous) { row.StoppedAt = change.At; row.CleanStop = true; }
+        db.AuxiliaryCaptures.AddRange(next);
+        return next.Select(ToAuxiliaryCapture).ToArray();
     }
 
     public async Task EndAuxiliaryCaptureAsync(Guid sessionId, DateTimeOffset at, CancellationToken ct = default)

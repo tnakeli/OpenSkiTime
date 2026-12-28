@@ -4,13 +4,22 @@ using OpenSkiTime.Domain;
 namespace OpenSkiTime.AiControl;
 
 public sealed record DeviceStatus(string Role, string Device, string Connection, int Channel, bool Receiving, DateTimeOffset? LastImpulse);
+public sealed record BackupAlerts(Guid ListId, Guid? SessionId, OpenSkiTime.Timing.BackupMonitorSnapshot Comparison)
+{
+    public string Key => ReadQuery.Digest(new { ListId, SessionId, rows = Comparison.Rows.Where(row => row.Warning.Length != 0) });
+}
+
 public sealed record LiveChannelStatus(string Channel, string State, string? PublicAddress, bool HasError);
 
 /// <summary>Saved settings and operational indicators only. No pending edits, credentials or diagnostic text.</summary>
 public sealed record DesktopStatus
 {
+    public BackupAlerts? Warnings { get; init; }
     public IReadOnlyList<string> RecentFiles { get; init; } = [];
     public IReadOnlyList<DeviceStatus> Devices { get; init; } = [];
+    public IReadOnlyList<CaptureRoleStatus> Clocks { get; init; } = [];
+    public string? DeviceVersion { get; init; }
+    public IReadOnlyList<string> UsbIds { get; init; } = [];
     public IReadOnlyList<string> Ports { get; init; } = [];
     public IReadOnlyList<LiveChannelStatus> Channels { get; init; } = [];
     public IReadOnlyList<SetupItem> TimingReportSetup { get; init; } = [];
@@ -20,8 +29,9 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
     IControlAuditReader audit, Func<string, DesktopStatus> desktop,
     Func<PdfReportSource, PdfReportDescriptor, PdfReportStatus> pdfStatus, Func<ChangeRequests?>? changes = null,
     ControlFiles? files = null, ControlPreferences? preferences = null, SkiAlpProControl? skiAlpPro = null,
-    ControlPoints? points = null) : IControlDispatcher
+    ControlPoints? points = null, ControlDevices? devices = null) : IControlDispatcher
 {
+    internal ControlDevices Devices => devices ?? throw new ControlException(ControlErrors.Blocked, "Device settings are unavailable.");
     internal ControlPoints Points => points is not null && changes?.Invoke() is not null ? points
         : throw new ControlException(ControlErrors.Blocked, "Local FIS list access requires change access in OpenSkiTime.");
     internal SkiAlpProControl TestImport => skiAlpPro ?? throw new ControlException(ControlErrors.Blocked, "Test import is unavailable.");
@@ -78,7 +88,11 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
         if (query.Name == "devices.list")
         {
             var state = desktop(query.Name);
-            return query.Answer(new { state.Devices, state.Ports });
+            var saved = devices?.Load();
+            query.Basis = ControlDevices.Basis(query.Basis, saved);
+            if (state.DeviceVersion is not null && state.DeviceVersion != query.Basis.Evidence) { throw ReadQuery.Conflict(); }
+            return query.Answer(new { state.Devices, state.Ports, state.UsbIds, state.Clocks,
+                assignments = saved?.Assignments.Select(ControlDevices.Describe), warnings = saved?.BackupWarnings });
         }
         if (query.Name == "live.status") { return query.Answer(new { session.Published, desktop(query.Name).Channels }); }
         if (session.Series is null) { throw new ControlException(ControlErrors.Blocked, "Open an event series in OpenSkiTime first."); }
@@ -102,7 +116,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
                 "audit.search" or "audit.show" => await AuditAsync(query, ct),
                 "competitions.show" or "competitions.checklist" or "raceinfo.show" or "announcements.list" or
                     "startlists.list" or "startlists.show" or "startlists.evidence" or
-                    "timing.state" or "timing.ranking" or "timing.timestamps" or "timing.competitor" or "timing.clocks" or
+                    "timing.state" or "timing.ranking" or "timing.timestamps" or "timing.competitor" or "timing.clocks" or "timing.history" or "timing.eet-preview" or
                     "results.show" or "results.penalty" or "results.files" or "pdf.status" or
                     "report.show" or "report.files" or "report.missing" => await RaceAsync(query, ct),
                 _ => throw new InvalidOperationException("Missing read handler.")
@@ -113,9 +127,9 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
 
     internal bool CaptureNeedsStorage()
     {
-        if (workspace.Timing is { Pending: >= 512 } or { Pending: > 0, Fault: not null }) { return true; }
+        if (workspace.Timing is { Pending: >= 512 } or { Fault: not null }) { return true; }
         return workspace.Auxiliary is { } aux && Enum.GetValues<AuxiliaryTimingRole>()
-            .Any(role => aux.State(role) is { Pending: >= 512 } or { Pending: > 0, Fault: not null });
+            .Any(role => aux.State(role) is { Pending: >= 512 } or { Fault: not null });
     }
 
     private ControlReply Status(ReadQuery query, RaceSession session)

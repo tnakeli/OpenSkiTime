@@ -458,4 +458,7 @@ public sealed record TimingRoleConfiguration(IReadOnlyList<TimingSourceAssignmen
 }
 
 // One physical connection of a capture: the existing driver configuration, its compiled session options and served roles.
-public sealed record TimingCaptureSource(TimingConnection Connection, CaptureOptions Options, IReadOnlyList<TimingRole> Roles);
+public sealed record TimingCaptureSource(TimingConnection Connection, CaptureOptions Options, IReadOnlyList<TimingRole> Roles)
+{
+    public bool SavedCredentialsOnly { get; init; }
+}

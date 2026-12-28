@@ -7,7 +7,10 @@ namespace OpenSkiTime.AiControl;
 
 /// <summary>Built by a use case from saved data. Save closes over the exact values that were previewed.</summary>
 public sealed record PreparedChange(CommandTarget Target, RiskClass Risk, string Title, string Preview, string Fingerprint,
-    OpenEdit Edit, Func<CommandContext, CancellationToken, Task> Save);
+    OpenEdit Edit, Func<CommandContext, CancellationToken, Task> Save)
+{
+    internal bool StorageRetry { get; init; }
+}
 
 /// <summary>Only the desktop sees the card key. The request ID can ask for status, never give consent.</summary>
 public sealed record ApprovalCard(Guid Key, Guid RequestId, string Client, string Title, string Preview, DateTimeOffset Expires);
@@ -27,6 +30,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
 
     private readonly ConcurrentDictionary<Guid, Pending> _pending = new();
     private readonly SemaphoreSlim _admission = new(1, 1);
+    private TaskCompletionSource? _leavingTiming;
     private int _paused;
     private int _waiters;
     private DateTimeOffset Now => workspace.Environment.Clock.GetUtcNow();
@@ -73,7 +77,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         { throw new SeriesConflictException(); }
         if (change.Risk is not (RiskClass.Change or RiskClass.Approval or RiskClass.ApprovalAlways))
         { throw new ControlException(ControlErrors.Blocked, "Only the operator can do this in OpenSkiTime."); }
-        if (workspace.Session.Edits.Blocking(change.Edit, navigation: localAction) is { } edit)
+        if (!change.StorageRetry && workspace.Session.Edits.Blocking(change.Edit, navigation: localAction) is { } edit)
         { throw new ControlException(ControlErrors.Blocked, $"The operator is editing {edit.Kind} in OpenSkiTime."); }
         if (Volatile.Read(ref _paused) != 0) { throw new ControlException(ControlErrors.Blocked, "Changes are paused."); }
     }
@@ -128,6 +132,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
                 return previous.ContentHash == hash && previous.Command == request.Command ? Reply(id, previous)
                     : Error(id, ControlErrors.Invalid, "This request ID was already used with different content.");
             }
+            if ((_timingWork is not null || _leavingTiming is not null) && request.Command != "timing.retry-storage") { return Busy(id); }
             if (!localAction && !workspace.IsOpen) { return Error(id, ControlErrors.Blocked, "Open the event first."); }
             if (Volatile.Read(ref _paused) != 0) { return Busy(id); }
             var origin = new ChangeOrigin(client.Channel == "mcp" ? ChangeChannel.Mcp : ChangeChannel.Cli,
@@ -139,6 +144,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         catch (SeriesConflictException) { return Conflict(id); }
         catch (DomainValidationException ex) { return Error(id, ControlErrors.Invalid, ex.Message); }
         catch (ControlException ex) { return Error(id, ex.Code, ex.Message); }
+        catch (TimingBlockedException ex) { return Error(id, ControlErrors.Blocked, ex.Message); }
         catch (SeriesFileException) { return Error(id, ControlErrors.Failed, "Cannot read or record this request. Check the event file."); }
         finally { _admission.Release(); }
     }
@@ -172,12 +178,14 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             }
             Check(change, context.Target.Generation, localAction: true);
             // The desktop needs to distinguish an operator click from a skipped approval.
-            await change.Save(context, ct);
+            if (change.Edit.Kind == EditorKind.Series || context.Command == "app.navigate")
+            { await SaveAcrossDeviceDrainAsync(change, context, ct); }
+            else { await change.Save(context, ct); }
             var result = workspace.Session.Series ?? previous;
             await localHistory!.AppendAsync(context, RequestEvent.Committed, Now, result?.Id, result?.Revision ?? 0, CancellationToken.None);
             return Reply(id, new(context.Command!, context.ContentHash, context.Origin.ConnectionId, RequestEvent.Committed, result?.Revision ?? 0));
         }
-        catch (Exception ex) when (ex is ControlException or SeriesConflictException or DomainValidationException)
+        catch (Exception ex) when (ex is ControlException or TimingBlockedException or SeriesConflictException or DomainValidationException)
         {
             if (workspace.Session.Generation != context.Target.Generation) { return Unknown(id); }
             try { await RecordAsync(context, true, RequestEvent.Failed, Now, CancellationToken.None); }
@@ -185,12 +193,28 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             return ex switch
             {
                 ControlException error => Error(id, error.Code, error.Message),
+                TimingBlockedException blocked => Error(id, ControlErrors.Blocked, blocked.Message),
                 DomainValidationException invalid => Error(id, ControlErrors.Invalid, invalid.Message),
                 _ => Conflict(id)
             };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SeriesFileException or OperationCanceledException)
         { return Unknown(id); }
+    }
+
+    // Keep the reservation through the desktop transition, but let a separate request retry storage.
+    // The local claim was written under admission, so duplicate IDs cannot repeat the transition.
+    private async Task SaveAcrossDeviceDrainAsync(PreparedChange change, CommandContext context, CancellationToken ct)
+    {
+        _leavingTiming = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _admission.Release();
+        try { await change.Save(context, ct); }
+        finally
+        {
+            await _admission.WaitAsync(CancellationToken.None);
+            _leavingTiming.TrySetResult();
+            _leavingTiming = null;
+        }
     }
 
     private async Task<ControlReply> SaveAsync(PreparedChange change, CommandContext context, CancellationToken ct)
@@ -232,6 +256,16 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
     public async Task<ControlReply> WaitAsync(Guid id, TimeSpan wait, CancellationToken ct = default)
     {
         if (wait < TimeSpan.Zero || wait > ControlProtocol.CommandTimeout) { throw CommandArguments.Invalid("Wait at most 45 seconds."); }
+        if (wait > TimeSpan.Zero && _timingWork is { } timing && timing.Context.RequestId == id)
+        {
+            try
+            {
+                if (Interlocked.Increment(ref _waiters) <= ControlProtocol.MaxConnections / 2)
+                { return await timing.Completion.Task.WaitAsync(wait, ct); }
+            }
+            catch (TimeoutException) { return Unknown(id); }
+            finally { Interlocked.Decrement(ref _waiters); }
+        }
         if (_lookups.TryGetValue(id, out var lookup))
         {
             if (wait > TimeSpan.Zero && !lookup.Completion.Task.IsCompleted)
@@ -268,8 +302,10 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         {
             var item = _pending.Values.FirstOrDefault(x => x.Card.Key == key);
             if (item is null) { return null; }
+            if (_leavingTiming is not null) { return Busy(item.Card.RequestId); }
             if (item.Card.Expires <= Now) { return await EndAsync(item, RequestEvent.Expired); }
             if (!approve) { return await EndAsync(item, RequestEvent.Rejected); }
+            if (_timingWork is not null) { return Busy(item.Card.RequestId); }
             var context = item.Context;
             try
             {
@@ -287,7 +323,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
                 if (result.Error is { Code: not ControlErrors.OutcomeUnknown }) { return await EndAsync(item, RequestEvent.Failed); }
                 return Complete(item, result);
             }
-            catch (Exception ex) when (ex is ControlException or SeriesConflictException or DomainValidationException or SeriesFileException)
+            catch (Exception ex) when (ex is ControlException or TimingBlockedException or SeriesConflictException or DomainValidationException or SeriesFileException)
             { return await EndAsync(item, RequestEvent.Lapsed); }
         }
         finally { _admission.Release(); }
@@ -317,6 +353,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         if (!await _admission.WaitAsync(0)) { return; }
         try
         {
+            if (_leavingTiming is not null) { return; }
             if (Volatile.Read(ref _paused) == 0) { ForgetOldLookups(); }
             foreach (var item in _pending.Values)
             {
@@ -335,6 +372,13 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         await _admission.WaitAsync();
         try
         {
+            if (_leavingTiming is { } leaving)
+            {
+                _admission.Release();
+                await leaving.Task;
+                await _admission.WaitAsync();
+            }
+            if (_timingWork is { } timing) { await timing.ReplyAsync(CancellationToken.None); }
             await CancelLookupsAsync();
             foreach (var item in _pending.Values) { await EndAsync(item, RequestEvent.Lapsed); }
         }

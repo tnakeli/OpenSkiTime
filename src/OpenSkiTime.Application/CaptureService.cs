@@ -7,6 +7,7 @@ namespace OpenSkiTime.Application;
 // valid assignments so it never blocks the primary clock or another independent device.
 public sealed record CaptureSettings(TimingRoleConfiguration Configuration)
 {
+    public bool SavedCredentialsOnly { get; init; }
     public IReadOnlyDictionary<TimingRole, string> Errors { get; init; } = new Dictionary<TimingRole, string>();
 }
 
@@ -30,6 +31,9 @@ public sealed partial class CaptureService(SeriesWorkspace workspace, TimeProvid
     private static readonly TimeSpan s_releaseDelay = TimeSpan.FromMilliseconds(500);
     public static TimeSpan RetryDelay { get; } = TimeSpan.FromSeconds(5);
     public bool Connected => workspace.Timing is { IsActive: true, IsStopping: false };
+    // A failed reconnection of A can leave the other live readers protecting the run.
+    public bool HasLiveClocks => workspace.Timing?.IsActive == true || workspace.Auxiliary is { } support &&
+        Enum.GetValues<AuxiliaryTimingRole>().Any(role => support.State(role) is { IsActive: true, Live: true });
     public int OnCourse => workspace.Timing?.Snapshot is { } snapshot ? RaceFlow.OnCourse(snapshot).Count : 0;
     public event Action<CompetitionDetails>? CompetitionUpdated;
     public event Action<bool>? WaitingForMemory;
@@ -55,7 +59,20 @@ public sealed partial class CaptureService(SeriesWorkspace workspace, TimeProvid
         return primary;
     }
 
-    public async Task<CaptureStart> StartAsync(Guid listId, DateOnly date, CaptureSettings settings, bool followOrder)
+    public Task<CaptureStart> StartAsync(Guid listId, DateOnly date, CaptureSettings settings, bool followOrder)
+        => StartPrimaryAsync(listId, date, settings, followOrder, startSupportingClocks: true);
+
+    private async Task<CaptureStart> StartPrimaryAsync(Guid listId, DateOnly date, CaptureSettings settings,
+        bool followOrder, bool startSupportingClocks)
+    {
+        if (_primaryConnecting) { return new(false, "Timing is connecting."); }
+        _primaryConnecting = true;
+        try { return await ConnectPrimaryAsync(listId, date, settings, followOrder, startSupportingClocks); }
+        finally { _primaryConnecting = false; }
+    }
+
+    private async Task<CaptureStart> ConnectPrimaryAsync(Guid listId, DateOnly date, CaptureSettings settings,
+        bool followOrder, bool startSupportingClocks)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var timing = VisibleTiming();
@@ -87,7 +104,7 @@ public sealed partial class CaptureService(SeriesWorkspace workspace, TimeProvid
         {
             foreach (var device in capture)
             {
-                inputs.Add(new(openSource(device, null), device.Options with
+                inputs.Add(new(openSource(device with { SavedCredentialsOnly = settings.SavedCredentialsOnly }, null), device.Options with
                 { ContinuesClock = true, LateReadingsWait = true, RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting }));
             }
             await timing.FollowStartOrderAsync(followOrder);
@@ -107,17 +124,20 @@ public sealed partial class CaptureService(SeriesWorkspace workspace, TimeProvid
             if (timing.IsActive) { await timing.StopAsync(); }
             return new(false);
         }
-        StartBackupClock(settings, date, since);
-        StartHandClocks(settings, date, since);
+        if (startSupportingClocks)
+        {
+            StartBackupClock(settings, date, since);
+            StartHandClocks(settings, date, since);
+        }
         return new(true, IntermediateNote: note);
     }
 
     public async Task<int> StopAsync()
     {
-        if (workspace.Timing is not { IsActive: true } timing) { return 0; }
+        if (!HasLiveClocks) { return 0; }
         var onCourse = OnCourse;
         RequestAuxiliaryStops();
-        try { await timing.StopAsync(); }
+        try { if (workspace.Timing is { IsActive: true } timing) { await timing.StopAsync(); } }
         finally
         {
             // Even when A is waiting for storage, no other role may keep recording the run we left.

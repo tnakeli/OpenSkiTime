@@ -1,5 +1,6 @@
-using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.Versioning;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using OpenSkiTime.Cli;
@@ -16,6 +17,22 @@ public sealed class ControlPipeTests : IDisposable
     private static readonly CancellationToken s_none = CancellationToken.None;
 
     public void Dispose() => _folder.Delete(true);
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void WindowsControlRequiresTheUserAsOwnerEvenWhenAGroupCanOwnObjects()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Windows pipe ownership requires Windows."); }
+        using var identity = WindowsIdentity.GetCurrent();
+        var security = new PipeSecurity();
+        security.SetOwner(identity.User!);
+        ControlClient.VerifyWindowsOwner(security);
+
+        security.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
+        var denied = Assert.Throws<ControlException>(() => ControlClient.VerifyWindowsOwner(security));
+        Assert.Equal(ControlErrors.NotAvailable, denied.Code);
+        Assert.Throws<ControlException>(() => ControlClient.VerifyWindowsOwner(new PipeSecurity()));
+    }
 
     [Fact]
     public void TheClientHasNoApplicationStorageOrDesktopDependencies()
@@ -102,27 +119,13 @@ public sealed class ControlPipeTests : IDisposable
     private static NamedPipeClientStream Pipe(ControlHost host) => new(".", host.Record.Pipe, PipeDirection.InOut,
         PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
-    internal static Process StartClient(string directory, params string[] args)
-    {
-        var executable = Environment.GetEnvironmentVariable("OPENSKITIME_TEST_CLI");
-        var start = new ProcessStartInfo(executable ?? "dotnet")
-        {
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true,
-            RedirectStandardError = true, StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8
-        };
-        if (executable is null) { start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "openskitime.dll")); }
-        foreach (var arg in args) { start.ArgumentList.Add(arg); }
-        start.Environment["OPENSKITIME_LOCAL_DATA"] = directory;
-        return Process.Start(start)!;
-    }
-
     [Fact]
     public async Task CliPassesTypedArgumentsAndReturnsDocumentedExitCodes()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         async Task<(int ExitCode, string Output, string Error)> Run(params string[] args)
         {
-            using var process = StartClient(_folder.FullName, args);
+            using var process = ControlProcess.Start(_folder.FullName, args);
             var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
             var error = process.StandardError.ReadToEndAsync(timeout.Token);
             await process.WaitForExitAsync(timeout.Token);
@@ -159,7 +162,7 @@ public sealed class ControlPipeTests : IDisposable
     public async Task StdioServerSeparatesReadsChangesAndApprovalToolsAndKeepsWorkingAfterARejectedCall()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        using var process = StartClient(_folder.FullName, "mcp");
+        using var process = ControlProcess.Start(_folder.FullName, "mcp");
         var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
         var id = 0;
         async Task<JsonElement> Send(string method, object parameters)
@@ -187,7 +190,8 @@ public sealed class ControlPipeTests : IDisposable
             foreach (var tool in tools.EnumerateArray())
             {
                 var name = tool.GetProperty("name").GetString();
-                var change = name is "run_change" or "run_with_approval" or "change_competitors" or "prepare_start_list";
+                var change = name is "run_change" or "run_with_approval" or "change_competitors" or "prepare_start_list"
+                    or "control_timing" or "correct_timing" or "undo_change";
                 Assert.Equal(!change, tool.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
             }
             Assert.Contains("not_available", Text(await Call("status", new { })), StringComparison.Ordinal);
@@ -204,6 +208,14 @@ public sealed class ControlPipeTests : IDisposable
                 new { command = "competitions.remove", arguments = request })), StringComparison.Ordinal);
             Assert.True((await Call("run_change", new { command = "competitions.list" })).GetProperty("isError").GetBoolean());
             Assert.True((await Call("run_with_approval", new { command = "competitors.save" })).GetProperty("isError").GetBoolean());
+            foreach (var tool in new[] { "control_timing", "correct_timing" })
+            {
+                foreach (var refused in new[] { "timing.set-aside", "series.edit", "timing.history",
+                    tool == "control_timing" ? "timing.signal" : "timing.stop" })
+                {
+                    Assert.Contains("cannot run that class", Text(await Call(tool, new { command = refused })), StringComparison.Ordinal);
+                }
+            }
             var changeId = Guid.NewGuid();
             var edit = new { request_id = changeId, basis = "test", surname = "Synthetic" };
             var changed = await Call("change_competitors", edit);

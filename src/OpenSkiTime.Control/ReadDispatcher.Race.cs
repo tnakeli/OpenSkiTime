@@ -6,6 +6,23 @@ namespace OpenSkiTime.AiControl;
 
 public sealed partial class ReadDispatcher
 {
+    private static ReadBasis RaceBasis(ReadBasis basis, RaceReading reading, Guid competition, RaceParts parts)
+    {
+        var race = reading.Race;
+        return basis with
+        {
+            Series = race.Series.Id, SeriesRevision = race.Series.Revision, Competition = competition,
+            RunSelection = parts.HasFlag(RaceParts.Timing) ? reading.RunSelection : null,
+            Evidence = ReadQuery.Digest(new
+            {
+                information = race.SavedInformation?.Revision, report = race.TimingReport?.Revision, reading.ActiveList,
+                runs = reading.Runs.Select(x => new { x.List.Id, x.List.Revision, x.Timing.AuditVersion,
+                    observations = x.Timing.Observations.Select(o => new { o.Observation.Key, o.Bib, o.State }) }),
+                supporting = race.SupportingClocks.Select(x => new { x.ListId, count = x.Packets.Count, sessions = x.Sessions.Count })
+            })
+        };
+    }
+
     private async Task<ControlReply> RaceAsync(ReadQuery query, CancellationToken ct)
     {
         var named = query.Args.Text("competition");
@@ -20,7 +37,7 @@ public sealed partial class ReadDispatcher
         var parts = query.Name switch
         {
             "announcements.list" => RaceParts.Announcements,
-            "timing.clocks" => RaceParts.Timing | RaceParts.SupportingClocks,
+            "timing.clocks" or "timing.eet-preview" => RaceParts.Timing | RaceParts.SupportingClocks,
             "report.show" or "report.files" => RaceParts.Reports,
             "results.show" or "results.penalty" or "results.files" or "pdf.status" or "report.missing" => RaceParts.Timing | RaceParts.Reports,
             _ when query.Name.StartsWith("timing.", StringComparison.Ordinal) => RaceParts.Timing,
@@ -31,18 +48,7 @@ public sealed partial class ReadDispatcher
         if (named is not null && ReadQuery.Resolve(race.Series, named).Id != competition ||
             implicitRun && (session.Armed ?? session.Viewed) != target) { throw ReadQuery.Conflict(); }
 
-        query.Basis = query.Basis with
-        {
-            Series = race.Series.Id, SeriesRevision = race.Series.Revision, Competition = competition,
-            RunSelection = parts.HasFlag(RaceParts.Timing) ? reading.RunSelection : null,
-            Evidence = ReadQuery.Digest(new
-            {
-                information = race.SavedInformation?.Revision, report = race.TimingReport?.Revision, reading.ActiveList,
-                runs = reading.Runs.Select(x => new { x.List.Id, x.List.Revision, x.Timing.AuditVersion,
-                    observations = x.Timing.Observations.Select(o => new { o.Observation.Key, o.Bib, o.State }) }),
-                supporting = race.SupportingClocks.Select(x => new { x.ListId, count = x.Packets.Count, sessions = x.Sessions.Count })
-            })
-        };
+        query.Basis = RaceBasis(query.Basis, reading, competition, parts);
         var c = race.Competition.Values;
         if (query.Name is "competitions.show" or "raceinfo.show")
         { query.Basis = query.Basis with { Evidence = null }; }

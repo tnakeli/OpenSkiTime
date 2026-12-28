@@ -300,7 +300,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         if (_vm.TimingStartRole.SourceType == TimingSourceType.Simulator) { await SimulateAsync(x); return; }
         if (!_devices.IsOpen(x.Device)) { throw new StepRefusedException($"The application is not listening to device {x.Device}."); }
         var saved = Saved(x.Device); var impulses = _workspace.Timing!.Snapshot?.Observations.Count ?? 0;
-        await _devices.SendAsync(x.Device, _vm.TimingCompetition!.Values.Date, x.At, x.Packets);
+        await _devices.SendAsync(x.Device, _vm.TimingCompetition!.Values.Date, x.At, x.Packets, waitForProcessing: true);
         await SavedAsync(x, saved + x.Packets.Count, impulses);
         if (x.MemoryPrintout) { await UntilAsync(() => !_workspace.Timing!.IsReceivingDeviceMemory, "the printout has ended"); }
     }
@@ -354,8 +354,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     {
         await UntilAsync(() => Saved(x.Device) >= expected && _workspace.Timing!.Pending == 0, $"{x.Packets.Count} packet(s) of device {x.Device} are saved");
         if (x.Device == ScriptedTimingDevices.TimingA) { await DecodedAsync(x, impulses); }
-        // An impulse is assigned under the same lock in which it was decoded, and this command waits for that lock.
-        await _vm.ApplyFollowTimingOrderCommand.ExecuteAsync(null);
+        // Pending reaches zero after decoding and assignment. Waiting must not issue an operator command.
         _vm.RefreshTiming();
     }
 
@@ -654,7 +653,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         }
     }
 
-    private static int Channel(string position) => position switch
+    internal static int Channel(string position) => position switch
     {
         "start" => 0, "finish" => 1,
         _ => int.Parse(position["intermediate:".Length..], NumberStyles.None, CultureInfo.InvariantCulture) + 1

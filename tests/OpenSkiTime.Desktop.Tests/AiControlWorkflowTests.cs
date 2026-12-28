@@ -193,7 +193,57 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
-    public async Task AiControlFileCommandsUpdateTheRunningWindowAndCannotLeaveTimingOrDiscardEdits()
+    public async Task AiControlCannotLeaveActiveTimingWithACompetitorOnCourse()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            var (workspace, vm) = await CreateTimingRunAsync(root, uiPreferencesStore: preferences);
+            await using var lifetime = workspace;
+            using var window = vm;
+            vm.LoadUiPreferences();
+            var timing = workspace.Timing!;
+            var listId = timing.ListId!.Value;
+            var simulator = new SimulatorTimingSource();
+            await timing.StartAsync(simulator, new("Test", "Synthetic", new DateOnly(2026, 9, 27), Simulation: true), "Operator");
+            var bib = timing.Snapshot!.StartOrder[0];
+            await timing.ExpectAsync(0, bib);
+            await simulator.PulseAsync(0, TimeSpan.FromHours(11).Ticks, bib);
+            await WaitTimingAsync(vm, () => vm.TimingRows.Single(x => x.Bib == bib).Status == "On course");
+            async Task<ControlReply> Navigate()
+            {
+                var id = Guid.NewGuid();
+                var basis = (await ControlCall(local, "app.status")).Basis;
+                return await ControlCall(local, "app.navigate", new { request_id = id, basis, view = "Competitors" }, id);
+            }
+            Assert.Equal(ControlErrors.Blocked, (await Navigate()).Error?.Code);
+            var close = new { request_id = Guid.NewGuid(), basis = (await ControlCall(local, "app.status")).Basis, series = workspace.Session.Series!.Id };
+            Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.close", close, close.request_id)).Error?.Code);
+            Assert.True(vm.IsTimingSection);
+            Assert.True(timing.IsReceiving);
+            Assert.False(vm.HasApproval);
+            await timing.ExpectAsync(1, bib);
+            await simulator.PulseAsync(1, TimeSpan.FromHours(11).Ticks + TimeSpan.TicksPerMinute, bib);
+            await WaitTimingAsync(vm, () => vm.OnCourseRows.Count == 0);
+            await timing.HoldAllAsync();
+            await simulator.PulseAsync(0, TimeSpan.FromHours(12).Ticks);
+            await WaitTimingAsync(vm, () => timing.SavedPackets == 3);
+            Assert.Null((await Navigate()).Error);
+            Assert.True(vm.IsCompetitorsSection);
+            Assert.False(timing.IsActive);
+            var saved = await workspace.ReadTimingAsync(listId);
+            Assert.True(Assert.Single(saved.Sessions).CleanStop);
+            Assert.Equal(3, saved.Packets.Count);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task AiControlFileCommandsUpdateTheRunningWindowAndCannotDiscardEdits()
     {
         var root = AuditFolder();
         try
@@ -256,12 +306,14 @@ public partial class DesktopWorkflowTests
             Assert.Equal("Unsaved", vm.Name);
             vm.Name = "First";
             vm.ActiveSection = WorkspaceSection.Timing;
-            Assert.Equal(ControlErrors.Blocked, (await Navigate("Competitors")).Error?.Code);
+            Assert.Null((await Navigate("Competitors")).Error);
+            Assert.True(vm.IsCompetitorsSection);
+            vm.ActiveSection = WorkspaceSection.Timing;
             var open = new { request_id = Guid.NewGuid(), path = copy, basis = await Status() };
-            Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.open", open, open.request_id)).Error?.Code);
-            Assert.True(vm.IsTimingSection);
-            Assert.Equal(path, workspace.FilePath);
-            vm.ActiveSection = WorkspaceSection.Series;
+            Assert.Null((await ControlCall(local, "series.open", open, open.request_id)).Error);
+            Assert.False(vm.IsTimingSection);
+            Assert.Equal(copy, workspace.FilePath);
+            close = close with { request_id = Guid.NewGuid(), basis = await Status() };
             Assert.Null((await ControlCall(local, "series.close", close, close.request_id)).Error);
             Assert.False(vm.IsOpen);
             Assert.False(workspace.IsOpen);

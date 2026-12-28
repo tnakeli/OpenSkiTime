@@ -25,7 +25,7 @@ public sealed partial class SeriesWorkspace
         {
             var lateEntries = session as ILateEntryStore ?? throw new SeriesFileException("Late entry storage is unavailable.");
             return Timing is { } timing
-                ? await timing.AddLateCompetitorAsync(request.ListId, (snapshot, token) => lateEntries.AddLateCompetitorAsync(request, snapshot, context, token), ct)
+                ? await timing.AddLateCompetitorAsync(request.ListId, context, (snapshot, token) => lateEntries.AddLateCompetitorAsync(request, snapshot, context, token), ct)
                 : await lateEntries.AddLateCompetitorAsync(request, null, context, ct);
         }, ct);
     }

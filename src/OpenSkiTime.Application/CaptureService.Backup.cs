@@ -64,11 +64,11 @@ public sealed partial class CaptureService
         try { AddBackupDevices(configuration.BackupCapture(date, since).Select(x => x.Options)); }
         catch (DomainValidationException) { /* reported when B connects */ }
         var previous = _backupClockTask;
-        _backupClockTask = ConnectBackupClockAsync(previous, generation, configuration, date, since);
+        _backupClockTask = ConnectBackupClockAsync(previous, generation, configuration, date, since, settings.SavedCredentialsOnly);
     }
 
     private async Task ConnectBackupClockAsync(Task previous, int generation, TimingRoleConfiguration configuration,
-        DateOnly date, DateTimeOffset? since)
+        DateOnly date, DateTimeOffset? since, bool savedCredentialsOnly)
     {
         // Yield first so the A connect path completes before any B work starts.
         await Task.Yield();
@@ -87,7 +87,7 @@ public sealed partial class CaptureService
             var inputs = new List<TimingSourceInput>();
             foreach (var device in devices)
             {
-                var created = openSource(device, AuxiliaryTimingRole.B);
+                var created = openSource(device with { SavedCredentialsOnly = savedCredentialsOnly }, AuxiliaryTimingRole.B);
                 sources.Add(created); inputs.Add(new(created, device.Options with { RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting }));
             }
             if (generation != _backupClockGeneration || !Connected || !workspace.Session.TimingVisible) { return; }

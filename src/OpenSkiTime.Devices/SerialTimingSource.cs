@@ -45,24 +45,48 @@ public sealed class SerialTimingSource(string portName, int baudRate = 38400) : 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
-public sealed class SimulatorTimingSource : ITimingSource
+public sealed class SimulatorTimingSource : ITimingSource, IOrderedTimingSource
 {
-    private readonly Channel<byte[]> _input = Channel.CreateBounded<byte[]>(128);
+    private sealed record Input(byte[]? Bytes, TaskCompletionSource? Completion);
+    private readonly Channel<Input> _input = Channel.CreateBounded<Input>(128);
     private int _sequence;
+
     public ValueTask PulseAsync(int channel, long ticks, int? explicitBib = null)
+        => _input.Writer.WriteAsync(new(Encode(channel, ticks, explicitBib), null));
+
+    public async Task PulseAndSaveAsync(int channel, long ticks, CancellationToken ct)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await _input.Writer.WriteAsync(new(Encode(channel, ticks, null), done), ct);
+        await done.Task.WaitAsync(ct);
+    }
+
+    public async Task DeliverReceivedAsync(CancellationToken ct)
+    {
+        var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try { await _input.Writer.WriteAsync(new(null, delivered), ct); }
+        catch (ChannelClosedException ex) { throw new IOException("The simulator stopped.", ex); }
+        await delivered.Task.WaitAsync(ct);
+    }
+
+    private byte[] Encode(int channel, long ticks, int? explicitBib)
     {
         var number = explicitBib ?? Interlocked.Increment(ref _sequence);
         var time = new TimeOnly(ticks).ToString(TimingTime.TimeOfDayFormat, CultureInfo.InvariantCulture);
         var text = string.Create(CultureInfo.InvariantCulture,
             $" {number:0000}{(explicitBib is not null ? "*" : "")} C{channel} {time}\r");
-        return _input.Writer.WriteAsync(Encoding.ASCII.GetBytes(text));
+        return Encoding.ASCII.GetBytes(text);
     }
     public async Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(receive); ArgumentNullException.ThrowIfNull(status);
         status("SIMULATION · no physical device");
         using var stop = ct.Register(() => _input.Writer.TryComplete());
-        await foreach (var bytes in _input.Reader.ReadAllAsync(CancellationToken.None)) { await receive(new("alge-ascii/v1", "Simulator", "1", bytes)); }
+        await foreach (var input in _input.Reader.ReadAllAsync(CancellationToken.None))
+        {
+            if (input.Bytes is null) { input.Completion!.TrySetResult(); }
+            else { await receive(new("alge-ascii/v1", "Simulator", "1", input.Bytes) { Processed = input.Completion }); }
+        }
     }
     public ValueTask DisposeAsync() { _input.Writer.TryComplete(); return ValueTask.CompletedTask; }
 }

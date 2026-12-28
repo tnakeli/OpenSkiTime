@@ -7,7 +7,8 @@ namespace OpenSkiTime.AiControl;
 public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDispatcher reads,
     Func<ChangeRequests?> changes, Func<EventFileOperation, CancellationToken, Task>? changeFile = null,
     Func<ControlView, CommandTarget, CancellationToken, Task>? navigate = null, IWeatherService? weather = null,
-    IFisEventService? fis = null, IRegistrationLookup? registrations = null, Func<FisPointsList?>? loadedList = null) : IControlDispatcher
+    IFisEventService? fis = null, IRegistrationLookup? registrations = null, Func<FisPointsList?>? loadedList = null,
+    CaptureService? capture = null, Func<TimingControl, CancellationToken, Task>? timingControl = null) : IControlDispatcher
 {
     public string? SeriesName => reads.SeriesName;
 
@@ -22,6 +23,19 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { throw new ControlException(ControlErrors.Blocked, "Only the operator can do this in OpenSkiTime."); }
         if (changes() is not { } coordinator)
         { throw new ControlException(ControlErrors.Blocked, "Change access is off. The operator can allow changes in Settings."); }
+        if (command.Name == "devices.configure")
+        {
+            return coordinator.SubmitLocalAsync(client, request,
+                _ => Task.FromResult(reads.Devices.Configure(client, workspace, command, request, reads.Files, reads.CaptureNeedsStorage())), ct);
+        }
+        if (command.Name == "timing.retry-storage")
+        { return coordinator.SubmitLocalAsync(client, request, _ => Task.FromResult(PrepareStorageRetry(client, command, request)), ct); }
+        if (command.Name is "timing.late-entry" or "timing.set-aside")
+        { return coordinator.SubmitAsync(client, request, token => PrepareTimedListAsync(client, command, request, token), ct); }
+        if (CommandCatalogue.IsTimingCorrection(command.Name))
+        { return coordinator.SubmitAsync(client, request, token => PrepareCorrectionAsync(client, command, request, token), ct); }
+        if (command.Name.StartsWith("timing.", StringComparison.Ordinal))
+        { return coordinator.SubmitTimingAsync(client, request, token => PrepareTimingAsync(client, command, request, token), ct); }
         if (ChangeRequests.IsLookup(command.Name))
         { return coordinator.StartLookupAsync(client, request, token => PrepareLookupAsync(client, command, request, coordinator, token), ct); }
         if (command.Name == "app.navigate")
@@ -44,12 +58,19 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         return coordinator.SubmitAsync(client, request, token => PrepareAsync(client, command, request, token), ct);
     }
 
+    private void CheckClientLeave()
+    {
+        if (workspace.CanSwitchFileFromClient) { return; }
+        if (capture is null) { throw new ControlException(ControlErrors.Blocked, "Timing cannot be stopped in this window."); }
+        capture.CheckClientLeave();
+    }
+
     private async Task<PreparedChange> PrepareNavigationAsync(ControlHello client, ControlCommand command, ControlRequest request, CancellationToken ct)
     {
         var args = new CommandArguments(command, request.Arguments);
         if (request.Id != args.RequestId) { throw CommandArguments.Invalid("The request IDs do not match."); }
-        if (navigate is null || !workspace.CanSwitchFileFromClient)
-        { throw new ControlException(ControlErrors.Blocked, "Cannot change views while Timing is open or capture is busy."); }
+        if (navigate is null) { throw new ControlException(ControlErrors.Blocked, "Navigation is unavailable."); }
+        CheckClientLeave();
         var generation = workspace.Session.Generation;
         var current = workspace.Session.Series;
         var basis = new ReadBasis(client.Instance, generation, current?.Id, current?.Revision);

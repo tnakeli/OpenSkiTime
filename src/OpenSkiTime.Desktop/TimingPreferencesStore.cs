@@ -62,10 +62,21 @@ public sealed class TimingPreferencesStore(string? directory = null)
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException) { return null; }
     }
 
-    public void Save(TimingRoleConfiguration configuration)
+    public void Save(TimingRoleConfiguration configuration) => Save(configuration, null, check: false);
+
+    internal static bool Matches(TimingRoleConfiguration? left, TimingRoleConfiguration? right)
+        => left is null ? right is null : right is not null && left.BackupWarnings == right.BackupWarnings &&
+            left.Assignments.SequenceEqual(right.Assignments);
+
+    // Every window compares and replaces inside the same short cross-process lock. A stale editor keeps its draft.
+    internal void Save(TimingRoleConfiguration configuration, TimingRoleConfiguration? expected, bool check = true)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         configuration.Validate();
+        Directory.CreateDirectory(_directory);
+        using var guard = new FileStream(RolePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        if (check && (!Matches(Load(), expected) || expected is null && File.Exists(RolePath)))
+        { throw new SeriesConflictException(); }
         Write(RolePath, new Document(FormatVersion, new(configuration.Assignments.ToArray(), configuration.BackupWarnings, BackupWarningDefaultsVersion)));
     }
 

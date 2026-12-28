@@ -37,6 +37,54 @@ internal sealed partial class SqliteSeriesFileSession : ICommandHistory
             reader.IsDBNull(4) ? null : reader.GetInt64(4));
     }
 
+    // A device operation cannot share a transaction with the journal. Claim a client ID before dispatch, then
+    // append the outcome. A claim alone, including after a crash, never authorizes a second execution.
+    public Task RecordTimingOperationAsync(CommandContext context, TimingOperation operation, RequestEvent transition,
+        DateTimeOffset at, CancellationToken ct)
+    {
+        var client = context.Target is not null;
+        if (client ? context.Target!.ApprovedAt is not null || context.Origin.ConnectionId is null ||
+            context.Origin.Channel is not (ChangeChannel.Cli or ChangeChannel.Mcp) || string.IsNullOrEmpty(context.ContentHash) ||
+            string.IsNullOrEmpty(context.Command) || transition is not (RequestEvent.StepDone or RequestEvent.Committed or RequestEvent.Failed)
+            : context.Origin.Channel != ChangeChannel.Desktop || transition != RequestEvent.Committed)
+        { throw new ArgumentException("Expected a timing operation and a matching origin."); }
+
+        return WriteAsync(async db =>
+        {
+            var target = await (from list in db.StartLists join run in db.Runs on list.RunId equals run.Id
+                                where list.Id == operation.ListId select new { run.CompetitionId, run.Number }).SingleOrDefaultAsync(ct)
+                ?? throw new SeriesConflictException();
+            if (context.Target is { } requested && (requested.CompetitionId != target.CompetitionId || requested.Run != target.Number ||
+                !await db.Series.AnyAsync(s => s.Id == requested.SeriesId, ct))) { throw new SeriesConflictException(); }
+            var (connection, transaction) = Raw(db);
+            var prior = await FindRequestAsync(connection, transaction, context.RequestId, ct);
+            var name = context.Command ?? "timing." + operation.Action.ToString().ToLowerInvariant();
+            if (!client || transition == RequestEvent.StepDone)
+            {
+                if (prior is not null) { throw new SeriesConflictException(); }
+                await InsertReceiptAsync(db, name, context, target.CompetitionId, target.Number, ct);
+            }
+            else if (prior is not { Last: RequestEvent.StepDone } || prior.Command != name ||
+                prior.ConnectionId != context.Origin.ConnectionId || prior.ContentHash != context.ContentHash)
+            { throw new SeriesConflictException(); }
+
+            var details = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                change = name, list = operation.ListId, action = operation.Action.ToString(), role = operation.Role.ToString(),
+                operation.Position, operation.Bib, operation.Enabled, operation.TimeTicks
+            });
+            var committed = transition == RequestEvent.Committed;
+            var saved = await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO ChangeLog (RequestId, Event, At, Operator, Revision, Details, Result)
+                SELECT {Key(context.RequestId)}, {transition.ToString()}, {at}, {context.Operator}, Revision, {details},
+                    CASE WHEN {committed && client} THEN json_object('revision', CAST(Revision AS TEXT)) END FROM Series
+                WHERE NOT EXISTS (SELECT 1 FROM ChangeLog WHERE RequestId = {Key(context.RequestId)} AND Details <> {details})
+                """, ct);
+            if (saved != 1) { throw new SeriesConflictException(); }
+            return true;
+        }, ct, scope: SessionScope.Audit);
+    }
+
     public Task RecordRequestAsync(CommandContext context, RequestEvent transition, DateTimeOffset at, string? reason, CancellationToken ct)
     {
         if (context.Target is not { ApprovedAt: null } target || context.Origin.ConnectionId is null ||

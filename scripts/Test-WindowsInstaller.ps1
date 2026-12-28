@@ -16,6 +16,7 @@ $arguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS','/TASKS
 Run-Setup $installerPath $arguments
 if (!(Test-Path -LiteralPath (Join-Path $directory 'OpenSkiTime.Desktop.exe'))) { throw 'Desktop was not installed.' }
 & (Join-Path $PSScriptRoot 'Test-WindowsPackage.ps1') -PackageDirectory $directory
+& (Join-Path $PSScriptRoot 'Test-WindowsRace.ps1') -PackageDirectory $directory
 if ($VerifySignatures) {
     # The uninstaller exists only after installation; Inno Setup signed it while compiling the installer.
     Import-Module (Join-Path $PSScriptRoot 'WindowsSigning.psm1') -Force

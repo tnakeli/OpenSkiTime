@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 
 namespace OpenSkiTime.AiControl;
 
-public enum ControlFileKind { Series, TabSeparated, PrintableList, Results, Pdf, SkiAlpPro }
+public enum ControlFileKind { Series, TabSeparated, PrintableList, Results, Pdf, SkiAlpPro, Replay }
 
 public sealed record FilePreview(string Path, ControlFileKind Kind, string? ContentHash)
 {
@@ -48,9 +48,18 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
 
     public string CheckPath(string path, ControlFileKind kind)
     {
+        if (kind == ControlFileKind.Replay) { return CheckReplay(path); }
         if (!string.Equals(Path.GetExtension(path), Extension(kind), StringComparison.OrdinalIgnoreCase))
         { throw CommandArguments.Invalid($"Give an absolute local path ending in {Extension(kind)}."); }
         return CheckLocalPath(path, kind);
+    }
+
+    // A replay is a growing stream. Check the path both when saving the setting and before opening it.
+    public string CheckReplay(string path)
+    {
+        if (Path.GetExtension(path).ToUpperInvariant() is not (".TXT" or ".ALGE" or ".CSV" or ".LOG"))
+        { throw CommandArguments.Invalid("Give a local ALGE ASCII replay (.txt, .alge, .csv or .log)."); }
+        return CheckLocalPath(path, ControlFileKind.Replay);
     }
 
     public string CheckBackupFolder(string path)

@@ -145,7 +145,7 @@ Unassigned impulses, a wrong DNF or starters who have not started yet do not cha
 
 ## 5. Control channel
 
-- **Transport:** a named pipe with `CurrentUserOnly`, created only while AI control is on. No TCP port. Turning AI control off closes connections and drops pending requests.
+- **Transport** uses a local named pipe only while AI control is on. On Windows the desktop grants access to the user's SID and denies network logons. Before sending the greeting the client checks that the connected pipe belongs to that same user. The token's default owner can be a group. Other platforms use `CurrentUserOnly`. Turning AI control off closes connections and drops pending requests.
 - **Discovery:** each instance atomically writes a record under the user's local data folder with a random instance ID, pipe name, versions and process start time. The handshake must return the same instance ID, so a stale record or a reused process ID is harmless. With several instances the client must name one.
 - **Limits:** message size, connections, queue length and time are bounded, and one slow client cannot hold up another. Capture has priority: control work is throttled when unsaved input or storage delay grows.
 - **Exact values:** 64-bit ticks and decimals travel as strings with their precision and unit, next to a formatted time. JSON numbers would lose digits in common clients.

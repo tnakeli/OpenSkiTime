@@ -36,7 +36,7 @@ public sealed partial class ControlDispatcher
             var edited = command.Name switch
             {
                 "raceinfo.run" => RunDetails(args, run),
-                "raceinfo.forerunner" => Forerunners(args, run),
+                "raceinfo.forerunner" => Forerunners(args, run, values),
                 "weather.apply" => run with
                 {
                     Weather = ForecastUpdate.Apply((changes() ?? throw ReadQuery.Conflict()).LookupItem<WeatherHour>(args), run.Weather ?? new())
@@ -60,11 +60,19 @@ public sealed partial class ControlDispatcher
         args.Text("surname")?.Trim().ToUpperInvariant() ?? old?.LastName ?? "",
         args.Text("nation")?.Trim().ToUpperInvariant() ?? old?.Nation ?? "", old?.Number ?? "");
 
-    private static RaceRunInformation Forerunners(CommandArguments args, RaceRunInformation run)
+    private static RaceRunInformation Forerunners(CommandArguments args, RaceRunInformation run, RaceInformation information)
     {
         var rows = (run.Forerunners ?? []).ToList();
         var action = args.Text("action");
-        var letter = args.Text("letter")!.Trim().ToUpperInvariant();
+        if (action == "copy-first")
+        {
+            if (run.Number <= 1 || args.Text("letter") is not null || args.Number("position") is not null || HasPerson(args))
+            { throw CommandArguments.Invalid("Give only the later run when copying forerunners."); }
+            var first = information.Runs.FirstOrDefault(x => x.Number == 1)?.Forerunners;
+            if (first is not { Count: > 0 }) { throw CommandArguments.Invalid("Run 1 has no forerunners to copy."); }
+            return run with { Forerunners = first };
+        }
+        var letter = args.Text("letter")?.Trim().ToUpperInvariant() ?? throw CommandArguments.Invalid("Give the forerunner letter.");
         var index = rows.FindIndex(x => x.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase));
         if (action == "add" && index >= 0) { throw CommandArguments.Invalid("This forerunner is already on the list."); }
         if (action != "add" && index < 0) { throw CommandArguments.Invalid("This forerunner is missing from the list."); }

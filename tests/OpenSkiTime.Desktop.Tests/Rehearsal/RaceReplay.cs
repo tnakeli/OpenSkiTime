@@ -9,7 +9,7 @@ internal static class RaceReplay
     /// Fails when the operator is told something else after a step than in the recording, or when the race has another
     /// outcome. Returns everything the race gave, for a comparison with its reference.
     /// </summary>
-    public static async Task<(RaceReference Reference, byte[] EventFile)> RunAsync(RaceRecording recording)
+    public static async Task<(RaceReference Reference, byte[] EventFile)> RunAsync(RaceRecording recording, bool fixedReference = false)
     {
         // What the operator is told has dates and numbers in the culture of the computer. Applies to the present test only.
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -21,13 +21,17 @@ internal static class RaceReplay
             Directory.CreateDirectory(race);
             await using var driver = new DesktopRaceDriver(race, recorded.Environment);
             var live = new LiveText();
+            var actions = fixedReference ? new List<ExpectedTimingAction>() : null;
             // Reading the whole of a large race after every impulse takes most of the time of its rehearsal.
             var steps = recording.Script.Steps;
             var liveEvery = steps.Count > 200 ? 10 : 1;
             async Task<RaceStep> PerformAsync(int number, RaceStep step)
             {
                 await recorded.BeforeAsync(step, driver.Workspace);
+                var expected = actions is null ? null : ExpectedTimingAction.Before(driver, step);
                 var done = await driver.PerformAsync(step);
+                if (expected is not null && DesktopRaceDriver.Refusal(done) is null)
+                { actions!.Add(expected.After(driver)); }
                 recorded.After(step);
                 if ((number % liveEvery == 0 || number >= steps.Count || steps[number] is not DeviceSends) && await driver.LiveAsync() is { } snapshot) { live.Add(number, snapshot); }
                 return done;
@@ -49,7 +53,8 @@ internal static class RaceReplay
                 if (RaceReference.Differences(recording.Outcome, await RaceOutcome.ReadAsync(workspace)) is { Length: > 0 } other) { throw new RaceDiffersException("The outcome is not as recorded:\n" + other); }
                 return true;
             });
-            return (RaceReference.Create(recording.Name, file, race, live, after), file);
+            var text = actions is null ? EventFileText.Read(file) : EventFileText.ReadFixedRace(file, actions);
+            return (RaceReference.Create(recording.Name, text, race, live, after), file);
         }
         finally { Directory.Delete(folder, recursive: true); }
     }

@@ -221,10 +221,11 @@ public static partial class CommandCatalogue
                     "homologation", "setter_surname", "setter_first_name", "setter_nation", "conditions", "snow",
                     "start_temperature", "finish_temperature", "air_temperature"]
             });
-        yield return new("raceinfo.forerunner", RiskClass.Change, "Add, edit, move or remove one forerunner. A timed forerunner must be kept.", Saved,
+        yield return new("raceinfo.forerunner", RiskClass.Change, "Add, edit, move or remove a forerunner or copy Run 1. A timed forerunner must be kept.", Saved,
             RequestId, info, s_competition, s_run,
-            new("action", ParameterKind.Choice, "Choose add, edit or remove.") { Required = true, Choices = ["add", "edit", "remove"] },
-            new("letter", ParameterKind.Text, "Forerunner letter or identifier.") { Required = true }, surname, firstName, nation,
+            new("action", ParameterKind.Choice, "Choose add, edit, remove or copy-first to replace this run's forerunners with Run 1.")
+                { Required = true, Choices = ["add", "edit", "remove", "copy-first"] },
+            new("letter", ParameterKind.Text, "Forerunner letter or identifier. Omit only for copy-first."), surname, firstName, nation,
             new("position", ParameterKind.WholeNumber, "Place in start order, beginning at one.") { Minimum = 1 });
 
         static CommandParameter Metres(string name) => new(name, ParameterKind.WholeNumber, "Metres.") { Minimum = 0, Maximum = 9000 };
