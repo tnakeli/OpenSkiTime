@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Pipes;
 using OpenSkiTime.AiControl;
 using OpenSkiTime.Application;
@@ -26,7 +27,16 @@ public sealed partial class ControlChangeTests
         await ExerciseCaptureAsync(new TimyUsbSource(sdkDirectory: Environment.GetEnvironmentVariable("OPENSKITIME_TIMY_SDK")), null);
     }
 
-    private async Task ExerciseCaptureAsync(ITimingSource device, SimulatorTimingSource? simulator)
+    [Fact]
+    public async Task TimyBenchSavesTheRunningClockUnderLoad()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("OPENSKITIME_TIMY_BENCH") == "clock",
+            "Requires a USB Timy sending its time of day every second.");
+        await ExerciseCaptureAsync(new TimyUsbSource(sdkDirectory: Environment.GetEnvironmentVariable("OPENSKITIME_TIMY_SDK")),
+            null, runningClock: true);
+    }
+
+    private async Task ExerciseCaptureAsync(ITimingSource device, SimulatorTimingSource? simulator, bool runningClock = false)
     {
         _allow = true;
         var list = await TimingStorageTests.SeedAsync(_workspace, Path.Combine(_root.FullName, "load.ost"), 5);
@@ -89,6 +99,7 @@ public sealed partial class ControlChangeTests
         try
         {
             Assert.True((await service.StartAsync(list.Id, TimingRulesTests.Date, new(settings), true)).Started);
+            var started = Stopwatch.GetTimestamp();
             var feed = FeedAsync();
             for (var round = 1; ; round++)
             {
@@ -96,8 +107,9 @@ public sealed partial class ControlChangeTests
                 await Task.WhenAll(ClientsAsync(round), _workspace.BackupAsync(path, ct), PrintAsync());
                 Assert.True(File.Exists(path));
                 File.Delete(path);
-                if (simulator is not null || _workspace.Timing!.Snapshot!.Observations.Count(x =>
-                    Live(x.Observation)) >= 30) { break; }
+                if (simulator is not null) { break; }
+                if (runningClock ? Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(130)
+                    : _workspace.Timing!.Snapshot!.Observations.Count(x => Live(x.Observation)) >= 30) { break; }
                 await Task.Delay(1000, ct);
             }
             await feed;
@@ -111,6 +123,27 @@ public sealed partial class ControlChangeTests
         {
             Assert.True(before.Bytes.AsSpan().SequenceEqual(after.Bytes));
             Assert.True(before.Protocol == after.Protocol && before.Source == after.Source && before.Stream == after.Stream);
+        }
+        if (runningClock)
+        {
+            // Time-of-day messages are intentionally absent from the race result projection.
+            // Decode the original journal again, including these informational messages.
+            var factory = new AlgeDecoderFactory();
+            var session = Assert.Single(saved.Sessions);
+            var clocks = saved.Packets.OrderBy(x => x.Sequence).GroupBy(x => (x.Protocol, x.Source, x.Stream))
+                .SelectMany(group =>
+                {
+                    var decoder = factory.Create(session, group.Key.Protocol, group.Key.Source, group.Key.Stream);
+                    var decoded = group.SelectMany(decoder.Feed).ToList();
+                    decoded.AddRange(decoder.Complete());
+                    return decoded;
+                })
+                .Where(x => x.Kind == ObservationKind.Information && x.DeviceTicks.HasValue)
+                .OrderBy(x => x.PacketSequence).Select(x => x.DeviceTicks!.Value).ToArray();
+            Assert.True(clocks.Length >= 120, $"Only {clocks.Length} running clock readings received.");
+            for (var i = 1; i < clocks.Length; i++)
+            { Assert.Equal(TimeSpan.TicksPerSecond, clocks[i] - clocks[i - 1]); }
+            return;
         }
         var impulses = TimingReplay.Restore(saved, new AlgeDecoderFactory()).Observations
             .Select(x => x.Observation).Where(Live).ToArray();

@@ -54,6 +54,10 @@ try {
 
 Once the USB host is running, give 30 live impulses on C0 or C1, at least 2–3 seconds apart. Do not list or clear the device memory during the test. The workload repeats until 30 impulses have arrived or the ten-minute limit expires. A timeout does not establish that the device lost any signals. The temporary event and its backups are removed at the end.
 
+For an unattended USB test with a Timy sending its time of day once per second, set `OPENSKITIME_TIMY_BENCH` to `clock` and use the filter `*TimyBenchSavesTheRunningClockUnderLoad*` in the same commands. In 130 seconds the test must record at least 120 time-of-day messages with exactly one second between every pair. It verifies all raw SDK packets against the journal after stopping. This checks continuous reception under load. Only the manual test exercises the start and finish inputs.
+
+On 2026-12-28 the unattended check passed with one Timy3. An independent read of the journal while capture was still running saw 127 consecutive seconds without gaps. After shutdown the original packets and the journal matched byte for byte. The manual check on the same day timed out without live start or finish impulses. The multi-device results below come from the earlier wired tests.
+
 ## Test 1: manual signals, 2026-12-27
 
 **Passed: 41 signals, 246 impulses, none lost.** 30 signals were planned and 41 were given.
