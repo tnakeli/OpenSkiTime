@@ -16,29 +16,34 @@ internal sealed partial class SqliteSeriesFileSession
             await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
             await using var transaction = ((SqliteConnection)db.Database.GetDbConnection()).BeginTransaction(deferred: true);
             await db.Database.UseTransactionAsync(transaction, ct);
-            var series = await db.Series.AsNoTracking().SingleAsync(ct);
-            var runIds = await db.Runs.Where(x => x.CompetitionId == competitionId).Select(x => x.Id).ToArrayAsync(ct);
-            var lists = await db.StartLists.AsNoTracking().Where(x => runIds.Contains(x.RunId)).ToListAsync(ct);
-            var listIds = lists.Select(x => x.Id).ToArray();
-            var capturedIds = new HashSet<Guid>();
-            foreach (var id in listIds) { if (await HasTimingInputAsync(db, id, ct, queueMovesLock: false)) { capturedIds.Add(id); } }
-            var revisions = new List<StartListRevision>();
-            foreach (var list in lists)
-            { revisions.Add((await ReadListAsync(db, list, ct)) with { HasCapture = capturedIds.Contains(list.Id) }); }
-            var latest = revisions.GroupBy(x => (x.Plan.Gender, x.Plan.RunNumber))
-                .ToDictionary(x => x.Key, x => x.MaxBy(y => y.Revision)!);
-            foreach (var list in revisions.OrderBy(x => x.Plan.RunNumber).ToArray())
-            {
-                if (list.Plan.RunNumber == 1 || !latest.TryGetValue((list.Plan.Gender, list.Plan.RunNumber - 1), out var source)
-                    || !LateSourceChanged(list, source)) { continue; }
-                var stale = list with { SourceNeedsRebuild = true };
-                revisions[revisions.IndexOf(list)] = stale;
-                if (latest[(list.Plan.Gender, list.Plan.RunNumber)].Id == list.Id) { latest[(list.Plan.Gender, list.Plan.RunNumber)] = stale; }
-            }
-            return new(series.Revision, revisions.OrderBy(x => x.Plan.RunNumber).ThenBy(x => x.Revision).ToArray());
+            return await ReadStartListsAsync(db, competitionId, ct);
         }
         catch (Exception ex) when (ex is SqliteException or JsonException or IOException or UnauthorizedAccessException)
         { throw new SeriesFileException("The saved start lists could not be read.", ex); }
+    }
+
+    private async Task<StartListDesk> ReadStartListsAsync(SeriesDbContext db, Guid competitionId, CancellationToken ct)
+    {
+        var series = await db.Series.AsNoTracking().SingleAsync(ct);
+        var runIds = await db.Runs.Where(x => x.CompetitionId == competitionId).Select(x => x.Id).ToArrayAsync(ct);
+        var lists = await db.StartLists.AsNoTracking().Where(x => runIds.Contains(x.RunId)).ToListAsync(ct);
+        var listIds = lists.Select(x => x.Id).ToArray();
+        var capturedIds = new HashSet<Guid>();
+        foreach (var id in listIds) { if (await HasTimingInputAsync(db, id, ct, queueMovesLock: false)) { capturedIds.Add(id); } }
+        var revisions = new List<StartListRevision>();
+        foreach (var list in lists)
+        { revisions.Add((await ReadListAsync(db, list, ct)) with { HasCapture = capturedIds.Contains(list.Id) }); }
+        var latest = revisions.GroupBy(x => (x.Plan.Gender, x.Plan.RunNumber))
+            .ToDictionary(x => x.Key, x => x.MaxBy(y => y.Revision)!);
+        foreach (var list in revisions.OrderBy(x => x.Plan.RunNumber).ToArray())
+        {
+            if (list.Plan.RunNumber == 1 || !latest.TryGetValue((list.Plan.Gender, list.Plan.RunNumber - 1), out var source)
+                || !LateSourceChanged(list, source)) { continue; }
+            var stale = list with { SourceNeedsRebuild = true };
+            revisions[revisions.IndexOf(list)] = stale;
+            if (latest[(list.Plan.Gender, list.Plan.RunNumber)].Id == list.Id) { latest[(list.Plan.Gender, list.Plan.RunNumber)] = stale; }
+        }
+        return new(series.Revision, revisions.OrderBy(x => x.Plan.RunNumber).ThenBy(x => x.Revision).ToArray());
     }
 
     public async Task<StartListDesk> SaveStartListAsync(SaveStartList request, CommandContext context, CancellationToken ct = default)

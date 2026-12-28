@@ -30,9 +30,12 @@ internal sealed partial class SqliteSeriesFileSession : IResultStore
     {
         CheckOpen();
         await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
-        return (await db.ApprovedResults.AsNoTracking().Where(x => x.CompetitionId == competitionId)
-            .OrderBy(x => x.Revision).ToArrayAsync(ct)).Select(ToApproval).ToArray();
+        return await ReadApprovedResultsAsync(db, competitionId, ct);
     }
+
+    private static async Task<IReadOnlyList<ApprovedResult>> ReadApprovedResultsAsync(SeriesDbContext db, Guid competitionId, CancellationToken ct)
+        => (await db.ApprovedResults.AsNoTracking().Where(x => x.CompetitionId == competitionId)
+            .OrderBy(x => x.Revision).ToArrayAsync(ct)).Select(ToApproval).ToArray();
 
     public async Task<ApprovedResult> ApproveResultAsync(ApproveResultRequest request, CommandContext context, CancellationToken ct = default)
     {

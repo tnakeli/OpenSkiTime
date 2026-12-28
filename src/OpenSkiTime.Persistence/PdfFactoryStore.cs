@@ -18,7 +18,13 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
         // Idle trigger for bytes of PDFs removed during capture; never fails the read.
         await TryReclaimOrphanedCustomDataAsync(ct);
         await using var connection = await OpenPdfConnectionAsync(SqliteOpenMode.ReadOnly, ct);
+        return await ReadPdfSettingsAsync(connection, null, ct);
+    }
+
+    private static async Task<PdfFactorySettings> ReadPdfSettingsAsync(SqliteConnection connection, SqliteTransaction? transaction, CancellationToken ct)
+    {
         await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='PdfFactory'";
         if ((long)(await command.ExecuteScalarAsync(ct))! == 0) { return new(new(), []); }
         command.CommandText = "SELECT Id, Json FROM PdfFactory WHERE Id NOT LIKE 'customdata/%' ORDER BY Id";
