@@ -10,6 +10,17 @@ public sealed record StartListOptions(int Run, Gender? Field = null, int? FirstG
 public sealed record StartListPreparation(CompetitionDetails Competition, StartListRevision? Current, StartListRevision? Source,
     StartListPlan Checked, int? RedrawBlock, IReadOnlyList<string> LostMoves, string? TimingVersion)
 {
+    public static void CheckOtherField(StartListPlan plan, Gender other, IEnumerable<int> reserved)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(reserved);
+        if (plan.Gender is null or Gender.Other || other == Gender.Other)
+        { throw new DomainValidationException("A start list for all genders cannot be combined with separate Men and Women lists in one competition."); }
+        var bibs = reserved.ToHashSet();
+        if (plan.Entries.Any(x => bibs.Contains(x.Bib)))
+        { throw new DomainValidationException("These bibs are already used by the other field in this competition. Choose a different first bib in Draw settings."); }
+    }
+
     public static void CheckUnlocked(RaceSnapshot race, int run, Gender? field, StartListRevision? current)
     {
         ArgumentNullException.ThrowIfNull(race);
@@ -85,6 +96,14 @@ public sealed record StartListPreparation(CompetitionDetails Competition, StartL
             var draw = new DrawOptions(options.FirstGroup ?? current?.Plan.Options.FirstGroup ?? 15, 30,
                 options.FirstBib ?? bibs?.FirstBib ?? current?.Plan.Options.FirstBib ?? 1, skip);
             var checkedPlan = DrawPlanning.FirstRun(competition, desk, field, draw, "validation", setup);
+            foreach (var other in race.StartLists.Revisions.Where(x => x.Plan.RunNumber == 1 && x.Plan.Gender != field)
+                .GroupBy(x => x.Plan.Gender))
+            {
+                var latest = other.MaxBy(x => x.Revision)!;
+                var approved = other.Where(x => x.ApprovedAt is not null).MaxBy(x => x.Revision);
+                var reserved = latest.Plan.Entries.Concat(approved?.Plan.Entries ?? []).Select(x => x.Bib);
+                CheckOtherField(checkedPlan, other.Key ?? Gender.Other, reserved);
+            }
             var lost = (current?.Plan.Changes ?? []).Where(x => x.Kind == StartListChangeKind.Move)
                 .Select(x => $"Bib {current!.Plan.Entries.First(e => e.Entrant.CompetitorId == x.CompetitorId).Bib} to position {x.ToPosition}").ToArray();
             return new(competition, current, null, checkedPlan, options.RedrawBlock, lost, null);

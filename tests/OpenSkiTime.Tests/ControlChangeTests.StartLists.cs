@@ -28,6 +28,34 @@ public sealed partial class ControlChangeTests
         return (race, await _workspace.ReadCompetitorDeskAsync());
     }
 
+    [Fact]
+    public async Task ClubPreviewChecksBothFieldsBeforeConsumingSeedsOrRequestingApproval()
+    {
+        _allow = true;
+        var (race, desk) = await CreateDrawAsync(RaceType.Club);
+        await _workspace.SaveDeskRowAsync(null, new("OTHER", "Test", 2005, "990010", "FIN", null, Gender.Male),
+            race.Id, true, null, desk.Revision);
+        var men = new { competition = race.Id, run = 1, field = "Male" };
+        await Change("startlists.prepare", new { request_id = Guid.NewGuid(), basis = await Basis("startlists.preview", men),
+            men.competition, men.run, men.field });
+        var women = men with { field = "Female" };
+        var before = _drawSeeds;
+        Assert.Equal(ControlErrors.Blocked, (await Send("startlists.preview", new { men.competition, men.run })).Error?.Code);
+        Assert.Equal(ControlErrors.Blocked, (await Send("startlists.preview", women)).Error?.Code);
+        Assert.Equal(before, _drawSeeds);
+        var correct = new { women.competition, women.run, women.field, first_bib = 10 };
+        await Change("startlists.prepare", new { request_id = Guid.NewGuid(), basis = await Basis("startlists.preview", correct),
+            correct.competition, correct.run, correct.field, correct.first_bib });
+        before = _drawSeeds;
+        var collide = correct with { first_bib = 1 };
+        Assert.Equal(ControlErrors.Blocked, (await Send("startlists.preview", collide)).Error?.Code);
+        var redraw = new { request_id = Guid.NewGuid(), basis = await Basis("startlists.preview", correct),
+            collide.competition, collide.run, collide.field, collide.first_bib };
+        Assert.NotNull((await Send("startlists.redraw", redraw, redraw.request_id)).Error);
+        Assert.Null(_requests.First);
+        Assert.Equal(before, _drawSeeds);
+    }
+
     private async Task CheckStartListsAsync()
     {
         var (race, desk) = await CreateDrawAsync(RaceType.Fis);
