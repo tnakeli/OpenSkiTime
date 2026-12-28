@@ -9,14 +9,18 @@ public sealed partial class ReadDispatcher
     {
         var id = CompetitorId(query.Args, "id");
         long? listRevision = null;
+        Guid? listCompetition = null;
         if (query.Name == "competitors.show" && (id is null || query.Args.Text("competition") is not null ||
             query.Args.Number("run") is not null || query.Args.Number("bib") is not null || query.Args.Text("list") is not null))
         {
             if (id is not null || query.Args.Text("competition") is not { } target ||
                 query.Args.Number("run") is not { } run || query.Args.Number("bib") is not { } bib)
             { throw CommandArguments.Invalid("Give either an ID or a competition, run and bib."); }
-            var competition = ReadQuery.Resolve(await workspace.ReadRaceIndexAsync(ct), target);
+            var index = await workspace.ReadRaceIndexAsync(ct);
+            var competition = ReadQuery.Resolve(index, target);
+            listCompetition = competition.Id;
             var deskLists = await workspace.ReadStartListsAsync(competition.Id, ct);
+            if (index.Revision != deskLists.SeriesRevision) { throw ReadQuery.Conflict(); }
             var listId = query.Args.Id("list");
             var lists = RaceSnapshot.Current(deskLists).Where(x => x.Plan.RunNumber == run &&
                 (listId is null || x.Id == listId)).ToArray();
@@ -28,7 +32,9 @@ public sealed partial class ReadDispatcher
             listRevision = deskLists.SeriesRevision;
         }
         var view = await workspace.ReadOverviewAsync(id, query.Name == "pdf.status", ct);
-        if (listRevision is not null && view.Series.Revision != listRevision) { throw ReadQuery.Conflict(); }
+        if (listRevision is not null && (view.Series.Revision != listRevision ||
+            ReadQuery.Resolve(view.Series, query.Args.Text("competition")!).Id != listCompetition))
+        { throw ReadQuery.Conflict(); }
         var series = view.Series;
         var desk = view.Desk;
         var race = query.Name != "competitors.show" && query.Args.Text("competition") is { } name ? ReadQuery.Resolve(series, name) : null;

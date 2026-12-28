@@ -117,6 +117,12 @@ internal sealed class ProtectedReplies(SeriesAliases aliases)
         var entrant = Child(row, "entrant");
         if (entrant.ValueKind != JsonValueKind.Object) { entrant = row; }
         var result = Person(entrant);
+        // Only later runs have an outer StartListEntry. Never expose a prospective first-run draw.
+        if (Child(row, "entrant").ValueKind == JsonValueKind.Object)
+        {
+            result["bib"] = row.GetProperty("bib").GetInt32();
+            result["position"] = row.GetProperty("position").GetInt32();
+        }
         var athlete = Child(entrant, "athlete");
         if (Child(athlete, "club") is { ValueKind: JsonValueKind.String } club)
         { result["club"] = aliases.Club(club.GetString()); }

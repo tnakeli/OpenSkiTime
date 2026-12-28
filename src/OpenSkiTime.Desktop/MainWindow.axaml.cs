@@ -539,10 +539,12 @@ public partial class MainWindow : Window
         if (DataContext is not DesktopViewModels vm || !vm.Navigation.IsCompetitorsSection
             || this.FindControl<DataGrid>("CompetitorGrid") is not { } grid) { return; }
         if (e.Source is Visual headerSource && headerSource.GetVisualAncestors().OfType<DataGridColumnHeader>().Any()) { return; }
+        // An alias selection belongs to its text control. Never replace it with a real competitor row.
+        if (e.Source is SelectableTextBlock) { return; }
         if (e.KeyModifiers == KeyModifiers.Control && e.Source is not TextBox)
         {
             if (e.Key == Key.V) { vm.Competitors.PasteFromExcelCommand.Execute(null); e.Handled = true; }
-            else if (e.Key == Key.C) { vm.Competitors.CopySelectedCompetitorCommand.Execute(null); e.Handled = true; }
+            else if (e.Key == Key.C && IsInsideGrid(e.Source, grid)) { vm.Competitors.CopySelectedCompetitorCommand.Execute(null); e.Handled = true; }
             else if (e.Key == Key.A && IsInsideGrid(e.Source, grid))
             {
                 SelectAllCompetitors(grid);

@@ -1,5 +1,10 @@
 using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Threading;
 using OpenSkiTime.AiControl;
 using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
@@ -13,6 +18,55 @@ namespace OpenSkiTime.Tests;
 
 public partial class DesktopWorkflowTests
 {
+    [AvaloniaFact]
+    public async Task CopyingAPseudonymDoesNotCopyThePersonalDataFromTheGrid()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var path = Path.Combine(root, "race.ost");
+            var date = new DateOnly(2026, 12, 1);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var series = await workspace.CreateAsync(path, new("Example", "Test", "Test", date, date, "FIN", "2026/27"));
+            var saved = await workspace.SaveDeskRowAsync(null, new("Private", "Athlete", 2005, "990301", "FIN", "Club", Gender.Female),
+                null, false, null, series.Revision);
+            await workspace.CloseAsync();
+            var preferences = new UiPreferencesStore(root);
+            preferences.SaveAiPseudonyms(true);
+            preferences.SaveAiControl(true);
+            var window = new MainWindow { Width = 1280, Height = 800, WindowState = WindowState.Normal };
+            var exchange = new EntryExchangeStub();
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs { OpenPath = path }, entryExchange: exchange,
+                uiPreferencesStore: preferences, recentSeriesStore: new(root), backupPreferencesStore: new(root), fisStore: new(root));
+            vm.AuditTrail.LoadUiPreferences();
+            window.DataContext = vm;
+            window.Show();
+            try
+            {
+                await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+                await vm.Navigation.ShowCompetitorsCommand.ExecuteAsync(null);
+                vm.Competitors.SelectedCompetitorRow = vm.Competitors.VisibleCompetitors.Single(x => x.Id == saved.Value.Id);
+                window.UpdateLayout();
+                var aliases = window.FindControl<SelectableTextBlock>("CompetitorAliases")!;
+                var expected = workspace.Session.Aliases.Competitor(saved.Value.Id);
+                Assert.True(aliases.Focus());
+                aliases.SelectionStart = 0;
+                aliases.SelectionEnd = expected.Length;
+                window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.Control);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Empty(exchange.CopiedText);
+                Assert.Equal(expected, await window.Clipboard!.TryGetTextAsync());
+            }
+            finally
+            {
+                Assert.True(await vm.Window.PrepareWindowCloseAsync(), vm.Window.StatusMessage);
+                window.Close();
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [AvaloniaFact]
     public async Task AiPseudonymsFollowOneStarterAcrossCliMcpDesktopAndPdf()
     {
@@ -56,9 +110,14 @@ public partial class DesktopWorkflowTests
             var status = Safe(await cli.CallAsync("app.status", new { }));
             Assert.True(status.GetProperty("pseudonymised").GetBoolean());
             Assert.True(Safe(await mcp.CallAsync("app.status", new { })).GetProperty("pseudonymised").GetBoolean());
+            Assert.Equal(ControlErrors.Invalid, (await ControlCall(local, "competitors.find", new { category = "U16" })).Error?.Code);
+            Assert.Equal(ControlErrors.Invalid, (await ControlCall(local, "timing.ranking", new { competition, run = 1, @class = "U16" })).Error?.Code);
             var draw = new { competition, run = 1, first_bib = 53 };
             var preview = await mcp.CallAsync("startlists.preview", draw);
-            var person = Safe(preview).GetProperty("rows")[0].GetProperty("competitorId").GetString()!;
+            var firstPreview = Safe(preview).GetProperty("rows")[0];
+            Assert.False(firstPreview.TryGetProperty("bib", out _));
+            Assert.False(firstPreview.TryGetProperty("position", out _));
+            var person = firstPreview.GetProperty("competitorId").GetString()!;
             Assert.StartsWith("Competitor ", person, StringComparison.Ordinal);
             await cli.CallAsync("startlists.prepare", new { request_id = Guid.NewGuid(), basis = preview.Basis, competition, run = 1, first_bib = 53 });
             var list = Safe(await mcp.CallAsync("startlists.show", new { competition, run = 1 }));

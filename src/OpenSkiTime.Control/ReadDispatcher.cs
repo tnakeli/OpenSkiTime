@@ -65,6 +65,9 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
         { throw CommandArguments.Invalid("Give a request ID and a known read command."); }
 
         var args = new CommandArguments(command, request.Arguments);
+        if (pseudonymise && (request.Command == "competitors.find" && args.Text("category") is not null ||
+            request.Command == "timing.ranking" && args.Text("class") is not null))
+        { throw CommandArguments.Invalid("Class filters are unavailable with pseudonyms."); }
         if (request.Command == "requests.wait")
         {
             if (request.Id != args.RequestId) { throw CommandArguments.Invalid("Give the original request ID."); }
