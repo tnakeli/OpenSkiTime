@@ -171,8 +171,8 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
                 { await EndAsync(item, RequestEvent.Lapsed); }
             }
             Check(change, context.Target.Generation, localAction: true);
-            // Creation records the client in the new event. The approval belongs to local history.
-            await change.Save(context with { Target = null }, ct);
+            // The desktop needs to distinguish an operator click from a skipped approval.
+            await change.Save(context, ct);
             var result = workspace.Session.Series ?? previous;
             await localHistory!.AppendAsync(context, RequestEvent.Committed, Now, result?.Id, result?.Revision ?? 0, CancellationToken.None);
             return Reply(id, new(context.Command!, context.ContentHash, context.Origin.ConnectionId, RequestEvent.Committed, result?.Revision ?? 0));

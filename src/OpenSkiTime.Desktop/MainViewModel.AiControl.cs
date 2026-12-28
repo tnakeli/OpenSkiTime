@@ -128,7 +128,8 @@ public sealed partial class MainViewModel
         if (_disposed || _changingSeriesFile || _savingAccess || Requests is null || _viewOperations != 0 ||
             _deskCommitGate.CurrentCount == 0 || _informationSaveGate.CurrentCount == 0 ||
             IsDrawBusy || IsPdfBusy || OpenEditors().Any() || _pendingCalendarCompetitions is not null ||
-            leaving && (IsEditingText?.Invoke() == true || !TimingListeningTask.IsCompleted))
+            // A card click deliberately leaves keyboard focus alone. It never excuses an actual unsaved edit.
+            leaving && (target.ApprovedAt is null && IsEditingText?.Invoke() == true || !TimingListeningTask.IsCompleted))
         { throw new ControlException(ControlErrors.Blocked, "Finish the open editor or operation in OpenSkiTime first."); }
         if (target.Generation != workspace.Session.Generation) { throw new SeriesConflictException(); }
         if (leaving && !workspace.CanSwitchFileFromClient)

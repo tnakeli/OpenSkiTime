@@ -47,7 +47,7 @@ public sealed class ChangeRequestTests : IAsyncLifetime
         Task<PreparedChange> Close(CancellationToken _) => Task.FromResult(new PreparedChange(new(opening, series.Id),
             RiskClass.Change, "Close event", "Test", "close", new(EditorKind.Series), async (context, token) =>
             {
-                Assert.Null(context.Target);
+                Assert.Equal(new CommandTarget(opening, series.Id), context.Target);
                 _saves++;
                 await _workspace.CloseAsync(token);
             }));
@@ -87,6 +87,7 @@ public sealed class ChangeRequestTests : IAsyncLifetime
             RiskClass.Approval, "Open event", "Test", "open", new(EditorKind.Series), async (context, token) =>
             {
                 _saves++;
+                Assert.NotNull(context.Target!.ApprovedAt);
                 Assert.Equal(RequestEvent.Started, (await history.FindRequestAsync(context.RequestId, token))!.Last);
                 await _workspace.OpenAsync(PathForTest, token);
                 if (lost) { throw new IOException("Synthetic interruption"); }

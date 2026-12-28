@@ -71,7 +71,7 @@ public sealed partial class ControlDispatcher
         var fingerprint = ReadQuery.Digest(new { basis, action, preview, values, calendar });
         return new(target, command.Risk, $"{action} event", summary, fingerprint,
             new(action == EventFileAction.Backup ? EditorKind.Backup : EditorKind.Series),
-            (context, token) => changeFile(new(action, target, async cancellation =>
+            (context, token) => changeFile(new(action, context.Target!, async cancellation =>
             {
                 await CheckAsync(cancellation);
                 if (preview is not null)
@@ -83,7 +83,8 @@ public sealed partial class ControlDispatcher
                 switch (action)
                 {
                     case EventFileAction.Create:
-                        return await workspace.CreateSeasonAsync(preview!.Path, values!, calendar?.Races, context, cancellation);
+                        // The target identifies the old opening. Only the origin belongs in the new file.
+                        return await workspace.CreateSeasonAsync(preview!.Path, values!, calendar?.Races, context with { Target = null }, cancellation);
                     case EventFileAction.Open:
                         return await workspace.OpenAsync(preview!.Path, cancellation);
                     case EventFileAction.Upgrade:

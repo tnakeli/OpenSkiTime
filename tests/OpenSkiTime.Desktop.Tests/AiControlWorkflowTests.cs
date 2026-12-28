@@ -304,8 +304,24 @@ public partial class DesktopWorkflowTests
             var id = Guid.NewGuid();
             var args = new { request_id = id, basis = read.Basis, input.path, input.scope };
             Assert.Equal(ControlErrors.ApprovalRequired, (await ControlCall(local, "skialp.import", args, id)).Error?.Code);
-            var result = await vm.Requests!.DecideAsync(vm.Requests.First!.Key, true);
-            Assert.Null(result!.Error);
+            var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
+            window.Show();
+            try
+            {
+                var editor = window.FindControl<TextBox>("SeriesStartDateInput")!;
+                Assert.True(editor.Focus());
+                vm.RefreshApproval();
+                Assert.True(vm.IsEditingText!());
+                PressSettingsControl(window, window.FindControl<Button>("ApproveRequestButton")!);
+                await vm.ApproveRequestCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(15));
+            }
+            finally
+            {
+                window.DataContext = null;
+                window.Close();
+            }
+            var result = await ControlCall(local, "requests.wait", new { request_id = id }, id);
+            Assert.Null(result.Error);
             Assert.True(workspace.Session.Generation > generation);
             Assert.Single(vm.Competitions);
             Assert.Equal(6, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
