@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenSkiTime.AiControl;
 using OpenSkiTime.Application;
 using OpenSkiTime.Timing;
 
@@ -17,6 +18,7 @@ public sealed record BackupMonitorRow(int Bib, string Position, string A, string
 
 public sealed partial class MainViewModel
 {
+    private volatile BackupAlerts? _controlAlerts;
     private readonly BackupMonitor _backupMonitor = new();
     private IReadOnlyList<AuxiliaryTimingObservation>? _backupObservationSource;
     private TimingObservation[] _backupObservations = [];
@@ -59,6 +61,7 @@ public sealed partial class MainViewModel
 
     internal void ResetBackupMonitor()
     {
+        _controlAlerts = null;
         _backupMonitor.Reset(); BackupMonitorRows.Clear();
         _backupObservationSource = null; _backupObservations = [];
         _backupComparison = null;
@@ -71,6 +74,7 @@ public sealed partial class MainViewModel
         try { RefreshBackupMonitorCore(); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            _controlAlerts = null;
             ShowBackupTimes = false; CanShowBackup = false; _backupComparison = null;
             BackupWarning = "B comparison is unavailable: " + ex.Message;
         }
@@ -107,6 +111,8 @@ public sealed partial class MainViewModel
         }
         var comparison = _backupMonitor.Update(state.SessionId, a, _backupObservations, now, policy);
         _backupComparison = comparison;
+        _controlAlerts = comparison.Warnings.Count > 0 && state.Fault is null
+            ? new(a!.ListId, state.SessionId, comparison) : null;
         BackupWarning = state.Fault ?? string.Join(" · ", comparison.Warnings.Take(3))
             + (comparison.Warnings.Count > 3 ? $" · +{comparison.Warnings.Count - 3} more" : "");
         if (!ShowBackupTimes) { return; }

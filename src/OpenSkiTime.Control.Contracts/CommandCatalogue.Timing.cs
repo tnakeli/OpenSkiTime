@@ -60,6 +60,9 @@ public static partial class CommandCatalogue
             new("club", ParameterKind.Text, "Club."), new("gender", ParameterKind.Choice, "Competitor gender.") { Choices = ["Female", "Male", "Other"] }]);
         yield return new("timing.set-aside", RiskClass.Approval, "Keep training input in the previous list and create a fresh revision. Leave Timing first.",
             Saved, run);
+        yield return new("timing.ignore-warning", RiskClass.Change, "Ignore the current B Clock warnings. A timing and later warnings are unchanged.",
+            Saved, [RequestId, Basis("timing.clocks for this run"), s_competition, s_run, s_list with { Required = true },
+            new("warnings", ParameterKind.Text, "The current context.warnings.key from timing.clocks.") { Required = true }]);
         yield return new("timing.open", RiskClass.Change, "Open the saved run in Timing. The same rules as opening Timing in the window apply, including HOLD.",
             Saved, run);
         yield return new("timing.start", RiskClass.Change, "Start receiving on the visible run with the saved devices. All positions start on HOLD.",

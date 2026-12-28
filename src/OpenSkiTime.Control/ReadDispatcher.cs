@@ -4,11 +4,17 @@ using OpenSkiTime.Domain;
 namespace OpenSkiTime.AiControl;
 
 public sealed record DeviceStatus(string Role, string Device, string Connection, int Channel, bool Receiving, DateTimeOffset? LastImpulse);
+public sealed record BackupAlerts(Guid ListId, Guid? SessionId, OpenSkiTime.Timing.BackupMonitorSnapshot Comparison)
+{
+    public string Key => ReadQuery.Digest(new { ListId, SessionId, rows = Comparison.Rows.Where(row => row.Warning.Length != 0) });
+}
+
 public sealed record LiveChannelStatus(string Channel, string State, string? PublicAddress, bool HasError);
 
 /// <summary>Saved settings and operational indicators only. No pending edits, credentials or diagnostic text.</summary>
 public sealed record DesktopStatus
 {
+    public BackupAlerts? Warnings { get; init; }
     public IReadOnlyList<string> RecentFiles { get; init; } = [];
     public IReadOnlyList<DeviceStatus> Devices { get; init; } = [];
     public IReadOnlyList<CaptureRoleStatus> Clocks { get; init; } = [];

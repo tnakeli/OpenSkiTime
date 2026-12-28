@@ -10,13 +10,13 @@ public sealed partial class ReadDispatcher
         => basis with { List = list, Revision = revision, Evidence = ReadQuery.Digest(new { basis.Evidence, positions }) };
 
     internal async Task<(RunReportData Run, TimingTarget Stamp, CommandTarget Target, CompetitorTimeEntry? Eet)> TimingTargetAsync(
-        Guid instance, CommandArguments args, bool eet, CancellationToken ct)
+        Guid instance, CommandArguments args, bool eet, CancellationToken ct, bool clocks = false)
     {
         if (CaptureNeedsStorage() || workspace.Timing is not { } timing)
         { throw new TimingBlockedException("Timing is unavailable or waiting for storage. Check app.status."); }
         var generation = workspace.Session.Generation;
         var competition = ReadQuery.Resolve(await workspace.ReadRaceIndexAsync(ct), args.Text("competition")!).Id;
-        var parts = eet ? RaceParts.Timing | RaceParts.SupportingClocks : RaceParts.Timing;
+        var parts = eet || clocks ? RaceParts.Timing | RaceParts.SupportingClocks : RaceParts.Timing;
         var reading = await workspace.ReadRaceViewAsync(competition, parts, decoders, ct);
         var listId = args.Id("list")!.Value;
         var number = args.Number("run")!.Value;
@@ -177,6 +177,9 @@ public sealed partial class ReadDispatcher
             var state = workspace.Auxiliary?.State(role);
             return new { role, receiving = state?.IsReceiving == true && state.ListId == run.List.Id };
         }).ToArray();
+        var alerts = desktop(query.Name).Warnings;
+        var warnings = alerts?.ListId == run.List.Id
+            ? new { alerts.Key, total = alerts.Comparison.Warnings.Count, messages = alerts.Comparison.Warnings.Take(3) } : null;
         return query.Page(backup.Rows.Where(x => !x.IsElapsed).Select(x => (object)new
         {
             clock = "B", bib = Bib(x.Bib), position = x.Position.ToLowerInvariant(), x.ATicks, x.BTicks, x.DifferenceTicks,
@@ -185,6 +188,6 @@ public sealed partial class ReadDispatcher
         {
             clock = "hand", bib = Bib(x.Bib), x.ForerunnerLetter, position = Position(x.Position), x.ATicks, x.HandTicks, x.HandPrecision,
             x.DifferenceTicks, x.State, a = TimingTime.FormatTimeOfDay(x.ATicks), hand = TimingTime.FormatTimeOfDay(x.HandTicks)
-        })), new { run.List.Plan.CompetitionId, run.List.Plan.RunNumber, roles, tickUnit = "100 ns" });
+        })), new { run.List.Plan.CompetitionId, run.List.Plan.RunNumber, roles, warnings, tickUnit = "100 ns" });
     }
 }

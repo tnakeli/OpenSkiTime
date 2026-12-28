@@ -5,7 +5,7 @@ using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.AiControl;
 
-public sealed record TimingControl(CommandContext Context, TimingOperation Operation, StartListRevision? List, TimingTarget? Stamp);
+public sealed record TimingControl(CommandContext Context, TimingOperation Operation, StartListRevision? List, TimingTarget? Stamp, string? Warnings = null);
 
 public sealed partial class ControlDispatcher
 {
@@ -53,9 +53,10 @@ public sealed partial class ControlDispatcher
         ControlRequest request, CancellationToken ct)
     {
         var args = TimingArguments(command, request);
-        var (run, stamp, target, _) = await reads.TimingTargetAsync(client.Instance, args, eet: false, ct);
+        var (run, stamp, target, _) = await reads.TimingTargetAsync(client.Instance, args, eet: false, ct, clocks: command.Name == "timing.ignore-warning");
         var action = command.Name switch
         {
+            "timing.ignore-warning" => TimingAction.IgnoreWarning,
             "timing.open" => TimingAction.Open,
             "timing.start" => TimingAction.Start,
             "timing.stop" => TimingAction.Stop,
@@ -78,7 +79,7 @@ public sealed partial class ControlDispatcher
         }
         if (action == TimingAction.Stop || action == TimingAction.Open && workspace.Timing?.ListId != stamp.ListId)
         { CheckClientLeave(); }
-        var role = args.Text("role") is { } name ? Enum.Parse<CaptureRole>(name) : CaptureRole.A;
+        var role = action == TimingAction.IgnoreWarning ? CaptureRole.B : args.Text("role") is { } name ? Enum.Parse<CaptureRole>(name) : CaptureRole.A;
         int? position = args.Text("position") is { } text ? Position(text) : null;
         if (position >= 2 + run.List.Plan.Competition.IntermediateCount || role == CaptureRole.B && position > 1 ||
             role == CaptureRole.HandStart && position is not (null or 0) || role == CaptureRole.HandFinish && position is not (null or 1))
@@ -91,6 +92,6 @@ public sealed partial class ControlDispatcher
         }
         var operation = new TimingOperation(stamp.ListId, action, role, position,
             action == TimingAction.Expect ? TimingBib(args, run.Timing) : null, args.Flag("enabled"), ticks);
-        return new(target, operation, (context, token) => timingControl!(new(context, operation, run.List, stamp), token));
+        return new(target, operation, (context, token) => timingControl!(new(context, operation, run.List, stamp, args.Text("warnings")), token));
     }
 }

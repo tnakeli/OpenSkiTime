@@ -74,7 +74,15 @@ public partial class DesktopWorkflowTests
             Assert.Equal(bib, Assert.Single(RaceFlow.OnCourse(timing.Snapshot!)).Bib);
             Assert.Equal(ControlErrors.Blocked, (await Send("stop", await Args())).Error?.Code);
             Assert.True(timing.IsReceiving);
-            await Change("pulse", new { position = "start", role = "B", time = "11:12:13.1250000" });
+            await Change("pulse", new { position = "start", role = "B", time = "11:12:13.2250000" });
+            await WaitTimingAsync(vm, () => vm.CanIgnoreBackupWarning);
+            var clocks = await ControlCall(local, "timing.clocks", new { competition = "SL", run = 1, list });
+            var key = clocks.Result!.Value.GetProperty("context").GetProperty("warnings").GetProperty("key").GetString();
+            var ignore = await Args(new { warnings = "stale", basis = clocks.Basis });
+            Assert.Equal(ControlErrors.Conflict, (await Send("ignore-warning", ignore)).Error?.Code);
+            Assert.True(vm.CanIgnoreBackupWarning);
+            Assert.Null((await Send("ignore-warning", await Args(new { warnings = key, basis = clocks.Basis }))).Error);
+            Assert.False(vm.CanIgnoreBackupWarning);
             await Change("pulse", new { position = "start", role = "HandStart", time = "11:12:13.1610000" });
             await Change("pulse", new { position = "finish", role = "HandFinish", time = "11:13:13.1900000" });
             await Change("resume", new { position = "finish" });

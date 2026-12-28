@@ -53,6 +53,13 @@ public sealed partial class MainViewModel
             timing.CheckTarget(stamp);
             switch (operation.Action)
             {
+                case TimingAction.IgnoreWarning:
+                    RefreshBackupMonitor();
+                    if (!CanIgnoreBackupWarning || _controlAlerts is not { } alerts ||
+                        alerts.ListId != operation.ListId || request.Warnings != alerts.Key)
+                    { throw new SeriesConflictException(); }
+                    IgnoreBackupWarning();
+                    break;
                 case TimingAction.Start:
                     if (timing.IsActive) { throw new TimingBlockedException("Timing is already active. Check the clock state."); }
                     await StartFromClientAsync(request.List!, required: true);

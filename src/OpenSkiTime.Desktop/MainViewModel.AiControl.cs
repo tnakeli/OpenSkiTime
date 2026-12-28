@@ -404,6 +404,7 @@ public sealed partial class MainViewModel
     // Called off the UI thread. Only read saved preferences and immutable snapshots, never controls or edit buffers.
     private DesktopStatus ReadControlStatus(string command)
     {
+        if (command == "timing.clocks") { return new() { Warnings = _controlAlerts }; }
         if (command == "series.recent") { return new() { RecentFiles = _recentSeriesStore.RecordedPaths() }; }
         if (command == "live.status") { return new() { Channels = _controlChannels }; }
         if (command == "competitions.checklist")
