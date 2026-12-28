@@ -27,6 +27,9 @@ internal sealed partial class EventFileText
     /// <summary>Every table but the ones of <see cref="History"/>.</summary>
     public string Text => _text.ToString();
 
+    // Even an empty history table requires a reference. Only older schemas lack both tables.
+    public bool HasHistoryTables => _history.Length != 0;
+
     /// <summary>
     /// Who asked for each change and what it changed. Read it after everything else has got its names: it also has identities
     /// of what is no longer in the file.

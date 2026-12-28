@@ -309,6 +309,13 @@ internal sealed class RandomRace
     /// <summary>Everything that the devices sent and the application took is in the event file, unchanged and in order.</summary>
     public static void CheckJournal(byte[] file, IEnumerable<RaceStep> steps)
     {
+        // Even when the baseline predates the change log, this desktop race must have
+        // committed its creation together with the corresponding command receipt.
+        var created = RaceRecording.ReadDatabase(file, connection => RaceRecording.Rows(connection, """
+            SELECT 1 FROM CommandReceipts r JOIN ChangeLog c ON c.RequestId = r.RequestId
+            WHERE r.Command = 'SeriesCreated' AND r.Channel = 'Desktop' AND c.Event = 'Committed'
+            """).Count());
+        if (created != 1) { throw new RaceDiffersException("Expected one committed desktop receipt for creating the series."); }
         var sent = steps.Where(x => x.Sent() is not null && DesktopRaceDriver.Refusal(x)?.StartsWith(DesktopRaceDriver.Refused, StringComparison.Ordinal) != true)
             .Select(x => x.Sent()!).SelectMany(x => x.Packets.Select(packet => (x.Device, Packet: ScriptedTimingDevices.Envelope(packet)))).ToLookup(x => x.Device, x => x.Packet, StringComparer.Ordinal);
         foreach (var device in (string[])[ScriptedTimingDevices.TimingA, ScriptedTimingDevices.BClock, ScriptedTimingDevices.HandStart, ScriptedTimingDevices.HandFinish])

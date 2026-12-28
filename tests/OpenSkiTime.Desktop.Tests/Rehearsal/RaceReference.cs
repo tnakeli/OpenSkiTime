@@ -13,6 +13,7 @@ internal sealed record RaceReference(string Name, IReadOnlyDictionary<string, st
 {
     public static string Folder => Path.Combine(AppContext.BaseDirectory, "Fixtures", "race-references");
     public const string EventFilePart = "event-file";
+    public const string HistoryPart = "changes";
     private const string Suffix = ".txt";
     private static readonly JsonSerializerOptions s_line = new(RaceRecording.Json) { WriteIndented = false };
 
@@ -43,7 +44,7 @@ internal sealed record RaceReference(string Name, IReadOnlyDictionary<string, st
         return new(name, new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [EventFilePart] = file.Text, ["live"] = file.Name(live.Text), ["pdf"] = file.Name(PdfText.Read(folder)), ["fis"] = file.Name(after.ToString()),
-            ["changes"] = file.History()
+            [HistoryPart] = file.History()
         });
     }
 
