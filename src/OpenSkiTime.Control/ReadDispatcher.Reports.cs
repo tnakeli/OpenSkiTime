@@ -53,7 +53,7 @@ public sealed partial class ReadDispatcher
         {
             var active = reading.Runs.Single(x => x.List.Id == reading.ActiveList);
             var places = await reading.RankingAsync(active, decoders);
-            return query.Page(places.Select(x => Placing(x.Place)),
+            return query.Page(places.Select(Placing),
                 new { competition = c.Id, active.List.Plan.RunNumber, provisional = true, missing });
         }
         if (c.Values.RaceType == RaceType.Club)

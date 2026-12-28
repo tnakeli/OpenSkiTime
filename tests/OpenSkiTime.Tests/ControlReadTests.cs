@@ -123,6 +123,18 @@ public sealed class ControlReadTests : IDisposable
     }
 
     [Fact]
+    public async Task AReadWithoutAnArgumentsObjectCanContinueOnTheNextPage()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), _decoders);
+        await TimingStorageTests.SeedAsync(workspace, FileName, CommandCatalogue.DefaultPage + 1);
+        await using var host = Start(workspace);
+        var first = await Read("competitors.find");
+        var cursor = first.GetProperty("next").GetString();
+        var second = await Read("competitors.find", new { cursor });
+        Assert.Single(second.GetProperty("rows").EnumerateArray());
+    }
+
+    [Fact]
     public async Task LiveReadsKeepTheExactTicksAndNeverTreatRunningCaptureAsInterrupted()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), _decoders);
@@ -139,6 +151,7 @@ public sealed class ControlReadTests : IDisposable
         var state = await Read("timing.state");
         Assert.Equal(0, state.GetProperty("needsReview").GetInt32());
         Assert.Equal(1, state.GetProperty("onCourse")[0].GetProperty("athlete").GetProperty("bib").GetInt32());
+        await CheckClientsOnCourseAsync(state);
         var stamps = await Read("timing.timestamps");
         var stamp = stamps.GetProperty("rows")[0];
         Assert.Equal(JsonValueKind.String, stamp.GetProperty("deviceTicks").ValueKind);
@@ -151,6 +164,9 @@ public sealed class ControlReadTests : IDisposable
         await TimingStorageTests.UntilAsync(() => timing.Snapshot!.Results[0].Status == TimingStatus.Finished);
         var row = (await Read("timing.ranking")).GetProperty("rows")[0];
         Assert.Equal("6299", row.GetProperty("hundredths").GetString());
+        Assert.Equal(1, row.GetProperty("rank").GetInt32());
+        Assert.Equal(1, row.GetProperty("runRank").GetInt32());
+        Assert.Equal("100 ns", stamps.GetProperty("context").GetProperty("tickUnit").GetString());
         var old = await Read("timing.timestamps", new { limit = 1 });
         var cursor = old.GetProperty("next").GetString();
         var revision = workspace.Session.Series!.Revision;
@@ -163,5 +179,37 @@ public sealed class ControlReadTests : IDisposable
         await timing.StopAsync();
         var replay = await Read("timing.ranking", new { competition = "SL1", run = 1 });
         Assert.Equal(row.GetRawText(), replay.GetProperty("rows")[0].GetRawText());
+    }
+
+    private async Task CheckClientsOnCourseAsync(JsonElement state)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var cli = ControlPipeTests.StartClient(_folder.FullName, "timing", "state", "--json");
+        var output = await cli.StandardOutput.ReadToEndAsync(timeout.Token);
+        await cli.WaitForExitAsync(timeout.Token);
+        Assert.Equal(0, cli.ExitCode);
+        var expected = state.GetProperty("onCourse")[0].GetProperty("athlete");
+        Assert.Equal(expected.GetRawText(), OnCourse(output).GetRawText());
+
+        using var server = ControlPipeTests.StartClient(_folder.FullName, "mcp");
+        try
+        {
+            await server.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"race","version":"1"}}}""");
+            var ready = await server.StandardOutput.ReadLineAsync(timeout.Token);
+            Assert.NotNull(ready);
+            await server.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
+            await server.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_timing","arguments":{}}}""");
+            var response = await server.StandardOutput.ReadLineAsync(timeout.Token);
+            Assert.NotNull(response);
+            var text = JsonSerializer.Deserialize<JsonElement>(response).GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString();
+            Assert.Equal(expected.GetRawText(), OnCourse(text!).GetRawText());
+            server.StandardInput.Close();
+            await server.WaitForExitAsync(timeout.Token);
+            Assert.Equal(0, server.ExitCode);
+        }
+        finally { if (!server.HasExited) { server.Kill(); } }
+
+        static JsonElement OnCourse(string json) =>
+            JsonSerializer.Deserialize<JsonElement>(json).GetProperty("result").GetProperty("onCourse")[0].GetProperty("athlete");
     }
 }

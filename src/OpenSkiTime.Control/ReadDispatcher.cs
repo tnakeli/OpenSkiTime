@@ -39,7 +39,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
 
         try
         {
-            var answer = await ReadAsync(query, session, command, ct);
+            var answer = await ReadAsync(query, session, ct);
             return generation == session.Generation ? answer : throw ReadQuery.Conflict();
         }
         catch (SeriesConflictException) { throw ReadQuery.Conflict(); }
@@ -47,7 +47,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
         catch (SeriesFileException) { throw new ControlException(ControlErrors.Failed, "Could not read the open event file. Check storage in OpenSkiTime."); }
     }
 
-    private async Task<ControlReply> ReadAsync(ReadQuery query, RaceSession session, ControlCommand command, CancellationToken ct)
+    private async Task<ControlReply> ReadAsync(ReadQuery query, RaceSession session, CancellationToken ct)
     {
         if (query.Name == "app.status") { return Status(query, session); }
         if (query.Name == "series.recent") { return query.Answer(new { files = desktop(query.Name).RecentFiles }); }
@@ -63,13 +63,19 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
         {
             if (readers > 2 || CaptureNeedsStorage())
             { throw new ControlException(ControlErrors.Blocked, "The application is busy. Check app.status and retry when storage has caught up."); }
-            return command.Area switch
+            // Deliberately exhaustive. A new verb must not silently inherit another verb's handler.
+            return query.Name switch
             {
-                "series" or "competitors" or "categories" or "points" => await OverviewAsync(query, ct),
-                "competitions" when query.Name == "competitions.list" => await OverviewAsync(query, ct),
-                "pdf" when query.Args.Text("competition") is null => await OverviewAsync(query, ct),
-                "audit" => await AuditAsync(query, ct),
-                _ => await RaceAsync(query, ct)
+                "series.show" or "competitions.list" or "competitors.find" or "competitors.show" or
+                    "categories.list" or "points.lists" => await OverviewAsync(query, ct),
+                "pdf.status" when query.Args.Text("competition") is null => await OverviewAsync(query, ct),
+                "audit.search" or "audit.show" => await AuditAsync(query, ct),
+                "competitions.show" or "competitions.checklist" or "raceinfo.show" or "announcements.list" or
+                    "startlists.list" or "startlists.show" or "startlists.evidence" or
+                    "timing.state" or "timing.ranking" or "timing.timestamps" or "timing.competitor" or "timing.clocks" or
+                    "results.show" or "results.penalty" or "results.files" or "pdf.status" or
+                    "report.show" or "report.files" or "report.missing" => await RaceAsync(query, ct),
+                _ => throw new InvalidOperationException("Missing read handler.")
             };
         }
         finally { Interlocked.Decrement(ref _reading); }
@@ -84,14 +90,24 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
 
     private ControlReply Status(ReadQuery query, RaceSession session)
     {
+        static string? Recovery(bool active, bool receiving, int pending, bool fault) =>
+            fault && pending > 0 ? "Keep the application open. Check storage and retry saving in Timing." :
+            fault ? "Check the device and its connection in Timing." :
+            active && !receiving ? "Check the capture state in Timing before reconnecting." : null;
         var primary = workspace.Timing;
         var support = workspace.Auxiliary;
         var timing = new
         {
             active = primary?.IsActive ?? false, receiving = primary?.IsReceiving ?? false, stopping = primary?.IsStopping ?? false,
             pending = primary?.Pending ?? 0, fault = primary?.Fault is not null,
+            recovery = primary is null || primary.IsStopping && primary.Fault is null ? null :
+                Recovery(primary.IsActive, primary.IsReceiving, primary.Pending, primary.Fault is not null),
             roles = support is null ? [] : Enum.GetValues<AuxiliaryTimingRole>().Select(support.State)
-                .Select(x => new { x.Role, x.ListId, x.IsActive, x.IsReceiving, x.Pending, fault = x.Fault is not null }).ToArray()
+                .Select(x => new
+                {
+                    x.Role, x.ListId, x.IsActive, x.IsReceiving, x.Pending, fault = x.Fault is not null,
+                    recovery = Recovery(x.IsActive, x.IsReceiving, x.Pending, x.Fault is not null)
+                }).ToArray()
         };
         return query.Answer(new
         {

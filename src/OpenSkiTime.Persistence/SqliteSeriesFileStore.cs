@@ -527,12 +527,17 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
     private bool _disposed;
     public string FilePath { get; } = filePath;
 
-    public async Task<SeriesDetails> ReadAsync(CancellationToken ct = default)
+    // Normal open establishes WAL and lets SQLite clean up the sidecars after closing the last writer.
+    // A control query only inspects an event the application has already opened.
+    public Task<SeriesDetails> ReadAsync(CancellationToken ct = default) => ReadIndexAsync(SqliteOpenMode.ReadWrite, ct);
+    public Task<SeriesDetails> ReadRaceIndexAsync(CancellationToken ct) => ReadIndexAsync(SqliteOpenMode.ReadOnly, ct);
+
+    private async Task<SeriesDetails> ReadIndexAsync(SqliteOpenMode mode, CancellationToken ct)
     {
         CheckOpen();
         try
         {
-            await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
+            await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, mode, ct);
             return await ReadSeriesAsync(db, ct);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)

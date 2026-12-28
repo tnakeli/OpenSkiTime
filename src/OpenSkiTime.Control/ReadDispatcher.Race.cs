@@ -15,10 +15,11 @@ public sealed partial class ReadDispatcher
             query.Name.StartsWith("timing.", StringComparison.Ordinal) && query.Args.Number("run") is null)
         { throw CommandArguments.Invalid("Give both the competition and run, or leave both out."); }
         var target = implicitRun ? session.Armed ?? session.Viewed : null;
-        var competition = named is not null ? ReadQuery.Resolve(await workspace.ReadAsync(ct), named).Id :
+        var competition = named is not null ? ReadQuery.Resolve(await workspace.ReadRaceIndexAsync(ct), named).Id :
             target?.CompetitionId ?? throw new ControlException(ControlErrors.Blocked, "Choose a competition and run.");
         var parts = query.Name switch
         {
+            "announcements.list" => RaceParts.Announcements,
             "timing.clocks" => RaceParts.Timing | RaceParts.SupportingClocks,
             "report.show" or "report.files" => RaceParts.Reports,
             "results.show" or "results.penalty" or "results.files" or "pdf.status" or "report.missing" => RaceParts.Timing | RaceParts.Reports,
@@ -59,7 +60,7 @@ public sealed partial class ReadDispatcher
                 var info = race.Information;
                 return query.Answer(new { info.Category, info.Jury, info.Runs, revision = race.SavedInformation?.Revision });
             case "announcements.list":
-                var announcements = await workspace.ReadAnnouncementsAsync(competition, ct);
+                var announcements = race.Announcements;
                 query.Basis = query.Basis with { Evidence = ReadQuery.Digest(announcements) };
                 return query.Answer(announcements.Select(x => new { x.Id, x.Text, x.PostedAt, x.Operator }));
             case "startlists.list":

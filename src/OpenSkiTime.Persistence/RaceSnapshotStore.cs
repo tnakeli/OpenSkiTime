@@ -74,6 +74,10 @@ internal sealed partial class SqliteSeriesFileSession : IRaceSnapshotStore
                     PdfSettings = await ReadPdfSettingsAsync(connection, transaction, ct)
                 };
             }
+            if (parts.HasFlag(RaceParts.Announcements))
+            {
+                race = race with { Announcements = await ReadAnnouncementsAsync(db, competitionId, ct) };
+            }
             return race;
         }
         catch (Exception ex) when (ex is SqliteException or JsonException or IOException or UnauthorizedAccessException)

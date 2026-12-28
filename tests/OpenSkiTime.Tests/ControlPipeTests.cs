@@ -17,6 +17,20 @@ public sealed class ControlPipeTests : IDisposable
 
     public void Dispose() => _folder.Delete(true);
 
+    [Fact]
+    public void TheClientHasNoApplicationStorageOrDesktopDependencies()
+    {
+        static string[] ProjectReferences(Type type) => type.Assembly.GetReferencedAssemblies()
+            .Select(x => x.Name!).Where(x => x.StartsWith("OpenSkiTime.", StringComparison.Ordinal)).Order().ToArray();
+
+        Assert.Empty(ProjectReferences(typeof(ControlProtocol)));
+        Assert.Equal(["OpenSkiTime.Control.Contracts"], ProjectReferences(typeof(ControlClient)));
+        var host = typeof(ControlHost).Assembly.GetReferencedAssemblies();
+        Assert.DoesNotContain(host, x => x.Name!.StartsWith("Avalonia", StringComparison.Ordinal)
+            || x.Name.StartsWith("ModelContextProtocol", StringComparison.Ordinal)
+            || x.Name is "OpenSkiTime.Desktop" or "OpenSkiTime.Persistence" or "OpenSkiTime.Devices");
+    }
+
     private sealed class Echo(string name) : IControlDispatcher
     {
         public string SeriesName => name;
@@ -88,7 +102,7 @@ public sealed class ControlPipeTests : IDisposable
     private static NamedPipeClientStream Pipe(ControlHost host) => new(".", host.Record.Pipe, PipeDirection.InOut,
         PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
-    private Process StartClient(params string[] args)
+    internal static Process StartClient(string directory, params string[] args)
     {
         var executable = Environment.GetEnvironmentVariable("OPENSKITIME_TEST_CLI");
         var start = new ProcessStartInfo(executable ?? "dotnet")
@@ -98,7 +112,7 @@ public sealed class ControlPipeTests : IDisposable
         };
         if (executable is null) { start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "openskitime.dll")); }
         foreach (var arg in args) { start.ArgumentList.Add(arg); }
-        start.Environment["OPENSKITIME_LOCAL_DATA"] = _folder.FullName;
+        start.Environment["OPENSKITIME_LOCAL_DATA"] = directory;
         return Process.Start(start)!;
     }
 
@@ -108,7 +122,7 @@ public sealed class ControlPipeTests : IDisposable
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         async Task<(int ExitCode, string Output, string Error)> Run(params string[] args)
         {
-            using var process = StartClient(args);
+            using var process = StartClient(_folder.FullName, args);
             var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
             var error = process.StandardError.ReadToEndAsync(timeout.Token);
             await process.WaitForExitAsync(timeout.Token);
@@ -133,7 +147,7 @@ public sealed class ControlPipeTests : IDisposable
     public async Task StdioServerExposesOnlyReadToolsAndKeepsWorkingAfterARejectedCall()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        using var process = StartClient("mcp");
+        using var process = StartClient(_folder.FullName, "mcp");
         var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
         var id = 0;
         async Task<JsonElement> Send(string method, object parameters)

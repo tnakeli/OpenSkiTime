@@ -39,7 +39,7 @@ internal sealed class ReadQuery(ControlRequest request, CommandArguments args, R
     public string CursorKey()
     {
         var filters = request.Arguments?.EnumerateObject().Where(p => p.Name != "cursor")
-            .OrderBy(p => p.Name, StringComparer.Ordinal).ToDictionary(p => p.Name, p => p.Value);
+            .OrderBy(p => p.Name, StringComparer.Ordinal).ToDictionary(p => p.Name, p => p.Value) ?? [];
         return Digest(new { Name, Basis, filters });
     }
 

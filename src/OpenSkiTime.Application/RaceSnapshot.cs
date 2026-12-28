@@ -12,7 +12,8 @@ public enum RaceParts
     /// <summary>The input of the B clock and the hand clocks for the same runs. Needs <see cref="Timing"/>.</summary>
     SupportingClocks = 2,
     /// <summary>Saved result files, the timing report and its files, and the PDF settings.</summary>
-    Reports = 4
+    Reports = 4,
+    Announcements = 8
 }
 
 public sealed record TimingReportFile(ApprovedTimingReport File, TimingReportSubmission? Submission);
@@ -37,6 +38,7 @@ public sealed record RaceSnapshot(string FilePath, SeriesDetails Series, Competi
     public IReadOnlyList<ApprovedResult> ResultFiles { get; init; } = [];
     public SavedTimingReport? TimingReport { get; init; }
     public IReadOnlyList<TimingReportFile> TimingReportFiles { get; init; } = [];
+    public IReadOnlyList<CompetitionAnnouncement> Announcements { get; init; } = [];
     public PdfFactorySettings PdfSettings { get; init; } = new(new(), []);
 
     /// <summary>The race information as it is used: with the present course of the race, and empty when none is saved.</summary>
@@ -55,6 +57,7 @@ public sealed record RaceSnapshot(string FilePath, SeriesDetails Series, Competi
 
 public interface IRaceSnapshotStore
 {
+    Task<SeriesDetails> ReadRaceIndexAsync(CancellationToken ct);
     Task<SeriesOverview> ReadOverviewAsync(Guid? competitorId, bool includePdfSettings, CancellationToken ct);
     /// <summary>Changes nothing. Fails when the race no longer exists.</summary>
     Task<RaceSnapshot> ReadRaceAsync(Guid competitionId, RaceParts parts, CancellationToken ct = default);
@@ -62,6 +65,10 @@ public interface IRaceSnapshotStore
 
 public sealed partial class SeriesWorkspace
 {
+    public Task<SeriesDetails> ReadRaceIndexAsync(CancellationToken ct = default)
+        => WithSessionAsync(s => (s as IRaceSnapshotStore ?? throw new SeriesFileException("Reading the race index is unavailable."))
+            .ReadRaceIndexAsync(ct), ct);
+
     public Task<SeriesOverview> ReadOverviewAsync(Guid? competitorId = null, bool includePdfSettings = false, CancellationToken ct = default)
         => WithSessionAsync(s => (s as IRaceSnapshotStore ?? throw new SeriesFileException("Reading the event overview is unavailable."))
             .ReadOverviewAsync(competitorId, includePdfSettings, ct), ct);

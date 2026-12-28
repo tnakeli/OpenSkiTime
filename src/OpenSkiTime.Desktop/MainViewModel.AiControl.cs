@@ -40,7 +40,11 @@ public sealed partial class MainViewModel
             _controlTimer.Start();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
-        { AiControlStatus = "Could not start read access. Check local application data permissions and try again."; }
+        {
+            _retryDisable = true;
+            OnPropertyChanged(nameof(AiControlAction));
+            AiControlStatus = "Could not start read access. Turn off the saved setting or check local application data permissions.";
+        }
     }
 
     private void ControlStatusTick(object? sender, EventArgs args) => UpdateControlStatus();
@@ -63,7 +67,19 @@ public sealed partial class MainViewModel
             await Task.Run(() => _uiPreferences.SaveAiControl(enable));
             _retryDisable = false;
             OnPropertyChanged(nameof(AiControlAction));
-            if (enable) { StartAiControl(); }
+            if (enable)
+            {
+                StartAiControl();
+                if (_retryDisable)
+                {
+                    // The discovery directory can be unavailable even when preferences are writable.
+                    enable = false;
+                    await Task.Run(() => _uiPreferences.SaveAiControl(false));
+                    _retryDisable = false;
+                    OnPropertyChanged(nameof(AiControlAction));
+                    AiControlStatus = "Could not start read access. Access is off. Check local application data permissions.";
+                }
+            }
             else { AiControlStatus = "Read access is off."; }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -120,10 +136,15 @@ public sealed partial class MainViewModel
         var connection = assignment.Connection;
         var support = role.IsPrimary ? null : workspace.Auxiliary?.State(role.IsBackup ? AuxiliaryTimingRole.B :
             role.Kind == TimingRoleKind.HandStart ? AuxiliaryTimingRole.HandStart : AuxiliaryTimingRole.HandFinish);
+        var options = role.IsPrimary ? workspace.Timing?.ActiveCaptureOptions : support?.AllOptions;
+        var key = TimingSignals.DeviceKey(connection);
+        var deviceId = connection.AlgeDeviceId.Trim();
+        var mapped = options?.Any(o => TimingSignals.DeviceKey(o, deviceId) == key &&
+            o.Position(assignment.Channel, deviceId) == TimingRoleConfiguration.Position(role)) == true;
         var signals = role.IsPrimary ? workspace.Timing?.RecentSignals : support?.Signals;
-        var last = signals?.Where(x => x.Channel == assignment.Channel && x.Device == connection.SourceLabel)
+        var last = signals?.Where(x => mapped && x.Channel == assignment.Channel && x.Device == key)
             .Max(x => (DateTimeOffset?)x.ReceivedAt);
-        var receiving = role.IsPrimary ? workspace.Timing?.IsReceiving == true : support?.IsReceiving == true;
+        var receiving = mapped && (role.IsPrimary ? workspace.Timing?.IsReceiving == true : support?.IsReceiving == true);
         var endpoint = connection.Source switch
         {
             TimingSourceType.Mt1Serial => connection.Port,

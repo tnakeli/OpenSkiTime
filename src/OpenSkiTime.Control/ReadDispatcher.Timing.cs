@@ -12,7 +12,7 @@ public sealed partial class ReadDispatcher
         var list = run.List;
         var snapshot = run.Timing;
         var active = reading.ActiveList == list.Id;
-        var context = new { list.Plan.CompetitionId, run = number, list = list.Id, list.Revision, active, provisional = true };
+        var context = new { list.Plan.CompetitionId, run = number, list = list.Id, list.Revision, active, provisional = true, tickUnit = "100 ns" };
         query.Basis = query.Basis with { List = list.Id, Revision = list.Revision };
         switch (query.Name)
         {
@@ -37,7 +37,7 @@ public sealed partial class ReadDispatcher
                 var category = query.Args.Text("class");
                 var ranked = await reading.RankingAsync(run, decoders);
                 return query.Page(ranked.Where(x => category is null || x.Place.Category.Equals(category, StringComparison.OrdinalIgnoreCase))
-                    .Select(x => Placing(x.Place)), context);
+                    .Select(Placing), context);
             case "timing.timestamps":
                 var filter = query.Args.Text("state");
                 var position = query.Args.Text("position")?.ToLowerInvariant();
@@ -74,12 +74,16 @@ public sealed partial class ReadDispatcher
         bib = row.IsForerunner ? (int?)null : row.Bib, row.ForerunnerLetter, row.Entry.Entrant.Athlete.Surname, row.Entry.Entrant.Athlete.FirstName
     };
 
-    private static object Placing(RunPlacing place) => new
+    private static object Placing((RunPlacing Place, int? Rank) ranked)
     {
-        athlete = Person(place.Result), place.Category, place.Rank, place.Result.Status, place.Result.Hundredths,
-        place.Result.Time, gapHundredths = place.Gap, totalHundredths = place.Total, place.TotalRank,
-        totalGapHundredths = place.TotalGap, place.Result.Splits, place.IntermediateRanks
-    };
+        var place = ranked.Place;
+        return new
+        {
+            athlete = Person(place.Result), place.Category, ranked.Rank, runRank = place.Rank, place.Result.Status,
+            place.Result.Hundredths, place.Result.Time, gapHundredths = place.Gap, totalHundredths = place.Total,
+            totalTime = TimingTime.Format(place.Total), totalGapHundredths = place.TotalGap, place.Result.Splits, place.IntermediateRanks
+        };
+    }
 
     private static string? Position(int? value) => value switch
     {

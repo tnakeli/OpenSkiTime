@@ -51,7 +51,7 @@ public sealed partial class ReadDispatcher
         else
         {
             var area = args.Text("area") switch { "raw_timing" => AuditArea.RawTiming, "current_state" => AuditArea.CurrentState, _ => AuditArea.Events };
-            var race = args.Text("competition") is { } name ? ReadQuery.Resolve(await workspace.ReadAsync(ct), name) : null;
+            var race = args.Text("competition") is { } name ? ReadQuery.Resolve(await workspace.ReadRaceIndexAsync(ct), name) : null;
             query.Basis = query.Basis with { Competition = race?.Id };
             var key = query.CursorKey();
             var after = args.Text("cursor") is { } cursor ? Decode<AuditCursor>(cursor, key) : null;

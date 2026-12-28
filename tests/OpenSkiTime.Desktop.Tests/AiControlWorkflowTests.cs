@@ -15,6 +15,28 @@ namespace OpenSkiTime.Tests;
 public partial class DesktopWorkflowTests
 {
     [AvaloniaFact]
+    public async Task AiControlDoesNotSaveConsentWhenTheDiscoveryFolderIsBlocked()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            await File.WriteAllTextAsync(InstanceRecord.Folder(root), "Unavailable");
+            var preferences = new UiPreferencesStore(root);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences);
+            await vm.ToggleAiControlCommand.ExecuteAsync(null);
+            Assert.False(vm.AiControlEnabled);
+            Assert.False(preferences.Load().AiControl);
+            Assert.Contains("Could not start", vm.AiControlStatus, StringComparison.Ordinal);
+            File.Delete(InstanceRecord.Folder(root));
+            await vm.ToggleAiControlCommand.ExecuteAsync(null);
+            Assert.True(vm.AiControlEnabled);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public async Task AiControlRequiresOptInAndDisablingItRemovesTheListenerAndLocalConsent()
     {
         var root = AuditFolder();
@@ -45,19 +67,34 @@ public partial class DesktopWorkflowTests
                     var record = Assert.Single(InstanceRecord.ReadAll(root));
                     Assert.Contains(record.Instance.ToString(), vm.AiControlInstance, StringComparison.Ordinal);
                     Assert.True(preferences.Load().AiControl);
-                    await using var client = new NamedPipeClientStream(".", record.Pipe, PipeDirection.InOut,
-                        PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
                     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                    await client.ConnectAsync(timeout.Token);
-                    var wire = new MessageChannel(client);
-                    var json = ControlJson.Default;
-                    await wire.WriteAsync(new(record.Protocol, record.Instance, ControlProtocol.Build, "cli", "test", "1"),
-                        json.ControlHello, 4096, timeout.Token);
-                    var welcome = await wire.ReadAsync(json.ControlWelcome, 4096, TimeSpan.FromSeconds(3), timeout.Token);
-                    Assert.Null(welcome!.Error);
-                    await wire.WriteAsync(new(Guid.NewGuid(), "app.status"), json.ControlRequest, 4096, timeout.Token);
-                    var reply = await wire.ReadAsync(json.ControlReply, 4096, TimeSpan.FromSeconds(3), timeout.Token);
-                    Assert.Equal(record.Instance, reply!.Result!.Value.GetProperty("instance").GetGuid());
+                    async Task<System.Text.Json.JsonElement> Read(string name)
+                    {
+                        await using var client = new NamedPipeClientStream(".", record.Pipe, PipeDirection.InOut,
+                            PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
+                        await client.ConnectAsync(timeout.Token);
+                        var wire = new MessageChannel(client);
+                        var json = ControlJson.Default;
+                        await wire.WriteAsync(new(record.Protocol, record.Instance, ControlProtocol.Build, "cli", "test", "1"),
+                            json.ControlHello, 4096, timeout.Token);
+                        var welcome = await wire.ReadAsync(json.ControlWelcome, 4096, TimeSpan.FromSeconds(3), timeout.Token);
+                        Assert.Null(welcome!.Error);
+                        await wire.WriteAsync(new(Guid.NewGuid(), name), json.ControlRequest, 4096, timeout.Token);
+                        var reply = await wire.ReadAsync(json.ControlReply, 4096, TimeSpan.FromSeconds(3), timeout.Token);
+                        Assert.Null(reply!.Error);
+                        return reply.Result!.Value;
+                    }
+                    var alge = new TimingConnection(TimingSourceType.AlgeResults) { AlgeUsername = "Synthetic account", AlgeDeviceId = "4711" };
+                    new TimingPreferencesStore(root).Save(new([new(TimingRole.Start, alge, 0), new(TimingRole.Finish, alge, 1)]));
+                    var settings = Path.Combine(root, "timing-roles.json");
+                    var before = File.ReadAllBytes(settings);
+                    Assert.Equal(record.Instance, (await Read("app.status")).GetProperty("instance").GetGuid());
+                    var devices = (await Read("devices.list")).GetProperty("devices");
+                    Assert.Equal(2, devices.GetArrayLength());
+                    Assert.DoesNotContain("Synthetic account", devices.GetRawText(), StringComparison.Ordinal);
+                    Assert.DoesNotContain("4711", devices.GetRawText(), StringComparison.Ordinal);
+                    Assert.False(devices[0].GetProperty("receiving").GetBoolean());
+                    Assert.Equal(before, File.ReadAllBytes(settings));
                 }
                 finally { window.Close(); }
             }

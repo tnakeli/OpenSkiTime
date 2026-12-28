@@ -52,12 +52,14 @@ public sealed partial class SeriesWorkspace
         {
             var timing = Timing;
             long selection = 0;
-            var live = timing is { IsActive: true } ? timing.ReadSnapshot(out selection) : null;
+            var selected = timing?.ReadSnapshot(out selection);
+            var live = timing is { IsActive: true } ? selected : null;
             var race = await ReadRaceAsync(competitionId, parts, ct);
             if (generation != Session.Generation) { throw new SeriesConflictException(); }
             if (!parts.HasFlag(RaceParts.Timing)) { return new(race, [], null, 0); }
             long current = 0;
-            var after = timing is { IsActive: true } ? timing.ReadSnapshot(out current) : null;
+            var latest = timing?.ReadSnapshot(out current);
+            var after = timing is { IsActive: true } ? latest : null;
             if (current != selection || !ReferenceEquals(after, live)) { continue; }
             var runs = race.CurrentLists.Zip(race.Timing, (list, data) =>
                 new RunReportData(list, live is not null && list.Id == live.ListId ? live : TimingReplay.Restore(data, decoders), data)).ToArray();
