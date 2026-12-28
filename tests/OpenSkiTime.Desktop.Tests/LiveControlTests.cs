@@ -120,6 +120,16 @@ public partial class DesktopWorkflowTests
             var competition = f.CompetitionId;
             async Task<string?> Basis() => (await client.CallAsync("live.status", new { })).Basis;
             await client.CallAsync("live.open", new { request_id = Guid.NewGuid(), basis = await Basis(), competition });
+            // A destination edit stops FIS. Reopening the run from the desktop restores the
+            // reviewed destination for clients, but must never start the official feed.
+            var detached = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Reviewed, competition,
+                Instruction: new(session.ReadState().Review!, LiveAction.DetachFis), DetachThrough: session.Snapshot!.Version));
+            Assert.Null(detached.Review!.Fis.Codex);
+            await vm.OpenLiveTimingCommand.ExecuteAsync(null);
+            var reopenedRun = await client.CallAsync("live.status", new { });
+            Assert.Equal("9991", reopenedRun.Result!.Value.GetProperty("fisCodex").GetString());
+            Assert.False(session.ReadState().Review!.Fis.Publishing);
+            Assert.Null(session.ReadState().Channels[2].ProcessId);
             var start = new { request_id = Guid.NewGuid(), basis = await Basis(), competition, channel = "Local" };
             await client.CallAsync("live.start", start, expectApproval: true);
             vm.RefreshApproval();

@@ -80,13 +80,15 @@ public sealed partial class LiveControlSession : IAsyncDisposable
                 _series = series;
             }
             if (input.Action == ControlPanelAction.Reviewed) { return await ReviewedAsync(input).ConfigureAwait(false); }
-            // Only a client activation carries a projection. Unlike an operator race switch it
-            // must never move a running feed or change entry visibility, even after a stale poll.
+            // Activation must never move a running feed or change entry visibility. The desktop
+            // also offers its fresh run through State, which may have arrived just before Activate.
             if (input.Action == ControlPanelAction.Activate && input.CompetitionId is { } target)
             {
                 var same = target == _competitionId;
+                var alreadyOffered = same && input.PreDraw is null && input.Snapshot is { } run &&
+                    _snapshot?.Version == run.Version && _snapshot.Competition == run.Competition;
                 if (!same && _channels.Any(x => x.Publishing) ||
-                    (input.Snapshot?.Version ?? input.PreDraw?.Version ?? -1) <= _lastSnapshotVersion ||
+                    !alreadyOffered && (input.Snapshot?.Version ?? input.PreDraw?.Version ?? -1) <= _lastSnapshotVersion ||
                     input.PreDraw is { } draw && (draw.EntriesPublished != (same && _preDraw?.EntriesPublished == true) ||
                         !draw.EntriesPublished && draw.Entries.Length != 0 || same && _snapshot is not null))
                 { return ReadState(input.RequestId) with { ReviewChanged = true, Review = Describe(_form) }; }

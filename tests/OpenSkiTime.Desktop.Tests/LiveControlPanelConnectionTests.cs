@@ -64,6 +64,22 @@ public sealed class LiveControlPanelConnectionTests
         vm.FisCodex = "";
         var reopened = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Activate, race, FisRace(3, "4321")));
         Assert.Equal("4321", reopened.Review!.Fis.Codex);
+        var again = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Reviewed, race,
+            Instruction: new(reopened.Review, LiveAction.DetachFis), DetachThrough: 3));
+        Assert.Null(again.Review!.Fis.Codex);
+        var updated = FisRace(4, "5678");
+        var offered = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.State, race, updated));
+        Assert.Null(offered.Review!.Fis.Codex);
+        var bare = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Activate));
+        Assert.Null(bare.Review!.Fis.Codex);
+        var old = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Activate, race, FisRace(3, "4321")));
+        Assert.True(old.ReviewChanged);
+        Assert.Null(old.Review!.Fis.Codex);
+        var activated = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Activate, race, updated));
+        Assert.False(activated.ReviewChanged);
+        Assert.Equal("5678", activated.Review!.Fis.Codex);
+        Assert.False(activated.Review.Fis.Publishing);
+        Assert.Null(activated.Channels[2].ProcessId);
     }
 
     [Fact]

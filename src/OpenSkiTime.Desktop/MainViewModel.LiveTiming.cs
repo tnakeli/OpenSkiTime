@@ -61,11 +61,19 @@ public sealed partial class MainViewModel
     {
         await RunLiveControlAsync(async () =>
         {
+            LiveSnapshot? fresh = null;
             if (TimingCompetition is not null && _timingList is not null && workspace.Timing?.Snapshot is not null)
-            { await BuildLiveSnapshotAsync(); }
+            {
+                await BuildLiveSnapshotAsync();
+                fresh = _liveSnapshot;
+            }
             var existing = _livePanel?.IsConnected == true;
             await EnsureLivePanelAsync();
-            if (existing) { await _livePanel!.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Activate)); }
+            if (!existing) { return; }
+            // Only a deliberate reopen with a newly checked run can restore the FIS destination.
+            var state = await _livePanel!.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Activate,
+                fresh is null ? null : LiveCompetitionId, fresh, LedgerPipe: _liveLedger?.Name));
+            if (!state.ReviewChanged) { ApplyLivePanelState(state); }
         });
     }
     [RelayCommand]
