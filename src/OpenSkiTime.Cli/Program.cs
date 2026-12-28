@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using OpenSkiTime.AiControl;
 using static OpenSkiTime.AiControl.CommandArguments;
 
@@ -59,7 +60,7 @@ internal static class Program
             else
             {
                 Console.WriteLine("openskitime AREA VERB [--option value] [--instance ID] [--json]");
-                Console.WriteLine("openskitime help [AREA VERB] | describe --json | instances | mcp");
+                Console.WriteLine("openskitime help [AREA VERB] | describe --json | instances | doctor [--instance ID] | mcp");
                 foreach (var command in CommandCatalogue.All) { Console.WriteLine($"  {command.Name,-26} {command.Summary}"); }
             }
             return 0;
@@ -74,6 +75,27 @@ internal static class Program
         Guid? instance = null;
         if (options.Remove("instance", out var id))
         { instance = Guid.TryParse(id, out var guid) && guid != Guid.Empty ? guid : throw Invalid("Invalid instance ID."); }
+
+        if (words is ["doctor"] && options.Count == 0)
+        {
+            // Use the ordinary authenticated handshake and a read that works even without an event.
+            // Keep race names, paths, selections and timing data out of setup logs.
+            var status = await client.SendAsync(instance, new(Guid.NewGuid(), "app.status"), ct);
+            if (status.Error is { } problem) { throw new ControlException(problem.Code, problem.Message); }
+            if (status.Result is not { ValueKind: JsonValueKind.Object } result ||
+                !result.TryGetProperty("instance", out var target) || target.ValueKind != JsonValueKind.String ||
+                !target.TryGetGuid(out var selected) || selected == Guid.Empty || instance is not null && selected != instance ||
+                !result.TryGetProperty("access", out var permission) || permission.ValueKind != JsonValueKind.String ||
+                permission.GetString() is not ("read" or "change"))
+            { throw new ControlException(ControlErrors.Failed, "The application did not confirm control access."); }
+            var report = new JsonObject
+            {
+                ["instance"] = selected, ["version"] = ControlProtocol.Build,
+                ["protocol"] = ControlProtocol.Version, ["access"] = permission.GetString()
+            };
+            Console.WriteLine(JsonSerializer.Serialize(report.Deserialize(json.JsonElement), json.JsonElement));
+            return 0;
+        }
 
         var entry = Find(words);
         var values = FromOptions(entry, options);

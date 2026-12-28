@@ -37,6 +37,39 @@ public sealed class ControlReadTests : IDisposable
     }
 
     [Fact]
+    public async Task DoctorChecksTheRequestedWindowAndNeverPrintsEventData()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        async Task<string> Doctor(int expected, params string[] args)
+        {
+            using var process = ControlProcess.Start(_folder.FullName, ["doctor", "--json", .. args]);
+            var output = process.StandardOutput.ReadToEndAsync(limit.Token);
+            var error = process.StandardError.ReadToEndAsync(limit.Token);
+            await process.WaitForExitAsync(limit.Token);
+            Assert.Equal(expected, process.ExitCode);
+            if (expected == 0) { Assert.Empty(await error); }
+            else { Assert.Empty(await output); }
+            return expected == 0 ? await output : await error;
+        }
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), _decoders);
+        Assert.Contains(ControlErrors.NotAvailable, await Doctor(5), StringComparison.Ordinal);
+        await using var host = Start(workspace);
+        var empty = await Doctor(0);
+        var result = JsonSerializer.Deserialize<JsonElement>(empty);
+        Assert.Equal(["instance", "version", "protocol", "access"], result.EnumerateObject().Select(p => p.Name));
+        Assert.Equal("read", result.GetProperty("access").GetString());
+        Assert.Equal(host.Record.Instance, result.GetProperty("instance").GetGuid());
+        Assert.Equal(ControlProtocol.Version, result.GetProperty("protocol").GetInt32());
+        Assert.Equal(ControlProtocol.Build, result.GetProperty("version").GetString());
+        await TimingStorageTests.SeedAsync(workspace, FileName, 3);
+        await using var second = Start(workspace);
+        Assert.Contains(ControlErrors.Invalid, await Doctor(2), StringComparison.Ordinal);
+        Assert.Equal(empty, await Doctor(0, "--instance", host.Record.Instance.ToString()));
+        Assert.Contains(ControlErrors.NotAvailable, await Doctor(5, "--instance", Guid.NewGuid().ToString()), StringComparison.Ordinal);
+        Assert.Contains(ControlErrors.Invalid, await Doctor(2, "--changes", "true"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task EveryReadRunsThroughThePipeWithoutChangingTheFileOrSelection()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), _decoders);
