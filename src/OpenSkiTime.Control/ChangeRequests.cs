@@ -44,6 +44,9 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
 
     private static ControlReply Error(Guid id, string code, string message) => new(id, Error: new(code, message));
     private static ControlReply Busy(Guid id) => Error(id, ControlErrors.Blocked, "Another change is in progress. Try again shortly.");
+    // Test imports reopen the current file too. Check both new requests and cards queued before panel work began.
+    private static bool ChangesOpenFile(string? command) => command is "series.close" or "series.open" or
+        "series.upgrade" or "series.create" or "fis.create" or "skialp.import";
     private static ControlReply Conflict(Guid id) => Error(id, ControlErrors.Conflict, "The data or approval changed. Read again before deciding.");
     private static ControlReply Unknown(Guid id) => Error(id, ControlErrors.OutcomeUnknown, "Check this request in the original event before trying again.");
     private static ControlReply Waiting(ApprovalCard card) => Error(card.RequestId, ControlErrors.ApprovalRequired,
@@ -157,8 +160,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
                     : Error(id, ControlErrors.Invalid, "This request ID was already used with different content.");
             }
             if ((_timingWork is not null || _leavingTiming is not null) && request.Command != "timing.retry-storage") { return Busy(id); }
-            if (_panelWork is not null && request.Command is "series.close" or "series.open" or "series.upgrade" or
-                "series.create" or "fis.create" or "skialp.import") { return Busy(id); }
+            if (_panelWork is not null && ChangesOpenFile(request.Command)) { return Busy(id); }
             if (!localAction && !workspace.IsOpen) { return Error(id, ControlErrors.Blocked, "Open the event first."); }
             if (Volatile.Read(ref _paused) != 0) { return Busy(id); }
             var origin = new ChangeOrigin(client.Channel == "mcp" ? ChangeChannel.Mcp : ChangeChannel.Cli,
@@ -365,7 +367,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         {
             var item = _pending.Values.FirstOrDefault(x => x.Card.Key == key);
             if (item is null) { return null; }
-            if (_panelWork is not null && (item.Change.ViaPanel || item.Change.Edit.Kind == EditorKind.Series))
+            if (_panelWork is not null && (item.Change.ViaPanel || ChangesOpenFile(item.Context.Command)))
             { return Busy(item.Card.RequestId); }
             if (_printing is not null && (item.Change.Print is not null || _printing.RequestId == item.Card.RequestId))
             { return Busy(item.Card.RequestId); }

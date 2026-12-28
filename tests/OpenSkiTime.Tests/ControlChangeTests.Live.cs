@@ -138,6 +138,40 @@ public sealed partial class ControlChangeTests
     }
 
     [Fact]
+    public async Task PendingTestImportCannotReopenTheFileWhileLiveIsWaitingForThePanel()
+    {
+        _allow = _advanced = true;
+        var series = _workspace.Session.Series!;
+        var race = Assert.Single((await _workspace.SaveCompetitionAsync(null, new CompetitionValues("North", "SL",
+            series.Values.StartDate, Discipline.Slalom, RaceType.Club, 2, 0), series.Revision)).Competitions);
+        var source = SkiAlpProTestEvent.TwoRuns().Write(Path.Combine(_root.FullName, "source"));
+        var input = new { path = source, scope = "Run1Times" };
+        var import = new { request_id = Guid.NewGuid(), basis = await Basis("skialp.preview", input), input.path, input.scope };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("skialp.import", import, import.request_id)).Error?.Code);
+        var card = _requests.First!;
+        var generation = _workspace.Session.Generation;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _holdPanel = () => { entered.TrySetResult(); return resume.Task.WaitAsync(TimeSpan.FromSeconds(15)); };
+        var open = new { request_id = Guid.NewGuid(), basis = await Basis("live.status"), competition = race.Id };
+        var waiting = Send("live.open", open, open.request_id);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(ControlErrors.Blocked, (await _requests.DecideAsync(card.Key, true))!.Error?.Code);
+            Assert.Equal(card, _requests.First);
+            Assert.Equal(generation, _workspace.Session.Generation);
+            Assert.Single((await _workspace.ReadRaceIndexAsync()).Competitions);
+        }
+        finally { resume.TrySetResult(); }
+        Assert.Null((await waiting).Error);
+        Assert.Null((await _requests.DecideAsync(card.Key, true))!.Error);
+        Assert.Null(_requests.First);
+        Assert.True(_workspace.Session.Generation > generation);
+        Assert.Equal(2, (await _workspace.ReadRaceIndexAsync()).Competitions.Count);
+    }
+
+    [Fact]
     public async Task PanelWaitReleasesAdmissionAndCannotRunTwice()
     {
         _allow = true;
