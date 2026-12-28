@@ -86,6 +86,15 @@ public partial class DesktopWorkflowTests
                 PickerOf(window, "BackupTimingRolesList", "TimyUsbDevicePicker").SelectedIndex = 2;
                 Assert.Equal(SyntheticTimyA, vm.TimingSettings.TimingStartRole.UsbId);
                 Assert.Equal(SyntheticTimyB, vm.TimingSettings.BackupTimingRoles[0].UsbId);
+                // Device rows must keep their source lists when Settings detaches the tab.
+                var devices = window.GetVisualDescendants().OfType<TimingSettingsView>().Single();
+                vm.Settings.SelectedSettingsTab = 0;
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                Assert.Same(vm.TimingSettings, devices.DataContext);
+                SelectTimingSettingsTab(window);
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                Assert.Equal(SyntheticTimyA, PickerOf(window, "PrimaryTimingRolesList", "TimyUsbDevicePicker").SelectedValue);
+                Assert.Equal(SyntheticTimyB, PickerOf(window, "BackupTimingRolesList", "TimyUsbDevicePicker").SelectedValue);
                 Assert.True(vm.Timing.SaveTimingSettings(), vm.Timing.TimingSettingsStatus);
                 var saved = preferences.Load()!;
                 Assert.Equal(SyntheticTimyA, saved.Start!.Connection.UsbId);

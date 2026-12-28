@@ -84,7 +84,7 @@
     </StackPanel>
    </TabItem>
    <TabItem Header="Timing devices">
-    <local:TimingSettingsView DataContext="{Binding Views.TimingSettings}"/>
+    <local:TimingSettingsView DataContext="{Binding #SettingsTabs.DataContext.Views.TimingSettings}"/>
    </TabItem>
    <TabItem Header="Timing report">
     <!-- Report defaults: equipment across the page, the two people side by side, then connections and the action bar. -->
