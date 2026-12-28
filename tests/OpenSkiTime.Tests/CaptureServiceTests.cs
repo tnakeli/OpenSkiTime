@@ -242,12 +242,21 @@ public sealed class CaptureServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task LeavingAfterAFailedPrimaryReconnectDrainsTheRemainingClocks(bool restart)
+    [InlineData(true, null, false)]
+    [InlineData(false, null, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    public async Task LeavingAfterAFailedPrimaryReconnectDrainsTheRemainingClocks(bool restart, bool? switchFromClient, bool failDrain)
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
         var list = await TimingStorageTests.SeedAsync(workspace, Path.Combine(_root.FullName, "failed-primary.ost"), 1);
+        await workspace.MarkRunStartedAsync(list.Id, (await workspace.ReadAsync()).Revision, "Operator", TimingRulesTests.At);
+        var plan = FisStartOrder.SecondRun(list,
+            list.Plan.Entries.Select(x => new RunFinish(x.Entrant.CompetitorId, FinishStatus.Finished, 6000)).ToArray());
+        var second = (await workspace.SaveStartListAsync(new(plan, (await workspace.ReadAsync()).Revision, "Operator", "Run 2",
+            TimingRulesTests.At, TimingReplay.InputVersion(await workspace.ReadTimingAsync(list.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
         var settings = WithSupportingClocks();
         var opened = false;
         var service = new CaptureService(workspace, TimeProvider.System, (_, role) =>
@@ -265,12 +274,100 @@ public sealed class CaptureServiceTests : IDisposable
         await Assert.ThrowsAsync<IOException>(() => service.ReconnectFromClientAsync(CaptureRole.A, restart, settings, TimingRulesTests.Date, true));
         Assert.False(workspace.Timing!.IsActive);
         Assert.True(service.HasLiveClocks);
-        workspace.Session.TimingVisible = false;
-        await service.StopAsync();
-        await Task.WhenAll(service.BackupClockTask, service.HandClockTask);
+        if (failDrain)
+        {
+            // If one of the remaining clocks cannot close its journal, Run 1 must stay selected.
+            await using var sql = new SqliteConnection($"Data Source={workspace.FilePath};Pooling=False");
+            await sql.OpenAsync();
+            using var command = sql.CreateCommand();
+            command.CommandText = "CREATE TRIGGER FailEnd BEFORE UPDATE OF CleanStop ON AuxiliaryCaptures BEGIN SELECT RAISE(ABORT, 'Injected'); END;";
+            await command.ExecuteNonQueryAsync();
+            try
+            {
+                if (switchFromClient == true) { await Assert.ThrowsAsync<TimingBlockedException>(() => service.OpenRunFromClientAsync(second, false, true)); }
+                else { await Assert.ThrowsAsync<SeriesFileException>(() => service.OpenRunAsync(second, false, true)); }
+                Assert.Equal(list.Id, workspace.Timing.ListId);
+                Assert.True(service.HasLiveClocks);
+            }
+            finally
+            {
+                command.CommandText = "DROP TRIGGER FailEnd";
+                await command.ExecuteNonQueryAsync();
+                foreach (var role in new[] { CaptureRole.B, CaptureRole.HandStart, CaptureRole.HandFinish })
+                { await service.RetryStorageAsync(role); }
+            }
+        }
+        if (switchFromClient is { } client)
+        {
+            if (client) { await service.OpenRunFromClientAsync(second, false, true); }
+            else { await service.OpenRunAsync(second, false, true); }
+            Assert.Equal(second.Id, workspace.Timing.ListId);
+            await Assert.ThrowsAsync<IOException>(() => service.StartAsync(second.Id, TimingRulesTests.Date, settings, true));
+        }
+        else
+        {
+            workspace.Session.TimingVisible = false;
+            await service.StopAsync();
+            await Task.WhenAll(service.BackupClockTask, service.HandClockTask);
+        }
         Assert.False(service.HasLiveClocks);
         Assert.False(workspace.Auxiliary!.IsActive);
-        Assert.All((await workspace.ReadAuxiliaryTimingAsync(list.Id)).Sessions, session => Assert.True(session.Capture.CleanStop));
+        var sessions = (await workspace.ReadAuxiliaryTimingAsync(list.Id)).Sessions;
+        Assert.Equal(3, sessions.Count);
+        Assert.All(sessions, session => Assert.True(session.Capture.CleanStop));
+    }
+
+    [Theory]
+    [InlineData(CaptureRole.B, AuxiliaryTimingRole.B)]
+    [InlineData(CaptureRole.HandStart, AuxiliaryTimingRole.HandStart)]
+    [InlineData(CaptureRole.HandFinish, AuxiliaryTimingRole.HandFinish)]
+    public async Task AClockWhoseRestartFailedDuringDrainCanReconnectAfterStorageRetry(CaptureRole role, AuxiliaryTimingRole clock)
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var path = Path.Combine(_root.FullName, "restart.ost");
+        var list = await TimingStorageTests.SeedAsync(workspace, path, 1);
+        var settings = WithSupportingClocks();
+        var primary = new SimulatorTimingSource();
+        var service = new CaptureService(workspace, TimeProvider.System, (_, device) =>
+            device is null ? primary : new SimulatorTimingSource());
+        workspace.Session.TimingVisible = true;
+        await service.OpenRunFromClientAsync(list, true, true);
+        Assert.True((await service.StartAsync(list.Id, TimingRulesTests.Date, settings, true)).Started);
+        await Task.WhenAll(service.BackupClockTask, service.HandClockTask);
+        var auxiliary = workspace.Auxiliary!;
+        var original = Enum.GetValues<AuxiliaryTimingRole>().ToDictionary(x => x, x => auxiliary.State(x).SessionId);
+        Task Connect(bool restart) => service.ReconnectFromClientAsync(role, restart, settings, TimingRulesTests.Date, true);
+        await using var sql = new SqliteConnection($"Data Source={path};Pooling=False");
+        await sql.OpenAsync();
+        using var command = sql.CreateCommand();
+        command.CommandText = "CREATE TRIGGER FailEnd BEFORE UPDATE OF CleanStop ON AuxiliaryCaptures BEGIN SELECT RAISE(ABORT, 'Injected'); END;";
+        await command.ExecuteNonQueryAsync();
+        try
+        {
+            await Assert.ThrowsAsync<SeriesFileException>(() => Connect(true));
+            Assert.Equal("retryStorage", service.RoleStatus(role).Recovery);
+        }
+        finally
+        {
+            command.CommandText = "DROP TRIGGER FailEnd";
+            await command.ExecuteNonQueryAsync();
+            await service.RetryStorageAsync(role);
+        }
+        Assert.False(auxiliary.State(clock).IsActive);
+        Assert.Equal("reconnect", service.RoleStatus(role).Recovery);
+        await workspace.Timing!.ExpectAsync(0, null);
+        await primary.PulseAsync(0, TimeSpan.FromHours(11).Ticks);
+        await TimingStorageTests.UntilAsync(() => service.OnCourse == 1);
+        await Connect(false);
+        Assert.True(service.RoleStatus(role).Receiving);
+        Assert.Null(service.RoleStatus(role).Recovery);
+        Assert.NotEqual(original[clock], auxiliary.State(clock).SessionId);
+        foreach (var other in original.Keys.Where(x => x != clock)) { Assert.Equal(original[other], auxiliary.State(other).SessionId); }
+        Assert.Equal(1, service.OnCourse);
+        await service.StopForCloseAsync();
+        var sessions = (await workspace.ReadAuxiliaryTimingAsync(list.Id)).Sessions;
+        Assert.Equal(4, sessions.Count);
+        Assert.All(sessions, session => Assert.True(session.Capture.CleanStop));
     }
 
     [Fact]

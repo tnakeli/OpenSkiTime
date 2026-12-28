@@ -117,7 +117,9 @@ Channels range from 0 to 8. For Timy USB, omit `usbId` for the first available d
 4. For training, `timing.pulse` sends one simulated impulse to a connected simulator. Give the clock role, position and exact time of day, for example `11:03:00.1234567`. `timing.simulation-clock` runs or pauses the simulator display.
 5. Use `timing.stop` to finish receiving and save outstanding input. An agent cannot stop, restart a receiving clock, leave Timing, switch files or change runs with a competitor on course. The application checks earlier input in the capture queue first. If blocked, ask the operator to handle it in the application. An unassigned impulse alone does not prevent leaving.
 
-Use `timing.retry-storage` with the `app.status` basis and the affected role to retry saving, even after A has stopped. This leaves device connections alone. Use `timing.reconnect` for a disconnected reader and `timing.restart` for a receiving clock. Each targets one role. Check the actual run of each supporting clock after a switch. Use `timing.clocks` to compare evidence. To dismiss the current B warnings, use that read's basis and `context.warnings.key` as `warnings` with `timing.ignore-warning`. New warnings stay visible.
+Use `timing.retry-storage` with the `app.status` basis and the affected role to retry saving, even after A has stopped. If saving failed while restarting a supporting clock, retrying finishes closing the old session. Check `devices.list` and use `timing.reconnect` for the disconnected reader. Use `timing.restart` for a receiving clock. Each targets one role.
+
+If A fails to restart, the supporting clocks can keep recording the current run. Changing runs then waits for their input to be saved and their sessions to close. Check the actual run of each supporting clock after a switch. Use `timing.clocks` to compare evidence. To dismiss the current B warnings, use that read's basis and `context.warnings.key` as `warnings` with `timing.ignore-warning`. New warnings stay visible.
 
 ### Corrections and evidence
 

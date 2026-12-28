@@ -10,8 +10,12 @@ public sealed record CaptureRoleStatus(CaptureRole Role, Guid? DesiredRun, Guid?
 {
     public string State => StorageFault ? "storageFault" : Stopping ? "stopping" : Connecting ? "connecting"
         : Fault ? "fault" : Receiving ? "receiving" : "disconnected";
+    // Retry can finish closing the old session after a failed restart. The role is still
+    // expected on A's run even though it no longer has a session or an active fault.
+    internal bool CanReconnect => !Receiving && !Connecting && !Stopping && !StorageFault && !SwitchPending &&
+        (Ended || Fault || Role != CaptureRole.A && DesiredRun is not null && ActualRun is null);
     public string? Recovery => StorageFault ? "retryStorage" : Connecting || Stopping ? null :
-        Ended || Fault && !Receiving ? "reconnect" : Fault ? "restart" : null;
+        CanReconnect ? "reconnect" : Fault && Receiving ? "restart" : null;
 }
 
 public sealed partial class CaptureService
@@ -118,7 +122,7 @@ public sealed partial class CaptureService
         var clockRole = SupportingRole(role);
         var auxiliary = workspace.Auxiliary ?? throw new TimingBlockedException("Supporting clocks are unavailable.");
         var state = auxiliary.State(clockRole);
-        if (state is { IsActive: true, Live: false } || !status.Ended && !restart && !status.Fault)
+        if (state is { IsActive: true, Live: false } || !restart && !status.CanReconnect)
         { throw new TimingBlockedException("Only a disconnected live clock can be reconnected."); }
         var backup = role == CaptureRole.B;
         if (!(backup ? _backupClockTask : _handClockTask).IsCompleted)

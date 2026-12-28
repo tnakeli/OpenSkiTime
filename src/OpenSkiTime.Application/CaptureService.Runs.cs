@@ -58,7 +58,11 @@ public sealed partial class CaptureService
     // revision or incompatible input) into permission to stop and open the rejected run.
     private async Task SelectTimingRunAsync(TimingWorkspace timing, Guid listId, bool fromClient, CancellationToken ct)
     {
-        if (fromClient && timing.IsActive)
+        // A failed restart of A can leave B and the hands protecting the old run. Without
+        // a primary session there is no live switch to follow, so drain them before selection.
+        var supportingOnly = !timing.IsActive && timing.ListId != listId &&
+            (HasLiveClocks || !_backupClockTask.IsCompleted || !_handClockTask.IsCompleted);
+        if (fromClient && (timing.IsActive || supportingOnly))
         {
             if (timing.IsReceiving)
             {
@@ -70,6 +74,7 @@ public sealed partial class CaptureService
             await timing.SelectRunAsync(listId, ct);
             return;
         }
+        if (supportingOnly) { await StopBeforeSelectionAsync(); }
         try
         {
             var change = timing.SelectRunAsync(listId, ct);
@@ -82,9 +87,17 @@ public sealed partial class CaptureService
         catch (Exception ex) when (!fromClient && ex is DomainValidationException or SeriesFileException && ex.InnerException is not TimingInputUndeliveredException
             && timing is { IsActive: true, Fault: null, Snapshot: { } snapshot } && RaceFlow.OnCourse(snapshot).Count == 0)
         {
-            await StopAsync();
+            await StopBeforeSelectionAsync();
             await timing.SelectRunAsync(listId, ct);
         }
+    }
+
+    private async Task StopBeforeSelectionAsync()
+    {
+        await StopAsync();
+        await Task.WhenAll(_backupClockTask, _handClockTask);
+        if (HasLiveClocks)
+        { throw new SeriesFileException("A clock is still saving input for this run. Check storage before changing runs."); }
     }
 
     public Task ConfigureActiveRunAsync(Guid listId, TimingRoleConfiguration settings)
