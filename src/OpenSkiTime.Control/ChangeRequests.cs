@@ -200,10 +200,15 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
 
     private async Task<ControlReply?> RecoverAsync(CommandContext context)
     {
-        if (context.Target!.Generation != workspace.Session.Generation) { return Unknown(context.RequestId); }
+        // A successful test import reopens the same event to drop the previous timing projection.
+        // After a reopen only a committed receipt from this exact attempt can establish success.
+        var reopened = context.Target!.Generation != workspace.Session.Generation;
+        if (reopened && context.Target.SeriesId != workspace.Session.Series?.Id) { return Unknown(context.RequestId); }
         try
         {
             var record = await workspace.FindRequestAsync(context.RequestId);
+            if (reopened && (record?.Last != RequestEvent.Committed || record.ConnectionId != context.Origin.ConnectionId))
+            { return Unknown(context.RequestId); }
             if (record is null || record.Last == RequestEvent.ApprovalAsked) { return null; }
             return record.ContentHash == context.ContentHash ? Reply(context.RequestId, record) : Conflict(context.RequestId);
         }

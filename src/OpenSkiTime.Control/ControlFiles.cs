@@ -92,7 +92,7 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
             file.Exists && (file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0) { throw Refused(); }
         // A live WAL or rollback journal can contain changes absent from the main file's hash.
         // An existing sidecar must never be attached to a newly created event or backup either.
-        if (kind == ControlFileKind.Series)
+        if (kind is ControlFileKind.Series or ControlFileKind.SkiAlpPro)
         {
             foreach (var suffix in new[] { "-wal", "-shm", "-journal" })
             {

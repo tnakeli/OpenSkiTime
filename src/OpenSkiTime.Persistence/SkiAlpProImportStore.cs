@@ -45,7 +45,10 @@ internal sealed partial class SqliteSeriesFileSession : ISkiAlpProImportStore
             await db.ApprovedResults.CountAsync(x => x.CompetitionId == competitionId, ct),
             await db.Set<TimingReportRow>().CountAsync(x => x.CompetitionId == competitionId, ct)
                 + await db.Set<ApprovedTimingReportRow>().CountAsync(x => x.CompetitionId == competitionId, ct)
-                + await db.Set<TimingReportImageRow>().CountAsync(x => x.CompetitionId == competitionId, ct));
+                + await db.Set<TimingReportImageRow>().CountAsync(x => x.CompetitionId == competitionId, ct))
+        {
+            LastCommit = await db.Database.SqlQuery<long>($"SELECT COALESCE(MAX(Id), 0) AS Value FROM ChangeLog WHERE Event = 'Committed'").SingleAsync(ct)
+        };
     }
 
     private static Task<Guid[]> ListIdsAsync(SeriesDbContext db, Guid competitionId, CancellationToken ct)
@@ -79,10 +82,12 @@ internal sealed partial class SqliteSeriesFileSession : ISkiAlpProImportStore
                 db.About(commit.CompetitionId);
                 if (!commit.IsNewCompetition)
                 {
+                    var replacement = await ReadReplacementAsync(db, commit.CompetitionId, ct);
+                    if (commit.ReviewedReplacement is { } reviewed && replacement != reviewed) { throw new SeriesConflictException(); }
                     // Nothing is written yet and nobody else can write: the copy is exactly what the import replaces.
                     backup = SqliteSeriesFileStore.SiblingBackupPath(FilePath, "before-import", commit.At.DateTime);
                     await SqliteSeriesFileStore.BackupFileAsync(FilePath, backup, ct);
-                    var replaced = JsonSerializer.SerializeToNode(await ReadReplacementAsync(db, commit.CompetitionId, ct));
+                    var replaced = JsonSerializer.SerializeToNode(replacement);
                     db.Log!.Add("Competitions", Key(commit.CompetitionId)!, "replaced", replaced, new JsonObject { ["Backup"] = Path.GetFileName(backup) });
                 }
                 await SaveImportAsync(db, series, commit with { Competition = competition }, ct);

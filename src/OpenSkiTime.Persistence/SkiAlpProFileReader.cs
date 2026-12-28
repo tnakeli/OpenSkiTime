@@ -21,18 +21,23 @@ public static class SkiAlpProFileReader
     private static readonly Encoding s_windows = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
     private static readonly UTF8Encoding s_utf8 = new(false, true);
 
-    public static async Task<SkiAlpProRace> ReadAsync(string path, CancellationToken ct = default)
+    public static Task<SkiAlpProRace> ReadAsync(string path, CancellationToken ct = default) =>
+        ReadCheckedAsync(path, null, ct);
+
+    public static async Task<SkiAlpProRace> ReadCheckedAsync(string path, Action<string>? checkPath, CancellationToken ct)
     {
-        try { return await ReadFilesAsync(Path.GetFullPath(path), ct); }
+        try { return await ReadFilesAsync(Path.GetFullPath(path), checkPath, ct); }
         catch (SqliteException ex) when (ex.SqliteErrorCode is 5 or 6)
         { throw new SeriesFileException("The Ski-Alp-Pro file is in use. Close the event in Ski-Alp-Pro and try again.", ex); }
         catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or FormatException or OverflowException)
         { throw new SeriesFileException("The Ski-Alp-Pro file could not be read. Choose an undamaged EventNNN.scdb file.", ex); }
     }
 
-    private static async Task<SkiAlpProRace> ReadFilesAsync(string path, CancellationToken ct)
+    private static async Task<SkiAlpProRace> ReadFilesAsync(string path, Action<string>? checkPath, CancellationToken ct)
     {
         var (main, times) = Files(path);
+        checkPath?.Invoke(main);
+        if (times is not null) { checkPath?.Invoke(times); }
         await using var mainFile = await Source.OpenAsync(main, ct);
         await using var timesFile = times is null ? null : await Source.OpenAsync(times, ct);
         if (!mainFile.Has("TPARAMETERS") || !mainFile.Has("TCOMPETITORS"))
