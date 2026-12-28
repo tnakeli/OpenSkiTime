@@ -95,7 +95,8 @@ public sealed partial class ReadDispatcher
             course = RaceSetupChecklist.CourseAndDelegate(new(fis, c.CourseName ?? "", c.HomologationNumber ?? "",
                 Number(c.StartAltitudeMeters), Number(c.FinishAltitudeMeters), Number(c.VerticalDropMeters), Number(c.CourseLengthMeters),
                 td?.LastName ?? "", td?.FirstName ?? "", td?.Nation ?? "", td?.Number ?? "")),
-            organization = RaceSetupChecklist.Organization(info.Jury.Select(x => (RaceInformation.JuryFunctionLabel(x.Function), x.Person.LastName)).ToArray(),
+            organization = RaceSetupChecklist.Organization(info.Jury.Where(x => x.Function != "TechnicalDelegate")
+                .Select(x => (RaceInformation.JuryFunctionLabel(x.Function), x.Person.LastName)).ToArray(),
                 info.Runs.Select(x => new RaceSetupChecklist.RunPeople(x.Number, x.CourseSetter.LastName, x.Forerunners?.Count ?? 0)).ToArray()),
             runs = RaceSetupChecklist.Runs(info.Runs.Select(x => new RaceSetupChecklist.RunCourse(x.Number, Number(x.Gates), Number(x.TurningGates),
                 x.StartTime, x.Course, Number(x.StartAltitude), Number(x.FinishAltitude), Number(x.Drop), Number(x.Length), x.Homologation)).ToArray(), fis),

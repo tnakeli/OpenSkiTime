@@ -22,13 +22,28 @@ public sealed record RaceReading(RaceSnapshot Race, IReadOnlyList<RunReportData>
         return RunRanking.List(places, totals, categories);
     }
 
+    // Missing or mixed draft fields must not hide a run. Calendar data can use L for women.
+    private IEnumerable<RunReportData> ForField(string? field) => field switch
+    {
+        "M" => Runs.Where(x => x.List.Plan.Gender == Gender.Male),
+        "W" or "L" => Runs.Where(x => x.List.Plan.Gender != Gender.Male),
+        _ => Runs
+    };
+
+    public int[] MissingRuns(string? field = null)
+    {
+        var fields = ForField(field).GroupBy(x => x.List.Plan.Gender)
+            .Select(group => group.Select(x => x.List.Plan.RunNumber).ToHashSet()).ToArray();
+        return Enumerable.Range(1, Race.Competition.Values.RunCount)
+            .Where(n => fields.Length == 0 || fields.Any(numbers => !numbers.Contains(n))).ToArray();
+    }
+
     // Separate fields may both have a Run 1. Evaluate their evidence independently, as approval
     // does for the field of the draft. A restarted capture cannot clear an earlier interruption.
     public IEnumerable<(StartListRevision List, TimingReportRunBlockers Blocker)> Blockers(string? field = null)
     {
-        foreach (var run in Runs)
+        foreach (var run in ForField(field))
         {
-            if (field is not null && (run.List.Plan.Gender == Gender.Male ? "M" : "W") != field) { continue; }
             var number = run.List.Plan.RunNumber;
             var sessions = run.Source.Sessions;
             var issue = sessions.Count == 0 ? TimingReportCaptureIssue.NotStarted :
@@ -63,8 +78,13 @@ public sealed partial class SeriesWorkspace
             var latest = timing?.ReadSnapshot(out current);
             var after = timing is { IsActive: true } ? latest : null;
             if (current != selection || !ReferenceEquals(after, live)) { continue; }
+            // Start and switch commit the new sessions before publishing their projection. Do not
+            // replay these as interrupted or return the old list as the live one during that gap.
+            if (race.Timing.Any(data => data.List.Id != live?.ListId &&
+                data.Sessions.Any(s => race.ActiveCaptureIds.Contains(s.Id)))) { continue; }
             var runs = race.CurrentLists.Zip(race.Timing, (list, data) =>
-                new RunReportData(list, live is not null && list.Id == live.ListId ? live : TimingReplay.Restore(data, decoders), data)).ToArray();
+                new RunReportData(list, live is not null && list.Id == live.ListId ? live :
+                    TimingReplay.Restore(data, decoders, race.ActiveCaptureIds), data)).ToArray();
             var active = runs.FirstOrDefault(x => x.List.Id == live?.ListId);
             return new(race, runs, active?.List.Id, selection);
         }

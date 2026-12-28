@@ -16,7 +16,9 @@ With several running windows pass `--instance ID` from `instances`. The ID chang
 
 Queries read saved data. They do not select a race, finish a run, start a device, contact online services or change the event. During capture, timing uses the live projection. Rankings are provisional. When no race and run are given for timing, the run receiving impulses takes precedence over the viewed run. Use `app.status` to distinguish them. Keep exact ticks and decimal values as strings. Each successful read returns an opaque `basis`. For another page, supply `next` as `cursor` with the original options. After a conflict start again. See [protocol and exit codes](ai-control-plan.md#repeating-a-request).
 
-If separate fields share a run number, use the `list` ID from `startlists.list` to distinguish them. Timing reads use the current revision. A start list read can also use the ID of an earlier revision. A forerunner is identified by a letter, with a null bib. A clock impulse without a matching starter also has a null bib. An interrupted earlier capture remains visible in `report.missing` during a later capture.
+If separate fields share a run number, use the `list` ID from `startlists.list` to distinguish them. Timing reads use the current revision. A start list read can also use the ID of an earlier revision. Club results stay provisional when any field is missing a run or needs a new list.
+
+Timing shows a forerunner by letter, with a null bib. A clock impulse without a matching starter also has a null bib. Audit search marks forerunners with `isForerunner`. Report checks use the field of the draft, or all fields for mixed or unspecified drafts. An interrupted earlier capture remains visible in `report.missing` during a later capture. A read during a switch may return `conflict` until the new run is visible.
 
 ## Operator inventory
 

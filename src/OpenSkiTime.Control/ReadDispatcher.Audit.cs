@@ -66,7 +66,8 @@ public sealed partial class ReadDispatcher
             {
                 rows = page.Records.Select(x => new
                 {
-                    record = Encode(x.Reference, scope), x.Reference.Source, x.At, x.Competition, x.Run, x.Bib, x.Surname, x.FirstName,
+                    record = Encode(x.Reference, scope), x.Reference.Source, x.At, x.Competition, x.Run, bib = Bib(x.Bib),
+                    isForerunner = x.Bib is >= Timing.TimingForerunner.FirstKey, x.Surname, x.FirstName,
                     x.Operator, x.ChangedBy, x.Summary, x.Provenance
                 }),
                 next = page.Next is null ? null : Encode(page.Next, key)

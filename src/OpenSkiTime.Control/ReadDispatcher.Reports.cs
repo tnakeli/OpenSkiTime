@@ -48,7 +48,7 @@ public sealed partial class ReadDispatcher
                     } : null
                 }));
         }
-        var missing = MissingRuns(reading);
+        var missing = reading.MissingRuns();
         if (reading.IsLive)
         {
             var active = reading.Runs.Single(x => x.List.Id == reading.ActiveList);
@@ -62,7 +62,11 @@ public sealed partial class ReadDispatcher
             {
                 group.Class, x.Rank, x.Bib, x.Athlete.Surname, x.Athlete.FirstName, x.RunTimes, x.TotalHundredths,
                 time = TimingTime.Format(x.TotalHundredths), x.Difference, x.Status, x.Outcome, x.OutcomeRun
-            })), new { competition = c.Id, provisional = missing.Length > 0 || reading.Runs.Any(x => !x.Timing.Complete), missing });
+            })), new
+            {
+                competition = c.Id, provisional = !ClassResultsBuilder.IsComplete(source) || reading.Runs.Any(x => x.List.SourceNeedsRebuild),
+                missing, rebuild = reading.Runs.Where(x => x.List.SourceNeedsRebuild).Select(x => x.List.Id)
+            });
         }
         return query.Page(source.Finals.SelectMany(final => final.Race.Rows.Select(x => new
         {
@@ -78,10 +82,6 @@ public sealed partial class ReadDispatcher
 
     private static object Selection(PenaltySelection x) =>
         new { x.Competitor.Bib, x.Competitor.ListedPoints, x.UsedPoints, x.RacePoints, x.SubstitutedMaximum };
-
-    private static int[] MissingRuns(RaceReading reading, string? field = null) => Enumerable.Range(1, reading.Race.Competition.Values.RunCount)
-        .Except(reading.Runs.Where(x => field is null || (x.List.Plan.Gender == Gender.Male ? "M" : "W") == field)
-            .Select(x => x.List.Plan.RunNumber)).ToArray();
 
     private static IEnumerable<object> Blockers(RaceReading reading, string? field = null) =>
         reading.Blockers(field).Select(x => new
@@ -107,7 +107,7 @@ public sealed partial class ReadDispatcher
             var field = saved?.Values.Header.Gender;
             return query.Answer(new
             {
-                reading.IsLive, missingRuns = MissingRuns(reading, field), blockers = Blockers(reading, field),
+                reading.IsLive, missingRuns = reading.MissingRuns(field), blockers = Blockers(reading, field),
                 fields = saved is null ? ["Save the timing report draft first."] : TimingReportXml.Validate(saved.Values)
             });
         }

@@ -65,6 +65,11 @@ public sealed partial class ReadDispatcher
                 var start = snapshot.Observations.FirstOrDefault(x => x.Observation.Key == result.StartKey)?.Observation.DeviceTicks;
                 var finish = snapshot.Observations.FirstOrDefault(x => x.Observation.Key == result.FinishKey)?.Observation.DeviceTicks;
                 bool ForCompetitor(TimingDecision d) => d.Bib == result.Bib || d.CompetitorId == result.CompetitorId;
+                object Decision(TimingDecision d) => new
+                {
+                    d.Kind, d.ObservationKey, d.CompetitorId, bib = Bib(d.Bib), forerunnerLetter = Letter(snapshot, d.Bib),
+                    d.Ignored, d.Status, d.Hundredths, d.StartOrder, d.Disqualification, d.Timestamp
+                };
                 return query.Answer(new
                 {
                     context, athlete = Person(result), result.Status, result.Hundredths, result.Time, result.StartKey, result.FinishKey,
@@ -73,7 +78,7 @@ public sealed partial class ReadDispatcher
                     unassigned = snapshot.Observations.Where(x => x.State == "Unassigned" && x.Observation.DeviceTicks is { } ticks
                         && ticks >= start && (finish is null || ticks <= finish)).Select(x => Stamp(snapshot, x)),
                     decisions = snapshot.Audit.Where(x => ForCompetitor(x.Before) || ForCompetitor(x.After)).Select(x =>
-                        new { x.Id, x.Operator, x.Reason, x.At, x.Before, x.After, x.ReversesId })
+                        new { x.Id, x.Operator, x.Reason, x.At, before = Decision(x.Before), after = Decision(x.After), x.ReversesId })
                 });
             case "timing.clocks":
                 return Clocks(query, reading, run);
