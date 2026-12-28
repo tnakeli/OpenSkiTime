@@ -5,7 +5,7 @@ namespace OpenSkiTime.AiControl;
 
 /// <summary>Classify on the application side. A caller never supplies a risk, approval or operator.</summary>
 public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDispatcher reads,
-    Func<ChangeRequests?> changes) : IControlDispatcher
+    Func<ChangeRequests?> changes, Func<EventFileOperation, CancellationToken, Task>? changeFile = null) : IControlDispatcher
 {
     public string? SeriesName => reads.SeriesName;
 
@@ -20,6 +20,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { throw new ControlException(ControlErrors.Blocked, "Only the operator can do this in OpenSkiTime."); }
         if (changes() is not { } coordinator)
         { throw new ControlException(ControlErrors.Blocked, "Change access is off. The operator can allow changes in Settings."); }
+        if (command.Name is "series.create" or "series.open" or "series.upgrade" or "series.close" or "series.backup")
+        { return coordinator.SubmitFileAsync(client, request, token => PrepareFileAsync(client, command, request, token), ct); }
         return coordinator.SubmitAsync(client, request, token => PrepareAsync(client, command, request, token), ct);
     }
 

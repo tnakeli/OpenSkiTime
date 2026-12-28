@@ -1,6 +1,6 @@
 namespace OpenSkiTime.Application;
 
-public enum EditorKind { Series, Competition, Competitor, Categories, Import, StartList, RaceInformation, TimingReport, Devices, Dialog }
+public enum EditorKind { Series, Competition, Competitor, Categories, Import, StartList, RaceInformation, TimingReport, Devices, Dialog, Backup }
 
 /// <summary>Identifies a saved item or a new row. Never includes what the operator is typing.</summary>
 public sealed record OpenEdit(EditorKind Kind, Guid? Item = null, Guid? Competition = null);

@@ -42,6 +42,74 @@ Edit event details. Omitted fields keep their saved values.
 - `--nation` (Text, optional) Three-letter nation.
 - `--season` (Text, optional) Season, for example 2026/27.
 
+## `series.create`
+
+Create and open a new event with its default age classes.
+
+**Change** · `openskitime series create`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--path` (Text, required) Absolute local path for a new .ost file. Existing files are refused.
+- `--name` (Text, required) Event name.
+- `--location` (Text, required) Location.
+- `--organizer` (Text, required) Organizing club.
+- `--start-date` (Date, required) First day, yyyy-MM-dd.
+- `--end-date` (Date, required) Last day, yyyy-MM-dd.
+- `--nation` (Text, required) Three-letter nation.
+- `--season` (Text, required) Season, for example 2026/27.
+
+## `series.open`
+
+Open a current-format event. Older files require series.upgrade.
+
+**Change** · `openskitime series open`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--path` (Text, required) Absolute local path of the saved .ost file.
+
+## `series.upgrade`
+
+Back up, upgrade and open an event from an earlier supported version.
+
+**Approval** · `openskitime series upgrade`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--path` (Text, required) Absolute local path of the saved .ost file.
+
+## `series.close`
+
+Close the specified event.
+
+**Change** · `openskitime series close`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--series` (Text, required) Open event ID from app.status.
+
+## `series.backup`
+
+Save a portable backup of the open event without overwriting a file.
+
+**Change** · `openskitime series backup`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--series` (Text, required) Open event ID from app.status.
+- `--path` (Text, required) Absolute local path for a new .ost file. Existing files are refused.
+
 ## `competitions.save`
 
 Add or edit a race. New races require name, label, date, discipline, type and runs. Omitted settings on an existing race stay unchanged.

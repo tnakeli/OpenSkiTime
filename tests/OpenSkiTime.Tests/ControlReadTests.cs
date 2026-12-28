@@ -233,6 +233,7 @@ public sealed class ControlReadTests : IDisposable
     private sealed class OpenSession(ISeriesFileSession session) : ISeriesFileStore
     {
         public Task<ISeriesFileSession> OpenAsync(string filePath, CancellationToken ct = default) => Task.FromResult(session);
+        public Task<bool> RequiresUpgradeAsync(string filePath, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<ISeriesFileSession> CreateAsync(string filePath, SeriesValues values, IReadOnlyList<CompetitionValues>? competitions,
             IReadOnlyList<CategoryRuleValues>? categories, CommandContext context, CancellationToken ct = default) => throw new NotSupportedException();
         public Task UpgradeAsync(string filePath, CancellationToken ct = default) => throw new NotSupportedException();

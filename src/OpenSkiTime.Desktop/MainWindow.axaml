@@ -34,7 +34,7 @@
   <!-- A maximized window with an extended title bar reaches past the screen edges; the off-screen margin keeps the
        title bar and status bar inside the work area. -->
   <ThemeVariantScope RequestedThemeVariant="Light" Margin="{Binding OffScreenMargin, RelativeSource={RelativeSource AncestorType=Window}}">
-  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" IsEnabled="{Binding !ChangingEventFromClient}">
     <!-- Title bar: the window caption is part of the navy bar (Windows keeps its own minimize, maximize and close buttons
          at the right). The empty bar area moves the window; a double-click maximizes or restores it. -->
     <Border Grid.Row="0" Name="TitleBar" Background="{DynamicResource NavyBrush}" Height="36" Padding="12,0,0,0" PointerPressed="TitleBar_PointerPressed">

@@ -150,8 +150,11 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
         await RecordAsync(context, true, RequestEvent.Started, Now, ct);
         try
         {
-            foreach (var item in _pending.Values.Where(x => x.Context.RequestId != id))
-            { await EndAsync(item, RequestEvent.Lapsed); }
+            if (change.Edit.Kind != EditorKind.Backup)
+            {
+                foreach (var item in _pending.Values.Where(x => x.Context.RequestId != id))
+                { await EndAsync(item, RequestEvent.Lapsed); }
+            }
             Check(change, context.Target.Generation, fileChange: true);
             // Creation records the client in the new event. The approval belongs to local history.
             await change.Save(context with { Target = null }, ct);

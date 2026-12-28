@@ -19,8 +19,10 @@ public sealed class RaceSession
     private long _generation;
     private Guid? _published;
     private string _operatorText;
+    private volatile bool _timingVisible;
     public SessionChanges Changes { get; } = new();
     public OpenEdits Edits { get; } = new();
+    public bool TimingVisible { get => _timingVisible; set => _timingVisible = value; }
 
     internal RaceSession(string accountName)
     {

@@ -18,6 +18,19 @@ public static partial class CommandCatalogue
             [RequestId, Basis("series.show"), new("series", ParameterKind.Text, "Event ID from series.show.") { Required = true },
             .. SeriesFields(required: false)]);
 
+        CommandParameter destination = new("path", ParameterKind.Text, "Absolute local path for a new .ost file. Existing files are refused.") { Required = true };
+        CommandParameter source = destination with { Description = "Absolute local path of the saved .ost file." };
+        CommandParameter series = new("series", ParameterKind.Text, "Open event ID from app.status.") { Required = true };
+        yield return new("series.create", RiskClass.Change, "Create and open a new event with its default age classes.", Saved,
+            [RequestId, Basis("app.status"), destination, .. SeriesFields(required: true)]);
+        yield return new("series.open", RiskClass.Change, "Open a current-format event. Older files require series.upgrade.", Saved,
+            RequestId, Basis("app.status"), source);
+        yield return new("series.upgrade", RiskClass.Approval, "Back up, upgrade and open an event from an earlier supported version.", Saved,
+            RequestId, Basis("app.status"), source);
+        yield return new("series.close", RiskClass.Change, "Close the specified event.", Saved, RequestId, Basis("app.status"), series);
+        yield return new("series.backup", RiskClass.Change, "Save a portable backup of the open event without overwriting a file.", Saved,
+            RequestId, Basis("app.status"), series, destination);
+
         CommandParameter race = s_competition with { Required = false, Description = "ID, short label or codex of an existing race. Omit to add a race." };
         yield return new("competitions.save", RiskClass.Change,
             "Add or edit a race. New races require name, label, date, discipline, type and runs. Omitted settings on an existing race stay unchanged.",

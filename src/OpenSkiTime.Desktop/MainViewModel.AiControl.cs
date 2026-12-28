@@ -38,7 +38,7 @@ public sealed partial class MainViewModel
             var reads = new ReadDispatcher(workspace, new AlgeDecoderFactory(), new SqliteAuditTrailReader(),
                 ReadControlStatus, ReportStatusService.GetStatus, () => Requests,
                 new ControlFiles(_uiPreferences.LocalDirectory, () => workspace.FilePath, SavedBackupDirectory));
-            var dispatcher = new ControlDispatcher(workspace, reads, () => Requests);
+            var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync);
             _control = new ControlHost(_uiPreferences.LocalDirectory, dispatcher);
             SetAccess(changes, skipApprovals);
             AiControlEnabled = true;
@@ -60,6 +60,49 @@ public sealed partial class MainViewModel
         try { return _backupPreferences.Load().Directory; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         { throw new ControlException(ControlErrors.Blocked, "Check the saved backup folder in OpenSkiTime."); }
+    }
+
+    [ObservableProperty] private bool _changingEventFromClient;
+
+    private async Task ChangeEventFromClientAsync(EventFileOperation operation, CancellationToken ct)
+    {
+        await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            ct.ThrowIfCancellationRequested();
+            if (_disposed || _changingSeriesFile || _savingAccess || Requests is null || _viewOperations != 0 ||
+                _deskCommitGate.CurrentCount == 0 || _informationSaveGate.CurrentCount == 0 ||
+                IsDrawBusy || OpenEditors().Any() || _pendingCalendarCompetitions is not null)
+            { throw new ControlException(ControlErrors.Blocked, "Finish the open editor or operation in OpenSkiTime first."); }
+            if (operation.Target.Generation != workspace.Session.Generation) { throw new SeriesConflictException(); }
+            var backup = operation.Action == EventFileAction.Backup;
+            if (!backup && !workspace.CanSwitchFileFromClient)
+            { throw new ControlException(ControlErrors.Blocked, "Only the operator can leave Timing or end capture."); }
+
+            // The coordinator already owns admission and has lapsed the other previews. Do not
+            // try to enter it recursively. This path cannot confirm, discard or flush an open edit.
+            _changingSeriesFile = ChangingEventFromClient = true;
+            try
+            {
+                if (!backup && workspace.IsOpen && !await FinishOpenSeriesAsync())
+                { throw new ControlException(ControlErrors.Blocked, "Finish closing the event in OpenSkiTime."); }
+                if (_disposed || Requests is null || OpenEditors().Any()) { throw new SeriesConflictException(); }
+                var result = await Task.Run(() => operation.Execute(ct), ct);
+                switch (operation.Action)
+                {
+                    case EventFileAction.Create: await ShowCreatedSeriesAsync(result!); break;
+                    case EventFileAction.Open:
+                    case EventFileAction.Upgrade: await ShowOpenedSeriesAsync(result!); break;
+                    case EventFileAction.Close: await ShowClosedSeriesAsync(); break;
+                    case EventFileAction.Backup: SetStatus("Portable backup saved."); break;
+                }
+            }
+            finally
+            {
+                ChangingEventFromClient = false;
+                ResumeChanges();
+                PublishOpenEdits();
+            }
+        });
     }
 
     private async void ControlStatusTick(object? sender, EventArgs args)

@@ -10,6 +10,8 @@ public interface ISeriesFileStore
         CancellationToken ct = default);
     /// <summary>Opens a file of the present version. An older one is not changed: <see cref="SeriesUpgradeRequiredException"/>.</summary>
     Task<ISeriesFileSession> OpenAsync(string filePath, CancellationToken ct = default);
+    /// <summary>Validate the file without opening it for writing or starting an upgrade.</summary>
+    Task<bool> RequiresUpgradeAsync(string filePath, CancellationToken ct = default);
     /// <summary>Upgrades a file of an older version, after saving a copy of it next to it.</summary>
     Task UpgradeAsync(string filePath, CancellationToken ct = default);
 }
@@ -60,6 +62,13 @@ public sealed class SeriesConflictException() : Exception("The series changed si
 
 public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecoderFactory? timingDecoders = null, RaceEnvironment? environment = null) : IAsyncDisposable
 {
+    // Until the capture service can make a coordinated transition, only the operator can
+    // leave Timing or switch files with an active, stopping or faulted timing source.
+    public bool CanSwitchFileFromClient => !Session.TimingVisible && Timing is not ({ IsActive: true } or
+        { IsReceiving: true } or { IsStopping: true } or { Pending: > 0 } or { Fault: not null }) &&
+        (Auxiliary is not { } support || !Enum.GetValues<AuxiliaryTimingRole>()
+            .Any(role => support.State(role) is { IsActive: true } or { IsReceiving: true } or { Pending: > 0 } or { Fault: not null }));
+
     /// <summary>Where the present time, new identities and draw seeds of the race come from.</summary>
     public RaceEnvironment Environment { get; } = environment ?? RaceEnvironment.System;
     private readonly OrderedGate _gate = new(GateLevel.Series);
@@ -195,6 +204,8 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
 
     /// <summary>Upgrades a file that <see cref="OpenAsync"/> refused with <see cref="SeriesUpgradeRequiredException"/>.</summary>
     public Task UpgradeAsync(string path, CancellationToken ct = default) => store.UpgradeAsync(path, ct);
+
+    public Task<bool> RequiresUpgradeAsync(string path, CancellationToken ct = default) => store.RequiresUpgradeAsync(path, ct);
 
     private void Equip(ISeriesFileSession session)
     {

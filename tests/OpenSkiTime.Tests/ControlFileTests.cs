@@ -32,6 +32,22 @@ public sealed class ControlFileTests : IDisposable
     }
 
     [Fact]
+    public async Task SQLiteWorkingFilesCannotSupplyUnreviewedDataOrBeAttachedToNewEvents()
+    {
+        var path = _folder.PathFor("target.ost");
+        await File.WriteAllBytesAsync(path + "-wal", []);
+        await Assert.ThrowsAsync<ControlException>(() => Files.PreviewAsync(path, ControlFileKind.Series, false));
+        await File.WriteAllTextAsync(path, "Synthetic");
+        await File.WriteAllBytesAsync(path + "-shm", new byte[32]);
+        var inspected = await Files.PreviewAsync(path, ControlFileKind.Series, true);
+        await File.WriteAllTextAsync(path + "-wal", "New pages");
+        await Assert.ThrowsAsync<ControlException>(() => Files.RecheckAsync(inspected));
+        await File.WriteAllBytesAsync(path + "-wal", []);
+        await File.WriteAllTextAsync(path + "-journal", "Recovery required");
+        await Assert.ThrowsAsync<ControlException>(() => Files.RecheckAsync(inspected));
+    }
+
+    [Fact]
     public async Task EqualLengthReplacementInvalidatesTheAcceptedSourceAndTheDestination()
     {
         var path = _folder.PathFor("entries.tsv");

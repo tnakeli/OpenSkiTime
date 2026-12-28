@@ -74,6 +74,21 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
         var file = new FileInfo(full);
         if (file.LinkTarget is not null || Directory.Exists(full) ||
             file.Exists && (file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0) { throw Refused(); }
+        // A live WAL or rollback journal can contain changes absent from the main file's hash.
+        // An existing sidecar must never be attached to a newly created event or backup either.
+        if (kind == ControlFileKind.Series)
+        {
+            foreach (var suffix in new[] { "-wal", "-shm", "-journal" })
+            {
+                var sidecar = new FileInfo(full + suffix);
+                // SQLite can create an empty WAL and its shared-memory index during a read-only
+                // schema check. Neither contains a committed page outside the inspected file.
+                if (sidecar.LinkTarget is not null || Directory.Exists(sidecar.FullName) ||
+                    sidecar.Exists && (!file.Exists || (sidecar.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0 ||
+                        suffix != "-shm" && sidecar.Length > 0))
+                { throw new ControlException(ControlErrors.Blocked, "The file has SQLite working files. Close other windows or open it in the application first."); }
+            }
+        }
         return full;
     }
 

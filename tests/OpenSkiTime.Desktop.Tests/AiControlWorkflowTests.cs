@@ -40,6 +40,63 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    public async Task AiControlFileCommandsUpdateTheRunningWindowAndCannotLeaveTimingOrDiscardEdits()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var path = Path.Combine(root, "first.ost");
+            var local = Path.Combine(root, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.LoadUiPreferences();
+            async Task<string> Status() => (await ControlCall(local, "app.status")).Basis!;
+            var create = Guid.NewGuid();
+            var values = new { request_id = create, basis = await Status(), path, name = "First", location = "Place", organizer = "Club",
+                nation = "FIN", season = "2026/27", start_date = "2026-12-01", end_date = "2026-12-02" };
+            var made = await ControlCall(local, "series.create", values, create);
+            Assert.Null(made.Error);
+            Assert.True(vm.IsOpen);
+            Assert.Equal("First", vm.Name);
+            Assert.Equal(path, vm.FileLabel);
+            Assert.NotEmpty(vm.CategoryRules);
+            var series = workspace.Session.Series!.Id;
+            var copy = Path.Combine(root, "copy.ost");
+            var backup = new { request_id = Guid.NewGuid(), path = copy, basis = await Status(), series };
+            Assert.Null((await ControlCall(local, "series.backup", backup, backup.request_id)).Error);
+            var bytes = await File.ReadAllBytesAsync(copy);
+            var overwrite = backup with { request_id = Guid.NewGuid() };
+            Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.backup", overwrite, overwrite.request_id)).Error?.Code);
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(copy));
+            var close = new { request_id = Guid.NewGuid(), basis = await Status(), series };
+            vm.Name = "Unsaved";
+            Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.close", close, close.request_id)).Error?.Code);
+            Assert.Equal("Unsaved", vm.Name);
+            vm.Name = "First";
+            vm.ActiveSection = WorkspaceSection.Timing;
+            var open = new { request_id = Guid.NewGuid(), path = copy, basis = await Status() };
+            Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.open", open, open.request_id)).Error?.Code);
+            Assert.True(vm.IsTimingSection);
+            Assert.Equal(path, workspace.FilePath);
+            vm.ActiveSection = WorkspaceSection.Series;
+            Assert.Null((await ControlCall(local, "series.close", close, close.request_id)).Error);
+            Assert.False(vm.IsOpen);
+            Assert.False(workspace.IsOpen);
+            var reopen = open with { request_id = Guid.NewGuid(), basis = await Status() };
+            Assert.Null((await ControlCall(local, "series.open", reopen, reopen.request_id)).Error);
+            Assert.Equal(copy, vm.FileLabel);
+            Assert.Equal("First", vm.Name);
+            Assert.False(vm.ChangingEventFromClient);
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public async Task AiControlLocalHistorySeparatesFileAndPreferenceActionsFromThePortableEvent()
     {
         var root = AuditFolder();

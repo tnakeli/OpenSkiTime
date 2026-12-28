@@ -41,6 +41,12 @@ If separate fields share a run number, use the `list` ID from `startlists.list` 
 
 Timing shows a forerunner by letter, with a null bib. A clock impulse without a matching starter also has a null bib. Audit search marks forerunners with `isForerunner`. Report checks use the field of the draft, or all fields for mixed or unspecified drafts. An interrupted earlier capture remains visible in `report.missing` during a later capture. A read during a switch may return `conflict` until the new run is visible.
 
+## Open, create, back up or close an event
+
+Read `app.status` in the intended window first. Use its basis with `series.open`, `series.create`, `series.close` or `series.backup`. Give the open event ID for a close or backup. Creation uses the same default age classes as the application. An older supported file requires `series.upgrade`, which backs up the original before upgrading and opening it. Check the file path on the approval card.
+
+Use absolute local paths outside the application, settings and automatic backup directories. Choose a new name for each event or portable backup. An agent cannot leave Timing, switch files during capture, respond to a dialog or discard pending edits. If SQLite still has unsaved pages beside the file, open it in the desktop application first.
+
 ## Import a competitor table
 
 Save a tab-separated table as a local UTF-8 `.tsv` file. A file can contain up to 5,000 competitors, 256 columns and 1 MiB. Use `import.preview` with its absolute path and inspect all pages. File previews require change access. A missing column or blank cell keeps the saved value. A tilde (`~`) clears a value where supported. Correct ambiguous identities in the source before going further.
@@ -59,6 +65,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 |---|---|---|---|---|
 | `UI/Window` | Inspect the open series, active targets and capture status | `app.status` | Read | ControlReadTests |
 | `UI/Approval status` | Check the status of an action | `requests.wait` | Read | ControlReadTests |
+| `UI/Series upgrade` | Back up and upgrade a supported older event | `series.upgrade` | Approval | ControlChangeTests |
 | `UI/Event` | Read event details | `series.show` | Read | ControlReadTests |
 | `UI/Recent files` | Inspect the recent event menu | `series.recent` | Read | ControlReadTests |
 | `UI/Races` | List races and entry counts | `competitions.list` | Read | ControlReadTests |
@@ -137,7 +144,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.ArmFinishCommand` | Arm finish | Milestone 5b | — | — |
 | `MainViewModel.ArmStartCommand` | Arm start | Milestone 5b | — | — |
 | `MainViewModel.AssignBibsCommand` | Assign bibs | Milestone 4 | — | — |
-| `MainViewModel.BackupCommand` | Backup | Milestone 3b | — | — |
+| `MainViewModel.BackupCommand` | Backup | `series.backup` | Change | ControlChangeTests |
 | `MainViewModel.BrowseCompetitionHomologationsCommand` | Browse competition homologations | Milestone 3b | — | — |
 | `MainViewModel.BrowseSeriesCalendarCommand` | Browse series calendar | Milestone 3b | — | — |
 | `MainViewModel.BrowseWeatherHoursCommand` | Browse weather hours | Milestone 3b | — | — |
@@ -163,7 +170,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.ClearFisSearchCommand` | Clear FIS search | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.CloseDebugBundleReviewCommand` | Close debug bundle review | Excluded because diagnostics may include private data | — | — |
 | `MainViewModel.CloseSeriesCalendarCommand` | Close series calendar | Excluded because the operator owns unsaved edits and dialogs | — | — |
-| `MainViewModel.CloseSeriesCommand` | Close series | Milestone 3b | — | — |
+| `MainViewModel.CloseSeriesCommand` | Close series | `series.close` | Change | ControlChangeTests |
 | `MainViewModel.CloseTimingCorrectionCommand` | Close timing correction | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.CommitDeskChangesCommand` | Commit desk changes | `competitors.save` | Change | ControlChangeTests |
 | `MainViewModel.ConfirmSendTimingReportCommand` | Confirm send timing report | Excluded because only the operator confirms delivery | — | — |
@@ -173,7 +180,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.CorrectCompetitorFinishCommand` | Correct competitor finish | Milestone 5b | — | — |
 | `MainViewModel.CorrectLastFinishCommand` | Correct last finish | Milestone 5b | — | — |
 | `MainViewModel.CorrectTimingTimeCommand` | Correct timing time | Milestone 5b | — | — |
-| `MainViewModel.CreateSeriesCommand` | Create series | Milestone 3b | — | — |
+| `MainViewModel.CreateSeriesCommand` | Create series | `series.create` | Change | ControlChangeTests |
 | `MainViewModel.DiscardDeskChangesCommand` | Discard desk changes | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.DiscardRunInputCommand` | Discard run input | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.DownloadFisListCommand` | Download FIS list | Milestone 3b | — | — |
@@ -209,8 +216,8 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.OpenDebugBundleFolderCommand` | Open debug bundle folder | Excluded because diagnostics may include private data | — | — |
 | `MainViewModel.OpenDrawRunCommand` | Open draw run | Milestone 4 | — | — |
 | `MainViewModel.OpenLiveTimingCommand` | Open live timing | Milestone 6d | — | — |
-| `MainViewModel.OpenRecentSeriesCommand` | Open recent series | Milestone 3b | — | — |
-| `MainViewModel.OpenSeriesCommand` | Open series | Milestone 3b | — | — |
+| `MainViewModel.OpenRecentSeriesCommand` | Open recent series | `series.open` | Change | ControlChangeTests |
+| `MainViewModel.OpenSeriesCommand` | Open series | `series.open` | Change | ControlChangeTests |
 | `MainViewModel.OpenTimingRunCommand` | Open timing run | Milestone 5b | — | — |
 | `MainViewModel.PasteDrawResultsCommand` | Paste draw results | Milestone 4 | — | — |
 | `MainViewModel.PasteFromExcelCommand` | Add new competitors from a table | `import.add` | Change | ControlChangeTests |

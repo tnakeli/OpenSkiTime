@@ -6,6 +6,7 @@ using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Persistence;
 using OpenSkiTime.Reporting;
+using OpenSkiTime.Tests.Rehearsal;
 using Xunit;
 
 namespace OpenSkiTime.Tests;
@@ -31,7 +32,8 @@ public sealed class ControlChangeTests : IAsyncLifetime
         var reads = new ReadDispatcher(_workspace, decoders, new SqliteAuditTrailReader(decoders), _ => new DesktopStatus(),
             ReportStatusService.GetStatus, Access, new ControlFiles(Path.Combine(_root.FullName, "settings"),
                 () => _workspace.FilePath, () => Path.Combine(_root.FullName, "backups")));
-        _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access));
+        _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access,
+            (operation, ct) => operation.Execute(ct)));
     }
 
     public async ValueTask DisposeAsync()
@@ -60,14 +62,15 @@ public sealed class ControlChangeTests : IAsyncLifetime
         var answer = await Send(name, values, id);
         if (CommandCatalogue.Find(name)!.Risk == RiskClass.Approval)
         {
-            Assert.Equal(ControlErrors.ApprovalRequired, answer.Error?.Code);
+            Assert.True(answer.Error?.Code == ControlErrors.ApprovalRequired, name + " " + answer.Error);
             Assert.Equal(id, _requests.First!.RequestId);
             var pending = await Send("requests.wait", new { request_id = id }, id);
             Assert.Equal(ControlErrors.ApprovalRequired, pending.Error?.Code);
             answer = (await _requests.DecideAsync(_requests.First.Key, true))!;
         }
         Assert.True(answer.Error is null, name + " " + answer.Error);
-        var durable = (await _workspace.FindRequestAsync(id))!;
+        var local = await new LocalCommandHistory(_root.FullName).FindRequestAsync(id);
+        var durable = local ?? (await _workspace.FindRequestAsync(id))!;
         Assert.Equal(RequestEvent.Committed, durable.Last);
         Assert.Equal(name, durable.Command);
         var repeated = await Send(name, values, id);
@@ -134,6 +137,30 @@ public sealed class ControlChangeTests : IAsyncLifetime
         Assert.Equal("New", imported.Values.Club);
         await Change("competitions.remove", new { request_id = Guid.NewGuid(), basis = await Basis("competitions.show", race), race.competition });
         Assert.Empty((await _workspace.ReadAsync()).Competitions);
+        await _workspace.ReloadAsync();
+        var backup = Path.Combine(_root.FullName, "copy.ost");
+        await Change("series.backup", new { request_id = Guid.NewGuid(), series = series.Id, path = backup, basis = await Basis("app.status") });
+        Assert.True(File.Exists(backup));
+        await Change("series.close", new { request_id = Guid.NewGuid(), series = series.Id, basis = await Basis("app.status") });
+        Assert.False(_workspace.IsOpen);
+        var create = Guid.NewGuid();
+        await Change("series.create", new { request_id = create, basis = await Basis("app.status"),
+            path = Path.Combine(_root.FullName, "new.ost"), name = "New", location = "Place", organizer = "Club",
+            nation = "FIN", season = "2026/27", start_date = "2026-12-01", end_date = "2026-12-02" });
+        Assert.Equal("New", _workspace.Session.Series!.Values.Name);
+        Assert.Equal(RequestEvent.Committed, (await _workspace.FindRequestAsync(create))!.Last);
+        Assert.NotEmpty((await _workspace.ReadCompetitorDeskAsync()).Categories);
+        await Change("series.open", new { request_id = Guid.NewGuid(), path = backup, basis = await Basis("app.status") });
+        Assert.Equal(series.Id, _workspace.Session.Series!.Id);
+        var old = Path.Combine(_root.FullName, "old.ost");
+        var original = RaceRecording.Read("fis-slalom").EventFile;
+        await File.WriteAllBytesAsync(old, original);
+        var open = new { request_id = Guid.NewGuid(), path = old, basis = await Basis("app.status") };
+        Assert.Equal(ControlErrors.Blocked, (await Send("series.open", open, open.request_id)).Error?.Code);
+        Assert.Equal(original, await File.ReadAllBytesAsync(old));
+        await Change("series.upgrade", open with { request_id = Guid.NewGuid() });
+        Assert.Equal(old, _workspace.FilePath);
+        Assert.False(await _workspace.RequiresUpgradeAsync(old));
         Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read).Select(c => c.Name).Order(), _exercised.Order());
     }
 
