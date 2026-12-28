@@ -271,7 +271,14 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { throw CommandArguments.Invalid("Clear a saved field without also giving it a value."); }
         string? Value(string name, string? saved) => clear == name ? null : args.Text(name) ?? saved;
         var club = Value("club", old?.Club);
-        if (args.Text("club") is { } supplied && ProtectedReplies.IsReference(supplied) &&
+        if (args.Text("club_name") is { } literal)
+        {
+            if (args.Text("club") is not null || clear == "club" || !literal.TrimStart().StartsWith("Club ", StringComparison.OrdinalIgnoreCase)
+                || ProtectedReplies.LooksGenerated(literal))
+            { throw CommandArguments.Invalid("Give one club name or alias."); }
+            club = literal;
+        }
+        else if (args.Text("club") is { } supplied && ProtectedReplies.IsReference(supplied) &&
             (reads.Aliases is not null || ProtectedReplies.LooksGenerated(supplied)))
         {
             club = reads.Aliases?.FindClub(supplied) ?? throw ProtectedReplies.InvalidReference();

@@ -123,6 +123,15 @@ public sealed class ControlReadTests : IDisposable
             Assert.All(saved.Competitors, x => Assert.DoesNotContain(x.Id.ToString(), json, StringComparison.OrdinalIgnoreCase));
         }
 
+        // The user can also supply real data directly, including a club name which resembles a reference.
+        var addition = Guid.NewGuid();
+        var values = new { request_id = addition, basis = (await Send("series.show")).Basis,
+            surname = "Example", first_name = "Test", club_name = "Club North Hill" };
+        Assert.Null((await client.SendAsync(null, new(addition, "competitors.save", JsonSerializer.SerializeToElement(values)),
+            TestContext.Current.CancellationToken)).Error);
+        Assert.Contains((await workspace.ReadCompetitorDeskAsync()).Competitors, x => x.Values.Club == "Club North Hill");
+        Assert.DoesNotContain("North Hill", (await Read("competitors.find")).GetRawText(), StringComparison.OrdinalIgnoreCase);
+
         await workspace.CloseAsync();
         Assert.Null(workspace.Session.Aliases.FindCompetitor(first!));
         Assert.Null(workspace.Session.Aliases.FindClub(club!));

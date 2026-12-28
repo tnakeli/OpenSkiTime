@@ -508,6 +508,7 @@ Add or edit a competitor and optionally change one race entry. Omitted fields ke
 - `--code` (Text, optional) Federation code. Changing it clears the old athlete's points.
 - `--nation` (Text, optional) Three-letter nation.
 - `--club` (Text, optional) Club name or the exact Club alias supplied by the app.
+- `--club-name` (Text, optional) Explicit real name beginning with Club, supplied directly by the operator. Omit club.
 - `--gender` (Choice, optional, Female / Male / Other) Competitor gender.
 - `--clear` (Choice, optional, first_name / year / code / nation / club / gender) Explicitly erase one optional field.
 - `--competition` (Text, optional) Race to enter or withdraw from. Supply entered too.
@@ -1128,7 +1129,8 @@ Add a late competitor to the current Run 1 list, preserving existing race eviden
 - `--year` (WholeNumber, optional, min 1850) Birth year.
 - `--code` (Text, optional) Federation code.
 - `--nation` (Text, optional) Three-letter nation.
-- `--club` (Text, optional) Club.
+- `--club` (Text, optional) Club name or the exact Club alias supplied by the app.
+- `--club-name` (Text, optional) Explicit real name beginning with Club, supplied directly by the operator. Omit club.
 - `--gender` (Choice, optional, Female / Male / Other) Competitor gender.
 
 ## `timing.set-aside`

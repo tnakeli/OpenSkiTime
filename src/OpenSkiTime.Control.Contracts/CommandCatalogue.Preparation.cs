@@ -139,6 +139,7 @@ public static partial class CommandCatalogue
             new("year", ParameterKind.WholeNumber, "Birth year.") { Minimum = 1850 },
             new("code", ParameterKind.Text, "Federation code. Changing it clears the old athlete's points."),
             new("nation", ParameterKind.Text, "Three-letter nation."), new("club", ParameterKind.Text, "Club name or the exact Club alias supplied by the app."),
+            new("club_name", ParameterKind.Text, "Explicit real name beginning with Club, supplied directly by the operator. Omit club."),
             new("gender", ParameterKind.Choice, "Competitor gender.") { Choices = ["Female", "Male", "Other"] },
             new("clear", ParameterKind.Choice, "Explicitly erase one optional field.") { Choices = ["first_name", "year", "code", "nation", "club", "gender"] },
             s_competition with { Required = false, Description = "Race to enter or withdraw from. Supply entered too." },

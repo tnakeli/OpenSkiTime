@@ -84,7 +84,7 @@ To change the club of bib 54, use these steps.
 
 With protection on, free-text searches for personal data are unavailable. Use exact aliases. Replies omit names, federation codes, personal details, free text, file paths and document contents. Some commands return only a summary or `withheld`. Never treat withheld values as empty or reviewed. A local `import.preview` gives counts and review flags with `rowsWithheld`. Review the source and any uncertain matches or clears locally before applying it. An operator can also import in the desktop. Generate reports locally with `pdf.status` and `pdf.generate`. Approvals and the resulting files still use real data.
 
-This setting covers replies from this window's CLI and MCP connection. Bibs, results and information combined with other sources can still identify people. Your assistant may have other access to local files. Pseudonyms cannot take back data it has already seen. You can give it a spreadsheet or PDF directly and enter real data from that file. Anything you share directly, including file names, falls outside this protection.
+This setting covers replies from this window's CLI and MCP connection. Bibs, results and information combined with other sources can still identify people. Your assistant may have other access to local files. Pseudonyms cannot take back data it has already seen. You can give it a spreadsheet or PDF directly and enter real data from that file. Anything you share directly, including file names, falls outside this protection. If a real club name begins with “Club ”, supply that literal name in `club_name` instead of `club` to distinguish it from an alias.
 
 ## Open, create, back up or close an event
 
