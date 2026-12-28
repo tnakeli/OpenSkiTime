@@ -156,28 +156,7 @@ public sealed partial class MainViewModel
             { sources.Add(await workspace.ReadTimingAsync(list.Id)); }
             if (generation != _reportLoadGeneration || workspace.FilePath != file) { return; }
             _reportSources.Clear(); _reportSources.AddRange(sources);
-            var c = competition.Values; var calendar = c.Calendar; var td = calendar?.TechnicalDelegate;
-            var header = new TimingReportHeader(calendar?.Season ?? (c.Date.Month >= 7 ? c.Date.Year + 1 : c.Date.Year),
-                c.FisCode ?? "", calendar?.Nation is { Length: > 0 } nation ? nation : series.Values.Nation,
-                c.Discipline switch { Discipline.Slalom => "SL", Discipline.GiantSlalom => "GS", Discipline.SuperG => "SG", Discipline.Downhill => "DH", _ => "" },
-                calendar?.Category ?? "", calendar?.Gender ?? "", c.Name,
-                calendar?.Location is { Length: > 0 } place ? place : series.Values.Location, c.Date);
-            var draft = saved?.Values ?? new TimingReportDraft { CompetitionId = competition.Id, Defaults = ReportDefaults };
-            var runs = sources.OrderBy(s => s.List.Plan.RunNumber).Select(s => TimingReportProjection.FromTiming(s, TimingReplay.Restore(s, new AlgeDecoderFactory())))
-                .Select(run => run with { Comment = draft.Runs.FirstOrDefault(r => r.Run == run.Run)?.Comment ?? "",
-                    AllResultsA = draft.Runs.FirstOrDefault(r => r.Run == run.Run)?.AllResultsA ?? run.AllResultsA,
-                    MissedA = draft.Runs.FirstOrDefault(r => r.Run == run.Run) is { } savedRun
-                        ? savedRun.AllResultsA ? [] : savedRun.MissedA.GroupBy(m => m.Bib).Select(g => g.Last()).ToArray()
-                        : run.MissedA }).ToArray();
-            var fingerprint = TimingReportProjection.Fingerprint(sources);
-            // A level not chosen comes from the FIS category of the race and follows it; a chosen level stays.
-            var categoryLevel = FisTimingLevels.ForCategory(calendar?.Category);
-            header = draft.Header.TimingLevel is null || draft.Header.TimingLevelFromCategory
-                ? header with { TimingLevel = categoryLevel, TimingLevelFromCategory = categoryLevel is not null }
-                : header with { TimingLevel = draft.Header.TimingLevel };
-            var stale = draft.SourceFingerprint != fingerprint || draft.Header != header || draft.Defaults != ReportDefaults;
-            draft = draft with { Defaults = ReportDefaults, Header = header, TechnicalDelegate = td is null ? new() : new(td.FirstName, td.LastName, td.Nation, Number: td.Number),
-                Runs = runs, SourceFingerprint = fingerprint, Reviewed = !stale && draft.Reviewed, CertifyFis = !stale && draft.CertifyFis };
+            var (draft, stale) = ReportPreparation.Refresh(series, competition, saved, sources, ReportDefaults, new AlgeDecoderFactory());
             _reportFile = file; _reportSaved = saved; _reportDraft = draft;
             await PopulateReportAsync(draft, autoFill: true);
             var importRun = sameReport && (previousImportRun is null || ReportRuns.Any(x => x.Run == previousImportRun)) ? previousImportRun
@@ -341,12 +320,7 @@ public sealed partial class MainViewModel
             Add(TimingReportImageRole.HandStart, 0, row.HandStart, row.OriginalHandStart, row.AStartStamp);
             Add(TimingReportImageRole.HandFinish, 1, row.HandFinish, row.OriginalHandFinish, row.AFinishStamp);
         }
-        TimingReportBib Sample(int run, TimingReportBib sample)
-        {
-            TimingReportStamp? Get(TimingReportImageRole role, int channel) => associations.FirstOrDefault(x => x.Run == run && x.Bib == sample.Bib && x.Role == role && x.Channel == channel)?.Stamp;
-            return sample with { BStart = Get(TimingReportImageRole.B, 0), BFinish = Get(TimingReportImageRole.B, 1),
-                HandStart = Get(TimingReportImageRole.HandStart, 0), HandFinish = Get(TimingReportImageRole.HandFinish, 1) };
-        }
+        TimingReportBib Sample(int run, TimingReportBib sample) => ReportPreparation.Sample(run, sample, associations);
         var parser = new TimingReportEvidenceRow();
         return draft with { Sync = parser.Read(ReportSync, draft.Sync, date), HandSync = parser.Read(ReportHandSync, draft.HandSync, date),
             SyncCheckA = parser.Read(ReportCheckA, draft.SyncCheckA, date), SyncCheckB = parser.Read(ReportCheckB, draft.SyncCheckB, date),

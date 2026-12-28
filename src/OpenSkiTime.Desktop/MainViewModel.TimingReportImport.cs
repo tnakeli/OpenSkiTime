@@ -283,11 +283,7 @@ public sealed partial class MainViewModel
                 if (!ReportImportPreview.Any(x => x.Accept && x.CanAccept)) { throw new DomainValidationException("Select at least one matched timestamp."); }
                 ClearReportPreview(); ReportStatus = "Selected timestamps are already present."; SetStatus(ReportStatus); return;
             }
-            TimingReportBib Sample(int run, TimingReportBib sample)
-            {
-                TimingReportStamp? Find(TimingReportImageRole role, int channel) => assignments.FirstOrDefault(x => x.Run == run && x.Bib == sample.Bib && x.Role == role && x.Channel == channel)?.Stamp;
-                return sample with { BStart = Find(TimingReportImageRole.B, 0), BFinish = Find(TimingReportImageRole.B, 1), HandStart = Find(TimingReportImageRole.HandStart, 0), HandFinish = Find(TimingReportImageRole.HandFinish, 1) };
-            }
+            TimingReportBib Sample(int run, TimingReportBib sample) => ReportPreparation.Sample(run, sample, assignments);
             var accepted = current with { Associations = assignments.ToArray(), Reviewed = false, CertifyFis = false,
                 Runs = current.Runs.Select(r => r with { First = Sample(r.Run, r.First), Last = Sample(r.Run, r.Last) }).ToArray() };
             await workspace.ApplyTimingReportImportAsync(accepted, _importSeriesRevision,
