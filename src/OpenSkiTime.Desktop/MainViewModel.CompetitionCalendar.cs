@@ -54,10 +54,11 @@ public sealed partial class MainViewModel
     {
         if (!int.TryParse(CompetitionSeason, NumberStyles.None, CultureInfo.InvariantCulture, out var season))
         { throw new DomainValidationException("Enter the FIS season as a year, for example 2027."); }
+        // The unedited form is also a draft. CompetitionValues.Validated checks the calendar on save.
         return new CompetitionCalendarData(season, CompetitionLocation, CompetitionNation, CompetitionCalendarCategory,
             CompetitionGenderLabels.ToCode(CompetitionGender), new(CompetitionTdLastName, CompetitionTdFirstName, CompetitionTdNation, CompetitionTdNumber,
                 string.IsNullOrWhiteSpace(CompetitionTdFirstName) || string.IsNullOrWhiteSpace(CompetitionTdLastName) ? CompetitionTdOriginalName : ""),
-            _competitionCalendarSource, _competitionCalendarRaceId).Validated();
+            _competitionCalendarSource, _competitionCalendarRaceId);
     }
 
     [RelayCommand]
