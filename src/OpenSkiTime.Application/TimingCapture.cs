@@ -593,7 +593,6 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
                     prior ? packet.Protocol + TimingProtocols.PriorRunSuffix : packet.Protocol, packet.Source, packet.Stream, packet.Bytes);
                 await RetryDurableAsync(() => store.AppendRawAsync(raw));
                 Interlocked.Increment(ref _saved);
-                Interlocked.Decrement(ref _pending);
                 await _state.WaitAsync();
                 try
                 {
@@ -616,7 +615,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
                         }
                     }
                 }
-                finally { _state.Release(); }
+                finally { Interlocked.Decrement(ref _pending); _state.Release(); }
                 packet.Processed?.TrySetResult();
             }
             // Finish a fragmented device line in its original run before moving the routing boundary.
@@ -841,6 +840,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         await _state.WaitAsync(ct);
         try
         {
+            CheckCorrection(context);
             var before = TimingEngine.CurrentDecision(decision, _audit);
             if (expectedBefore is not null && before != expectedBefore)
             { throw new DomainValidationException("This timing changed after it was displayed. Check the current row and try again."); }
@@ -860,7 +860,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(bibs);
         await _state.WaitAsync(ct);
-        try { await CorrectStatusesLockedAsync(bibs, status, context, reason, disqualification, ct); }
+        try { CheckCorrection(context); await CorrectStatusesLockedAsync(bibs, status, context, reason, disqualification, ct); }
         finally { _state.Release(); }
     }
 
@@ -873,6 +873,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         await _state.WaitAsync(ct);
         try
         {
+            CheckCorrection(context);
             if (ExpectedBib(0) != bib)
             { throw new DomainValidationException($"Bib {bib} is no longer the next starter. Check the start queue and try again."); }
             await CorrectStatusesLockedAsync([bib], status, context, reason, null, ct);
@@ -896,7 +897,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
             var before = TimingEngine.CurrentDecision(after, _audit);
             if (before != after) { changes.Add(new(before, after)); }
         }
-        if (changes.Count == 0) { return; }
+        if (changes.Count == 0) { RefuseUnchanged(context); return; }
         var saved = await store.AppendTimingAuditBatchAsync(_snapshot.ListId, _snapshot.AuditVersion,
             changes, context.Operator, reason, _environment.Clock.GetUtcNow(), context, ct: ct);
         _audit.AddRange(saved);
@@ -910,6 +911,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         await _state.WaitAsync(ct);
         try
         {
+            CheckCorrection(context);
             var result = _snapshot?.Participants.SingleOrDefault(x => x.Bib == bib);
             if (!RaceFlow.CanReturnToStart(result) || result!.StartKey != startKey)
             { throw new DomainValidationException("Select a competitor on course with only a start impulse. Their timing may have changed; check the current row."); }
@@ -932,6 +934,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         await _state.WaitAsync(ct);
         try
         {
+            CheckCorrection(context);
             if (_snapshot?.ListId != listId) { throw new DomainValidationException("The active run changed. Check the current run and try again."); }
             var result = _snapshot.Participants.SingleOrDefault(x => x.Bib == bib);
             if (result is null || result.StartKey != expectedStart)
@@ -967,10 +970,11 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
                 changes.Add(new(queue, new(DecisionKind.StartOrder, StartOrder: string.Join(',', order))));
             }
             foreach (var change in changes) { TimingEngine.ValidateDecision(change.After, _snapshot); }
+            if (changes.Count == 0) { RefuseUnchanged(context); }
             if (changes.Count > 0)
             {
                 var saved = await store.AppendTimingAuditBatchAsync(listId, _snapshot.AuditVersion, changes, context.Operator,
-                    $"Restart {(result.IsForerunner ? $"forerunner {result.ForerunnerLetter}" : $"Bib {bib}")} at start; prior impulses retained", _environment.Clock.GetUtcNow(), context, ct: ct);
+                    context.TimingReason ?? $"Restart {(result.IsForerunner ? $"forerunner {result.ForerunnerLetter}" : $"Bib {bib}")} at start; prior impulses retained", _environment.Clock.GetUtcNow(), context, ct: ct);
                 _audit.AddRange(saved); Rebuild();
             }
             for (var channel = 1; channel < _expected.Length; channel++)
@@ -988,6 +992,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         await _state.WaitAsync(ct);
         try
         {
+            CheckCorrection(context);
             if (_snapshot?.ListId != listId) { throw new DomainValidationException("The active run changed. Drag the competitor again."); }
             var target = _snapshot.Observations.SingleOrDefault(x => x.Observation.Key == key)
                 ?? throw new DomainValidationException("Choose a recorded timestamp.");
@@ -1001,14 +1006,14 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
                 && x.Observation.Channel == target.Observation.Channel).Select(x => x.Observation.Key).Order().ToArray();
             if (!source.Select(x => x.Observation.Key).Order().SequenceEqual(expectedKeys))
             { throw new DomainValidationException("The competitor received new timing while dragging. Check it and drag again."); }
-            if (target.Bib == bib && !target.Ignored) { return; }
+            if (target.Bib == bib && !target.Ignored) { RefuseUnchanged(context); return; }
             var changes = source.Where(x => x.Observation.Key != key).Select(x =>
                 new TimingAuditChange(TimingEngine.CurrentDecision(new(DecisionKind.Assignment, x.Observation.Key), _audit),
                     new(DecisionKind.Assignment, x.Observation.Key))).ToList();
             changes.Add(new(expectedTarget, decision));
             foreach (var change in changes) { TimingEngine.ValidateDecision(change.After, _snapshot); }
             var saved = await store.AppendTimingAuditBatchAsync(listId, _snapshot.AuditVersion, changes, context.Operator,
-                $"Drag timestamp to Bib {bib}; displaced timestamps remain unassigned", _environment.Clock.GetUtcNow(), context,
+                context.TimingReason ?? $"Drag timestamp to Bib {bib}; displaced timestamps remain unassigned", _environment.Clock.GetUtcNow(), context,
                 startsRun: target.Observation.Channel == 0, ct: ct);
             _audit.AddRange(saved); Rebuild();
             foreach (var change in changes) { ReconcileCorrectedQueue(change.Before, change.After); }
@@ -1027,6 +1032,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         await _state.WaitAsync(ct);
         try
         {
+            CheckCorrection(context);
             if (_snapshot?.ListId != listId || _list is null) { throw new DomainValidationException("The active run changed. Choose the timing position again."); }
             if (channel is not (0 or 1) && (channel < 2 || channel >= 2 + _list.Plan.Competition.IntermediateCount))
             { throw new DomainValidationException("Choose start, finish or an intermediate timing position of this run."); }
@@ -1058,6 +1064,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         await _state.WaitAsync(ct);
         try
         {
+            CheckCorrection(context);
             if (_snapshot?.ListId != listId || _list is null) { throw new DomainValidationException("The active run changed. Choose the competitor again."); }
             var result = _snapshot.Results.SingleOrDefault(x => x.Bib == entry.Bib)
                 ?? throw new DomainValidationException("Choose a competitor of this run. Enter forerunner times in Timestamps.");
@@ -1181,7 +1188,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
             : decision;
         TimingEngine.ValidateDecision(effective, _snapshot);
         var before = TimingEngine.CurrentDecision(decision, _audit);
-        if (before == decision) { return; }
+        if (before == decision) { RefuseUnchanged(context); return; }
         var startsRun = decision.Kind == DecisionKind.Assignment && decision.Bib is not null
             && _snapshot.Observations.Any(x => x.Observation.Key == decision.ObservationKey && x.Observation.Channel == 0);
         var change = await store.AppendTimingAuditAsync(_snapshot.ListId, _snapshot.AuditVersion, before, decision,
@@ -1197,6 +1204,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         await _state.WaitAsync(ct);
         try
         {
+            CheckCorrection(context);
             if (_snapshot?.ListId != listId || _runSelectionVersion != runSelectionVersion)
             { throw new DomainValidationException("The active run changed. Select timestamps in the current run and try again."); }
             if (string.IsNullOrWhiteSpace(context.Operator) || string.IsNullOrWhiteSpace(reason))
@@ -1234,6 +1242,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         await _state.WaitAsync(ct);
         try
         {
+            CheckCorrection(context);
             var action = _audit.SingleOrDefault(x => x.Id == auditId) ?? throw new DomainValidationException("Select a change to undo.");
             if (action.BatchId is { } batchId && _snapshot is { } snapshot)
             {
@@ -1282,13 +1291,14 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         await _state.WaitAsync(ct);
         try
         {
+            CheckCorrection(context);
             if (direction is not (-1 or 1) || _snapshot is null)
             { throw new DomainValidationException("Choose a waiting starter and a direction."); }
             RejectForerunnerMove(bib);
             var waiting = RaceFlow.Waiting(_snapshot).Where(x => !x.IsForerunner).Select(x => x.Bib).ToArray();
             var index = Array.IndexOf(waiting, bib);
             var other = index + direction;
-            if (index < 0 || other < 0 || other >= waiting.Length) { return; }
+            if (index < 0 || other < 0 || other >= waiting.Length) { RefuseUnchanged(context); return; }
             var order = _snapshot.StartOrder.ToArray();
             var first = Array.IndexOf(order, bib);
             var second = Array.IndexOf(order, waiting[other]);
@@ -1307,6 +1317,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         await _state.WaitAsync(ct);
         try
         {
+            CheckCorrection(context);
             if (_snapshot is null || !RaceFlow.Waiting(_snapshot).Any(x => x.Bib == bib))
             { throw new DomainValidationException("Choose a waiting starter."); }
             RejectForerunnerMove(bib);
@@ -1329,7 +1340,8 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         await _state.WaitAsync(ct);
         try
         {
-            if (_snapshot is null || bib == targetBib) { return; }
+            CheckCorrection(context);
+            if (_snapshot is null || bib == targetBib) { RefuseUnchanged(context); return; }
             RejectForerunnerMove(bib); RejectForerunnerMove(targetBib);
             var waiting = RaceFlow.Waiting(_snapshot);
             if (!waiting.Any(x => x.Bib == bib) || !waiting.Any(x => x.Bib == targetBib))

@@ -352,8 +352,20 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
         IReadOnlyList<TimingAuditChange> edits, string operatorName, string reason, DateTimeOffset at, CommandContext? context,
         bool startsRun = false, CancellationToken ct = default)
     {
-        Task<List<TimingAuditRow>> AddAsync(SeriesDbContext db)
-            => AddTimingAuditRowsAsync(db, listId, expectedVersion, edits, operatorName, reason, at, startsRun, ct);
+        async Task<List<TimingAuditRow>> AddAsync(SeriesDbContext db)
+        {
+            if (context?.Timing is { } stamp)
+            {
+                if (context.Target is not { } target || stamp.ListId != listId || stamp.AuditVersion != expectedVersion ||
+                    !await db.Series.AnyAsync(s => s.Id == target.SeriesId && s.Revision == stamp.SeriesRevision, ct) ||
+                    !await (from list in db.StartLists join run in db.Runs on list.RunId equals run.Id
+                            where list.Id == listId && run.CompetitionId == target.CompetitionId && run.Number == target.Run
+                            && !db.StartLists.Any(x => x.RunId == run.Id && x.Revision > list.Revision)
+                            select list.Id).AnyAsync(ct))
+                { throw new SeriesConflictException(); }
+            }
+            return await AddTimingAuditRowsAsync(db, listId, expectedVersion, edits, operatorName, reason, at, startsRun, ct);
+        }
         if (context is not null) { return (await ChangeAsync(RaceChange.TimingDecision, context, AddAsync, ct)).Select(ToAudit).ToArray(); }
         // An impulse was assigned to a competitor automatically: the decision is saved, but nobody asked for a change. A person's
         // decision must never lose who asked for it, and a time that a person entered is assigned by a person.

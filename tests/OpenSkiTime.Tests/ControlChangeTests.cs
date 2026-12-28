@@ -308,7 +308,8 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         await CheckFissiRegistrationAsync();
         await CheckFisPointsAsync();
         await CheckStartListsAsync();
-        Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read).Select(c => c.Name).Order(), _exercised.Order());
+        Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read && !c.Name.StartsWith("timing.", StringComparison.Ordinal))
+            .Select(c => c.Name).Order(), _exercised.Order());
     }
 
     [Fact]

@@ -26,7 +26,8 @@ public sealed partial class ReadDispatcher
         var current = ForTiming(basis, listId, run.List.Revision, positions);
         if (workspace.Session.Generation != generation || args.Text("basis") != ReadQuery.Digest(current) ||
             ReadQuery.Resolve(reading.Race.Series, args.Text("competition")!).Id != competition) { throw ReadQuery.Conflict(); }
-        return (run, new(listId, reading.RunSelection, run.Timing.AuditVersion, positions, reading.ActiveList == listId),
+        return (run, new(listId, reading.RunSelection, run.Timing.AuditVersion, positions, reading.ActiveList == listId,
+                run.Timing.Observations.Count, reading.Race.Series.Revision),
             new(generation, reading.Race.Series.Id, competition, number));
     }
 
@@ -105,6 +106,11 @@ public sealed partial class ReadDispatcher
                     decisions = snapshot.Audit.Where(x => ForCompetitor(x.Before) || ForCompetitor(x.After)).Select(x =>
                         new { x.Id, x.Operator, x.Reason, x.At, before = Decision(x.Before), after = Decision(x.After), x.ReversesId })
                 });
+            case "timing.history":
+                return query.Page(snapshot.Audit.OrderByDescending(x => x.Id).Select(x => new
+                {
+                    x.Id, x.At, x.Operator, x.Reason, x.ReversesId, x.BatchId, before = Decision(x.Before), after = Decision(x.After)
+                }), context);
             case "timing.clocks":
                 return Clocks(query, reading, run);
             default: throw CommandArguments.Invalid("Unknown timing command.");

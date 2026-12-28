@@ -25,6 +25,9 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { throw new ControlException(ControlErrors.Blocked, "Change access is off. The operator can allow changes in Settings."); }
         if (command.Name == "timing.retry-storage")
         { return coordinator.SubmitLocalAsync(client, request, _ => Task.FromResult(PrepareStorageRetry(client, command, request)), ct); }
+        if (command.Name is "timing.classify" or "timing.signal" or "timing.time" or "timing.timestamp" or
+            "timing.enter" or "timing.return" or "timing.reorder" or "timing.undo")
+        { return coordinator.SubmitAsync(client, request, token => PrepareCorrectionAsync(client, command, request, token), ct); }
         if (command.Name.StartsWith("timing.", StringComparison.Ordinal))
         { return coordinator.SubmitTimingAsync(client, request, token => PrepareTimingAsync(client, command, request, token), ct); }
         if (ChangeRequests.IsLookup(command.Name))

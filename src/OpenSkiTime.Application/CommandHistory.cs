@@ -45,6 +45,18 @@ public sealed partial class SeriesWorkspace
     public Task<RequestRecord?> FindRequestAsync(Guid requestId, CancellationToken ct = default)
         => WithSessionAsync(s => History(s).FindRequestAsync(requestId, ct), ct);
 
+    public Task ChangeTimingAsync(CommandContext context, Func<TimingWorkspace, CommandContext, Task> change, CancellationToken ct)
+        => WithSessionAsync(async _ =>
+        {
+            ArgumentNullException.ThrowIfNull(change);
+            CheckTarget(context);
+            if (!Session.TimingVisible || Timing is not { } timing || context.Timing is not { } target)
+            { throw new SeriesConflictException(); }
+            timing.CheckTarget(target);
+            await change(timing, context);
+            return true;
+        }, ct);
+
     public Task RecordTimingOperationAsync(CommandContext context, TimingOperation operation, RequestEvent transition,
         CancellationToken ct = default)
         => WithSessionAsync(async session =>

@@ -122,6 +122,8 @@ public sealed partial class MainViewModel
             (AutomaticBackupsEnabled != backup.Enabled || AutomaticBackupFolder != backup.Directory))
         { yield return new(EditorKind.Backup); }
         if (ShowForerunnerEditor) { yield return new(EditorKind.RaceInformation, Competition: TimingCompetition?.Id); }
+        if (ShowTimingCorrection || ShowTimingClassificationEditor || ShowManualTimestampEditor)
+        { yield return new(EditorKind.Timing, Competition: TimingCompetition?.Id); }
     }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
@@ -137,6 +139,7 @@ public sealed partial class MainViewModel
             nameof(HasUnsavedRunInput) or nameof(IsDrawBusy) or nameof(ActiveSection) or
             nameof(DrawMoveToPosition) or nameof(DrawMoveReason) or nameof(DrawMoveJuryReference) or nameof(DrawMoveOperator) or
             nameof(HasTimingReportEdits) or nameof(IsReportBusy) or
+            nameof(ShowTimingCorrection) or nameof(ShowTimingClassificationEditor) or nameof(ShowManualTimestampEditor) or
             nameof(ShowForerunnerEditor) or nameof(IsTimingDevicesOpen) or nameof(HasEditConflict) or
             nameof(AutomaticBackupsEnabled) or nameof(AutomaticBackupFolder) ||
             e.PropertyName?.StartsWith("Competition", StringComparison.Ordinal) == true ||

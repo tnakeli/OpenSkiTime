@@ -6,7 +6,8 @@ namespace OpenSkiTime.Application;
 /// <summary>A capture safeguard that an approval cannot override.</summary>
 public sealed class TimingBlockedException(string message) : Exception(message);
 
-public sealed record TimingTarget(Guid ListId, long RunSelection, long AuditVersion, long PositionVersion, bool Active);
+public sealed record TimingTarget(Guid ListId, long RunSelection, long AuditVersion, long PositionVersion, bool Active,
+    int Observations, long SeriesRevision);
 
 public sealed partial class TimingWorkspace
 {
@@ -25,8 +26,21 @@ public sealed partial class TimingWorkspace
         ArgumentNullException.ThrowIfNull(target);
         var snapshot = ReadSnapshot(out var version);
         if (snapshot?.ListId != target.ListId || snapshot.AuditVersion != target.AuditVersion ||
-            target.RunSelection != version || target.PositionVersion != PositionVersion || IsActive != target.Active)
+            target.RunSelection != version || target.PositionVersion != PositionVersion || IsActive != target.Active ||
+            target.Observations != snapshot.Observations.Count)
         { throw new SeriesConflictException(); }
+    }
+
+    private void CheckCorrection(CommandContext context)
+    {
+        if (context.Timing is not { } target) { return; }
+        CheckTarget(target);
+        if (Pending != 0 || IsStopping || Fault is not null) { throw new SeriesConflictException(); }
+    }
+
+    private static void RefuseUnchanged(CommandContext? context)
+    {
+        if (context?.Timing is not null) { throw new DomainValidationException("The selected timing value is already in effect."); }
     }
 
     public async Task SetPositionFromClientAsync(TimingOperation operation, TimingTarget target, CancellationToken ct = default)

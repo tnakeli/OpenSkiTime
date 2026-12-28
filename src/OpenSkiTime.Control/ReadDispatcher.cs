@@ -103,7 +103,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
                 "audit.search" or "audit.show" => await AuditAsync(query, ct),
                 "competitions.show" or "competitions.checklist" or "raceinfo.show" or "announcements.list" or
                     "startlists.list" or "startlists.show" or "startlists.evidence" or
-                    "timing.state" or "timing.ranking" or "timing.timestamps" or "timing.competitor" or "timing.clocks" or
+                    "timing.state" or "timing.ranking" or "timing.timestamps" or "timing.competitor" or "timing.clocks" or "timing.history" or
                     "results.show" or "results.penalty" or "results.files" or "pdf.status" or
                     "report.show" or "report.files" or "report.missing" => await RaceAsync(query, ct),
                 _ => throw new InvalidOperationException("Missing read handler.")
@@ -114,9 +114,9 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
 
     internal bool CaptureNeedsStorage()
     {
-        if (workspace.Timing is { Pending: >= 512 } or { Pending: > 0, Fault: not null }) { return true; }
+        if (workspace.Timing is { Pending: >= 512 } or { Fault: not null }) { return true; }
         return workspace.Auxiliary is { } aux && Enum.GetValues<AuxiliaryTimingRole>()
-            .Any(role => aux.State(role) is { Pending: >= 512 } or { Pending: > 0, Fault: not null });
+            .Any(role => aux.State(role) is { Pending: >= 512 } or { Fault: not null });
     }
 
     private ControlReply Status(ReadQuery query, RaceSession session)
