@@ -31,7 +31,9 @@ public sealed partial class CaptureService
         if (changingRun || !timing.IsActive)
         {
             if (fromClient && !entering && changingRun) { CheckClientLeave(); }
-            await SelectTimingRunAsync(timing, list.Id, fromClient, ct);
+            lock (_clockStatus) { _desiredRun = list.Id; }
+            try { await SelectTimingRunAsync(timing, list.Id, fromClient, ct); }
+            finally { lock (_clockStatus) { if (_desiredRun == list.Id) { _desiredRun = null; } } }
         }
         else if (timing.ReadProjection()?.List.Plan.Competition.IntermediateCount !=
             workspace.Session.Series?.Competitions.Single(x => x.Id == list.Plan.CompetitionId).Values.IntermediateCount)

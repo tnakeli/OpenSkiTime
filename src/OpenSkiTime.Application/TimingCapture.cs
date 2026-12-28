@@ -700,7 +700,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
 
     public void RetryStorage()
     {
-        if (_writer?.IsFaulted == true) { return; }
+        if (_fault is null || _writer?.IsFaulted == true) { return; }
         _failed = NewSignal(); _fault = null;
         _retry.TrySetResult();
     }

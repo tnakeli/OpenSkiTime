@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using OpenSkiTime.Application;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
@@ -115,6 +116,120 @@ public sealed class CaptureServiceTests : IDisposable
         Assert.True(service.HandClockTask.IsCompletedSuccessfully);
         Assert.True(service.BackupClockTask.IsCompletedSuccessfully);
         Assert.False(workspace.Auxiliary!.IsActive);
+    }
+
+    [Theory]
+    [InlineData(CaptureRole.B, AuxiliaryTimingRole.B)]
+    [InlineData(CaptureRole.HandFinish, AuxiliaryTimingRole.HandFinish)]
+    public async Task RetryDrainsUnsavedSupportingClockAfterPrimaryDisconnect(CaptureRole role, AuxiliaryTimingRole supporting)
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var path = Path.Combine(_root.FullName, "storage.ost");
+        var list = await TimingStorageTests.SeedAsync(workspace, path, 1);
+        var source = new SimulatorTimingSource();
+        var opened = 0;
+        var service = new CaptureService(workspace, TimeProvider.System, (_, device) =>
+        {
+            Interlocked.Increment(ref opened);
+            return device == supporting ? source : new SimulatorTimingSource();
+        });
+        workspace.Session.TimingVisible = true;
+        await service.OpenRunAsync(list, true, true);
+        Assert.True((await service.StartAsync(list.Id, TimingRulesTests.Date, WithSupportingClocks(), true)).Started);
+        await Task.WhenAll(service.BackupClockTask, service.HandClockTask);
+        await using var sql = new SqliteConnection($"Data Source={path};Pooling=False");
+        await sql.OpenAsync();
+        using var command = sql.CreateCommand();
+        command.CommandText = "CREATE TRIGGER FailStorage BEFORE INSERT ON AuxiliaryRawPackets BEGIN SELECT RAISE(ABORT, 'Injected'); END;";
+        await command.ExecuteNonQueryAsync();
+        try
+        {
+            await source.PulseAsync(1, TimeSpan.FromHours(11).Ticks);
+            await TimingStorageTests.UntilAsync(() => service.RoleStatus(role).StorageFault);
+            Assert.Equal(1, service.RoleStatus(role).Pending);
+            await Assert.ThrowsAsync<TimingBlockedException>(() => service.StopFromClientAsync());
+            Assert.True(service.Connected);
+            await service.StopAsync();
+            await Task.WhenAll(service.BackupClockTask, service.HandClockTask);
+            Assert.False(workspace.Timing!.IsActive);
+            Assert.True(service.RoleStatus(role).Stopping);
+            Assert.Equal("retryStorage", service.RoleStatus(role).Recovery);
+        }
+        finally
+        {
+            command.CommandText = "DROP TRIGGER FailStorage";
+            await command.ExecuteNonQueryAsync();
+            await service.RetryStorageAsync(role);
+        }
+        Assert.Equal(4, opened);
+        Assert.False(workspace.Auxiliary!.IsActive);
+        Assert.Equal("disconnected", service.RoleStatus(role).State);
+        var saved = await workspace.ReadAuxiliaryTimingAsync(list.Id);
+        var device = Assert.Single(saved.Sessions, x => x.Role == supporting);
+        Assert.True(device.Capture.CleanStop);
+        Assert.Equal(device.Capture.Id, Assert.Single(saved.Packets).SessionId);
+    }
+
+    [Fact]
+    public async Task ReconnectingAnEndedHandDoesNotRestartItsPartnerAndRestartUsesTheOnCourseGuard()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var list = await TimingStorageTests.SeedAsync(workspace, Path.Combine(_root.FullName, "roles.ost"), 1);
+        var settings = WithSupportingClocks();
+        var primary = new SimulatorTimingSource();
+        var ended = new EndedSource();
+        var first = true;
+        var service = new CaptureService(workspace, TimeProvider.System, (_, role) =>
+        {
+            if (role is null) { return primary; }
+            if (role == AuxiliaryTimingRole.HandStart && first) { first = false; return ended; }
+            return new SimulatorTimingSource();
+        });
+        workspace.Session.TimingVisible = true;
+        await service.OpenRunFromClientAsync(list, true, true);
+        Assert.True((await service.StartAsync(list.Id, TimingRulesTests.Date, settings, true)).Started);
+        await Task.WhenAll(service.BackupClockTask, service.HandClockTask);
+        await TimingStorageTests.UntilAsync(() => service.RoleStatus(CaptureRole.HandStart).Ended);
+        var old = workspace.Auxiliary!.State(AuxiliaryTimingRole.HandStart).SessionId;
+        var partner = workspace.Auxiliary.State(AuxiliaryTimingRole.HandFinish).SessionId;
+        var backup = workspace.Auxiliary.State(AuxiliaryTimingRole.B).SessionId;
+        Assert.NotNull(partner);
+        Assert.NotNull(backup);
+        Assert.Equal("reconnect", service.RoleStatus(CaptureRole.HandStart).Recovery);
+        await workspace.Timing!.ExpectAsync(0, null);
+        await primary.PulseAsync(0, TimeSpan.FromHours(11).Ticks);
+        await TimingStorageTests.UntilAsync(() => service.OnCourse == 1);
+        Task Connect(CaptureRole role, bool restart) => service.ReconnectFromClientAsync(role, restart, settings, TimingRulesTests.Date, true);
+        await Connect(CaptureRole.HandStart, false);
+        var revised = workspace.Auxiliary.State(AuxiliaryTimingRole.HandStart).SessionId;
+        Assert.NotEqual(old, revised);
+        foreach (var role in Enum.GetValues<CaptureRole>())
+        {
+            var status = service.RoleStatus(role);
+            Assert.Equal("receiving", status.State);
+            Assert.Equal(list.Id, status.DesiredRun);
+            Assert.Equal(list.Id, status.ActualRun);
+            await Assert.ThrowsAsync<TimingBlockedException>(() => Connect(role, false));
+            await Assert.ThrowsAsync<TimingBlockedException>(() => Connect(role, true));
+            await service.RetryStorageAsync(role);
+        }
+        Assert.Equal(revised, workspace.Auxiliary.State(AuxiliaryTimingRole.HandStart).SessionId);
+        await workspace.Timing.ExpectAsync(1, null);
+        await primary.PulseAsync(1, TimeSpan.FromHours(11).Ticks + TimeSpan.TicksPerMinute);
+        await TimingStorageTests.UntilAsync(() => service.OnCourse == 0);
+        await Connect(CaptureRole.HandStart, true);
+        Assert.NotEqual(revised, workspace.Auxiliary.State(AuxiliaryTimingRole.HandStart).SessionId);
+        Assert.Equal(partner, workspace.Auxiliary.State(AuxiliaryTimingRole.HandFinish).SessionId);
+        Assert.Equal(backup, workspace.Auxiliary.State(AuxiliaryTimingRole.B).SessionId);
+        await service.StopFromClientAsync();
+        Assert.All(Enum.GetValues<CaptureRole>(), role => Assert.Equal("disconnected", service.RoleStatus(role).State));
+    }
+
+    private sealed class EndedSource : ITimingSource
+    {
+        public Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
+            => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     [Fact]

@@ -418,7 +418,8 @@ public sealed partial class MainViewModel
         {
             // Enumerating serial ports does not open a device. The UI cache may never have been populated.
             Ports = _deviceCatalog.SerialPorts().Select(x => x.Name).ToArray(),
-            Devices = assignments.Select(DescribeDevice).ToArray()
+            Devices = assignments.Select(DescribeDevice).ToArray(),
+            Clocks = Enum.GetValues<CaptureRole>().Select(Capture.RoleStatus).ToArray()
         };
     }
 

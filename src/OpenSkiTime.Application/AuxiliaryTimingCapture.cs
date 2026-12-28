@@ -167,6 +167,7 @@ public sealed record AuxiliaryCaptureState(AuxiliaryTimingRole Role, Guid? ListI
     // False once every device source of an active capture has ended (transport failure or a completed source): the
     // capture still holds its saved input but receives nothing until it is reconnected.
     public bool IsReceiving { get; init; }
+    public bool IsStopping { get; init; }
     // ALGE Results readings are held back (saved, not shown) until the run windows can be read again (RunWindows).
     public bool EvidenceHeld { get; init; }
 }
@@ -309,6 +310,7 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
                         { SessionId = sessions[0].Capture.Id, Options = sessions[0].Capture.Options,
                           AllOptions = sessions.Select(x => x.Capture.Options).ToArray(), Signals = IsActive ? _signals.Values.ToArray() : [],
                           IsReceiving = _producer is { IsCompleted: false } && !_cancel.IsCancellationRequested,
+                          IsStopping = IsActive && _cancel.IsCancellationRequested,
                           EvidenceHeld = !Volatile.Read(ref _windowsKnown) };
                 }
             }
@@ -513,7 +515,7 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
 
         public void RetryStorage()
         {
-            if (_writer?.IsFaulted == true) { return; }
+            if (_fault is null || _writer?.IsFaulted == true) { return; }
             _failed = NewSignal(); _fault = null; _retry.TrySetResult();
         }
         public void RequestStop()

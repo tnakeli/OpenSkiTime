@@ -55,7 +55,20 @@ public sealed partial class CaptureService(SeriesWorkspace workspace, TimeProvid
         return primary;
     }
 
-    public async Task<CaptureStart> StartAsync(Guid listId, DateOnly date, CaptureSettings settings, bool followOrder)
+    public Task<CaptureStart> StartAsync(Guid listId, DateOnly date, CaptureSettings settings, bool followOrder)
+        => StartPrimaryAsync(listId, date, settings, followOrder, startSupportingClocks: true);
+
+    private async Task<CaptureStart> StartPrimaryAsync(Guid listId, DateOnly date, CaptureSettings settings,
+        bool followOrder, bool startSupportingClocks)
+    {
+        if (_primaryConnecting) { return new(false, "Timing is connecting."); }
+        _primaryConnecting = true;
+        try { return await ConnectPrimaryAsync(listId, date, settings, followOrder, startSupportingClocks); }
+        finally { _primaryConnecting = false; }
+    }
+
+    private async Task<CaptureStart> ConnectPrimaryAsync(Guid listId, DateOnly date, CaptureSettings settings,
+        bool followOrder, bool startSupportingClocks)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var timing = VisibleTiming();
@@ -107,8 +120,11 @@ public sealed partial class CaptureService(SeriesWorkspace workspace, TimeProvid
             if (timing.IsActive) { await timing.StopAsync(); }
             return new(false);
         }
-        StartBackupClock(settings, date, since);
-        StartHandClocks(settings, date, since);
+        if (startSupportingClocks)
+        {
+            StartBackupClock(settings, date, since);
+            StartHandClocks(settings, date, since);
+        }
         return new(true, IntermediateNote: note);
     }
 

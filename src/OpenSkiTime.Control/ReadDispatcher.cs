@@ -11,6 +11,7 @@ public sealed record DesktopStatus
 {
     public IReadOnlyList<string> RecentFiles { get; init; } = [];
     public IReadOnlyList<DeviceStatus> Devices { get; init; } = [];
+    public IReadOnlyList<CaptureRoleStatus> Clocks { get; init; } = [];
     public IReadOnlyList<string> Ports { get; init; } = [];
     public IReadOnlyList<LiveChannelStatus> Channels { get; init; } = [];
     public IReadOnlyList<SetupItem> TimingReportSetup { get; init; } = [];
@@ -78,7 +79,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
         if (query.Name == "devices.list")
         {
             var state = desktop(query.Name);
-            return query.Answer(new { state.Devices, state.Ports });
+            return query.Answer(new { state.Devices, state.Ports, state.Clocks });
         }
         if (query.Name == "live.status") { return query.Answer(new { session.Published, desktop(query.Name).Channels }); }
         if (session.Series is null) { throw new ControlException(ControlErrors.Blocked, "Open an event series in OpenSkiTime first."); }
