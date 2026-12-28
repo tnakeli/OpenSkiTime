@@ -32,8 +32,7 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { return coordinator.SubmitLocalAsync(client, request, _ => Task.FromResult(PrepareStorageRetry(client, command, request)), ct); }
         if (command.Name is "timing.late-entry" or "timing.set-aside")
         { return coordinator.SubmitAsync(client, request, token => PrepareTimedListAsync(client, command, request, token), ct); }
-        if (command.Name is "timing.classify" or "timing.signal" or "timing.time" or "timing.timestamp" or
-            "timing.enter" or "timing.eet" or "timing.return" or "timing.reorder" or "timing.undo")
+        if (CommandCatalogue.IsTimingCorrection(command.Name))
         { return coordinator.SubmitAsync(client, request, token => PrepareCorrectionAsync(client, command, request, token), ct); }
         if (command.Name.StartsWith("timing.", StringComparison.Ordinal))
         { return coordinator.SubmitTimingAsync(client, request, token => PrepareTimingAsync(client, command, request, token), ct); }

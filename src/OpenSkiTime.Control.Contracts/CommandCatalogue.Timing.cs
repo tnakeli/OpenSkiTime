@@ -2,6 +2,9 @@ namespace OpenSkiTime.AiControl;
 
 public static partial class CommandCatalogue
 {
+    public static bool IsTimingCorrection(string name) => name is "timing.classify" or "timing.signal" or "timing.time" or
+        "timing.timestamp" or "timing.enter" or "timing.eet" or "timing.return" or "timing.reorder" or "timing.undo";
+
     private static IEnumerable<ControlCommand> TimingChanges()
     {
         yield return new("devices.configure", RiskClass.Change, "Replace the saved roles on this computer when all clocks and device reads are stopped.",

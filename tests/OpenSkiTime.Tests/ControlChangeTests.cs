@@ -642,7 +642,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         async Task<ControlReply> Cli(int expectedExitCode, params string[] args)
         {
-            using var child = ControlPipeTests.StartClient(_root.FullName, args);
+            using var child = ControlProcess.Start(_root.FullName, args);
             var output = child.StandardOutput.ReadToEndAsync(timeout.Token);
             var errors = child.StandardError.ReadToEndAsync(timeout.Token);
             await child.WaitForExitAsync(timeout.Token);
@@ -657,7 +657,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         var second = (await _workspace.ReadCompetitorDeskAsync()).Competitors.Single(x => x.Id != first.Id);
         var original = await Cli(0, "competitors.show", "--id", first.Id.ToString());
         var request = Guid.NewGuid();
-        using var mcp = ControlPipeTests.StartClient(_root.FullName, "mcp");
+        using var mcp = ControlProcess.Start(_root.FullName, "mcp");
         try
         {
             async Task<JsonElement> Rpc(int id, string method, object parameters)

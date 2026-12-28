@@ -14,6 +14,8 @@
     <PackageReference Include="Avalonia.Headless.XUnit" />
     <PackageReference Include="PdfPig" PrivateAssets="all" />
     <ProjectReference Include="../../src/OpenSkiTime.Desktop/OpenSkiTime.Desktop.csproj" />
+    <ProjectReference Include="../../src/OpenSkiTime.Cli/OpenSkiTime.Cli.csproj" />
+    <Compile Include="../OpenSkiTime.Tests/ControlProcess.cs" Link="ControlProcess.cs" />
     <ProjectReference Include="../../src/OpenSkiTime.LiveTiming.ControlPanel/OpenSkiTime.LiveTiming.ControlPanel.csproj" />
     <Compile Include="../OpenSkiTime.Tests/TestCommand.cs" Link="TestCommand.cs" />
     <Compile Include="../OpenSkiTime.LiveTiming.Tests/ProcessFixture.cs" Link="LiveTimingProcessFixture.cs" />

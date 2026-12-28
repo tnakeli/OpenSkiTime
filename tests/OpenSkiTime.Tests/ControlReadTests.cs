@@ -395,14 +395,14 @@ public sealed class ControlReadTests : IDisposable
     private async Task CheckClientsOnCourseAsync(JsonElement state)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        using var cli = ControlPipeTests.StartClient(_folder.FullName, "timing", "state", "--json");
+        using var cli = ControlProcess.Start(_folder.FullName, "timing", "state", "--json");
         var output = await cli.StandardOutput.ReadToEndAsync(timeout.Token);
         await cli.WaitForExitAsync(timeout.Token);
         Assert.Equal(0, cli.ExitCode);
         var expected = state.GetProperty("onCourse")[0].GetProperty("athlete");
         Assert.Equal(expected.GetRawText(), OnCourse(output).GetRawText());
 
-        using var server = ControlPipeTests.StartClient(_folder.FullName, "mcp");
+        using var server = ControlProcess.Start(_folder.FullName, "mcp");
         try
         {
             await server.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"race","version":"1"}}}""");
