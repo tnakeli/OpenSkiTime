@@ -7,6 +7,7 @@ namespace OpenSkiTime.Tests;
 
 public sealed partial class ControlChangeTests
 {
+    private TimingReportStamp? _reportDeviceTime;
     private bool _skipApprovals;
     private TimingReportDefaults _reportSettings = TimingReportTests.ValidDraft().Defaults;
 
@@ -19,6 +20,21 @@ public sealed partial class ControlChangeTests
         async Task<SavedTimingReport> Read() => (await _workspace.ReadTimingReportAsync(id))!;
         await Change("report.refresh", new { request_id = Guid.NewGuid(), competition, basis = await Current() });
         var initial = (await Read()).Values;
+        var catalogue = await Lookup("report.homologations", new { request_id = Guid.NewGuid(), basis = await Basis("app.status") });
+        var add = new { request_id = Guid.NewGuid(), basis = await Basis("report.settings"),
+            row = "TimerStartA", operation = catalogue.Operation, item = 1 };
+        await Change("report.configure", add);
+        Assert.Equal(2028, _reportSettings.TimerStartA!.ValidUntilSeason);
+        Assert.Equal(TimingRulesTests.At, _reportSettings.TimerStartA.HomologationRetrievedAt);
+        var stale = add with { request_id = Guid.NewGuid(), row = "TimerB" };
+        Assert.Equal(ControlErrors.Conflict, (await Send("report.configure", stale, stale.request_id)).Error?.Code);
+        await Change("report.configure", new { request_id = Guid.NewGuid(), basis = await Basis("report.settings"),
+            row = "TimerStartA", field = "Model", value = "Manual" });
+        Assert.Null(_reportSettings.TimerStartA.ValidUntilSeason);
+        await Change("report.configure", new { request_id = Guid.NewGuid(), basis = await Basis("report.settings"),
+            row = "TimerStartA", clear = true });
+        Assert.Null(_reportSettings.TimerStartA);
+        Assert.DoesNotContain("example.invalid", (await Send("report.settings")).Result!.Value.GetRawText(), StringComparison.OrdinalIgnoreCase);
         var first = initial.Runs[0].First;
         await Change("report.edit", new { request_id = Guid.NewGuid(), competition, basis = await Current(),
             run = 1, level = 3, comment = "Synthetic" });
@@ -36,6 +52,37 @@ public sealed partial class ControlChangeTests
                     run = run.Run, bib = missed.Bib, source = "Manual", reason = "Synthetic replacement" });
             }
         }
+
+        var image = Path.Combine(_root.FullName, "receipt.png");
+        await File.WriteAllTextAsync(image, "C0 " + TimingReportXml.FormatStamp(first.AStart!));
+        var input = new { request_id = Guid.NewGuid(), competition, run = 1, role = "B", path = image, basis = await Current() };
+        var receipt = await Lookup("report.receipt", input);
+        var proposal = receipt.Page.Result!.Value.GetProperty("rows")[0].GetProperty("proposed");
+        Assert.Equal("Receipt", proposal.GetProperty("source").GetProperty("method").GetString());
+        var apply = new { request_id = Guid.NewGuid(), competition, basis = input.basis, operation = receipt.Operation, items = "1" };
+        await File.WriteAllTextAsync(image, "changed");
+        Assert.Equal(ControlErrors.Conflict, (await Send("report.apply", apply, apply.request_id)).Error?.Code);
+        await File.WriteAllTextAsync(image, "C0 " + TimingReportXml.FormatStamp(first.AStart!));
+        await Change("report.apply", apply with { request_id = Guid.NewGuid() });
+        var imported = (await Read()).Values.Runs[0].First.BStart!;
+        Assert.False(imported.Verified);
+        Assert.Equal(ReportTimeMethod.Receipt, imported.Source!.Method);
+        Assert.Empty(await _workspace.ReadTimingReportImagesAsync(id));
+        var expired = apply with { request_id = Guid.NewGuid(), basis = await Current() };
+        Assert.Equal(ControlErrors.Conflict, (await Send("report.apply", expired, expired.request_id)).Error?.Code);
+        _reportDeviceTime = first.AStart;
+        var connect = new { request_id = Guid.NewGuid(), competition, run = 1, role = "B", source = "TimyUsb", basis = await Current() };
+        var device = await Send("report.device", connect, connect.request_id);
+        Assert.Null(device.Error);
+        _exercised.Add("report.device");
+        await Change("report.stop", new { request_id = Guid.NewGuid(), basis = await Basis("app.status"), operation = connect.request_id });
+        var ready = await Send("requests.wait", new { request_id = connect.request_id, seconds = 5 }, connect.request_id);
+        Assert.Null(ready.Error);
+        await Change("report.apply", apply with { request_id = Guid.NewGuid(), basis = connect.basis, operation = connect.request_id });
+        var observed = (await Read()).Values.Runs[0].First.BStart!;
+        Assert.Equal(imported.Ticks, observed.Ticks);
+        Assert.False(observed.Verified);
+        Assert.Equal(ReportTimeMethod.DeviceRead, observed.Source!.Method);
 
         var forged = new { request_id = Guid.NewGuid(), competition, basis = await Current(), field = "Sync",
             time = "11:00:00", verified = true, source = "Operator" };

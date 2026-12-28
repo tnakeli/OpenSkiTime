@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 
 namespace OpenSkiTime.AiControl;
 
-public enum ControlFileKind { Series, TabSeparated, PrintableList, Results, Pdf, SkiAlpPro, Replay }
+public enum ControlFileKind { Series, TabSeparated, PrintableList, Results, Pdf, SkiAlpPro, Replay, Receipt }
 
 public sealed record FilePreview(string Path, ControlFileKind Kind, string? ContentHash)
 {
@@ -48,6 +48,12 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
 
     public string CheckPath(string path, ControlFileKind kind)
     {
+        if (kind == ControlFileKind.Receipt)
+        {
+            if (Path.GetExtension(path).ToUpperInvariant() is not (".PNG" or ".JPG" or ".JPEG" or ".BMP" or ".TIF" or ".TIFF"))
+            { throw CommandArguments.Invalid("Give a local PNG, JPEG, BMP or TIFF image."); }
+            return CheckLocalPath(path, kind);
+        }
         if (kind == ControlFileKind.Replay) { return CheckReplay(path); }
         if (!string.Equals(Path.GetExtension(path), Extension(kind), StringComparison.OrdinalIgnoreCase))
         { throw CommandArguments.Invalid($"Give an absolute local path ending in {Extension(kind)}."); }
@@ -129,6 +135,9 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
         { throw new ControlException(ControlErrors.Blocked, "An event file cannot be overwritten. Choose a new file name."); }
         await using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read, 81920,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (kind == ControlFileKind.Receipt && stream.Length is 0 or > 20_000_000 ||
+            kind == ControlFileKind.Replay && stream.Length is 0 or > 16_000_000)
+        { throw CommandArguments.Invalid("Choose a non-empty image up to 20 MB or timing file up to 16 MB."); }
         if (kind == ControlFileKind.TabSeparated && stream.Length > TableByteLimit)
         { throw CommandArguments.Invalid("The competitor table is too large. Split it into files of at most 1 MiB."); }
         var hash = await SHA256.HashDataAsync(stream, ct);

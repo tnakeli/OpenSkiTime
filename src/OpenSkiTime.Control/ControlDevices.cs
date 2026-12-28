@@ -60,7 +60,7 @@ public sealed class ControlDevices(Func<TimingRoleConfiguration?> load, Func<Dev
         return account.AlgeUsername;
     }
 
-    private static TimingSourceAssignment Map(Assignment row, TimingRoleConfiguration? saved, ControlFiles files)
+    internal static TimingSourceAssignment Map(Assignment row, TimingRoleConfiguration? saved, ControlFiles files)
     {
         var role = Role(row.Role);
         var previous = saved?.Find(role)?.Connection;

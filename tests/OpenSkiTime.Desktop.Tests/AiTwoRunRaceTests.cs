@@ -223,7 +223,7 @@ public partial class DesktopWorkflowTests
             return JsonSerializer.Deserialize<JsonElement>(response!).GetProperty("result");
         }
 
-        public async Task<ControlReply> CallAsync(string command, object arguments)
+        public async Task<ControlReply> CallAsync(string command, object arguments, bool expectApproval = false)
         {
             string body;
             if (_server is not null)
@@ -252,12 +252,14 @@ public partial class DesktopWorkflowTests
                     var errors = process.StandardError.ReadToEndAsync(_timeout.Token);
                     await process.WaitForExitAsync(_timeout.Token);
                     body = await output;
-                    Assert.True(process.ExitCode == 0, command + " " + await errors + body);
+                    Assert.True(process.ExitCode == (expectApproval ? ControlErrors.ExitCode(ControlErrors.ApprovalRequired) : 0),
+                        command + " " + await errors + body);
                 }
                 finally { if (!process.HasExited) { process.Kill(); } }
             }
             var reply = JsonSerializer.Deserialize(body, ControlJson.Default.ControlReply)!;
-            Assert.True(reply.Error is null && reply.Result is not null, command + " " + body);
+            if (expectApproval) { Assert.True(reply.Error?.Code == ControlErrors.ApprovalRequired, command + " " + body); }
+            else { Assert.True(reply.Error is null && reply.Result is not null, command + " " + body); }
             return reply;
         }
 

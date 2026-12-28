@@ -80,11 +80,12 @@ public partial class DesktopWorkflowTests
         => ((await f.Workspace.ReadTimingAsync(f.List.Id)).Audit.Count, (await f.Workspace.ReadTimingReportHistoryAsync(f.CompetitionId)).Count,
             (await f.Workspace.ReadApprovedTimingReportsAsync(f.CompetitionId)).Count);
 
-    private static MainViewModel NewExtraImpulseViewModel(ExtraImpulseFixture f, HttpClient http, bool automaticBackups = false)
+    private static MainViewModel NewExtraImpulseViewModel(ExtraImpulseFixture f, HttpClient http, bool automaticBackups = false,
+        UiPreferencesStore? preferences = null)
     {
         var vm = new MainViewModel(f.Workspace, new FileDialogsStub { OpenPath = f.File, NewPath = f.File, BackupPath = f.File + ".backup" },
             fisStore: new FisLocalStore(f.Folder, new ReportSettingsCredential(), f.Token), recentSeriesStore: new RecentSeriesStore(f.Folder),
-            reportDefaultsStore: new TimingReportDefaultsStore(f.Folder), submissionHttp: http,
+            reportDefaultsStore: new TimingReportDefaultsStore(f.Folder), submissionHttp: http, uiPreferencesStore: preferences,
             backupPreferencesStore: automaticBackups ? new AutomaticBackupPreferencesStore(f.Folder) : null);
         vm.TimingOperator = "Synthetic operator";
         return vm;

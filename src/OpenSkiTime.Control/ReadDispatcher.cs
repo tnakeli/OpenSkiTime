@@ -85,6 +85,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
             return query.Answer(backup);
         }
         if (query.Name == "series.recent") { return query.Answer(new { files = desktop(query.Name).RecentFiles }); }
+        if (query.Name == "report.settings") { return Reports.ReadSettings(query); }
         if (query.Name == "devices.list")
         {
             var state = desktop(query.Name);

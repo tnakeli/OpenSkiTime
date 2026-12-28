@@ -196,9 +196,7 @@ public sealed partial class MainViewModel
     {
         if (_reportDraft is null) { return; }
         var date = _reportDraft.Header.Date;
-        var evidence = images.SelectMany(image => image.RecognizedText.Split('\n').SelectMany((line, index) =>
-            TimingEvidenceMatching.ParseLine($"image:{image.Id:D}:{index}", line, date,
-                image.Role == TimingReportImageRole.B ? null : image.Role == TimingReportImageRole.HandStart ? 0 : 1))).ToArray();
+        var evidence = images.SelectMany(image => Application.ReportEvidence.Parse(image, date)).ToArray();
         if (!await PreviewReportEvidenceCoreAsync(evidence, ImageImportProvenance)) { return; }
         ReportImportStatus = $"{images.Length} image(s) in memory; {evidence.Length} timestamp(s) read; {ReportImportPreview.Count(x => x.CanAccept)} report timestamps matched. Check selected timestamps before pressing OK. Unmatched fields remain unchanged.";
         var disputed = images.Sum(image => image.RecognizedText.Split('\n')

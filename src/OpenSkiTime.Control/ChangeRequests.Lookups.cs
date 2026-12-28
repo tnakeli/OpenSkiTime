@@ -4,7 +4,8 @@ using OpenSkiTime.Application;
 
 namespace OpenSkiTime.AiControl;
 
-internal sealed record OnlineQuery(CommandTarget Target, Func<CancellationToken, Task<LookupData>> Fetch);
+internal sealed record OnlineQuery(CommandTarget Target, Func<CancellationToken, Task<LookupData>> Fetch,
+    TaskCompletionSource? FinishRead = null);
 
 internal abstract record LookupData
 {
@@ -22,6 +23,7 @@ public sealed partial class ChangeRequests
     private sealed class Lookup(CommandContext context, DateTimeOffset expires)
     {
         public CommandContext Context { get; } = context;
+        internal TaskCompletionSource? FinishRead { get; init; }
         public DateTimeOffset Expires { get; } = expires;
         public CancellationTokenSource Cancellation { get; } = new(TimeSpan.FromMinutes(2));
         public TaskCompletionSource<LookupData?> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -30,7 +32,7 @@ public sealed partial class ChangeRequests
     private readonly ConcurrentDictionary<Guid, Lookup> _lookups = new();
 
     internal static bool IsLookup(string command) => command is "weather.places" or "weather.hours" or "fis.calendar" or
-        "fis.check" or "fis.race" or "fis.courses" or "fissi.preview" or "points.download" or "devices.fetch" or "fis.submission";
+        "fis.check" or "fis.race" or "fis.courses" or "fissi.preview" or "points.download" or "devices.fetch" or "fis.submission" or "report.homologations" or "report.receipt" or "report.device";
 
     private const string LookupUnavailable = "This lookup is unavailable or has expired. Start a new lookup.";
 
@@ -93,7 +95,7 @@ public sealed partial class ChangeRequests
             { throw new SeriesConflictException(); }
             var context = attempt with { Target = plan.Target };
             await RecordAsync(context, true, RequestEvent.Started, Now, ct);
-            var work = new Lookup(context, Now.AddMinutes(10));
+            var work = new Lookup(context, Now.AddMinutes(10)) { FinishRead = plan.FinishRead };
             _lookups[request.Id] = work;
             var revision = workspace.Session.Series?.Revision ?? 0;
             // Do not await the service while holding admission. Stop, retry and other edits must remain available.
@@ -129,6 +131,21 @@ public sealed partial class ChangeRequests
             work.Completion.TrySetResult(result);
             work.Cancellation.Dispose();
         }
+    }
+
+    internal PreparedChange PrepareDeviceStop(ControlHello client, ControlCommand command, ControlRequest request)
+    {
+        var args = new CommandArguments(command, request.Arguments);
+        if (request.Id != args.RequestId) { throw CommandArguments.Invalid("The request IDs do not match."); }
+        var generation = workspace.Session.Generation;
+        var series = workspace.Session.Series;
+        var basis = new ReadBasis(client.Instance, generation, series?.Id, series?.Revision);
+        if (args.Text("basis") != ReadQuery.Digest(basis)) { throw ReadQuery.Conflict(); }
+        var lookup = GetLookup(args.Id("operation")!.Value);
+        if (lookup.FinishRead is not { } signal || lookup.Completion.Task.IsCompleted)
+        { throw CommandArguments.Invalid("Choose a running report.device operation."); }
+        return new(lookup.Context.Target!, command.Risk, command.Summary, "Finish temporary read", ReadQuery.Digest(basis),
+            new(EditorKind.Devices), (_, _) => { signal.TrySetResult(); return Task.CompletedTask; });
     }
 
     private Lookup GetLookup(Guid id)

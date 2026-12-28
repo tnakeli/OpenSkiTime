@@ -4,8 +4,6 @@ using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.AiControl;
 
-public sealed record ControlReports(string Version, Func<TimingReportDefaults> Load);
-
 public sealed partial class ReadDispatcher
 {
     private const RaceParts ReportParts = RaceParts.Reports | RaceParts.Timing | RaceParts.SupportingClocks;
@@ -27,7 +25,7 @@ public sealed partial class ReadDispatcher
     internal async Task<PreparedChange> PrepareReportAsync(Guid instance, ControlCommand command, CommandArguments args,
         ControlSubmissions? submissions, CancellationToken ct)
     {
-        var service = reports ?? throw new ControlException(ControlErrors.Blocked, "Timing report settings are unavailable.");
+        var service = Reports;
         var generation = workspace.Session.Generation;
         var name = args.Text("competition")!;
         var id = ReadQuery.Resolve(await workspace.ReadRaceIndexAsync(ct), name).Id;
@@ -41,7 +39,7 @@ public sealed partial class ReadDispatcher
         var runs = ReportRuns(reading);
         var sources = runs.Select(x => x.Source).ToArray();
         var saved = race.TimingReport;
-        var (refreshed, stale) = ReportPreparation.Refresh(race.Series, race.Competition, saved, sources, service.Load(), decoders, runs);
+        var (refreshed, stale) = ReportPreparation.Refresh(race.Series, race.Competition, saved, sources, service.Settings(), decoders, runs);
         PreparedChange Save(Func<ChangeOrigin, TimingReportDraft> draft) =>
             new(target, command.Risk, command.Summary, race.Competition.Values.Name, ReadQuery.Digest(basis), edit,
                 (context, token) => workspace.SaveTimingReportAsync(draft(context.Origin) with { Reviewed = false, CertifyFis = false },
@@ -51,9 +49,16 @@ public sealed partial class ReadDispatcher
             var updated = ReportEvidence.Refresh(refreshed, runs, race.SupportingClocks, decoders);
             return Save(_ => updated);
         }
-        if (saved is null || stale && (!reading.IsLive || command.Name is not ("report.time" or "report.edit" or "report.replacement")))
+        if (saved is null || stale && (!reading.IsLive || command.Name is not ("report.time" or "report.edit" or "report.replacement" or "report.apply")))
         { throw new ControlException(ControlErrors.Blocked, "Use report.refresh to update the draft and check the new times and equipment."); }
         var draft = saved.Values;
+        if (command.Name == "report.apply")
+        {
+            var coordinator = changes?.Invoke() ?? throw ReadQuery.Conflict();
+            var preview = coordinator.LookupResult<ReportMatches>(args, id);
+            var proposed = await preview.SelectAsync(args, Files, basis, draft, ct);
+            return Save(origin => ReportMatches.Apply(draft, proposed, origin));
+        }
         if (command.Name == "report.time") { return Save(PrepareReportTime(draft, runs, args)); }
         if (command.Name is "report.edit" or "report.replacement")
         {

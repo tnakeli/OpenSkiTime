@@ -1,3 +1,4 @@
+using OpenSkiTime.Domain;
 using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Application;
@@ -51,6 +52,47 @@ public static class ReportEvidence
         }
     }
 
+    public static CaptureOptions DeviceOptions(TimingConnection connection, DateOnly date, AuxiliaryTimingRole role,
+        int startChannel, int finishChannel, string? finishId)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        var type = connection.Source;
+        var alge = type == TimingSourceType.AlgeResults;
+        var startDevice = connection.AlgeDeviceId;
+        var finishDevice = string.IsNullOrWhiteSpace(finishId) ? startDevice : finishId;
+        DateTimeOffset? fromUtc = null;
+        if (alge)
+        {
+            if (startDevice.Length == 0 || !startDevice.All(char.IsAsciiDigit) || !finishDevice.All(char.IsAsciiDigit) || date == DateOnly.MinValue)
+            { throw new DomainValidationException("Choose the ALGE Results device ID (digits only) and device date."); }
+            // Include the whole device day for every local offset, then filter by device date in TimingDeviceRead.
+            fromUtc = new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero).AddHours(-14);
+        }
+        connection.Validate("Timing device");
+        var endpoint = alge ? $"{startDevice}/{startChannel};{finishDevice}/{finishChannel}" : connection.Endpoint;
+        var options = new CaptureOptions(connection.SourceLabel, endpoint, date, startChannel, finishChannel,
+            type == TimingSourceType.ReplayFile, "Not queried", alge ? startDevice : null, alge ? finishDevice : null, fromUtc)
+        { BaudRate = connection.BaudRate };
+        AuxiliaryTimingValidation.Validate(role, options);
+        return options;
+    }
+
+    public static EvidenceTarget[] Samples(TimingReportRun run, TimingReportImageRole role)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return new[] { run.First, run.Last }.Where(x => x.Bib is not null).DistinctBy(x => x.Bib)
+            .SelectMany(row => new[] { (Channel: 0, Stamp: row.AStart), (Channel: 1, Stamp: row.AFinish) }
+                .Where(p => p.Stamp is not null && (role == TimingReportImageRole.B || p.Channel == (role == TimingReportImageRole.HandStart ? 0 : 1)))
+                .Select(p => new EvidenceTarget($"{run.Run}:{row.Bib}:{p.Channel}", row.Bib!.Value, p.Channel, p.Stamp!.Ticks))).ToArray();
+    }
+
+    public static EvidenceTimestamp[] Parse(TimingReportImage image, DateOnly date)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        return image.RecognizedText.Split('\n').SelectMany((line, index) =>
+            TimingEvidenceMatching.ParseLine($"image:{image.Id:D}:{index}", line, date,
+                image.Role == TimingReportImageRole.B ? null : image.Role == TimingReportImageRole.HandStart ? 0 : 1)).ToArray();
+    }
 
     public static TimingReportDraft Refresh(TimingReportDraft draft, IReadOnlyList<RunReportData> runs,
         IReadOnlyList<AuxiliaryTimingData> clocks, ITimingDecoderFactory decoders)

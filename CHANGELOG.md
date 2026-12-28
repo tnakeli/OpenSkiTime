@@ -15,6 +15,8 @@ This version changes the `.ost` series format to version 6. A file opened in it 
 - **Prepare a race through the CLI or MCP.** Create an event, enter competitors, preview imports, check FIS and fissi.fi data, and prepare start lists. Review redraws and dropped manual moves in OpenSkiTime. A local tool cannot close Timing or choose the draw seed.
 - **Prepare and send FIS results from local tools.** Create or export a saved results file, run a test upload, send official results and follow processing. OpenSkiTime asks before an official upload or file replacement by default.
 
+- **Review timing reports prepared by local tools.** Read receipts or a backup clock, check the source of each time and review the complete report in OpenSkiTime. Creating, sending, testing or exporting a timing report always needs your approval, even when other approvals are turned off.
+
 - **The event file tells who made every change.** Each change of the race is saved together with its origin, the operator name, the time, and the old and new values, also for registrations, competitions, categories and settings, which had no history before. In the advanced mode, Audit trail shows it as **ChangeLog**, with a **Changed by** column and filter. The history begins when the file is created or upgraded. The old values of a removed competitor stay in it, so remember that when you share a file.
 
 ### Changed

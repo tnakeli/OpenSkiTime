@@ -14,6 +14,8 @@ public sealed partial class ControlDispatcher
         { throw new ControlException(ControlErrors.Blocked, "Timing is waiting for storage. Check app.status."); }
         var generation = workspace.Session.Generation;
         var series = workspace.Session.Series;
+        if (command.Name is "report.receipt" or "report.device")
+        { return await reads.PrepareEvidenceAsync(client.Instance, command, args, ct); }
         if (command.Name == "devices.fetch") { return reads.Devices.Fetch(client, workspace, args); }
         if (command.Area == "fis" && command.Name != "fis.submission")
         { return await PrepareFisLookupAsync(client.Instance, command, args, coordinator, ct); }
@@ -23,6 +25,7 @@ public sealed partial class ControlDispatcher
             Evidence: args.Id("operation") is { } operation ? ReadQuery.Digest(operation) : null);
         if (args.Text("basis") != ReadQuery.Digest(basis)) { throw ReadQuery.Conflict(); }
         var target = new CommandTarget(generation, series?.Id ?? Guid.Empty);
+        if (command.Name == "report.homologations") { return reads.Reports.RefreshCatalogue(target); }
         if (command.Name == "fis.submission")
         {
             if (submissions is null) { throw new ControlException(ControlErrors.Blocked, "FIS submission checks are unavailable."); }

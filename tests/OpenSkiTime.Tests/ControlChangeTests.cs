@@ -93,7 +93,20 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
                 {
                     Assert.Equal(SavedAccount, account);
                     return Task.FromResult<IReadOnlyList<AccountDevice>>([new("123", "Trainer", "MT1")]);
-                }), new ControlReports("1.2.3", () => _reportSettings));
+                }), new ControlReports("1.2.3", () => _reportSettings, (change, _) =>
+                {
+                    Assert.Equal(_reportSettings, change.Before);
+                    _reportSettings = change.After;
+                    return Task.CompletedTask;
+                }, _ => Task.FromResult(new ReportCatalogue(TimingRulesTests.At,
+                    [new(1, "Clock", "123", 2028, 1, "Synthetic", 1, "Timers", 4, null, true)])),
+                (bytes, _) => Task.FromResult(new TimingImageText("Test", [new(System.Text.Encoding.UTF8.GetString(bytes), 0, 0, 1, 1)])),
+                async (device, finish, ct) =>
+                {
+                    Assert.Equal(TimingSourceType.TimyUsb, device.Connection.Source);
+                    await finish.WaitAsync(ct);
+                    return [new("device:Timy:1", _reportDeviceTime!.Ticks, _reportDeviceTime.Precision, 0, "Test")];
+                }));
         _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access,
             (operation, ct) => operation.Execute(ct),
             (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }, _weather, _fis, _registrations,
