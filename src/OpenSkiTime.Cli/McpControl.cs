@@ -26,7 +26,7 @@ internal static class McpControl
         ["undo_change"] = "timing.undo"
     };
 
-    private static readonly CommandParameter s_instance = new("instance", ParameterKind.Text, "Application ID, required when several are running.");
+    private static readonly CommandParameter s_instance = new("instance", ParameterKind.Text, "Window ID. When several windows are open, ask the operator which Instance ID to use and keep using that ID.");
 
     public static async Task RunAsync(CancellationToken ct)
     {

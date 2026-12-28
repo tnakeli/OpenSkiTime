@@ -70,6 +70,51 @@ public sealed class ControlReadTests : IDisposable
     }
 
     [Fact]
+    public async Task McpAsksForTheOperatorsWindowBeforeReadingAnyRace()
+    {
+        await using var first = new SeriesWorkspace(new SqliteSeriesFileStore(), _decoders);
+        await using var second = new SeriesWorkspace(new SqliteSeriesFileStore(), _decoders);
+        await TimingStorageTests.SeedAsync(first, FileName, 3);
+        await using var a = Start(first);
+        await using var b = Start(second);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var server = ControlProcess.Start(_folder.FullName, "mcp");
+        try
+        {
+            await server.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"practice","version":"1"}}}""");
+            Assert.NotNull(await server.StandardOutput.ReadLineAsync(limit.Token));
+            await server.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
+            async Task<JsonElement> Status(int id, object arguments, bool error = false)
+            {
+                await server.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new
+                {
+                    jsonrpc = "2.0", id, method = "tools/call", @params = new { name = "status", arguments }
+                }));
+                var line = await server.StandardOutput.ReadLineAsync(limit.Token);
+                Assert.NotNull(line);
+                var result = JsonSerializer.Deserialize<JsonElement>(line).GetProperty("result");
+                Assert.Equal(error, result.TryGetProperty("isError", out var failed) && failed.GetBoolean());
+                return JsonSerializer.Deserialize<JsonElement>(result.GetProperty("content")[0].GetProperty("text").GetString()!);
+            }
+            var choice = await Status(2, new { }, error: true);
+            Assert.Equal(ControlErrors.Invalid, choice.GetProperty("code").GetString());
+            Assert.Contains("Settings → AI control", choice.GetProperty("message").GetString(), StringComparison.Ordinal);
+            Assert.DoesNotContain(a.Record.Instance.ToString(), choice.GetRawText(), StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(b.Record.Instance.ToString(), choice.GetRawText(), StringComparison.OrdinalIgnoreCase);
+            Assert.Null(a.LastConnection);
+            Assert.Null(b.LastConnection);
+            var selected = await Status(3, new { instance = b.Record.Instance });
+            Assert.Equal(JsonValueKind.Null, selected.GetProperty("result").GetProperty("series").ValueKind);
+            Assert.Null(a.LastConnection);
+            Assert.NotNull(b.LastConnection);
+            server.StandardInput.Close();
+            await server.WaitForExitAsync(limit.Token);
+            Assert.Equal(0, server.ExitCode);
+        }
+        finally { if (!server.HasExited) { server.Kill(); } }
+    }
+
+    [Fact]
     public async Task EveryReadRunsThroughThePipeWithoutChangingTheFileOrSelection()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), _decoders);
