@@ -15,28 +15,38 @@ public sealed partial class ChangeRequests
     private static ControlReply PrintIncomplete(Guid id) => Error(id, ControlErrors.Incomplete,
         "Rendered the report but could not confirm the file and its record. Retry the same request ID to register matching output only. Check pdf.status before generating another file.");
 
-    private async Task<ControlReply> PrintAsync(PreparedChange change, PreparedPrint print, CommandContext context, CancellationToken ct)
+    // Both temporary sheets and generated reports can take seconds to render. Reserve the
+    // printer and request ID, leaving the dispatcher available for capture commands.
+    private async Task WithPrinterAsync(Guid id, Func<Task> render)
     {
-        var id = context.RequestId;
-        if (_printing is not null) { return Busy(id); }
         var work = _printing = new(id, new(TaskCreationOptions.RunContinuationsAsynchronously));
-        var at = workspace.Environment.Clock.GetLocalNow();
-        byte[] bytes;
-        string version;
         _admission.Release();
-        try
-        {
-            (bytes, version) = await Task.Run(() => print.Printer.Print(print.Source, print.Descriptor, at), ct);
-            if (bytes.Length < 100 || !bytes.AsSpan().StartsWith("%PDF-"u8)) { throw new IOException(); }
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        { return Error(id, ControlErrors.Failed, "Could not render the PDF. Check the print profile and available space."); }
+        try { await render(); }
         finally
         {
             await _admission.WaitAsync(CancellationToken.None);
             _printing = null;
             work.Done.TrySetResult();
         }
+    }
+
+    private async Task<ControlReply> PrintAsync(PreparedChange change, PreparedPrint print, CommandContext context, CancellationToken ct)
+    {
+        var id = context.RequestId;
+        if (_printing is not null) { return Busy(id); }
+        var at = workspace.Environment.Clock.GetLocalNow();
+        byte[] bytes = [];
+        string version = "";
+        try
+        {
+            await WithPrinterAsync(id, async () =>
+            {
+                (bytes, version) = await Task.Run(() => print.Printer.Print(print.Source, print.Descriptor, at), ct);
+            });
+            if (bytes.Length < 100 || !bytes.AsSpan().StartsWith("%PDF-"u8)) { throw new IOException(); }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        { return Error(id, ControlErrors.Failed, "Could not render the PDF. Check the print profile and available space."); }
 
         var reserved = false;
         try

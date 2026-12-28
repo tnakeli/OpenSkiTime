@@ -110,6 +110,15 @@ public sealed partial class ControlChangeTests
             Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(card.Key, true))!.Error?.Code);
         }
         Assert.Empty(_actions);
+        _panel = _panel with { Cloud = new("https://example.invalid", null, true, Guid.NewGuid()) };
+        var radio = new { request_id = Guid.NewGuid(), basis = await Basis("live.status"), competition, context = "Local youth race" };
+        Assert.Equal(ControlErrors.Blocked, (await Send("live.radio", radio, radio.request_id)).Error?.Code);
+        _panel = _panel with { Cloud = _panel.Cloud with { Publishing = false } };
+        radio = radio with { request_id = Guid.NewGuid(), basis = await Basis("live.status") };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("live.radio", radio, radio.request_id)).Error?.Code);
+        Assert.Contains(radio.context, _requests.First!.Preview, StringComparison.Ordinal);
+        Assert.DoesNotContain("private context", _requests.First.Preview, StringComparison.Ordinal);
+        await _requests.DecideAsync(_requests.First.Key, false);
         _panel = _panel with { Fis = new("tcp://localhost:6000", "tcp://localhost:6000", true, null, "0034", "0034") };
         var edit = new { request_id = Guid.NewGuid(), basis = await Basis("competitions.show", new { competition }), competition, codex = "0056" };
         Assert.Equal(ControlErrors.ApprovalRequired, (await Send("competitions.save", edit, edit.request_id)).Error?.Code);

@@ -48,6 +48,12 @@ public sealed partial class ReadDispatcher
     private static ControlException PanelUnavailable() => new(ControlErrors.Blocked,
         "Open Live for this competition and check live.status before continuing.");
 
+    private static void CheckDestinations(LiveReview panel)
+    {
+        if (new[] { panel.Local, panel.Cloud, panel.Fis }.Any(x => x.Publishing && x.ActiveAddress is null))
+        { throw new ControlException(ControlErrors.Blocked, "Check the active channel addresses in Live before publishing."); }
+    }
+
     internal static string Addresses(LiveReview panel)
     {
         static string Channel(string name, LiveBinding binding) =>
@@ -62,6 +68,7 @@ public sealed partial class ReadDispatcher
         if (panel is null && workspace.Session.Published is null) { return change; }
         if (panel is null || panel.Series != change.Target.SeriesId || panel.Competition != workspace.Session.Published || live is null)
         { throw PanelUnavailable(); }
+        CheckDestinations(panel);
         var work = new LiveWork(panel.Competition, new(panel, LiveAction.Check), Commit: change.Save);
         return change with
         {
@@ -93,6 +100,7 @@ public sealed partial class ReadDispatcher
             if (ReadQuery.Digest(basis) != args.Text("basis") || panel != LiveReview) { throw ReadQuery.Conflict(); }
             if (panel is null || panel.Series != series.Id || panel.Competition != race.Id || published != race.Id ||
                 !(panel.Local.Publishing || panel.Cloud.Publishing || panel.Fis.Publishing)) { throw PanelUnavailable(); }
+            if (command.Name == "announcements.post") { CheckDestinations(panel); }
             var change = Announcement(command.Name, args, saved.Announcements);
             var review = string.Join("\n", saved.Announcements.Where(x => change.Id is null || change.Id == x.Id)
                 .Select(x => $"{x.Id} · {x.Text}"));
@@ -109,6 +117,7 @@ public sealed partial class ReadDispatcher
         }
         if (panel is null || panel.Competition != race.Id || panel.Series != series.Id || published != race.Id)
         { throw PanelUnavailable(); }
+        if (command.Name is "live.radio" or "live.entries") { CheckDestinations(panel); }
 
         if (command.Name is "live.entries" or "live.hide-entries")
         {
@@ -122,7 +131,11 @@ public sealed partial class ReadDispatcher
         {
             if (panel.RadioEditing) { throw new ControlException(ControlErrors.Blocked, "Finish the radio edits in the Live panel."); }
             var radio = Radio(args, panel.Radio);
-            return Plan("Save race radio settings", $"{heading}\n{Addresses(panel)}\n{RadioDetails(radio)}",
+            var detail = $"{heading}\n{Addresses(panel)}\n{RadioDetails(radio)}\nVoices · {radio.VoiceA} / {radio.VoiceB} · curation {radio.Curation}";
+            if (radio.EventContext != panel.Radio.EventContext) { detail += $"\nContext · {radio.EventContext}"; }
+            if (radio.CurationNotes != panel.Radio.CurationNotes) { detail += $"\nNotes · {radio.CurationNotes}"; }
+            if (radio.Lexicon != panel.Radio.Lexicon) { detail += $"\nPronunciations · {radio.Lexicon}"; }
+            return Plan("Save race radio settings", detail,
                 new(race.Id, new(panel, LiveAction.Radio, Radio: radio)));
         }
         var kind = args.Text("channel") switch

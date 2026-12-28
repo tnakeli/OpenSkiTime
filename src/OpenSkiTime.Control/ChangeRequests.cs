@@ -116,6 +116,8 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             var change = await prepare(ct);
             Check(change, generation, localAction);
             if (change.ViaPanel && _panelWork is not null) { return Busy(id); }
+            if (_printing is not null && (change.Print is not null || localAction && change.Edit.Kind == EditorKind.Pdf))
+            { return Busy(id); }
             if (UploadBusy(change)) { return Busy(id); }
             var context = attempt with { Target = change.Target };
             if (change.Risk == RiskClass.ApprovalAlways || change.Risk == RiskClass.Approval && approvalsEnabled())
@@ -206,6 +208,8 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             if (change.Edit.Kind == EditorKind.Series || context.Command == "app.navigate")
             { await SaveAcrossDeviceDrainAsync(change, context, ct); }
             else if (change.ViaPanel) { await SaveThroughPanelAsync(change, context, ct); }
+            else if (change.Edit.Kind == EditorKind.Pdf)
+            { await WithPrinterAsync(id, () => change.Save(context, ct)); }
             else { await change.Save(context, ct); }
             var result = workspace.Session.Series ?? previous;
             await localHistory!.AppendAsync(context, RequestEvent.Committed, Now, result?.Id, result?.Revision ?? 0, CancellationToken.None);
