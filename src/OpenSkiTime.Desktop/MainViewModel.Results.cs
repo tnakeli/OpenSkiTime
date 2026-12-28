@@ -177,19 +177,8 @@ public sealed partial class MainViewModel
                 + (_resultRace.Run1TimesChangedAfterRun2Order is { Count: > 0 } changed ? $" Run 1 time changed after the Run 2 order was saved (Bib {string.Join(", ", changed)}): results use the corrected time and the saved Run 2 order stands. Review with the TD before approval." : "");
             try
             {
-                var tables = pointsSource.PenaltyRules;
-                if (tables is null && _fisList is { } list && list.ListCode == pointsSource.Code
-                    && list.ValidFrom == pointsSource.ValidFrom && list.ValidTo == pointsSource.ValidTo)
-                { tables = list.PenaltyRules; }
-                if (tables is null)
-                { throw new DomainValidationException("Penalty rules are missing from the drawn list. Download that same FIS points list in Competitors and refresh Results."); }
-                if (competition.Values.Date < pointsSource.ValidFrom || competition.Values.Date > pointsSource.ValidTo)
-                { throw new DomainValidationException("The drawn FIS points list is not valid on race day. Review the draw and points list."); }
-                // This calculation algorithm has been reviewed against the 2026/27 edition and also applies to 2025/26.
-                if (!tables.IsSupportedSeason) { throw new DomainValidationException(tables.UnsupportedSeasonMessage); }
-                _resultsRuleProfile = tables.Resolve(competition.Values.Calendar?.Category ?? ResultsCategory,
-                    competition.Values.Discipline, _resultRace.FirstList.Plan.Gender!.Value);
-                var profile = _resultsRuleProfile;
+                var (tables, profile) = ResultPreparation.Rules(_resultRace, competition.Values, ResultsCategory, _fisList);
+                _resultsRuleProfile = profile;
                 ResultsRuleSource = $"FIS list {pointsSource.Code} · valid {pointsSource.ValidFrom:yyyy-MM-dd}–{pointsSource.ValidTo:yyyy-MM-dd} · {profile.Category} · race level {profile.RaceLevel} · {_resultRace.FirstList.Plan.Gender} · FIS Points Rules {(tables.Season == 2027 ? "2026/27" : $"{FisPenaltyListRules.SeasonLabel(tables.Season)} (calculation as 2026/27)")} §§4.4–4.5, 4.9";
                 ResultsRuleFigures = new(Points(profile.FValue, "0"), Points(profile.MaximumPoints), Points(profile.Correction),
                     Points(profile.Adder), Points(profile.Minimum), Points(profile.Maximum));
@@ -272,6 +261,6 @@ public sealed partial class MainViewModel
     {
         if (_resultRace is null || ResultsCompetition is null) { throw new DomainValidationException("Complete timing before calculating the penalty."); }
         var profile = _resultsRuleProfile ?? throw new DomainValidationException("Load the matching FIS list rule values before reviewing the penalty.");
-        return FisPenalty.Calculate(profile, _resultRace.PenaltyCompetitors);
+        return ResultPreparation.Calculate(_resultRace, profile);
     }
 }

@@ -9,6 +9,33 @@ public static class ResultPreparation
     private static FisRaceResult WithCompetition(FisRaceResult race, CompetitionValues competition) =>
         race with { FirstList = race.FirstList with { Plan = race.FirstList.Plan with { Competition = competition } } };
 
+    public static (FisPenaltyListRules Tables, FisPenaltyProfile Profile) Rules(FisRaceResult race,
+        CompetitionValues competition, string category, FisPointsList? loaded)
+    {
+        ArgumentNullException.ThrowIfNull(race);
+        ArgumentNullException.ThrowIfNull(competition);
+        var pointsSource = race.FirstList.Plan.PointsList;
+        var tables = pointsSource.PenaltyRules;
+        if (tables is null && loaded is { } list && list.ListCode == pointsSource.Code
+            && list.ValidFrom == pointsSource.ValidFrom && list.ValidTo == pointsSource.ValidTo)
+        { tables = list.PenaltyRules; }
+        if (tables is null)
+        { throw new DomainValidationException("Penalty rules are missing from the drawn list. Download that same FIS points list in Competitors and refresh Results."); }
+        if (competition.Date < pointsSource.ValidFrom || competition.Date > pointsSource.ValidTo)
+        { throw new DomainValidationException("The drawn FIS points list is not valid on race day. Review the draw and points list."); }
+        // This calculation algorithm has been reviewed against the 2026/27 edition and also applies to 2025/26.
+        if (!tables.IsSupportedSeason) { throw new DomainValidationException(tables.UnsupportedSeasonMessage); }
+        var profile = tables.Resolve(competition.Calendar?.Category ?? category,
+            competition.Discipline, race.FirstList.Plan.Gender!.Value);
+        return (tables, profile);
+    }
+
+    public static FisPenaltyResult Calculate(FisRaceResult race, FisPenaltyProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(race);
+        return FisPenalty.Calculate(profile, race.PenaltyCompetitors);
+    }
+
     public static string FileName(FisRaceResult race, CompetitionValues competition, SeriesValues series)
     {
         ArgumentNullException.ThrowIfNull(race);
