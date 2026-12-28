@@ -71,6 +71,13 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
     public string CheckBackupFolder(string path)
         => CheckLocalPath(Path.TrimEndingDirectorySeparator(path), null);
 
+    internal string CheckMusicFolder(string path)
+    {
+        var full = CheckLocalPath(Path.TrimEndingDirectorySeparator(path), null);
+        if (Inside(full + Path.DirectorySeparatorChar, backups())) { throw Refused(); }
+        return full;
+    }
+
     // Competition PDFs can be the first file in a single subfolder beside the series.
     // Only the execution step may create it. Never follow a dangling link.
     internal async Task<FilePreview> ReportTargetAsync(string series, string relative, bool createFolder, CancellationToken ct)

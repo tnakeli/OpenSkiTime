@@ -22,6 +22,7 @@ public sealed record DesktopStatus
     public IReadOnlyList<string> UsbIds { get; init; } = [];
     public IReadOnlyList<string> Ports { get; init; } = [];
     public IReadOnlyList<LiveChannelStatus> Channels { get; init; } = [];
+    public LiveTiming.LiveReview? Live { get; init; }
     public IReadOnlyList<SetupItem> TimingReportSetup { get; init; } = [];
 }
 
@@ -95,7 +96,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
             return query.Answer(new { state.Devices, state.Ports, state.UsbIds, state.Clocks,
                 assignments = saved?.Assignments.Select(ControlDevices.Describe), warnings = saved?.BackupWarnings });
         }
-        if (query.Name == "live.status") { return query.Answer(new { session.Published, desktop(query.Name).Channels }); }
+        if (query.Name == "live.status") { return await LiveStatusAsync(query, ct); }
         if (session.Series is null) { throw new ControlException(ControlErrors.Blocked, "Open an event series in OpenSkiTime first."); }
         var readers = Interlocked.Increment(ref _reading);
         try

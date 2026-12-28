@@ -17,20 +17,21 @@ public static class LiveDestination
             (before.Calendar?.Season ?? FisSeason.FromDate(before.Date)) != (after.Calendar?.Season ?? FisSeason.FromDate(after.Date));
     }
 
-    public static Guid[] CalendarChanges(SeriesDetails series, IReadOnlyList<CompetitionValues> incoming)
+    public static IReadOnlyDictionary<Guid, CompetitionValues> CalendarChanges(SeriesDetails series, IReadOnlyList<CompetitionValues> incoming)
     {
         ArgumentNullException.ThrowIfNull(series);
         ArgumentNullException.ThrowIfNull(incoming);
         var existing = series.Competitions;
         var matches = CalendarCompetitionMerge.Match(existing.Select(x => x.Values).ToArray(), incoming, out var ambiguous);
         if (ambiguous) { throw new DomainValidationException("The calendar has ambiguous competition matches."); }
-        var changes = new List<Guid>();
+        var changes = new Dictionary<Guid, CompetitionValues>();
         for (var i = 0; i < matches.Length; i++)
         {
             if (matches[i] is not { } index) { continue; }
             var race = existing[index];
-            if (Changes(race.Values, CalendarCompetitionMerge.Merge(race.Values, incoming[i]))) { changes.Add(race.Id); }
+            var updated = CalendarCompetitionMerge.Merge(race.Values, incoming[i]);
+            if (Changes(race.Values, updated)) { changes.Add(race.Id, updated); }
         }
-        return [.. changes];
+        return changes;
     }
 }

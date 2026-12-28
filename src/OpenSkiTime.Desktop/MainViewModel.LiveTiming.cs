@@ -32,6 +32,7 @@ public sealed partial class MainViewModel
     public bool HasLiveTimingError => !string.IsNullOrEmpty(LiveTimingError);
     private readonly SemaphoreSlim _liveControlGate = new(1,1);
     private DispatcherTimer? _liveTimer;
+    internal Action<string>? LaunchLivePanel { get; set; }
     // What the panel was given last. It outlives the open file for a moment: the change of it is what moves or stops the channels.
     private Guid? _livePanelCompetition;
     private AiControl.LiveDestinationGuard? _liveDestination;
@@ -47,6 +48,8 @@ public sealed partial class MainViewModel
     private long _liveVersion;
     private bool _liveDisposed;
     private ControlPanelProcess? _livePanel;
+    private volatile LiveReview? _controlReview;
+    private long _liveGeneration;
     // A race switch whose new race could not be projected is tried again from this time on.
     private DateTimeOffset _liveSwitchRetryAt;
     public int? LiveControlPanelProcessId => _livePanel?.ProcessId;
@@ -98,6 +101,8 @@ public sealed partial class MainViewModel
     private async Task WithLiveDestinationAsync(Guid competition, Func<Task> project)
     {
         if (workspace.FilePath is null) { throw new LiveValidationException("Open an event series first."); }
+        if (_livePanel is not null && _liveGeneration != workspace.Session.Generation)
+        { await EndPanelAsync(); }
         AiControl.LiveDestinationGuard? preparing = null;
         try
         {
@@ -116,10 +121,14 @@ public sealed partial class MainViewModel
     private Task BuildPreDrawAsync(CompetitionDetails race, bool publish, bool offer = true) =>
         WithLiveDestinationAsync(race.Id, () => ProjectPreDrawAsync(race, publish, offer));
 
-    private async Task ProjectPreDrawAsync(CompetitionDetails race, bool publish, bool offer)
+    private async Task<(CompetitionDetails Race, LivePreDraw State)> ReadPreDrawAsync(CompetitionDetails race, bool publish, bool requirePreDraw = false)
     {
+        var generation = workspace.Session.Generation;
         var path = workspace.FilePath ?? throw new LiveValidationException("Open an event series first.");
-        var series = await Task.Run(() => workspace.ReadAsync());
+        var view = await Task.Run(() => workspace.ReadOverviewAsync());
+        if (requirePreDraw && view.Runs.Any(x => x.CompetitionId == race.Id && x.Number == 1))
+        { throw new LiveValidationException("The first run was drawn. Open it in Timing."); }
+        var series = view.Series;
         var savedRace = series.Competitions.FirstOrDefault(c => c.Id == race.Id)
             ?? throw new LiveValidationException("The selected live competition no longer exists.");
         if (LiveDestination.Changes(race.Values, savedRace.Values))
@@ -127,7 +136,7 @@ public sealed partial class MainViewModel
         var entries = Array.Empty<LivePreDrawEntry>();
         if (publish)
         {
-            var desk = await Task.Run(() => workspace.ReadCompetitorDeskAsync());
+            var desk = view.Desk;
             var participating = desk.Participations.Where(p => p.CompetitionId == race.Id && p.Participates)
                 .Select(p => p.CompetitorId).ToHashSet();
             entries = desk.Competitors.Where(c => participating.Contains(c.Id)).Select(c =>
@@ -135,7 +144,7 @@ public sealed partial class MainViewModel
                     c.Values.Club ?? "", c.Values.FederationCode ?? "")).ToArray();
         }
         var posts = await Task.Run(() => workspace.ReadAnnouncementsAsync(race.Id));
-        if (_liveDisposed || path != workspace.FilePath)
+        if (_liveDisposed || path != workspace.FilePath || generation != workspace.Session.Generation)
         { throw new LiveValidationException("The selected live competition changed."); }
 
         var c = savedRace.Values;
@@ -146,13 +155,36 @@ public sealed partial class MainViewModel
         var state = new LivePreDraw(_liveVersion + 1, competition, entries, Clock.GetUtcNow(), publish)
         { Announcements = ToLiveAnnouncements(posts) };
         state.Validate();
+        return (savedRace, state);
+    }
+
+    private async Task ProjectPreDrawAsync(CompetitionDetails race, bool publish, bool offer)
+    {
+        var (savedRace, state) = await ReadPreDrawAsync(race, publish);
+        AdoptPreDraw(savedRace, state, offer);
+    }
+
+    private void AdoptPreDraw(CompetitionDetails savedRace, LivePreDraw state, bool offer)
+    {
         EnsureLiveLedger();
         _liveVersion = state.Version;
-        _publishEntries = publish;
+        _publishEntries = state.EntriesPublished;
         _preDrawCompetition = savedRace;
-        _livePreDraw = state; _liveSnapshot = null; _liveObservedTiming = null; LiveCompetitionId = race.Id;
-        if (offer) { _livePanel?.OfferPreDraw(race.Id, state, _liveLedger!.Name); }
+        _livePreDraw = state; _liveSnapshot = null; _liveObservedTiming = null; LiveCompetitionId = savedRace.Id;
+        if (offer) { _livePanel?.OfferPreDraw(savedRace.Id, state, _liveLedger!.Name); }
         UpdateAnnouncementAvailability();
+    }
+
+    private async Task EndPanelAsync()
+    {
+        var previous = _livePanel;
+        _livePanel = null;
+        _controlReview = null;
+        _controlChannels = [];
+        _liveSnapshot = null; _livePreDraw = null; _preDrawCompetition = null; _publishEntries = false;
+        LiveCompetitionId = null;
+        ReleaseLiveDestination();
+        if (previous is not null) { await previous.DisposeAsync(); }
     }
 
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Read-only live projection requests cannot crash timing capture.")]
@@ -162,7 +194,8 @@ public sealed partial class MainViewModel
         if (_livePanel is not null) { await _livePanel.DisposeAsync(); }
         foreach (var channel in LiveChannels) { channel.Update(new(channel.Kind, new(PublisherState.Stopped), null)); }
         _controlChannels = [];
-        _livePanel = new ControlPanelProcess();
+        _liveGeneration = workspace.Session.Generation;
+        _livePanel = new ControlPanelProcess(LaunchLivePanel) { SeriesId = workspace.Session.Series?.Id };
         _lastPdfOffer = null;
         _preparedPdfInputs = null;
         _nextPdfOffer = default;
@@ -194,7 +227,6 @@ public sealed partial class MainViewModel
         };
         var suffix = OperatingSystem.IsWindows() ? ".exe" : "";
         var path = Path.Combine(AppContext.BaseDirectory, "LiveTiming", "ControlPanel", "OpenSkiTime.LiveTiming.ControlPanel" + suffix);
-        if (!File.Exists(path)) { throw new IOException("Live timing control panel executable missing."); }
         await _livePanel.StartAsync(path, LiveSettings());
         if (LiveCompetitionId is { } id)
         {
@@ -299,6 +331,7 @@ public sealed partial class MainViewModel
     }
     private void ApplyLivePanelState(ControlPanelOutput state, bool updateError = true)
     {
+        _controlReview = state.Review;
         _controlChannels = state.Channels.Select(x => new AiControl.LiveChannelStatus(x.Kind.ToString(), x.Health.State.ToString(),
             PublicLink(x.Health.PublicUrl), x.Health.Error is not null)).ToArray();
         foreach (var channel in LiveChannels)
@@ -317,6 +350,11 @@ public sealed partial class MainViewModel
         if (_livePanel is null || _liveDisposed) { return; }
         try
         {
+            if (_liveGeneration != workspace.Session.Generation)
+            {
+                if (_liveControlGate.CurrentCount > 0) { _ = RunLiveControlAsync(EndPanelAsync); }
+                return;
+            }
             ApplyLivePanelState(_livePanel.State, _livePanel.IsConnected);
             if (!_livePanel.IsConnected)
             {
@@ -339,8 +377,9 @@ public sealed partial class MainViewModel
                     return;
                 }
             }
-            if (LiveCompetitionId != TimingCompetition?.Id && DateTimeOffset.UtcNow >= _liveSwitchRetryAt)
+            if (LiveCompetitionId != TimingCompetition?.Id)
             {
+                if (_liveControlGate.CurrentCount == 0 || DateTimeOffset.UtcNow < _liveSwitchRetryAt) { return; }
                 LiveCompetitionId = TimingCompetition?.Id; _liveSnapshot = null;
                 _livePanel.ClearSnapshot();
                 _lastPdfOffer = null;
@@ -394,6 +433,7 @@ public sealed partial class MainViewModel
     }
     private void ReleaseLiveDestination()
     {
+        _controlReview = null;
         _liveDestination?.Dispose();
         _liveDestination = null;
         workspace.Session.Published = null;

@@ -9,7 +9,7 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
     Func<ControlView, CommandTarget, CancellationToken, Task>? navigate = null, IWeatherService? weather = null,
     IFisEventService? fis = null, IRegistrationLookup? registrations = null, Func<FisPointsList?>? loadedList = null,
     CaptureService? capture = null, Func<TimingControl, CancellationToken, Task>? timingControl = null,
-    ControlSubmissions? submissions = null) : IControlDispatcher
+    ControlSubmissions? submissions = null, ControlLive? live = null) : IControlDispatcher
 {
     public string? SeriesName => reads.SeriesName;
 
@@ -52,6 +52,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareAsync(client, command, request, token), ct); }
         if (command.Name is "pdf.generate" or "pdf.regenerate")
         { return coordinator.SubmitPdfAsync(client, request, token => PrepareAsync(client, command, request, token), reads.Files, ct); }
+        if (command.Area == "live" && command.Name is not ("live.publish" or "live.withdraw"))
+        { return coordinator.SubmitLocalAsync(client, request, token => PrepareAsync(client, command, request, token), ct); }
         if (command.Name is "results.export" or "results.replace" or "report.export" or "report.replace")
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareAsync(client, command, request, token), ct); }
         if (command.Name is "backups.configure" or "categories.store")
@@ -123,13 +125,19 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         var args = new CommandArguments(command, request.Arguments);
         if (request.Id != args.RequestId) { throw CommandArguments.Invalid("The request IDs do not match."); }
         if (command.Area == "pdf" || command.Name is "live.publish" or "live.withdraw")
-        { return await reads.PreparePdfAsync(client.Instance, command, args, ct); }
+        {
+            var pdf = await reads.PreparePdfAsync(client.Instance, command, args, ct);
+            return command.Name == "live.publish" || command.Name == "pdf.rename" && pdf.Risk == RiskClass.Approval
+                ? reads.ReviewDocument(pdf, live) : pdf;
+        }
+        if (command.Area is "live" or "announcements")
+        { return await reads.PrepareLiveAsync(client.Instance, command, args, live, ct); }
         if (command.Name is "import.apply" or "import.add")
         { return await ImportTable.PrepareAsync(client.Instance, command, args, workspace, reads.Files, ct); }
         if (command.Area == "raceinfo" || command.Name == "weather.apply")
         { return await PrepareRaceInformationAsync(client.Instance, command, args, ct); }
         if (command.Name == "copy.apply")
-        { return await RaceCopies.PrepareAsync(client.Instance, command, args, workspace, reads, ct); }
+        { return await RaceCopies.PrepareAsync(client.Instance, command, args, workspace, reads, live, ct); }
         if (command.Name == "skialp.import")
         { return await reads.TestImport.PrepareAsync(client.Instance, command, args, workspace, reads.Files, ct); }
         if (command.Name is "fis.apply" or "fis.save" or "fis.course")
@@ -176,7 +184,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
                 var change = Plan(new(EditorKind.Competition, affected, affected), "Save competition", values.ShortLabel,
                     (context, token) => workspace.SaveCompetitionAsync(race?.Id, values, series.Revision, shareCourse, shareTd, context, token));
                 return race is not null && LiveDestination.Changes(race.Values, values)
-                    ? LiveDestinationGuard.Protect(workspace, change, race.Id) : change;
+                    ? LiveDestinationGuard.ReviewEdit(workspace, change, reads, live,
+                        new Dictionary<Guid, CompetitionValues> { [race.Id] = values }) : change;
             }
             case "competitions.remove":
             {

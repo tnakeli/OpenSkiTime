@@ -34,6 +34,7 @@ public static partial class CommandCatalogue
         .. Results(),
         .. Reports(),
         .. Pdfs(),
+        .. LiveChanges(),
 
         new("series.show", RiskClass.Read, "Shows the open event series.",
             "name, location, organizer, dates, nation, season and the number of races and competitors."),
@@ -115,7 +116,7 @@ public static partial class CommandCatalogue
             s_competition with { Required = false, Description = "The race whose reports are listed too: its short name, FIS codex or ID." }),
 
         new("live.status", RiskClass.Read, "Tells the state of live timing.",
-            "the published race and each channel’s state, public address and error indicator."),
+            "published race, channel health, public links, pre-draw entry visibility and radio settings. Use its basis for Live actions."),
         new("announcements.list", RiskClass.Read, "Lists the announcements shown on the live page of a race.",
             "text, when and by whom it was posted.", s_competition),
 

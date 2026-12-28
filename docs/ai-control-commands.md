@@ -1832,6 +1832,171 @@ Withdraw a document from Local and Cloud publication.
 - `--competition` (Text, optional) Competition from pdf.status. Omit for series scope.
 - `--report` (Text, required) Report ID from pdf.status.
 
+## `live.open`
+
+Open the Live panel for a pre-draw race or the competition open in Timing.
+
+**Change** · `openskitime live open`
+
+**Response** · Local request recorded. Check live.status for the worker and server state.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from live.status in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+
+## `live.start`
+
+Start a channel at its reviewed address. Local and Cloud follow the series. FIS is for this competition only.
+
+**Approval** · `openskitime live start`
+
+**Response** · Local request recorded. Check live.status for the worker and server state.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from live.status in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--channel` (Choice, required, Local / Cloud / FIS) Choose an operator-configured channel.
+
+## `live.stop`
+
+Stop a channel. Its existing public page may remain available.
+
+**Change** · `openskitime live stop`
+
+**Response** · Local request recorded. Check live.status for the worker and server state.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from live.status in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--channel` (Choice, required, Local / Cloud / FIS) Choose an operator-configured channel.
+
+## `live.refresh`
+
+Refresh a running channel within its existing publication scope.
+
+**Change** · `openskitime live refresh`
+
+**Response** · Local request recorded. Check live.status for the worker and server state.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from live.status in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--channel` (Choice, required, Local / Cloud / FIS) Choose an operator-configured channel.
+
+## `live.delete`
+
+Remove the current public session and its data.
+
+**Approval** · `openskitime live delete`
+
+**Response** · Local request recorded. Check live.status for the worker and server state.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from live.status in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--channel` (Choice, required, Local / Cloud) Choose an operator-configured channel.
+
+## `live.delete-all`
+
+Delete all data in this public session, including documents and results.
+
+**Approval** · `openskitime live delete-all`
+
+**Response** · Local request recorded. Check live.status for the worker and server state.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from live.status in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--channel` (Choice, required, Local / Cloud) Choose an operator-configured channel.
+
+## `live.entries`
+
+Publish the pre-draw entry list on Local and Cloud.
+
+**Approval** · `openskitime live entries`
+
+**Response** · Local request recorded. Check live.status for the worker and server state.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from live.status in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+
+## `live.hide-entries`
+
+Withdraw the pre-draw entry list.
+
+**Change** · `openskitime live hide-entries`
+
+**Response** · Local request recorded. Check live.status for the worker and server state.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from live.status in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+
+## `live.radio`
+
+Save this competition's race radio settings. Provider credentials and service region stay in the application.
+
+**Approval** · `openskitime live radio`
+
+**Response** · Local request recorded. Check live.status for the worker and server state.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from live.status in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--local` (YesNo, optional) Enable commentary on Local.
+- `--cloud` (YesNo, optional) Enable commentary on Cloud.
+- `--budget` (Text, optional) Competition budget in USD, 0 to 1000. Use a decimal point.
+- `--llm` (Choice, optional, openai / gemini / simulation) Commentary provider.
+- `--llm-model` (Text, optional) Commentary model from the panel's price list.
+- `--tts` (Choice, optional, azure / google / google-gemini / elevenlabs / openai / simulation) Voice provider.
+- `--tts-model` (Text, optional) Speech model from the panel.
+- `--voice-a` (Text, optional) First voice name or ID.
+- `--voice-b` (Text, optional) Second voice name or ID.
+- `--curation` (YesNo, optional) Use curation.
+- `--context` (Text, optional) Event context, up to 2000 characters.
+- `--notes` (Text, optional) Curation notes, up to 1000 characters.
+- `--lexicon` (Text, optional) Pronunciations, separate lines with a literal backslash and n.
+- `--music` (Text, optional) Absolute local folder of authorized MP3 files, or remove. Omit to keep the operator's choice.
+
+## `announcements.post`
+
+Publish an announcement for the selected race.
+
+**Approval** · `openskitime announcements post`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from announcements.list for this competition in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--text` (Text, required) One line of up to 250 characters.
+
+## `announcements.clear`
+
+Withdraw one active announcement, preserving its history.
+
+**Change** · `openskitime announcements clear`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from announcements.list for this competition in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--announcement` (Text, required) ID from announcements.list.
+
+## `announcements.clear-all`
+
+Withdraw all reviewed announcements for the race.
+
+**Approval** · `openskitime announcements clear-all`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from announcements.list for this competition in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+
 ## `series.show`
 
 Shows the open event series.
@@ -2121,7 +2286,7 @@ Tells the state of live timing.
 
 **Read** · `openskitime live status`
 
-**Response** · The published race and each channel’s state, public address and error indicator.
+**Response** · Published race, channel health, public links, pre-draw entry visibility and radio settings. Use its basis for Live actions.
 
 ## `announcements.list`
 

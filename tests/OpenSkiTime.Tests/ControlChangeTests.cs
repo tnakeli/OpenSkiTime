@@ -67,7 +67,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         _requests = new(_workspace, () => !_skipApprovals, new LocalCommandHistory(_root.FullName));
         ChangeRequests? Access() => _allow ? _requests : null;
         var decoders = new AlgeDecoderFactory();
-        var reads = new ReadDispatcher(_workspace, decoders, new SqliteAuditTrailReader(decoders), _ => new DesktopStatus(),
+        var reads = new ReadDispatcher(_workspace, decoders, new SqliteAuditTrailReader(decoders), _ => new DesktopStatus { Live = _panel },
             ReportStatusService.GetStatus, Access, new ControlFiles(Path.Combine(_root.FullName, "settings"),
                 () => _workspace.FilePath, () => _backup.Directory),
             new ControlPreferences(() => _backup,
@@ -112,7 +112,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
             (operation, ct) => operation.Execute(ct),
             (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }, _weather, _fis, _registrations,
             submissions: new((dispatch, token) => dispatch.SendAsync(_uploads, "synthetic", token),
-                (id, token) => _uploads.PollAsync(id, "synthetic", token))));
+                (id, token) => _uploads.PollAsync(id, "synthetic", token)), live: new(OperateLiveAsync)));
     }
 
     public async ValueTask DisposeAsync()
@@ -355,6 +355,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         await CheckFisPointsAsync();
         await CheckStartListsAsync();
         await CheckPdfCommandsAsync();
+        await CheckLiveCommandsAsync();
         await CheckForerunnerSheetAsync();
         await CheckTimingSheetsAsync();
         Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read && c.Area != "timing")

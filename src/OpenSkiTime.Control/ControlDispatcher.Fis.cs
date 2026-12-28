@@ -124,7 +124,7 @@ public sealed partial class ControlDispatcher
                 $"{series.Values.Name} → {preview.Event.Name} · {preview.Event.Location} · {preview.Races.Count} races",
                 ReadQuery.Digest(new { basis, preview }), new(EditorKind.Import),
                 (context, token) => workspace.ApplyCalendarAsync(preview.Event, preview.Races, series.Revision, context, token));
-            return LiveDestinationGuard.Protect(workspace, merge, LiveDestination.CalendarChanges(series, preview.Races));
+            return LiveDestinationGuard.ReviewEdit(workspace, merge, reads, live, LiveDestination.CalendarChanges(series, preview.Races));
         }
         CompetitionValues values;
         if (command.Name == "fis.course")
@@ -143,6 +143,7 @@ public sealed partial class ControlDispatcher
             ReadQuery.Digest(new { basis, operation, values }), new(EditorKind.Competition, race?.Id, race?.Id),
             (context, token) => workspace.SaveCompetitionAsync(race?.Id, values, series.Revision, context, token));
         return race is not null && LiveDestination.Changes(race.Values, values)
-            ? LiveDestinationGuard.Protect(workspace, change, race.Id) : change;
+            ? LiveDestinationGuard.ReviewEdit(workspace, change, reads, live,
+                new Dictionary<Guid, CompetitionValues> { [race.Id] = values }) : change;
     }
 }

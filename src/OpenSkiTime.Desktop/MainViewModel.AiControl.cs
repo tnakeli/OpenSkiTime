@@ -52,7 +52,7 @@ public sealed partial class MainViewModel
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync,
                 new WeatherBrowseClient(_informationHttp), new FisEventService(_informationHttp, _fisStore.ReadApiKey),
                 new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey), () => _fisList, Capture, TimingFromClientAsync,
-                new(UploadFromClientAsync, CheckSubmissionFromClientAsync));
+                new(UploadFromClientAsync, CheckSubmissionFromClientAsync), new(LiveFromClientAsync));
             _control = new ControlHost(_uiPreferences.LocalDirectory, dispatcher);
             SetAccess(changes, skipApprovals);
             AiControlEnabled = true;
@@ -434,7 +434,7 @@ public sealed partial class MainViewModel
     {
         if (command == "timing.clocks") { return new() { Warnings = _controlAlerts }; }
         if (command == "series.recent") { return new() { RecentFiles = _recentSeriesStore.RecordedPaths() }; }
-        if (command == "live.status") { return new() { Channels = _controlChannels }; }
+        if (command == "live.status") { return new() { Channels = _controlChannels, Live = _controlReview }; }
         if (command == "competitions.checklist")
         {
             var saved = _reportDefaultsStore.Load();
