@@ -134,7 +134,7 @@ public partial class MainWindow : Window
         => RebuildRecentMenu();
 
     // The tabs of SettingsView in their order; About is always the last one.
-    internal static readonly string[] SettingsTabs = ["API keys", "Timing devices", "Timing report", "Live timing", "Backups", "About"];
+    internal static readonly string[] SettingsTabs = ["API keys", "Timing devices", "Timing report", "Live timing", "Backups", "AI control", "About"];
 
     // File and Settings menus of the title bar. Recent files are a submenu of File.
     private void BuildTitleMenus()

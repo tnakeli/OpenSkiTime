@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace OpenSkiTime.Control;
+namespace OpenSkiTime.AiControl;
 
 /// <summary>What the application and its clients must agree on.</summary>
 public static class ControlProtocol

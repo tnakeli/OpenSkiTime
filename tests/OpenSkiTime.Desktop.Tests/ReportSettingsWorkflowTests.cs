@@ -17,7 +17,7 @@ namespace OpenSkiTime.Tests;
 public partial class DesktopWorkflowTests
 {
     // About is always the last tab.
-    private static readonly string[] s_reportSettingsTabs = ["API keys", "Timing devices", "Timing report", "Live timing", "Backups", "About"];
+    private static readonly string[] s_reportSettingsTabs = ["API keys", "Timing devices", "Timing report", "Live timing", "Backups", "AI control", "About"];
     private static readonly string[] s_reportSettingsCalls = ["equipment", "upload", "upload"];
     [Fact]
     public void CloudDeviceCannotBeReusedAsAnIndependentTimingSystem()

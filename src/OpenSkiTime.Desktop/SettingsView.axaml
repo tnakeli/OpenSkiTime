@@ -248,6 +248,25 @@
      </Border>
     </Grid>
    </TabItem>
+   <TabItem Header="AI control">
+    <StackPanel Classes="tabPage">
+     <Border Classes="card">
+      <StackPanel Spacing="{DynamicResource FormGap}">
+       <Grid Classes="cardHeader"><TextBlock Text="Local access to race data" Classes="cardTitle"/></Grid>
+       <TextBlock Text="Allow programs running under your account to read saved race data and follow live timing through the CLI or MCP." TextWrapping="Wrap"/>
+       <TextBlock Classes="supportingText" TextWrapping="Wrap"
+                  Text="Your AI client may send personal data to its provider. Check its privacy settings before enabling access. You are responsible for the data you share."/>
+       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel VerticalAlignment="Center">
+         <TextBlock Name="AiControlStatusText" Text="{Binding AiControlStatus}" TextWrapping="Wrap"/>
+         <SelectableTextBlock Text="{Binding AiControlInstance}" IsVisible="{Binding AiControlEnabled}" Classes="supportingText"/>
+        </StackPanel>
+        <Button Grid.Column="1" Name="ToggleAiControlButton" Classes="primaryAction" Content="{Binding AiControlAction}" Command="{Binding ToggleAiControlCommand}"/>
+       </Grid>
+      </StackPanel>
+     </Border>
+    </StackPanel>
+   </TabItem>
    <!-- About stays the last tab; add new tabs above it (MainViewModel.AboutSettingsTab, MainWindow.SettingsTabs). -->
    <TabItem Header="About">
     <StackPanel Name="AboutPanel" Classes="tabPage">

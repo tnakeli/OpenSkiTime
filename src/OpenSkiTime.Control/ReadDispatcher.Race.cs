@@ -2,7 +2,7 @@ using System.Globalization;
 using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
-namespace OpenSkiTime.Control;
+namespace OpenSkiTime.AiControl;
 
 public sealed partial class ReadDispatcher
 {
@@ -98,7 +98,7 @@ public sealed partial class ReadDispatcher
                 info.Runs.Select(x => new RaceSetupChecklist.RunPeople(x.Number, x.CourseSetter.LastName, x.Forerunners?.Count ?? 0)).ToArray()),
             runs = RaceSetupChecklist.Runs(info.Runs.Select(x => new RaceSetupChecklist.RunCourse(x.Number, Number(x.Gates), Number(x.TurningGates),
                 x.StartTime, x.Course, Number(x.StartAltitude), Number(x.FinishAltitude), Number(x.Drop), Number(x.Length), x.Homologation)).ToArray(), fis),
-            timingReport = desktop().TimingReportSetup
+            timingReport = desktop(query.Name).TimingReportSetup
         });
     }
 

@@ -1,4 +1,4 @@
-namespace OpenSkiTime.Control;
+namespace OpenSkiTime.AiControl;
 
 /// <summary>What a command may do without asking the operator.</summary>
 public enum RiskClass

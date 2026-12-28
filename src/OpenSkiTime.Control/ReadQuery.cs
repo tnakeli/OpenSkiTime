@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using OpenSkiTime.Domain;
 
-namespace OpenSkiTime.Control;
+namespace OpenSkiTime.AiControl;
 
 /// <summary>What an answer was read from. Never use a revision by itself to identify an event or run.</summary>
 internal sealed record ReadBasis(Guid Instance, long Generation, Guid? Series, long? SeriesRevision,

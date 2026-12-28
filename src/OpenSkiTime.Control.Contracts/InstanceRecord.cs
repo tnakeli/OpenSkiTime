@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace OpenSkiTime.Control;
+namespace OpenSkiTime.AiControl;
 
 /// <summary>
 /// How a client finds a running application: one file for each instance in the user's local data folder, there only while

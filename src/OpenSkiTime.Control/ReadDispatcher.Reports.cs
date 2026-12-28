@@ -2,7 +2,7 @@ using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Timing;
 
-namespace OpenSkiTime.Control;
+namespace OpenSkiTime.AiControl;
 
 public sealed partial class ReadDispatcher
 {

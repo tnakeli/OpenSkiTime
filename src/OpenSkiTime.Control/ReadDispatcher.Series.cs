@@ -1,6 +1,6 @@
 using OpenSkiTime.Domain;
 
-namespace OpenSkiTime.Control;
+namespace OpenSkiTime.AiControl;
 
 public sealed partial class ReadDispatcher
 {

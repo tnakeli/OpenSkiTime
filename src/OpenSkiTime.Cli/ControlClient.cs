@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.IO.Pipes;
-using OpenSkiTime.Control;
+using OpenSkiTime.AiControl;
 
 namespace OpenSkiTime.Cli;
 

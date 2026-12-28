@@ -3,7 +3,7 @@ using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 using OpenSkiTime.Cli;
-using OpenSkiTime.Control;
+using OpenSkiTime.AiControl;
 using Xunit;
 
 namespace OpenSkiTime.Tests;

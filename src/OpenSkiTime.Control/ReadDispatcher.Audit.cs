@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using OpenSkiTime.Application;
 
-namespace OpenSkiTime.Control;
+namespace OpenSkiTime.AiControl;
 
 public sealed partial class ReadDispatcher
 {

@@ -3,7 +3,7 @@ using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
-namespace OpenSkiTime.Control;
+namespace OpenSkiTime.AiControl;
 
 public interface IControlDispatcher
 {
@@ -19,9 +19,12 @@ public sealed class ControlHost : IAsyncDisposable
     private readonly IControlDispatcher _dispatcher;
     private readonly Task[] _slots;
     private int _connected;
+    private long _lastConnectedAt;
 
     public InstanceRecord Record { get; }
     public int Connections => Volatile.Read(ref _connected);
+    public DateTimeOffset? LastConnection => Interlocked.Read(ref _lastConnectedAt) is > 0 and var ticks
+        ? new DateTimeOffset(ticks, TimeSpan.Zero) : null;
     public bool IsRunning => !_stop.IsCancellationRequested;
 
     public ControlHost(string localData, IControlDispatcher dispatcher)
@@ -117,6 +120,7 @@ public sealed class ControlHost : IAsyncDisposable
         if (error is not null) { return; }
 
         Interlocked.Increment(ref _connected);
+        Interlocked.Exchange(ref _lastConnectedAt, DateTimeOffset.UtcNow.UtcTicks);
         try
         {
             var request = await channel.ReadAsync(json.ControlRequest, ControlProtocol.MaxRequestBytes, timeout, handshake.Token);

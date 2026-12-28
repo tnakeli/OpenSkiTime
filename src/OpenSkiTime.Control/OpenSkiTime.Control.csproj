@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>OpenSkiTime.AiControl</RootNamespace>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../OpenSkiTime.Control.Contracts/OpenSkiTime.Control.Contracts.csproj" />
     <ProjectReference Include="../OpenSkiTime.Application/OpenSkiTime.Application.csproj" />

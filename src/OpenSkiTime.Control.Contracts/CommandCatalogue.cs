@@ -1,4 +1,4 @@
-namespace OpenSkiTime.Control;
+namespace OpenSkiTime.AiControl;
 
 /// <summary>Every command of this version, in the order they are listed.</summary>
 public static class CommandCatalogue

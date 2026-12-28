@@ -137,6 +137,7 @@ public sealed partial class MainViewModel
         if (_livePanel?.IsConnected == true) { return; }
         if (_livePanel is not null) { await _livePanel.DisposeAsync(); }
         foreach (var channel in LiveChannels) { channel.Update(new(channel.Kind, new(PublisherState.Stopped), null)); }
+        _controlChannels = [];
         _livePanel = new ControlPanelProcess();
         _lastPdfOffer = null;
         _preparedPdfInputs = null;
@@ -264,6 +265,8 @@ public sealed partial class MainViewModel
     }
     private void ApplyLivePanelState(ControlPanelOutput state, bool updateError = true)
     {
+        _controlChannels = state.Channels.Select(x => new AiControl.LiveChannelStatus(x.Kind.ToString(), x.Health.State.ToString(),
+            PublicLink(x.Health.PublicUrl), x.Health.Error is not null)).ToArray();
         foreach (var channel in LiveChannels)
         {
             var health = state.Channels.FirstOrDefault(x => x.Kind == channel.Kind);

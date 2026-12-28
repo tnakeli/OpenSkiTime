@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
-namespace OpenSkiTime.Control;
+namespace OpenSkiTime.AiControl;
 
 /// <summary>Reads and writes messages, one JSON value on each line. The length of a message is limited while it is read.</summary>
 public sealed class MessageChannel(Stream stream)

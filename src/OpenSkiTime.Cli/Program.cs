@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.Json;
-using OpenSkiTime.Control;
+using OpenSkiTime.AiControl;
 using static OpenSkiTime.Control.CommandArguments;
 
 namespace OpenSkiTime.Cli;

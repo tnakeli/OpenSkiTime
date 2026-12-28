@@ -3,7 +3,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using OpenSkiTime.Application;
 using OpenSkiTime.Cli;
-using OpenSkiTime.Control;
+using OpenSkiTime.AiControl;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Persistence;
@@ -22,7 +22,7 @@ public sealed class ControlReadTests : IDisposable
     public void Dispose() => _folder.Delete(true);
 
     private ControlHost Start(SeriesWorkspace workspace) => new(_folder.FullName, new ReadDispatcher(workspace,
-        _decoders, new SqliteAuditTrailReader(_decoders), () => new DesktopStatus(), ReportStatusService.GetStatus));
+        _decoders, new SqliteAuditTrailReader(_decoders), _ => new DesktopStatus(), ReportStatusService.GetStatus));
 
     private Task<ControlReply> Send(string name, object? args = null) =>
         new ControlClient(_folder.FullName, "cli", "test", "1").SendAsync(null,

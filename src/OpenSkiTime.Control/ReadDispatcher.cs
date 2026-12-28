@@ -1,7 +1,7 @@
 using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
-namespace OpenSkiTime.Control;
+namespace OpenSkiTime.AiControl;
 
 public sealed record DeviceStatus(string Role, string Device, string Connection, int Channel, bool Receiving, DateTimeOffset? LastImpulse);
 public sealed record LiveChannelStatus(string Channel, string State, string? PublicAddress, bool HasError);
@@ -17,7 +17,7 @@ public sealed record DesktopStatus
 }
 
 public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDecoderFactory decoders,
-    IControlAuditReader audit, Func<DesktopStatus> desktop,
+    IControlAuditReader audit, Func<string, DesktopStatus> desktop,
     Func<PdfReportSource, PdfReportDescriptor, PdfReportStatus> pdfStatus) : IControlDispatcher
 {
     public string? SeriesName => workspace.Session.Series?.Values.Name;
@@ -50,13 +50,13 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
     private async Task<ControlReply> ReadAsync(ReadQuery query, RaceSession session, ControlCommand command, CancellationToken ct)
     {
         if (query.Name == "app.status") { return Status(query, session); }
-        if (query.Name == "series.recent") { return query.Answer(new { files = desktop().RecentFiles }); }
+        if (query.Name == "series.recent") { return query.Answer(new { files = desktop(query.Name).RecentFiles }); }
         if (query.Name == "devices.list")
         {
-            var state = desktop();
+            var state = desktop(query.Name);
             return query.Answer(new { state.Devices, state.Ports });
         }
-        if (query.Name == "live.status") { return query.Answer(new { session.Published, desktop().Channels }); }
+        if (query.Name == "live.status") { return query.Answer(new { session.Published, desktop(query.Name).Channels }); }
         if (session.Series is null) { throw new ControlException(ControlErrors.Blocked, "Open an event series in OpenSkiTime first."); }
         var readers = Interlocked.Increment(ref _reading);
         try
@@ -88,7 +88,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
         var support = workspace.Auxiliary;
         var timing = new
         {
-            active = primary?.IsActive ?? false, stopping = primary?.IsStopping ?? false,
+            active = primary?.IsActive ?? false, receiving = primary?.IsReceiving ?? false, stopping = primary?.IsStopping ?? false,
             pending = primary?.Pending ?? 0, fault = primary?.Fault is not null,
             roles = support is null ? [] : Enum.GetValues<AuxiliaryTimingRole>().Select(support.State)
                 .Select(x => new { x.Role, x.ListId, x.IsActive, x.IsReceiving, x.Pending, fault = x.Fault is not null }).ToArray()
