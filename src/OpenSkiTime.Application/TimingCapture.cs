@@ -206,10 +206,10 @@ public static class TimingSignals
 // This object belongs to exactly one series session. Device work never uses the UI synchronization context.
 // One capture may read several device connections. Each has its own session and raw journal; one writer loop
 // commits every packet durably, in arrival order, before decoding and automatic assignment.
-public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory decoders, RaceEnvironment? environment = null) : IAsyncDisposable
+public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFactory decoders, RaceEnvironment? environment = null) : IAsyncDisposable
 {
     private readonly RaceEnvironment _environment = environment ?? RaceEnvironment.System;
-    private sealed record CaptureInput(TransportPacket? Packet = null, int Source = 0, RunChange? Change = null);
+    private sealed record CaptureInput(TransportPacket? Packet = null, int Source = 0, RunChange? Change = null, ClientBoundary? Boundary = null);
     private sealed record RunChange(Guid ListId, TaskCompletionSource Completion);
     private readonly RunningTimingClock _runningClock = new((environment ?? RaceEnvironment.System).Clock);
     private readonly OrderedGate _state = new(GateLevel.Timing);
@@ -328,6 +328,25 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
     }
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    private static async Task DeliverReceivedAsync(ITimingSource[] sources, CancellationToken ct)
+    {
+        // Input a source already received (a device helper's buffer) belongs to the run being left: it is queued first.
+        foreach (var ordered in sources.OfType<IOrderedTimingSource>())
+        {
+            try { await ordered.DeliverReceivedAsync(ct).WaitAsync(TimeSpan.FromSeconds(10), ct); }
+            catch (TimeoutException ex)
+            {
+                throw new SeriesFileException("The timing source did not deliver the input it already received; the run was not changed. Check the source in Settings and try again.",
+                    new TimingInputUndeliveredException("The timing source did not answer.", ex));
+            }
+            catch (IOException ex)
+            {
+                throw new SeriesFileException("The timing source was interrupted; the run was not changed. " + ex.Message,
+                    new TimingInputUndeliveredException(ex.Message, ex));
+            }
+        }
+    }
+
     public async Task SelectRunAsync(Guid listId, CancellationToken ct = default)
     {
         if (IsActive)
@@ -337,21 +356,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
             { throw new SeriesFileException("The timing source needs attention in Settings before changing runs."); }
             // The change belongs to this capture: the one whose sources are flushed below.
             var queue = _queue!; var writer = _writer!; var sources = _sources;
-            // Input a source already received (a device helper's buffer) belongs to the run being left: it is queued first.
-            foreach (var ordered in sources.OfType<IOrderedTimingSource>())
-            {
-                try { await ordered.DeliverReceivedAsync(ct).WaitAsync(TimeSpan.FromSeconds(10), ct); }
-                catch (TimeoutException ex)
-                {
-                    throw new SeriesFileException("The timing source did not deliver the input it already received; the run was not changed. Check the source in Settings and try again.",
-                        new TimingInputUndeliveredException("The timing source did not answer.", ex));
-                }
-                catch (IOException ex)
-                {
-                    throw new SeriesFileException("The timing source was interrupted; the run was not changed. " + ex.Message,
-                        new TimingInputUndeliveredException(ex.Message, ex));
-                }
-            }
+            await DeliverReceivedAsync(sources, ct);
             if (!ReferenceEquals(queue, _queue))
             { throw new SeriesFileException("Timing capture was restarted while the run was changing; the run was not changed. Try again."); }
             var change = new RunChange(listId, NewSignal());
@@ -565,6 +570,11 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         RunChange? change = null;
         await foreach (var input in queue.Reader.ReadAllAsync())
         {
+            if (input.Boundary is { } boundary)
+            {
+                await DecideBoundaryAsync(boundary, change is not null);
+                continue;
+            }
             if (input.Change is { } requested)
             {
                 if (change is not null) { requested.Completion.TrySetException(new DomainValidationException("A run change is already waiting for the current device message.")); }
@@ -611,6 +621,7 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
                 await _state.WaitAsync();
                 try
                 {
+                    if (IsStopping) { throw new DomainValidationException("Capture is stopping. Open the run after it has stopped."); }
                     if (RaceFlow.OnCourse(_snapshot!).Count > 0)
                     { throw new DomainValidationException("Competitors are still on course. Finish or classify them before switching the active timing run."); }
                     var data = await store.ReadTimingAsync(change.ListId);
@@ -1330,13 +1341,21 @@ public sealed class TimingWorkspace(ITimingStore store, ITimingDecoderFactory de
         { throw new DomainValidationException("Forerunners start in their listed order before the competitors. Change their order in Forerunners."); }
     }
 
-    public async Task ExpectAsync(int channel, int? bib, bool held = false, CancellationToken ct = default)
+    public Task ExpectAsync(int channel, int? bib, bool held = false, CancellationToken ct = default)
+        => SetPositionAsync(channel, bib, held, requireResumed: false, ct);
+
+    public Task ExpectFromClientAsync(int channel, int bib, CancellationToken ct = default)
+        => SetPositionAsync(channel, bib, held: false, requireResumed: true, ct);
+
+    private async Task SetPositionAsync(int channel, int? bib, bool held, bool requireResumed, CancellationToken ct)
     {
         await _state.WaitAsync(ct);
         try
         {
             if (_snapshot is null || channel < 0 || channel >= 2 + _list!.Plan.Competition.IntermediateCount)
             { throw new DomainValidationException("Choose a timing position in this run."); }
+            if (requireResumed && _held[channel])
+            { throw new TimingBlockedException("This position is on HOLD. Resume it before choosing the expected competitor."); }
             if (bib is not null && !RaceFlow.Expected(_snapshot, channel).Any(x => x.Bib == bib))
             { throw new DomainValidationException("Choose a competitor waiting at this timing position."); }
             _expected[channel] = held ? 0 : bib ?? 0; _held[channel] = held;

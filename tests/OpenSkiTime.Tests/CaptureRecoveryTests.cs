@@ -601,6 +601,84 @@ public sealed class CaptureRecoveryTests : IDisposable
         await timing.StopAsync();
     }
 
+    [Fact]
+    public async Task ClientStopSeesBufferedStartAndNeverReleasesHoldByExpectingABib()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("client-stop.ost"), 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        await timing.FollowStartOrderAsync(true);
+        var source = new BufferingSource();
+        await timing.StartAsync(source, AlgeOptions(), "Operator");
+        await timing.HoldAllAsync();
+        var bib = timing.Snapshot!.StartOrder.Single();
+        await Assert.ThrowsAsync<TimingBlockedException>(() => timing.ExpectFromClientAsync(0, bib));
+        Assert.True(timing.IsHeld(0));
+        await timing.ExpectAsync(0, null);
+        await timing.ExpectFromClientAsync(0, bib);
+        source.Receive(Page(Trigger(0, 10, 0, 1)));
+        var blocked = await Assert.ThrowsAsync<TimingBlockedException>(() => timing.StopFromClientAsync());
+        Assert.Contains("on course", blocked.Message, StringComparison.Ordinal);
+        Assert.True(timing.IsReceiving);
+        Assert.Single(RaceFlow.OnCourse(timing.Snapshot!));
+        await timing.ExpectAsync(1, bib); // The operator still releases HOLD by choosing a bib.
+        source.Receive(Page(Trigger(1, 10, 1, 0)));
+        await timing.StopFromClientAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(timing.IsActive);
+        Assert.Equal(TimingStatus.Finished, Assert.Single(timing.Snapshot!.Results).Status);
+        Assert.True(Assert.Single((await workspace.ReadTimingAsync(first.Id)).Sessions).CleanStop);
+    }
+
+    [Fact]
+    public async Task ClientStopWithUndeliveredInputDoesNotBlockOperatorStop()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("client-cancel.ost"), 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(first.Id);
+        var source = new BufferingSource { Interrupted = true };
+        await timing.StartAsync(source, AlgeOptions(), "Operator");
+        await Assert.ThrowsAsync<TimingBlockedException>(() => timing.StopFromClientAsync());
+        Assert.True(timing.IsReceiving);
+        source.Interrupted = false;
+        source.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = timing.StopFromClientAsync();
+        Assert.False(pending.IsCompleted);
+        await timing.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAsync<SeriesConflictException>(() => pending.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(timing.IsActive);
+    }
+
+    [Fact]
+    public async Task FailedAutomaticAssignmentInvalidatesQueuedClientStopEvenAfterStorageRetry()
+    {
+        var file = PathFor("client-retry.ost");
+        Guid listId;
+        await using (var setup = new SeriesWorkspace(new SqliteSeriesFileStore())) { listId = (await TimingStorageTests.SeedAsync(setup, file, 1)).Id; }
+        await using var session = await new SqliteSeriesFileStore().OpenAsync(file);
+        var store = new UncertainStore((ITimingStore)session, audit: true);
+        await using var timing = new TimingWorkspace(store, new AlgeDecoderFactory());
+        await timing.SelectRunAsync(listId);
+        await timing.FollowStartOrderAsync(true);
+        var source = new BufferingSource();
+        await timing.StartAsync(source, AlgeOptions(), "Operator");
+        source.Receive(Page(Trigger(0, 10, 0, 1)));
+        try
+        {
+            await Assert.ThrowsAsync<TimingBlockedException>(() => timing.StopFromClientAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.NotNull(timing.Fault);
+            Assert.True(timing.IsReceiving);
+        }
+        finally { timing.RetryStorage(); }
+        await ProcessedAsync(timing, 1);
+        await Assert.ThrowsAsync<TimingBlockedException>(() => timing.StopFromClientAsync());
+        Assert.Single(RaceFlow.OnCourse(timing.Snapshot!));
+        Assert.True(timing.IsReceiving);
+        await timing.StopAsync();
+        await Assert.ThrowsAsync<TimingBlockedException>(() => timing.StopFromClientAsync());
+    }
+
     // Holds received input until asked to deliver it, as the Timy USB helper's buffer can.
     private sealed class BufferingSource : ITimingSource, IOrderedTimingSource
     {
