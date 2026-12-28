@@ -8,6 +8,9 @@ public sealed partial class ReadDispatcher
 {
     private const RaceParts ReportParts = RaceParts.Reports | RaceParts.Timing | RaceParts.SupportingClocks;
 
+    private static ReadBasis ReportBasis(ReadBasis basis, TimingReportDefaults? settings) =>
+        basis with { Evidence = ReadQuery.Digest(new { basis.Evidence, settings }) };
+
     private static RunReportData[] ReportRuns(RaceReading reading)
     {
         var field = reading.Race.Competition.Values.Calendar?.Gender;
@@ -31,7 +34,8 @@ public sealed partial class ReadDispatcher
         var id = ReadQuery.Resolve(await workspace.ReadRaceIndexAsync(ct), name).Id;
         var reading = await workspace.ReadRaceViewAsync(id, ReportParts, decoders, ct);
         var race = reading.Race;
-        var basis = ResultsBasis(RaceBasis(new(instance, generation, null, null), reading, id, ReportParts), reading);
+        var settings = service.Settings();
+        var basis = ReportBasis(ResultsBasis(RaceBasis(new(instance, generation, null, null), reading, id, ReportParts), reading), settings);
         if (ReadQuery.Resolve(race.Series, name).Id != id || ReadQuery.Digest(basis) != args.Text("basis"))
         { throw ReadQuery.Conflict(); }
         var target = new CommandTarget(generation, race.Series.Id, id);
@@ -39,7 +43,7 @@ public sealed partial class ReadDispatcher
         var runs = ReportRuns(reading);
         var sources = runs.Select(x => x.Source).ToArray();
         var saved = race.TimingReport;
-        var (refreshed, stale) = ReportPreparation.Refresh(race.Series, race.Competition, saved, sources, service.Settings(), decoders, runs);
+        var (refreshed, stale) = ReportPreparation.Refresh(race.Series, race.Competition, saved, sources, settings, decoders, runs);
         PreparedChange Save(Func<ChangeOrigin, TimingReportDraft> draft) =>
             new(target, command.Risk, command.Summary, race.Competition.Values.Name, ReadQuery.Digest(basis), edit,
                 (context, token) => workspace.SaveTimingReportAsync(draft(context.Origin) with { Reviewed = false, CertifyFis = false },
@@ -65,6 +69,8 @@ public sealed partial class ReadDispatcher
             var updated = EditReport(draft, runs, command.Name, args);
             return Save(_ => updated);
         }
+        if (race.Competition.Values.RaceType != RaceType.Fis)
+        { throw new ControlException(ControlErrors.Blocked, "Club races have a timing report PDF only."); }
         if (reading.IsLive)
         { throw new ControlException(ControlErrors.Blocked, "Stop capture before certifying or exporting the timing report."); }
         if (command.Name is "report.export" or "report.replace")

@@ -33,6 +33,18 @@ public partial class DesktopWorkflowTests
             await using var client = new RaceClient(local, channel);
             await client.InitializeAsync();
             var basis = (await client.CallAsync("report.missing", race)).Basis!;
+            // A real local replay goes through the desktop connector, decoder, preview and acceptance.
+            var replayFile = Path.Combine(f.Folder, "timy.txt");
+            await File.WriteAllTextAsync(replayFile, "0001 C0 12:00:00.1234567\r\n");
+            var read = new { request_id = Guid.NewGuid(), basis, race.competition, run = 1, role = "B", source = "ReplayFile", path = replayFile };
+            await client.CallAsync("report.device", read);
+            await client.CallAsync("requests.wait", new { read.request_id, seconds = 10 });
+            var preview = await client.CallAsync("lookups.show", new { operation = read.request_id });
+            var source = preview.Result!.Value.GetProperty("rows")[0].GetProperty("proposed").GetProperty("source");
+            Assert.Equal("DeviceRead", source.GetProperty("method").GetString());
+            Assert.Contains("replay-sha256-", source.GetProperty("evidence").GetString(), StringComparison.Ordinal);
+            await client.CallAsync("report.apply", new { request_id = Guid.NewGuid(), basis, race.competition, operation = read.request_id, items = "1" });
+            basis = (await client.CallAsync("report.missing", race)).Basis!;
             await client.CallAsync("report.time", new { request_id = Guid.NewGuid(), basis, race.competition,
                 field = "Sync", time = "11:00:00.0000" });
             var draft = (await f.Workspace.ReadTimingReportAsync(f.CompetitionId))!.Values;

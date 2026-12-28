@@ -11,6 +11,25 @@ public sealed partial class ControlChangeTests
     private bool _skipApprovals;
     private TimingReportDefaults _reportSettings = TimingReportTests.ValidDraft().Defaults;
 
+    [Fact]
+    public async Task ClubReportsCanHaveDraftsButNeverAnXmlApprovalOrUpload()
+    {
+        _allow = true;
+        await Change("competitions.save", new
+        {
+            request_id = Guid.NewGuid(), basis = await Basis("competitions.list"), name = "Club", label = "SL",
+            date = "2026-12-01", discipline = "Slalom", type = "Club", runs = 1
+        });
+        var race = new { competition = "SL" };
+        await Change("report.refresh", new { request_id = Guid.NewGuid(), race.competition, basis = await Basis("report.missing", race) });
+        var request = new { request_id = Guid.NewGuid(), race.competition, basis = await Basis("report.missing", race) };
+        var answer = await Send("report.send", request, request.request_id);
+        Assert.Equal(ControlErrors.Blocked, answer.Error?.Code);
+        Assert.Contains("Club", answer.Error!.Message, StringComparison.Ordinal);
+        Assert.Null(_requests.First);
+        Assert.Empty(_uploads.Sent);
+    }
+
     private async Task CheckReportCommandsAsync()
     {
         const string competition = "SLW";

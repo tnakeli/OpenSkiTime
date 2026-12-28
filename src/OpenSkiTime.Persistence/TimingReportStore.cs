@@ -184,6 +184,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         if (row.Revision != draftRevision) { throw new DomainValidationException("Timing report changed; review the latest draft."); }
         var draft = Report(row).Values;
         var competition = await db.Competitions.SingleAsync(x => x.Id == competitionId, ct);
+        if (competition.RaceType != RaceType.Fis) { throw new DomainValidationException("Only a FIS competition can have timing report XML."); }
         var discipline = competition.Discipline switch { Discipline.Downhill => "DH", Discipline.SuperG => "SG", Discipline.GiantSlalom => "GS", Discipline.Slalom => "SL", _ => "" };
         if (draft.Header.Date != competition.Date || draft.Header.Discipline != discipline || draft.Header.Codex != competition.FisCode)
         { throw new DomainValidationException("Race metadata changed. Refresh the timing report header before approving."); }

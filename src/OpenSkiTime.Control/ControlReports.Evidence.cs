@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using OpenSkiTime.Application;
 using OpenSkiTime.Timing;
 
@@ -58,7 +57,7 @@ public sealed partial class ReadDispatcher
         var id = ReadQuery.Resolve(await workspace.ReadRaceIndexAsync(ct), name).Id;
         var reading = await workspace.ReadRaceViewAsync(id, ReportParts, decoders, ct);
         var race = reading.Race;
-        var basis = ResultsBasis(RaceBasis(new(instance, generation, null, null), reading, id, ReportParts), reading);
+        var basis = ReportBasis(ResultsBasis(RaceBasis(new(instance, generation, null, null), reading, id, ReportParts), reading), Reports.Settings());
         if (ReadQuery.Resolve(race.Series, name).Id != id || ReadQuery.Digest(basis) != args.Text("basis"))
         { throw ReadQuery.Conflict(); }
         var number = args.Number("run")!.Value;
@@ -78,7 +77,7 @@ public sealed partial class ReadDispatcher
         var existing = draft.Associations.Where(x => x.Run == number && x.Role == role).ToArray();
         return new(target, async token =>
         {
-            var (observations, image) = await Reports.ReadEvidenceAsync(target, role, date, file, device, finish?.Task, token);
+            var (observations, image) = await Reports.ReadEvidenceAsync(target, role, date, Files, file, device, finish?.Task, workspace.Environment, token);
             var matches = TimingEvidenceMatching.Match(targets, observations, tolerance, allowAdjacentDay: true);
             ReportProposal Row(EvidenceMatch match)
             {
@@ -118,18 +117,14 @@ public sealed partial class ControlReports
     }
 
     internal async Task<(IReadOnlyList<EvidenceTimestamp> Observations, TimingReportImage? Image)> ReadEvidenceAsync(
-        CommandTarget target, TimingReportImageRole role, DateOnly date, FilePreview? file, ReportDeviceRequest? device,
-        Task? finish, CancellationToken ct)
+        CommandTarget target, TimingReportImageRole role, DateOnly date, ControlFiles files, FilePreview? file, ReportDeviceRequest? device,
+        Task? finish, RaceEnvironment environment, CancellationToken ct)
     {
         if (device is not null) { return (await readDevice(device, finish!, ct), null); }
-        await using var stream = new FileStream(file!.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous);
-        if (stream.Length is 0 or > 20_000_000) { throw ReadQuery.Conflict(); }
-        var bytes = new byte[stream.Length];
-        await stream.ReadExactlyAsync(bytes, ct);
-        if (Convert.ToHexString(SHA256.HashData(bytes)) != file.ContentHash) { throw ReadQuery.Conflict(); }
+        var bytes = await files.ReadAsync(file!, 20_000_000, ct);
         var text = await recognize(bytes, ct);
-        var image = new TimingReportImage(Guid.NewGuid(), target.CompetitionId!.Value, role, Path.GetFileName(file.Path), "", bytes,
-            string.Join("\n", text.Lines.Select(x => x.Text)), text.Engine, DateTimeOffset.UtcNow) { RunNumber = target.Run!.Value };
+        var image = new TimingReportImage(environment.NewId(), target.CompetitionId!.Value, role, Path.GetFileName(file!.Path), "", bytes,
+            string.Join("\n", text.Lines.Select(x => x.Text)), text.Engine, environment.Clock.GetUtcNow()) { RunNumber = target.Run!.Value };
         return (ReportEvidence.Parse(image, date), image);
     }
 }
