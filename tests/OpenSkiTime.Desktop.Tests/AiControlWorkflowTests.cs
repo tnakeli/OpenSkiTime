@@ -954,6 +954,8 @@ public partial class DesktopWorkflowTests
                 await vm.Control.ToggleAiApprovalsCommand.ExecutionTask!;
                 Assert.True(skip.IsChecked);
                 Assert.True(preferences.Load().SkipAiApprovals);
+                window.UpdateLayout();
+                Assert.Equal(Assert.IsType<StackPanel>(details.Parent).Bounds.Width, details.Bounds.Width);
                 CaptureSettingsWindow(window, 980, 680, "AI-enabled");
                 details.IsExpanded = true;
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();

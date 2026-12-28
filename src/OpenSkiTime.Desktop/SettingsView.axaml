@@ -271,7 +271,7 @@
                     IsVisible="{Binding Views.Control.AiChangesEnabled}" Classes="supportingText" TextWrapping="Wrap"/>
         </StackPanel>
         <TextBlock Name="AiControlStatusText" Text="{Binding Views.Control.AiControlStatus}" TextWrapping="Wrap" Classes="supportingText"/>
-        <Button Name="RetryAiDisableButton" Content="Save access as off" IsVisible="{Binding Views.Control.RetryDisable}"
+        <Button Name="RetryAiDisableButton" Content="Save access as off" Classes="primaryAction" IsVisible="{Binding Views.Control.RetryDisable}"
                 Command="{Binding Views.Control.ToggleAiControlCommand}"/>
        </StackPanel>
       </Border>
@@ -279,7 +279,7 @@
        <StackPanel Spacing="{DynamicResource FormGap}">
         <Grid Classes="cardHeader"><TextBlock Text="Connect an AI assistant (MCP)" Classes="cardTitle"/></Grid>
         <TextBlock Text="Allow read access, then send this to Codex or Claude Code." TextWrapping="Wrap"/>
-        <Border Classes="subtleSurface" Padding="{DynamicResource CompactControlPadding}" MinHeight="{DynamicResource ControlHeight}">
+        <Border Classes="subtleSurface" Padding="{DynamicResource ExampleInset}" MinHeight="{DynamicResource ControlHeight}">
          <SelectableTextBlock Name="AiSetupPrompt" VerticalAlignment="Center" TextWrapping="Wrap"
                               Text="Set up OpenSkiTime AI from github.com/tnakeli/openskitime-ai."/>
         </Border>
@@ -288,13 +288,14 @@
         </WrapPanel>
         <Grid Classes="cardHeader"><TextBlock Text="Use the command line (CLI)" Classes="cardTitle"/></Grid>
         <TextBlock Text="Allow read access, then run this in PowerShell from OpenSkiTime’s Cli folder." TextWrapping="Wrap"/>
-        <Border Classes="subtleSurface" Padding="{DynamicResource CompactControlPadding}" MinHeight="{DynamicResource ControlHeight}">
+        <Border Classes="subtleSurface" Padding="{DynamicResource ExampleInset}" MinHeight="{DynamicResource ControlHeight}">
          <SelectableTextBlock Name="AiCliExample" VerticalAlignment="Center" FontFamily="{DynamicResource TimeFontFamily}" Text=".\openskitime.exe doctor"/>
         </Border>
        </StackPanel>
       </Border>
      </Grid>
-     <Expander Name="AiWindowDetails" Header="Using more than one OpenSkiTime window?" IsVisible="{Binding Views.Control.AiControlEnabled}">
+     <Expander Name="AiWindowDetails" Header="Using more than one OpenSkiTime window?" HorizontalAlignment="Stretch"
+               IsVisible="{Binding Views.Control.AiControlEnabled}">
       <StackPanel Spacing="{DynamicResource FormGap}">
        <TextBlock Text="To use this window, give your assistant its window ID." TextWrapping="Wrap"/>
        <SelectableTextBlock Name="AiWindowId" Text="{Binding Views.Control.AiControlInstance}"/>
