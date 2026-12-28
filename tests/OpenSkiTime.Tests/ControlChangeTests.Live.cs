@@ -21,7 +21,7 @@ public sealed partial class ControlChangeTests
             _panel = new(Guid.NewGuid(), context.Target!.SeriesId, work.Competition, true, false, "UTC",
                 new("http://localhost:5045", null, false, null), new("https://example.invalid", null, false, null),
                 new("tcp://localhost:6000", null, false, null, "0034"),
-                new() { EventContext = "private context", TtsRegion = "private", MusicFolder = "private folder" }, false);
+                new() { EventContext = "private context", TtsRegion = "private", MusicFolder = Path.Combine(_root.FullName, "private folder") }, false);
             return;
         }
         if (_panel != instruction.Expected) { throw new SeriesConflictException(); }
