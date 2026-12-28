@@ -9,6 +9,9 @@ namespace OpenSkiTime.Application;
 /// </summary>
 public sealed record RaceEnvironment(TimeProvider Clock, Func<Guid> NewId, Func<string> NewDrawSeed, string AccountName)
 {
+    /// <summary>Identities of requests, which only name a request in the change log.</summary>
+    public Func<Guid> NewRequestId { get; init; } = Guid.NewGuid;
+
     public static RaceEnvironment System { get; } = new(TimeProvider.System, Guid.NewGuid,
         () => Convert.ToHexString(RandomNumberGenerator.GetBytes(16)), Environment.UserName);
 }

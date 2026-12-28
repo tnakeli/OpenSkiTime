@@ -67,13 +67,13 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         var row = await db.Set<TimingReportSubmissionRow>().AsNoTracking().Where(x => x.ApprovalId == approvalId).OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
         return row is null ? null : new(row.ApprovalId, row.Uuid, row.Status, row.Response, row.At);
     }
-    public async Task<long> SaveTimingReportSubmissionAsync(TimingReportSubmission submission, long expectedSeriesRevision, CancellationToken ct = default)
+    public async Task<long> SaveTimingReportSubmissionAsync(TimingReportSubmission submission, long expectedSeriesRevision, CommandContext context, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(submission);
         if (submission.ApprovalId == Guid.Empty || submission.Uuid == Guid.Empty || string.IsNullOrWhiteSpace(submission.Status)
             || submission.Response.Length > 1_000_000 || submission.Status.Length > 20_000)
         { throw new DomainValidationException("The timing report submission status is invalid."); }
-        var result = await WriteDeskAsync(RaceChange.TimingReport, async (db, series) =>
+        var result = await WriteDeskAsync(RaceChange.TimingReport, context, async (db, series) =>
         {
             if (!await db.Set<ApprovedTimingReportRow>().AnyAsync(x => x.Id == submission.ApprovalId, ct))
             { throw new DomainValidationException("The approved timing report no longer exists."); }
@@ -89,27 +89,29 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         var row = await db.Set<TimingReportRow>().AsNoTracking().Where(x => x.CompetitionId == competitionId).OrderByDescending(x => x.Revision).FirstOrDefaultAsync(ct);
         return row is null ? null : Report(row);
     }
-    public Task<long> SaveTimingReportAsync(TimingReportDraft draft, long expectedSeriesRevision, string operatorName,
-        string reason, DateTimeOffset at, CancellationToken ct = default)
-        => SaveTimingReportCoreAsync(draft, expectedSeriesRevision, operatorName, reason, at, ct);
-    public Task<long> ApplyTimingReportImportAsync(TimingReportDraft draft, long expectedSeriesRevision, string operatorName,
-        string reason, DateTimeOffset at, CancellationToken ct = default)
-        => SaveTimingReportCoreAsync(draft, expectedSeriesRevision, operatorName, reason, at, ct);
-    private async Task<long> SaveTimingReportCoreAsync(TimingReportDraft draft, long expectedSeriesRevision, string operatorName,
-        string reason, DateTimeOffset at, CancellationToken ct)
+    public Task<long> SaveTimingReportAsync(TimingReportDraft draft, long expectedSeriesRevision, string reason,
+        CommandContext context, CancellationToken ct = default)
+        => SaveTimingReportCoreAsync(draft, expectedSeriesRevision, reason, context, ct);
+    public Task<long> ApplyTimingReportImportAsync(TimingReportDraft draft, long expectedSeriesRevision, string reason,
+        CommandContext context, CancellationToken ct = default)
+        => SaveTimingReportCoreAsync(draft, expectedSeriesRevision, reason, context, ct);
+    private async Task<long> SaveTimingReportCoreAsync(TimingReportDraft draft, long expectedSeriesRevision, string reason,
+        CommandContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(draft);
-        if (string.IsNullOrWhiteSpace(operatorName) || string.IsNullOrWhiteSpace(reason))
+        ArgumentNullException.ThrowIfNull(context);
+        if (string.IsNullOrWhiteSpace(context.Operator) || string.IsNullOrWhiteSpace(reason))
         { throw new DomainValidationException("Name the operator and reason for the timing report change."); }
         // Capture one immutable representation before awaiting; callers cannot mutate array contents mid-commit.
         var json = JsonSerializer.Serialize(draft);
         if (json.Length > 2_000_000) { throw new DomainValidationException("Timing report data is too large."); }
-        var saved = await WriteDeskAsync(RaceChange.TimingReport, async (db, series) =>
+        var saved = await WriteDeskAsync(RaceChange.TimingReport, context, async (db, series) =>
         {
+            db.About(draft.CompetitionId);
             if (!await db.Competitions.AnyAsync(x => x.Id == draft.CompetitionId, ct)) { throw new DomainValidationException("Choose an existing competition."); }
             var revision = (await db.Set<TimingReportRow>().Where(x => x.CompetitionId == draft.CompetitionId).MaxAsync(x => (int?)x.Revision, ct) ?? 0) + 1;
             db.Add(new TimingReportRow { CompetitionId = draft.CompetitionId, Revision = revision, ValuesJson = json,
-                SavedAt = at, Operator = operatorName.Trim(), Reason = reason.Trim() });
+                SavedAt = context.At, Operator = context.Operator.Trim(), Reason = reason.Trim() });
             return revision;
         }, expectedSeriesRevision, ct);
         return saved.Revision;
@@ -123,7 +125,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
                 x.FileName, x.MediaType, x.Bytes, x.RecognizedText, x.Engine, x.ImportedAt) { RunNumber = x.RunNumber, DeviceLabel = x.DeviceLabel }).ToArray();
     }
     public async Task<long> SaveTimingReportImagesAsync(IReadOnlyList<TimingReportImage> images, long expectedSeriesRevision,
-        CancellationToken ct = default)
+        CommandContext context, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(images);
         if (images.Count is < 1 or > 100 || images.Select(x => x.Id).Distinct().Count() != images.Count
@@ -137,7 +139,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         await _captureOwnership.WaitAsync(ct);
         try
         {
-            var saved = await WriteDeskAsync(RaceChange.TimingReport, async (db, series) =>
+            var saved = await WriteDeskAsync(RaceChange.TimingReport, context, async (db, series) =>
             {
                 var ids = rows.Select(x => x.CompetitionId).Distinct().ToArray();
                 if (await db.Competitions.CountAsync(x => ids.Contains(x.Id), ct) != ids.Length) { throw new DomainValidationException("An image competition no longer exists."); }
@@ -198,7 +200,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
     private (TimingReplayData Source, TimingSnapshot Snapshot)[] RestoreReportSnapshots(IEnumerable<TimingReplayData> sources, ITimingDecoderFactory decoders)
         => sources.Select(x => (Source: x, Snapshot: TimingReplay.Restore(x, decoders, ActiveReportSessions()))).ToArray();
 
-    public async Task<ApprovedTimingReport> ApproveTimingReportAsync(ApproveTimingReportRequest request, ITimingDecoderFactory decoders, CancellationToken ct = default)
+    public async Task<ApprovedTimingReport> ApproveTimingReportAsync(ApproveTimingReportRequest request, ITimingDecoderFactory decoders, CommandContext context, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(decoders);
@@ -206,8 +208,9 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         await _captureOwnership.WaitAsync(ct);
         try
         {
-        var saved = await WriteDeskAsync(RaceChange.TimingReport, async (db, series) =>
+        var saved = await WriteDeskAsync(RaceChange.TimingReport, context, async (db, series) =>
         {
+            db.About(request.CompetitionId);
             var state = await LoadReportTimingAsync(db, request.CompetitionId, request.DraftRevision, ct);
             var row = state.Row; var draft = state.Draft; var sources = state.Sources;
             var draftRevision = row.Revision;

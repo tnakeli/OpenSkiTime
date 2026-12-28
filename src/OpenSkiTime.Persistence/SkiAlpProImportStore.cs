@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -50,7 +51,7 @@ internal sealed partial class SqliteSeriesFileSession : ISkiAlpProImportStore
     private static Task<Guid[]> ListIdsAsync(SeriesDbContext db, Guid competitionId, CancellationToken ct)
         => db.StartLists.Where(x => db.Runs.Any(r => r.Id == x.RunId && r.CompetitionId == competitionId)).Select(x => x.Id).ToArrayAsync(ct);
 
-    public async Task<SkiAlpProImportResult> ApplySkiAlpProImportAsync(SkiAlpProCommit commit, CancellationToken ct = default)
+    public async Task<SkiAlpProImportResult> ApplySkiAlpProImportAsync(SkiAlpProCommit commit, CommandContext context, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(commit);
         CheckOpen();
@@ -66,44 +67,35 @@ internal sealed partial class SqliteSeriesFileSession : ISkiAlpProImportStore
             || x.Session is null && (x.Packets.Count > 0 || x.Decisions.Count > 0)
             || x.Session is { } s && (s.ListId != x.ListId || !s.Options.Simulation || x.Packets.Any(p => p.SessionId != s.Id))))
         { throw new DomainValidationException("The import holds start lists or timing of another run."); }
-        // Nobody may be timing while a competition is replaced.
-        using var idleLease = EnterChange(RaceChange.SkiAlpProImport);
-        await _write.WaitAsync(ct);
         string? backup = null;
         var keepBackup = false;
         try
         {
-            if (!commit.IsNewCompetition)
+            // Nobody may be timing while a competition is replaced.
+            await ChangeAsync(RaceChange.SkiAlpProImport, context, async db =>
             {
-                backup = SqliteSeriesFileStore.SiblingBackupPath(FilePath, "before-import", commit.At.DateTime);
-                await SqliteSeriesFileStore.BackupFileAsync(FilePath, backup, ct);
-            }
-            await using (var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct))
-            {
-                await using var transaction = await db.Database.BeginTransactionAsync(ct);
                 var series = await LoadForWriteAsync(db, commit.ExpectedRevision, ct);
                 if (series.Id != commit.SeriesId) { throw new SeriesConflictException(); }
-                try
+                db.About(commit.CompetitionId);
+                if (!commit.IsNewCompetition)
                 {
-                    await SaveImportAsync(db, series, commit with { Competition = competition }, ct);
-                    series.Revision++;
-                    await db.SaveChangesAsync(ct);
+                    // Nothing is written yet and nobody else can write: the copy is exactly what the import replaces.
+                    backup = SqliteSeriesFileStore.SiblingBackupPath(FilePath, "before-import", commit.At.DateTime);
+                    await SqliteSeriesFileStore.BackupFileAsync(FilePath, backup, ct);
+                    var replaced = JsonSerializer.SerializeToNode(await ReadReplacementAsync(db, commit.CompetitionId, ct));
+                    db.Log!.Add("Competitions", Key(commit.CompetitionId)!, "replaced", replaced, new JsonObject { ["Backup"] = Path.GetFileName(backup) });
                 }
-                catch (DbUpdateConcurrencyException) { throw new SeriesConflictException(); }
-                catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteErrorCode: 19 })
-                { throw new DomainValidationException("The import conflicts with other data in this event series; nothing was saved."); }
-                // From here on the commit may have happened even if it reports a failure: never remove the copy then.
-                keepBackup = true;
-                await transaction.CommitAsync(ct);
-            }
+                await SaveImportAsync(db, series, commit with { Competition = competition }, ct);
+                series.Revision++;
+                return true;
+            }, ct, refused: _ => new DomainValidationException("The import conflicts with other data in this event series; nothing was saved."),
+                // The commit may have happened even if it reports a failure: never remove the copy then.
+                committing: () => keepBackup = true);
             return new(await ReadAsync(ct), backup);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
-        { throw SqliteSeriesFileStore.FileError(ex); }
         finally
         {
             if (!keepBackup && backup is not null && File.Exists(backup)) { File.Delete(backup); }
-            _write.Release();
         }
     }
 
@@ -258,7 +250,9 @@ internal sealed partial class SqliteSeriesFileSession : ISkiAlpProImportStore
         await db.StartListEntries.Where(x => lists.Contains(x.ListId)).ExecuteDeleteAsync(ct);
         await db.StartLists.Where(x => lists.Contains(x.Id)).ExecuteDeleteAsync(ct);
         await db.Runs.Where(x => x.CompetitionId == competitionId).ExecuteDeleteAsync(ct);
-        await db.Participations.Where(x => x.CompetitionId == competitionId).ExecuteDeleteAsync(ct);
+        var entries = db.Participations.Where(x => x.CompetitionId == competitionId);
+        foreach (var entry in await entries.AsNoTracking().ToArrayAsync(ct)) { db.LogRemoved(entry); }
+        await entries.ExecuteDeleteAsync(ct);
 
         foreach (var trigger in triggers) { await ExecuteAsync(trigger); }
         var restored = await SqliteSeriesFileStore.SchemaAsync(connection, transaction, ct);

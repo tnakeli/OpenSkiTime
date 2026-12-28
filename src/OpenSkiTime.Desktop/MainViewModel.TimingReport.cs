@@ -373,7 +373,7 @@ public sealed partial class MainViewModel
             { throw new DomainValidationException("The saved report changed. Reopen the report before editing it further."); }
             try
             {
-                await workspace.SaveTimingReportAsync(draft, current.Revision, Operator, ReportChangeReason, Clock.GetUtcNow());
+                await workspace.SaveTimingReportAsync(draft, current.Revision, ReportChangeReason, Command());
                 break;
             }
             // Another local editor can commit unrelated series metadata while we read.

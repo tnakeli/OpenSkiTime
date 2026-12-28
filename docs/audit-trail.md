@@ -2,18 +2,34 @@
 
 Enable **Settings > About > Advanced > Enable advanced mode** to show **Audit trail** immediately after **PDF Factory**. The setting is stored in `ui-preferences.json` under `LocalDataDirectory.Path`, outside series files, together with the folded PDF Factory groups. Each is saved under a lock file (`ui-preferences.json.lock`) without overwriting the other, also from another OpenSkiTime window; `OPENSKITIME_LOCAL_DATA` redirects it. It defaults to off. A failed preference write keeps the previous setting and reports an error. Turning it off returns an active Audit trail workspace to Settings > About.
 
-This feature uses existing saved history and logs. It adds no logging sinks, instrumentation, verbose mode, retention changes, database tables or file-format upgrades. Ordinary timing capture and audit persistence operate independently of the advanced-mode setting.
+The view reads what the application has saved. It adds no logging of its own, and the history is saved whether the advanced mode is on or off.
+
+## Who changed what
+
+Every change of the race that somebody asked for leaves a record in the event file, in the same transaction as the change: if the record cannot be written, nothing is saved. Two append-only tables hold it.
+
+| Table | Contents |
+|---|---|
+| `CommandReceipts` | One row for each request: its ID, the command, the competition and run it is about, where it came from, the operator name and the time. A client's name and version are what the client says about itself |
+| `ChangeLog` | What happened to the request. `Committed` names every row the change wrote, with the old and new values |
+
+- **Old and new values** are kept for the event series, competitions, competitors, participations, categories, FIS points, PDF settings and the bookkeeping of live timing. Other tables keep their own rows for ever, such as start lists, timing decisions and approved results, so the change only names them. The file name, title and contents of an attached PDF are not copied to the history.
+- **A removed competitor** stays in the history with their old values. A file that is shared contains them.
+- **Not in the change log:** times received from devices, which are in the raw timing journal, automatic assignments, which are in `TimingAudit`, and a request that changed nothing.
+- The history begins when the file is created or upgraded to version 6. What was saved earlier has an empty **Changed by**.
+
+**Changed by** shows where a change was asked for: `Desktop` is the operator in the views of the application, `AI agent` and `CLI` are followed by the name of the client, and `System` is the application itself. An event shows who made it, and a record of the present state shows who changed it last. The filter of the same name finds the changes of one origin. The details of a record have a button for each of its latest changes, and the details of a change have buttons for the records it wrote.
 
 ## Inspecting a series
 
 The workspace has four sections:
 
-- **Events:** saved timing decisions/corrections/undo, start-list revisions, primary/auxiliary capture metadata, every saved race-information and timing-report revision, approvals, persisted timing-report submission responses and stored evidence metadata.
+- **Events:** the change log, saved timing decisions/corrections/undo, start-list revisions, announcements, primary/auxiliary capture metadata, every saved race-information and timing-report revision, approvals, persisted timing-report submission responses and stored evidence metadata.
 - **Raw timing:** original primary and auxiliary packets with session, sequence, receive time, protocol/source/stream and byte count. Detail shows original bytes in base64/hex and escaped UTF-8, plus decoding derived from replay through the selected packet. Integer 100 ns ticks and source precision remain in decoded details. A later packet may complete an incomplete device message.
 - **Diagnostics:** safe projections of available publisher/radio log events and application/runtime/OS information. Choose **View original local log** to inspect one original worker file locally; that text may contain personal data and is excluded from bundles.
 - **Series & environment:** current series/competition/registration/participation/category state, saved FIS point context, runs, saved start-list entries, import receipts and latest PDF profile/generation receipts. Refresh also shows a technical environment and table-count summary in the detail pane.
 
-Use source, competition, run, bib, operator, time-range and summary-text filters, then **Refresh**. Empty filters cover the whole series; **Clear filters** resets them. Enter timestamps with a UTC offset, for example `2026-11-10T12:30:00+02:00`. Ctrl+F focuses search; Enter applies it. **Previous**/**Next** use 100-record pages, with no 500-record history cap. Search covers record summaries, source names, competition labels and displayed person names; it is not a full-text search over every JSON/blob. In Diagnostics, search matches safe event/component text and the time filter applies to retained log records.
+Use source, competition, run, bib, operator, changed-by, time-range and summary-text filters, then **Refresh**. Empty filters cover the whole series; **Clear filters** resets them. Enter timestamps with a UTC offset, for example `2026-11-10T12:30:00+02:00`. Ctrl+F focuses search; Enter applies it. **Previous**/**Next** use 100-record pages, with no 500-record history cap. Search covers record summaries, source names, competition labels, displayed person names and the origin of changes; it is not a full-text search over every JSON/blob. In Diagnostics, search matches safe event/component text and the time filter applies to retained log records.
 
 Select a record for all stored columns, including original decision JSON, reasons and old/new values. Available source links open saved lists, capture sessions, reversed decisions, approvals and original packets. Approved XML is shown exactly as stored. JSON is formatted for reading; malformed JSON remains visible as original text. Blobs over 1 MiB are identified but omitted from the text preview; the complete-series bundle preserves them. Text/XML is displayed as text, never executed as markup.
 
@@ -21,7 +37,7 @@ Record provenance distinguishes **Stored**, **Current state**, **Stored snapshot
 
 Inspection uses dedicated read-only SQLite connections and no race write gate. It never applies corrections, undo, repair, schema changes or upgrades. All row data is paged; selected raw decoding streams preceding session packets on demand. Changing/closing the series invalidates pending inspection results. A refreshed view preserves a selected record when it remains on the page.
 
-Current registration is not a complete edit history. Import receipts do not include operator/time/original preview. PDF receipts retain only the latest generation per report. Result-upload responses exist only in desktop memory, unlike persisted timing-report submissions. Current receipt images/OCR are not persisted by the receipt dialog. The viewer cannot recover facts that were never saved.
+Current registration shows only the present values; earlier ones since version 6 of the file are in `ChangeLog`. Import receipts do not include operator/time/original preview, but the change that saved them does. PDF receipts retain only the latest generation per report. Result-upload responses exist only in desktop memory, unlike persisted timing-report submissions. Current receipt images/OCR are not persisted by the receipt dialog. The viewer cannot recover facts that were never saved.
 
 ## Existing log coverage
 

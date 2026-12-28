@@ -324,7 +324,7 @@ public sealed partial class MainViewModel
             plan = ReplayManualMoves(FlexStartOrder.LaterRun(source, results, setup));
         }
         await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Operator,
-            StartListSaveReason(), Clock.GetUtcNow(), plan.SourceResults.Count > 0 ? _sourceTimingVersion : null));
+            StartListSaveReason(), Clock.GetUtcNow(), plan.SourceResults.Count > 0 ? _sourceTimingVersion : null), Command());
         await LoadDrawAsync();
         SetStatus("Start list saved.");
     }

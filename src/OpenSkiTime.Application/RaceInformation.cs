@@ -139,9 +139,9 @@ public interface IRaceInformationStore
 {
     Task<SavedRaceInformation?> ReadRaceInformationAsync(Guid competitionId, CancellationToken ct = default);
     Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedSeriesRevision,
-        DateTimeOffset at, CancellationToken ct = default);
+        CommandContext context, CancellationToken ct = default);
     // With shareJuryToAllRaces, the jury of values (all functions but the technical delegate) also replaces the jury of
     // every other race in the series, in the same transaction.
     Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedSeriesRevision,
-        DateTimeOffset at, bool shareJuryToAllRaces, CancellationToken ct = default);
+        bool shareJuryToAllRaces, CommandContext context, CancellationToken ct = default);
 }

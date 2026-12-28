@@ -11,7 +11,19 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
 {
     private sealed record Source(string Table, AuditArea Area, string From, string Time = "NULL",
         string CompetitionId = "NULL", string Run = "NULL", string Operator = "''", string Bib = "NULL",
-        string Summary = "''", string Provenance = "Stored");
+        string Summary = "''", string Provenance = "Stored", string? Detail = null);
+    private const string ChangeJoin = "ChangeLog t JOIN CommandReceipts q ON q.RequestId=t.RequestId";
+    // The client names itself, so its name stands beside the channel and never in place of it.
+    private const string ChangedBySql = """
+        CASE q.Channel WHEN 'Mcp' THEN 'AI agent' WHEN 'Cli' THEN 'CLI' ELSE q.Channel END || COALESCE(' · ' || q.Client,'')
+        """;
+    // The rows that a change wrote, by table: "Competitors added ×12, Participations added ×12".
+    private const string ChangedRowsSql = """
+        COALESCE((SELECT ' · ' || group_concat(d, ', ') FROM (
+            SELECT json_extract(j.value,'$.table') || ' ' || json_extract(j.value,'$.action') || CASE WHEN count(*)>1 THEN ' ×' || count(*) ELSE '' END d
+            FROM json_each(t.Details,'$.rows') j GROUP BY json_extract(j.value,'$.table'),json_extract(j.value,'$.action') ORDER BY min(j.key))),'')
+        """;
+    private const int MaxLinks = 6; // The buttons must leave room for the text of the record.
     private const string ListJoin = " JOIN StartLists l ON l.Id=t.ListId JOIN Runs r ON r.Id=l.RunId";
     private const string CaptureJoin = " JOIN TimingCaptures s ON s.Id=t.SessionId JOIN StartLists l ON l.Id=s.ListId JOIN Runs r ON r.Id=l.RunId";
     private const string AuxiliaryJoin = " JOIN AuxiliaryCaptures s ON s.Id=t.SessionId JOIN StartLists l ON l.Id=s.ListId JOIN Runs r ON r.Id=l.RunId";
@@ -45,6 +57,9 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
             // A revision shows the Jury references of the start-order moves in its plan (a late entry appended in place or a
             // rebuilt Run 2 list keeps them); the full record is in the details. A malformed plan degrades to no references.
             Summary: "'Revision ' || t.Revision || ' · ' || t.Reason || COALESCE((SELECT ' · Jury ' || group_concat(json_extract(c.value,'$.Jury.Reference'), '; ') FROM json_each(CASE WHEN json_valid(t.PlanJson) THEN t.PlanJson ELSE '{}' END, '$.Changes') c WHERE json_extract(c.value,'$.Jury.Reference') IS NOT NULL), '')"),
+        new("ChangeLog", AuditArea.Events, ChangeJoin, "t.At", "q.CompetitionId", "q.Run", "t.Operator",
+            Summary: "q.Command || CASE t.Event WHEN 'Committed' THEN '' ELSE ' · ' || t.Event END || " + ChangedRowsSql + " || COALESCE(' · ' || t.Reason,'')",
+            Detail: "SELECT t.*,q.Command,q.Channel,q.Client,q.ClientVersion,q.ConnectionId,q.CompetitionId,q.Run,q.ContentHash,q.At RequestedAt FROM " + ChangeJoin),
         new("TimingCaptures", AuditArea.Events, "TimingCaptures t" + ListJoin, "t.StartedAt", "r.CompetitionId", "r.Number", Summary: "CASE WHEN t.StoppedAt IS NULL THEN 'No recorded stop' WHEN t.CleanStop=1 THEN 'Clean stop' ELSE 'Unclean stop' END"),
         new("AuxiliaryCaptures", AuditArea.Events, "AuxiliaryCaptures t" + ListJoin, "t.StartedAt", "r.CompetitionId", "r.Number", Summary: "t.Role || ' · ' || CASE WHEN t.StoppedAt IS NULL THEN 'No recorded stop' WHEN t.CleanStop=1 THEN 'Clean stop' ELSE 'Unclean stop' END"),
         new("RaceInformation", AuditArea.Events, "RaceInformation t", "t.SavedAt", "t.CompetitionId", Summary: "'Revision ' || t.Revision"),
@@ -53,6 +68,8 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
         new("ApprovedTimingReports", AuditArea.Events, "ApprovedTimingReports t", "t.ApprovedAt", "t.CompetitionId", Operator: "t.ApprovedBy", Summary: "'Approved draft ' || t.DraftRevision || ' · revision ' || t.Revision"),
         new("TimingReportSubmissions", AuditArea.Events, "TimingReportSubmissions t JOIN ApprovedTimingReports a ON a.Id=t.ApprovalId", "t.At", "a.CompetitionId", Summary: "t.Status"),
         new("TimingReportImages", AuditArea.Events, "TimingReportImages t", "t.ImportedAt", "t.CompetitionId", "t.RunNumber", Summary: "t.Engine || ' · ' || length(t.Bytes) || ' bytes'"),
+        new("CompetitionAnnouncements", AuditArea.Events, "CompetitionAnnouncements t", "audit_time(t.PostedTicks)", "t.CompetitionId", Operator: "t.Operator", Summary: "'Posted · ' || t.Text"),
+        new("CompetitionAnnouncementClears", AuditArea.Events, "CompetitionAnnouncementClears t JOIN CompetitionAnnouncements a ON a.Id=t.AnnouncementId", "audit_time(t.ClearedTicks)", "a.CompetitionId", Operator: "t.Operator", Summary: "'Cleared · ' || a.Text"),
         new("RawTimingPackets", AuditArea.RawTiming, "RawTimingPackets t" + CaptureJoin, "t.ReceivedAt", "r.CompetitionId", "r.Number", Summary: "t.Protocol || ' · sequence ' || t.Sequence || ' · ' || length(t.Bytes) || ' bytes'"),
         new("AuxiliaryRawPackets", AuditArea.RawTiming, "AuxiliaryRawPackets t" + AuxiliaryJoin, "t.ReceivedAt", "r.CompetitionId", "r.Number", Summary: "s.Role || ' · ' || t.Protocol || ' · sequence ' || t.Sequence || ' · ' || length(t.Bytes) || ' bytes'"),
         new("Series", AuditArea.CurrentState, "Series t", Summary: "'Series revision ' || t.Revision", Provenance: "Current state"),
@@ -63,6 +80,7 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
         new("ImportReceipts", AuditArea.CurrentState, "ImportReceipts t", Summary: "'Revision ' || t.Revision || ' · created ' || t.Created || ' · updated ' || t.Updated", Provenance: "Stored; time not recorded"),
         new("StartListEntries", AuditArea.CurrentState, "StartListEntries t" + ListJoin, CompetitionId: "r.CompetitionId", Run: "r.Number", Bib: "t.Bib", Summary: "'Saved position ' || t.Position", Provenance: "Stored snapshot"),
         new("Runs", AuditArea.CurrentState, "Runs t", CompetitionId: "t.CompetitionId", Run: "t.Number", Provenance: "Current state"),
+        new("LivePublicationLedger", AuditArea.CurrentState, "LivePublicationLedger t", CompetitionId: "t.CompetitionId", Summary: "'Write ' || t.WriteSequence", Provenance: "Current state"),
         new("CompetitorFisPoints", AuditArea.CurrentState, "CompetitorFisPoints t", Summary: "t.CompetitorId", Provenance: "Current state"),
         new("FisPointsLists", AuditArea.CurrentState, "FisPointsLists t", Summary: "t.Code", Provenance: "Stored context"),
         new("PdfFactory", AuditArea.CurrentState, "PdfFactory t", Summary: "t.Id", Provenance: "Latest state; previous values not retained")
@@ -83,6 +101,8 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
         "ImportReceipts" => "t.SeriesId || '/' || t.SourceHash",
         "StartListEntries" => "t.ListId || '/' || t.Position",
         "CompetitorFisPoints" => "t.CompetitorId",
+        "LivePublicationLedger" => "t.SessionId",
+        "CompetitionAnnouncementClears" => "CAST(t.AnnouncementId AS TEXT)",
         "FisPointsLists" => "t.Code",
         _ => "CAST(t.Id AS TEXT)"
     };
@@ -100,6 +120,7 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
             if (!Equals(await command.ExecuteScalarAsync(ct), SeriesDbContext.Format))
             { throw new SeriesFileException("This development file uses an incompatible format. Inspection never upgrades files."); }
             connection.CreateFunction("audit_ticks", (string? value) => ParseTime(value)?.UtcTicks ?? long.MinValue, isDeterministic: true);
+            connection.CreateFunction("audit_time", (long ticks) => new DateTimeOffset(ticks, TimeSpan.Zero).ToString("O", CultureInfo.InvariantCulture), isDeterministic: true);
             connection.CreateFunction("audit_contains", (string? value, string search) => (value ?? "").Contains(search, StringComparison.OrdinalIgnoreCase), isDeterministic: true);
             return connection;
         }
@@ -129,20 +150,30 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
         var sources = s_sources.Where(s => s.Area == query.Area && tables.Contains(s.Table) && (query.Source is null || s.Table == query.Source)).ToArray();
         if (sources.Length == 0) { return new([], null); }
         var selects = sources.Select(s => $"SELECT '{s.Table}' Source,t.rowid RowId,{s.Time} At,audit_ticks({s.Time}) SortAt,{s.CompetitionId} CompetitionId,{s.Run} Run,{s.Operator} Operator,{s.Bib} Bib,{s.Summary} Summary,'{s.Provenance}' Provenance,{IdentitySql(s.Table)} StoredKey,{ListSql(s.Table)} ListId FROM {s.From}");
+        // A row can be named by several changes: an event was made by the first one, and a present state is of the last one.
+        var changes = !tables.Contains("ChangeLog") ? "SELECT NULL Source,NULL StoredKey,NULL ChangeId WHERE 0" : $"""
+            SELECT json_extract(j.value,'$.table') Source,json_extract(j.value,'$.key') StoredKey,{(query.Area == AuditArea.CurrentState ? "max" : "min")}(t.Id) ChangeId
+            FROM ChangeLog t, json_each(t.Details,'$.rows') j GROUP BY 1,2
+            UNION ALL SELECT 'ChangeLog',CAST(t.Id AS TEXT),t.Id FROM ChangeLog t
+            """;
+        var origins = !tables.Contains("ChangeLog") ? "SELECT NULL Id,NULL Channel,NULL ChangedBy WHERE 0"
+            : $"SELECT t.Id,q.Channel,{ChangedBySql} ChangedBy FROM {ChangeJoin}";
         using var command = connection.CreateCommand();
         command.CommandText = $$"""
-            WITH records AS ({{string.Join(" UNION ALL ", selects)}}), named AS (
-              SELECT x.*,COALESCE(c.ShortLabel,'') Competition,
+            WITH records AS ({{string.Join(" UNION ALL ", selects)}}),
+            changes AS MATERIALIZED ({{changes}}), origins AS MATERIALIZED ({{origins}}), named AS (
+              SELECT x.*,o.Channel,COALESCE(o.ChangedBy,'') ChangedBy,COALESCE(c.ShortLabel,'') Competition,
                 COALESCE(p.Surname,json_extract(CASE WHEN json_valid(e.EntryJson) THEN e.EntryJson ELSE '{}' END,'$.Entrant.Athlete.Surname'),'') Surname,
                 COALESCE(p.FirstName,json_extract(CASE WHEN json_valid(e.EntryJson) THEN e.EntryJson ELSE '{}' END,'$.Entrant.Athlete.FirstName'),'') FirstName
               FROM records x LEFT JOIN Competitions c ON c.Id=x.CompetitionId
+              LEFT JOIN changes g ON g.Source=x.Source AND g.StoredKey=x.StoredKey LEFT JOIN origins o ON o.Id=g.ChangeId
               LEFT JOIN StartListEntries e ON e.ListId=x.ListId AND e.Bib=x.Bib
               LEFT JOIN Competitors p ON x.Source='Competitors' AND p.rowid=x.RowId AND p.Id=x.StoredKey)
-            SELECT x.Source,x.RowId,x.At,x.SortAt,x.Competition,x.Run,x.Operator,x.Bib,x.Summary,x.Provenance,x.StoredKey,x.Surname,x.FirstName
+            SELECT x.Source,x.RowId,x.At,x.SortAt,x.Competition,x.Run,x.Operator,x.Bib,x.Summary,x.Provenance,x.StoredKey,x.Surname,x.FirstName,x.ChangedBy
             FROM named x
             WHERE ($competition IS NULL OR x.CompetitionId=$competition) AND ($run IS NULL OR x.Run=$run)
-              AND ($bib IS NULL OR x.Bib=$bib) AND audit_contains(x.Operator,$operator)
-              AND audit_contains(COALESCE(x.Summary,'') || ' ' || x.Source || ' ' || x.Competition || ' ' || x.Surname || ' ' || x.FirstName,$search)
+              AND ($bib IS NULL OR x.Bib=$bib) AND ($channel IS NULL OR x.Channel=$channel) AND audit_contains(x.Operator,$operator)
+              AND audit_contains(COALESCE(x.Summary,'') || ' ' || x.Source || ' ' || x.Competition || ' ' || x.Surname || ' ' || x.FirstName || ' ' || x.ChangedBy,$search)
               AND ($from IS NULL OR x.SortAt >= $from) AND ($until IS NULL OR x.SortAt <= $until)
               AND ($after=0 OR x.SortAt<$time OR (x.SortAt=$time AND (x.Source>$source OR (x.Source=$source AND x.RowId>$row))))
             ORDER BY x.SortAt DESC,x.Source,x.RowId LIMIT $limit
@@ -150,6 +181,7 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
         command.Parameters.AddWithValue("$competition", query.CompetitionId is { } id ? id.ToString().ToUpperInvariant() : DBNull.Value);
         command.Parameters.AddWithValue("$run", (object?)query.Run ?? DBNull.Value);
         command.Parameters.AddWithValue("$bib", (object?)query.Bib ?? DBNull.Value);
+        command.Parameters.AddWithValue("$channel", (object?)query.ChangedBy?.ToString() ?? DBNull.Value);
         command.Parameters.AddWithValue("$operator", query.Operator.Trim());
         command.Parameters.AddWithValue("$search", query.Search.Trim());
         command.Parameters.AddWithValue("$from", (object?)query.From?.UtcTicks ?? DBNull.Value);
@@ -165,7 +197,7 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
         {
             records.Add(new(new(reader.GetString(0), reader.GetInt64(1), reader.GetString(10)), reader.IsDBNull(2) ? null : ParseTime(reader.GetString(2)),
                 reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetInt32(5), reader.IsDBNull(6) ? "" : reader.GetString(6),
-                reader.IsDBNull(7) ? null : reader.GetInt32(7), reader.IsDBNull(8) ? "" : reader.GetString(8), reader.GetString(9), reader.GetInt64(3), reader.GetString(11), reader.GetString(12)));
+                reader.IsDBNull(7) ? null : reader.GetInt32(7), reader.IsDBNull(8) ? "" : reader.GetString(8), reader.GetString(9), reader.GetInt64(3), reader.GetString(11), reader.GetString(12), reader.GetString(13)));
         }
         var hasMore = records.Count > query.PageSize;
         if (hasMore) { records.RemoveAt(records.Count - 1); }
@@ -180,7 +212,7 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
         await using var connection = await OpenAsync(path, ct);
         using var command = connection.CreateCommand();
         // One selected record only. Blobs are capped in the preview; exact originals stay in the .ost.
-        command.CommandText = $"SELECT * FROM {source.Table} t WHERE t.rowid=$id AND ($key IS NULL OR {IdentitySql(source.Table)}=$key)";
+        command.CommandText = $"{source.Detail ?? $"SELECT * FROM {source.Table} t"} WHERE t.rowid=$id AND ($key IS NULL OR {IdentitySql(source.Table)}=$key)";
         command.Parameters.AddWithValue("$id", reference.RowId);
         command.Parameters.AddWithValue("$key", (object?)reference.StoredKey ?? DBNull.Value);
         using var reader = await command.ExecuteReaderAsync(ct);
@@ -214,13 +246,7 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
             {
                 using var oldValue = JsonDocument.Parse(before); using var newValue = JsonDocument.Parse(after);
                 text.AppendLine().AppendLine("Decision changes:");
-                foreach (var field in oldValue.RootElement.EnumerateObject().Select(p => p.Name)
-                    .Concat(newValue.RootElement.EnumerateObject().Select(p => p.Name)).Distinct(StringComparer.Ordinal))
-                {
-                    var oldField = oldValue.RootElement.TryGetProperty(field, out var oldItem) ? oldItem.GetRawText() : "Not recorded";
-                    var newField = newValue.RootElement.TryGetProperty(field, out var newItem) ? newItem.GetRawText() : "Not recorded";
-                    if (oldField != newField) { text.Append(field).Append(": ").Append(oldField).Append(" → ").AppendLine(newField); }
-                }
+                AppendDifferences(text, oldValue.RootElement, newValue.RootElement);
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException)
             { text.AppendLine("Change summary unavailable; original before/after text is retained above."); }
@@ -228,7 +254,8 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
         var links = new List<AuditLink>();
         foreach (var (field, table, column) in new[] { ("ListId", "StartLists", "Id"), ("FirstListId", "StartLists", "Id"),
             ("SecondListId", "StartLists", "Id"), ("SessionId", source.Table == "AuxiliaryRawPackets" ? "AuxiliaryCaptures" : "TimingCaptures", "Id"),
-            ("ReversesId", "TimingAudit", "Id"), ("ApprovalId", "ApprovedTimingReports", "Id") })
+            ("ReversesId", "TimingAudit", "Id"), ("ApprovalId", "ApprovedTimingReports", "Id"),
+            ("AnnouncementId", "CompetitionAnnouncements", "Id") })
         {
             if (!values.TryGetValue(field, out var value)) { continue; }
             command.Parameters.Clear(); command.CommandText = $"SELECT rowid FROM {table} WHERE {column}=$value";
@@ -257,9 +284,56 @@ public sealed class SqliteAuditTrailReader(ITimingDecoderFactory? decoderFactory
             }
             catch (JsonException) { /* Preserve malformed original JSON above; no inferred references. */ }
         }
+        if (source.Table == "ChangeLog") { await AppendChangedRowsAsync(command, values["Details"], text, links, ct); }
+        else if (source.Area != AuditArea.RawTiming) { await AppendChangesOfRowAsync(command, source.Table, reference.RowId, links, ct); }
         if (decoderFactory is not null && source.Area == AuditArea.RawTiming)
         { await AppendDecodedAsync(connection, source, values, text, ct); }
         return new(text.ToString(), links.DistinctBy(l => l.Reference).ToArray());
+    }
+
+    private static void AppendDifferences(StringBuilder text, JsonElement oldValue, JsonElement newValue)
+    {
+        foreach (var field in oldValue.EnumerateObject().Select(p => p.Name)
+            .Concat(newValue.EnumerateObject().Select(p => p.Name)).Distinct(StringComparer.Ordinal))
+        {
+            var oldField = oldValue.TryGetProperty(field, out var oldItem) ? oldItem.GetRawText() : "Not recorded";
+            var newField = newValue.TryGetProperty(field, out var newItem) ? newItem.GetRawText() : "Not recorded";
+            if (oldField != newField) { text.Append(field).Append(": ").Append(oldField).Append(" → ").AppendLine(newField); }
+        }
+    }
+
+    // What one change wrote, in words, with links to the records that are still there.
+    private static async Task AppendChangedRowsAsync(SqliteCommand command, string details, StringBuilder text, List<AuditLink> links, CancellationToken ct)
+    {
+        using var json = JsonDocument.Parse(details);
+        if (!json.RootElement.TryGetProperty("rows", out var rows)) { return; }
+        foreach (var row in rows.EnumerateArray())
+        {
+            var (table, key, action) = (row.GetProperty("table").GetString()!, row.GetProperty("key").GetString()!, row.GetProperty("action").GetString()!);
+            text.AppendLine().AppendLine(CultureInfo.InvariantCulture, $"{table} {key} {action}:");
+            if (row.TryGetProperty("old", out var before) && row.TryGetProperty("new", out var after)
+                && before.ValueKind == JsonValueKind.Object && after.ValueKind == JsonValueKind.Object) { AppendDifferences(text, before, after); }
+            else { foreach (var side in new[] { "old", "new" }) { if (row.TryGetProperty(side, out var value)) { text.Append(side).Append(": ").AppendLine(JsonSerializer.Serialize(value, s_pretty)); } } }
+            if (links.Count >= MaxLinks || !s_sources.Any(s => s.Table == table)) { continue; }
+            command.Parameters.Clear(); command.CommandText = $"SELECT rowid FROM {table} t WHERE {IdentitySql(table)}=$key";
+            command.Parameters.AddWithValue("$key", key);
+            if (await command.ExecuteScalarAsync(ct) is long rowId) { links.Add(new($"{table} {action}", new(table, rowId, key))); }
+        }
+    }
+
+    // The latest changes that wrote this record.
+    private static async Task AppendChangesOfRowAsync(SqliteCommand command, string table, long rowId, List<AuditLink> links, CancellationToken ct)
+    {
+        command.Parameters.Clear(); command.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ChangeLog'";
+        if (await command.ExecuteScalarAsync(ct) is null) { return; }
+        command.CommandText = $"""
+            SELECT t.Id,q.Command || ' · ' || {ChangedBySql} FROM {ChangeJoin}, json_each(t.Details,'$.rows') j
+            WHERE json_extract(j.value,'$.table')=$table AND json_extract(j.value,'$.key')=(SELECT {IdentitySql(table)} FROM {table} t WHERE t.rowid=$row)
+            ORDER BY t.Id DESC LIMIT {MaxLinks}
+            """;
+        command.Parameters.AddWithValue("$table", table); command.Parameters.AddWithValue("$row", rowId);
+        using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct)) { links.Add(new("Changed by " + reader.GetString(1), new("ChangeLog", reader.GetInt64(0)))); }
     }
 
     private static IEnumerable<string> JsonStrings(JsonElement value)

@@ -693,12 +693,12 @@ public sealed class CaptureRecoveryTests : IDisposable
         public Task AppendRawAsync(RawTimingPacket packet, CancellationToken ct = default) => inner.AppendRawAsync(packet, ct);
         public Task EndCaptureAsync(Guid id, DateTimeOffset at, CancellationToken ct = default) => inner.EndCaptureAsync(id, at, ct);
         public Task<IReadOnlyList<TimingAudit>> AppendTimingAuditBatchAsync(Guid id, long version, IReadOnlyList<TimingAuditChange> changes,
-            string who, string why, DateTimeOffset at, bool startsRun = false, CancellationToken ct = default)
-            => inner.AppendTimingAuditBatchAsync(id, version, changes, who, why, at, startsRun, ct);
+            string who, string why, DateTimeOffset at, CommandContext? context, bool startsRun = false, CancellationToken ct = default)
+            => inner.AppendTimingAuditBatchAsync(id, version, changes, who, why, at, context, startsRun, ct);
         public async Task<TimingAudit> AppendTimingAuditAsync(Guid id, long version, TimingDecision before, TimingDecision after,
-            string who, string why, DateTimeOffset at, long? undo = null, bool startsRun = false, CancellationToken ct = default)
+            string who, string why, DateTimeOffset at, CommandContext? context, long? undo = null, bool startsRun = false, CancellationToken ct = default)
         {
-            var saved = await inner.AppendTimingAuditAsync(id, version, before, after, who, why, at, undo, startsRun, ct);
+            var saved = await inner.AppendTimingAuditAsync(id, version, before, after, who, why, at, context, undo, startsRun, ct);
             if (audit) { FailOnce(); }
             return saved;
         }

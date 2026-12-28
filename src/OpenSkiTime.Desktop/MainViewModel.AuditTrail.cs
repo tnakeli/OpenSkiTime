@@ -12,6 +12,10 @@ public sealed record AuditCompetitionChoice(Guid? Id, string Label)
 {
     public override string ToString() => Label;
 }
+public sealed record AuditChangedByChoice(ChangeChannel? Channel, string Label)
+{
+    public override string ToString() => Label;
+}
 public sealed record DebugLogWindow(int Hours, string Label)
 {
     public override string ToString() => Label;
@@ -49,6 +53,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] private string _auditUntil = "";
     [ObservableProperty] private string _auditSource = "All sources";
     [ObservableProperty] private AuditCompetitionChoice? _auditCompetition;
+    [ObservableProperty] private AuditChangedByChoice _auditChangedBy = new(null, "Everyone");
     [ObservableProperty] private AuditRecord? _selectedAuditRecord;
     [ObservableProperty] private bool _isDebugBundleReviewOpen;
     [ObservableProperty] private bool _includeDebugSeries;
@@ -65,6 +70,8 @@ public sealed partial class MainViewModel
     public ObservableCollection<AuditLink> AuditLinks { get; } = [];
     public ObservableCollection<string> AuditSources { get; } = ["All sources"];
     public ObservableCollection<AuditCompetitionChoice> AuditCompetitions { get; } = [];
+    public IReadOnlyList<AuditChangedByChoice> AuditChangedByChoices { get; } = [new(null, "Everyone"), new(ChangeChannel.Desktop, "Desktop"),
+        new(ChangeChannel.Mcp, "AI agent"), new(ChangeChannel.Cli, "CLI"), new(ChangeChannel.System, "System")];
     public ObservableCollection<SupportLogEvent> AuditLogEvents { get; } = [];
     public ObservableCollection<SupportLogFile> LocalAuditLogs { get; } = [];
     public IReadOnlyList<DebugLogWindow> DebugLogWindows { get; } = [new(1, "Last hour"), new(24, "Last 24 hours"), new(168, "Last 7 days"), new(744, "Last 31 days")];
@@ -154,7 +161,7 @@ public sealed partial class MainViewModel
     }
     [RelayCommand] private void ClearAuditFilters()
     {
-        AuditSource = "All sources"; AuditCompetition = AuditCompetitions.FirstOrDefault();
+        AuditSource = "All sources"; AuditCompetition = AuditCompetitions.FirstOrDefault(); AuditChangedBy = AuditChangedByChoices[0];
         AuditSearch = AuditOperator = AuditBib = AuditRun = AuditFrom = AuditUntil = "";
         RefreshAuditCommand.Execute(null);
     }
@@ -184,7 +191,7 @@ public sealed partial class MainViewModel
         {
             var query = new AuditQuery(AuditAreaForTab(), AuditSource == "All sources" ? null : AuditSource,
                 AuditCompetition?.Id, Number(AuditRun), AuditSearch, AuditOperator, Number(AuditBib),
-                Timestamp(AuditFrom), Timestamp(AuditUntil), _auditCursor);
+                Timestamp(AuditFrom), Timestamp(AuditUntil), _auditCursor, ChangedBy: AuditChangedBy?.Channel);
             if (_auditPageQuery != (query with { After = null }))
             { _auditCursor = null; _auditBack.Clear(); query = query with { After = null }; }
             _auditPageQuery = query with { After = null };

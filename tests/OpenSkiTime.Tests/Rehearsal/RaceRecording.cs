@@ -113,7 +113,7 @@ internal sealed partial record RaceRecording(string Name, RaceScript Script, str
             var path = Path.Combine(folder, "race.ost");
             await File.WriteAllBytesAsync(path, eventFile);
             await using var workspace = CreateWorkspace();
-            await workspace.OpenAsync(path);
+            await workspace.OpenUpgradedAsync(path);
             return await use(workspace);
         }
         finally { Directory.Delete(folder, recursive: true); }

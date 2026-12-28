@@ -115,6 +115,55 @@ public sealed class AuditTrailTests
     }
 
     [Fact]
+    public async Task TheTrailTellsWhoChangedWhatAndFindsItByWhoAsked()
+    {
+        using var folder = new Folder();
+        var path = folder.PathFor("changed-by.ost");
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        var list = await TimingStorageTests.SeedAsync(workspace, path, 2);
+        var athlete = list.Plan.Entries[0].Entrant;
+        var agent = new CommandContext(Guid.NewGuid(), new(ChangeChannel.Mcp, "Test client", "1.0", Guid.NewGuid()), "Race desk", TimingRulesTests.At) { Command = "update_competitor", ContentHash = new string('A', 64) };
+        await workspace.SaveDeskRowAsync(athlete.CompetitorId, athlete.Athlete with { Club = "Another club" }, list.Plan.CompetitionId, true, null, (await workspace.ReadAsync()).Revision, agent);
+        var reader = new SqliteAuditTrailReader();
+
+        // The present state is of the last change, and the operator's own work keeps its origin.
+        var changed = Assert.Single((await reader.ReadAsync(path, new(AuditArea.CurrentState, "Competitors", ChangedBy: ChangeChannel.Mcp))).Records);
+        Assert.Equal((athlete.Athlete.Surname, "AI agent · Test client"), (changed.Surname, changed.ChangedBy));
+        Assert.Equal("Desktop", Assert.Single((await reader.ReadAsync(path, new(AuditArea.CurrentState, "Competitors", ChangedBy: ChangeChannel.Desktop))).Records).ChangedBy);
+        Assert.Equal("Desktop", Assert.Single((await reader.ReadAsync(path, new(Source: "StartLists"))).Records).ChangedBy);
+        Assert.Empty((await reader.ReadAsync(path, new(ChangedBy: ChangeChannel.Cli))).Records);
+        Assert.Single((await reader.ReadAsync(path, new(Search: "test client"))).Records);
+
+        // The change itself: who, what, and the old and new values, with a way to the record and back.
+        var change = Assert.Single((await reader.ReadAsync(path, new(ChangedBy: ChangeChannel.Mcp))).Records);
+        Assert.Equal(("ChangeLog", "Race desk", TimingRulesTests.At, "update_competitor · Competitors changed"), (change.Reference.Source, change.Operator, change.At, change.Summary));
+        var detail = await reader.ReadDetailAsync(path, change.Reference);
+        Assert.Contains($"Club: \"{athlete.Athlete.Club}\" → \"Another club\"", detail.Text, StringComparison.Ordinal);
+        Assert.Contains(agent.ContentHash, detail.Text, StringComparison.Ordinal);
+        var link = Assert.Single(detail.Links, x => x.Label == "Competitors changed");
+        Assert.Equal(changed.Reference, link.Reference);
+        var back = (await reader.ReadDetailAsync(path, link.Reference)).Links;
+        Assert.Equal(["Changed by update_competitor · AI agent · Test client", "Changed by Competitors · Desktop"], back.Select(x => x.Label));
+        Assert.Equal(change.Reference.RowId, back[0].Reference.RowId);
+    }
+
+    [Fact]
+    public async Task AFileOfAnEarlierVersionIsReadWithoutTellingWhoChangedIt()
+    {
+        using var folder = new Folder();
+        var path = folder.PathFor("version-5.ost");
+        await SeriesMigrationTests.UnpackAsync("version-5", path);
+        var before = await File.ReadAllBytesAsync(path);
+        var reader = new SqliteAuditTrailReader();
+        var lists = (await reader.ReadAsync(path, new(Source: "StartLists"))).Records;
+        Assert.NotEmpty(lists);
+        Assert.All(lists, x => Assert.Equal("", x.ChangedBy));
+        Assert.DoesNotContain((await reader.ReadDetailAsync(path, lists[0].Reference)).Links, x => x.Label.StartsWith("Changed by", StringComparison.Ordinal));
+        Assert.Empty((await reader.ReadAsync(path, new(ChangedBy: ChangeChannel.Desktop))).Records);
+        Assert.Equal(before, await File.ReadAllBytesAsync(path));
+    }
+
+    [Fact]
     public async Task IncompatibleFileAndCancelledInspectionLeaveSourceUnchanged()
     {
         using var folder = new Folder();

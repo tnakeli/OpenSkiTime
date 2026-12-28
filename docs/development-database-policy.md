@@ -1,6 +1,6 @@
 # Series database and migration policy
 
-Each event series is one portable SQLite `.ost` file. `SqliteSeriesFileStore.CreateAsync` creates the current EF model with `EnsureCreated`, installs the immutable-history triggers and the FIS points tables, records the current schema version and saves the series in a temporary file before publishing the new `.ost` file. Raw timing packets, timing audit, approved results and race-information revisions remain protected against SQL updates and deletes. The one exception is the [Ski-Alp-Pro test import](ski-alp-pro-import.md), which replaces a competition after saving a verified copy of the complete series: it drops the delete triggers and recreates them from their stored SQL inside its transaction, and commits only when the schema is unchanged. The application uses no EF migrations, migration history table or model snapshot; upgrades are explicit SQL steps described below.
+Each event series is one portable SQLite `.ost` file. `SqliteSeriesFileStore.CreateAsync` creates the current EF model with `EnsureCreated`, installs the immutable-history triggers, the FIS points tables and the change log, records the current schema version and saves the series, its first competitions and its categories in a temporary file before publishing the new `.ost` file. A new series therefore exists whole or not at all. Raw timing packets, timing audit, approved results and race-information revisions remain protected against SQL updates and deletes. The one exception is the [Ski-Alp-Pro test import](ski-alp-pro-import.md), which replaces a competition after saving a verified copy of the complete series: it drops the delete triggers and recreates them from their stored SQL inside its transaction, and commits only when the schema is unchanged. It never touches the change log, which only gets the record of the import. The application uses no EF migrations, migration history table or model snapshot; upgrades are explicit SQL steps described below.
 
 ## Schema versions
 
@@ -25,18 +25,32 @@ Version 4 changes no schema. The raw timing journal may hold framing marks on a 
 
 Version 5 changes no schema either. The options of a capture session may hold `RecognizesDeviceMemory`: a printout of the device memory in the raw timing journal is then recognized in replay, and its stored records are not new impulses. An earlier version (0.7.2 and before) ignores the option and would time every printed record, so the version number keeps it from opening the file. Sessions without the option replay as they were recorded. The v4 upgrade only records the new version, after the usual backup copy.
 
+Version 6 adds the change log: `CommandReceipts` (one row for each request to change the race) and `ChangeLog` (its events), with their indexes and triggers. Both are append-only. A request has at most one `Committed` event, and the database accepts only one open send of the same content. The tables hold the identifiers of race data as values without foreign keys, because the history outlives what it tells about. The v5 upgrade only adds these objects: earlier changes have no record. [Audit trail](audit-trail.md) describes the contents.
+
 ## Opening and upgrading
 
 Opening a file first checks it read-only: one `Series` row with the format marker, the version, and `PRAGMA integrity_check`. Then:
 
 - **Current version.** The complete schema (every table, index and trigger with its SQL text, whitespace normalized) must equal the schema the current code creates, optionally with the `PdfFactory` extension table. A transferred file whose history triggers were removed, or that carries its own triggers, views, tables or indexes, is rejected unchanged.
-- **Older supported version.** The file is upgraded before use. A complete copy is saved next to it as `<name>.v<version>-backup-<yyyyMMdd-HHmmss>.ost` through SQLite's backup API. All upgrade steps then run in one transaction that commits only if `PRAGMA foreign_key_check` finds no violation and the resulting schema equals the current schema exactly. If any step fails, nothing in the file changes and the backup copy is removed. The upgraded file is checked again before it is opened.
+- **Older supported version.** `OpenAsync` refuses the file with `SeriesUpgradeRequiredException`, and the application asks the operator before it calls `UpgradeAsync`. The upgrade takes the capture lock of the file for its whole duration, from before the backup copy to the end of the transaction, and stops without changes when another window receives times for the file. A complete copy is saved next to it as `<name>.v<version>-backup-<yyyyMMdd-HHmmss>.ost` through SQLite's backup API. All upgrade steps then run in one transaction that commits only if `PRAGMA foreign_key_check` finds no violation and the resulting schema equals the current schema exactly. If any step fails, nothing in the file changes and the backup copy is removed. The upgraded file is checked again before it is opened. Another window that already had the file open cannot save to it any more: every write checks the version in its own transaction. A version older than that check cannot be made to do so, which is why the question asks the operator to close other windows first.
 - **Newer version.** A file saved by a newer OpenSkiTime is rejected unchanged with a request to update the application.
 - **Earlier development formats.** `OpenSkiTime.New/1` and `OpenSkiTime.Development/1` through `/5` files are rejected unchanged; they cannot be upgraded.
 
 Opening never calls `EnsureCreated` or adds missing tables outside an upgrade. Connections use `PRAGMA trusted_schema=OFF`. Malformed JSON stored in a file is reported as a recoverable file error. No operator database is reset as an error-recovery action.
 
-Tests cover creation with the current version, baseline files upgrading with a backup, rejection of newer, incompatible and tampered files without modification, a successful upgrade with backup and preserved data, a failed upgrade leaving the file unchanged without a backup, a missing upgrade step, backup/reopen, immutable history and interrupted-capture replay.
+Tests cover creation with the current version, baseline files upgrading with a backup, rejection of newer, incompatible and tampered files without modification, a successful upgrade with backup and preserved data, a failed upgrade leaving the file unchanged without a backup, a missing upgrade step, an upgrade that is interrupted at each write, a file that another window is using, backup/reopen, immutable history and interrupted-capture replay. The files in `tests/OpenSkiTime.Tests/Fixtures/older-versions/` were made with the real earlier versions (0.7.2 and the last commit before version 6), with and without the PDF table.
+
+## Writes
+
+Every write of the open file goes through `WriteAsync` in `ChangeLogStore.cs`: one transaction that takes the writer lock before its first read, checks the version of the file, and reports a conflict or a storage error in one way. A change of the race goes through `ChangeAsync`, which also
+
+- needs a `CommandContext`: who asked for the change, where and when;
+- asks `CapturePermissions` whether the change is allowed while times are received;
+- saves the receipt and the `Committed` event in the transaction of the change.
+
+`SeriesDbContext` collects the changed rows itself. SQL that passes the change tracker must name its rows with `Log?.Add`. `ChangeLogTests` calls every method that takes a `CommandContext`, makes the record fail and checks that nothing was saved. A new method that is missing from the test fails it.
+
+Input received from timing devices, automatic assignments and the bookkeeping of a capture are not requests and use `WriteAsync` alone.
 
 ## JSON values and optional extensions
 
@@ -65,7 +79,7 @@ The measurements behind this guidance, and the evaluation of background checkpoi
 
 ## Timing reads inside write transactions
 
-Desk writes (`WriteDeskAsync`) and timing writes (`TimingWriteAsync`) open their transaction with `BeginTransactionAsync`, which Microsoft.Data.Sqlite starts as `BEGIN IMMEDIATE`. The writer lock is therefore taken before the first read: no other connection or process can commit between the validation reads and the commit, and the transaction's reads and writes share one snapshot. (A second writer waits and then fails with a busy error; WAL readers are not blocked and see the last commit.) The public `ReadTimingAsync` and `ReadAuxiliaryTimingAsync` open their own connection with a deferred read transaction, so called from inside such a transaction they would use an independent snapshot that does not contain the outer transaction's uncommitted changes.
+Every write (`WriteAsync`) opens its transaction with `BeginTransactionAsync`, which Microsoft.Data.Sqlite starts as `BEGIN IMMEDIATE`. The writer lock is therefore taken before the first read: no other connection or process can commit between the validation reads and the commit, and the transaction's reads and writes share one snapshot. (A second writer waits and then fails with a busy error; WAL readers are not blocked and see the last commit.) The public `ReadTimingAsync` and `ReadAuxiliaryTimingAsync` open their own connection with a deferred read transaction, so called from inside such a transaction they would use an independent snapshot that does not contain the outer transaction's uncommitted changes.
 
 Every nested read now goes through the outer `SeriesDbContext` and its transaction, using the internal `ReadTimingAsync(SeriesDbContext, …)` and `ReadAuxiliaryTimingAsync(SeriesDbContext, …)`. These helpers use `AsNoTracking()` for every query, so rows the outer transaction tracks and mutates (for example `StartListRow.StartedAt`) are neither replaced nor put in conflict. The public methods wrap the same helpers, so their results are unchanged. Per call site:
 

@@ -116,7 +116,7 @@ public sealed partial class MainViewModel
         var request = new ApproveTimingReportRequest(_reportDraft!.CompetitionId, _reportSaved!.Revision,
             CurrentSeries!.Revision, Operator, Clock.GetUtcNow(), ReportSoftwareVersion);
         var backup = _automaticBackup;
-        try { approved = await workspace.ApproveTimingReportAsync(request); }
+        try { approved = await workspace.ApproveTimingReportAsync(request, Command()); }
         // The event file explains what blocks approval (shared readiness check): show it as the list of blockers, not as one error.
         catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Blockers)
         { ShowApprovalBlockers(ex.Message, fieldErrors); return null; }
@@ -233,7 +233,7 @@ public sealed partial class MainViewModel
         {
             var series = await workspace.ReadAsync();
             await workspace.SaveTimingReportSubmissionAsync(new(approval.Id, response.Submission.Uuid,
-                (response.Submission.IsTest ? "TEST" : "LIVE") + " · " + response.Submission.Outcome, response.ResponseText, Clock.GetUtcNow()), series.Revision);
+                (response.Submission.IsTest ? "TEST" : "LIVE") + " · " + response.Submission.Outcome, response.ResponseText, Clock.GetUtcNow()), series.Revision, Command());
         }
         catch (Exception ex) when (ex is SeriesFileException or SeriesConflictException or DomainValidationException or IOException)
         { SetStatus("FIS answered, but the answer could not be saved in the event file. Keep the submission ID: " + response.Submission.Uuid.ToString("D"), error: true); }

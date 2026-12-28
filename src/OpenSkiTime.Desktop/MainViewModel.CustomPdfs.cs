@@ -108,7 +108,7 @@ public sealed partial class MainViewModel
         {
             var (name, bytes) = await ReadCustomPdfFileAsync(path);
             var info = await Task.Run(() => workspace.AddCustomPdfForFileAsync(file, workspace.Environment.NewId(), title, scope.Scope, scope.CompetitionId,
-                name, bytes, Clock.GetLocalNow()));
+                name, bytes, Clock.GetLocalNow(), Command()));
             CustomPdfTitle = "";
             return $"Added \"{info.Title}\" ({CustomPdfRules.DescribeSize(info.Length)}). Tick Live to share it on the live pages.";
         });
@@ -120,7 +120,7 @@ public sealed partial class MainViewModel
         return RunCustomPdfAsync(async file =>
         {
             var (name, bytes) = await ReadCustomPdfFileAsync(path);
-            var info = await Task.Run(() => workspace.ReplaceCustomPdfForFileAsync(file, row.Info.Id, name, bytes, Clock.GetLocalNow()));
+            var info = await Task.Run(() => workspace.ReplaceCustomPdfForFileAsync(file, row.Info.Id, name, bytes, Clock.GetLocalNow(), Command()));
             return $"Replaced the PDF of \"{info.Title}\".";
         });
     }
@@ -128,7 +128,7 @@ public sealed partial class MainViewModel
     private Task RenameCustomPdfAsync(string file, CustomPdfRow row)
         => RunCustomPdfAsync(async _ =>
         {
-            var info = await Task.Run(() => workspace.RenameCustomPdfForFileAsync(file, row.Info.Id, row.PendingTitle, Clock.GetLocalNow()));
+            var info = await Task.Run(() => workspace.RenameCustomPdfForFileAsync(file, row.Info.Id, row.PendingTitle, Clock.GetLocalNow(), Command()));
             return $"Renamed to \"{info.Title}\".";
         }, file);
 
@@ -143,7 +143,7 @@ public sealed partial class MainViewModel
         }
         return RunCustomPdfAsync(async _ =>
         {
-            await Task.Run(() => workspace.RemoveCustomPdfForFileAsync(file, row.Info.Id));
+            await Task.Run(() => workspace.RemoveCustomPdfForFileAsync(file, row.Info.Id, Command()));
             return $"Removed \"{row.Title}\".";
         }, file);
     }
@@ -154,7 +154,7 @@ public sealed partial class MainViewModel
         try
         {
             var selected = !row.Live;
-            await Task.Run(() => workspace.SetPdfLiveForFileAsync(file, row.Info.ReportId, selected, expectedSha256: row.Info.Sha256));
+            await Task.Run(() => workspace.SetPdfLiveForFileAsync(file, row.Info.ReportId, selected, row.Info.Sha256, Command()));
             if (workspace.FilePath != file) { return; }
             row.Live = selected;
             UpdatePdfLiveStatuses(_livePanel?.State);

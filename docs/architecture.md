@@ -100,6 +100,8 @@ Primary A capture and auxiliary B/hand capture use separate sessions and raw tab
 
 The series workspace serializes coordinated use cases; persistence uses short-lived contexts and explicit transactions. Its `RaceSession` holds what everybody working with the open file shares: a generation that changes on every open and close, the series as last read or saved with the revision the next save is checked against, the run on the screen, the run that receives times, the competition Live publishes, and the operator name saved with every change. The gates of an open file (series, timing state, capture ownership, store write) are taken in one order; `OrderedGate` checks it in every test. `CapturePermissions` is the only place that says what may be changed while times are received, and the event file asks it before every write.
 
+Every change of the race carries a `CommandContext`: the origin of the request (Desktop, CLI, AI agent or the application itself), the operator name and the time. The event file saves it with the old and new values in the transaction of the change, or saves neither. Automatic assignments and device input are not requests and have their own journals. See [Audit trail](audit-trail.md#who-changed-what).
+
 The open view decides what is received: the Timing view runs the authoritative capture, Settings → Timing devices runs a signal monitor that stores nothing, and any other view releases the devices. A capture ownership lease prevents conflicting registration/competition changes and closing a file before capture drains. Interrupted capture is resolved through recovery/replay, not database reset. Live processes use private, current-user named pipes. The control panel owns a worker per started channel; the local worker owns its server process. Closing the panel stops its publishing process tree while authoritative capture continues.
 
 ### Report boundaries
@@ -117,14 +119,14 @@ PDF Factory renders locally and stores source-version/hash metadata in the serie
 | Engine | SQLite via EF Core; one `.ost` file per series. No central race database. |
 | Development format | `OpenSkiTime.Development/6`, stored in the single Series row. |
 | Creation/opening | Create the current model in a temporary sibling file, then move into place. Open checks format and SQLite integrity before accepting the session. |
-| Compatibility | Schema version in `PRAGMA user_version`; older supported files are upgraded by explicit `SeriesMigrations` steps in one transaction after a backup copy. Newer, pre-baseline development and tampered files are rejected unchanged. See [series database and migration policy](development-database-policy.md). |
+| Compatibility | Schema version in `PRAGMA user_version`; older supported files are upgraded by explicit `SeriesMigrations` steps in one transaction after the operator has agreed and a backup copy is saved. Newer, pre-baseline development and tampered files are rejected unchanged. See [series database and migration policy](development-database-policy.md). |
 | Connections | Short-lived contexts; WAL journal, `synchronous=FULL`, foreign keys enabled, pooling disabled, five-second SQLite timeout. |
 | Concurrency | Optimistic series revision; timing-version and approval source/revision checks. |
-| History | SQLite triggers reject UPDATE/DELETE on raw, audit and report/approval history tables listed below. Opening a file verifies that its tables, indexes and triggers are exactly those of the current format (optionally plus the PDF factory table), so a transferred file cannot drop the history triggers or add its own; connections use `trusted_schema=OFF`. Malformed JSON stored in a file is reported as a recoverable file error. |
+| History | SQLite triggers reject UPDATE/DELETE on the raw, audit, change log and report/approval history tables listed below. Opening a file verifies that its tables, indexes and triggers are exactly those of the current format (optionally plus the PDF factory table), so a transferred file cannot drop the history triggers or add its own; connections use `trusted_schema=OFF`. Malformed JSON stored in a file is reported as a recoverable file error. |
 | Backup | SQLite online backup includes committed WAL data, writes a temporary destination, normalizes its journal and verifies it before publishing the backup file. |
 | Transfer | Use verified backup or a safely closed series. Copying only `.ost` during WAL writes can omit data. Preferences/credentials are not required to read race history. |
 
-There are 20 base application tables. Optional `PdfFactory` is created transactionally on an explicit profile/report save; reading settings does not add it. SQLite internal tables are excluded from the ER model.
+There are 27 base application tables. Optional `PdfFactory` is created transactionally on an explicit profile/report save; reading settings does not add it. SQLite internal tables are excluded from the ER model.
 
 ### ER diagram
 
@@ -329,13 +331,15 @@ erDiagram
 | `TimingReportImages` | PK `Id`; competition FK. Schema supports image bytes, OCR text/engine and run/role/source metadata. Existing evidence can be read/validated; the current receipt dialog does **not** persist images/OCR text here. Append-only if populated. |
 | `ApprovedTimingReports` | PK `Id`; composite FK to reviewed draft. Unique `(CompetitionId, Revision)`, source fingerprint, approver/time and exact approved XML bytes/name. Append-only. |
 | `TimingReportSubmissions` | Generated integer PK `Id`; approval FK. Submission UUID, status, response and time. Status records append rather than rewrite history. |
+| `CommandReceipts` | PK `RequestId`. One request to change the race: command, content hash, competition and run, channel, client name and version as the client reports them, operator and time. Identifiers without FKs. Append-only. |
+| `ChangeLog` | Generated integer PK `Id`; receipt FK. Events of a request; `Committed` names every written row with its old and new values as JSON, and the series revision. At most one `Committed` per request and one open send per content. Append-only. |
 | `PdfFactory` | Optional PK `Id`, payload `Json`. `profile` stores settings/template; `report/` rows store generated-file metadata, source version and hash. Mutable settings/receipts, not race audit history. |
 
 ### Constraints and stored snapshots
 
 Normalized competition short labels and category labels are unique within a series. Non-null federation code keys uniquely identify competitors within a series. Imported bibs are unique within a competition when present. Database checks constrain runs to 1–9, intermediates to 0–20, bibs to 1–99999, raw sequence numbers to positive values and category year ranges to valid order. Application validation covers additional semantics before mutation.
 
-Registration children use cascading FKs; run, list, capture and report relationships use restrictive deletion. Raw primary/auxiliary packets, TimingAudit, RaceInformation, ApprovedResults, TimingReports, TimingReportImages, ApprovedTimingReports and TimingReportSubmissions also have triggers rejecting updates/deletes. History is extended with new decisions/revisions.
+Registration children use cascading FKs; run, list, capture and report relationships use restrictive deletion. Raw primary/auxiliary packets, TimingAudit, CommandReceipts, ChangeLog, RaceInformation, ApprovedResults, TimingReports, TimingReportImages, ApprovedTimingReports and TimingReportSubmissions also have triggers rejecting updates/deletes. History is extended with new decisions/revisions.
 
 Relational columns support identity, ownership, ordering and constraints. JSON preserves typed snapshots: list plans/entries, capture options, before/after decisions, race information and drafts. Snapshots retain reviewed context instead of reconstructing old output from today's registration. Approved XML is a BLOB for exact re-export. Timing results are rebuilt from packets/audit decisions; there is no mutable authoritative per-competitor net-time table.
 

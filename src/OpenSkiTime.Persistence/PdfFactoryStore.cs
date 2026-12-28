@@ -47,68 +47,41 @@ internal sealed partial class SqliteSeriesFileSession : IPdfFactoryStore
         live.RemoveAll(x => x.StartsWith(CustomPdfInfo.IdPrefix, StringComparison.Ordinal) && !known.Contains(x));
         return new(profile, reports.ToArray()) { LiveReports = live.ToArray(), CustomPdfs = customPdfs };
     }
-    public Task SavePrintProfileAsync(EventPrintProfile profile, CancellationToken ct = default)
+    public Task SavePrintProfileAsync(EventPrintProfile profile, CommandContext context, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(profile);
         profile.Validate();
-        return SavePdfSettingAsync("profile", JsonSerializer.Serialize(profile), ct);
+        return SavePdfSettingAsync("profile", JsonSerializer.Serialize(profile), context, ct);
     }
-    public Task SaveGeneratedPdfAsync(GeneratedPdf report, CancellationToken ct = default)
+    public Task SaveGeneratedPdfAsync(GeneratedPdf report, CommandContext context, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(report);
-        return SavePdfSettingAsync("report/" + report.ReportId, JsonSerializer.Serialize(report), ct);
+        return SavePdfSettingAsync("report/" + report.ReportId, JsonSerializer.Serialize(report), context, ct);
     }
-    public Task SetPdfLiveAsync(string reportId, bool enabled, string? expectedSha256 = null, CancellationToken ct = default)
+    public Task SetPdfLiveAsync(string reportId, bool enabled, string? expectedSha256, CommandContext context, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reportId);
         // Older PDF Factory readers expect every non-profile value to deserialize as a receipt.
         var key = "live/" + reportId;
         var value = new { ReportId = key, FileName = "", GeneratedAt = default(DateTimeOffset), SourceVersion = "", PdfHash = "", Enabled = enabled };
-        return SavePdfSettingAsync(key, JsonSerializer.Serialize(value), ct, CustomPdfInfo.TryParseReportId(reportId, out _) ? reportId : null, enabled ? expectedSha256 : null);
+        return SavePdfSettingAsync(key, JsonSerializer.Serialize(value), context, ct,
+            CustomPdfInfo.TryParseReportId(reportId, out _) ? reportId : null, enabled ? expectedSha256 : null);
     }
-    private async Task SavePdfSettingAsync(string id, string json, CancellationToken ct, string? requiredKey = null, string? expectedSha256 = null)
-    {
-        CheckOpen();
-        using var lease = EnterChange(RaceChange.PdfSettings);
-        try
+
+    private Task<bool> SavePdfSettingAsync(string id, string json, CommandContext context, CancellationToken ct, string? requiredKey = null, string? expectedSha256 = null)
+        => ChangePdfAsync(RaceChange.PdfSettings, context, async pdf =>
         {
-            await using var connection = await OpenPdfConnectionAsync(SqliteOpenMode.ReadWrite, ct);
-            await SavePdfSettingCoreAsync(connection, id, json, requiredKey, expectedSha256, ct);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
-        { throw SqliteSeriesFileStore.FileError(ex); }
-    }
-    private static async Task SavePdfSettingCoreAsync(SqliteConnection connection, string id, string json, string? requiredKey, string? expectedSha256, CancellationToken ct)
-    {
-        await using (var durability = connection.CreateCommand())
-        {
-            durability.CommandText = "PRAGMA synchronous=FULL";
-            await durability.ExecuteNonQueryAsync(ct);
-        }
-        await using var transaction = connection.BeginTransaction();
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        // Explicit profile/report save opts into the optional extension; never upgrades race schema.
-        command.CommandText = PdfFactorySchema;
-        await command.ExecuteNonQueryAsync(ct);
-        if (requiredKey is not null)
-        {
-            // A Live choice for a custom PDF that was removed or replaced in the meantime must fail, not leave an orphan row or
-            // select bytes the operator never saw.
-            command.CommandText = "SELECT Json FROM PdfFactory WHERE Id=$required";
-            command.Parameters.AddWithValue("$required", requiredKey);
-            var storedJson = await command.ExecuteScalarAsync(ct) as string;
-            if (storedJson is null)
-            { throw new DomainValidationException("This custom PDF no longer exists. Reopen PDF Factory to see the current list."); }
-            if (expectedSha256 is not null
-                && !string.Equals(StoredJson.Read<StoredCustomPdf>(storedJson, "custom PDF metadata").PdfHash, expectedSha256, StringComparison.Ordinal))
-            { throw new DomainValidationException("This custom PDF was replaced in the meantime. Review the current PDF in PDF Factory, then tick Live again."); }
-            command.Parameters.Clear();
-        }
-        command.CommandText = "INSERT INTO PdfFactory (Id, Json) VALUES ($id, $json) ON CONFLICT(Id) DO UPDATE SET Json=excluded.Json";
-        command.Parameters.AddWithValue("$id", id);
-        command.Parameters.AddWithValue("$json", json);
-        await command.ExecuteNonQueryAsync(ct);
-        await transaction.CommitAsync(ct);
-    }
+            if (requiredKey is not null)
+            {
+                // A Live choice for a custom PDF that was removed or replaced in the meantime must fail, not leave an orphan row or
+                // select bytes the operator never saw.
+                var storedJson = await ReadRowAsync(pdf, requiredKey, ct)
+                    ?? throw new DomainValidationException("This custom PDF no longer exists. Reopen PDF Factory to see the current list.");
+                if (expectedSha256 is not null
+                    && !string.Equals(StoredJson.Read<StoredCustomPdf>(storedJson, "custom PDF metadata").PdfHash, expectedSha256, StringComparison.Ordinal))
+                { throw new DomainValidationException("This custom PDF was replaced in the meantime. Review the current PDF in PDF Factory, then tick Live again."); }
+            }
+            await UpsertAsync(pdf, id, json, ct);
+            return true;
+        }, ct);
 }

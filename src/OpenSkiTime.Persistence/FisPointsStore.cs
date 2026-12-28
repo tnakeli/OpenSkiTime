@@ -81,12 +81,15 @@ internal static class FisPointsStore
         if (changes.Count == 0 && lists.Count == 0) { return; }
         foreach (var list in lists)
         {
+            await LogAsync(db, "FisPointsLists", "Code", list.Code, JsonSerializer.Serialize(list), ct);
             await db.Database.ExecuteSqlRawAsync("INSERT INTO FisPointsLists (Code, Json) VALUES ($code, $json) ON CONFLICT(Code) DO UPDATE SET Json = excluded.Json",
                 [new SqliteParameter("$code", list.Code), new SqliteParameter("$json", JsonSerializer.Serialize(list))], ct);
         }
         foreach (var (competitorId, points) in changes)
         {
-            var id = new SqliteParameter("$id", competitorId.ToString().ToUpperInvariant());
+            var key = competitorId.ToString().ToUpperInvariant();
+            await LogAsync(db, "CompetitorFisPoints", "CompetitorId", key, points is null ? null : JsonSerializer.Serialize(points), ct);
+            var id = new SqliteParameter("$id", key);
             if (points is null) { await db.Database.ExecuteSqlRawAsync("DELETE FROM CompetitorFisPoints WHERE CompetitorId = $id", [id], ct); }
             else
             {
@@ -103,8 +106,20 @@ internal static class FisPointsStore
         if (competitorIds.Count == 0) { return; }
         foreach (var competitorId in competitorIds)
         {
-            await db.Database.ExecuteSqlRawAsync("DELETE FROM CompetitorFisPoints WHERE CompetitorId = $id",
-                [new SqliteParameter("$id", competitorId.ToString().ToUpperInvariant())], ct);
+            var key = competitorId.ToString().ToUpperInvariant();
+            await LogAsync(db, "CompetitorFisPoints", "CompetitorId", key, null, ct);
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM CompetitorFisPoints WHERE CompetitorId = $id", [new SqliteParameter("$id", key)], ct);
         }
+    }
+
+    // Called before the row is written: the value it has now is the old one.
+    private static async Task LogAsync(SeriesDbContext db, string table, string keyColumn, string key, string? next, CancellationToken ct)
+    {
+        if (db.Log is not { } log) { return; }
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+        command.CommandText = $"SELECT Json FROM {table} WHERE {keyColumn} = $key";
+        command.Parameters.Add(new SqliteParameter("$key", key));
+        log.AddJson(table, key, await command.ExecuteScalarAsync(ct) as string, next);
     }
 }

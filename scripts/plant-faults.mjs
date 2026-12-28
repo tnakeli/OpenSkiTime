@@ -62,6 +62,9 @@ export const faults = {
   'racers who did not start missing from the results XML': [[application + 'FisResultXml.cs', 'foreach (var row in race.Rows.Where(x => x.Status != TimingStatus.Finished)', 'foreach (var row in race.Rows.Where(x => x.Status is not (TimingStatus.Finished or TimingStatus.DNS))']],
   'last racer of the timing report is not the last finisher': [[application + 'TimingReportProjection.cs', 'Bib(complete[^1])', 'Bib(complete[complete.Length / 2])']],
   'live timing shows the drawn order after a change': [[desktop + 'LiveSnapshotMapper.cs', 'snapshot.StartOrder.Count > 0 ? snapshot.StartOrder.ToArray()', 'snapshot.StartOrder.Count < 0 ? snapshot.StartOrder.ToArray()']],
+  'change log does not say who asked': [[persistence + 'ChangeLogStore.cs', '{origin.Channel.ToString()}, {origin.Client},', '{nameof(ChangeChannel.System)}, {origin.Client},']],
+  'old values missing from the change log': [[persistence + 'ChangeRows.cs', 'Old: OldValues(x), New: NewValues(x)', 'Old: (JsonObject?)null, New: NewValues(x)']],
+  'start of a run missing from the change log': [[persistence + 'ChangeRows.cs', 'if (HasOwnHistory(entry)) { log.Add(', 'if (HasOwnHistory(entry) && state == EntityState.Modified) { continue; }\n            if (HasOwnHistory(entry)) { log.Add(']],
 };
 
 export function plant(edits, read, write) {

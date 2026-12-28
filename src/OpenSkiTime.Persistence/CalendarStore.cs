@@ -7,7 +7,7 @@ namespace OpenSkiTime.Persistence;
 internal sealed partial class SqliteSeriesFileSession
 {
     public Task<SeriesDetails> ApplyCalendarAsync(SeriesValues values, IReadOnlyList<CompetitionValues> competitions,
-        long expectedRevision, CancellationToken ct = default)
+        long expectedRevision, CommandContext context, CancellationToken ct = default)
     {
         var seriesValues = values.Validated();
         var imported = competitions.Select(x => x.Validated()).ToArray();
@@ -15,7 +15,7 @@ internal sealed partial class SqliteSeriesFileSession
             || imported.Where(x => x.FisCode is not null).GroupBy(x => (x.Calendar!.Season, x.FisCode)).Any(x => x.Count() != 1)
             || imported.Where(x => x.Calendar!.RaceId is not null).GroupBy(x => (x.Calendar!.Season, x.Calendar.RaceId)).Any(x => x.Count() != 1))
         { throw new DomainValidationException("Select a calendar event with unique FIS competitions."); }
-        return WriteAsync(RaceChange.Calendar, async db =>
+        return ChangeSeriesAsync(RaceChange.Calendar, context, async db =>
         {
             var series = await LoadForWriteAsync(db, expectedRevision, ct);
             var existing = await db.Competitions.Where(x => x.SeriesId == series.Id).ToListAsync(ct);

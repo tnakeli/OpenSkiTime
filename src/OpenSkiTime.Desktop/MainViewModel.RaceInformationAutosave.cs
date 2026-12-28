@@ -91,14 +91,13 @@ public sealed partial class MainViewModel
                     if (workspace.FilePath != key.Item1) { continue; }
                     // For the timing run, the save and timing's forerunner change happen together under the capture
                     // state gate (see SaveTimingForerunnersAsync).
-                    var at = Clock.GetUtcNow();
                     if (TimingCompetition?.Id == key.Item2 && workspace.Timing?.ListId is { } listId
                         && draft.Values.Runs.FirstOrDefault(x => x.Number == TimingRun) is { } runInformation)
                     {
-                        await workspace.SaveRaceInformationWithForerunnersAsync(key.Item2, draft.Values, current.Revision, at,
-                            listId, (runInformation.Forerunners ?? []).Select(ToTiming).ToArray(), draft.ShareJury);
+                        await workspace.SaveRaceInformationWithForerunnersAsync(key.Item2, draft.Values, current.Revision,
+                            listId, (runInformation.Forerunners ?? []).Select(ToTiming).ToArray(), draft.ShareJury, Command());
                     }
-                    else { await workspace.SaveRaceInformationAsync(key.Item2, draft.Values, current.Revision, at, draft.ShareJury); }
+                    else { await workspace.SaveRaceInformationAsync(key.Item2, draft.Values, current.Revision, draft.ShareJury, Command()); }
                     if (draft.ShareJury) { ShareJuryWithOpenDrafts(key, draft.Values); }
                     if (_pendingInformation.TryGetValue(key, out var latest) && latest.Generation == draft.Generation)
                     { _pendingInformation.Remove(key); _informationErrors.Remove(key); }

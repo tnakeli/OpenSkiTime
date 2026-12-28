@@ -16,6 +16,8 @@ public interface IFileDialogs
     Task<string?> ChoosePdfExportAsync(string title, string suggestedName);
     Task<string?> ChooseDebugBundleAsync() => Task.FromResult<string?>(null);
     Task<string?> ChooseSkiAlpProFileAsync() => Task.FromResult<string?>(null);
+    /// <summary>Confirms that a file of an earlier version is upgraded before it is opened.</summary>
+    Task<bool> ConfirmUpgradeAsync(string fileName) => Task.FromResult(true);
     Task<bool> ConfirmRedrawAsync() => Task.FromResult(true);
     Task<bool> ConfirmRedrawBlockAsync() => Task.FromResult(true);
     Task<bool> ConfirmReturnToStartAsync(string racer) => Task.FromResult(false);
@@ -130,6 +132,12 @@ public sealed class AvaloniaFileDialogs(Window owner) : IFileDialogs
         => ConfirmAsync("Discard all changes",
             $"Discard all {changeCount} unsaved changes? This includes edits and pasted data made since the last save.",
             "Discard all", "Keep changes");
+
+    public Task<bool> ConfirmUpgradeAsync(string fileName)
+        => ConfirmAsync("Upgrade event series",
+            $"'{fileName}' was saved by an earlier version of OpenSkiTime, which cannot open it after the upgrade. "
+            + "A copy of the file is saved next to it first. Close the file in all other OpenSkiTime windows before you continue.",
+            "Upgrade and open", "Cancel");
 
     public Task<bool> ConfirmRedrawAsync()
         => ConfirmAsync("Draw again",

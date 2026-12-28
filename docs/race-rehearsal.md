@@ -74,7 +74,8 @@ A recording also contains what the application did in situations where another b
 
 | File | Contents |
 |---|---|
-| `event-file.txt` | Every row of every table, with audit events and the capture journal |
+| `event-file.txt` | Every row of every table except the change log, with audit events and the capture journal |
+| `changes.txt` | The change log: who asked for each change, and every row it wrote with its old and new values |
 | `live.txt` | What live timing would publish after every step |
 | `pdf.txt` | The text of every PDF: start lists, results, protocols and the timing report |
 | `fis.txt` | The results XML and the timing report XML |
@@ -120,7 +121,7 @@ $env:OPENSKITIME_REPLAY_RANDOM_RACES = 'C:\temp\races'   # in the present workin
 dotnet test --project tests/OpenSkiTime.Desktop.Tests -c Release --filter-method "*RandomRaceTests.RunWrittenRandomRacesAgain"
 ```
 
-`races.txt` in the folder has one line for each race and `failed/` the reason of each failure. A table or a column that the baseline did not have is left out of the comparison of the event file.
+`races.txt` in the folder has one line for each race and `failed/` the reason of each failure. A table or a column that the baseline did not have, such as the change log, is left out of the comparison of the event file.
 
 ## Crashes
 
@@ -143,7 +144,7 @@ Races with an Equivalent Electronic Time are left out, because an EET uses only 
 
 ## Planted faults
 
-A rehearsal that cannot fail proves nothing. `scripts/plant-faults.mjs` plants 41 faults one at a time in a copy of the source, for example rounding instead of truncation, a lost HOLD, a missing audit row or a swapped run, and runs the rehearsal. On 2026-12-27 it noticed all of them. The script tests check that every fault still has its place in the source.
+A rehearsal that cannot fail proves nothing. `scripts/plant-faults.mjs` plants 44 faults one at a time in a copy of the source, for example rounding instead of truncation, a lost HOLD, a missing audit row or a swapped run, and runs the rehearsal. On 2026-12-27 it noticed all of them. The script tests check that every fault still has its place in the source.
 
 ```bash
 node scripts/plant-faults.mjs --workers 3

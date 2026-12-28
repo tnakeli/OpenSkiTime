@@ -150,7 +150,7 @@ public sealed partial class MainViewModel
         var backup = _automaticBackup;
         var saved = await workspace.ApproveResultAsync(new(competitionId, _resultRace.FirstList.Id, _resultRace.SecondList?.Id,
             _resultFingerprint, CurrentSeries.Revision, Operator, FisResultXml.FileName(xmlRace, CurrentSeries.Values), xml,
-            penalty.Calculated, penalty.Applied, information));
+            penalty.Calculated, penalty.Applied, information), Command());
         backup?.RequestBoundary();
         if (workspace.FilePath == path && ResultsCompetition?.Id == competitionId)
         {

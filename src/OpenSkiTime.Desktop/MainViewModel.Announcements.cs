@@ -99,7 +99,7 @@ public sealed partial class MainViewModel
         {
             if (!HasLiveAnnouncementSession(id))
             { throw new SeriesFileException("Start live timing for this competition to manage announcements."); }
-            var active = await Task.Run(() => workspace.ChangeAnnouncementsAsync(id, change));
+            var active = await Task.Run(() => workspace.ChangeAnnouncementsAsync(id, change, Command()));
             // PollLiveTiming can advance results while the database commits. Offer the newest projection.
             if (!_liveDisposed && LiveCompetitionId == id && TimingCompetition?.Id == id && _liveSnapshot is { } latest)
             {

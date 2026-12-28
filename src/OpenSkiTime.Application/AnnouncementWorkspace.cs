@@ -5,7 +5,7 @@ namespace OpenSkiTime.Application;
 public interface IAnnouncementStore
 {
     Task<CompetitionAnnouncement[]> ReadAnnouncementsAsync(Guid competitionId, CancellationToken ct);
-    Task<CompetitionAnnouncement[]> ChangeAnnouncementsAsync(Guid competitionId, AnnouncementChange change, CancellationToken ct);
+    Task<CompetitionAnnouncement[]> ChangeAnnouncementsAsync(Guid competitionId, AnnouncementChange change, CommandContext context, CancellationToken ct);
 }
 
 public enum AnnouncementAction { Post, Clear, ClearAll }
@@ -20,7 +20,7 @@ public sealed partial class SeriesWorkspace
             ? announcements.ReadAnnouncementsAsync(competitionId, ct)
             : Task.FromResult(Array.Empty<CompetitionAnnouncement>()), ct);
 
-    public Task<CompetitionAnnouncement[]> ChangeAnnouncementsAsync(Guid competitionId, AnnouncementChange change, CancellationToken ct = default)
+    public Task<CompetitionAnnouncement[]> ChangeAnnouncementsAsync(Guid competitionId, AnnouncementChange change, CommandContext context, CancellationToken ct = default)
         => WithSessionAsync(s => (s as IAnnouncementStore
-            ?? throw new SeriesFileException("Announcement storage is unavailable.")).ChangeAnnouncementsAsync(competitionId, change, ct), ct);
+            ?? throw new SeriesFileException("Announcement storage is unavailable.")).ChangeAnnouncementsAsync(competitionId, change, context, ct), ct);
 }

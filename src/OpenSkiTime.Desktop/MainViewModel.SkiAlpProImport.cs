@@ -46,7 +46,7 @@ public sealed partial class MainViewModel
         var request = new SkiAlpProImportRequest(race, scope, await workspace.ReadAsync(), await workspace.ReadCompetitorDeskAsync(), target, codex, known,
             Operator, Clock.GetLocalNow());
         var commit = await Task.Run(() => SkiAlpProImport.Build(request, new Devices.AlgeDecoderFactory(), workspace.Environment.NewId));
-        var result = await workspace.ApplySkiAlpProImportAsync(commit);
+        var result = await workspace.ApplySkiAlpProImportAsync(commit, Command());
         var label = result.Series.Competitions.First(x => x.Id == commit.CompetitionId).Values.ShortLabel;
         var message = $"Test import saved to {label}: {SkiAlpProImport.ScopeLabel(scope)}, {commit.Athletes.Count} competitors."
             + (result.BackupPath is null ? "" : $" Copy of the previous series: {Path.GetFileName(result.BackupPath)}.")

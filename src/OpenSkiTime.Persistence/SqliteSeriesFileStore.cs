@@ -13,9 +13,11 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
     private readonly RaceEnvironment _environment = environment ?? RaceEnvironment.System;
 
     public async Task<ISeriesFileSession> CreateAsync(string filePath, SeriesValues values,
-        IReadOnlyList<CompetitionValues>? competitions = null, CancellationToken ct = default)
+        IReadOnlyList<CompetitionValues>? competitions, IReadOnlyList<CategoryRuleValues>? categories, CommandContext context,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(values);
+        ArgumentNullException.ThrowIfNull(context);
         var fullPath = FullPath(filePath);
         var validated = values.Validated();
         var initialCompetitions = (competitions ?? []).Select(x => x.Validated()).ToArray();
@@ -38,7 +40,9 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             await using (var db = await NewContextAsync(temporary, SqliteOpenMode.ReadWriteCreate, ct))
             {
                 await CreateSchemaAsync(db, ct);
-                var row = new SeriesRow { Id = _environment.NewId(), Revision = 1 };
+                var log = db.StartLog();
+                // The categories count as a change of their own, as they did when they were saved after the creation.
+                var row = new SeriesRow { Id = _environment.NewId(), Revision = categories is null ? 1 : 2 };
                 Assign(row, validated);
                 db.Series.Add(row);
                 foreach (var competition in initialCompetitions)
@@ -47,7 +51,9 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
                     SqliteSeriesFileSession.Assign(race, competition);
                     db.Competitions.Add(race);
                 }
+                db.CategoryRules.AddRange(SqliteSeriesFileSession.CategoryRows(row, categories ?? [], _environment.NewId));
                 await db.SaveChangesAsync(ct);
+                await SqliteSeriesFileSession.RecordAsync(db, "SeriesCreated", context, log, ct);
             }
 
             File.Move(temporary, fullPath);
@@ -74,6 +80,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         await db.Database.ExecuteSqlRawAsync(FisPointsStore.Schema, ct);
         await db.Database.ExecuteSqlRawAsync(SqliteSeriesFileSession.AnnouncementSchema, ct);
         await db.Database.ExecuteSqlRawAsync(SqliteSeriesFileSession.LiveLedgerSchema, ct);
+        await db.Database.ExecuteSqlRawAsync(SqliteSeriesFileSession.ChangeLogSchema, ct);
         var version = "PRAGMA user_version = " + SeriesMigrations.Current.ToString(System.Globalization.CultureInfo.InvariantCulture);
         await db.Database.ExecuteSqlRawAsync(version, ct);
     }
@@ -140,20 +147,10 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
 
     public async Task<ISeriesFileSession> OpenAsync(string filePath, CancellationToken ct = default)
     {
-        var fullPath = FullPath(filePath);
-        if (!File.Exists(fullPath))
-        {
-            throw new SeriesFileException("The selected event series file does not exist.");
-        }
-
+        var fullPath = ExistingPath(filePath);
         try
         {
-            var version = await VerifyFormatAsync(fullPath, ct);
-            if (version < SeriesMigrations.Current)
-            {
-                await MigrateAsync(fullPath, version, SeriesMigrations.All, SeriesMigrations.Current, await s_expectedSchemas.Value, ct);
-                await VerifyFormatAsync(fullPath, ct);
-            }
+            if (await VerifyFormatAsync(fullPath, ct) < SeriesMigrations.Current) { throw new SeriesUpgradeRequiredException(); }
             var session = new SqliteSeriesFileSession(fullPath, decoders, _environment);
             await session.ReadAsync(ct);
             return session;
@@ -165,14 +162,30 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
     }
 
     /// <summary>
+    /// Upgrades a file of an older supported version to the present one, with a copy of it saved first (see
+    /// <see cref="MigrateAsync"/>). A file that is of the present version already is left as it is.
+    /// </summary>
+    public async Task UpgradeAsync(string filePath, CancellationToken ct = default)
+    {
+        var fullPath = ExistingPath(filePath);
+        try
+        {
+            var version = await VerifyFormatAsync(fullPath, ct);
+            if (version == SeriesMigrations.Current) { return; }
+            await MigrateAsync(fullPath, version, SeriesMigrations.All, SeriesMigrations.Current, await s_expectedSchemas.Value, ct);
+            await VerifyFormatAsync(fullPath, ct);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException) { throw FileError(ex); }
+    }
+
+    /// <summary>
     /// Reads the races, race information and category rules of another event series file to copy from. The file is
     /// checked read-only (unsupported, newer or tampered files are rejected) and read from a temporary copy, which an
     /// older format upgrades; the file itself is never changed. The copy is deleted afterwards.
     /// </summary>
     public async Task<SeriesCopySource> ReadCopySourceAsync(string filePath, CancellationToken ct = default)
     {
-        var fullPath = FullPath(filePath);
-        if (!File.Exists(fullPath)) { throw new SeriesFileException("The selected event series file does not exist."); }
+        var fullPath = ExistingPath(filePath);
         var folder = Path.Combine(Path.GetTempPath(), "OpenSkiTime", "copy-source-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -180,6 +193,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             Directory.CreateDirectory(folder);
             var copy = Path.Combine(folder, "source.ost");
             await CopyDatabaseAsync(fullPath, copy, ct);
+            await UpgradeAsync(copy, ct);
             await using var session = await OpenAsync(copy, ct);
             var series = await session.ReadAsync(ct);
             var races = new List<CopySourceRace>();
@@ -205,6 +219,9 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
+
+    private static string ExistingPath(string path)
+        => FullPath(path) is var full && File.Exists(full) ? full : throw new SeriesFileException("The selected event series file does not exist.");
 
     private static string FullPath(string path)
     {
@@ -280,7 +297,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         "This event series file has an unexpected database structure; it may have been changed outside OpenSkiTime. Open the original file or a verified backup.");
 
     // user_version 0 marks a file written before schema versions were recorded: the release baseline.
-    private static async Task<int> VersionAsync(SqliteConnection connection, SqliteTransaction? transaction, CancellationToken ct)
+    internal static async Task<int> VersionAsync(SqliteConnection connection, SqliteTransaction? transaction, CancellationToken ct)
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -293,6 +310,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
     /// Upgrades a file from <paramref name="from"/> to <paramref name="target"/>. A copy of the file is saved first as
     /// "name.v{from}-backup-{time}.ost" next to it. All steps run in one transaction that commits only when foreign keys hold
     /// and the schema is exactly one of <paramref name="expectedSchemas"/>; otherwise nothing changes and the copy is removed.
+    /// Nobody can receive times or save a change in the file from the copy to the commit.
     /// </summary>
     internal static async Task<string> MigrateAsync(string path, int from, IReadOnlyList<SeriesMigration> migrations, int target,
         IReadOnlyList<string[]> expectedSchemas, CancellationToken ct)
@@ -303,6 +321,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             throw new SeriesFileException($"This event series file (version {from}) cannot be upgraded by this version of OpenSkiTime. The file was not changed.");
         }
 
+        using var lease = AcquireUpgradeLease(path);
         var backup = MigrationBackupPath(path, from);
         await CopyDatabaseAsync(path, backup, ct);
         var committed = false;
@@ -338,6 +357,14 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         {
             if (!committed && File.Exists(backup)) { File.Delete(backup); }
         }
+    }
+
+    // The lock that a capture holds for its whole time and every other change while it is saved.
+    private static FileStream AcquireUpgradeLease(string path)
+    {
+        try { return new(path + ".capture.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+        catch (IOException ex)
+        { throw new SeriesFileException("This event series file is in use in another OpenSkiTime window. Close it there before it is upgraded. The file was not changed.", ex); }
     }
 
     private static string MigrationBackupPath(string path, int from) => SiblingBackupPath(path, $"v{from}-backup", DateTime.Now);
@@ -516,24 +543,24 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
         }
     }
 
-    public Task<SeriesDetails> SaveSeriesAsync(SeriesValues values, long expectedRevision, CancellationToken ct = default)
-        => WriteAsync(RaceChange.SeriesDetails, async db =>
+    public Task<SeriesDetails> SaveSeriesAsync(SeriesValues values, long expectedRevision, CommandContext context, CancellationToken ct = default)
+        => ChangeSeriesAsync(RaceChange.SeriesDetails, context, async db =>
         {
             var row = await LoadForWriteAsync(db, expectedRevision, ct);
             SqliteSeriesFileStore.Assign(row, values.Validated());
             row.Revision++;
         }, ct);
 
-    public Task<SeriesDetails> SaveCompetitionAsync(Guid? id, CompetitionValues values, long expectedRevision, CancellationToken ct = default)
-        => SaveCompetitionAsync(id, values, expectedRevision, false, ct);
+    public Task<SeriesDetails> SaveCompetitionAsync(Guid? id, CompetitionValues values, long expectedRevision, CommandContext context, CancellationToken ct = default)
+        => SaveCompetitionAsync(id, values, expectedRevision, false, context, ct);
 
     public Task<SeriesDetails> SaveCompetitionAsync(Guid? id, CompetitionValues values, long expectedRevision,
-        bool saveCourseToSameDisciplineRaces, CancellationToken ct = default)
-        => SaveCompetitionAsync(id, values, expectedRevision, saveCourseToSameDisciplineRaces, false, ct);
+        bool saveCourseToSameDisciplineRaces, CommandContext context, CancellationToken ct = default)
+        => SaveCompetitionAsync(id, values, expectedRevision, saveCourseToSameDisciplineRaces, false, context, ct);
 
     public Task<SeriesDetails> SaveCompetitionAsync(Guid? id, CompetitionValues values, long expectedRevision,
-        bool saveCourseToSameDisciplineRaces, bool saveTdToAllRaces, CancellationToken ct = default)
-        => WriteAsync(RaceChange.CompetitionSettings, async db =>
+        bool saveCourseToSameDisciplineRaces, bool saveTdToAllRaces, CommandContext context, CancellationToken ct = default)
+        => ChangeSeriesAsync(RaceChange.CompetitionSettings, context, async db =>
         {
             var validated = values.Validated();
             var series = await LoadForWriteAsync(db, expectedRevision, ct);
@@ -587,13 +614,14 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
                 }
             }
             if (id is null) { db.Competitions.Add(row); }
+            db.About(row.Id);
             Assign(row, validated);
             foreach (var (other, updated) in shared) { Assign(other, updated); }
             series.Revision++;
         }, ct);
 
-    public Task<SeriesDetails> RemoveCompetitionAsync(Guid id, long expectedRevision, CancellationToken ct = default)
-        => WriteAsync(RaceChange.CompetitionRemoval, async db =>
+    public Task<SeriesDetails> RemoveCompetitionAsync(Guid id, long expectedRevision, CommandContext context, CancellationToken ct = default)
+        => ChangeSeriesAsync(RaceChange.CompetitionRemoval, context, async db =>
         {
             var series = await LoadForWriteAsync(db, expectedRevision, ct);
             var competition = await db.Competitions.SingleOrDefaultAsync(x => x.Id == id && x.SeriesId == series.Id, ct)
@@ -605,40 +633,23 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
             // Announcement history is immutable, like the start-list and race information history above.
             if (await db.Database.SqlQuery<int>($"SELECT 1 AS Value FROM CompetitionAnnouncements WHERE CompetitionId = {id} LIMIT 1").AnyAsync(ct))
             { throw new DomainValidationException("This competition has announcement history and cannot be removed."); }
+            db.About(id);
+            // Loaded, the entries are removed with the competition here and not by the database, so the history names them.
+            await db.Participations.Where(x => x.CompetitionId == id).LoadAsync(ct);
+            await LogLiveLedgerRemovalAsync(db, id, ct);
             db.Competitions.Remove(competition);
             await RemoveCompetitionCustomPdfsAsync(db, id, ct);
             series.Revision++;
         }, ct);
 
-    private async Task<SeriesDetails> WriteAsync(RaceChange kind, Func<SeriesDbContext, Task> change, CancellationToken ct)
+    // A change of the series or its competitions; returns the series as it was saved.
+    private async Task<SeriesDetails> ChangeSeriesAsync(RaceChange kind, CommandContext context, Func<SeriesDbContext, Task> change, CancellationToken ct)
     {
-        CheckOpen();
-        using var idleLease = EnterChange(kind);
-        await _write.WaitAsync(ct);
-        try
-        {
-            await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            await change(db);
-            try { await db.SaveChangesAsync(ct); }
-            catch (DbUpdateConcurrencyException) { throw new SeriesConflictException(); }
-            catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteExtendedErrorCode: 2067 })
-            {
-                throw new SeriesFileException("A competition with that short label already exists in this series.", ex);
-            }
-            catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteErrorCode: 19 })
-            {
-                throw new SeriesFileException("The database rejected this change because it violates a data rule.", ex);
-            }
-
-            await transaction.CommitAsync(ct);
-            return await ReadAsync(ct);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
-        {
-            throw SqliteSeriesFileStore.FileError(ex);
-        }
-        finally { _write.Release(); }
+        await ChangeAsync(kind, context, async db => { await change(db); return true; }, ct,
+            refused: ex => new SeriesFileException(ex.SqliteExtendedErrorCode == 2067
+                ? "A competition with that short label already exists in this series."
+                : "The database rejected this change because it violates a data rule.", ex));
+        return await ReadAsync(ct);
     }
 
     private static async Task<SeriesRow> LoadForWriteAsync(SeriesDbContext db, long expectedRevision, CancellationToken ct)

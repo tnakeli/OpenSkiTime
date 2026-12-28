@@ -232,7 +232,7 @@ internal sealed partial class CrashedRace
         connection.Open();
         if (RaceRecording.Rows(connection, "PRAGMA integrity_check").Single()[0].Value is not "ok") { throw new RaceDiffersException("The event file is damaged."); }
         if (RaceRecording.Rows(connection, "PRAGMA foreign_key_check").Any()) { throw new RaceDiffersException("A row of the event file belongs to nothing."); }
-        return (EventFileText.Read(connection).Text, s_devices.ToDictionary(x => x, x => RandomRace.Journal(connection, x)));
+        return (Text(connection), s_devices.ToDictionary(x => x, x => RandomRace.Journal(connection, x)));
     }
 
     private static string WithoutCaptureEnds(string text) => string.Join('\n', text.Split('\n').Where(x => !x.TrimStart().StartsWith("StoppedAt: ", StringComparison.Ordinal) && !x.TrimStart().StartsWith("CleanStop: ", StringComparison.Ordinal)));
@@ -299,7 +299,14 @@ internal sealed partial class CrashedRace
         if (!File.Exists(file)) { return ""; }
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ConnectionString);
         connection.Open();
-        return EventFileText.Read(connection).Text;
+        return Text(connection);
+    }
+
+    // With who asked for each change: a change and its record are saved together.
+    private static string Text(SqliteConnection connection)
+    {
+        var file = EventFileText.Read(connection);
+        return file.Text + file.History();
     }
 
     // ---- What the operator does after the interruption

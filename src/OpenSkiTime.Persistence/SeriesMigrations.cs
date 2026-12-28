@@ -11,7 +11,8 @@ internal sealed record SeriesMigration(int From, string Description, string Sql)
 /// <summary>
 /// Schema versions of event series files. The version is stored in SQLite's <c>user_version</c>; files written before
 /// versioning began (user_version 0) are the release baseline. <see cref="SqliteSeriesFileStore.CreateAsync"/> always
-/// creates the current schema directly; <see cref="All"/> upgrades older files to it when they are opened.
+/// creates the current schema directly; <see cref="SqliteSeriesFileStore.UpgradeAsync"/> brings older files to it with
+/// <see cref="All"/>.
 /// </summary>
 internal static class SeriesMigrations
 {
@@ -31,7 +32,8 @@ internal static class SeriesMigrations
          new(3, "Timing journal framing marks", "SELECT 1"),
          // No schema change: a session may now be marked to recognize a printout of the device memory in the journal. An
          // earlier version ignores the mark and would time the printed records as new impulses.
-         new(4, "Printed device memory in the timing journal", "SELECT 1")];
+         new(4, "Printed device memory in the timing journal", "SELECT 1"),
+         new(5, "Command receipts and the change log", SqliteSeriesFileSession.ChangeLogSchema)];
 
     public static int Current => Baseline + All.Length;
 }

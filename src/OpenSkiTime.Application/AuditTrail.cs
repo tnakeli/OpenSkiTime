@@ -6,10 +6,13 @@ public sealed record AuditReference(string Source, long RowId, string? StoredKey
 public sealed record AuditCursor(long TimeTicks, string Source, long RowId);
 public sealed record AuditQuery(AuditArea Area = AuditArea.Events, string? Source = null,
     Guid? CompetitionId = null, int? Run = null, string Search = "", string Operator = "", int? Bib = null,
-    DateTimeOffset? From = null, DateTimeOffset? Until = null, AuditCursor? After = null, int PageSize = 100);
+    DateTimeOffset? From = null, DateTimeOffset? Until = null, AuditCursor? After = null, int PageSize = 100,
+    ChangeChannel? ChangedBy = null);
+// ChangedBy tells where the change was asked for: who made the record of an event, and who last changed a present state. It is
+// empty for what nobody asked for, such as received times, and for what was saved before the file kept it.
 public sealed record AuditRecord(AuditReference Reference, DateTimeOffset? At, string Competition,
     int? Run, string Operator, int? Bib, string Summary, string Provenance, long TimeTicks,
-    string Surname = "", string FirstName = "")
+    string Surname = "", string FirstName = "", string ChangedBy = "")
 {
     public string Name => (Surname + " " + FirstName).Trim();
 }

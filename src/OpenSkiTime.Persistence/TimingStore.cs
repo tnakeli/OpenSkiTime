@@ -153,7 +153,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
                 { throw new SeriesFileException("Only the active capture owner can change the run of these device sessions."); }
             }
             EnsureCaptureLease();
-            var captures = await TimingWriteAsync(async db =>
+            var captures = await WriteAsync(async db =>
             {
                 var listRow = await db.StartLists.SingleOrDefaultAsync(x => x.Id == listId, ct)
                     ?? throw new DomainValidationException("Select a saved start list.");
@@ -267,16 +267,18 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
         return false;
     }
 
-    public async Task SetTrainingAsideAsync(Guid listId, long expectedRevision, string operatorName, DateTimeOffset at, CancellationToken ct = default)
+    public async Task SetTrainingAsideAsync(Guid listId, long expectedRevision, CommandContext context, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(operatorName)) { throw new DomainValidationException("An operator identity is required."); }
-        await WriteDeskAsync(RaceChange.TrainingSetAside, async (db, _) =>
+        ArgumentNullException.ThrowIfNull(context);
+        if (string.IsNullOrWhiteSpace(context.Operator)) { throw new DomainValidationException("An operator identity is required."); }
+        await WriteDeskAsync(RaceChange.TrainingSetAside, context, async (db, _) =>
         {
             var row = await db.StartLists.AsNoTracking().SingleOrDefaultAsync(x => x.Id == listId, ct)
                 ?? throw new DomainValidationException("Select a saved start list.");
             if (await db.StartLists.AnyAsync(x => x.RunId == row.RunId && x.Revision > row.Revision, ct))
             { throw new DomainValidationException("A newer starting order exists. Select the latest start list."); }
             var run = await db.Runs.AsNoTracking().SingleAsync(x => x.Id == row.RunId, ct);
+            db.About(run.CompetitionId, run.Number);
             if (await db.Runs.AnyAsync(x => x.CompetitionId == run.CompetitionId && x.Gender == run.Gender && x.Number > run.Number, ct))
             { throw new DomainValidationException($"Run {run.Number + 1} was prepared from these training times. Use a separate event file for real timing."); }
             var sessions = (await db.Captures.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct)).Select(ToCapture).ToArray();
@@ -284,8 +286,8 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             if (sessions.Any(x => _activeCaptureIds.Contains(x.Id))) { throw new DomainValidationException("Leave the Timing view before setting training times aside."); }
             if (TimingReplay.HasRealInput(await ReadTimingAsync(db, listId, ct), inputDecoders))
             { throw new DomainValidationException("This run has real times or decisions. They cannot be set aside."); }
-            var next = new StartListRow { Id = _environment.NewId(), RunId = row.RunId, Revision = row.Revision + 1, CreatedAt = at, ApprovedAt = row.ApprovedAt,
-                Operator = operatorName.Trim(), Reason = $"Real timing: training times set aside with revision {row.Revision}",
+            var next = new StartListRow { Id = _environment.NewId(), RunId = row.RunId, Revision = row.Revision + 1, CreatedAt = context.At, ApprovedAt = row.ApprovedAt,
+                Operator = context.Operator.Trim(), Reason = $"Real timing: training times set aside with revision {row.Revision}",
                 PlanJson = row.PlanJson, SourceTimingVersion = row.SourceTimingVersion };
             db.StartLists.Add(next);
             foreach (var entry in await db.StartListEntries.AsNoTracking().Where(x => x.ListId == listId).ToArrayAsync(ct))
@@ -301,7 +303,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
     {
         ArgumentNullException.ThrowIfNull(packet);
         RequireCaptureOwner(packet.SessionId);
-        return TimingWriteAsync(async db =>
+        return WriteAsync(async db =>
         {
             var session = await db.Captures.SingleOrDefaultAsync(x => x.Id == packet.SessionId, ct)
                 ?? throw new SeriesFileException("Capture session is missing.");
@@ -328,7 +330,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
         try
         {
             RequireCaptureOwner(sessionId);
-            await TimingWriteAsync(async db =>
+            await WriteAsync(async db =>
             {
                 var session = await db.Captures.SingleAsync(x => x.Id == sessionId, ct);
                 session.StoppedAt = at; session.CleanStop = true;
@@ -341,19 +343,21 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
     }
 
     public async Task<TimingAudit> AppendTimingAuditAsync(Guid listId, long expectedVersion, TimingDecision before,
-        TimingDecision after, string operatorName, string reason, DateTimeOffset at, long? reversesId = null,
+        TimingDecision after, string operatorName, string reason, DateTimeOffset at, CommandContext? context, long? reversesId = null,
         bool startsRun = false, CancellationToken ct = default)
         => (await AppendTimingAuditBatchAsync(listId, expectedVersion, [new(before, after, reversesId)], operatorName,
-            reason, at, startsRun, ct))[0];
+            reason, at, context, startsRun, ct))[0];
 
     public async Task<IReadOnlyList<TimingAudit>> AppendTimingAuditBatchAsync(Guid listId, long expectedVersion,
-        IReadOnlyList<TimingAuditChange> edits, string operatorName, string reason, DateTimeOffset at,
+        IReadOnlyList<TimingAuditChange> edits, string operatorName, string reason, DateTimeOffset at, CommandContext? context,
         bool startsRun = false, CancellationToken ct = default)
     {
+        Task<List<TimingAuditRow>> AddAsync(SeriesDbContext db)
+            => AddTimingAuditRowsAsync(db, listId, expectedVersion, edits, operatorName, reason, at, startsRun, ct);
+        if (context is not null) { return (await ChangeAsync(RaceChange.TimingDecision, context, AddAsync, ct)).Select(ToAudit).ToArray(); }
+        // An impulse was assigned to a competitor automatically: the decision is saved, but nobody asked for a change.
         using var idleLease = EnterChange(RaceChange.TimingDecision);
-        ValidateAuditBatch(edits, operatorName, reason);
-        var rows = await TimingWriteAsync(db => AddTimingAuditRowsAsync(db, listId, expectedVersion, edits, operatorName, reason, at, startsRun, ct), ct);
-        return rows.Select(ToAudit).ToArray();
+        return (await WriteAsync(AddAsync, ct)).Select(ToAudit).ToArray();
     }
 
     private static void ValidateAuditBatch(IReadOnlyList<TimingAuditChange> edits, string operatorName, string reason)
@@ -387,6 +391,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             }
             var entries = revision.Plan.Entries;
             var run = await db.Runs.AsNoTracking().SingleAsync(x => x.Id == list.RunId, ct);
+            db.About(run.CompetitionId, run.Number);
             HashSet<int>? forerunnerKeys = null;
             // Forerunners are not in the start list: they must be saved for this run in the race information.
             async Task<bool> IsSavedForerunnerAsync(int key)
@@ -468,24 +473,6 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
     {
         if (_captureLease is null || !_activeCaptureIds.Contains(sessionId))
         { throw new SeriesFileException("Only the active capture owner can append or close this device session."); }
-    }
-
-    private async Task<T> TimingWriteAsync<T>(Func<SeriesDbContext, Task<T>> change, CancellationToken ct)
-    {
-        CheckOpen();
-        await _write.WaitAsync(ct);
-        try
-        {
-            await using var db = await SqliteSeriesFileStore.NewContextAsync(FilePath, SqliteOpenMode.ReadWrite, ct);
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            var result = await change(db);
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-            return result;
-        }
-        catch (DbUpdateException ex) when (ex.InnerException is SqliteException sql) { throw SqliteSeriesFileStore.FileError(sql); }
-        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException) { throw SqliteSeriesFileStore.FileError(ex); }
-        finally { _write.Release(); }
     }
 
     private static CaptureSession ToCapture(CaptureRow row) => new(row.Id, row.ListId,

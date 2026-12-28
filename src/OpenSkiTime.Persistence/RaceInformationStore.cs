@@ -33,15 +33,17 @@ internal sealed partial class SqliteSeriesFileSession : IRaceInformationStore
     }
 
     public Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedSeriesRevision,
-        DateTimeOffset at, CancellationToken ct = default)
-        => SaveRaceInformationAsync(competitionId, values, expectedSeriesRevision, at, shareJuryToAllRaces: false, ct);
+        CommandContext context, CancellationToken ct = default)
+        => SaveRaceInformationAsync(competitionId, values, expectedSeriesRevision, shareJuryToAllRaces: false, context, ct);
 
     public async Task<long> SaveRaceInformationAsync(Guid competitionId, RaceInformation values, long expectedSeriesRevision,
-        DateTimeOffset at, bool shareJuryToAllRaces, CancellationToken ct = default)
+        bool shareJuryToAllRaces, CommandContext context, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(values);
-        var result = await WriteDeskAsync(RaceChange.RaceInformation, async (db, series) =>
+        ArgumentNullException.ThrowIfNull(context);
+        var result = await WriteDeskAsync(RaceChange.RaceInformation, context, async (db, series) =>
         {
+            db.About(competitionId);
             var competition = await db.Competitions.SingleOrDefaultAsync(x => x.Id == competitionId, ct)
                 ?? throw new DomainValidationException("The competition no longer exists.");
             values.Validate(competition.RunCount);
@@ -65,10 +67,10 @@ internal sealed partial class SqliteSeriesFileSession : IRaceInformationStore
                     try { shared.Validate(other.RunCount); }
                     catch (DomainValidationException ex)
                     { throw new DomainValidationException($"The jury cannot be saved to {other.Name}: {ex.Message}"); }
-                    await AddRaceInformationAsync(db, other.Id, shared, at, ct);
+                    await AddRaceInformationAsync(db, other.Id, shared, context.At, ct);
                 }
             }
-            return await AddRaceInformationAsync(db, competitionId, values, at, ct);
+            return await AddRaceInformationAsync(db, competitionId, values, context.At, ct);
         }, expectedSeriesRevision, ct);
         return result.Revision;
     }

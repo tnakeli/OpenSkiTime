@@ -141,6 +141,9 @@ public sealed partial class MainViewModel
         }
     }
     internal string Operator => workspace.Session.Operator;
+
+    // Who asks for a change made in these views, and when: every save needs one of its own.
+    private CommandContext Command() => workspace.NewCommand();
     [ObservableProperty] private string _timingConnection = "Disconnected";
     [ObservableProperty] private string _timingHoldSummary = "";
     [ObservableProperty] private string _timingAlarm = "";
@@ -472,7 +475,7 @@ public sealed partial class MainViewModel
             { _timingIntermediatesNote = $" The race keeps {saved} intermediate(s): it has timing already, and fewer are configured in Settings."; }
             else
             {
-                series = await workspace.SaveCompetitionAsync(competition.Id, competition.Values with { IntermediateCount = configured }, series.Revision);
+                series = await workspace.SaveCompetitionAsync(competition.Id, competition.Values with { IntermediateCount = configured }, series.Revision, Command());
                 competition = series.Competitions.Single(x => x.Id == shown.Id);
             }
         }
@@ -593,7 +596,7 @@ public sealed partial class MainViewModel
             var bib = action == "assign" ? ReadBib(ObservationBibText) : null;
             var reason = TimingReason.Trim();
             if (reason.Length == 0 && selected.State == "Unassigned" && action == "assign") { reason = "Bib identified by operator"; }
-            await timing.CorrectAsync(new(DecisionKind.Assignment, selected.Key, Bib: bib, Ignored: action == "ignore"), Operator, reason);
+            await timing.CorrectAsync(new(DecisionKind.Assignment, selected.Key, Bib: bib, Ignored: action == "ignore"), Command(), reason);
             RefreshTiming();
         });
     }
@@ -622,7 +625,7 @@ public sealed partial class MainViewModel
         var reason = string.IsNullOrWhiteSpace(TimingReason)
             ? classification is null ? "Operator cleared classification" : "Operator marked " + status
             : TimingReason;
-        await timing.CorrectStatusesAsync(bibs, classification, Operator, reason);
+        await timing.CorrectStatusesAsync(bibs, classification, Command(), reason);
         RefreshTiming();
     }
 
@@ -654,7 +657,7 @@ public sealed partial class MainViewModel
             var reason = string.IsNullOrWhiteSpace(TimingReason)
                 ? status is null ? "Operator cleared classification" : "Operator reviewed " + status
                 : TimingReason.Trim();
-            await timing.CorrectStatusesAsync([row.Bib], status, Operator, reason, disqualification: dsq);
+            await timing.CorrectStatusesAsync([row.Bib], status, Command(), reason, disqualification: dsq);
             RefreshTiming();
             SetStatus($"Bib {row.Bib}: classification saved with correction history.");
         });
@@ -667,7 +670,7 @@ public sealed partial class MainViewModel
         {
             if (SelectedTimingRow is not { } row || workspace.Timing is not { } timing) { return; }
             long? time = string.IsNullOrWhiteSpace(CorrectedTimeText) ? null : RunResultInput.ParseTime(CorrectedTimeText);
-            await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: row.Result.CompetitorId, Hundredths: time), Operator, TimingReason);
+            await timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: row.Result.CompetitorId, Hundredths: time), Command(), TimingReason);
             RefreshTiming();
         });
     }
@@ -678,7 +681,7 @@ public sealed partial class MainViewModel
         await GuardAsync(async () =>
         {
             if (SelectedTimingHistory is not { } change || workspace.Timing is not { } timing) { return; }
-            await timing.UndoAsync(change.Id, Operator, string.IsNullOrWhiteSpace(TimingReason) ? "Undo selected change" : TimingReason);
+            await timing.UndoAsync(change.Id, Command(), string.IsNullOrWhiteSpace(TimingReason) ? "Undo selected change" : TimingReason);
             RefreshTiming();
         });
     }

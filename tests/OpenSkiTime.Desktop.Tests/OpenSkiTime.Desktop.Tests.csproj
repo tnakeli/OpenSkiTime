@@ -14,6 +14,7 @@
     <PackageReference Include="PdfPig" PrivateAssets="all" />
     <ProjectReference Include="../../src/OpenSkiTime.Desktop/OpenSkiTime.Desktop.csproj" />
     <ProjectReference Include="../../src/OpenSkiTime.LiveTiming.ControlPanel/OpenSkiTime.LiveTiming.ControlPanel.csproj" />
+    <Compile Include="../OpenSkiTime.Tests/TestCommand.cs" Link="TestCommand.cs" />
     <Compile Include="../OpenSkiTime.LiveTiming.Tests/ProcessFixture.cs" Link="LiveTimingProcessFixture.cs" />
     <Compile Include="../OpenSkiTime.Tests/FullRace/SyntheticRace.cs" Link="FullRace/SyntheticRace.cs" />
     <Compile Include="../OpenSkiTime.Tests/FullRace/ExpectedResults.cs" Link="FullRace/ExpectedResults.cs" />

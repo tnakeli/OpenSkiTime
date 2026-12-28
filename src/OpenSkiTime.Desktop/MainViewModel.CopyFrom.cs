@@ -88,7 +88,7 @@ public sealed partial class MainViewModel
                     EnsureDeskClean();
                     await TimingListeningTask; // timing of the view just left has ended before this saves
                     var series = CurrentSeries ?? throw new SeriesFileException("Open an event series first.");
-                    await workspace.ReplaceCategoryRulesAsync(source.CategoryRules, series.Revision);
+                    await workspace.ReplaceCategoryRulesAsync(source.CategoryRules, series.Revision, Command());
                     await LoadCompetitorDeskAsync();
                     NewCategoryRule();
                     SetStatus($"Copied {source.CategoryRules.Count} category rules from {source.SeriesName}. Categories updated.");

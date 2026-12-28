@@ -54,7 +54,7 @@ public sealed partial class MainViewModel
         {
             var position = ManualTimestampPosition;
             var text = ManualTimestampText.Trim();
-            var key = await timing.AddManualTimestampAsync(listId, ManualTimestampChannel, text, Operator, ManualTimestampReason);
+            var key = await timing.AddManualTimestampAsync(listId, ManualTimestampChannel, text, Command(), ManualTimestampReason);
             ShowManualTimestampEditor = false;
             ManualTimestampError = "";
             RefreshTiming();

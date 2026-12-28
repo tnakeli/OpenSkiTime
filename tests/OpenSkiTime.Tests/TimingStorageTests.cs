@@ -305,8 +305,8 @@ public sealed partial class TimingStorageTests
         }
         public Task EndCaptureAsync(Guid id, DateTimeOffset at, CancellationToken ct = default) => inner.EndCaptureAsync(id, at, ct);
         public Task<TimingAudit> AppendTimingAuditAsync(Guid id, long version, TimingDecision before, TimingDecision after,
-            string who, string why, DateTimeOffset at, long? undo = null, bool startsRun = false,
-            CancellationToken ct = default) => inner.AppendTimingAuditAsync(id, version, before, after, who, why, at, undo, startsRun, ct);
+            string who, string why, DateTimeOffset at, CommandContext? context, long? undo = null, bool startsRun = false,
+            CancellationToken ct = default) => inner.AppendTimingAuditAsync(id, version, before, after, who, why, at, context, undo, startsRun, ct);
     }
 
     private sealed class Folder : IDisposable

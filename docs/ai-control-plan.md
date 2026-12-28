@@ -326,6 +326,7 @@ stateDiagram-v2
 - **Ski-Alp-Pro import** never deletes or rewrites rows of the two tables; it only adds its own receipt and event, which mark the boundary and name the backup. The tables hold identifiers as values without foreign keys.
 - Audit trail gets a **Changed by** column and filter, and is always visible while AI control is on.
 - Old values of a removed competitor stay in the history. The documentation says so.
+- **What 1b left to later milestones:** operational events (HOLD, expected competitors and run selection) come with the capture service in 5a and 5b, and the local log for files, preferences and device settings with the first commands for them in 3a. Until then nobody but the operator in the views asks for them.
 
 **Upgrade.** One step from version 5, with the same definitions as new files.
 

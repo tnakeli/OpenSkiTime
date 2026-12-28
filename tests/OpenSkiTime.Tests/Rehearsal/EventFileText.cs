@@ -19,12 +19,26 @@ internal sealed partial class EventFileText
     private readonly Dictionary<Guid, string> _identities = [];
     private readonly Dictionary<string, string> _hashes = new(StringComparer.Ordinal);
     private readonly StringBuilder _text = new();
-
     private readonly Regex _version;
+    private (string Name, (string Column, object? Value)[][] Rows)[] _history = [];
 
     private EventFileText(string version) => _version = new(@"(?<![\d.])" + Regex.Escape(version) + @"(?![\d.])", RegexOptions.CultureInvariant);
 
+    /// <summary>Every table but the ones of <see cref="History"/>.</summary>
     public string Text => _text.ToString();
+
+    /// <summary>
+    /// Who asked for each change and what it changed. Read it after everything else has got its names: it also has identities
+    /// of what is no longer in the file.
+    /// </summary>
+    public string History()
+    {
+        var start = _text.Length;
+        foreach (var (name, rows) in _history) { Write(name, rows); }
+        var history = _text.ToString(start, _text.Length - start);
+        _text.Length = start;
+        return history;
+    }
 
     /// <param name="eventFile">The event file to read.</param>
     /// <param name="older">
@@ -45,11 +59,12 @@ internal sealed partial class EventFileText
         {
             for (var i = 0; i < rows.Length; i++)
             {
-                if (rows[i].FirstOrDefault(x => x.Column == "Id").Value is string id && Guid.TryParse(id, out var identity))
+                if (rows[i].FirstOrDefault(x => x.Column == (name == "CommandReceipts" ? "RequestId" : "Id")).Value is string id && Guid.TryParse(id, out var identity))
                 { result._identities.TryAdd(identity, string.Create(CultureInfo.InvariantCulture, $"{name}-{i + 1}")); }
             }
         }
-        foreach (var (name, rows) in tables) { result.Write(name, rows); }
+        result._history = tables.Where(x => x.Name is "CommandReceipts" or "ChangeLog").ToArray();
+        foreach (var (name, rows) in tables.Except(result._history)) { result.Write(name, rows); }
         return result;
     }
 

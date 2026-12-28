@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using OpenSkiTime.Application;
@@ -5,6 +6,7 @@ using OpenSkiTime.Domain;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Timing;
 using OpenSkiTime.Persistence;
+using OpenSkiTime.Tests.Rehearsal;
 using Xunit;
 
 namespace OpenSkiTime.Tests;
@@ -55,7 +57,11 @@ public sealed class SeriesMigrationTests : IDisposable
         return path;
     }
 
+    // Version 6 added these; the files of the earlier versions do not have them.
+    private const string DropChangeLog = "DROP TABLE ChangeLog; DROP TABLE CommandReceipts;";
+
     private static Task<object?> SetBaselineAsync(string path, int version = 1) => ScalarAsync(path, $"""
+            {DropChangeLog}
             DROP TABLE LivePublicationLedger;
             DROP TABLE CompetitionAnnouncementClears;
             DROP TABLE CompetitionAnnouncements;
@@ -73,7 +79,9 @@ public sealed class SeriesMigrationTests : IDisposable
         Assert.Equal((long)SeriesMigrations.Current, await ScalarAsync(path, "PRAGMA user_version"));
         path = await CreateBaselineAsync("baseline.ost", baselineVersion);
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-        Assert.Equal("Levi Weekend", (await workspace.OpenAsync(path)).Values.Name);
+        await Assert.ThrowsAsync<SeriesUpgradeRequiredException>(() => workspace.OpenAsync(path));
+        Assert.Empty(Backups());
+        Assert.Equal("Levi Weekend", (await workspace.OpenUpgradedAsync(path)).Values.Name);
         await workspace.CloseAsync();
         Assert.Equal((long)SeriesMigrations.Current, await ScalarAsync(path, "PRAGMA user_version"));
         var backup = Assert.Single(Backups());
@@ -85,25 +93,118 @@ public sealed class SeriesMigrationTests : IDisposable
 
     [Theory]
     [InlineData(3)] // before the framing marks of the timing journal, which 0.6.5 and earlier do not know
+    [InlineData(5)] // before the change log
     [InlineData(4)] // before printouts of the device memory were recognized, which 0.7.2 and earlier time as new impulses
-    public async Task FilesOfAVersionWithTheSameSchemaUpgradeUnchangedWithBackup(int version)
+    public async Task FilesFromBeforeTheChangeLogUpgradeToTheCurrentSchemaWithBackup(int version)
     {
-        var path = await CreateAsync("same-schema.ost");
-        await using (var setup = new SeriesWorkspace(new SqliteSeriesFileStore()))
-        {
-            await setup.OpenAsync(path);
-        }
+        var path = await CreateAsync("before-log.ost");
         var schema = await SchemaOfAsync(path);
-        await ScalarAsync(path, $"PRAGMA user_version = {version};");
+        await ScalarAsync(path, DropChangeLog + $"PRAGMA user_version = {version};");
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-        Assert.Equal("Slalom", Assert.Single((await workspace.OpenAsync(path)).Competitions).Values.Name);
+        Assert.Equal("Slalom", Assert.Single((await workspace.OpenUpgradedAsync(path)).Competitions).Values.Name);
         await workspace.CloseAsync();
-        // Only the version changes, so that the earlier releases refuse the file.
-        Assert.Equal(5L, await ScalarAsync(path, "PRAGMA user_version"));
+        Assert.Equal((long)SeriesMigrations.Current, await ScalarAsync(path, "PRAGMA user_version"));
         Assert.Equal(schema, await SchemaOfAsync(path));
         var backup = Assert.Single(Backups());
         Assert.Equal((long)version, await ScalarAsync(backup, "PRAGMA user_version"));
         Assert.Equal("Slalom", await ScalarAsync(backup, "SELECT Name FROM Competitions"));
+    }
+
+    private async Task<(string Path, byte[] Original)> OlderAsync(string name)
+    {
+        var path = Path.Combine(_root, name + ".ost");
+        await UnpackAsync(name, path);
+        return (path, await File.ReadAllBytesAsync(path));
+    }
+
+    /// <summary>Writes a file that the real earlier version made.</summary>
+    internal static async Task UnpackAsync(string name, string path)
+    {
+        using var packed = new GZipStream(File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "older-versions", name + ".ost.gz")), CompressionMode.Decompress);
+        await using var file = File.Create(path);
+        await packed.CopyToAsync(file);
+    }
+
+    [Theory]
+    [InlineData("0.7.2")]
+    [InlineData("0.7.2-with-pdfs")]
+    [InlineData("version-5")]
+    [InlineData("version-5-with-pdfs")]
+    public async Task AFileMadeWithAnEarlierVersionKeepsEverythingAndItsHistoryBegins(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var (path, original) = await OlderAsync(name);
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        await Assert.ThrowsAsync<SeriesUpgradeRequiredException>(() => workspace.OpenAsync(path));
+        Assert.Equal(original, await File.ReadAllBytesAsync(path));
+        Assert.Empty(Backups());
+
+        var series = await workspace.OpenUpgradedAsync(path);
+        var race = Assert.Single(series.Competitions).Id;
+        var timing = TimingReplay.Restore(await workspace.ReadTimingAsync(Assert.Single((await workspace.ReadStartListsAsync(race)).Revisions).Id), new AlgeDecoderFactory());
+        Assert.Equal([(1, TimingStatus.Finished, 6000L), (2, TimingStatus.DNS, null)], timing.Results.Select(x => (x.Bib, x.Status, x.Hundredths)));
+        Assert.Equal(name.EndsWith("pdfs", StringComparison.Ordinal) ? ["Course map"] : [], (await workspace.ReadPdfFactoryAsync()).CustomPdfs.Select(x => x.Title));
+        await workspace.CloseAsync();
+        Assert.Equal((long)SeriesMigrations.Current, await ScalarAsync(path, "PRAGMA user_version"));
+        Assert.Equal(EventFileText.Read(original).Text, EventFileText.Read(await File.ReadAllBytesAsync(path), original).Text);
+        Assert.Equal(EventFileText.Read(original).Text, EventFileText.Read(await File.ReadAllBytesAsync(Assert.Single(Backups()))).Text);
+
+        // What was done with the earlier version stays unknown; the next change is the first one of the history.
+        Assert.Equal(0L, await ScalarAsync(path, "SELECT count(*) FROM CommandReceipts"));
+        await workspace.OpenAsync(path);
+        await workspace.SaveSeriesAsync(series.Values with { Location = "Another hill" }, series.Revision);
+        await workspace.CloseAsync();
+        Assert.Equal("Committed", await ScalarAsync(path, "SELECT Event FROM ChangeLog JOIN CommandReceipts USING (RequestId) WHERE Command = 'SeriesDetails' AND Channel = 'Desktop'"));
+    }
+
+    // What the disk holds just before and just after the upgrade is saved is what a power failure would leave there.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnInterruptedUpgradeLeavesTheOldOrTheNewFileWhole(bool saved)
+    {
+        var (path, original) = await OlderAsync("version-5-with-pdfs");
+        var left = Path.Combine(_root, "left.ost");
+        SqliteCommits.Watch((file, done) =>
+        {
+            if (done != saved || !string.Equals(file, path, StringComparison.OrdinalIgnoreCase)) { return; }
+            foreach (var suffix in (string[])["", "-wal"]) { if (File.Exists(path + suffix)) { File.Copy(path + suffix, left + suffix, overwrite: true); } }
+        });
+        try { await new SqliteSeriesFileStore().UpgradeAsync(path); }
+        finally { SqliteCommits.Watch(null); }
+
+        Assert.Equal(saved ? (long)SeriesMigrations.Current : 5L, await ScalarAsync(left, "PRAGMA user_version"));
+        Assert.Equal(EventFileText.Read(original).Text, EventFileText.Read(await File.ReadAllBytesAsync(left), original).Text);
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        Assert.Equal("Synthetic timing", (await workspace.OpenUpgradedAsync(left)).Values.Name);
+    }
+
+    [Fact]
+    public async Task AFileInWhichAnotherWindowReceivesTimesIsNotUpgraded()
+    {
+        var (path, original) = await OlderAsync("0.7.2");
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        // Every version holds this lock while it receives times.
+        await using (new FileStream(path + ".capture.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            var refused = await Assert.ThrowsAsync<SeriesFileException>(() => workspace.UpgradeAsync(path));
+            Assert.Contains("another OpenSkiTime window", refused.Message, StringComparison.Ordinal);
+        }
+        Assert.Equal(original, await File.ReadAllBytesAsync(path));
+        Assert.Empty(Backups());
+        Assert.Equal("Synthetic timing", (await workspace.OpenUpgradedAsync(path)).Values.Name);
+    }
+
+    [Fact]
+    public async Task AWindowWhoseFileANewerVersionUpgradedSavesNothingMore()
+    {
+        var path = await CreateAsync("upgraded-elsewhere.ost");
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        var series = await workspace.OpenAsync(path);
+        await ScalarAsync(path, $"PRAGMA user_version = {SeriesMigrations.Current + 1}");
+        var refused = await Assert.ThrowsAsync<SeriesFileException>(() => workspace.SaveSeriesAsync(series.Values with { Name = "Another name" }, series.Revision));
+        Assert.Contains("Another version of OpenSkiTime has upgraded", refused.Message, StringComparison.Ordinal);
+        Assert.Equal("Levi Weekend", await ScalarAsync(path, "SELECT Name FROM Series"));
     }
 
     [Fact]
@@ -156,9 +257,9 @@ public sealed class SeriesMigrationTests : IDisposable
     public async Task V2UpgradeBacksUpAndCommitsNoDowngradeStateAcrossReopen()
     {
         var path = await CreateAsync("v2.ost");
-        await ScalarAsync(path, "DROP TABLE LivePublicationLedger; PRAGMA user_version = 2;");
+        await ScalarAsync(path, DropChangeLog + "DROP TABLE LivePublicationLedger; PRAGMA user_version = 2;");
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-        var race = Assert.Single((await workspace.OpenAsync(path)).Competitions).Id;
+        var race = Assert.Single((await workspace.OpenUpgradedAsync(path)).Competitions).Id;
         var legacy = Guid.NewGuid();
         var session = Guid.NewGuid();
         var legacyWrite = new LiveLedgerRequest(race, legacy, false, LiveLedgerAction.ReservePreDraw);
@@ -227,7 +328,7 @@ public sealed class SeriesMigrationTests : IDisposable
         await workspace.CloseAsync();
         await SetBaselineAsync(path);
 
-        await workspace.OpenAsync(path);
+        await workspace.OpenUpgradedAsync(path);
         var after = await workspace.ReadTimingAsync(list.Id);
         Assert.Equal(before.Audit.ToArray(), after.Audit.ToArray());
         Assert.Equal(before.Sessions.ToArray(), after.Sessions.ToArray());
@@ -246,7 +347,7 @@ public sealed class SeriesMigrationTests : IDisposable
         var at = new DateTimeOffset(2026, 1, 10, 9, 0, 0, TimeSpan.Zero);
         const string literal = "<b>Jury update</b>";
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-        var race = Assert.Single((await workspace.OpenAsync(path)).Competitions).Id;
+        var race = Assert.Single((await workspace.OpenUpgradedAsync(path)).Competitions).Id;
         Assert.Empty(await workspace.ReadAnnouncementsAsync(race));
         await Assert.ThrowsAsync<SeriesFileException>(() => workspace.ChangeAnnouncementsAsync(race,
             new(AnnouncementAction.Post, "Race desk", at, "invalid\ntext")));
@@ -339,7 +440,7 @@ public sealed class SeriesMigrationTests : IDisposable
         await ScalarAsync(path, "DROP TRIGGER RawTimingPackets_NoUpdate");
         var original = await File.ReadAllBytesAsync(path);
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-        await Assert.ThrowsAsync<SeriesFileException>(() => workspace.OpenAsync(path));
+        await Assert.ThrowsAsync<SeriesFileException>(() => workspace.OpenUpgradedAsync(path));
         Assert.Equal(original, await File.ReadAllBytesAsync(path));
         Assert.Equal(1L, await ScalarAsync(path, "PRAGMA user_version"));
         Assert.Empty(Backups());

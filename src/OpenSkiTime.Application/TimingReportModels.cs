@@ -92,15 +92,17 @@ public interface ITimingReportStore
 {
     Task<SavedTimingReport?> ReadTimingReportAsync(Guid competitionId, CancellationToken ct = default);
     Task<IReadOnlyList<SavedTimingReport>> ReadTimingReportHistoryAsync(Guid competitionId, CancellationToken ct = default);
-    Task<long> SaveTimingReportAsync(TimingReportDraft draft, long expectedSeriesRevision, string operatorName,
-        string reason, DateTimeOffset at, CancellationToken ct = default);
-    Task<long> ApplyTimingReportImportAsync(TimingReportDraft draft, long expectedSeriesRevision, string operatorName,
-        string reason, DateTimeOffset at, CancellationToken ct = default);
+    Task<long> SaveTimingReportAsync(TimingReportDraft draft, long expectedSeriesRevision,
+        string reason, CommandContext context, CancellationToken ct = default);
+    Task<long> ApplyTimingReportImportAsync(TimingReportDraft draft, long expectedSeriesRevision,
+        string reason, CommandContext context, CancellationToken ct = default);
     Task<IReadOnlyList<TimingReportImage>> ReadTimingReportImagesAsync(Guid competitionId, CancellationToken ct = default);
     Task<long> SaveTimingReportImagesAsync(IReadOnlyList<TimingReportImage> images, long expectedSeriesRevision,
-        CancellationToken ct = default);
+        CommandContext context, CancellationToken ct = default);
     Task<IReadOnlyList<ApprovedTimingReport>> ReadApprovedTimingReportsAsync(Guid competitionId, CancellationToken ct = default);
-    Task<ApprovedTimingReport> ApproveTimingReportAsync(ApproveTimingReportRequest request, ITimingDecoderFactory decoders, CancellationToken ct = default);
+    Task<ApprovedTimingReport> ApproveTimingReportAsync(ApproveTimingReportRequest request, ITimingDecoderFactory decoders,
+        CommandContext context, CancellationToken ct = default);
     Task<TimingReportSubmission?> ReadTimingReportSubmissionAsync(Guid approvalId, CancellationToken ct = default);
-    Task<long> SaveTimingReportSubmissionAsync(TimingReportSubmission submission, long expectedSeriesRevision, CancellationToken ct = default);
+    Task<long> SaveTimingReportSubmissionAsync(TimingReportSubmission submission, long expectedSeriesRevision,
+        CommandContext context, CancellationToken ct = default);
 }

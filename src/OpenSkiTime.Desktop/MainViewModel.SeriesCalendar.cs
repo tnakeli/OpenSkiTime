@@ -140,7 +140,7 @@ public sealed partial class MainViewModel
                 }
                 else
                 {
-                    var details = await workspace.ApplyCalendarAsync(values, preview, CurrentSeries!.Revision);
+                    var details = await workspace.ApplyCalendarAsync(values, preview, CurrentSeries!.Revision, Command());
                     Apply(details);
                     InvalidateCompetitionInformation(details.Competitions.Select(x => x.Id));
                     if (_editingCompetitionId is { } id) { SelectedCompetition = Competitions.FirstOrDefault(x => x.Id == id); }

@@ -113,5 +113,5 @@ public sealed record SkiAlpProImportResult(SeriesDetails Series, string? BackupP
 public interface ISkiAlpProImportStore
 {
     Task<SkiAlpProReplacement> ReadSkiAlpProReplacementAsync(Guid competitionId, CancellationToken ct = default);
-    Task<SkiAlpProImportResult> ApplySkiAlpProImportAsync(SkiAlpProCommit commit, CancellationToken ct = default);
+    Task<SkiAlpProImportResult> ApplySkiAlpProImportAsync(SkiAlpProCommit commit, CommandContext context, CancellationToken ct = default);
 }
