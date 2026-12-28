@@ -86,7 +86,7 @@ public sealed partial class MainViewModel
         AiChangesEnabled = changes;
         if (changes)
         {
-            Requests ??= new(workspace, () => !_allowWithoutAsking);
+            Requests ??= new(workspace, () => !_allowWithoutAsking, new LocalCommandHistory(_uiPreferences.LocalDirectory));
             PublishOpenEdits();
         }
     }

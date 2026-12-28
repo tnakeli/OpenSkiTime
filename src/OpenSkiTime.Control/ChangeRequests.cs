@@ -16,10 +16,11 @@ public sealed record ApprovalCard(Guid Key, Guid RequestId, string Client, strin
 /// Short, transactional changes to the open race. No admission is held while a client waits or the operator decides.
 /// Operations that can wait for devices or external services must not run inside this gate.
 /// </summary>
-public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approvalsEnabled) : IAsyncDisposable
+public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approvalsEnabled,
+    ILocalCommandHistory? localHistory = null) : IAsyncDisposable
 {
     private sealed record Pending(ApprovalCard Card, CommandContext Context, PreparedChange Change,
-        Func<CancellationToken, Task<PreparedChange>> Prepare)
+        Func<CancellationToken, Task<PreparedChange>> Prepare, bool FileChange)
     {
         public TaskCompletionSource<ControlReply> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
@@ -62,20 +63,28 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
         return ReadQuery.Digest(new { request.Command, values });
     }
 
-    private void Check(PreparedChange change, long generation)
+    private void Check(PreparedChange change, long generation, bool fileChange)
     {
         if (change.Target.Generation != generation || generation != workspace.Session.Generation ||
-            change.Target.SeriesId != workspace.Session.Series?.Id || change.Target.ApprovedAt is not null)
+            change.Target.SeriesId != (workspace.Session.Series?.Id ?? Guid.Empty) || change.Target.ApprovedAt is not null)
         { throw new SeriesConflictException(); }
         if (change.Risk is not (RiskClass.Change or RiskClass.Approval or RiskClass.ApprovalAlways))
         { throw new ControlException(ControlErrors.Blocked, "Only the operator can do this in OpenSkiTime."); }
-        if (workspace.Session.Edits.Blocking(change.Edit) is { } edit)
+        if (workspace.Session.Edits.Blocking(change.Edit, navigation: fileChange) is { } edit)
         { throw new ControlException(ControlErrors.Blocked, $"The operator is editing {edit.Kind} in OpenSkiTime."); }
         if (Volatile.Read(ref _paused) != 0) { throw new ControlException(ControlErrors.Blocked, "Changes are paused."); }
     }
 
-    public async Task<ControlReply> SubmitAsync(ControlHello client, ControlRequest request,
+    public Task<ControlReply> SubmitAsync(ControlHello client, ControlRequest request,
         Func<CancellationToken, Task<PreparedChange>> prepare, CancellationToken ct = default)
+        => SubmitCoreAsync(client, request, prepare, fileChange: false, ct);
+
+    public Task<ControlReply> SubmitFileAsync(ControlHello client, ControlRequest request,
+        Func<CancellationToken, Task<PreparedChange>> prepare, CancellationToken ct = default)
+        => SubmitCoreAsync(client, request, prepare, fileChange: true, ct);
+
+    private async Task<ControlReply> SubmitCoreAsync(ControlHello client, ControlRequest request,
+        Func<CancellationToken, Task<PreparedChange>> prepare, bool fileChange, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(request);
@@ -87,15 +96,16 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
         if (!await _admission.WaitAsync(0, ct)) { return Busy(id); }
         try
         {
-            if (!workspace.IsOpen) { return Error(id, ControlErrors.Blocked, "Open the event first."); }
-            if (await workspace.FindRequestAsync(id, ct) is { } previous)
+            if (fileChange && localHistory is null) { return Error(id, ControlErrors.Blocked, "Local history is unavailable."); }
+            if (await FindAsync(id, ct) is { } previous)
             {
                 return previous.ContentHash == hash && previous.Command == request.Command ? Reply(id, previous)
                     : Error(id, ControlErrors.Invalid, "This request ID was already used with different content.");
             }
+            if (!fileChange && !workspace.IsOpen) { return Error(id, ControlErrors.Blocked, "Open the event first."); }
             if (Volatile.Read(ref _paused) != 0) { return Busy(id); }
             var change = await prepare(ct);
-            Check(change, generation);
+            Check(change, generation, fileChange);
             var origin = new ChangeOrigin(client.Channel == "mcp" ? ChangeChannel.Mcp : ChangeChannel.Cli,
                 client.Client, client.ClientVersion, workspace.Environment.NewRequestId());
             var context = new CommandContext(id, origin, workspace.Session.Operator, Now)
@@ -105,10 +115,11 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
                 if (_pending.Count >= 8) { return Error(id, ControlErrors.Blocked, "Finish the pending approvals first."); }
                 var card = new ApprovalCard(workspace.Environment.NewRequestId(), id, client.Client, change.Title,
                     change.Preview, context.At.AddMinutes(10));
-                await workspace.RecordRequestAsync(context, RequestEvent.ApprovalAsked, context.At, ct: ct);
-                _pending[id] = new(card, context, change, prepare);
+                await RecordAsync(context, fileChange, RequestEvent.ApprovalAsked, context.At, ct);
+                _pending[id] = new(card, context, change, prepare, fileChange);
                 return Waiting(card);
             }
+            if (fileChange) { return await SaveFileAsync(change, context, ct); }
             return await SaveAsync(change, context, ct);
         }
         catch (SeriesConflictException) { return Conflict(id); }
@@ -116,6 +127,52 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
         catch (ControlException ex) { return Error(id, ex.Code, ex.Message); }
         catch (SeriesFileException) { return Error(id, ControlErrors.Failed, "Cannot read or record this request. Check the event file."); }
         finally { _admission.Release(); }
+    }
+
+    private async Task<RequestRecord?> FindAsync(Guid id, CancellationToken ct)
+    {
+        if (localHistory is not null && await localHistory.FindRequestAsync(id, ct) is { } local) { return local; }
+        return workspace.IsOpen ? await workspace.FindRequestAsync(id, ct) : null;
+    }
+
+    private Task RecordAsync(CommandContext context, bool fileChange, RequestEvent transition, DateTimeOffset at, CancellationToken ct)
+        => fileChange ? localHistory!.AppendAsync(context, transition, at, workspace.Session.Series?.Id, ct: ct)
+            : workspace.RecordRequestAsync(context, transition, at, ct: ct);
+
+    // There is no transaction spanning the old file, the new file and the local log. Claim the ID
+    // durably first. If the operation is interrupted, a retry can only report an unknown outcome.
+    private async Task<ControlReply> SaveFileAsync(PreparedChange change, CommandContext context, CancellationToken ct)
+    {
+        var id = context.RequestId;
+        var previous = workspace.Session.Series;
+        if (context.Target!.ApprovedAt is { } approved)
+        { await RecordAsync(context, true, RequestEvent.Approved, approved, ct); }
+        await RecordAsync(context, true, RequestEvent.Started, Now, ct);
+        try
+        {
+            foreach (var item in _pending.Values.Where(x => x.Context.RequestId != id))
+            { await EndAsync(item, RequestEvent.Lapsed); }
+            Check(change, context.Target.Generation, fileChange: true);
+            // Creation records the client in the new event. The approval belongs to local history.
+            await change.Save(context with { Target = null }, ct);
+            var result = workspace.Session.Series ?? previous;
+            await localHistory!.AppendAsync(context, RequestEvent.Committed, Now, result?.Id, result?.Revision ?? 0, CancellationToken.None);
+            return Reply(id, new(context.Command!, context.ContentHash, context.Origin.ConnectionId, RequestEvent.Committed, result?.Revision ?? 0));
+        }
+        catch (Exception ex) when (ex is ControlException or SeriesConflictException or DomainValidationException)
+        {
+            if (workspace.Session.Generation != context.Target.Generation) { return Unknown(id); }
+            try { await RecordAsync(context, true, RequestEvent.Failed, Now, CancellationToken.None); }
+            catch (Exception failure) when (failure is SeriesFileException or SeriesConflictException) { return Unknown(id); }
+            return ex switch
+            {
+                ControlException error => Error(id, error.Code, error.Message),
+                DomainValidationException invalid => Error(id, ControlErrors.Invalid, invalid.Message),
+                _ => Conflict(id)
+            };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SeriesFileException or OperationCanceledException)
+        { return Unknown(id); }
     }
 
     private async Task<ControlReply> SaveAsync(PreparedChange change, CommandContext context, CancellationToken ct)
@@ -163,7 +220,7 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
             catch (TimeoutException) { /* Check the durable answer in case the change just finished. */ }
             finally { Interlocked.Decrement(ref _waiters); }
         }
-        if (workspace.IsOpen && await workspace.FindRequestAsync(id, ct) is { } record) { return Reply(id, record); }
+        if (await FindAsync(id, ct) is { } record) { return Reply(id, record); }
         return Unknown(id);
     }
 
@@ -180,13 +237,15 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
             try
             {
                 var current = await item.Prepare(CancellationToken.None);
-                Check(current, context.Target!.Generation);
+                Check(current, context.Target!.Generation, item.FileChange);
                 if (current.Target != item.Change.Target || current.Fingerprint != item.Change.Fingerprint ||
                     current.Risk != item.Change.Risk || current.Title != item.Card.Title || current.Preview != item.Card.Preview ||
                     context.Operator != workspace.Session.Operator) { return await EndAsync(item, RequestEvent.Lapsed); }
                 var at = Now;
                 if (item.Card.Expires <= at) { return await EndAsync(item, RequestEvent.Expired); }
-                var result = await SaveAsync(item.Change, context with { Target = context.Target with { ApprovedAt = at } }, CancellationToken.None);
+                var approved = context with { Target = context.Target with { ApprovedAt = at } };
+                if (item.FileChange) { return Complete(item, await SaveFileAsync(item.Change, approved, CancellationToken.None)); }
+                var result = await SaveAsync(item.Change, approved, CancellationToken.None);
                 if (result.Error?.Code == ControlErrors.Conflict) { return await EndAsync(item, RequestEvent.Lapsed); }
                 if (result.Error is { Code: not ControlErrors.OutcomeUnknown }) { return await EndAsync(item, RequestEvent.Failed); }
                 return Complete(item, result);
@@ -209,7 +268,7 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
         var context = item.Context;
         try
         {
-            await workspace.RecordRequestAsync(context, transition, Now);
+            await RecordAsync(context, item.FileChange, transition, Now, CancellationToken.None);
             return Complete(item, Reply(context.RequestId, new(context.Command!, context.ContentHash, context.Origin.ConnectionId, transition, null)));
         }
         catch (SeriesConflictException) { return Complete(item, Conflict(context.RequestId)); }

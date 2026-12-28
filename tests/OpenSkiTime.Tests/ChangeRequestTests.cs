@@ -36,6 +36,71 @@ public sealed class ChangeRequestTests : IAsyncLifetime
 
     private static ControlRequest Request() => new(Guid.NewGuid(), "test.edit", JsonSerializer.SerializeToElement(new { name = "North", basis = "test" }));
 
+    [Fact]
+    public async Task AFileChangeWaitsForEveryEditorThenLapsesOldApprovalsAndRemembersClosingTheEvent()
+    {
+        var history = new LocalCommandHistory(_folder.PathFor("user"));
+        await using var coordinator = new ChangeRequests(_workspace, () => true, history);
+        var request = Request() with { Command = "series.close" };
+        var series = _workspace.Session.Series!;
+        var opening = _workspace.Session.Generation;
+        Task<PreparedChange> Close(CancellationToken _) => Task.FromResult(new PreparedChange(new(opening, series.Id),
+            RiskClass.Change, "Close event", "Test", "close", new(EditorKind.Series), async (context, token) =>
+            {
+                Assert.Null(context.Target);
+                _saves++;
+                await _workspace.CloseAsync(token);
+            }));
+        _workspace.Session.Edits.Replace([new(EditorKind.TimingReport)]);
+        Assert.Equal(ControlErrors.Blocked, (await coordinator.SubmitFileAsync(_client, request, Close)).Error!.Code);
+        Assert.Null(await history.FindRequestAsync(request.Id));
+        _workspace.Session.Edits.Replace([]);
+        var pending = Request();
+        await coordinator.SubmitAsync(_client, pending, _ => Task.FromResult(new PreparedChange(new(opening, series.Id),
+            RiskClass.Approval, "Test", "Test", "original", new(EditorKind.Series), (_, _) => throw new InvalidOperationException())));
+        Assert.Equal(1, coordinator.Count);
+        var waiter = coordinator.WaitAsync(pending.Id, TimeSpan.FromSeconds(5));
+        var saved = await coordinator.SubmitFileAsync(_client, request, Close);
+        Assert.Null(saved.Error);
+        Assert.False(_workspace.IsOpen);
+        Assert.Equal(ControlErrors.Conflict, (await waiter).Error!.Code);
+        Assert.Equal(0, coordinator.Count);
+        await using var restarted = new ChangeRequests(_workspace, () => true, history);
+        var answer = await restarted.SubmitFileAsync(_client, request, _ => throw new InvalidOperationException());
+        Assert.Equal(saved.Result!.Value.GetRawText(), answer.Result!.Value.GetRawText());
+        Assert.Equal(1, _saves);
+        await _workspace.OpenAsync(PathForTest);
+        Assert.Equal(RequestEvent.Lapsed, (await _workspace.FindRequestAsync(pending.Id))!.Last);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFileRequestWithNoOpenSeriesSurvivesAChangeOfSessionAndALostReply(bool lost)
+    {
+        await _workspace.CloseAsync();
+        var history = new LocalCommandHistory(_folder.PathFor("user"));
+        await using var coordinator = new ChangeRequests(_workspace, () => true, history);
+        var request = Request() with { Command = "series.open" };
+        var opening = _workspace.Session.Generation;
+        Task<PreparedChange> Open(CancellationToken _) => Task.FromResult(new PreparedChange(new(opening, Guid.Empty),
+            RiskClass.Approval, "Open event", "Test", "open", new(EditorKind.Series), async (context, token) =>
+            {
+                _saves++;
+                Assert.Equal(RequestEvent.Started, (await history.FindRequestAsync(context.RequestId, token))!.Last);
+                await _workspace.OpenAsync(PathForTest, token);
+                if (lost) { throw new IOException("Synthetic interruption"); }
+            }));
+        Assert.Equal(ControlErrors.ApprovalRequired, (await coordinator.SubmitFileAsync(_client, request, Open)).Error!.Code);
+        var reply = await coordinator.DecideAsync(coordinator.First!.Key, true);
+        Assert.Equal(lost ? ControlErrors.OutcomeUnknown : null, reply!.Error?.Code);
+        await using var restarted = new ChangeRequests(_workspace, () => true, history);
+        var replay = await restarted.SubmitFileAsync(_client, request, _ => throw new InvalidOperationException());
+        Assert.Equal(reply.Error?.Code, replay.Error?.Code);
+        Assert.Equal(reply.Result?.GetRawText(), replay.Result?.GetRawText());
+        Assert.Equal(1, _saves);
+    }
+
     // Exercise every policy with the same harmless, real transaction. No test command is registered in the application.
     private Task<ControlReply> Submit(ControlRequest request, RiskClass risk = RiskClass.Approval) =>
         _requests.SubmitAsync(_client, request, async ct =>
