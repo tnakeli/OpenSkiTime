@@ -132,7 +132,7 @@ dotnet test --project tests/OpenSkiTime.Desktop.Tests -c Release --filter-method
 - the operator is told about the interrupted capture;
 - the race can be run to its end and has the same results as without the interruption.
 
-After the crash the test does what an operator would do: puts the inputs on, corrects the expected racers, reads the missing impulses from the memory of the device and gives a saved impulse its racer. Three moments are tested on every pull request and random ones every night:
+After the crash the test does what an operator would do: puts the inputs on, sends the lines that did not reach the file, corrects the expected racers, reads the missing impulses from the memory of the device and gives a saved impulse its racer. Three moments are tested on every pull request and random ones every night:
 
 ```powershell
 $env:OPENSKITIME_CRASH_MINUTES = '5'; $env:OPENSKITIME_CRASH_SEED = '1'

@@ -23,6 +23,7 @@
     <Compile Include="../OpenSkiTime.Tests/Rehearsal/RaceRecalculation.cs" Link="Rehearsal/RaceRecalculation.cs" />
     <Compile Include="../OpenSkiTime.Tests/Rehearsal/RaceRecording.cs" Link="Rehearsal/RaceRecording.cs" />
     <Compile Include="../OpenSkiTime.Tests/Rehearsal/RaceSteps.cs" Link="Rehearsal/RaceSteps.cs" />
+    <Compile Include="../OpenSkiTime.Tests/Rehearsal/SqliteCommits.cs" Link="Rehearsal/SqliteCommits.cs" />
     <Compile Include="../OpenSkiTime.Tests/Rehearsal/SyntheticPointsList.cs" Link="Rehearsal/SyntheticPointsList.cs" />
     <Content Include="Fixtures/race-references/**" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../OpenSkiTime.Tests/Fixtures/race-baseline/*" Link="Fixtures/race-baseline/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

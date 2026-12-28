@@ -78,7 +78,10 @@ internal sealed partial class CrashedRace
 
     // ---- The process that is killed
 
-    /// <summary>Runs in the process that is killed. Every finished step is written down before the next one begins.</summary>
+    /// <summary>
+    /// Runs in the process that is killed. Every finished step is written down before the next one begins, with the number of
+    /// changes of the event file until then.
+    /// </summary>
     public static async Task RunUntilKilledAsync(string folder)
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -95,7 +98,7 @@ internal sealed partial class CrashedRace
             Thread.Sleep(Timeout.Infinite);
         });
         await using var progress = new StreamWriter(Path.Combine(folder, ProgressFile)) { AutoFlush = true };
-        await PerformAsync(RaceRecording.Read(plan.Race), race, async _ => await progress.WriteLineAsync("done"));
+        await PerformAsync(RaceRecording.Read(plan.Race), race, async _ => await progress.WriteLineAsync(Number(begun)));
     }
 
     // ---- The one that goes on
@@ -111,10 +114,13 @@ internal sealed partial class CrashedRace
         {
             await File.WriteAllTextAsync(Path.Combine(folder, PlanFile), JsonSerializer.Serialize(plan));
             await KillAsync(folder);
-            var done = (await File.ReadAllLinesAsync(Path.Combine(folder, ProgressFile))).Length;
+            var changes = await File.ReadAllLinesAsync(Path.Combine(folder, ProgressFile));
+            var done = changes.Length;
             if (done == _recording.Script.Steps.Count) { throw new RaceDiffersException("The race ended before the change came."); }
             var interrupted = _recording.Script.Steps[done];
-            try { return $"step {done + 1} {Name(interrupted)}: {await GoOnAsync(race, done)}"; }
+            // The number says where the application was killed, so it must be the same change in every run of the race.
+            var other = Enumerable.Range(0, done).Where(i => changes[i] != Number(_moments[i + 1].Changes)).Select(i => $" (step {i + 1} ended with change {changes[i]}, not {_moments[i + 1].Changes})").FirstOrDefault();
+            try { return $"step {done + 1} {Name(interrupted)}{other}: {await GoOnAsync(race, done)}"; }
             catch (Exception ex) when (ex is not OutOfMemoryException) { throw new RaceDiffersException($"{plan}, in step {done + 1} {Name(interrupted)}\n{ex.Message}", ex); }
         }
         finally { Directory.Delete(folder, recursive: true); }
@@ -177,8 +183,12 @@ internal sealed partial class CrashedRace
         {
             // After an interruption no capture changes from one run to another.
             if (step is OpenTiming open) { await DoAsync(open with { Meanwhile = null }); }
-            // What had not reached the file is read from the memory of the device and given again.
-            if (!Saved(journal, done + 1)) { if (step is DeviceSends) { await ExpectAsync(driver, DoAsync, steps[done - 1]); } await DoAsync(sent); }
+            if (Missing(journal, done, sent) is { } missing)
+            {
+                // The racers expected before the step are the right ones only when nothing of it had come.
+                if (step is DeviceSends && missing == sent) { await ExpectAsync(driver, DoAsync, steps[done - 1]); }
+                await DoAsync(missing);
+            }
             await AssignAgainAsync(driver, DoAsync, _moments[done], _moments[done + 1], sent.Packets.Sum(x => x.Count(c => c == '\r')));
         }
         // The application refuses the results XML of a run whose capture was interrupted.
@@ -230,7 +240,18 @@ internal sealed partial class CrashedRace
     private static readonly string[] s_devices = [ScriptedTimingDevices.TimingA, ScriptedTimingDevices.BClock, ScriptedTimingDevices.HandStart, ScriptedTimingDevices.HandFinish];
 
     private string[] Sent(string device, int steps) => _recording.Script.Steps.Take(steps).Select(x => x.Sent()).OfType<DeviceSends>().Where(x => x.Device == device).SelectMany(x => x.Packets).Select(ScriptedTimingDevices.Envelope).ToArray();
-    private bool Saved(IReadOnlyDictionary<string, IReadOnlyList<string>> journal, int steps) => s_devices.All(x => journal[x].Count >= Sent(x, steps).Length);
+
+    // What had not reached the file is read from the memory of the device and given again, in whole lines. A line that was
+    // saved is not given again: when the record number does not rise, the application rightly doubts the clock.
+    private DeviceSends? Missing(IReadOnlyDictionary<string, IReadOnlyList<string>> journal, int done, DeviceSends sent)
+    {
+        var count = Math.Max(0, journal[sent.Device].Count - Sent(sent.Device, done).Length);
+        if (count == 0) { return sent; }
+        static string[] Lines(IEnumerable<string> packets) => string.Concat(packets).Split('\r').SkipLast(1).ToArray();
+        var saved = Lines(sent.Packets.Take(count));
+        var missing = Lines(sent.Packets).Where(x => !saved.Contains(x)).ToArray();
+        return missing.Length == 0 ? null : sent with { Packets = missing.Select(x => x + "\r").ToArray() };
+    }
 
     // Everything the operator saw as saved, then at most the input of the interrupted step, in order and without a gap.
     private void CheckJournal(IReadOnlyDictionary<string, IReadOnlyList<string>> journal, int done)

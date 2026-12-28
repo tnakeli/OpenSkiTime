@@ -30,6 +30,8 @@ internal static class SqliteCommits
 
     private static int Opened(nint database, nint error, nint functions)
     {
+        // A connection can get the address of a closed one, whose last change is none of its own.
+        s_saving.TryRemove(database, out _);
         _ = sqlite3_commit_hook(database, Marshal.GetFunctionPointerForDelegate(s_commit), database);
         return sqlite3_trace_v2(database, StatementEnded, Marshal.GetFunctionPointerForDelegate(s_ended), database);
     }
