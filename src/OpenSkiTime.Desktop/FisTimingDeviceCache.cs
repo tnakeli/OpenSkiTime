@@ -1,5 +1,6 @@
 using System.Text.Json;
 using OpenSkiTime.Application;
+using OpenSkiTime.Integrations;
 
 namespace OpenSkiTime.Desktop;
 

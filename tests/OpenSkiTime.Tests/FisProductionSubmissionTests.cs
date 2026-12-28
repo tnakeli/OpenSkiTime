@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 using OpenSkiTime.Application;
+using OpenSkiTime.Integrations;
 using OpenSkiTime.Domain;
 using Xunit;
 

@@ -1,9 +1,10 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
-namespace OpenSkiTime.Application;
+namespace OpenSkiTime.Integrations;
 
 /// <summary>
 /// A registration service with the regs.fissi.fi public API: regs.fissi.fi for FIS races (four-digit FIS codex) and

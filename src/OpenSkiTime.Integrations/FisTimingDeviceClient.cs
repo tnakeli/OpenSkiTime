@@ -1,15 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
+using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
-namespace OpenSkiTime.Application;
-
-public sealed record FisTimingDevice(int Id, string Name, string HomologationCode, int? ValidUntilSeason,
-    int CompanyId, string CompanyName, int CategoryId, string CategoryName, int? Precision, string? Comment, bool Valid)
-{
-    public string Display => $"{CompanyName} {Name} · {HomologationCode}"
-        + (ValidUntilSeason is { } season ? $" · through {season}" : "") + (Valid ? "" : " · expired");
-}
+namespace OpenSkiTime.Integrations;
 
 /// <summary>Optional equipment catalogue. Stored report snapshots never depend on this online lookup.</summary>
 public sealed class FisTimingDeviceClient(HttpClient client)

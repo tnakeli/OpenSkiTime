@@ -1,17 +1,10 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
-namespace OpenSkiTime.Application;
-
-public sealed record FisCourseHomologation(int HomologationId, string HomologationCode, string CourseName,
-    string Place, string OrganisationNationCode, string DisciplineCode, string EventCode, string GenderCode,
-    int? StartAltitude, int? FinishAltitude, int? VerticalDrop, int? CourseLength, DateOnly? ValidFrom, DateOnly? ValidTo)
-{
-    public string Display => $"{Place} · {CourseName} · {HomologationCode} · {GenderLabel} · {StartAltitude}–{FinishAltitude} m · valid {ValidFrom:yyyy-MM-dd}–{ValidTo:yyyy-MM-dd}";
-    private string GenderLabel => GenderCode switch { "M" => "Men", "W" or "L" => "Women", "A" => "Men & Women", _ => GenderCode };
-}
+namespace OpenSkiTime.Integrations;
 
 public sealed class FisCourseClient(HttpClient client)
 {

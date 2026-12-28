@@ -11,6 +11,7 @@ using Avalonia.VisualTree;
 using System.IO.Compression;
 using System.Text;
 using OpenSkiTime.Application;
+using OpenSkiTime.Integrations;
 using OpenSkiTime.Desktop;
 using OpenSkiTime.Domain;
 using OpenSkiTime.Persistence;

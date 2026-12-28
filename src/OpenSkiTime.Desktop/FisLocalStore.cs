@@ -1,5 +1,3 @@
-using System.Net;
-
 namespace OpenSkiTime.Desktop;
 
 // Credentials belong to the current Windows user. The original ZIP is kept outside event files and the repository.
@@ -84,41 +82,5 @@ public sealed class FisLocalStore
         public string? Read() => _value;
         public void Save(string key) => _value = key;
         public void Remove() => _value = null;
-    }
-}
-public sealed class FisPointsDownloader(HttpClient client)
-{
-    public async Task<byte[]> DownloadAsync(DateOnly effectiveDate, string apiKey, CancellationToken cancellationToken = default)
-    {
-        var date = effectiveDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-        using var request = new HttpRequestMessage(HttpMethod.Get,
-            $"https://api.fis-ski.com/data-feeds/fis-points-lists/normal/AL/download?effectiveDate={date}");
-        request.Headers.Accept.ParseAdd("application/octet-stream");
-        if (!request.Headers.TryAddWithoutValidation("X-CSRF-TOKEN", apiKey))
-        {
-            throw new IOException("The saved FIS API key cannot be sent as a request header.");
-        }
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        if (response.StatusCode != HttpStatusCode.OK)
-        {
-            throw new IOException($"FIS download failed (HTTP {(int)response.StatusCode}). Check the API key and date.");
-        }
-        if (response.Content.Headers.ContentLength is > 40_000_000)
-        {
-            throw new IOException("FIS download is unexpectedly large.");
-        }
-        await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var output = new MemoryStream();
-        var buffer = new byte[81920];
-        int read;
-        while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
-        {
-            if (output.Length + read > 40_000_000)
-            {
-                throw new IOException("FIS download is unexpectedly large.");
-            }
-            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-        }
-        return output.ToArray();
     }
 }

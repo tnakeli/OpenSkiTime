@@ -2,37 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
-namespace OpenSkiTime.Application;
-
-public sealed record FisSubmissionSummary(int Total, int Accepted, int Processed, int Rejected, bool IsComplete);
-public sealed record FisSubmissionFile(string FileName, string Status, string? Comments, string? DetectedType = null,
-    string? SectorCode = null, int? SeasonCode = null, string? RaceCodex = null, DateTimeOffset? UpdatedAt = null);
-// TestMode is true only for a submission created with testMode=true; FIS leaves the field out (or null) for a real one.
-public sealed record FisSubmission(Guid Uuid, bool? TestMode, string Outcome, string? Message,
-    FisSubmissionSummary Summary, FisSubmissionFile[] Files)
-{
-    public bool IsTest => TestMode == true;
-}
-public sealed record FisSubmissionResponse(FisSubmission Submission, string ResponseText);
-public sealed record ApprovedFisXmlArtifact(Guid ApprovalId, string FileName, byte[] Xml);
-
-/// <summary>What kind of failure FIS or the network reported; the desktop turns this into an actionable message.</summary>
-public enum FisSubmissionFailure { Other, Unauthorized, Forbidden, Validation, NotFound, RateLimited, Duplicate, Server, Unsupported }
-
-public sealed class FisSubmissionException(string message, string responseText, bool uploadMayHaveCompleted = false,
-    FisSubmissionFailure kind = FisSubmissionFailure.Other, Guid? existingUuid = null, IReadOnlyList<string>? details = null)
-    : IOException(message)
-{
-    public string ResponseText { get; } = responseText;
-    public bool UploadMayHaveCompleted { get; } = uploadMayHaveCompleted;
-    public FisSubmissionFailure Kind { get; } = kind;
-    /// <summary>The submission FIS already holds when an identical upload was refused as a duplicate.</summary>
-    public Guid? ExistingUuid { get; } = existingUuid;
-    /// <summary>Validation messages FIS returned, one per problem.</summary>
-    public IReadOnlyList<string> Details { get; } = details ?? [];
-}
+namespace OpenSkiTime.Integrations;
 
 /// <summary>
 /// Shared FIS competition-file submission API for results and timing reports. A real upload is stored and processed by

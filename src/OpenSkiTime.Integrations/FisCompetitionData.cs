@@ -1,12 +1,10 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
-namespace OpenSkiTime.Application;
-
-public sealed record FisCompetitionData(FisCompetitionInformation Competition, string? EventName,
-    CompetitionTechnicalDelegateInfo? TechnicalDelegate, string Source, string Note);
+namespace OpenSkiTime.Integrations;
 
 public sealed partial class FisRaceInformationClient
 {

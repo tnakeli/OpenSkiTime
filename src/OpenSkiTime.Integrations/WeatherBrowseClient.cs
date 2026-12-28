@@ -1,22 +1,10 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
+using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
-namespace OpenSkiTime.Application;
-
-public sealed record WeatherPlace(string Name, decimal Latitude, decimal Longitude, string? Country, string? Admin1, string Timezone)
-{
-    public string Display => $"{Name}, {Admin1}, {Country} ({Latitude}, {Longitude}) · {Timezone}";
-}
-public sealed record WeatherHour(DateTime LocalTime, string Timezone, decimal? Temperature, int? WeatherCode,
-    string Source, DateTimeOffset RetrievedAt)
-{
-    public string Conditions => WeatherCode switch { 0 => "Clear", 1 => "Mainly clear", 2 => "Partly cloudy", 3 => "Overcast",
-        45 or 48 => "Fog", >= 51 and <= 57 => "Drizzle", >= 61 and <= 67 => "Rain", >= 71 and <= 77 => "Snowfall",
-        >= 80 and <= 82 => "Rain showers", 85 or 86 => "Snow showers", >= 95 and <= 99 => "Thunderstorm", _ => "" };
-    public string Display => $"{LocalTime:yyyy-MM-dd HH:mm} {Timezone} · {Conditions} · {Temperature?.ToString("0.0", CultureInfo.InvariantCulture)} °C (forecast)";
-}
+namespace OpenSkiTime.Integrations;
 
 public sealed class WeatherBrowseClient(HttpClient client)
 {

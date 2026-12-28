@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using OpenSkiTime.Application;
+using OpenSkiTime.Integrations;
 using OpenSkiTime.Domain;
 using Xunit;
 using static OpenSkiTime.Tests.FissiTestApi;

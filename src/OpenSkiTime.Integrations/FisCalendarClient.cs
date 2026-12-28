@@ -1,20 +1,9 @@
 using System.Globalization;
 using System.IO.Compression;
+using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
-namespace OpenSkiTime.Application;
-
-public sealed record FisCalendarEvent(int Id, int Season, string Name, string Location, string Nation,
-    string Organizer, DateOnly StartDate, DateOnly EndDate, IReadOnlyList<CompetitionValues> Competitions, bool HasEventName = true)
-{
-    public int CompetitionCount => Competitions.Count;
-    /// <summary>Races FIS has not given a codex yet; the operator enters it in Competitions.</summary>
-    public int MissingCodexCount => Competitions.Count(x => x.FisCode is null);
-    public string Display => $"{StartDate:dd.MM.yyyy}–{EndDate:dd.MM.yyyy} · {Location} · {Nation} · {Name} · {Competitions.Count} races";
-}
-
-/// <summary>The alpine events of one season and the count of calendar races that could not form a competition.</summary>
-public sealed record FisCalendar(IReadOnlyList<FisCalendarEvent> Events, int SkippedRaces);
+namespace OpenSkiTime.Integrations;
 
 public sealed partial class FisRaceInformationClient
 {
