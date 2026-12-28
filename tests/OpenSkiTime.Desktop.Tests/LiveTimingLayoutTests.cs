@@ -20,18 +20,18 @@ public sealed class LiveTimingLayoutTests
     public async Task PanelAnnouncementPressOpensOnlyOnceAndExplainsWhenNoSessionCanCarryNotices()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-        using var vm = new MainViewModel(workspace, new AvaloniaFileDialogs(new Window()));
-        vm.HandlePanelAnnouncementRequests(1);
-        Assert.True(vm.IsError);
-        Assert.Contains("to manage announcements", vm.StatusMessage, StringComparison.Ordinal);
+        using var vm = new DesktopViewModels(workspace, new AvaloniaFileDialogs(new Window()));
+        vm.Live.HandlePanelAnnouncementRequests(1);
+        Assert.True(vm.Window.IsError);
+        Assert.Contains("to manage announcements", vm.Window.StatusMessage, StringComparison.Ordinal);
         // Every status line repeats the count: the same press is handled once.
-        vm.SetStatus("Ready");
-        vm.HandlePanelAnnouncementRequests(1);
-        Assert.Equal("Ready", vm.StatusMessage);
+        vm.Window.SetStatus("Ready");
+        vm.Live.HandlePanelAnnouncementRequests(1);
+        Assert.Equal("Ready", vm.Window.StatusMessage);
         // A restarted panel counts from zero again.
-        vm.HandlePanelAnnouncementRequests(0);
-        vm.HandlePanelAnnouncementRequests(1);
-        Assert.Contains("to manage announcements", vm.StatusMessage, StringComparison.Ordinal);
+        vm.Live.HandlePanelAnnouncementRequests(0);
+        vm.Live.HandlePanelAnnouncementRequests(1);
+        Assert.Contains("to manage announcements", vm.Window.StatusMessage, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]
@@ -39,27 +39,27 @@ public sealed class LiveTimingLayoutTests
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         var window = new Window { Width = 540, Height = 140 };
-        using var vm = new MainViewModel(workspace, new AvaloniaFileDialogs(window));
-        vm.LiveChannels[0].Update(new(PublisherKind.Local, new(PublisherState.Running, "http://localhost:5078", LastSuccessfulPublish: DateTimeOffset.UnixEpoch), 100));
-        vm.LiveChannels[1].Update(new(PublisherKind.Cloud, new(PublisherState.Error, "http://localhost:5079", Error: "Synthetic connection error"), 101));
-        var view = new LiveTimingView { DataContext = vm, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
+        using var vm = new DesktopViewModels(workspace, new AvaloniaFileDialogs(window));
+        vm.Live.LiveChannels[0].Update(new(PublisherKind.Local, new(PublisherState.Running, "http://localhost:5078", LastSuccessfulPublish: DateTimeOffset.UnixEpoch), 100));
+        vm.Live.LiveChannels[1].Update(new(PublisherKind.Cloud, new(PublisherState.Error, "http://localhost:5079", Error: "Synthetic connection error"), 101));
+        var view = new LiveTimingView { DataContext = vm.Live, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
         window.Content = new Border { Classes = { "raceConnection" }, Child = view, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top };
         window.Show();
         try
         {
             Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
             var button = view.FindControl<Button>("LiveTimingButton")!;
-            Assert.Null(button.Flyout); Assert.Same(vm.OpenLiveTimingCommand, button.Command);
+            Assert.Null(button.Flyout); Assert.Same(vm.Live.OpenLiveTimingCommand, button.Command);
             Assert.Contains("secondaryAction", button.Classes);
             // Announcements… sits beside Live timing… while the panel is open, disabled until a session can carry notices.
             var announcements = view.FindControl<Button>("RaceAnnouncementsButton")!;
             Assert.False(announcements.IsVisible);
             Assert.True(view.Bounds.Width < 310, $"Live strip width {view.Bounds.Width}");
-            vm.ShowAnnouncementsButton = true;
+            vm.Live.ShowAnnouncementsButton = true;
             Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
             Assert.True(announcements.IsEffectivelyVisible);
             Assert.False(announcements.IsEffectivelyEnabled);
-            Assert.Same(vm.OpenAnnouncementsCommand, announcements.Command);
+            Assert.Same(vm.Live.OpenAnnouncementsCommand, announcements.Command);
             Assert.Equal(24, button.Bounds.Height);
             Assert.Equal(24, announcements.Bounds.Height);
             var labels = view.GetVisualDescendants().OfType<TextBlock>().Where(x => x.Text is "Local" or "Cloud" or "FIS").ToArray();
@@ -80,23 +80,23 @@ public sealed class LiveTimingLayoutTests
     public async Task AWakingCloudServerIsShownAsProgressAndAnErrorTakesPrecedence()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-        using var vm = new MainViewModel(workspace, new AvaloniaFileDialogs(new Window()));
+        using var vm = new DesktopViewModels(workspace, new AvaloniaFileDialogs(new Window()));
         await using var session = new LiveControlSession();
         var panel = new PanelViewModel(session);
         var waking = new PublisherHealth(PublisherState.Starting, "https://live.example.test") { Notice = "Waking the live timing server." };
-        vm.LiveChannels[1].Update(new(PublisherKind.Cloud, waking, 101)); panel.Channels[1].Update(new(PublisherKind.Cloud, waking, 101));
-        Assert.Contains("Waking the live timing server.", vm.LiveChannels[1].StatusToolTip, StringComparison.Ordinal);
+        vm.Live.LiveChannels[1].Update(new(PublisherKind.Cloud, waking, 101)); panel.Channels[1].Update(new(PublisherKind.Cloud, waking, 101));
+        Assert.Contains("Waking the live timing server.", vm.Live.LiveChannels[1].StatusToolTip, StringComparison.Ordinal);
         Assert.Equal("Waking the live timing server.", panel.Channels[1].Detail);
         var failed = waking with { State = PublisherState.Reconnecting, Error = "Publish/health failed." };
-        vm.LiveChannels[1].Update(new(PublisherKind.Cloud, failed, 101)); panel.Channels[1].Update(new(PublisherKind.Cloud, failed, 101));
-        Assert.DoesNotContain("Waking", vm.LiveChannels[1].Detail, StringComparison.Ordinal);
+        vm.Live.LiveChannels[1].Update(new(PublisherKind.Cloud, failed, 101)); panel.Channels[1].Update(new(PublisherKind.Cloud, failed, 101));
+        Assert.DoesNotContain("Waking", vm.Live.LiveChannels[1].Detail, StringComparison.Ordinal);
         Assert.Equal("Publish/health failed.", panel.Channels[1].Detail);
         const string unsupported = "This live timing server does not support announcements. Update the server to publish them.";
         var older = waking with { State = PublisherState.Running, AnnouncementsSupported = false, Notice = unsupported };
-        vm.LiveChannels[1].Update(new(PublisherKind.Cloud, older, 101));
+        vm.Live.LiveChannels[1].Update(new(PublisherKind.Cloud, older, 101));
         panel.Channels[1].Update(new(PublisherKind.Cloud, older, 101));
-        Assert.False(vm.LiveChannels[1].AnnouncementsSupported);
-        Assert.Contains(unsupported, vm.LiveChannels[1].StatusToolTip, StringComparison.Ordinal);
+        Assert.False(vm.Live.LiveChannels[1].AnnouncementsSupported);
+        Assert.Contains(unsupported, vm.Live.LiveChannels[1].StatusToolTip, StringComparison.Ordinal);
         Assert.Equal(unsupported, panel.Channels[1].Detail);
     }
     [AvaloniaTheory]

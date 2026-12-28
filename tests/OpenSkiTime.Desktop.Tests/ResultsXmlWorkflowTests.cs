@@ -60,7 +60,7 @@ public partial class DesktopWorkflowTests
     }
 
     // A complete one-run FIS race with results, a penalty and full race information, ready for the XML.
-    private static async Task<(string Folder, string XmlPath, SeriesWorkspace Workspace, MainViewModel Vm, Guid Competition)> FisXmlRaceAsync(
+    private static async Task<(string Folder, string XmlPath, SeriesWorkspace Workspace, DesktopViewModels Vm, Guid Competition)> FisXmlRaceAsync(
         FisHandler handler, bool withToken = true, bool secondRace = false, bool legacyInformation = false, bool simulated = false, bool automaticBackups = false,
         bool control = false)
     {
@@ -113,14 +113,14 @@ public partial class DesktopWorkflowTests
         var http = new HttpClient(handler);
         var preferences = new UiPreferencesStore(Path.Combine(folder, "local"));
         if (control) { preferences.SaveAiControl(true, true, skipApprovals: true); }
-        var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak", ExportPath = xmlPath },
+        var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak", ExportPath = xmlPath },
             fisStore: new FisLocalStore(folder, new ReportSettingsCredential(), token), recentSeriesStore: new RecentSeriesStore(folder), submissionHttp: http,
             backupPreferencesStore: automaticBackups ? new AutomaticBackupPreferencesStore(folder) : null,
             uiPreferencesStore: preferences);
-        if (control) { vm.LoadUiPreferences(); }
-        await vm.OpenSeriesCommand.ExecuteAsync(null); await vm.ShowResultsCommand.ExecuteAsync(null); await vm.LoadResultsCommand.ExecuteAsync(null);
-        Assert.False(vm.IsError, vm.StatusMessage);
-        Assert.True(vm.ResultsReady, vm.ResultsRuleSource);
+        if (control) { vm.AuditTrail.LoadUiPreferences(); }
+        await vm.Series.OpenSeriesCommand.ExecuteAsync(null); await vm.Navigation.ShowResultsCommand.ExecuteAsync(null); await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+        Assert.True(vm.Results.ResultsReady, vm.Results.ResultsRuleSource);
         return (folder, xmlPath, workspace, vm, competition);
     }
 
@@ -133,47 +133,47 @@ public partial class DesktopWorkflowTests
         try
         {
             // Normal mode is the default; the file name is known before anything is saved.
-            Assert.False(vm.FisUploadTestMode);
-            Assert.Equal("Send to FIS", vm.SendToFisLabel);
-            Assert.Equal("FIN0592.xml", vm.ResultsXmlFileName);
+            Assert.False(vm.Results.FisUploadTestMode);
+            Assert.Equal("Send to FIS", vm.Results.SendToFisLabel);
+            Assert.Equal("FIN0592.xml", vm.Results.ResultsXmlFileName);
             Assert.Empty(await workspace.ReadApprovedResultsAsync(competition));
-            vm.TimingOperator = " ";
+            vm.Timing.TimingOperator = " ";
 
-            await vm.SaveFisXmlCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             var approval = Assert.Single(await workspace.ReadApprovedResultsAsync(competition));
             Assert.Equal(workspace.Environment.AccountName, approval.ApprovedBy); // no operator name was typed
             Assert.Equal(approval.Xml, await File.ReadAllBytesAsync(xmlPath));
-            Assert.Contains("revision 1", vm.ResultsXmlSavedNote);
+            Assert.Contains("revision 1", vm.Results.ResultsXmlSavedNote);
 
             // A real send is confirmed first and nothing leaves before that.
-            await vm.SendToFisCommand.ExecuteAsync(null);
-            Assert.True(vm.IsSendConfirmationOpen); Assert.Empty(handler.Calls);
-            vm.CancelSendToFisCommand.Execute(null);
-            Assert.False(vm.IsSendConfirmationOpen); Assert.Empty(handler.Calls);
-            await vm.SendToFisCommand.ExecuteAsync(null);
-            await vm.ConfirmSendToFisCommand.ExecuteAsync(null);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null);
+            Assert.True(vm.Results.IsSendConfirmationOpen); Assert.Empty(handler.Calls);
+            vm.Results.CancelSendToFisCommand.Execute(null);
+            Assert.False(vm.Results.IsSendConfirmationOpen); Assert.Empty(handler.Calls);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null);
+            await vm.Results.ConfirmSendToFisCommand.ExecuteAsync(null);
 
             // The exact saved bytes go out as a real upload: no testMode field, bearer token, no new revision.
             var call = Assert.Single(handler.Calls);
             Assert.Null(call.TestMode); Assert.Equal(FisMemberToken, call.Authorization);
             Assert.Equal("FIN0592.xml", call.FileName); Assert.Equal(approval.Xml, call.File);
             Assert.Single(await workspace.ReadApprovedResultsAsync(competition));
-            var outcome = Assert.IsType<FisUploadOutcome>(vm.ResultSubmissionOutcome);
+            var outcome = Assert.IsType<FisUploadOutcome>(vm.Results.ResultSubmissionOutcome);
             Assert.True(outcome.IsSuccess); Assert.False(outcome.IsTest); Assert.Equal("LIVE", outcome.Mode);
             Assert.Equal("Results accepted by FIS", outcome.Title);
-            Assert.Equal(s_fisSubmission.ToString("D"), vm.ResultSubmissionId);
+            Assert.Equal(s_fisSubmission.ToString("D"), vm.Results.ResultSubmissionId);
             var file = Assert.Single(outcome.Files);
             Assert.Equal("Processed", file.StatusLabel); Assert.Equal("AL 2027 · codex 0592", file.Race);
 
             // The raw FIS answer is only shown on request.
-            Assert.False(vm.IsFisResponseVisible); Assert.Equal("View FIS response", vm.FisResponseButtonLabel);
-            vm.ToggleFisResponseCommand.Execute(null);
-            Assert.True(vm.IsFisResponseVisible); Assert.Equal("Hide FIS response", vm.FisResponseButtonLabel);
+            Assert.False(vm.Results.IsFisResponseVisible); Assert.Equal("View FIS response", vm.Results.FisResponseButtonLabel);
+            vm.Results.ToggleFisResponseCommand.Execute(null);
+            Assert.True(vm.Results.IsFisResponseVisible); Assert.Equal("Hide FIS response", vm.Results.FisResponseButtonLabel);
             Assert.Contains(s_fisSubmission.ToString("D"), outcome.RawResponse);
 
             // Sending the same results again reuses the revision.
-            await vm.SendToFisCommand.ExecuteAsync(null); await vm.ConfirmSendToFisCommand.ExecuteAsync(null);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null); await vm.Results.ConfirmSendToFisCommand.ExecuteAsync(null);
             Assert.Equal(2, handler.Calls.Count);
             Assert.Single(await workspace.ReadApprovedResultsAsync(competition));
         }
@@ -188,14 +188,14 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, _) = await FisXmlRaceAsync(handler);
         try
         {
-            await vm.SendToFisCommand.ExecuteAsync(null);
-            Assert.True(vm.IsSendConfirmationOpen);
-            vm.FisUploadTestMode = true;
-            Assert.False(vm.IsSendConfirmationOpen);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null);
+            Assert.True(vm.Results.IsSendConfirmationOpen);
+            vm.Results.FisUploadTestMode = true;
+            Assert.False(vm.Results.IsSendConfirmationOpen);
             // Even a confirmation that is somehow open again must not send for real once test mode is on.
-            vm.IsSendConfirmationOpen = true;
-            await vm.ConfirmSendToFisCommand.ExecuteAsync(null);
-            Assert.False(vm.IsSendConfirmationOpen); Assert.Empty(handler.Calls);
+            vm.Results.IsSendConfirmationOpen = true;
+            await vm.Results.ConfirmSendToFisCommand.ExecuteAsync(null);
+            Assert.False(vm.Results.IsSendConfirmationOpen); Assert.Empty(handler.Calls);
         }
         finally { vm.Dispose(); await workspace.DisposeAsync(); Directory.Delete(folder, true); }
     }
@@ -211,16 +211,16 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, _) = await FisXmlRaceAsync(handler);
         try
         {
-            vm.FisUploadTestMode = true;
-            await vm.SendToFisCommand.ExecuteAsync(null);
-            Assert.Equal(s_fisSubmission.ToString("D"), vm.ResultSubmissionId);
+            vm.Results.FisUploadTestMode = true;
+            await vm.Results.SendToFisCommand.ExecuteAsync(null);
+            Assert.Equal(s_fisSubmission.ToString("D"), vm.Results.ResultSubmissionId);
 
-            vm.FisUploadTestMode = false;
-            await vm.SendToFisCommand.ExecuteAsync(null); await vm.ConfirmSendToFisCommand.ExecuteAsync(null);
-            var outcome = Assert.IsType<FisUploadOutcome>(vm.ResultSubmissionOutcome);
+            vm.Results.FisUploadTestMode = false;
+            await vm.Results.SendToFisCommand.ExecuteAsync(null); await vm.Results.ConfirmSendToFisCommand.ExecuteAsync(null);
+            var outcome = Assert.IsType<FisUploadOutcome>(vm.Results.ResultSubmissionOutcome);
             Assert.True(outcome.IsError); Assert.False(outcome.IsTest); Assert.Equal("Could not reach FIS", outcome.Title);
             // Check status must not lead back to the test submission.
-            Assert.Equal("", outcome.SubmissionId); Assert.Equal("", vm.ResultSubmissionId); Assert.False(vm.CanCheckResultsSubmission);
+            Assert.Equal("", outcome.SubmissionId); Assert.Equal("", vm.Results.ResultSubmissionId); Assert.False(vm.Results.CanCheckResultsSubmission);
         }
         finally { vm.Dispose(); await workspace.DisposeAsync(); Directory.Delete(folder, true); }
     }
@@ -236,25 +236,25 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, _) = await FisXmlRaceAsync(handler, secondRace: true);
         try
         {
-            var first = vm.ResultsCompetition!; var other = vm.Competitions.Single(x => x.Values.ShortLabel == "SG2 W");
-            await vm.SendToFisCommand.ExecuteAsync(null); await vm.ConfirmSendToFisCommand.ExecuteAsync(null);
-            Assert.Equal("Results accepted by FIS", vm.ResultSubmissionOutcome!.Title);
+            var first = vm.Results.ResultsCompetition!; var other = vm.Series.Competitions.Single(x => x.Values.ShortLabel == "SG2 W");
+            await vm.Results.SendToFisCommand.ExecuteAsync(null); await vm.Results.ConfirmSendToFisCommand.ExecuteAsync(null);
+            Assert.Equal("Results accepted by FIS", vm.Results.ResultSubmissionOutcome!.Title);
 
             // Another race starts without the first race's answer or submission id.
-            await vm.SelectActiveCompetitionCommand.ExecuteAsync(other);
-            Assert.Null(vm.ResultSubmissionOutcome); Assert.Equal("", vm.ResultSubmissionId); Assert.Equal("", vm.ResultsXmlFileName);
-            await vm.SelectActiveCompetitionCommand.ExecuteAsync(first);
-            Assert.Equal("Results accepted by FIS", vm.ResultSubmissionOutcome!.Title);
-            Assert.Equal(s_fisSubmission.ToString("D"), vm.ResultSubmissionId);
+            await vm.Results.SelectActiveCompetitionCommand.ExecuteAsync(other);
+            Assert.Null(vm.Results.ResultSubmissionOutcome); Assert.Equal("", vm.Results.ResultSubmissionId); Assert.Equal("", vm.Results.ResultsXmlFileName);
+            await vm.Results.SelectActiveCompetitionCommand.ExecuteAsync(first);
+            Assert.Equal("Results accepted by FIS", vm.Results.ResultSubmissionOutcome!.Title);
+            Assert.Equal(s_fisSubmission.ToString("D"), vm.Results.ResultSubmissionId);
 
             // An id pasted from elsewhere is looked up and shown, but this revision still remembers its own submission.
-            vm.ResultSubmissionId = pasted.ToString("D");
-            await vm.CheckResultsSubmissionCommand.ExecuteAsync(null);
-            Assert.Equal(pasted.ToString("D"), vm.ResultSubmissionOutcome!.SubmissionId);
-            await vm.SelectActiveCompetitionCommand.ExecuteAsync(other);
-            await vm.SelectActiveCompetitionCommand.ExecuteAsync(first);
-            Assert.Equal(s_fisSubmission.ToString("D"), vm.ResultSubmissionId);
-            Assert.Equal(s_fisSubmission.ToString("D"), vm.ResultSubmissionOutcome!.SubmissionId);
+            vm.Results.ResultSubmissionId = pasted.ToString("D");
+            await vm.Results.CheckResultsSubmissionCommand.ExecuteAsync(null);
+            Assert.Equal(pasted.ToString("D"), vm.Results.ResultSubmissionOutcome!.SubmissionId);
+            await vm.Results.SelectActiveCompetitionCommand.ExecuteAsync(other);
+            await vm.Results.SelectActiveCompetitionCommand.ExecuteAsync(first);
+            Assert.Equal(s_fisSubmission.ToString("D"), vm.Results.ResultSubmissionId);
+            Assert.Equal(s_fisSubmission.ToString("D"), vm.Results.ResultSubmissionOutcome!.SubmissionId);
         }
         finally { vm.Dispose(); await workspace.DisposeAsync(); Directory.Delete(folder, true); }
     }
@@ -267,7 +267,7 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, competition) = await FisXmlRaceAsync(handler);
         try
         {
-            await vm.SaveFisXmlCommand.ExecuteAsync(null);
+            await vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
             Assert.Single(await workspace.ReadApprovedResultsAsync(competition));
 
             // Timing is corrected elsewhere after Results was loaded: the loaded results are no longer current.
@@ -275,16 +275,16 @@ public partial class DesktopWorkflowTests
             await workspace.Timing!.SelectRunAsync(list.Id);
             await workspace.Timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: list.Plan.Entries[0].Entrant.CompetitorId, Hundredths: 4999), "Test", "Late correction");
 
-            await vm.SendToFisCommand.ExecuteAsync(null); await vm.ConfirmSendToFisCommand.ExecuteAsync(null);
-            var outcome = Assert.IsType<FisUploadOutcome>(vm.ResultSubmissionOutcome);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null); await vm.Results.ConfirmSendToFisCommand.ExecuteAsync(null);
+            var outcome = Assert.IsType<FisUploadOutcome>(vm.Results.ResultSubmissionOutcome);
             Assert.True(outcome.IsError); Assert.Equal("XML not created", outcome.Title);
             Assert.Contains("changed", outcome.Detail, StringComparison.Ordinal); Assert.Contains("Nothing was sent", outcome.Hint, StringComparison.Ordinal);
             Assert.Empty(handler.Calls); Assert.Single(await workspace.ReadApprovedResultsAsync(competition));
 
             // After Refresh timing the new results are the current ones and get their own revision.
-            await vm.LoadResultsCommand.ExecuteAsync(null);
-            await vm.SaveFisXmlCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+            await vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.Equal(2, (await workspace.ReadApprovedResultsAsync(competition)).Count);
         }
         finally { vm.Dispose(); await workspace.DisposeAsync(); Directory.Delete(folder, true); }
@@ -298,7 +298,7 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, competition) = await FisXmlRaceAsync(handler);
         try
         {
-            await vm.SaveFisXmlCommand.ExecuteAsync(null);
+            await vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
             Assert.Single(await workspace.ReadApprovedResultsAsync(competition));
 
             // The codex is corrected elsewhere after Results was loaded: the cached details are obsolete although timing is not.
@@ -306,8 +306,8 @@ public partial class DesktopWorkflowTests
             var details = series.Competitions.Single(x => x.Id == competition).Values;
             await workspace.SaveCompetitionAsync(competition, details with { FisCode = "0599" }, series.Revision);
 
-            await vm.SendToFisCommand.ExecuteAsync(null); await vm.ConfirmSendToFisCommand.ExecuteAsync(null);
-            var outcome = Assert.IsType<FisUploadOutcome>(vm.ResultSubmissionOutcome);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null); await vm.Results.ConfirmSendToFisCommand.ExecuteAsync(null);
+            var outcome = Assert.IsType<FisUploadOutcome>(vm.Results.ResultSubmissionOutcome);
             Assert.True(outcome.IsError); Assert.Equal("XML not created", outcome.Title);
             Assert.Contains("details changed", outcome.Detail, StringComparison.Ordinal);
             Assert.Empty(handler.Calls); Assert.Single(await workspace.ReadApprovedResultsAsync(competition));
@@ -326,9 +326,9 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, _) = await FisXmlRaceAsync(handler);
         try
         {
-            vm.FisUploadTestMode = true;
-            await vm.SendToFisCommand.ExecuteAsync(null);
-            var outcome = Assert.IsType<FisUploadOutcome>(vm.ResultSubmissionOutcome);
+            vm.Results.FisUploadTestMode = true;
+            await vm.Results.SendToFisCommand.ExecuteAsync(null);
+            var outcome = Assert.IsType<FisUploadOutcome>(vm.Results.ResultSubmissionOutcome);
             Assert.True(outcome.IsError); Assert.NotEqual("Results accepted by FIS", outcome.Title);
             Assert.Equal("FIS gave no usable answer", outcome.Title);
             Assert.Equal(2, handler.Calls.Count);
@@ -344,8 +344,8 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, _) = await FisXmlRaceAsync(handler);
         try
         {
-            await vm.SendToFisCommand.ExecuteAsync(null); await vm.ConfirmSendToFisCommand.ExecuteAsync(null);
-            var outcome = Assert.IsType<FisUploadOutcome>(vm.ResultSubmissionOutcome);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null); await vm.Results.ConfirmSendToFisCommand.ExecuteAsync(null);
+            var outcome = Assert.IsType<FisUploadOutcome>(vm.Results.ResultSubmissionOutcome);
             Assert.True(outcome.IsError);
             Assert.DoesNotContain("Nothing was sent", outcome.Hint, StringComparison.Ordinal);
             Assert.Contains("may have reached FIS", outcome.Hint, StringComparison.Ordinal);
@@ -361,16 +361,16 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, competition) = await FisXmlRaceAsync(handler, simulated: true);
         try
         {
-            await vm.SendToFisCommand.ExecuteAsync(null); await vm.ConfirmSendToFisCommand.ExecuteAsync(null);
-            var blocked = Assert.IsType<FisUploadOutcome>(vm.ResultSubmissionOutcome);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null); await vm.Results.ConfirmSendToFisCommand.ExecuteAsync(null);
+            var blocked = Assert.IsType<FisUploadOutcome>(vm.Results.ResultSubmissionOutcome);
             Assert.True(blocked.IsError); Assert.Equal("Simulation timing", blocked.Title);
             Assert.Contains("Nothing was sent", blocked.Hint, StringComparison.Ordinal);
             Assert.Empty(handler.Calls);
             // The XML itself and a test upload remain possible.
             Assert.Single(await workspace.ReadApprovedResultsAsync(competition));
-            vm.FisUploadTestMode = true;
-            await vm.SendToFisCommand.ExecuteAsync(null);
-            var test = Assert.IsType<FisUploadOutcome>(vm.ResultSubmissionOutcome);
+            vm.Results.FisUploadTestMode = true;
+            await vm.Results.SendToFisCommand.ExecuteAsync(null);
+            var test = Assert.IsType<FisUploadOutcome>(vm.Results.ResultSubmissionOutcome);
             Assert.False(test.IsError); Assert.True(test.IsTest);
             Assert.Single(handler.Calls); Assert.Equal("true", handler.Calls[0].TestMode);
         }
@@ -393,16 +393,16 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, _) = await FisXmlRaceAsync(handler, secondRace: true);
         try
         {
-            vm.FisUploadTestMode = true;
-            await vm.SendToFisCommand.ExecuteAsync(null);
-            Assert.False(vm.ResultSubmissionOutcome!.IsError);
-            var id = vm.ResultSubmissionId;
+            vm.Results.FisUploadTestMode = true;
+            await vm.Results.SendToFisCommand.ExecuteAsync(null);
+            Assert.False(vm.Results.ResultSubmissionOutcome!.IsError);
+            var id = vm.Results.ResultSubmissionId;
             // A rejected answer is on screen now; it must not become the remembered mode.
-            await vm.CheckResultsSubmissionCommand.ExecuteAsync(null);
-            Assert.True(vm.ResultSubmissionOutcome!.IsError);
-            await vm.CheckResultsSubmissionCommand.ExecuteAsync(null);
-            Assert.True(vm.ResultSubmissionOutcome!.IsError); Assert.Equal("FIS gave no usable answer", vm.ResultSubmissionOutcome.Title);
-            Assert.Equal(id, vm.ResultSubmissionId);
+            await vm.Results.CheckResultsSubmissionCommand.ExecuteAsync(null);
+            Assert.True(vm.Results.ResultSubmissionOutcome!.IsError);
+            await vm.Results.CheckResultsSubmissionCommand.ExecuteAsync(null);
+            Assert.True(vm.Results.ResultSubmissionOutcome!.IsError); Assert.Equal("FIS gave no usable answer", vm.Results.ResultSubmissionOutcome.Title);
+            Assert.Equal(id, vm.Results.ResultSubmissionId);
             Assert.True(answers >= 3);
         }
         finally { vm.Dispose(); await workspace.DisposeAsync(); Directory.Delete(folder, true); }
@@ -418,14 +418,14 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, _) = await FisXmlRaceAsync(handler);
         try
         {
-            vm.FisUploadTestMode = true;
-            await vm.SendToFisCommand.ExecuteAsync(null);
-            var sent = Assert.IsType<FisUploadOutcome>(vm.ResultSubmissionOutcome);
+            vm.Results.FisUploadTestMode = true;
+            await vm.Results.SendToFisCommand.ExecuteAsync(null);
+            var sent = Assert.IsType<FisUploadOutcome>(vm.Results.ResultSubmissionOutcome);
             Assert.False(sent.IsError); Assert.True(sent.IsTest);
 
             statusAsReal = true;
-            await vm.CheckResultsSubmissionCommand.ExecuteAsync(null);
-            var checkedAgain = Assert.IsType<FisUploadOutcome>(vm.ResultSubmissionOutcome);
+            await vm.Results.CheckResultsSubmissionCommand.ExecuteAsync(null);
+            var checkedAgain = Assert.IsType<FisUploadOutcome>(vm.Results.ResultSubmissionOutcome);
             Assert.True(checkedAgain.IsError); Assert.Equal("FIS gave no usable answer", checkedAgain.Title);
             Assert.True(checkedAgain.IsTest);
         }
@@ -441,15 +441,15 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, _) = await FisXmlRaceAsync(handler, secondRace: true);
         try
         {
-            var first = vm.ResultsCompetition!; var other = vm.Competitions.Single(x => x.Values.ShortLabel == "SG2 W");
+            var first = vm.Results.ResultsCompetition!; var other = vm.Series.Competitions.Single(x => x.Values.ShortLabel == "SG2 W");
             // Neither race has a saved XML revision: the selected revision stays null while switching.
-            vm.ResultSubmissionId = pasted.ToString("D");
-            await vm.CheckResultsSubmissionCommand.ExecuteAsync(null);
-            Assert.Equal(pasted.ToString("D"), vm.ResultSubmissionOutcome!.SubmissionId);
-            await vm.SelectActiveCompetitionCommand.ExecuteAsync(other);
-            Assert.Null(vm.ResultSubmissionOutcome); Assert.Equal("", vm.ResultSubmissionId);
-            await vm.SelectActiveCompetitionCommand.ExecuteAsync(first);
-            Assert.Null(vm.ResultSubmissionOutcome); Assert.Equal("", vm.ResultSubmissionId);
+            vm.Results.ResultSubmissionId = pasted.ToString("D");
+            await vm.Results.CheckResultsSubmissionCommand.ExecuteAsync(null);
+            Assert.Equal(pasted.ToString("D"), vm.Results.ResultSubmissionOutcome!.SubmissionId);
+            await vm.Results.SelectActiveCompetitionCommand.ExecuteAsync(other);
+            Assert.Null(vm.Results.ResultSubmissionOutcome); Assert.Equal("", vm.Results.ResultSubmissionId);
+            await vm.Results.SelectActiveCompetitionCommand.ExecuteAsync(first);
+            Assert.Null(vm.Results.ResultSubmissionOutcome); Assert.Equal("", vm.Results.ResultSubmissionId);
         }
         finally { vm.Dispose(); await workspace.DisposeAsync(); Directory.Delete(folder, true); }
     }
@@ -463,15 +463,15 @@ public partial class DesktopWorkflowTests
         try
         {
             // Information saved without the entry still opens, with an empty row for the chief of timing.
-            var row = vm.ResultsJury.Single(x => x.Function == "ChiefTiming");
+            var row = vm.RaceSetup.ResultsJury.Single(x => x.Function == "ChiefTiming");
             Assert.Equal("Chief of timing", row.Label); Assert.Equal("", row.LastName);
-            await vm.SaveFisXmlCommand.ExecuteAsync(null);
+            await vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
             var first = Assert.Single(await workspace.ReadApprovedResultsAsync(competition));
             Assert.DoesNotContain(XDocument.Load(new MemoryStream(first.Xml)).Descendants("Member"), x => x.Attribute("Function")!.Value == "ChiefTiming");
 
             row.LastName = "Timer"; row.FirstName = "Tina"; row.Nation = "fin";
-            Assert.True(await vm.FlushRaceInformationAsync(), vm.StatusMessage);
-            await vm.SaveFisXmlCommand.ExecuteAsync(null);
+            Assert.True(await vm.RaceSetup.FlushRaceInformationAsync(), vm.Window.StatusMessage);
+            await vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
             var revisions = await workspace.ReadApprovedResultsAsync(competition);
             Assert.Equal(2, revisions.Count);
             var member = XDocument.Load(new MemoryStream(revisions[1].Xml)).Descendants("Member").Single(x => x.Attribute("Function")!.Value == "ChiefTiming");
@@ -490,20 +490,20 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, competition) = await FisXmlRaceAsync(handler);
         try
         {
-            await vm.SaveFisXmlCommand.ExecuteAsync(null);
-            await vm.SaveFisXmlCommand.ExecuteAsync(null);
+            await vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
+            await vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
             Assert.Single(await workspace.ReadApprovedResultsAsync(competition));
 
             // The weather source is race information that is not part of the XML: the XML bytes stay the same, but the
             // snapshot differs, so a new revision is needed for the Official Results PDF to count it as current.
-            vm.ResultsRuns[0].WeatherSource = "Measured by the course crew";
-            Assert.True(await vm.FlushRaceInformationAsync(), vm.StatusMessage);
-            await vm.SaveFisXmlCommand.ExecuteAsync(null);
+            vm.RaceSetup.ResultsRuns[0].WeatherSource = "Measured by the course crew";
+            Assert.True(await vm.RaceSetup.FlushRaceInformationAsync(), vm.Window.StatusMessage);
+            await vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
             var revisions = await workspace.ReadApprovedResultsAsync(competition);
             Assert.Equal(2, revisions.Count);
             Assert.Equal(revisions[0].Xml, revisions[1].Xml);
             Assert.NotEqual(revisions[0].Information, revisions[1].Information);
-            await vm.SaveFisXmlCommand.ExecuteAsync(null);
+            await vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
             Assert.Equal(2, (await workspace.ReadApprovedResultsAsync(competition)).Count);
         }
         finally { vm.Dispose(); await workspace.DisposeAsync(); Directory.Delete(folder, true); }
@@ -521,12 +521,12 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, competition) = await FisXmlRaceAsync(handler);
         try
         {
-            vm.FisUploadTestMode = true;
-            vm.SelectedFisTestScenario = vm.FisTestScenarios.Single(x => x.Scenario == scenario);
-            Assert.Equal("Send to FIS · test", vm.SendToFisLabel);
-            await vm.SendToFisCommand.ExecuteAsync(null);
+            vm.Results.FisUploadTestMode = true;
+            vm.Results.SelectedFisTestScenario = vm.Results.FisTestScenarios.Single(x => x.Scenario == scenario);
+            Assert.Equal("Send to FIS · test", vm.Results.SendToFisLabel);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null);
             // A test needs no confirmation.
-            Assert.False(vm.IsSendConfirmationOpen);
+            Assert.False(vm.Results.IsSendConfirmationOpen);
 
             var call = Assert.Single(handler.Calls);
             Assert.Equal("true", call.TestMode);
@@ -537,7 +537,7 @@ public partial class DesktopWorkflowTests
             Assert.Equal("FIN0592.xml", saved.XmlFileName);
             Assert.Equal("0592", XDocument.Load(new MemoryStream(saved.Xml)).Root!.Element("Raceheader")!.Element("Codex")!.Value);
 
-            var outcome = Assert.IsType<FisUploadOutcome>(vm.ResultSubmissionOutcome);
+            var outcome = Assert.IsType<FisUploadOutcome>(vm.Results.ResultSubmissionOutcome);
             Assert.True(outcome.IsTest); Assert.StartsWith("TEST", outcome.Mode);
             Assert.Equal(success, outcome.IsSuccess); Assert.Equal(!success, outcome.IsError);
             Assert.Contains(expected, outcome.Title + " " + outcome.Hint, StringComparison.Ordinal);
@@ -559,13 +559,13 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, _) = await FisXmlRaceAsync(handler);
         try
         {
-            await vm.SendToFisCommand.ExecuteAsync(null); await vm.ConfirmSendToFisCommand.ExecuteAsync(null);
-            var outcome = Assert.IsType<FisUploadOutcome>(vm.ResultSubmissionOutcome);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null); await vm.Results.ConfirmSendToFisCommand.ExecuteAsync(null);
+            var outcome = Assert.IsType<FisUploadOutcome>(vm.Results.ResultSubmissionOutcome);
             Assert.True(outcome.IsError); Assert.Equal(title, outcome.Title);
             Assert.Contains(hint, outcome.Hint + outcome.Detail, StringComparison.Ordinal);
             Assert.Contains(body.Split('"')[3], outcome.RawResponse, StringComparison.Ordinal);
             if (status == HttpStatusCode.UnprocessableEntity) { Assert.Equal("The file name is invalid.", Assert.Single(outcome.Problems)); }
-            Assert.False(vm.IsSubmissionBusy);
+            Assert.False(vm.Results.IsSubmissionBusy);
         }
         finally { vm.Dispose(); await workspace.DisposeAsync(); Directory.Delete(folder, true); }
     }
@@ -580,13 +580,13 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, _) = await FisXmlRaceAsync(duplicate);
         try
         {
-            await vm.SendToFisCommand.ExecuteAsync(null); await vm.ConfirmSendToFisCommand.ExecuteAsync(null);
-            var outcome = Assert.IsType<FisUploadOutcome>(vm.ResultSubmissionOutcome);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null); await vm.Results.ConfirmSendToFisCommand.ExecuteAsync(null);
+            var outcome = Assert.IsType<FisUploadOutcome>(vm.Results.ResultSubmissionOutcome);
             Assert.True(outcome.IsWarning); Assert.Equal("Already sent", outcome.Title);
-            Assert.Equal(s_fisSubmission.ToString("D"), vm.ResultSubmissionId); Assert.True(vm.CanCheckResultsSubmission);
+            Assert.Equal(s_fisSubmission.ToString("D"), vm.Results.ResultSubmissionId); Assert.True(vm.Results.CanCheckResultsSubmission);
             // Check status follows the earlier upload to its result.
-            await vm.CheckResultsSubmissionCommand.ExecuteAsync(null);
-            Assert.True(vm.ResultSubmissionOutcome!.IsSuccess);
+            await vm.Results.CheckResultsSubmissionCommand.ExecuteAsync(null);
+            Assert.True(vm.Results.ResultSubmissionOutcome!.IsSuccess);
         }
         finally { vm.Dispose(); await workspace.DisposeAsync(); Directory.Delete(folder, true); }
 
@@ -594,9 +594,9 @@ public partial class DesktopWorkflowTests
         (folder, _, workspace, vm, _) = await FisXmlRaceAsync(silent, withToken: false);
         try
         {
-            await vm.SendToFisCommand.ExecuteAsync(null); await vm.ConfirmSendToFisCommand.ExecuteAsync(null);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null); await vm.Results.ConfirmSendToFisCommand.ExecuteAsync(null);
             Assert.Empty(silent.Calls);
-            var outcome = Assert.IsType<FisUploadOutcome>(vm.ResultSubmissionOutcome);
+            var outcome = Assert.IsType<FisUploadOutcome>(vm.Results.ResultSubmissionOutcome);
             Assert.True(outcome.IsError); Assert.Contains("personal access token", outcome.Detail, StringComparison.OrdinalIgnoreCase);
         }
         finally { vm.Dispose(); await workspace.DisposeAsync(); Directory.Delete(folder, true); }

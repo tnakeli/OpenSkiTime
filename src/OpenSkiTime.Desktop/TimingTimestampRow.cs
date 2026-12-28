@@ -10,7 +10,7 @@ public sealed record TimingTimestampCell(Guid ListId, ObservationReview Review, 
     public string Key => Review.Observation.Key;
     public string Time => TimingTime.FormatTimeOfDay(Review.Observation.DeviceTicks);
     public int Channel => Review.Observation.Channel!.Value;
-    public string Position => MainViewModel.TimingPositionLabel(Channel);
+    public string Position => TimingViewModel.TimingPositionLabel(Channel);
     public string State => Review.Ignored ? "Ignored" : Review.Bib is null ? "Unassigned"
         : TimingForerunner.IsKey(Review.Bib.Value) ? "Forerunner" : $"Bib {Review.Bib}";
     // Operator-entered (not received from a device); shown as a small mark next to the time: "m" for a hand/B time,

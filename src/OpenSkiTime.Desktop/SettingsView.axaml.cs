@@ -9,11 +9,11 @@ public sealed partial class SettingsView : UserControl
 
     private async void UpdateFromSkiAlpPro_Click(object? sender, RoutedEventArgs e)
     {
-        if (_openingSkiAlpPro || DataContext is not MainViewModel vm || TopLevel.GetTopLevel(this) is not Window owner) { return; }
+        if (_openingSkiAlpPro || DataContext is not SettingsViewModel vm || TopLevel.GetTopLevel(this) is not Window owner) { return; }
         _openingSkiAlpPro = true;
         try
         {
-            if (await vm.OpenSkiAlpProAsync() is { } import) { await new SkiAlpProImportDialog { DataContext = import }.ShowDialog(owner); }
+            if (await vm.Views.Series.OpenSkiAlpProAsync() is { } import) { await new SkiAlpProImportDialog { DataContext = import }.ShowDialog(owner); }
         }
         finally { _openingSkiAlpPro = false; }
     }

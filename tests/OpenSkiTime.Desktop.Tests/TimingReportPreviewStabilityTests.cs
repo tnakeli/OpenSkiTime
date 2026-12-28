@@ -59,16 +59,16 @@ public partial class DesktopWorkflowTests
             var second = first with { Id = Guid.NewGuid(), FileName = "second.png", ImportedAt = DateTimeOffset.UnixEpoch.AddSeconds(1),
                 RecognizedText = "3 C0 12:00:00.01\n4 C1 12:01:00.01" };
             // Recognition batches live only in dialog memory.
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            vm.TimingOperator = "Synthetic operator";
-            await vm.SelectReportCompetitionAsync(competition);
-            vm.ReportLevel = 3;
-            Assert.True(await vm.FlushTimingReportAsync(), vm.StatusMessage);
-            await vm.ShowTimingReportCommand.ExecuteAsync(null);
-            vm.ReportImportRun = 1;
-            vm.ReportImages.Add(first); vm.ReportImages.Add(second); var view = new TimingReceiptDialog { DataContext = vm };
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            vm.Timing.TimingOperator = "Synthetic operator";
+            await vm.TimingReport.SelectReportCompetitionAsync(competition);
+            vm.TimingReport.ReportLevel = 3;
+            Assert.True(await vm.TimingReport.FlushTimingReportAsync(), vm.Window.StatusMessage);
+            await vm.TimingReport.ShowTimingReportCommand.ExecuteAsync(null);
+            vm.TimingReport.ReportImportRun = 1;
+            vm.TimingReport.ReportImages.Add(first); vm.TimingReport.ReportImages.Add(second); var view = new TimingReceiptDialog { DataContext = vm.TimingReport };
             var window = view; window.Width = 1280; window.Height = 850;
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             try
@@ -77,22 +77,22 @@ public partial class DesktopWorkflowTests
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 var picker = view.FindControl<ComboBox>("ReportImagePicker")!;
                 Assert.NotNull(picker);
-                picker.SelectedItem = vm.ReportImages.Single(x => x.Id == first.Id);
+                picker.SelectedItem = vm.TimingReport.ReportImages.Single(x => x.Id == first.Id);
                 Dispatcher.UIThread.RunJobs();
-                await vm.RebuildReportReceiptMatchesAsync();
-                Assert.False(vm.IsError, vm.StatusMessage);
-                Assert.Equal(first.Id, vm.SelectedReportImage!.Id);
-                Assert.Equal(4, vm.ReportImportPreview.Count(x => x.CanAccept));
-                var rows = vm.ReportImportPreview.ToArray();
+                await vm.TimingReport.RebuildReportReceiptMatchesAsync();
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+                Assert.Equal(first.Id, vm.TimingReport.SelectedReportImage!.Id);
+                Assert.Equal(4, vm.TimingReport.ReportImportPreview.Count(x => x.CanAccept));
+                var rows = vm.TimingReport.ReportImportPreview.ToArray();
                 rows[0].Accept = false;
-                vm.SelectedReportImportRow = rows[1];
-                Assert.Equal(second.Id, vm.SelectedReportImage!.Id);
-                picker.SelectedItem = vm.ReportImages.Single(x => x.Id == first.Id);
+                vm.TimingReport.SelectedReportImportRow = rows[1];
+                Assert.Equal(second.Id, vm.TimingReport.SelectedReportImage!.Id);
+                picker.SelectedItem = vm.TimingReport.ReportImages.Single(x => x.Id == first.Id);
                 Dispatcher.UIThread.RunJobs();
-                var selectedRow = vm.SelectedReportImportRow;
+                var selectedRow = vm.TimingReport.SelectedReportImportRow;
                 Assert.NotNull(selectedRow);
                 Assert.Equal(first.Id, selectedRow.ImageId);
-                vm.ReportImportVerified = true;
+                vm.TimingReport.ReportImportVerified = true;
                 var savedBefore = (await workspace.ReadTimingReportAsync(competition.Id))!;
 
                 // An unused device impulse changes raw storage, but not the reviewed A
@@ -105,24 +105,24 @@ public partial class DesktopWorkflowTests
                 await ReportUntil(() => workspace.Timing.SavedPackets > beforeNoise, () => DescribeTiming(workspace.Timing));
                 // Accept directly against the displayed snapshot without reopening.
                 // Neither the desktop nor persistence may recheck raw timing packets.
-                await vm.AcceptReportImageMatchesCommand.ExecuteAsync(null);
-                Assert.False(vm.IsError, vm.StatusMessage);
+                await vm.TimingReport.AcceptReportImageMatchesCommand.ExecuteAsync(null);
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
                 Assert.Equal(3, (await workspace.ReadTimingReportAsync(competition.Id))!.Values.Associations.Length);
-                Assert.Equal("1:00.00", vm.ReportEvidence.Single(x => x.Bib == plan.Entries[0].Bib).Net);
-                await vm.RebuildReportReceiptMatchesAsync();
-                rows = vm.ReportImportPreview.ToArray();
+                Assert.Equal("1:00.00", vm.TimingReport.ReportEvidence.Single(x => x.Bib == plan.Entries[0].Bib).Net);
+                await vm.TimingReport.RebuildReportReceiptMatchesAsync();
+                rows = vm.TimingReport.ReportImportPreview.ToArray();
                 rows[0].Accept = false;
-                vm.SelectedReportImportRow = rows[1];
-                picker.SelectedItem = vm.ReportImages.Single(x => x.Id == first.Id);
+                vm.TimingReport.SelectedReportImportRow = rows[1];
+                picker.SelectedItem = vm.TimingReport.ReportImages.Single(x => x.Id == first.Id);
                 Dispatcher.UIThread.RunJobs();
-                selectedRow = vm.SelectedReportImportRow;
-                vm.ReportImportVerified = true;
+                selectedRow = vm.TimingReport.SelectedReportImportRow;
+                vm.TimingReport.ReportImportVerified = true;
                 savedBefore = (await workspace.ReadTimingReportAsync(competition.Id))!;
-                await vm.ShowTimingReportCommand.ExecuteAsync(null);
-                Assert.False(vm.ReportImportPreviewStale);
-                Assert.True(vm.ReportImportVerified);
-                Assert.Same(selectedRow, vm.SelectedReportImportRow);
-                Assert.Equal(first.Id, vm.SelectedReportImage!.Id);
+                await vm.TimingReport.ShowTimingReportCommand.ExecuteAsync(null);
+                Assert.False(vm.TimingReport.ReportImportPreviewStale);
+                Assert.True(vm.TimingReport.ReportImportVerified);
+                Assert.Same(selectedRow, vm.TimingReport.SelectedReportImportRow);
+                Assert.Equal(first.Id, vm.TimingReport.SelectedReportImage!.Id);
                 Assert.False(rows[0].Accept);
 
                 await workspace.Timing!.SelectRunAsync(list.Id);
@@ -137,36 +137,36 @@ public partial class DesktopWorkflowTests
                 // visible. Background timing must not replace the reviewer's snapshot.
                 await Task.Delay(1500);
                 Dispatcher.UIThread.RunJobs();
-                Assert.Equal("1:00.00", vm.ReportEvidence.Single(x => x.Bib == plan.Entries[0].Bib).Net);
-                Assert.False(vm.ReportImportPreviewStale);
-                Assert.True(vm.ReportImportVerified);
-                Assert.Equal(rows.Length, vm.ReportImportPreview.Count);
-                for (var i = 0; i < rows.Length; i++) { Assert.Same(rows[i], vm.ReportImportPreview[i]); }
+                Assert.Equal("1:00.00", vm.TimingReport.ReportEvidence.Single(x => x.Bib == plan.Entries[0].Bib).Net);
+                Assert.False(vm.TimingReport.ReportImportPreviewStale);
+                Assert.True(vm.TimingReport.ReportImportVerified);
+                Assert.Equal(rows.Length, vm.TimingReport.ReportImportPreview.Count);
+                for (var i = 0; i < rows.Length; i++) { Assert.Same(rows[i], vm.TimingReport.ReportImportPreview[i]); }
                 Assert.False(rows[0].Accept);
-                Assert.Same(selectedRow, vm.SelectedReportImportRow);
-                Assert.Equal(first.Id, vm.SelectedReportImage!.Id);
-                await vm.ShowTimingReportCommand.ExecuteAsync(null);
-                await ReportUntil(() => vm.ReportImportPreviewStale, () => $"stale {vm.ReportImportPreviewStale}; status '{vm.StatusMessage}'; busy {vm.IsReportBusy}");
-                Assert.Equal("1:00.05", vm.ReportEvidence.Single(x => x.Bib == plan.Entries[0].Bib).Net);
-                Assert.Equal(rows.Length, vm.ReportImportPreview.Count);
-                for (var i = 0; i < rows.Length; i++) { Assert.Same(rows[i], vm.ReportImportPreview[i]); }
+                Assert.Same(selectedRow, vm.TimingReport.SelectedReportImportRow);
+                Assert.Equal(first.Id, vm.TimingReport.SelectedReportImage!.Id);
+                await vm.TimingReport.ShowTimingReportCommand.ExecuteAsync(null);
+                await ReportUntil(() => vm.TimingReport.ReportImportPreviewStale, () => $"stale {vm.TimingReport.ReportImportPreviewStale}; status '{vm.Window.StatusMessage}'; busy {vm.TimingReport.IsReportBusy}");
+                Assert.Equal("1:00.05", vm.TimingReport.ReportEvidence.Single(x => x.Bib == plan.Entries[0].Bib).Net);
+                Assert.Equal(rows.Length, vm.TimingReport.ReportImportPreview.Count);
+                for (var i = 0; i < rows.Length; i++) { Assert.Same(rows[i], vm.TimingReport.ReportImportPreview[i]); }
                 Assert.False(rows[0].Accept);
-                Assert.Same(selectedRow, vm.SelectedReportImportRow);
-                Assert.Equal(first.Id, vm.SelectedReportImage!.Id);
+                Assert.Same(selectedRow, vm.TimingReport.SelectedReportImportRow);
+                Assert.Equal(first.Id, vm.TimingReport.SelectedReportImage!.Id);
                 Assert.Equal(first.Id, Assert.IsType<TimingReportImage>(picker.SelectedItem).Id);
-                vm.ReportImportVerified = true;
-                await vm.AcceptReportImageMatchesCommand.ExecuteAsync(null);
-                Assert.True(vm.IsError);
+                vm.TimingReport.ReportImportVerified = true;
+                await vm.TimingReport.AcceptReportImageMatchesCommand.ExecuteAsync(null);
+                Assert.True(vm.Window.IsError);
                 var rejected = (await workspace.ReadTimingReportAsync(competition.Id))!;
                 Assert.Equal(savedBefore.Revision, rejected.Revision);
                 Assert.Equal(3, rejected.Values.Associations.Length);
-                Assert.Equal(rows.Length, vm.ReportImportPreview.Count);
+                Assert.Equal(rows.Length, vm.TimingReport.ReportImportPreview.Count);
 
-                await vm.RebuildReportReceiptMatchesAsync();
-                Assert.False(vm.IsError, vm.StatusMessage);
-                Assert.False(vm.ReportImportPreviewStale);
-                Assert.Equal(first.Id, vm.SelectedReportImage!.Id);
-                Assert.Equal(4, vm.ReportImportPreview.Count(x => x.CanAccept));
+                await vm.TimingReport.RebuildReportReceiptMatchesAsync();
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+                Assert.False(vm.TimingReport.ReportImportPreviewStale);
+                Assert.Equal(first.Id, vm.TimingReport.SelectedReportImage!.Id);
+                Assert.Equal(4, vm.TimingReport.ReportImportPreview.Count(x => x.CanAccept));
                 var expander = view.FindControl<Expander>("ReportRecognizedTextExpander")!;
                 Assert.NotNull(expander); expander.IsExpanded = true;
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
@@ -174,9 +174,9 @@ public partial class DesktopWorkflowTests
                 Assert.NotNull(text);
                 Assert.Equal(first.RecognizedText, text.Text);
                 Assert.True(text.Bounds.Width > 300, $"Recognized text should use the image panel width, actual {text.Bounds.Width}.");
-                vm.ReportImportVerified = true;
-                await vm.AcceptReportImageMatchesCommand.ExecuteAsync(null);
-                Assert.False(vm.IsError, vm.StatusMessage);
+                vm.TimingReport.ReportImportVerified = true;
+                await vm.TimingReport.AcceptReportImageMatchesCommand.ExecuteAsync(null);
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
                 Assert.Equal(4, (await workspace.ReadTimingReportAsync(competition.Id))!.Values.Associations.Length);
             }
             finally { window.Close(); }

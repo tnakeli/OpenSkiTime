@@ -18,7 +18,7 @@ public sealed partial class TimingView
     private ScrollBar? _rankingScrollBar;
     internal Flyout? RankingFilterMenu => _rankingColumnControls?.FilterMenu;
 
-    private void InstallRankingColumnControls(MainViewModel? vm)
+    private void InstallRankingColumnControls(TimingViewModel? vm)
     {
         _rankingColumnControls?.Detach(); _rankingColumnControls = null;
         if (vm is null) { return; }
@@ -70,7 +70,7 @@ public sealed partial class TimingView
     private const double IntermediateWidth = 118;
     // The mode each column was last sized for: a width the operator dragged stays until the column's content changes.
     private readonly Dictionary<DataGridColumn, bool> _rankingWidthModes = [];
-    private void ApplyRankingWidths(MainViewModel vm)
+    private void ApplyRankingWidths(TimingViewModel vm)
     {
         var details = vm.ShowTimingDetails;
         foreach (var name in new[] { "RankingGrid", "LatestFinishersGrid" })

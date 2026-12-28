@@ -58,10 +58,10 @@ public partial class DesktopWorkflowTests
             await other.SaveDeskRowAsync(null, new("Synthetic", "Athlete", 2005, "990301", "FIN", null, Gender.Female),
                 competition, true, null, saved.Revision);
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
                 recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
-            vm.LoadUiPreferences();
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            vm.AuditTrail.LoadUiPreferences();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
             async Task<ControlReply> Navigate(string view, int run)
             {
                 var id = Guid.NewGuid();
@@ -69,8 +69,8 @@ public partial class DesktopWorkflowTests
                 return await ControlCall(local, "app.navigate", new { request_id = id, basis, view, competition, run }, id);
             }
             Assert.Null((await Navigate("StartLists", 1)).Error);
-            Assert.True(vm.IsDrawSection);
-            Assert.Null(vm.DrawRevision);
+            Assert.True(vm.Navigation.IsDrawSection);
+            Assert.Null(vm.Draw.DrawRevision);
             async Task<ControlReply> Draw(string command)
             {
                 var id = Guid.NewGuid();
@@ -79,27 +79,27 @@ public partial class DesktopWorkflowTests
                 return await ControlCall(local, command, new { request_id = id, basis = preview.Basis, competition, run = 1 }, id);
             }
             Assert.Null((await Draw("startlists.prepare")).Error);
-            await vm.RefreshSavedDataAsync();
-            var drawn = Assert.IsType<StartListRevision>(vm.DrawRevision);
-            Assert.Single(vm.DrawEntries);
+            await vm.Edits.RefreshSavedDataAsync();
+            var drawn = Assert.IsType<StartListRevision>(vm.Draw.DrawRevision);
+            Assert.Single(vm.Draw.DrawEntries);
             Assert.Equal(ControlErrors.ApprovalRequired, (await Draw("startlists.redraw")).Error?.Code);
-            vm.RefreshApproval();
-            Assert.NotNull(vm.Approval);
-            vm.DrawBlocks[0].FirstBib = "44";
+            vm.Control.RefreshApproval();
+            Assert.NotNull(vm.Control.Approval);
+            vm.Draw.DrawBlocks[0].FirstBib = "44";
             Assert.Equal(ControlErrors.Blocked, (await Draw("startlists.redraw")).Error?.Code);
             Assert.NotNull(workspace.Session.Edits.Blocking(new(EditorKind.StartList, Competition: competition)));
-            await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
-            Assert.Null(vm.Approval);
+            await vm.Control.ApproveRequestCommand.ExecuteAsync(vm.Control.Approval);
+            Assert.Null(vm.Control.Approval);
             Assert.Equal(drawn.Id, Assert.Single((await workspace.ReadStartListsAsync(competition)).Revisions).Id);
-            Assert.Equal("44", vm.DrawBlocks[0].FirstBib);
+            Assert.Equal("44", vm.Draw.DrawBlocks[0].FirstBib);
             Assert.Equal(ControlErrors.Blocked, (await Navigate("StartLists", 1)).Error?.Code);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(saved.Competitions[0], 1));
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(saved.Competitions[0], 1));
             await other.MarkRunStartedAsync(drawn.Id, (await other.ReadAsync()).Revision, "Starter", DateTimeOffset.UtcNow);
-            await vm.RefreshSavedDataAsync();
+            await vm.Edits.RefreshSavedDataAsync();
             Assert.Null((await Navigate("RunInput", 2)).Error);
-            Assert.Equal(2, vm.DrawRun);
-            Assert.True(vm.IsResultInputOpen);
-            Assert.True(await vm.PrepareWindowCloseAsync());
+            Assert.Equal(2, vm.Draw.DrawRun);
+            Assert.True(vm.Draw.IsResultInputOpen);
+            Assert.True(await vm.Window.PrepareWindowCloseAsync());
         }
         finally { Directory.Delete(root, true); }
     }
@@ -125,10 +125,10 @@ public partial class DesktopWorkflowTests
             }));
             var cache = new FisLocalStore(local, new CalendarTestCredential());
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
                 recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: cache, informationHttp: http);
-            vm.LoadUiPreferences();
-            vm.FisApiKeyInput = "unsaved";
+            vm.AuditTrail.LoadUiPreferences();
+            vm.Competitors.FisApiKeyInput = "unsaved";
             var id = Guid.NewGuid();
             var basis = (await ControlCall(local, "app.status")).Basis;
             Assert.Null((await ControlCall(local, "points.download", new { request_id = id, basis, date = "2026-09-24" }, id)).Error);
@@ -142,9 +142,9 @@ public partial class DesktopWorkflowTests
             var result = await ControlCall(local, "points.store", new { request_id = save, basis = page.Basis, operation = id }, save);
             Assert.Null(result.Error);
             Assert.Equal(bytes, cache.LoadList());
-            Assert.Contains("1327", vm.FisListDisplay);
-            vm.FisSearchText = "123456";
-            Assert.Single(vm.FisSearchResults);
+            Assert.Contains("1327", vm.Competitors.FisListDisplay);
+            vm.Competitors.FisSearchText = "123456";
+            Assert.Single(vm.Competitors.FisSearchResults);
             Assert.Null((await ControlCall(local, "points.search", new { search = "123456" })).Error);
             Assert.Equal(1, calls);
             var other = new FisLocalStore(local, new CalendarTestCredential());
@@ -169,7 +169,7 @@ public partial class DesktopWorkflowTests
             var (workspace, vm) = await CreateTimingRunAsync(root, uiPreferencesStore: preferences);
             await using var lifetime = workspace;
             using var window = vm;
-            vm.LoadUiPreferences();
+            vm.AuditTrail.LoadUiPreferences();
             async Task<ControlReply> Add(string letter)
             {
                 var race = new { competition = "SL" };
@@ -179,15 +179,15 @@ public partial class DesktopWorkflowTests
                     new { request_id = id, basis, race.competition, run = 1, action = "add", letter }, id);
             }
             Assert.Null((await Add("A")).Error);
-            await vm.RefreshSavedDataAsync();
-            vm.RefreshTiming();
-            Assert.Equal("Forerunners: A", vm.ForerunnerSummary);
-            Assert.Equal("A", Assert.Single(vm.TimingForerunners).Letter);
-            Assert.Equal("F · A", vm.AtStartRows[^1].BibText);
-            vm.ShowForerunnerEditor = true;
-            vm.TimingForerunners[0].FirstName = "Draft";
+            await vm.Edits.RefreshSavedDataAsync();
+            vm.Timing.RefreshTiming();
+            Assert.Equal("Forerunners: A", vm.Timing.ForerunnerSummary);
+            Assert.Equal("A", Assert.Single(vm.Timing.TimingForerunners).Letter);
+            Assert.Equal("F · A", vm.Timing.AtStartRows[^1].BibText);
+            vm.Timing.ShowForerunnerEditor = true;
+            vm.Timing.TimingForerunners[0].FirstName = "Draft";
             Assert.Equal(ControlErrors.Blocked, (await Add("B")).Error?.Code);
-            Assert.Equal("Draft", Assert.Single(vm.TimingForerunners).FirstName);
+            Assert.Equal("Draft", Assert.Single(vm.Timing.TimingForerunners).FirstName);
         }
         finally { Directory.Delete(root, true); }
     }
@@ -205,7 +205,7 @@ public partial class DesktopWorkflowTests
             var (workspace, vm) = await CreateTimingRunAsync(root, uiPreferencesStore: preferences);
             await using var lifetime = workspace;
             using var window = vm;
-            vm.LoadUiPreferences();
+            vm.AuditTrail.LoadUiPreferences();
             var timing = workspace.Timing!;
             var listId = timing.ListId!.Value;
             var simulator = new SimulatorTimingSource();
@@ -213,7 +213,7 @@ public partial class DesktopWorkflowTests
             var bib = timing.Snapshot!.StartOrder[0];
             await timing.ExpectAsync(0, bib);
             await simulator.PulseAsync(0, TimeSpan.FromHours(11).Ticks, bib);
-            await WaitTimingAsync(vm, () => vm.TimingRows.Single(x => x.Bib == bib).Status == "On course");
+            await WaitTimingAsync(vm, () => vm.Timing.TimingRows.Single(x => x.Bib == bib).Status == "On course");
             async Task<ControlReply> Navigate()
             {
                 var id = Guid.NewGuid();
@@ -223,17 +223,17 @@ public partial class DesktopWorkflowTests
             Assert.Equal(ControlErrors.Blocked, (await Navigate()).Error?.Code);
             var close = new { request_id = Guid.NewGuid(), basis = (await ControlCall(local, "app.status")).Basis, series = workspace.Session.Series!.Id };
             Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.close", close, close.request_id)).Error?.Code);
-            Assert.True(vm.IsTimingSection);
+            Assert.True(vm.Navigation.IsTimingSection);
             Assert.True(timing.IsReceiving);
-            Assert.False(vm.HasApproval);
+            Assert.False(vm.Control.HasApproval);
             await timing.ExpectAsync(1, bib);
             await simulator.PulseAsync(1, TimeSpan.FromHours(11).Ticks + TimeSpan.TicksPerMinute, bib);
-            await WaitTimingAsync(vm, () => vm.OnCourseRows.Count == 0);
+            await WaitTimingAsync(vm, () => vm.Timing.OnCourseRows.Count == 0);
             await timing.HoldAllAsync();
             await simulator.PulseAsync(0, TimeSpan.FromHours(12).Ticks);
             await WaitTimingAsync(vm, () => timing.SavedPackets == 3);
             Assert.Null((await Navigate()).Error);
-            Assert.True(vm.IsCompetitorsSection);
+            Assert.True(vm.Navigation.IsCompetitorsSection);
             Assert.False(timing.IsActive);
             var saved = await workspace.ReadTimingAsync(listId);
             Assert.True(Assert.Single(saved.Sessions).CleanStop);
@@ -254,9 +254,9 @@ public partial class DesktopWorkflowTests
             var preferences = new UiPreferencesStore(local);
             preferences.SaveAiControl(true, true);
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
                 recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
-            vm.LoadUiPreferences();
+            vm.AuditTrail.LoadUiPreferences();
             async Task<string> Status() => (await ControlCall(local, "app.status")).Basis!;
             async Task<ControlReply> Navigate(string view)
             {
@@ -268,30 +268,30 @@ public partial class DesktopWorkflowTests
                 nation = "FIN", season = "2026/27", start_date = "2026-12-01", end_date = "2026-12-02" };
             var made = await ControlCall(local, "series.create", values, create);
             Assert.Null(made.Error);
-            Assert.True(vm.IsOpen);
-            Assert.Equal("First", vm.Name);
-            Assert.Equal(path, vm.FileLabel);
-            Assert.NotEmpty(vm.CategoryRules);
+            Assert.True(vm.Series.IsOpen);
+            Assert.Equal("First", vm.Series.Name);
+            Assert.Equal(path, vm.Window.FileLabel);
+            Assert.NotEmpty(vm.Competitors.CategoryRules);
             Assert.Null((await Navigate("Competitions")).Error);
-            Assert.True(vm.IsCompetitionEditing);
-            Assert.Empty(vm.CompetitionName);
-            vm.CompetitionRunCount = 1;
+            Assert.True(vm.Competitions.IsCompetitionEditing);
+            Assert.Empty(vm.Competitions.CompetitionName);
+            vm.Competitions.CompetitionRunCount = 1;
             Assert.Equal(ControlErrors.Blocked, (await Navigate("Series")).Error?.Code);
-            Assert.Equal(1, vm.CompetitionRunCount);
-            vm.CompetitionRunCount = 2;
-            vm.CompetitionTdLastName = "Synthetic";
+            Assert.Equal(1, vm.Competitions.CompetitionRunCount);
+            vm.Competitions.CompetitionRunCount = 2;
+            vm.Competitions.CompetitionTdLastName = "Synthetic";
             var unsaved = new { request_id = Guid.NewGuid(), basis = await Status(), series = workspace.Session.Series!.Id };
             Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.close", unsaved, unsaved.request_id)).Error?.Code);
-            Assert.Equal("Synthetic", vm.CompetitionTdLastName);
-            vm.CompetitionTdLastName = "";
+            Assert.Equal("Synthetic", vm.Competitions.CompetitionTdLastName);
+            vm.Competitions.CompetitionTdLastName = "";
             Assert.Null((await Navigate("Competitors")).Error);
-            Assert.True(vm.IsCompetitorsSection);
-            vm.SetDialogOpen(true);
+            Assert.True(vm.Navigation.IsCompetitorsSection);
+            vm.Edits.SetDialogOpen(true);
             Assert.Equal(ControlErrors.Blocked, (await Navigate("Settings")).Error?.Code);
-            Assert.True(vm.IsCompetitorsSection);
-            vm.SetDialogOpen(false);
+            Assert.True(vm.Navigation.IsCompetitorsSection);
+            vm.Edits.SetDialogOpen(false);
             Assert.Null((await Navigate("Series")).Error);
-            Assert.True(vm.IsSeriesSection);
+            Assert.True(vm.Navigation.IsSeriesSection);
             var series = workspace.Session.Series!.Id;
             var copy = Path.Combine(root, "copy.ost");
             var backup = new { request_id = Guid.NewGuid(), path = copy, basis = await Status(), series };
@@ -301,28 +301,28 @@ public partial class DesktopWorkflowTests
             Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.backup", overwrite, overwrite.request_id)).Error?.Code);
             Assert.Equal(bytes, await File.ReadAllBytesAsync(copy));
             var close = new { request_id = Guid.NewGuid(), basis = await Status(), series };
-            vm.Name = "Unsaved";
+            vm.Series.Name = "Unsaved";
             Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.close", close, close.request_id)).Error?.Code);
-            Assert.Equal("Unsaved", vm.Name);
-            vm.Name = "First";
-            vm.ActiveSection = WorkspaceSection.Timing;
+            Assert.Equal("Unsaved", vm.Series.Name);
+            vm.Series.Name = "First";
+            vm.Navigation.ActiveSection = WorkspaceSection.Timing;
             Assert.Null((await Navigate("Competitors")).Error);
-            Assert.True(vm.IsCompetitorsSection);
-            vm.ActiveSection = WorkspaceSection.Timing;
+            Assert.True(vm.Navigation.IsCompetitorsSection);
+            vm.Navigation.ActiveSection = WorkspaceSection.Timing;
             var open = new { request_id = Guid.NewGuid(), path = copy, basis = await Status() };
             Assert.Null((await ControlCall(local, "series.open", open, open.request_id)).Error);
-            Assert.False(vm.IsTimingSection);
+            Assert.False(vm.Navigation.IsTimingSection);
             Assert.Equal(copy, workspace.FilePath);
             close = close with { request_id = Guid.NewGuid(), basis = await Status() };
             Assert.Null((await ControlCall(local, "series.close", close, close.request_id)).Error);
-            Assert.False(vm.IsOpen);
+            Assert.False(vm.Series.IsOpen);
             Assert.False(workspace.IsOpen);
             var reopen = open with { request_id = Guid.NewGuid(), basis = await Status() };
             Assert.Null((await ControlCall(local, "series.open", reopen, reopen.request_id)).Error);
-            Assert.Equal(copy, vm.FileLabel);
-            Assert.Equal("First", vm.Name);
-            Assert.False(vm.ChangingEventFromClient);
-            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            Assert.Equal(copy, vm.Window.FileLabel);
+            Assert.Equal("First", vm.Series.Name);
+            Assert.False(vm.Control.ChangingEventFromClient);
+            await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
         }
         finally { Directory.Delete(root, true); }
     }
@@ -341,17 +341,17 @@ public partial class DesktopWorkflowTests
             var date = new DateOnly(2026, 3, 21);
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
             await workspace.CreateAsync(path, new("Synthetic", "Slope", "Club", date, date, "FIN", "2025/26"));
-            using var vm = new MainViewModel(workspace,
+            using var vm = new DesktopViewModels(workspace,
                 new FileDialogsStub { OpenPath = path, NewPath = path, BackupPath = path + ".backup" },
                 uiPreferencesStore: preferences, recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
-            vm.LoadUiPreferences();
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.ShowSeriesCommand.ExecuteAsync(null);
+            vm.AuditTrail.LoadUiPreferences();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Navigation.ShowSeriesCommand.ExecuteAsync(null);
             var generation = workspace.Session.Generation;
             var file = SkiAlpProTestEvent.TwoRuns().Write(Path.Combine(root, "source"));
             var input = new { path = file, scope = "Run1Starters" };
             Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "skialp.preview", input)).Error?.Code);
-            vm.AdvancedMode = true;
+            vm.AuditTrail.AdvancedMode = true;
             var read = await ControlCall(local, "skialp.preview", input);
             Assert.Null(read.Error);
             var id = Guid.NewGuid();
@@ -363,15 +363,15 @@ public partial class DesktopWorkflowTests
             {
                 var editor = window.FindControl<TextBox>("SeriesStartDateInput")!;
                 Assert.True(editor.Focus());
-                vm.RefreshApproval();
-                Assert.True(vm.IsEditingText!());
+                vm.Control.RefreshApproval();
+                Assert.True(vm.Control.IsEditingText!());
                 PressSettingsControl(window, window.FindControl<Button>("ApproveRequestButton")!);
-                await vm.ApproveRequestCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(15));
+                await vm.Control.ApproveRequestCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(15));
                 var result = await ControlCall(local, "requests.wait", new { request_id = id }, id);
                 Assert.Null(result.Error);
                 Assert.True(workspace.Session.Generation > generation);
-                Assert.Single(vm.Competitions);
-                Assert.Equal(6, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
+                Assert.Single(vm.Series.Competitions);
+                Assert.Equal(6, vm.Competitors.VisibleCompetitors.Count(x => !x.IsPlaceholder));
                 Assert.Equal(result.Result!.Value.GetRawText(), (await ControlCall(local, "skialp.import", args, id)).Result!.Value.GetRawText());
                 Assert.Single((await workspace.ReadRaceIndexAsync()).Competitions);
             }
@@ -399,9 +399,9 @@ public partial class DesktopWorkflowTests
             var backup = new AutomaticBackupPreferencesStore(local);
             var presets = new CategoryRulePresetStore(local);
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
                 recentSeriesStore: new(local), backupPreferencesStore: backup, categoryRulePresetStore: presets, fisStore: new(local));
-            vm.LoadUiPreferences();
+            vm.AuditTrail.LoadUiPreferences();
             var path = Path.Combine(root, "race.ost");
             var create = Guid.NewGuid();
             var values = new { request_id = create, basis = (await ControlCall(local, "app.status")).Basis, path,
@@ -411,23 +411,23 @@ public partial class DesktopWorkflowTests
             var store = Guid.NewGuid();
             var set = new { request_id = store, basis = (await ControlCall(local, "categories.preset")).Basis };
             Assert.Equal(ControlErrors.ApprovalRequired, (await ControlCall(local, "categories.store", set, store)).Error?.Code);
-            Assert.Null((await vm.Requests!.DecideAsync(vm.Requests.First!.Key, true))!.Error);
-            Assert.Equal(vm.CategoryRules.Select(x => x.Values), await presets.LoadAsync());
+            Assert.Null((await vm.Control.Requests!.DecideAsync(vm.Control.Requests.First!.Key, true))!.Error);
+            Assert.Equal(vm.Competitors.CategoryRules.Select(x => x.Values), await presets.LoadAsync());
             var saved = backup.Load();
-            vm.AutomaticBackupFolder = "unfinished";
+            vm.Window.AutomaticBackupFolder = "unfinished";
             var read = await ControlCall(local, "backups.settings");
             Assert.Equal(saved.Directory, read.Result!.Value.GetProperty("directory").GetString());
             var update = new { request_id = Guid.NewGuid(), basis = read.Basis,
                 directory = Directory.CreateDirectory(Path.Combine(root, "safety")).FullName };
             Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "backups.configure", update, update.request_id)).Error?.Code);
-            Assert.Equal("unfinished", vm.AutomaticBackupFolder);
-            vm.AutomaticBackupFolder = saved.Directory;
+            Assert.Equal("unfinished", vm.Window.AutomaticBackupFolder);
+            vm.Window.AutomaticBackupFolder = saved.Directory;
             Assert.Equal(ControlErrors.ApprovalRequired, (await ControlCall(local, "backups.configure", update, update.request_id)).Error?.Code);
-            Assert.Null((await vm.Requests.DecideAsync(vm.Requests.First!.Key, true))!.Error);
-            Assert.Equal(update.directory, vm.AutomaticBackupFolder);
+            Assert.Null((await vm.Control.Requests.DecideAsync(vm.Control.Requests.First!.Key, true))!.Error);
+            Assert.Equal(update.directory, vm.Window.AutomaticBackupFolder);
             Assert.Equal(saved with { Directory = update.directory }, backup.Load());
             Assert.Null(await workspace.FindRequestAsync(update.request_id));
-            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
         }
         finally { Directory.Delete(root, true); }
     }
@@ -449,17 +449,17 @@ public partial class DesktopWorkflowTests
             };
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), environment: environment);
             var dialogs = new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" };
-            using var vm = new MainViewModel(workspace, dialogs, uiPreferencesStore: new(local),
+            using var vm = new DesktopViewModels(workspace, dialogs, uiPreferencesStore: new(local),
                 recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
-            vm.Name = "Synthetic private event"; vm.Location = "Place"; vm.Organizer = "Club";
-            await vm.CreateSeriesCommand.ExecuteAsync(null);
-            Assert.True(vm.IsOpen, vm.StatusMessage);
-            await vm.ToggleAiControlCommand.ExecuteAsync(null);
-            await vm.ToggleAiChangesCommand.ExecuteAsync(null);
-            await vm.ToggleAiControlCommand.ExecuteAsync(null);
-            await vm.CloseSeriesCommand.ExecuteAsync(null);
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.LocalHistorySaved;
+            vm.Series.Name = "Synthetic private event"; vm.Series.Location = "Place"; vm.Series.Organizer = "Club";
+            await vm.Series.CreateSeriesCommand.ExecuteAsync(null);
+            Assert.True(vm.Series.IsOpen, vm.Window.StatusMessage);
+            await vm.Control.ToggleAiControlCommand.ExecuteAsync(null);
+            await vm.Control.ToggleAiChangesCommand.ExecuteAsync(null);
+            await vm.Control.ToggleAiControlCommand.ExecuteAsync(null);
+            await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Window.LocalHistorySaved;
             var history = new LocalCommandHistory(local);
             var actions = new List<string>();
             foreach (var id in ids)
@@ -474,9 +474,9 @@ public partial class DesktopWorkflowTests
             Assert.Equal(["series.create", "access.readOnly", "access.requireApprovals", "access.off", "series.close", "series.open"], actions);
             var bytes = await File.ReadAllBytesAsync(Path.Combine(local, "local-history.sqlite3"));
             var text = System.Text.Encoding.UTF8.GetString(bytes);
-            Assert.DoesNotContain(vm.Name, text, StringComparison.Ordinal);
+            Assert.DoesNotContain(vm.Series.Name, text, StringComparison.Ordinal);
             Assert.DoesNotContain(Path.GetFileName(path), text, StringComparison.Ordinal);
-            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
         }
         finally { Directory.Delete(root, true); }
     }
@@ -491,13 +491,13 @@ public partial class DesktopWorkflowTests
             var preferences = new UiPreferencesStore(root);
             preferences.SaveAiControl(true, true);
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences);
-            vm.LoadUiPreferences();
-            await vm.ToggleAiControlCommand.ExecuteAsync(null);
-            await vm.LocalHistorySaved;
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences);
+            vm.AuditTrail.LoadUiPreferences();
+            await vm.Control.ToggleAiControlCommand.ExecuteAsync(null);
+            await vm.Window.LocalHistorySaved;
             Dispatcher.UIThread.RunJobs();
-            Assert.True(vm.LocalHistoryWarning);
-            Assert.False(vm.AiControlEnabled);
+            Assert.True(vm.Window.LocalHistoryWarning);
+            Assert.False(vm.Control.AiControlEnabled);
             Assert.False(preferences.Load().AiControl);
             Assert.Empty(InstanceRecord.ReadAll(root));
         }
@@ -521,41 +521,41 @@ public partial class DesktopWorkflowTests
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
             var preferences = new UiPreferencesStore(local);
             preferences.SaveAiControl(true, true);
-            using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
                 recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
-            vm.LoadUiPreferences();
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.ShowResultsCommand.ExecuteAsync(null);
-            await vm.LoadResultsCommand.ExecuteAsync(null);
-            var editor = Assert.Single(vm.ResultsRuns);
+            vm.AuditTrail.LoadUiPreferences();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Navigation.ShowResultsCommand.ExecuteAsync(null);
+            await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+            var editor = Assert.Single(vm.RaceSetup.ResultsRuns);
             editor.Gates = "4x";
             Assert.NotNull(workspace.Session.Edits.Blocking(new(EditorKind.RaceInformation, Competition: race.Id)));
             var blank = RaceInformation.Empty(race.Values);
             var first = blank with { Runs = [blank.Runs.Single() with { Weather = new(Snow: "Hard") }] };
             await other.SaveRaceInformationAsync(race.Id, first, series.Revision, DateTimeOffset.UnixEpoch);
-            await vm.RefreshSavedDataAsync();
-            Assert.Same(editor, vm.ResultsRuns.Single());
+            await vm.Edits.RefreshSavedDataAsync();
+            Assert.Same(editor, vm.RaceSetup.ResultsRuns.Single());
             Assert.Equal("4x", editor.Gates);
             Assert.Equal("Hard", editor.Snow);
-            Assert.False(vm.HasEditConflict);
+            Assert.False(vm.Edits.HasEditConflict);
             var second = first with { Runs = [first.Runs.Single() with { Gates = 48, StartTime = "10:00" }] };
             var outside = await other.SaveRaceInformationAsync(race.Id, second, (await other.ReadAsync()).Revision, DateTimeOffset.UnixEpoch);
             editor.Gates = "46";
             // Save before any notification. Reading the latest series revision alone used to overwrite 48.
-            Assert.False(await vm.FlushRaceInformationAsync());
+            Assert.False(await vm.RaceSetup.FlushRaceInformationAsync());
             Assert.Equal(outside, (await other.ReadAsync()).Revision);
-            Assert.True(vm.HasEditConflict);
-            Assert.Contains("48", vm.EditConflict, StringComparison.Ordinal);
-            Assert.Contains("46", vm.EditConflict, StringComparison.Ordinal);
+            Assert.True(vm.Edits.HasEditConflict);
+            Assert.Contains("48", vm.Edits.EditConflict, StringComparison.Ordinal);
+            Assert.Contains("46", vm.Edits.EditConflict, StringComparison.Ordinal);
             Assert.Equal("10:00", editor.StartTime);
-            vm.ResolveEditCommand.Execute("mine");
-            Assert.True(await vm.FlushRaceInformationAsync(), vm.RaceInformationStatus);
+            vm.Edits.ResolveEditCommand.Execute("mine");
+            Assert.True(await vm.RaceSetup.FlushRaceInformationAsync(), vm.RaceSetup.RaceInformationStatus);
             var saved = (await other.ReadRaceInformationAsync(race.Id))!.Values.Runs.Single();
             Assert.Equal(46, saved.Gates);
             Assert.Equal("10:00", saved.StartTime);
             Assert.Equal("Hard", saved.Weather!.Snow);
             Assert.Null(workspace.Session.Edits.Blocking(new(EditorKind.RaceInformation, Competition: race.Id)));
-            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
         }
         finally { Directory.Delete(root, true); }
     }
@@ -564,17 +564,17 @@ public partial class DesktopWorkflowTests
     public Task AiControlPreDrawRefusesAChangedLiveDestinationBeforeRefresh() =>
         WithSelectedRaceAsync(async (vm, workspace, local) =>
         {
-            var selector = new { competition = vm.SelectedCompetition!.Id };
+            var selector = new { competition = vm.Competitions.SelectedCompetition!.Id };
             var read = await ControlCall(local, "competitions.show", selector);
             var edit = new { request_id = Guid.NewGuid(), basis = read.Basis, selector.competition, codex = "0099" };
             Assert.Null((await ControlCall(local, "competitions.save", edit, edit.request_id)).Error);
-            Assert.Equal("1234", vm.SelectedCompetition.Values.FisCode);
-            await vm.OpenCompetitionLiveTimingCommand.ExecuteAsync(null);
-            Assert.Contains("changed", vm.LiveTimingError, StringComparison.Ordinal);
-            Assert.Null(vm.LiveControlPanelProcessId);
+            Assert.Equal("1234", vm.Competitions.SelectedCompetition.Values.FisCode);
+            await vm.Live.OpenCompetitionLiveTimingCommand.ExecuteAsync(null);
+            Assert.Contains("changed", vm.Live.LiveTimingError, StringComparison.Ordinal);
+            Assert.Null(vm.Live.LiveControlPanelProcessId);
             Assert.Null(workspace.Session.Published);
-            await vm.RefreshSavedDataAsync();
-            Assert.Equal("0099", vm.SelectedCompetition.Values.FisCode);
+            await vm.Edits.RefreshSavedDataAsync();
+            Assert.Equal("0099", vm.Competitions.SelectedCompetition.Values.FisCode);
             var retry = edit with { request_id = Guid.NewGuid(), basis = (await ControlCall(local, "competitions.show", selector)).Basis,
                 codex = "0100" };
             Assert.Null((await ControlCall(local, "competitions.save", retry, retry.request_id)).Error);
@@ -591,21 +591,21 @@ public partial class DesktopWorkflowTests
                 return await ControlCall(local, "categories.save", new { request_id = id, basis, label, min_year = year, max_year = year }, id);
             }
             Assert.Null((await Add("First", 2001)).Error);
-            await vm.RefreshSavedDataAsync();
-            vm.NewCategoryRuleCommand.Execute(null);
-            Assert.Equal("1", vm.CategoryOrderText);
+            await vm.Edits.RefreshSavedDataAsync();
+            vm.Competitors.NewCategoryRuleCommand.Execute(null);
+            Assert.Equal("1", vm.Competitors.CategoryOrderText);
             Assert.Null((await Add("Second", 2002)).Error);
-            await vm.RefreshSavedDataAsync();
-            Assert.Equal("2", vm.CategoryOrderText);
+            await vm.Edits.RefreshSavedDataAsync();
+            Assert.Equal("2", vm.Competitors.CategoryOrderText);
             Assert.DoesNotContain(EditorKind.Categories, workspace.Session.Edits.Kinds);
             Assert.Null((await Add("Third", 2003)).Error);
-            vm.CategoryOrderText = "0";
-            await vm.RefreshSavedDataAsync();
-            Assert.Equal("0", vm.CategoryOrderText);
+            vm.Competitors.CategoryOrderText = "0";
+            await vm.Edits.RefreshSavedDataAsync();
+            Assert.Equal("0", vm.Competitors.CategoryOrderText);
             Assert.Contains(EditorKind.Categories, workspace.Session.Edits.Kinds);
             Assert.Equal(ControlErrors.Blocked, (await Add("Fourth", 2004)).Error?.Code);
-            vm.NewCategoryRuleCommand.Execute(null);
-            Assert.Equal("3", vm.CategoryOrderText);
+            vm.Competitors.NewCategoryRuleCommand.Execute(null);
+            Assert.Equal("3", vm.Competitors.CategoryOrderText);
             Assert.Null((await Add("Fourth", 2004)).Error);
         });
 
@@ -613,7 +613,7 @@ public partial class DesktopWorkflowTests
     public Task AiControlSeriesChangesMergeInheritedCalendarFieldsAndKeepRealDrafts() =>
         WithSelectedRaceAsync(async (vm, workspace, local) =>
         {
-            Assert.Null(vm.SelectedCompetition!.Values.Calendar);
+            Assert.Null(vm.Competitions.SelectedCompetition!.Values.Calendar);
             async Task<ControlReply> Edit(string location)
             {
                 var id = Guid.NewGuid();
@@ -622,22 +622,22 @@ public partial class DesktopWorkflowTests
                     location, nation = "NOR", season = "2027/28" }, id);
             }
             Assert.Null((await Edit("North")).Error);
-            await vm.RefreshSavedDataAsync();
-            Assert.Equal("North", vm.CompetitionLocation);
-            Assert.Equal("NOR", vm.CompetitionNation);
-            Assert.Equal("2028", vm.CompetitionSeason);
+            await vm.Edits.RefreshSavedDataAsync();
+            Assert.Equal("North", vm.Competitions.CompetitionLocation);
+            Assert.Equal("NOR", vm.Competitions.CompetitionNation);
+            Assert.Equal("2028", vm.Competitions.CompetitionSeason);
             Assert.DoesNotContain(EditorKind.Competition, workspace.Session.Edits.Kinds);
             Assert.Null((await Edit("East")).Error);
-            vm.CompetitionLocation = "My draft";
-            await vm.RefreshSavedDataAsync();
-            Assert.True(vm.HasEditConflict);
-            Assert.Equal("My draft", vm.CompetitionLocation);
-            vm.ResolveEditCommand.Execute("saved");
-            Assert.Equal("East", vm.CompetitionLocation);
+            vm.Competitions.CompetitionLocation = "My draft";
+            await vm.Edits.RefreshSavedDataAsync();
+            Assert.True(vm.Edits.HasEditConflict);
+            Assert.Equal("My draft", vm.Competitions.CompetitionLocation);
+            vm.Edits.ResolveEditCommand.Execute("saved");
+            Assert.Equal("East", vm.Competitions.CompetitionLocation);
             Assert.DoesNotContain(EditorKind.Competition, workspace.Session.Edits.Kinds);
         });
 
-    private static async Task WithSelectedRaceAsync(Func<MainViewModel, SeriesWorkspace, string, Task> test)
+    private static async Task WithSelectedRaceAsync(Func<DesktopViewModels, SeriesWorkspace, string, Task> test)
     {
         var root = AuditFolder();
         try
@@ -651,14 +651,14 @@ public partial class DesktopWorkflowTests
             var date = new DateOnly(2026, 12, 1);
             var series = await workspace.CreateAsync(path, new("Example", "Test", "Test", date, date, "FIN", "2026/27"));
             await workspace.SaveCompetitionAsync(null, new("Race", "SL", date, Discipline.Slalom, RaceType.Fis, 2, 0, "1234"), series.Revision);
-            using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
                 recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
-            vm.LoadUiPreferences();
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            vm.ShowCompetitionsCommand.Execute(null);
-            vm.SelectedCompetition = Assert.Single(vm.Competitions);
+            vm.AuditTrail.LoadUiPreferences();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            vm.Navigation.ShowCompetitionsCommand.Execute(null);
+            vm.Competitions.SelectedCompetition = Assert.Single(vm.Series.Competitions);
             try { await test(vm, workspace, local); }
-            finally { Assert.True(await vm.PrepareWindowCloseAsync()); }
+            finally { Assert.True(await vm.Window.PrepareWindowCloseAsync()); }
         }
         finally { Directory.Delete(root, true); }
     }
@@ -682,37 +682,37 @@ public partial class DesktopWorkflowTests
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
             var preferences = new UiPreferencesStore(local);
             preferences.SaveAiControl(true, true);
-            using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
                 recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
-            vm.LoadUiPreferences();
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            vm.SelectedCompetition = vm.Competitions.Single();
-            vm.CompetitionName = "My race";
+            vm.AuditTrail.LoadUiPreferences();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            vm.Competitions.SelectedCompetition = vm.Series.Competitions.Single();
+            vm.Competitions.CompetitionName = "My race";
             Assert.NotNull(workspace.Session.Edits.Blocking(new(EditorKind.Competition, race.Id, race.Id)));
             var changed = await other.SaveCompetitionAsync(race.Id, race.Values with { Name = "Updated elsewhere" }, first.Revision);
             workspace.Session.AdoptRevision(changed.Revision);
-            await vm.SaveCompetitionCommand.ExecuteAsync(null);
-            Assert.True(vm.IsError);
+            await vm.Competitions.SaveCompetitionCommand.ExecuteAsync(null);
+            Assert.True(vm.Window.IsError);
             Assert.Equal("Updated elsewhere", (await other.ReadAsync()).Competitions.Single().Values.Name);
-            await vm.RefreshSavedDataAsync();
-            Assert.True(vm.HasEditConflict);
-            vm.ResolveEditCommand.Execute("saved");
-            Assert.Equal("Updated elsewhere", vm.CompetitionName);
-            await vm.ShowCompetitorsCommand.ExecuteAsync(null);
-            var row = vm.VisibleCompetitors.Single(x => x.Id == first.Value.Id);
+            await vm.Edits.RefreshSavedDataAsync();
+            Assert.True(vm.Edits.HasEditConflict);
+            vm.Edits.ResolveEditCommand.Execute("saved");
+            Assert.Equal("Updated elsewhere", vm.Competitions.CompetitionName);
+            await vm.Navigation.ShowCompetitorsCommand.ExecuteAsync(null);
+            var row = vm.Competitors.VisibleCompetitors.Single(x => x.Id == first.Value.Id);
             row.Club = "My club";
             var outside = await other.SaveDeskRowAsync(first.Value.Id, first.Value.Values with { Club = "Other club" },
                 null, false, null, changed.Revision);
             workspace.Session.AdoptRevision(outside.Revision);
-            await vm.CommitDeskChangesCommand.ExecuteAsync(null);
-            Assert.True(vm.IsError);
+            await vm.Competitors.CommitDeskChangesCommand.ExecuteAsync(null);
+            Assert.True(vm.Window.IsError);
             Assert.Equal("Other club", (await other.ReadCompetitorDeskAsync()).Competitors.Single().Values.Club);
-            await vm.RefreshSavedDataAsync();
-            Assert.True(vm.HasEditConflict);
-            vm.ResolveEditCommand.Execute("mine");
-            await vm.CommitDeskChangesCommand.ExecuteAsync(null);
+            await vm.Edits.RefreshSavedDataAsync();
+            Assert.True(vm.Edits.HasEditConflict);
+            vm.Edits.ResolveEditCommand.Execute("mine");
+            await vm.Competitors.CommitDeskChangesCommand.ExecuteAsync(null);
             Assert.Equal("My club", (await other.ReadCompetitorDeskAsync()).Competitors.Single().Values.Club);
-            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
         }
         finally { Directory.Delete(root, true); }
     }
@@ -736,13 +736,13 @@ public partial class DesktopWorkflowTests
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
             var preferences = new UiPreferencesStore(local);
             preferences.SaveAiControl(true, true);
-            using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
                 recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
-            vm.LoadUiPreferences();
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.ShowCompetitorsCommand.ExecuteAsync(null);
-            var row = vm.VisibleCompetitors.Single(x => x.Id == first.Value.Id);
-            vm.SelectedCompetitorRow = row;
+            vm.AuditTrail.LoadUiPreferences();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Navigation.ShowCompetitorsCommand.ExecuteAsync(null);
+            var row = vm.Competitors.VisibleCompetitors.Single(x => x.Id == first.Value.Id);
+            vm.Competitors.SelectedCompetitorRow = row;
             row.Club = "My edit";
             row.BirthYearText = "20x";
             Assert.NotNull(workspace.Session.Edits.Blocking(new(EditorKind.Competitor, row.Id)));
@@ -763,27 +763,27 @@ public partial class DesktopWorkflowTests
             Assert.Null(changed.Error);
             var updated = await other.ReadAsync();
             Assert.Equal(second.Revision + 1, updated.Revision);
-            await vm.RefreshSavedDataAsync();
-            Assert.Same(row, vm.SelectedCompetitorRow);
-            Assert.Contains(vm.VisibleCompetitors, x => x.Id == second.Value.Id && x.Club == "Other club");
+            await vm.Edits.RefreshSavedDataAsync();
+            Assert.Same(row, vm.Competitors.SelectedCompetitorRow);
+            Assert.Contains(vm.Competitors.VisibleCompetitors, x => x.Id == second.Value.Id && x.Club == "Other club");
             Assert.Equal("20x", row.BirthYearText);
-            Assert.False(vm.HasEditConflict);
+            Assert.False(vm.Edits.HasEditConflict);
             var elsewhere = await other.SaveDeskRowAsync(first.Value.Id, first.Value.Values with { Club = "Saved club", Nation = "NOR" },
                 null, false, null, updated.Revision);
-            await vm.RefreshSavedDataAsync();
-            Assert.Same(row, vm.SelectedCompetitorRow);
+            await vm.Edits.RefreshSavedDataAsync();
+            Assert.Same(row, vm.Competitors.SelectedCompetitorRow);
             Assert.Equal("My edit", row.Club);
             Assert.Equal("NOR", row.Nation);
-            Assert.True(vm.HasEditConflict);
-            Assert.Contains("Saved club", vm.EditConflict, StringComparison.Ordinal);
-            Assert.Contains("My edit", vm.EditConflict, StringComparison.Ordinal);
+            Assert.True(vm.Edits.HasEditConflict);
+            Assert.Contains("Saved club", vm.Edits.EditConflict, StringComparison.Ordinal);
+            Assert.Contains("My edit", vm.Edits.EditConflict, StringComparison.Ordinal);
             row.BirthYearText = "2003";
-            await vm.CommitDeskChangesCommand.ExecuteAsync(null);
+            await vm.Competitors.CommitDeskChangesCommand.ExecuteAsync(null);
             Assert.Equal(elsewhere.Revision, (await other.ReadAsync()).Revision);
-            vm.ResolveEditCommand.Execute("saved");
-            Assert.False(vm.HasEditConflict);
+            vm.Edits.ResolveEditCommand.Execute("saved");
+            Assert.False(vm.Edits.HasEditConflict);
             Assert.Equal("Saved club", row.Club);
-            await vm.CommitDeskChangesCommand.ExecuteAsync(null);
+            await vm.Competitors.CommitDeskChangesCommand.ExecuteAsync(null);
             var saved = (await other.ReadCompetitorDeskAsync()).Competitors.Single(x => x.Id == first.Value.Id);
             Assert.Equal(elsewhere.Value.Values with { BirthYear = 2003 }, saved.Values);
             var toRemove = second.Value.Id;
@@ -792,15 +792,15 @@ public partial class DesktopWorkflowTests
             var request = await ControlCall(local, "competitors.remove",
                 new { id = toRemove, basis = read.Basis, request_id = removal }, removal);
             Assert.Equal(ControlErrors.ApprovalRequired, request.Error?.Code);
-            vm.RefreshApproval();
-            Assert.Equal(removal, vm.Approval!.RequestId);
-            Assert.Contains(toRemove.ToString(), vm.Approval.Preview, StringComparison.Ordinal);
+            vm.Control.RefreshApproval();
+            Assert.Equal(removal, vm.Control.Approval!.RequestId);
+            Assert.Contains(toRemove.ToString(), vm.Control.Approval.Preview, StringComparison.Ordinal);
             Assert.Equal(2, (await other.ReadCompetitorDeskAsync()).Competitors.Count);
-            await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
+            await vm.Control.ApproveRequestCommand.ExecuteAsync(vm.Control.Approval);
             Assert.Null((await ControlCall(local, "requests.wait", new { request_id = removal }, removal)).Error);
-            await vm.RefreshSavedDataAsync();
-            Assert.DoesNotContain(vm.VisibleCompetitors, x => x.Id == toRemove);
-            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            await vm.Edits.RefreshSavedDataAsync();
+            Assert.DoesNotContain(vm.Competitors.VisibleCompetitors, x => x.Id == toRemove);
+            await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
         }
         finally { Directory.Delete(root, true); }
     }
@@ -817,12 +817,12 @@ public partial class DesktopWorkflowTests
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
             var date = new DateOnly(2026, 10, 3);
             var series = await workspace.CreateAsync(Path.Combine(root, "race.ost"), new("Test", "Test", "Test", date, date, "FIN", "2026/27"));
-            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
                 recentSeriesStore: new(root), backupPreferencesStore: new(root));
-            vm.LoadUiPreferences();
-            Assert.True(vm.AiControlEnabled);
-            Assert.Null(vm.Requests);
-            await vm.ToggleAiChangesCommand.ExecuteAsync(null);
+            vm.AuditTrail.LoadUiPreferences();
+            Assert.True(vm.Control.AiControlEnabled);
+            Assert.Null(vm.Control.Requests);
+            await vm.Control.ToggleAiChangesCommand.ExecuteAsync(null);
             Assert.True(preferences.Load().AiChanges);
             Assert.False(preferences.Load().SkipAiApprovals);
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
@@ -839,13 +839,13 @@ public partial class DesktopWorkflowTests
                 var record = Assert.Single(InstanceRecord.ReadAll(root));
                 var hello = new ControlHello(record.Protocol, record.Instance, ControlProtocol.Build, "cli", "Client", "1");
                 var id = Guid.NewGuid();
-                var reply = await vm.Requests!.SubmitAsync(hello, new(id, "test.edit", System.Text.Json.JsonSerializer.SerializeToElement(new { series.Id })),
+                var reply = await vm.Control.Requests!.SubmitAsync(hello, new(id, "test.edit", System.Text.Json.JsonSerializer.SerializeToElement(new { series.Id })),
                     _ => Task.FromResult(new PreparedChange(new(workspace.Session.Generation, series.Id), RiskClass.Approval,
                         "Test change", "Test preview", "one", new(EditorKind.Competitor, Guid.NewGuid()), (_, _) => throw new InvalidOperationException())));
                 Assert.Equal(ControlErrors.ApprovalRequired, reply.Error!.Code);
-                vm.RefreshApproval();
+                vm.Control.RefreshApproval();
                 window.UpdateLayout();
-                var card = vm.Approval!;
+                var card = vm.Control.Approval!;
                 Assert.True(editor.IsFocused);
                 foreach (var name in new[] { "ApproveRequestButton", "RejectRequestButton" })
                 {
@@ -858,15 +858,15 @@ public partial class DesktopWorkflowTests
                 window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
                 window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
                 Dispatcher.UIThread.RunJobs();
-                Assert.Same(card, vm.Approval);
+                Assert.Same(card, vm.Control.Approval);
                 Assert.Equal(RequestEvent.ApprovalAsked, (await workspace.FindRequestAsync(id))!.Last);
-                await vm.ToggleAiApprovalsCommand.ExecuteAsync(null);
+                await vm.Control.ToggleAiApprovalsCommand.ExecuteAsync(null);
                 Assert.True(preferences.Load().SkipAiApprovals);
-                Assert.Same(card, vm.Requests.First);
-                await vm.ToggleAiChangesCommand.ExecuteAsync(null);
-                Assert.Null(vm.Approval);
-                Assert.Null(vm.Requests);
-                Assert.True(vm.AiControlEnabled);
+                Assert.Same(card, vm.Control.Requests.First);
+                await vm.Control.ToggleAiChangesCommand.ExecuteAsync(null);
+                Assert.Null(vm.Control.Approval);
+                Assert.Null(vm.Control.Requests);
+                Assert.True(vm.Control.AiControlEnabled);
                 Assert.False(preferences.Load().SkipAiApprovals);
                 Assert.Equal(RequestEvent.Lapsed, (await workspace.FindRequestAsync(id))!.Last);
             }
@@ -885,14 +885,14 @@ public partial class DesktopWorkflowTests
             await File.WriteAllTextAsync(InstanceRecord.Folder(root), "Unavailable");
             var preferences = new UiPreferencesStore(root);
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences);
-            await vm.ToggleAiControlCommand.ExecuteAsync(null);
-            Assert.False(vm.AiControlEnabled);
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences);
+            await vm.Control.ToggleAiControlCommand.ExecuteAsync(null);
+            Assert.False(vm.Control.AiControlEnabled);
             Assert.False(preferences.Load().AiControl);
-            Assert.Contains("Could not start", vm.AiControlStatus, StringComparison.Ordinal);
+            Assert.Contains("Could not start", vm.Control.AiControlStatus, StringComparison.Ordinal);
             File.Delete(InstanceRecord.Folder(root));
-            await vm.ToggleAiControlCommand.ExecuteAsync(null);
-            Assert.True(vm.AiControlEnabled);
+            await vm.Control.ToggleAiControlCommand.ExecuteAsync(null);
+            Assert.True(vm.Control.AiControlEnabled);
         }
         finally { Directory.Delete(root, true); }
     }
@@ -907,27 +907,27 @@ public partial class DesktopWorkflowTests
             preferences.SaveTimingDetails(true);
             var catalog = new FakeDeviceCatalog();
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            MainViewModel WindowModel() => new(workspace, new AuditFileDialogs(), recentSeriesStore: new(root),
+            DesktopViewModels WindowModel() => new(workspace, new AuditFileDialogs(), recentSeriesStore: new(root),
                 timingPreferencesStore: new(root), reportDefaultsStore: new(root), uiPreferencesStore: preferences, deviceCatalog: catalog);
             using (var vm = WindowModel())
             {
-                vm.LoadUiPreferences();
-                Assert.False(vm.AiControlEnabled);
+                vm.AuditTrail.LoadUiPreferences();
+                Assert.False(vm.Control.AiControlEnabled);
                 Assert.False(Directory.Exists(InstanceRecord.Folder(root)));
                 var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
                 window.Show();
                 try
                 {
-                    vm.SelectedSettingsTab = Array.IndexOf(MainWindow.SettingsTabs, "AI control");
-                    await vm.ShowSettingsCommand.ExecuteAsync(null);
+                    vm.Settings.SelectedSettingsTab = Array.IndexOf(MainWindow.SettingsTabs, "AI control");
+                    await vm.Navigation.ShowSettingsCommand.ExecuteAsync(null);
                     window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
                     var button = window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "ToggleAiControlButton");
                     Assert.True(button.IsEffectivelyVisible);
-                    Assert.Same(vm.ToggleAiControlCommand, button.Command);
-                    await vm.ToggleAiControlCommand.ExecuteAsync(null);
-                    Assert.True(vm.AiControlEnabled);
+                    Assert.Same(vm.Control.ToggleAiControlCommand, button.Command);
+                    await vm.Control.ToggleAiControlCommand.ExecuteAsync(null);
+                    Assert.True(vm.Control.AiControlEnabled);
                     var record = Assert.Single(InstanceRecord.ReadAll(root));
-                    Assert.Contains(record.Instance.ToString(), vm.AiControlInstance, StringComparison.Ordinal);
+                    Assert.Contains(record.Instance.ToString(), vm.Control.AiControlInstance, StringComparison.Ordinal);
                     Assert.True(preferences.Load().AiControl);
                     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                     async Task<System.Text.Json.JsonElement> Read(string name)
@@ -966,16 +966,16 @@ public partial class DesktopWorkflowTests
             }
             Assert.Empty(InstanceRecord.ReadAll(root));
             using var reopened = WindowModel();
-            reopened.LoadUiPreferences();
-            Assert.True(reopened.AiControlEnabled);
-            await reopened.ToggleAiControlCommand.ExecuteAsync(null);
-            Assert.False(reopened.AiControlEnabled);
+            reopened.AuditTrail.LoadUiPreferences();
+            Assert.True(reopened.Control.AiControlEnabled);
+            await reopened.Control.ToggleAiControlCommand.ExecuteAsync(null);
+            Assert.False(reopened.Control.AiControlEnabled);
             Assert.Empty(InstanceRecord.ReadAll(root));
             Assert.False(preferences.Load().AiControl);
             Assert.True(preferences.Load().TimingDetails);
             using var last = WindowModel();
-            last.LoadUiPreferences();
-            Assert.False(last.AiControlEnabled);
+            last.AuditTrail.LoadUiPreferences();
+            Assert.False(last.Control.AiControlEnabled);
         }
         finally { Directory.Delete(root, true); }
     }

@@ -19,9 +19,9 @@ public sealed class ForerunnerDialogDragTests
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         var dialog = new TimingForerunnerDialog { Width = 760, Height = 400 };
-        using var vm = new MainViewModel(workspace, new AvaloniaFileDialogs(dialog));
-        foreach (var letter in new[] { "A", "B", "C" }) { vm.TimingForerunners.Add(new ForerunnerEditor { Letter = letter, LastName = "Synth" + letter, FirstName = "Runner" }); }
-        dialog.DataContext = vm;
+        using var vm = new DesktopViewModels(workspace, new AvaloniaFileDialogs(dialog));
+        foreach (var letter in new[] { "A", "B", "C" }) { vm.Timing.TimingForerunners.Add(new ForerunnerEditor { Letter = letter, LastName = "Synth" + letter, FirstName = "Runner" }); }
+        dialog.DataContext = vm.Timing;
         dialog.Show();
         try
         {
@@ -30,13 +30,13 @@ public sealed class ForerunnerDialogDragTests
                 .Single(x => x.DataContext is ForerunnerEditor runner && runner.Letter == letter && x.Bounds.Height > 0);
             // C dropped onto the upper half of A starts first; the grid shows the new order.
             var rowA = Row("A");
-            using (var data = TimingForerunnerDialog.CreateRunnerDragData(vm.TimingForerunners[2]))
+            using (var data = TimingForerunnerDialog.CreateRunnerDragData(vm.Timing.TimingForerunners[2]))
             {
                 rowA.RaiseEvent(new DragEventArgs(DragDrop.DragOverEvent, data, rowA, new Point(40, 2), KeyModifiers.None) { Source = rowA });
                 rowA.RaiseEvent(new DragEventArgs(DragDrop.DropEvent, data, rowA, new Point(40, 2), KeyModifiers.None) { Source = rowA });
             }
             Dispatcher.UIThread.RunJobs(); dialog.UpdateLayout();
-            Assert.Equal(["C", "A", "B"], vm.TimingForerunners.Select(x => x.Letter));
+            Assert.Equal(["C", "A", "B"], vm.Timing.TimingForerunners.Select(x => x.Letter));
             var shown = dialog.FindControl<DataGrid>("ForerunnersGrid")!.GetVisualDescendants().OfType<DataGridRow>().Where(x => x.Bounds.Height > 0)
                 .OrderBy(x => x.TranslatePoint(default, dialog)!.Value.Y).Select(x => ((ForerunnerEditor)x.DataContext!).Letter).ToArray();
             Assert.Equal(["C", "A", "B"], shown);

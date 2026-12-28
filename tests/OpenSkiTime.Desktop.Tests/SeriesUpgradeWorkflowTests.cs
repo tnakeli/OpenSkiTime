@@ -24,24 +24,24 @@ public sealed class SeriesUpgradeWorkflowTests
             var original = await File.ReadAllBytesAsync(path);
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
             var dialogs = new Dialogs(path, upgrade);
-            using var vm = new MainViewModel(workspace, dialogs, fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            using var vm = new DesktopViewModels(workspace, dialogs, fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
 
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
 
             Assert.Equal(["older.ost"], dialogs.Asked);
             Assert.Equal(upgrade, workspace.IsOpen);
             Assert.Equal(upgrade ? 1 : 0, Directory.GetFiles(folder, "older.v5-backup-*.ost").Length);
             if (upgrade)
             {
-                Assert.Equal("Synthetic Club Evening", vm.Name);
+                Assert.Equal("Synthetic Club Evening", vm.Series.Name);
                 await workspace.CloseAsync();
-                await vm.OpenSeriesCommand.ExecuteAsync(null);
+                await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
                 Assert.True(workspace.IsOpen);
                 Assert.Single(dialogs.Asked); // Once is enough.
             }
             else
             {
-                Assert.Equal("The event series was not opened. The file was not changed.", vm.StatusMessage);
+                Assert.Equal("The event series was not opened. The file was not changed.", vm.Window.StatusMessage);
                 Assert.Equal(original, await File.ReadAllBytesAsync(path));
             }
         }

@@ -33,20 +33,20 @@ public sealed class TimingActionTargetTests
         try
         {
             var (vm, timing, source) = (race.Vm, race.Timing, race.Source);
-            vm.TimingOperator = "Timer";
+            vm.Timing.TimingOperator = "Timer";
             await timing.HoldAllAsync();
             await source.PulseAsync(0, At(12, 0, 0));
             await source.PulseAsync(1, At(12, 0, 1));
             await UntilAsync(() => timing.Snapshot!.Observations.Count == 2);
-            vm.RefreshTiming();
+            vm.Timing.RefreshTiming();
             var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1366, Height = 850 };
             window.Show();
             try
             {
                 var view = window.FindControl<TimingView>("TimingWorkspace")!;
                 var grid = view.FindControl<DataGrid>("TimestampsGrid")!;
-                var finish = vm.TimestampRows[0];
-                var start = vm.TimestampRows[1];
+                var finish = vm.Timing.TimestampRows[0];
+                var start = vm.Timing.TimestampRows[1];
                 void Shortcut()
                 {
                     grid.Focus();
@@ -76,7 +76,7 @@ public sealed class TimingActionTargetTests
                 grid.SelectedItems.Add(start);
                 await source.PulseAsync(1, At(12, 0, 2));
                 await UntilAsync(() => timing.Snapshot!.Observations.Count == 3);
-                vm.RefreshTiming();
+                vm.Timing.RefreshTiming();
                 Assert.Equal(new[] { finish.Key, start.Key }.Order(),
                     grid.SelectedItems.OfType<TimingTimestampRow>().Select(x => x.Key).Order());
                 Dispatcher.UIThread.RunJobs();
@@ -102,16 +102,16 @@ public sealed class TimingActionTargetTests
                 bulk.FindControl<TextBox>("IgnoreTimestampReason")!.Text = "Synthetic stray impulses";
                 Press(bulk, "ConfirmTimestampIgnore");
                 await UntilAsync(() => view.TimestampIgnoreDialog is null);
-                Assert.False(vm.IsError, vm.StatusMessage);
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
                 Assert.True(grid.IsFocused || grid.IsKeyboardFocusWithin);
                 string[] ignoredStates = ["Ignored", "Ignored", "Unassigned"];
                 Assert.Equal(ignoredStates, timing.Snapshot!.Observations.Select(x => x.State));
                 Shortcut();
                 Assert.Null(view.TimestampIgnoreDialog);
-                Assert.True(vm.IsError);
+                Assert.True(vm.Window.IsError);
 
                 grid.SelectedItems.Clear();
-                grid.SelectedItem = vm.TimestampRows.Single(x => x.Key == finish.Key);
+                grid.SelectedItem = vm.Timing.TimestampRows.Single(x => x.Key == finish.Key);
                 grid.ContextMenu.Open(grid);
                 Dispatcher.UIThread.RunJobs();
                 var undo = grid.ContextMenu.Items.OfType<MenuItem>().Single(x => Equals(x.Header, "Undo timestamp ignore"));
@@ -122,29 +122,29 @@ public sealed class TimingActionTargetTests
                 Assert.All(timing.Snapshot!.Observations, x => Assert.Equal("Unassigned", x.State));
 
                 grid.SelectedItems.Clear();
-                grid.SelectedItem = vm.TimestampRows.Single(x => x.Key == finish.Key);
-                grid.SelectedItems.Add(vm.TimestampRows.Single(x => x.Key == start.Key));
+                grid.SelectedItem = vm.Timing.TimestampRows.Single(x => x.Key == finish.Key);
+                grid.SelectedItems.Add(vm.Timing.TimestampRows.Single(x => x.Key == start.Key));
                 Shortcut();
                 var stale = Assert.IsType<IgnoreTimestampsDialog>(view.TimestampIgnoreDialog);
                 Assert.Equal(2, Items(stale).Length);
                 await timing.CorrectAsync(new(DecisionKind.Assignment, start.Key, Bib: race.Order[0]), "Timer", "Identified starter");
-                vm.RefreshTiming();
+                vm.Timing.RefreshTiming();
                 stale.FindControl<TextBox>("IgnoreTimestampOperator")!.Text = "Timer";
                 stale.FindControl<TextBox>("IgnoreTimestampReason")!.Text = "Synthetic stale selection";
                 Press(stale, "ConfirmTimestampIgnore");
                 await UntilAsync(() => view.TimestampIgnoreDialog is null);
-                Assert.True(vm.IsError);
-                Assert.Contains("selected timestamp changed", vm.StatusMessage, StringComparison.Ordinal);
+                Assert.True(vm.Window.IsError);
+                Assert.Contains("selected timestamp changed", vm.Window.StatusMessage, StringComparison.Ordinal);
                 Assert.Equal(5, (await race.Workspace.ReadTimingAsync(timing.ListId!.Value)).Audit.Count);
                 Assert.Equal("Unassigned", timing.Snapshot!.Observations.Single(x => x.Observation.Key == finish.Key).State);
 
                 grid.SelectedItems.Clear();
-                grid.SelectedItem = vm.TimestampRows.Single(x => x.Key == finish.Key);
-                var assigned = vm.TimestampRows.Single(x => x.Bib == race.Order[0]);
+                grid.SelectedItem = vm.Timing.TimestampRows.Single(x => x.Key == finish.Key);
+                var assigned = vm.Timing.TimestampRows.Single(x => x.Bib == race.Order[0]);
                 grid.SelectedItems.Add(assigned);
                 Shortcut();
                 Assert.Null(view.TimestampIgnoreDialog);
-                Assert.Contains("Select only unassigned", vm.StatusMessage, StringComparison.Ordinal);
+                Assert.Contains("Select only unassigned", vm.Window.StatusMessage, StringComparison.Ordinal);
 
                 grid.SelectedItems.Remove(assigned);
                 Shortcut();
@@ -154,7 +154,7 @@ public sealed class TimingActionTargetTests
                 singleCommit.FindControl<TextBox>("IgnoreTimestampReason")!.Text = "Synthetic finish impulse";
                 Press(singleCommit, "ConfirmTimestampIgnore");
                 await UntilAsync(() => view.TimestampIgnoreDialog is null);
-                Assert.False(vm.IsError, vm.StatusMessage);
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
                 Assert.Equal(finish.Key, timing.Snapshot!.Audit[^1].After.ObservationKey);
                 Assert.True(timing.Snapshot.Audit[^1].After.Ignored);
                 Assert.True(timing.IsActive);
@@ -172,18 +172,18 @@ public sealed class TimingActionTargetTests
         {
             var (vm, timing, source, order) = (race.Vm, race.Timing, race.Source, race.Order);
             await timing.ExpectAsync(0, null);
-            vm.RefreshTiming();
-            Assert.StartsWith(order[0].ToString(CultureInfo.InvariantCulture) + " ·", vm.NextStartLabel, StringComparison.Ordinal);
+            vm.Timing.RefreshTiming();
+            Assert.StartsWith(order[0].ToString(CultureInfo.InvariantCulture) + " ·", vm.Timing.NextStartLabel, StringComparison.Ordinal);
             // The first starter leaves before the screen refreshes: the queue already expects the second.
             await source.PulseAsync(0, At(12, 0, 0));
             await UntilAsync(() => timing.Snapshot!.Results.Single(x => x.Bib == order[0]).Status == TimingStatus.OnCourse);
-            await vm.NextStartDnsCommand.ExecuteAsync(null);
-            Assert.True(vm.IsError, vm.StatusMessage);
+            await vm.Timing.NextStartDnsCommand.ExecuteAsync(null);
+            Assert.True(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.DoesNotContain(timing.Snapshot!.Results, x => x.Status == TimingStatus.DNS);
-            vm.RefreshTiming();
-            Assert.StartsWith(order[1].ToString(CultureInfo.InvariantCulture) + " ·", vm.NextStartLabel, StringComparison.Ordinal);
-            await vm.NextStartDnsCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            vm.Timing.RefreshTiming();
+            Assert.StartsWith(order[1].ToString(CultureInfo.InvariantCulture) + " ·", vm.Timing.NextStartLabel, StringComparison.Ordinal);
+            await vm.Timing.NextStartDnsCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.Equal(TimingStatus.DNS, timing.Snapshot!.Results.Single(x => x.Bib == order[1]).Status);
         }
         finally { await race.DisposeAsync(); }
@@ -204,15 +204,15 @@ public sealed class TimingActionTargetTests
             await UntilAsync(() => timing.Snapshot!.Results.Single(x => x.Bib == order[1]).Status == TimingStatus.OnCourse);
             await source.PulseAsync(1, At(12, 0, 40)); // a false finish, given to the first racer on course
             await UntilAsync(() => timing.Snapshot!.Results.Single(x => x.Bib == order[0]).Status == TimingStatus.Finished);
-            vm.RefreshTiming();
+            vm.Timing.RefreshTiming();
             var shown = timing.Snapshot!.Results.Single(x => x.Bib == order[0]).FinishKey!;
-            Assert.StartsWith($"Last finish · Bib {order[0]}", vm.LastFinishLabel, StringComparison.Ordinal);
+            Assert.StartsWith($"Last finish · Bib {order[0]}", vm.Timing.LastFinishLabel, StringComparison.Ordinal);
             // The first racer's real finish arrives before the screen refreshes and goes to the next expected finisher.
             await source.PulseAsync(1, At(12, 1, 0));
             await UntilAsync(() => timing.Snapshot!.Results.Single(x => x.Bib == order[1]).Status == TimingStatus.Finished);
             var later = timing.Snapshot!.Results.Single(x => x.Bib == order[1]).FinishKey!;
-            await vm.IgnoreLastFinishCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Timing.IgnoreLastFinishCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             var snapshot = timing.Snapshot!;
             Assert.Equal("Ignored", snapshot.Observations.Single(x => x.Observation.Key == shown).State);
             Assert.Equal(order[1], snapshot.Observations.Single(x => x.Observation.Key == later).Bib);
@@ -231,24 +231,24 @@ public sealed class TimingActionTargetTests
             await timing.ExpectAsync(0, null);
             await source.PulseAsync(0, At(12, 0, 0));
             await UntilAsync(() => timing.Snapshot!.Results.Single(x => x.Bib == order[0]).Status == TimingStatus.OnCourse);
-            vm.RefreshTiming();
-            var view = new TimingView { DataContext = vm };
+            vm.Timing.RefreshTiming();
+            var view = new TimingView { DataContext = vm.Timing };
             var window = new Window { Width = 1366, Height = 850, Content = view };
             window.Show();
             Dispatcher.UIThread.RunJobs();
             var grid = view.FindControl<DataGrid>("TimestampsGrid")!;
-            grid.SelectedItem = vm.TimestampRows.Single(x => x.Bib == order[0]);
+            grid.SelectedItem = vm.Timing.TimestampRows.Single(x => x.Bib == order[0]);
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal([order[0]], vm.SelectedTimingBibs);
+            Assert.Equal([order[0]], vm.Timing.SelectedTimingBibs);
             // While dragging, timestamp rows are deferred; new input reorders them when the drag ends.
-            vm.IsTimingDragging = true;
+            vm.Timing.IsTimingDragging = true;
             await source.PulseAsync(0, At(12, 0, 30));
             await UntilAsync(() => timing.Snapshot!.Results.Single(x => x.Bib == order[1]).Status == TimingStatus.OnCourse);
-            vm.RefreshTiming();
-            vm.IsTimingDragging = false;
+            vm.Timing.RefreshTiming();
+            vm.Timing.IsTimingDragging = false;
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal([order[0]], vm.SelectedTimingBibs);
-            Assert.Equal(order[0], vm.SelectedTimingRow?.Bib);
+            Assert.Equal([order[0]], vm.Timing.SelectedTimingBibs);
+            Assert.Equal(order[0], vm.Timing.SelectedTimingRow?.Bib);
             window.Close();
         }
         finally { await race.DisposeAsync(); }
@@ -282,16 +282,16 @@ public sealed class TimingActionTargetTests
         }
         await AssignManualTime(0, "12:00:00.0000002", order[2]);
         await AssignManualTime(1, "12:01:00.0000001", order[3]);
-        vm.RefreshTiming();
+        vm.Timing.RefreshTiming();
 
-        var view = new TimingView { DataContext = vm };
+        var view = new TimingView { DataContext = vm.Timing };
         var window = new Window { Width = 1600, Height = 900, Content = view };
         window.Show();
         try
         {
             var grid = view.FindControl<DataGrid>("TimestampsGrid")!;
             var ranking = view.FindControl<DataGrid>("RankingGrid")!;
-            var selected = vm.TimestampRows.Single(row => row.Bib == order[1]);
+            var selected = vm.Timing.TimestampRows.Single(row => row.Bib == order[1]);
             grid.SelectedItem = selected;
             var finishColumn = grid.Columns.Single(column => Equals(column.Header, "FINISH"));
             grid.CurrentColumn = finishColumn;
@@ -352,7 +352,7 @@ public sealed class TimingActionTargetTests
             var live = timing.Snapshot!.Observations.Single(row => row.Observation.DeviceTicks == midnight + finish);
             await timing.CorrectAsync(new(DecisionKind.Assignment, live.Observation.Key, Bib: order[4]),
                 "Test", "Synthetic assignment");
-            vm.RefreshTiming();
+            vm.Timing.RefreshTiming();
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
             AssertOrder(order[1], finishTie[0], finishTie[1], order[4], order[2]);
@@ -364,12 +364,12 @@ public sealed class TimingActionTargetTests
             grid.Focus();
             window.KeyPressQwerty(PhysicalKey.F2, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
-            Assert.True(vm.ShowManualTimestampEditor);
-            Assert.Equal("Finish", vm.ManualTimestampPosition);
-            vm.CancelManualTimestampCommand.Execute(null);
+            Assert.True(vm.Timing.ShowManualTimestampEditor);
+            Assert.Equal("Finish", vm.Timing.ManualTimestampPosition);
+            vm.Timing.CancelManualTimestampCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
 
-            var target = vm.TimestampRows.Single(row => row.Bib == order[0]);
+            var target = vm.Timing.TimestampRows.Single(row => row.Bib == order[0]);
             grid.ScrollIntoView(target, finishColumn);
             window.UpdateLayout();
             var targetCell = grid.GetVisualDescendants().OfType<Border>().Single(border =>
@@ -379,24 +379,24 @@ public sealed class TimingActionTargetTests
             window.MouseUp(targetPoint, MouseButton.Right);
             Dispatcher.UIThread.RunJobs();
             Assert.True(grid.ContextMenu!.IsOpen);
-            Assert.Equal(new[] { order[0] }, vm.SelectedTimingBibs);
+            Assert.Equal(new[] { order[0] }, vm.Timing.SelectedTimingBibs);
             grid.ContextMenu.Close();
             grid.Focus();
             window.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.Control);
-            if (vm.ClassifyTimingCommand.ExecutionTask is { } classifying) { await classifying; }
+            if (vm.Timing.ClassifyTimingCommand.ExecutionTask is { } classifying) { await classifying; }
             Assert.Equal(TimingStatus.DNF, timing.Snapshot!.Participants.Single(row => row.Bib == order[0]).Status);
             Assert.Equal(TimingStatus.Finished, timing.Snapshot!.Participants.Single(row => row.Bib == order[1]).Status);
 
-            var competitionId = vm.Competitions.Single().Id;
-            await vm.CloseSeriesCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Empty(vm.TimestampRows);
+            var competitionId = vm.Series.Competitions.Single().Id;
+            await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Empty(vm.Timing.TimestampRows);
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
             AssertHeader("START", "FINISH");
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(c => c.Id == competitionId), 1));
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(c => c.Id == competitionId), 1));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
             AssertOrder(order[4], order[3], order[2], order[1], order[0]);
@@ -413,15 +413,15 @@ public sealed class TimingActionTargetTests
         {
             var (vm, timing, source, order) = (race.Vm, race.Timing, race.Source, race.Order);
             await timing.ExpectAsync(0, null);
-            vm.RefreshTiming();
-            vm.SelectTimingBibs([], null); // for example an unassigned impulse row selected in Timestamps
-            Assert.Null(vm.SelectedTimingRow);
+            vm.Timing.RefreshTiming();
+            vm.Timing.SelectTimingBibs([], null); // for example an unassigned impulse row selected in Timestamps
+            Assert.Null(vm.Timing.SelectedTimingRow);
             await source.PulseAsync(0, At(12, 0, 0));
             await UntilAsync(() => timing.Snapshot!.Results.Single(x => x.Bib == order[0]).Status == TimingStatus.OnCourse);
-            vm.RefreshTiming();
-            Assert.Null(vm.SelectedTimingRow);
-            Assert.Empty(vm.SelectedTimingBibs);
-            await vm.ClassifyTimingCommand.ExecuteAsync("DNS");
+            vm.Timing.RefreshTiming();
+            Assert.Null(vm.Timing.SelectedTimingRow);
+            Assert.Empty(vm.Timing.SelectedTimingBibs);
+            await vm.Timing.ClassifyTimingCommand.ExecuteAsync("DNS");
             Assert.DoesNotContain(timing.Snapshot!.Results, x => x.Status == TimingStatus.DNS);
         }
         finally { await race.DisposeAsync(); }
@@ -434,11 +434,11 @@ public sealed class TimingActionTargetTests
         try
         {
             var (vm, timing, order) = (race.Vm, race.Timing, race.Order);
-            vm.RefreshTiming();
-            vm.SelectTimingBibs([order[0], order[1]], order[0]);
-            vm.TimingClassification = "DNF";
-            await vm.SaveTimingClassificationCommand.ExecuteAsync(null);
-            Assert.True(vm.IsError, vm.StatusMessage);
+            vm.Timing.RefreshTiming();
+            vm.Timing.SelectTimingBibs([order[0], order[1]], order[0]);
+            vm.Timing.TimingClassification = "DNF";
+            await vm.Timing.SaveTimingClassificationCommand.ExecuteAsync(null);
+            Assert.True(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.DoesNotContain(timing.Snapshot!.Results, x => x.Status == TimingStatus.DNF);
         }
         finally { await race.DisposeAsync(); }
@@ -495,12 +495,12 @@ public sealed class TimingActionTargetTests
                 await timing.CorrectAsync(new(DecisionKind.Assignment, stray, Ignored: true), "Test", "Stray beam interruption");
             }
             await using var viewWorkspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(viewWorkspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(x => x.Id == competition.Id), 2));
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.NotNull(vm.DrawRevision);
-            Assert.True(vm.CanExportDraw);
+            using var vm = new DesktopViewModels(viewWorkspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(x => x.Id == competition.Id), 2));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.NotNull(vm.Draw.DrawRevision);
+            Assert.True(vm.Draw.CanExportDraw);
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -510,7 +510,7 @@ public sealed class TimingActionTargetTests
         while (!condition()) { await Task.Delay(10, timeout.Token); }
     }
 
-    private sealed record Race(string Folder, SeriesWorkspace Workspace, MainViewModel Vm, TimingWorkspace Timing,
+    private sealed record Race(string Folder, SeriesWorkspace Workspace, DesktopViewModels Vm, TimingWorkspace Timing,
         SimulatorTimingSource Source, int[] Order) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
@@ -546,12 +546,12 @@ public sealed class TimingActionTargetTests
             await setup.SaveStartListAsync(new(plan, revision, "Test", "Synthetic draw", DateTimeOffset.UnixEpoch));
         }
         var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-        var vm = new MainViewModel(workspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-        await vm.OpenSeriesCommand.ExecuteAsync(null);
-        await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(x => x.Id == competition.Id), 1));
-        Assert.False(vm.IsError, vm.StatusMessage);
+        var vm = new DesktopViewModels(workspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+        await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+        await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(x => x.Id == competition.Id), 1));
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
         // The periodic screen refresh is stopped so each test decides exactly when the screen was last refreshed.
-        (typeof(MainViewModel).GetField("_timingTimer", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(vm) as DispatcherTimer)?.Stop();
+        (typeof(TimingViewModel).GetField("_timingTimer", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(vm.Timing) as DispatcherTimer)?.Stop();
         var timing = workspace.Timing!;
         var source = new SimulatorTimingSource();
         await timing.StartAsync(source, new("Test", "Synthetic", s_date, Simulation: true), "Test");

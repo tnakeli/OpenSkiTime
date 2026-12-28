@@ -16,7 +16,7 @@ namespace OpenSkiTime.Desktop;
 
 public sealed partial class TimingView : UserControl
 {
-    private MainViewModel? _viewModel;
+    private TimingViewModel? _viewModel;
     private bool _synchronizingSelection;
     private (string Key, int? Bib)[] _timestampSelection = [];
     private (DataGrid Grid, int[] Bibs)? _contextSelection;
@@ -29,8 +29,8 @@ public sealed partial class TimingView : UserControl
     public TimingView()
     {
         AvaloniaXamlLoader.Load(this);
-        DataContextChanged += (_, _) => BindViewModel(DataContext as MainViewModel);
-        AttachedToVisualTree += (_, _) => BindViewModel(DataContext as MainViewModel);
+        DataContextChanged += (_, _) => BindViewModel(DataContext as TimingViewModel);
+        AttachedToVisualTree += (_, _) => BindViewModel(DataContext as TimingViewModel);
         DetachedFromVisualTree += (_, _) => { BindViewModel(null); CloseDialogs(); };
         SizeChanged += (_, _) => Dispatcher.UIThread.Post(ScrollToNext, DispatcherPriority.Background);
         AddHandler(KeyDownEvent, OnTimingKey, RoutingStrategies.Tunnel);
@@ -50,7 +50,7 @@ public sealed partial class TimingView : UserControl
         { if (e.Property == IsVisibleProperty && e.NewValue is true) { GridColumnFilters.ResetSort(grid); } };
     }
 
-    private void BindViewModel(MainViewModel? vm)
+    private void BindViewModel(TimingViewModel? vm)
     {
         if (!ReferenceEquals(_viewModel, vm)) { InstallRankingColumnControls(vm); }
         if (_viewModel is not null) { _viewModel.PropertyChanged -= OnViewModelChanged; }
@@ -63,28 +63,28 @@ public sealed partial class TimingView : UserControl
     {
         if (_viewModel is { } vm && sender is Button button && TopLevel.GetTopLevel(this) is Window owner)
         {
-            await vm.ShowLateEntryAsync(owner, fromTiming: true);
+            await vm.Views.Draw.ShowLateEntryAsync(owner, fromTiming: true);
             button.Focus();
         }
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.TimestampSort)) { UpdateTimestampSortHeaders(); }
-        if (e.PropertyName == nameof(MainViewModel.HasTimingIntermediates)) { ConfigureColumns(); }
-        if (e.PropertyName == nameof(MainViewModel.TimingRun)) { ConfigureRankingColumns(); }
-        if (e.PropertyName == nameof(MainViewModel.ShowTimingDetails) && _viewModel is { } details)
+        if (e.PropertyName == nameof(TimingViewModel.TimestampSort)) { UpdateTimestampSortHeaders(); }
+        if (e.PropertyName == nameof(TimingViewModel.HasTimingIntermediates)) { ConfigureColumns(); }
+        if (e.PropertyName == nameof(TimingViewModel.TimingRun)) { ConfigureRankingColumns(); }
+        if (e.PropertyName == nameof(TimingViewModel.ShowTimingDetails) && _viewModel is { } details)
         {
             ApplyRankingWidths(details);
             // After the columns' visibility bindings have followed the change.
             Dispatcher.UIThread.Post(() => { _rankingColumnControls?.ClearHiddenColumnState(); SynchronizeSelection(); }, DispatcherPriority.Background);
         }
-        if (e.PropertyName == nameof(MainViewModel.TimingChannelStates)) { UpdateChannelVisibility(); }
-        if (e.PropertyName == nameof(MainViewModel.RaceQueueVersion))
+        if (e.PropertyName == nameof(TimingViewModel.TimingChannelStates)) { UpdateChannelVisibility(); }
+        if (e.PropertyName == nameof(TimingViewModel.RaceQueueVersion))
         { Dispatcher.UIThread.Post(ScrollToNext, DispatcherPriority.Background); }
-        if (e.PropertyName is nameof(MainViewModel.ShowTimingClassificationEditor) or nameof(MainViewModel.ShowForerunnerEditor))
+        if (e.PropertyName is nameof(TimingViewModel.ShowTimingClassificationEditor) or nameof(TimingViewModel.ShowForerunnerEditor))
         { SyncDialogs(); }
-        if (e.PropertyName is nameof(MainViewModel.SelectedTimingRow) or nameof(MainViewModel.IsRefreshingTimingUi)
+        if (e.PropertyName is nameof(TimingViewModel.SelectedTimingRow) or nameof(TimingViewModel.IsRefreshingTimingUi)
             && _viewModel?.IsRefreshingTimingUi == false) { SynchronizeSelection(); }
     }
 
@@ -190,7 +190,7 @@ public sealed partial class TimingView : UserControl
             var position = i;
             var channelSwitch = new ToggleButton { Content = $"I{i}", Command = _viewModel?.ToggleTimingChannelCommand,
                 CommandParameter = $"intermediate:{i}" };
-            channelSwitch.Bind(IsEnabledProperty, new Binding(nameof(MainViewModel.IsTimingConnected)) { Source = _viewModel });
+            channelSwitch.Bind(IsEnabledProperty, new Binding(nameof(TimingViewModel.IsTimingConnected)) { Source = _viewModel });
             channelSwitch.Bind(ToggleButton.IsCheckedProperty, new Binding($"TimingChannelStates[{i + 1}]")
                 { Source = _viewModel, Mode = BindingMode.OneWay });
             switches.Children.Add(channelSwitch);
@@ -198,7 +198,7 @@ public sealed partial class TimingView : UserControl
                 CommandParameter = $"intermediate:{i}" };
             button.Classes.Add("secondaryAction");
             button.Classes.Add("compactAction");
-            button.Bind(IsEnabledProperty, new Binding(nameof(MainViewModel.IsTimingConnected)) { Source = _viewModel });
+            button.Bind(IsEnabledProperty, new Binding(nameof(TimingViewModel.IsTimingConnected)) { Source = _viewModel });
             simulatorButtons.Children.Add(button);
         }
         var grid = this.FindControl<DataGrid>("RunningGrid")!;
@@ -260,7 +260,7 @@ public sealed partial class TimingView : UserControl
         e.RowGroupHeader.PropertyName = "Category";
     }
 
-    private void BuildActions(MainViewModel vm)
+    private void BuildActions(TimingViewModel vm)
     {
         _actions = [
             new("Next at start", "F5", vm.ExpectSelectedCommand, "start"),
@@ -322,7 +322,7 @@ public sealed partial class TimingView : UserControl
     private void SelectCompetitor(object? sender, SelectionChangedEventArgs e)
     {
         if (_synchronizingSelection || sender is not DataGrid grid
-            || DataContext is not MainViewModel { IsRefreshingTimingUi: false } vm) { return; }
+            || DataContext is not TimingViewModel { IsRefreshingTimingUi: false } vm) { return; }
         _timestampSelection = grid.Name == "TimestampsGrid"
             ? grid.SelectedItems.OfType<TimingTimestampRow>().Select(row => (row.Key, row.Bib)).ToArray() : [];
         var bibs = grid.SelectedItems.OfType<object>().Select(BibOf).OfType<int>().Distinct().ToArray();
@@ -384,7 +384,7 @@ public sealed partial class TimingView : UserControl
     private void SelectContextCompetitor(object? sender, PointerPressedEventArgs e)
     {
         if (sender is not DataGrid grid || !e.GetCurrentPoint(grid).Properties.IsRightButtonPressed) { return; }
-        if (DataContext is not MainViewModel vm) { return; }
+        if (DataContext is not TimingViewModel vm) { return; }
         var row = Ancestry(e.Source).OfType<DataGridRow>().FirstOrDefault()?.DataContext;
         if (BibOf(row) is not { } bib) { return; }
         if (_contextSelection is { } preserved && preserved.Grid == grid && preserved.Bibs.Contains(bib))

@@ -35,7 +35,7 @@ public partial class MainWindow
         var root = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("*,14,14") };
         var title = new TextBlock { Text = text, FontSize = 11, LineHeight = 14, TextWrapping = TextWrapping.WrapWithOverflow, VerticalAlignment = VerticalAlignment.Center };
         if (key.StartsWith("entry:", StringComparison.Ordinal) && Guid.TryParse(key[6..], out var competitionId)
-            && _gridViewModel?.Competitions.FirstOrDefault(x => x.Id == competitionId) is { } competition)
+            && _gridViewModel?.Series.Competitions.FirstOrDefault(x => x.Id == competitionId) is { } competition)
         { ToolTip.SetTip(title, $"{competition.Values.ShortLabel} · {competition.Values.Name}"); }
         root.Children.Add(title);
         Button Icon(string name, int position)
@@ -55,7 +55,7 @@ public partial class MainWindow
         filter.Content = funnel;
         void UpdateIndicator()
         {
-            var value = _gridViewModel?.CompetitorColumnFilter(key) ?? "";
+            var value = _gridViewModel?.Competitors.CompetitorColumnFilter(key) ?? "";
             var active = !string.IsNullOrWhiteSpace(value);
             title.FontStyle = active ? FontStyle.Italic : FontStyle.Normal;
             funnel.Fill = active ? ThemeBrushes.Accent : Brushes.Transparent;
@@ -66,14 +66,14 @@ public partial class MainWindow
         {
             if (_gridViewModel is not { } vm || !grid.CommitEdit(DataGridEditingUnit.Cell, true) || !grid.CommitEdit(DataGridEditingUnit.Row, true)) { return false; }
             var selected = grid.SelectedItems.OfType<CompetitorGridRow>().ToArray();
-            vm.SetCompetitorColumnFilter(key, value);
+            vm.Competitors.SetCompetitorColumnFilter(key, value);
             RestoreCompetitorSelection(grid, selected);
             UpdateIndicator(); return true;
         }
         filter.Click += (_, args) =>
         {
             args.Handled = true;
-            if (!string.IsNullOrWhiteSpace(_gridViewModel?.CompetitorColumnFilter(key))) { Apply(""); return; }
+            if (!string.IsNullOrWhiteSpace(_gridViewModel?.Competitors.CompetitorColumnFilter(key))) { Apply(""); return; }
             CompetitorFilterMenu?.Hide();
             var menu = new Flyout { Placement = PlacementMode.Bottom };
             CompetitorFilterMenu = menu;

@@ -46,16 +46,16 @@ public partial class DesktopWorkflowTests
                 new Dictionary<string, decimal> { ["SL"] = 62.5m });
             var archive = new FisPointsList("ARCHIVE", "Archive edition", date.AddDays(-7), date.AddDays(-7), date.AddDays(-1),
                 new Dictionary<string, FisAthlete> { [offlineAthlete.Code] = offlineAthlete });
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = path, NewPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = path, NewPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(race, 1));
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(race, 1));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             await workspace.Timing!.CorrectAsync(new(DecisionKind.Time, CompetitorId: first.Value.Id, Hundredths: 5275),
                 "Timer", "Synthetic result");
-            vm.LiveTimeZone = "UTC";
-            await vm.BuildLiveSnapshotAsync();
-            var before = vm.PublishedLiveSnapshot!;
+            vm.Live.LiveTimeZone = "UTC";
+            await vm.Live.BuildLiveSnapshotAsync();
+            var before = vm.Live.PublishedLiveSnapshot!;
             var owner = new Window();
             owner.Show();
             try
@@ -113,8 +113,8 @@ public partial class DesktopWorkflowTests
                 Assert.Equal("ARCHIVE", late.PointsSource!.Code);
                 Assert.Equal(savedPoints, (await workspace.ReadCompetitorDeskAsync()).FisPointsOf(registered.Value.Id));
                 // The timing workspace has committed, but the view model has not received the dialog result.
-                await vm.BuildLiveSnapshotAsync();
-                var published = vm.PublishedLiveSnapshot!;
+                await vm.Live.BuildLiveSnapshotAsync();
+                var published = vm.Live.PublishedLiveSnapshot!;
                 Assert.Equal([1, 2], published.Competitors.Select(x => x.Bib).Order());
                 published.Validate();
                 var run = Assert.Single(published.Runs);
@@ -159,9 +159,9 @@ public partial class DesktopWorkflowTests
                 : FlexStartOrder.FirstRun(competition.Id, competition.Values, null, entries,
                     PointsListSource.None, new(), new([new("All", ["All"], new(), new(), "fixed-seed")]));
             await workspace.SaveStartListAsync(new(plan, saved.Revision, "Timer", "Initial draw", DateTimeOffset.UnixEpoch));
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = path, NewPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = path, NewPath = path, BackupPath = path + ".bak" },
                 fisStore: cache, recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
             var window = new MainWindow { DataContext = vm, Width = 1366, Height = 900, WindowState = WindowState.Normal };
             window.Show();
             try
@@ -190,17 +190,17 @@ public partial class DesktopWorkflowTests
                     await WaitTimingAsync(vm, () => window.OwnedWindows.Count == 0);
                 }
 
-                await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+                await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
                 await AddFrom("DrawAddCompetitorButton", "990011", "2");
-                await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+                await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
                 UseSimulatorTiming(vm, 2);
-                await vm.StartTimingAsync();
-                Assert.True(vm.IsTimingConnected, vm.StatusMessage);
+                await vm.Timing.StartTimingAsync();
+                Assert.True(vm.Timing.IsTimingConnected, vm.Window.StatusMessage);
                 await AddFrom("TimingAddCompetitorButton", "990012", "3");
-                await WaitTimingAsync(vm, () => vm.AtStartRows.Count == 3);
+                await WaitTimingAsync(vm, () => vm.Timing.AtStartRows.Count == 3);
                 Assert.Equal(2, (await new SqliteAuditTrailReader().ReadAsync(path, new(Source: "ChangeLog", Operator: "Jury secretary"))).Records.Count);
-                Assert.Equal([3, 2, 1], vm.AtStartRows.Select(x => x.Bib));
-                await WaitTimingAsync(vm, () => vm.VisibleCompetitors.Any(x => x.FederationCode == "990012"));
+                Assert.Equal([3, 2, 1], vm.Timing.AtStartRows.Select(x => x.Bib));
+                await WaitTimingAsync(vm, () => vm.Competitors.VisibleCompetitors.Any(x => x.FederationCode == "990012"));
                 Assert.True(workspace.Timing!.IsActive);
                 await workspace.Timing.StopAsync();
             }

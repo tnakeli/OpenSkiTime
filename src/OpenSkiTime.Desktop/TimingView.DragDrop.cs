@@ -190,7 +190,7 @@ public sealed partial class TimingView
             if (vm.StatusDropProblem(item, status) is not null) { return; }
             PendingTimingDrop = vm.DropTimingStatusAsync(item, status);
             await PendingTimingDrop;
-            if (!vm.IsError) { e.DragEffects = DragDropEffects.Move; }
+            if (!vm.Views.Window.IsError) { e.DragEffects = DragDropEffects.Move; }
             return;
         }
         var target = DropTarget(e.Source, e, item.Status == TimingStatus.Ready);
@@ -207,6 +207,6 @@ public sealed partial class TimingView
             PendingTimingDrop = vm.DropTimingCompetitorAsync(item, target.Cell, target.ToStart);
         }
         await PendingTimingDrop;
-        if (!vm.IsError) { e.DragEffects = DragDropEffects.Move; }
+        if (!vm.Views.Window.IsError) { e.DragEffects = DragDropEffects.Move; }
     }
 }

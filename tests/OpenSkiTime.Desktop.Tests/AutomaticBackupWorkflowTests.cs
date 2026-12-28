@@ -32,7 +32,7 @@ public partial class DesktopWorkflowTests
             await workspace.CloseAsync();
 
             var clock = new DesktopBackupClock();
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = first, OpenPath = first, BackupPath = first + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = first, OpenPath = first, BackupPath = first + ".backup" },
                 timeProvider: clock, recentSeriesStore: new(settingsPath), backupPreferencesStore: settings);
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -42,52 +42,52 @@ public partial class DesktopWorkflowTests
             {
                 var status = window.FindControl<TextBlock>("AutomaticBackupStatusText")!;
                 Assert.False(status.IsVisible);
-                await vm.OpenSeriesCommand.ExecuteAsync(null);
+                await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
                 Assert.True(status.IsVisible);
                 Assert.Equal("No automatic backup this session", status.Text);
                 var series = await workspace.ReadAsync();
                 await workspace.SaveSeriesAsync(series.Values with { Name = "Committed final name" }, series.Revision);
-                vm.AutomaticBackupFolder = invalid;
-                await vm.SaveAutomaticBackupSettingsCommand.ExecuteAsync(null);
-                await WaitForBackupStatusAsync(() => vm.AutomaticBackupWarning);
+                vm.Window.AutomaticBackupFolder = invalid;
+                await vm.Window.SaveAutomaticBackupSettingsCommand.ExecuteAsync(null);
+                await WaitForBackupStatusAsync(() => vm.Window.AutomaticBackupWarning);
                 Assert.Contains("Automatic backup failed", status.Text, StringComparison.Ordinal);
                 Assert.DoesNotContain("Backup overdue", status.Text, StringComparison.Ordinal);
                 clock.Advance(TimeSpan.FromMinutes(10));
                 await WaitForBackupStatusAsync(() => status.Text?.Contains("Backup overdue", StringComparison.Ordinal) == true);
-                Assert.True(vm.AutomaticBackupWarning);
+                Assert.True(vm.Window.AutomaticBackupWarning);
                 Assert.Empty(window.OwnedWindows);
 
-                await vm.OpenRecentSeriesCommand.ExecuteAsync(second);
+                await vm.Series.OpenRecentSeriesCommand.ExecuteAsync(second);
                 Assert.Equal("No automatic backup this session", status.Text);
-                Assert.False(vm.AutomaticBackupWarning);
+                Assert.False(vm.Window.AutomaticBackupWarning);
                 Assert.Empty(window.OwnedWindows);
-                await vm.CloseSeriesCommand.ExecuteAsync(null);
+                await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
                 Assert.False(status.IsVisible);
-                Assert.Equal("", vm.AutomaticBackupStatusText);
-                Assert.False(vm.AutomaticBackupWarning);
+                Assert.Equal("", vm.Window.AutomaticBackupStatusText);
+                Assert.False(vm.Window.AutomaticBackupWarning);
 
-                await vm.OpenSeriesCommand.ExecuteAsync(null);
+                await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
                 series = await workspace.ReadAsync();
                 Assert.Equal("Committed final name", series.Values.Name);
                 await workspace.SaveSeriesAsync(series.Values with { Name = "Ready for backup" }, series.Revision);
-                vm.AutomaticBackupFolder = expectedDefault;
-                await vm.SaveAutomaticBackupSettingsCommand.ExecuteAsync(null);
+                vm.Window.AutomaticBackupFolder = expectedDefault;
+                await vm.Window.SaveAutomaticBackupSettingsCommand.ExecuteAsync(null);
                 await WaitForBackupStatusAsync(() => status.Text?.StartsWith("Last backup ", StringComparison.Ordinal) == true);
-                Assert.False(vm.AutomaticBackupWarning);
-                vm.AutomaticBackupsEnabled = false;
-                await vm.SaveAutomaticBackupSettingsCommand.ExecuteAsync(null);
+                Assert.False(vm.Window.AutomaticBackupWarning);
+                vm.Window.AutomaticBackupsEnabled = false;
+                await vm.Window.SaveAutomaticBackupSettingsCommand.ExecuteAsync(null);
                 Assert.Equal(new AutomaticBackupSettings(false, expectedDefault), new AutomaticBackupPreferencesStore(settingsPath).Load());
-                vm.AutomaticBackupsEnabled = true;
-                await vm.SaveAutomaticBackupSettingsCommand.ExecuteAsync(null);
+                vm.Window.AutomaticBackupsEnabled = true;
+                await vm.Window.SaveAutomaticBackupSettingsCommand.ExecuteAsync(null);
 
-                await vm.OpenRecentSeriesCommand.ExecuteAsync(second);
+                await vm.Series.OpenRecentSeriesCommand.ExecuteAsync(second);
                 Assert.Equal("No automatic backup this session", status.Text);
-                Assert.False(vm.AutomaticBackupWarning);
-                await vm.CloseSeriesCommand.ExecuteAsync(null);
+                Assert.False(vm.Window.AutomaticBackupWarning);
+                await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
                 Assert.False(status.IsVisible);
-                Assert.Equal("", vm.AutomaticBackupStatusText);
+                Assert.Equal("", vm.Window.AutomaticBackupStatusText);
 
-                await vm.OpenSeriesCommand.ExecuteAsync(null);
+                await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
                 var beforeClose = await workspace.ReadAsync();
                 await workspace.SaveSeriesAsync(beforeClose.Values with { Name = "Committed immediately before window close" },
                     beforeClose.Revision);
@@ -128,33 +128,33 @@ public partial class DesktopWorkflowTests
             try
             {
                 UseSimulatorTiming(vm);
-                await vm.StartTimingAsync();
-                Assert.True(vm.IsTimingConnected, vm.StatusMessage);
+                await vm.Timing.StartTimingAsync();
+                Assert.True(vm.Timing.IsTimingConnected, vm.Window.StatusMessage);
                 var listId = workspace.Timing!.ListId!.Value;
                 var source = workspace.FilePath!;
-                vm.SimulationTime = "12:00:00.1234567";
-                await vm.SimulatePulseCommand.ExecuteAsync("start");
+                vm.Timing.SimulationTime = "12:00:00.1234567";
+                await vm.Timing.SimulatePulseCommand.ExecuteAsync("start");
                 await WaitForBackupStatusAsync(() => workspace.Timing.Snapshot!.Observations.Count == 1);
 
                 var blocked = Path.Combine(root, "blocked");
                 File.WriteAllText(blocked, "A file cannot hold backup folders.");
-                vm.AutomaticBackupFolder = blocked;
-                await vm.SaveAutomaticBackupSettingsCommand.ExecuteAsync(null);
-                await WaitForBackupStatusAsync(() => vm.AutomaticBackupWarning);
-                Assert.True(vm.IsTimingConnected);
+                vm.Window.AutomaticBackupFolder = blocked;
+                await vm.Window.SaveAutomaticBackupSettingsCommand.ExecuteAsync(null);
+                await WaitForBackupStatusAsync(() => vm.Window.AutomaticBackupWarning);
+                Assert.True(vm.Timing.IsTimingConnected);
                 Assert.True(workspace.Timing.IsActive);
 
-                vm.SimulationTime = "12:01:00.7654321";
-                await vm.SimulatePulseCommand.ExecuteAsync("finish");
+                vm.Timing.SimulationTime = "12:01:00.7654321";
+                await vm.Timing.SimulatePulseCommand.ExecuteAsync("finish");
                 await WaitForBackupStatusAsync(() => workspace.Timing.Snapshot!.Observations.Count == 2);
-                vm.AutomaticBackupFolder = settings.Defaults.Directory;
-                await vm.SaveAutomaticBackupSettingsCommand.ExecuteAsync(null);
-                await WaitForBackupStatusAsync(() => !vm.AutomaticBackupWarning
-                    && vm.AutomaticBackupStatusText.StartsWith("Last backup ", StringComparison.Ordinal));
-                Assert.True(vm.IsTimingConnected);
+                vm.Window.AutomaticBackupFolder = settings.Defaults.Directory;
+                await vm.Window.SaveAutomaticBackupSettingsCommand.ExecuteAsync(null);
+                await WaitForBackupStatusAsync(() => !vm.Window.AutomaticBackupWarning
+                    && vm.Window.AutomaticBackupStatusText.StartsWith("Last backup ", StringComparison.Ordinal));
+                Assert.True(vm.Timing.IsTimingConnected);
                 Assert.Equal(2, (await workspace.ReadTimingAsync(listId)).Packets.Count);
 
-                await vm.CloseSeriesCommand.ExecuteAsync(null);
+                await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
                 Assert.False(workspace.IsOpen);
                 await using var restored = new SeriesWorkspace(new SqliteSeriesFileStore());
                 await restored.OpenAsync(source);
@@ -162,7 +162,7 @@ public partial class DesktopWorkflowTests
             }
             finally
             {
-                if (workspace.IsOpen) { await vm.CloseSeriesCommand.ExecuteAsync(null); }
+                if (workspace.IsOpen) { await vm.Series.CloseSeriesCommand.ExecuteAsync(null); }
             }
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -176,9 +176,9 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, competition) = await FisXmlRaceAsync(handler, automaticBackups: true);
         try
         {
-            await vm.SaveFisXmlCommand.ExecuteAsync(null);
+            await vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
             var expected = Assert.Single(await workspace.ReadApprovedResultsAsync(competition));
-            await WaitForBackupStatusAsync(() => vm.AutomaticBackupStatusText.StartsWith("Last backup ", StringComparison.Ordinal));
+            await WaitForBackupStatusAsync(() => vm.Window.AutomaticBackupStatusText.StartsWith("Last backup ", StringComparison.Ordinal));
             var path = Assert.Single(Directory.GetFiles(Path.Combine(folder, "Backups"), "*.ost", SearchOption.AllDirectories));
             await using var restored = new SeriesWorkspace(new SqliteSeriesFileStore());
             await restored.OpenAsync(path);
@@ -188,7 +188,7 @@ public partial class DesktopWorkflowTests
         }
         finally
         {
-            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
             vm.Dispose();
             await workspace.DisposeAsync();
             Directory.Delete(folder, recursive: true);
@@ -205,15 +205,15 @@ public partial class DesktopWorkflowTests
         using var vm = NewExtraImpulseViewModel(fixture, http, automaticBackups: true);
         try
         {
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.SelectReportCompetitionAsync((await fixture.Workspace.ReadAsync()).Competitions[0]);
-            vm.ReportReviewed = true;
-            vm.ReportCertified = true;
-            Assert.True(await vm.FlushTimingReportAsync());
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.TimingReport.SelectReportCompetitionAsync((await fixture.Workspace.ReadAsync()).Competitions[0]);
+            vm.TimingReport.ReportReviewed = true;
+            vm.TimingReport.ReportCertified = true;
+            Assert.True(await vm.TimingReport.FlushTimingReportAsync());
 
-            await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
+            await vm.TimingReport.SaveTimingReportXmlCommand.ExecuteAsync(null);
             var expected = Assert.Single(await fixture.Workspace.ReadApprovedTimingReportsAsync(fixture.CompetitionId));
-            await WaitForBackupStatusAsync(() => vm.AutomaticBackupStatusText.StartsWith("Last backup ", StringComparison.Ordinal));
+            await WaitForBackupStatusAsync(() => vm.Window.AutomaticBackupStatusText.StartsWith("Last backup ", StringComparison.Ordinal));
             var path = Assert.Single(Directory.GetFiles(Path.Combine(fixture.Folder, "Backups"), "*.ost", SearchOption.AllDirectories));
             await using var restored = new SeriesWorkspace(new SqliteSeriesFileStore());
             await restored.OpenAsync(path);
@@ -223,7 +223,7 @@ public partial class DesktopWorkflowTests
         }
         finally
         {
-            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
             await fixture.Workspace.DisposeAsync();
             Directory.Delete(fixture.Folder, recursive: true);
         }

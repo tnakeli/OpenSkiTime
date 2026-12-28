@@ -32,12 +32,12 @@ public partial class MainWindow
             column.HeaderTemplate = new FuncDataTemplate<string>((_, _) =>
             {
                 var header = new ColumnHeaderControls("Calendar", key.ToString(), label,
-                    () => _gridViewModel?.CalendarTextFilter(key) ?? "",
-                    value => _gridViewModel?.SetCalendarTextFilter(key, value),
-                    () => _gridViewModel?.CalendarSortDirection(key),
-                    () => _gridViewModel?.SortCalendar(key, _gridViewModel.CalendarSortDirection(key) == false),
+                    () => _gridViewModel?.Competitions.CalendarTextFilter(key) ?? "",
+                    value => _gridViewModel?.Competitions.SetCalendarTextFilter(key, value),
+                    () => _gridViewModel?.Competitions.CalendarSortDirection(key),
+                    () => _gridViewModel?.Competitions.SortCalendar(key, _gridViewModel.Competitions.CalendarSortDirection(key) == false),
                     menu => { CalendarFilterMenu?.Hide(); CalendarFilterMenu = menu; },
-                    () => _gridViewModel?.IsSeriesCalendarBusy == false);
+                    () => _gridViewModel?.Series.IsSeriesCalendarBusy == false);
                 _calendarHeaders.Add(header); return header.Content;
             });
         }
@@ -46,9 +46,9 @@ public partial class MainWindow
     private void CalendarGridSorting(object? sender, DataGridColumnEventArgs e)
     {
         e.Handled = true;
-        if (_gridViewModel is { IsSeriesCalendarBusy: false } vm
+        if (_gridViewModel is { Series.IsSeriesCalendarBusy: false } vm
             && CalendarColumnFor(e.Column.SortMemberPath) is { } key)
-        { vm.SortCalendar(key, vm.CalendarSortDirection(key) == false); }
+        { vm.Competitions.SortCalendar(key, vm.Competitions.CalendarSortDirection(key) == false); }
     }
 
     private void UpdateCalendarHeaders()

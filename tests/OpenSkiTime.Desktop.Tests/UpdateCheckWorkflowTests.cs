@@ -62,11 +62,11 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
         public Task<string?> ChooseSkiAlpProFileAsync() => Task.FromResult<string?>(null);
     }
 
-    private MainViewModel Create(FakeHandler? handler, UpdateEndpoint? endpoint = null, bool installedCopy = true, TimeProvider? clock = null, TimeSpan? timeout = null)
+    private DesktopViewModels Create(FakeHandler? handler, UpdateEndpoint? endpoint = null, bool installedCopy = true, TimeProvider? clock = null, TimeSpan? timeout = null)
     {
         var client = handler is null ? null
             : new UpdateClient(new HttpClient(handler), endpoint ?? UpdateEndpoint.Default, ProductInfo.Version, timeout);
-        return new MainViewModel(new SeriesWorkspace(new SqliteSeriesFileStore(), new Devices.AlgeDecoderFactory()), new Dialogs(),
+        return new DesktopViewModels(new SeriesWorkspace(new SqliteSeriesFileStore(), new Devices.AlgeDecoderFactory()), new Dialogs(),
             recentSeriesStore: new(_root), uiPreferencesStore: new(_root), reportDefaultsStore: new(_root),
             timingDeviceCache: new(_root), fisStore: new FisLocalStore(_root), timeProvider: clock,
             updateClient: client, installedCopy: installedCopy, backupPreferencesStore: new(_root));
@@ -323,38 +323,38 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
     public async Task ProductionNeverRequestsAnythingWhenChecksAreOff()
     {
         using var vm = Create(handler: null);
-        Assert.False(vm.IsUpdateCheckingEnabled);
-        await vm.ScheduleStartupUpdateCheck(TimeSpan.Zero);
-        vm.SelectedSettingsTab = MainViewModel.AboutSettingsTab;
-        vm.ShowSettingsCommand.Execute(null);
-        await vm.CheckForUpdatesAsync();
-        await vm.UpdateCheckTask;
-        Assert.Equal(UpdateCheckState.NotChecked, vm.UpdateState);
-        Assert.False(vm.IsUpdateChipVisible);
-        Assert.False(vm.CheckForUpdatesCommand.CanExecute(null));
+        Assert.False(vm.Settings.IsUpdateCheckingEnabled);
+        await vm.Settings.ScheduleStartupUpdateCheck(TimeSpan.Zero);
+        vm.Settings.SelectedSettingsTab = SettingsViewModel.AboutSettingsTab;
+        vm.Navigation.ShowSettingsCommand.Execute(null);
+        await vm.Settings.CheckForUpdatesAsync();
+        await vm.Settings.UpdateCheckTask;
+        Assert.Equal(UpdateCheckState.NotChecked, vm.Settings.UpdateState);
+        Assert.False(vm.Settings.IsUpdateChipVisible);
+        Assert.False(vm.Settings.CheckForUpdatesCommand.CanExecute(null));
     }
 
     [AvaloniaFact]
     public async Task StartupCheckIsDelayedAboutThirtySecondsAndOffersANewerStableVersion()
     {
-        Assert.Equal(TimeSpan.FromSeconds(30), MainViewModel.UpdateStartupDelay);
+        Assert.Equal(TimeSpan.FromSeconds(30), SettingsViewModel.UpdateStartupDelay);
         var handler = FakeHandler.Json(ManifestJson("99.0.0"));
         using var vm = Create(handler);
-        var pending = vm.ScheduleStartupUpdateCheck(TimeSpan.FromMilliseconds(300));
+        var pending = vm.Settings.ScheduleStartupUpdateCheck(TimeSpan.FromMilliseconds(300));
         Assert.False(pending.IsCompleted);
         await Task.Delay(50);
         Assert.Equal(0, handler.Count);
-        Assert.False(vm.IsUpdateChipVisible);
+        Assert.False(vm.Settings.IsUpdateChipVisible);
         await pending;
         Assert.Equal(1, handler.Count);
-        Assert.Equal(UpdateCheckState.Available, vm.UpdateState);
-        Assert.True(vm.IsUpdateChipVisible);
-        Assert.Equal("Update available", vm.UpdateChipText);
-        Assert.Equal("OpenSkiTime 99.0.0 is available", vm.UpdateStatusText);
-        Assert.Equal("https://github.com/tnakeli/OpenSkiTime/releases/tag/v99.0.0", vm.UpdateReleaseNotesUri!.AbsoluteUri);
-        Assert.Equal("https://openskiti.me/download/", vm.UpdateDownloadPageUri.AbsoluteUri);
+        Assert.Equal(UpdateCheckState.Available, vm.Settings.UpdateState);
+        Assert.True(vm.Settings.IsUpdateChipVisible);
+        Assert.Equal("Update available", vm.Settings.UpdateChipText);
+        Assert.Equal("OpenSkiTime 99.0.0 is available", vm.Settings.UpdateStatusText);
+        Assert.Equal("https://github.com/tnakeli/OpenSkiTime/releases/tag/v99.0.0", vm.Settings.UpdateReleaseNotesUri!.AbsoluteUri);
+        Assert.Equal("https://openskiti.me/download/", vm.Settings.UpdateDownloadPageUri.AbsoluteUri);
         // Scheduling twice never adds a second startup check.
-        await vm.ScheduleStartupUpdateCheck(TimeSpan.Zero);
+        await vm.Settings.ScheduleStartupUpdateCheck(TimeSpan.Zero);
         Assert.Equal(1, handler.Count);
     }
 
@@ -367,21 +367,21 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
         var current = ReleaseVersion.Parse(ProductInfo.Version);
         var version = manifestVersion == "0.5.2" ? current.Text : manifestVersion;
         using var vm = Create(FakeHandler.Json(ManifestJson(version)));
-        await vm.CheckForUpdatesAsync();
-        Assert.Equal(UpdateCheckState.UpToDate, vm.UpdateState);
-        Assert.False(vm.IsUpdateChipVisible);
-        Assert.False(vm.IsUpdateAvailable);
-        Assert.StartsWith("Up to date", vm.UpdateStatusText, StringComparison.Ordinal);
-        Assert.Null(vm.UpdateReleaseNotesUri);
+        await vm.Settings.CheckForUpdatesAsync();
+        Assert.Equal(UpdateCheckState.UpToDate, vm.Settings.UpdateState);
+        Assert.False(vm.Settings.IsUpdateChipVisible);
+        Assert.False(vm.Settings.IsUpdateAvailable);
+        Assert.StartsWith("Up to date", vm.Settings.UpdateStatusText, StringComparison.Ordinal);
+        Assert.Null(vm.Settings.UpdateReleaseNotesUri);
     }
 
     [AvaloniaFact]
     public async Task ExplicitRehearsalOverrideOffersAPreRelease()
     {
         using var vm = Create(FakeHandler.Json(ManifestJson("99.0.0-preview.2")), s_rehearsal);
-        await vm.CheckForUpdatesAsync();
-        Assert.Equal(UpdateCheckState.Available, vm.UpdateState);
-        Assert.Equal("OpenSkiTime 99.0.0-preview.2 is available", vm.UpdateStatusText);
+        await vm.Settings.CheckForUpdatesAsync();
+        Assert.Equal(UpdateCheckState.Available, vm.Settings.UpdateState);
+        Assert.Equal("OpenSkiTime 99.0.0-preview.2 is available", vm.Settings.UpdateStatusText);
     }
 
     [AvaloniaFact]
@@ -389,18 +389,18 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
     {
         var handler = FakeHandler.Json(ManifestJson());
         using var vm = Create(handler);
-        vm.SelectedSettingsTab = 0;
-        vm.ShowSettingsCommand.Execute(null);
-        await vm.UpdateCheckTask;
+        vm.Settings.SelectedSettingsTab = 0;
+        vm.Navigation.ShowSettingsCommand.Execute(null);
+        await vm.Settings.UpdateCheckTask;
         Assert.Equal(0, handler.Count);
-        vm.SelectedSettingsTab = MainViewModel.AboutSettingsTab;
-        await vm.UpdateCheckTask;
+        vm.Settings.SelectedSettingsTab = SettingsViewModel.AboutSettingsTab;
+        await vm.Settings.UpdateCheckTask;
         Assert.Equal(1, handler.Count);
-        Assert.True(vm.IsAboutOpen);
+        Assert.True(vm.Settings.IsAboutOpen);
         // Leaving and opening About again checks again; Settings itself opened on About does too.
-        vm.SelectedSettingsTab = 1;
-        vm.SelectedSettingsTab = MainViewModel.AboutSettingsTab;
-        await vm.UpdateCheckTask;
+        vm.Settings.SelectedSettingsTab = 1;
+        vm.Settings.SelectedSettingsTab = SettingsViewModel.AboutSettingsTab;
+        await vm.Settings.UpdateCheckTask;
         Assert.Equal(2, handler.Count);
     }
 
@@ -409,14 +409,14 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
     {
         var handler = FakeHandler.Json(ManifestJson());
         using var vm = Create(handler);
-        Assert.True(vm.CheckForUpdatesCommand.CanExecute(null));
-        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
-        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
+        Assert.True(vm.Settings.CheckForUpdatesCommand.CanExecute(null));
+        await vm.Settings.CheckForUpdatesCommand.ExecuteAsync(null);
+        await vm.Settings.CheckForUpdatesCommand.ExecuteAsync(null);
         Assert.Equal(2, handler.Count);
-        vm.ShowAboutCommand.Execute(null);
-        Assert.True(vm.IsSettingsSection);
-        Assert.Equal(MainViewModel.AboutSettingsTab, vm.SelectedSettingsTab);
-        await vm.UpdateCheckTask;
+        vm.Settings.ShowAboutCommand.Execute(null);
+        Assert.True(vm.Navigation.IsSettingsSection);
+        Assert.Equal(SettingsViewModel.AboutSettingsTab, vm.Settings.SelectedSettingsTab);
+        await vm.Settings.UpdateCheckTask;
         Assert.Equal(3, handler.Count);
     }
 
@@ -429,33 +429,33 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
             ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ManifestJson("0.0.1")) })
             : throw new HttpRequestException("offline"));
         using var vm = Create(handler, clock: clock);
-        var statusBefore = vm.StatusMessage;
-        await vm.CheckForUpdatesAsync();
-        Assert.Equal("Up to date · checked 10:42", vm.UpdateStatusText);
+        var statusBefore = vm.Window.StatusMessage;
+        await vm.Settings.CheckForUpdatesAsync();
+        Assert.Equal("Up to date · checked 10:42", vm.Settings.UpdateStatusText);
         online = false;
         clock.Now = clock.Now.AddHours(1);
-        await vm.CheckForUpdatesAsync();
-        Assert.Equal(UpdateCheckState.Failed, vm.UpdateState);
-        Assert.Equal("Could not check for updates · last checked 10:42", vm.UpdateStatusText);
-        Assert.False(vm.IsUpdateChipVisible);
-        Assert.False(vm.IsUpdateAvailable);
-        Assert.Equal(statusBefore, vm.StatusMessage);
-        Assert.False(vm.IsError);
+        await vm.Settings.CheckForUpdatesAsync();
+        Assert.Equal(UpdateCheckState.Failed, vm.Settings.UpdateState);
+        Assert.Equal("Could not check for updates · last checked 10:42", vm.Settings.UpdateStatusText);
+        Assert.False(vm.Settings.IsUpdateChipVisible);
+        Assert.False(vm.Settings.IsUpdateAvailable);
+        Assert.Equal(statusBefore, vm.Window.StatusMessage);
+        Assert.False(vm.Window.IsError);
     }
 
     [AvaloniaFact]
     public async Task FailureBeforeAnySuccessHasNoTimeAndInvalidManifestIsAFailureToo()
     {
         using var offline = Create(FakeHandler.Offline());
-        await offline.CheckForUpdatesAsync();
-        Assert.Equal("Could not check for updates", offline.UpdateStatusText);
-        Assert.False(offline.IsUpdateChipVisible);
-        Assert.False(offline.IsError);
+        await offline.Settings.CheckForUpdatesAsync();
+        Assert.Equal("Could not check for updates", offline.Settings.UpdateStatusText);
+        Assert.False(offline.Settings.IsUpdateChipVisible);
+        Assert.False(offline.Window.IsError);
 
         using var invalid = Create(FakeHandler.Json("{ \"version\": \"99.0.0\" }"));
-        await invalid.CheckForUpdatesAsync();
-        Assert.Equal(UpdateCheckState.Failed, invalid.UpdateState);
-        Assert.False(invalid.IsError);
+        await invalid.Settings.CheckForUpdatesAsync();
+        Assert.Equal(UpdateCheckState.Failed, invalid.Settings.UpdateState);
+        Assert.False(invalid.Window.IsError);
     }
 
     [AvaloniaFact]
@@ -466,12 +466,12 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
             ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ManifestJson()) })
             : throw new HttpRequestException("offline"));
         using var vm = Create(handler);
-        await vm.CheckForUpdatesAsync();
-        Assert.True(vm.IsUpdateChipVisible);
+        await vm.Settings.CheckForUpdatesAsync();
+        Assert.True(vm.Settings.IsUpdateChipVisible);
         offer = false;
-        await vm.CheckForUpdatesAsync();
-        Assert.False(vm.IsUpdateChipVisible);
-        Assert.False(vm.IsUpdateAvailable);
+        await vm.Settings.CheckForUpdatesAsync();
+        Assert.False(vm.Settings.IsUpdateChipVisible);
+        Assert.False(vm.Settings.IsUpdateAvailable);
     }
 
     [AvaloniaFact]
@@ -480,14 +480,14 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
         var uiThread = Environment.CurrentManagedThreadId;
         var handler = FakeHandler.Never();
         using var vm = Create(handler);
-        var running = vm.CheckForUpdatesAsync();
+        var running = vm.Settings.CheckForUpdatesAsync();
         Assert.False(running.IsCompleted);
-        Assert.Equal(UpdateCheckState.Checking, vm.UpdateState);
-        Assert.Equal("Checking for updates…", vm.UpdateStatusText);
-        Assert.False(vm.CheckForUpdatesCommand.CanExecute(null));
+        Assert.Equal(UpdateCheckState.Checking, vm.Settings.UpdateState);
+        Assert.Equal("Checking for updates…", vm.Settings.UpdateStatusText);
+        Assert.False(vm.Settings.CheckForUpdatesCommand.CanExecute(null));
         // The operator keeps working while the request hangs.
-        vm.SelectedSettingsTab = 1;
-        vm.ShowSettingsCommand.Execute(null);
+        vm.Settings.SelectedSettingsTab = 1;
+        vm.Navigation.ShowSettingsCommand.Execute(null);
         for (var i = 0; i < 100 && handler.Count == 0; i++) { await Task.Delay(20); }
         Assert.Equal(1, handler.Count);
         Assert.NotEqual(uiThread, handler.Threads[0]);
@@ -506,23 +506,23 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
             return new HttpResponseMessage();
         });
         var vm = Create(handler);
-        var running = vm.CheckForUpdatesAsync();
+        var running = vm.Settings.CheckForUpdatesAsync();
         for (var i = 0; i < 100 && handler.Count == 0; i++) { await Task.Delay(20); }
         vm.Dispose();
         await running.WaitAsync(TimeSpan.FromSeconds(10));
         await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.NotEqual(UpdateCheckState.Failed, vm.UpdateState);
-        Assert.False(vm.IsUpdateChipVisible);
-        Assert.False(vm.IsError);
+        Assert.NotEqual(UpdateCheckState.Failed, vm.Settings.UpdateState);
+        Assert.False(vm.Settings.IsUpdateChipVisible);
+        Assert.False(vm.Window.IsError);
 
         var quiet = FakeHandler.Json(ManifestJson());
         var scheduled = Create(quiet);
-        var startup = scheduled.ScheduleStartupUpdateCheck(TimeSpan.FromMilliseconds(200));
+        var startup = scheduled.Settings.ScheduleStartupUpdateCheck(TimeSpan.FromMilliseconds(200));
         scheduled.Dispose();
         await startup.WaitAsync(TimeSpan.FromSeconds(10));
         await Task.Delay(300);
         Assert.Equal(0, quiet.Count);
-        await scheduled.CheckForUpdatesAsync();
+        await scheduled.Settings.CheckForUpdatesAsync();
         Assert.Equal(0, quiet.Count);
     }
 
@@ -542,7 +542,7 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
         if (!installedCopy)
         {
             Assert.False(UpdateClient.IsInstalledCopy(_root));
-            vm.RequestUpdateClose = _ => Assert.Fail("Unexpected restart request from a portable or development copy");
+            vm.Settings.RequestUpdateClose = _ => Assert.Fail("Unexpected restart request from a portable or development copy");
         }
         var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
         window.Show();
@@ -555,9 +555,9 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
             Assert.False(chip.IsTabStop);
             Assert.Contains("updateChip", chip.Classes);
 
-            vm.SelectedSettingsTab = MainViewModel.AboutSettingsTab;
-            vm.ShowSettingsCommand.Execute(null);
-            await vm.UpdateCheckTask;
+            vm.Settings.SelectedSettingsTab = SettingsViewModel.AboutSettingsTab;
+            vm.Navigation.ShowSettingsCommand.Execute(null);
+            await vm.Settings.UpdateCheckTask;
             Layout(window);
             Assert.True(chip.IsEffectivelyVisible);
             Assert.Equal("Update available", chip.Content);
@@ -578,11 +578,11 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
                 x => x.Text is { } text && text.Contains("checks openskiti.me for new versions without sending race data", StringComparison.Ordinal));
 
             // The chip opens Settings > About from any other view.
-            vm.ShowSeriesCommand.Execute(null);
-            Assert.False(vm.IsSettingsSection);
+            vm.Navigation.ShowSeriesCommand.Execute(null);
+            Assert.False(vm.Navigation.IsSettingsSection);
             chip.Command!.Execute(null);
-            Assert.True(vm.IsSettingsSection);
-            Assert.Equal(MainViewModel.AboutSettingsTab, vm.SelectedSettingsTab);
+            Assert.True(vm.Navigation.IsSettingsSection);
+            Assert.Equal(SettingsViewModel.AboutSettingsTab, vm.Settings.SelectedSettingsTab);
         }
         finally { window.Close(); }
     }
@@ -612,9 +612,9 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
         window.Show();
         try
         {
-            vm.SelectedSettingsTab = MainViewModel.AboutSettingsTab;
-            vm.ShowSettingsCommand.Execute(null);
-            await vm.UpdateCheckTask;
+            vm.Settings.SelectedSettingsTab = SettingsViewModel.AboutSettingsTab;
+            vm.Navigation.ShowSettingsCommand.Execute(null);
+            await vm.Settings.UpdateCheckTask;
             Layout(window);
             Assert.Equal(0, downloads);
 
@@ -631,12 +631,12 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
             Assert.False(Find<Button>(window, "CheckForUpdatesButton").IsEffectivelyEnabled);
 
             cancel.Command!.Execute(null);
-            await vm.DownloadUpdateCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(5));
+            await vm.Settings.DownloadUpdateCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(5));
             Layout(window);
             Assert.Equal("Download cancelled. Choose Download update to retry.", status.Text);
             Assert.False(cancel.IsEffectivelyVisible);
 
-            await vm.DownloadUpdateCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(5));
+            await vm.Settings.DownloadUpdateCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(5));
             Layout(window);
             Assert.Equal(2, downloads);
             Assert.Equal("The installer server returned HTTP 503. Retry or open the download page.", status.Text);
@@ -656,18 +656,18 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
         window.Show();
         try
         {
-            var statusBefore = vm.StatusMessage;
-            await vm.ScheduleStartupUpdateCheck(TimeSpan.Zero);
-            vm.SelectedSettingsTab = MainViewModel.AboutSettingsTab;
-            vm.ShowSettingsCommand.Execute(null);
-            await vm.UpdateCheckTask;
+            var statusBefore = vm.Window.StatusMessage;
+            await vm.Settings.ScheduleStartupUpdateCheck(TimeSpan.Zero);
+            vm.Settings.SelectedSettingsTab = SettingsViewModel.AboutSettingsTab;
+            vm.Navigation.ShowSettingsCommand.Execute(null);
+            await vm.Settings.UpdateCheckTask;
             Layout(window);
             Assert.False(Find<Button>(window, "UpdateChipButton").IsEffectivelyVisible);
             Assert.Equal("Could not check for updates", Find<TextBlock>(window, "UpdateStatusText").Text);
             Assert.False(Find<HyperlinkButton>(window, "UpdateReleaseNotesLink").IsEffectivelyVisible);
             Assert.False(Find<HyperlinkButton>(window, "UpdateDownloadPageLink").IsEffectivelyVisible);
-            Assert.Equal(statusBefore, vm.StatusMessage);
-            Assert.False(vm.IsError);
+            Assert.Equal(statusBefore, vm.Window.StatusMessage);
+            Assert.False(vm.Window.IsError);
         }
         finally { window.Close(); }
     }
@@ -680,8 +680,8 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
         window.Show();
         try
         {
-            vm.SelectedSettingsTab = MainViewModel.AboutSettingsTab;
-            vm.ShowSettingsCommand.Execute(null);
+            vm.Settings.SelectedSettingsTab = SettingsViewModel.AboutSettingsTab;
+            vm.Navigation.ShowSettingsCommand.Execute(null);
             Layout(window);
             Assert.False(Find<Button>(window, "UpdateChipButton").IsEffectivelyVisible);
             Assert.False(Find<TextBlock>(window, "UpdateStatusText").IsEffectivelyVisible);
@@ -722,19 +722,19 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
 
         var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800 };
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        vm.UpdateRestartHandler = restart;
-        vm.RequestUpdateClose = window.CloseForUpdate;
+        vm.Settings.UpdateRestartHandler = restart;
+        vm.Settings.RequestUpdateClose = window.CloseForUpdate;
         window.Closed += (_, _) =>
         {
             restart.CompleteShutdown(() =>
             {
                 disposed = true;
-            }, vm.CurrentUpdateOffer);
+            }, vm.Settings.CurrentUpdateOffer);
             closed.SetResult();
         };
         window.Show();
-        vm.ShowAboutCommand.Execute(null);
-        await vm.UpdateCheckTask;
+        vm.Settings.ShowAboutCommand.Execute(null);
+        await vm.Settings.UpdateCheckTask;
         Layout(window);
         var button = Find<Button>(window, "RestartToUpdateButton");
         Assert.True(button.IsEffectivelyVisible);
@@ -742,25 +742,25 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
         Assert.False(Find<Button>(window, "DownloadUpdateButton").IsEffectivelyVisible);
 
         var pending = Path.Combine(_root, "pending-update.json");
-        vm.HasUnsavedRunInput = true;
-        var request = vm.RestartToUpdateCommand.ExecuteAsync(null);
+        vm.Draw.HasUnsavedRunInput = true;
+        var request = vm.Settings.RestartToUpdateCommand.ExecuteAsync(null);
         await consentVerificationStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
         try
         {
             window.Close();
             Assert.True(window.IsVisible);
-            Assert.False(vm.CanCheckForUpdates);
+            Assert.False(vm.Settings.CanCheckForUpdates);
         }
         finally { finishConsentVerification.Set(); }
         await request;
         Layout(window);
         Assert.True(window.IsVisible);
         Assert.False(File.Exists(pending));
-        Assert.Contains("discard changes", vm.StatusMessage);
+        Assert.Contains("discard changes", vm.Window.StatusMessage);
         Assert.Equal(0, launches);
 
-        vm.HasUnsavedRunInput = false;
-        if (consentAfterRefusal) { await vm.RestartToUpdateCommand.ExecuteAsync(null); }
+        vm.Draw.HasUnsavedRunInput = false;
+        if (consentAfterRefusal) { await vm.Settings.RestartToUpdateCommand.ExecuteAsync(null); }
         else { window.Close(); }
         await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(consentAfterRefusal ? 1 : 0, launches);
@@ -803,41 +803,41 @@ public sealed class UpdateCheckWorkflowTests : IDisposable
             (_, _) => Assert.Fail("Unexpected verification"), _ => { Assert.Fail("Unexpected launch"); return 0; });
         using var vm = Create(handler: null);
         var pending = Assert.IsType<PendingUpdate>(running.Consume(["--after-update"]));
-        await vm.RestoreAfterUpdateAsync(running, pending);
+        await vm.Settings.RestoreAfterUpdateAsync(running, pending);
         Assert.False(File.Exists(Path.Combine(_root, "pending-update.json")));
-        Assert.Equal(scenario == "valid", vm.IsOpen);
+        Assert.Equal(scenario == "valid", vm.Series.IsOpen);
 
         if (scenario == "wrong version")
         {
-            Assert.True(vm.IsError);
-            Assert.Equal($"The update to 2.0.0 did not finish. Check the installer log at {log} and retry from Settings > About.", vm.StatusMessage);
-            Assert.Null(vm.UpdatedFrom);
+            Assert.True(vm.Window.IsError);
+            Assert.Equal($"The update to 2.0.0 did not finish. Check the installer log at {log} and retry from Settings > About.", vm.Window.StatusMessage);
+            Assert.Null(vm.Settings.UpdatedFrom);
             Assert.True(File.Exists(cached));
         }
         else
         {
-            Assert.Equal("Updated from 1.0.0", vm.UpdatedFrom);
+            Assert.Equal("Updated from 1.0.0", vm.Settings.UpdatedFrom);
             Assert.False(File.Exists(cached));
             if (scenario is "missing" or "invalid")
             {
-                Assert.True(vm.IsError);
-                Assert.StartsWith("Updated to 2.0.0. Could not reopen the previous series.", vm.StatusMessage);
-                Assert.EndsWith("Use File > Open to try again.", vm.StatusMessage);
+                Assert.True(vm.Window.IsError);
+                Assert.StartsWith("Updated to 2.0.0. Could not reopen the previous series.", vm.Window.StatusMessage);
+                Assert.EndsWith("Use File > Open to try again.", vm.Window.StatusMessage);
             }
             else
             {
-                Assert.False(vm.IsError);
-                Assert.Equal("Updated to 2.0.0.", vm.StatusMessage);
+                Assert.False(vm.Window.IsError);
+                Assert.Equal("Updated to 2.0.0.", vm.Window.StatusMessage);
             }
         }
 
         if (scenario == "valid")
         {
-            Assert.Equal(path, vm.RecentFiles[0]);
-            var row = Assert.Single(vm.VisibleCompetitors, row => !row.IsPlaceholder);
+            Assert.Equal(path, vm.Series.RecentFiles[0]);
+            var row = Assert.Single(vm.Competitors.VisibleCompetitors, row => !row.IsPlaceholder);
             Assert.Equal("SYNTHETIC", row.Surname);
             Assert.Equal("Test", row.FirstName);
-            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
             await using var reopened = new SeriesWorkspace(new SqliteSeriesFileStore());
             Assert.Equal("Synthetic Series", (await reopened.OpenAsync(path)).Values.Name);
         }

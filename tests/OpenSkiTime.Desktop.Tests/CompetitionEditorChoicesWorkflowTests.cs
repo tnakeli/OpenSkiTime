@@ -26,10 +26,10 @@ public partial class DesktopWorkflowTests
                 "Synthetic Fell", 520, 380, 150, "99999/12/26", new(2027, "Synthetic Fell", "FIN", "FIS", "W",
                     new("SYNTHDELEGATE", "Demo", "SWE", "9001", "")));
             await workspace.CreateAsync(path, new("Test", "Synthetic Fell", "Club", date, date, "FIN", "2026/27"), [race]);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null); vm.ShowCompetitionsCommand.Execute(null);
-            vm.SelectedCompetition = Assert.Single(vm.Competitions);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); vm.Navigation.ShowCompetitionsCommand.Execute(null);
+            vm.Competitions.SelectedCompetition = Assert.Single(vm.Series.Competitions);
             var window = new MainWindow { DataContext = vm, Width = 1600, Height = 1000, WindowState = Avalonia.Controls.WindowState.Normal };
             window.Show(); window.UpdateLayout();
 
@@ -58,40 +58,40 @@ public partial class DesktopWorkflowTests
                 x => Assert.Equal(Right(list), Right(x)));
             Assert.Equal(Top(window.FindControl<CheckBox>("SaveTdToAllRacesCheckBox")!), Top(window.FindControl<CheckBox>("SaveCourseToAllRacesCheckBox")!));
 
-            Assert.Equal("150", vm.CompetitionVerticalDrop);
-            vm.CompetitionStartAltitude = "600";
-            Assert.Equal("220", vm.CompetitionVerticalDrop);
-            vm.CompetitionFinishAltitude = "65";
-            Assert.Equal("535", vm.CompetitionVerticalDrop);
-            vm.CompetitionFinishAltitude = "";
-            Assert.Equal("535", vm.CompetitionVerticalDrop);
+            Assert.Equal("150", vm.Competitions.CompetitionVerticalDrop);
+            vm.Competitions.CompetitionStartAltitude = "600";
+            Assert.Equal("220", vm.Competitions.CompetitionVerticalDrop);
+            vm.Competitions.CompetitionFinishAltitude = "65";
+            Assert.Equal("535", vm.Competitions.CompetitionVerticalDrop);
+            vm.Competitions.CompetitionFinishAltitude = "";
+            Assert.Equal("535", vm.Competitions.CompetitionVerticalDrop);
 
             var season = window.FindControl<ComboBox>("CompetitionSeasonInput")!;
             Assert.Equal(["2026", "2027", "2028"], season.Items.OfType<string>());
             Assert.Equal("2027", season.SelectedItem);
             season.SelectedItem = "2028";
-            Assert.Equal("2028", vm.CompetitionSeason);
-            vm.CompetitionDateText = "12.12.2029";
+            Assert.Equal("2028", vm.Competitions.CompetitionSeason);
+            vm.Competitions.CompetitionDateText = "12.12.2029";
             Assert.Equal("2028", season.SelectedItem);
-            Assert.Equal(["2028", "2029", "2030", "2031"], vm.CompetitionSeasonChoices);
+            Assert.Equal(["2028", "2029", "2030", "2031"], vm.Competitions.CompetitionSeasonChoices);
 
             var nations = window.GetVisualDescendants().OfType<AutoCompleteBox>().Where(x => x.IsEffectivelyVisible).ToArray();
             Assert.Equal(["FIN", "SWE"], nations.Select(x => x.Text));
             Assert.All(nations, x => Assert.Same(FisReferenceData.Nations, x.ItemsSource));
 
             // Series: the season is an editable choice; a new start date changes the offered labels, never the value.
-            vm.ShowSeriesCommand.Execute(null); window.UpdateLayout();
+            vm.Navigation.ShowSeriesCommand.Execute(null); window.UpdateLayout();
             var seriesSeason = window.FindControl<ComboBox>("SeriesSeasonInput")!;
             Assert.True(seriesSeason.IsEditable); Assert.Equal("2026/27", seriesSeason.Text);
             Assert.Equal(["2025/26", "2026/27", "2027/28"], seriesSeason.Items.OfType<string>());
-            vm.StartDateText = "01.12.2030"; window.UpdateLayout();
+            vm.Series.StartDateText = "01.12.2030"; window.UpdateLayout();
             Assert.Equal(["2026/27", "2029/30", "2030/31", "2031/32"], seriesSeason.Items.OfType<string>());
-            Assert.Equal("2026/27", vm.Season); Assert.Equal("2026/27", seriesSeason.Text);
+            Assert.Equal("2026/27", vm.Series.Season); Assert.Equal("2026/27", seriesSeason.Text);
             seriesSeason.Text = "2030/31";
-            Assert.Equal("2030/31", vm.Season);
+            Assert.Equal("2030/31", vm.Series.Season);
 
             // The FIS calendar, the series form, its actions and the header row share the page edges.
-            vm.IsSeriesCalendarOpen = true; window.UpdateLayout();
+            vm.Series.IsSeriesCalendarOpen = true; window.UpdateLayout();
             var calendar = Card("SeriesCalendarEventsGrid");
             var saveSeries = window.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Save series"));
             Assert.InRange(calendar.Bounds.Width, 1239, 1241);
@@ -99,7 +99,7 @@ public partial class DesktopWorkflowTests
                 (Control)window.FindControl<Button>("BrowseSeriesCalendarButton")!.Parent! }, x => Assert.Equal(Right(calendar), Right(x)));
             // The calendar season is a choice; a season outside the offered range is added, so it stays selected.
             var calendarSeason = window.FindControl<ComboBox>("SeriesCalendarSeasonInput")!;
-            vm.SeriesCalendarSeason = "2020"; window.UpdateLayout();
+            vm.Series.SeriesCalendarSeason = "2020"; window.UpdateLayout();
             Assert.Contains("2020", calendarSeason.Items.OfType<string>());
             Assert.Equal("2020", calendarSeason.SelectedItem);
             window.Close();

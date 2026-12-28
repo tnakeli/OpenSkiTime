@@ -34,16 +34,16 @@ public sealed class SkiAlpProImportWorkflowTests : IDisposable
         public Task<string?> ChooseSkiAlpProFileAsync() { Asked++; return Task.FromResult(SkiAlpProPath); }
     }
 
-    private async Task<(SeriesWorkspace Workspace, MainViewModel ViewModel, Dialogs Dialogs)> OpenAsync()
+    private async Task<(SeriesWorkspace Workspace, DesktopViewModels ViewModel, Dialogs Dialogs)> OpenAsync()
     {
         var path = Path.Combine(_root, "series.ost");
         var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new Devices.AlgeDecoderFactory());
         var date = new DateOnly(2026, 3, 21);
         await workspace.CreateAsync(path, new("Synthetic", "Test slope", "Test club", date, date, "FIN", "2025/26"));
         var dialogs = new Dialogs { SeriesPath = path, SkiAlpProPath = SkiAlpProTestEvent.TwoRuns().Write(Path.Combine(_root, "source")) };
-        var vm = new MainViewModel(workspace, dialogs, recentSeriesStore: new(_root), uiPreferencesStore: new(_root), reportDefaultsStore: new(_root),
+        var vm = new DesktopViewModels(workspace, dialogs, recentSeriesStore: new(_root), uiPreferencesStore: new(_root), reportDefaultsStore: new(_root),
             timingDeviceCache: new(_root), fisStore: new FisLocalStore(_root));
-        await vm.OpenSeriesCommand.ExecuteAsync(null);
+        await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
         return (workspace, vm, dialogs);
     }
 
@@ -53,15 +53,15 @@ public sealed class SkiAlpProImportWorkflowTests : IDisposable
         var (workspace, vm, dialogs) = await OpenAsync();
         await using var owned = workspace;
         using var disposable = vm;
-        Assert.False(vm.CanUpdateFromSkiAlpPro);
-        Assert.Null(await vm.OpenSkiAlpProAsync());
-        Assert.True(vm.IsError);
+        Assert.False(vm.Series.CanUpdateFromSkiAlpPro);
+        Assert.Null(await vm.Series.OpenSkiAlpProAsync());
+        Assert.True(vm.Window.IsError);
         Assert.Equal(0, dialogs.Asked);
-        vm.AdvancedMode = true;
-        Assert.True(vm.CanUpdateFromSkiAlpPro);
-        await vm.CloseSeriesCommand.ExecuteAsync(null);
-        Assert.False(vm.CanUpdateFromSkiAlpPro);
-        Assert.Null(await vm.OpenSkiAlpProAsync());
+        vm.AuditTrail.AdvancedMode = true;
+        Assert.True(vm.Series.CanUpdateFromSkiAlpPro);
+        await vm.Series.CloseSeriesCommand.ExecuteAsync(null);
+        Assert.False(vm.Series.CanUpdateFromSkiAlpPro);
+        Assert.Null(await vm.Series.OpenSkiAlpProAsync());
         Assert.Equal(0, dialogs.Asked);
     }
 
@@ -75,14 +75,14 @@ public sealed class SkiAlpProImportWorkflowTests : IDisposable
         window.Show();
         try
         {
-            vm.ShowSettingsCommand.Execute(null);
-            vm.SelectedSettingsTab = MainViewModel.AboutSettingsTab;
+            vm.Navigation.ShowSettingsCommand.Execute(null);
+            vm.Settings.SelectedSettingsTab = SettingsViewModel.AboutSettingsTab;
             void Layout() { window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
             Layout();
             var settings = window.GetVisualDescendants().OfType<SettingsView>().Single();
             var button = settings.FindControl<Button>("UpdateFromSkiAlpProButton")!;
             Assert.False(button.IsEffectivelyVisible);
-            vm.AdvancedMode = true;
+            vm.AuditTrail.AdvancedMode = true;
             Layout();
             Assert.True(button.IsEffectivelyVisible);
             Assert.True(button.IsEffectivelyEnabled);
@@ -91,7 +91,7 @@ public sealed class SkiAlpProImportWorkflowTests : IDisposable
             button.BringIntoView(); Layout();
             Save(window, "ski-alp-pro-settings");
 
-            var import = (await vm.OpenSkiAlpProAsync())!;
+            var import = (await vm.Series.OpenSkiAlpProAsync())!;
             var dialog = new SkiAlpProImportDialog { DataContext = import };
             var closed = dialog.ShowDialog(window);
             dialog.UpdateLayout(); Dispatcher.UIThread.RunJobs(); dialog.UpdateLayout();
@@ -127,8 +127,8 @@ public sealed class SkiAlpProImportWorkflowTests : IDisposable
         var (workspace, vm, _) = await OpenAsync();
         await using var owned = workspace;
         using var disposable = vm;
-        vm.AdvancedMode = true;
-        var import = (await vm.OpenSkiAlpProAsync())!;
+        vm.AuditTrail.AdvancedMode = true;
+        var import = (await vm.Series.OpenSkiAlpProAsync())!;
         Assert.False(import.CodexFound);
         Assert.True(import.HasTargetNotice);
         Assert.True(import.IsNewTarget);
@@ -139,10 +139,10 @@ public sealed class SkiAlpProImportWorkflowTests : IDisposable
         await import.ImportCommand.ExecuteAsync(null);
         Assert.True(import.IsDone);
         Assert.False(import.IsError);
-        Assert.Contains("Test import saved", vm.StatusMessage, StringComparison.Ordinal);
-        var competition = Assert.Single(vm.Competitions);
+        Assert.Contains("Test import saved", vm.Window.StatusMessage, StringComparison.Ordinal);
+        var competition = Assert.Single(vm.Series.Competitions);
         Assert.Equal("0592", competition.Values.FisCode);
-        Assert.Equal(competition.Id, vm.DeskCompetition?.Id);
+        Assert.Equal(competition.Id, vm.Competitors.DeskCompetition?.Id);
     }
 
     [AvaloniaFact]
@@ -151,13 +151,13 @@ public sealed class SkiAlpProImportWorkflowTests : IDisposable
         var (workspace, vm, dialogs) = await OpenAsync();
         await using var owned = workspace;
         using var disposable = vm;
-        vm.AdvancedMode = true;
-        await (await vm.OpenSkiAlpProAsync())!.ImportCommand.ExecuteAsync(null);
-        var target = vm.Competitions.Single();
+        vm.AuditTrail.AdvancedMode = true;
+        await (await vm.Series.OpenSkiAlpProAsync())!.ImportCommand.ExecuteAsync(null);
+        var target = vm.Series.Competitions.Single();
         // The replaced timing is open in the timing view.
-        await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(target, 1));
+        await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(target, 1));
 
-        var import = (await vm.OpenSkiAlpProAsync())!;
+        var import = (await vm.Series.OpenSkiAlpProAsync())!;
         Assert.True(import.CodexFound);
         Assert.Equal(target.Id, import.Target!.Competition!.Id);
         Assert.True(import.NeedsConfirmation);
@@ -179,14 +179,14 @@ public sealed class SkiAlpProImportWorkflowTests : IDisposable
         Assert.Single(Directory.GetFiles(_root, "series.before-import-*.ost"));
         Assert.Single((await workspace.ReadStartListsAsync(target.Id)).Revisions);
         // The timing view works on the new list, not on the replaced one.
-        await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
-        Assert.False(vm.IsError, vm.StatusMessage);
-        Assert.Equal(6, vm.TimingRows.Count);
+        await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(), 1));
+        Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+        Assert.Equal(6, vm.Timing.TimingRows.Count);
 
         // A file that cannot be read shows why and opens nothing.
         dialogs.SkiAlpProPath = Path.Combine(_root, "missing.scdb");
-        Assert.Null(await vm.OpenSkiAlpProAsync());
-        Assert.True(vm.IsError);
+        Assert.Null(await vm.Series.OpenSkiAlpProAsync());
+        Assert.True(vm.Window.IsError);
     }
 
     private static async Task WaitAsync(Func<bool> condition)

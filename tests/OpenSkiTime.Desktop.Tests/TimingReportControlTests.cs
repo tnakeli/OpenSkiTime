@@ -22,12 +22,12 @@ public partial class DesktopWorkflowTests
         var vm = NewExtraImpulseViewModel(f, http, preferences: preferences);
         try
         {
-            vm.LoadUiPreferences();
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
-            vm.ReportReviewed = true; vm.ReportCertified = true;
-            Assert.True(await vm.FlushTimingReportAsync());
-            await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
+            vm.AuditTrail.LoadUiPreferences();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.TimingReport.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
+            vm.TimingReport.ReportReviewed = true; vm.TimingReport.ReportCertified = true;
+            Assert.True(await vm.TimingReport.FlushTimingReportAsync());
+            await vm.TimingReport.SaveTimingReportXmlCommand.ExecuteAsync(null);
             var expected = Assert.Single(await f.Workspace.ReadApprovedTimingReportsAsync(f.CompetitionId)).Xml;
             var race = new { competition = f.CompetitionId };
             await using var client = new RaceClient(local, channel);
@@ -53,28 +53,28 @@ public partial class DesktopWorkflowTests
             Assert.False(draft.CertifyFis);
             // These readings have the original values and different sources. The operator certifies this draft on
             // the desktop. Its approval must point to it, including when a client later exports the identical XML.
-            await vm.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
-            vm.ReportReviewed = true; vm.ReportCertified = true;
-            await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage + " / " + vm.ReportValidation);
+            await vm.TimingReport.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
+            vm.TimingReport.ReportReviewed = true; vm.TimingReport.ReportCertified = true;
+            await vm.TimingReport.SaveTimingReportXmlCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage + " / " + vm.TimingReport.ReportValidation);
             var latest = (await f.Workspace.ReadApprovedTimingReportsAsync(f.CompetitionId))[^1];
             Assert.Equal(expected, latest.Xml);
             Assert.Equal((await f.Workspace.ReadTimingReportAsync(f.CompetitionId))!.Revision, latest.DraftRevision);
             var export = new { request_id = Guid.NewGuid(), basis = (await client.CallAsync("report.missing", race)).Basis!,
                 race.competition, revision = latest.Revision, path = Path.Combine(f.Folder, "certified.xml") };
             await client.CallAsync("report.export", export, expectApproval: true);
-            vm.RefreshApproval();
-            await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
+            vm.Control.RefreshApproval();
+            await vm.Control.ApproveRequestCommand.ExecuteAsync(vm.Control.Approval);
             await client.CallAsync("requests.wait", new { export.request_id, seconds = 10 });
             Assert.Equal(expected, await File.ReadAllBytesAsync(export.path));
             var request = new { request_id = Guid.NewGuid(), basis = (await client.CallAsync("report.missing", race)).Basis!,
                 race.competition, scenario = "ValidateOnly" };
             await client.CallAsync("report.test", request, expectApproval: true);
             Assert.Empty(handler.Calls);
-            vm.RefreshApproval();
-            Assert.True(vm.SkipApprovals);
-            Assert.Contains("Agent · Sync · 11:00:00.0000", vm.Approval!.Preview, StringComparison.Ordinal);
-            await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
+            vm.Control.RefreshApproval();
+            Assert.True(vm.Control.SkipApprovals);
+            Assert.Contains("Agent · Sync · 11:00:00.0000", vm.Control.Approval!.Preview, StringComparison.Ordinal);
+            await vm.Control.ApproveRequestCommand.ExecuteAsync(vm.Control.Approval);
             var sent = await client.CallAsync("requests.wait", new { request.request_id, seconds = 10 });
             Assert.Equal("received", sent.Result!.Value.GetProperty("state").GetString());
             Assert.Equal(expected, Assert.Single(handler.Calls).File);
@@ -84,7 +84,7 @@ public partial class DesktopWorkflowTests
         }
         finally
         {
-            await vm.PrepareWindowCloseAsync();
+            await vm.Window.PrepareWindowCloseAsync();
             vm.Dispose();
             await f.Workspace.DisposeAsync();
             Directory.Delete(f.Folder, true);

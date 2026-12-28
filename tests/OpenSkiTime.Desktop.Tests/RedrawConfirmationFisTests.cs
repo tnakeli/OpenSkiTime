@@ -33,23 +33,23 @@ public partial class DesktopWorkflowTests
             }
             await SaveCachedFisPointsAsync(workspace, cache);
             var dialogs = new RedrawCountingDialogs { NewPath = file, OpenPath = file, BackupPath = file + ".backup" };
-            using var vm = new MainViewModel(workspace, dialogs, new EntryExchangeStub(), cache, recentSeriesStore: new RecentSeriesStore(root));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions[0], 1));
+            using var vm = new DesktopViewModels(workspace, dialogs, new EntryExchangeStub(), cache, recentSeriesStore: new RecentSeriesStore(root));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions[0], 1));
 
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.Equal(0, dialogs.Asked);
             var saved = Assert.Single((await workspace.ReadStartListsAsync(competition.Id)).Revisions);
 
             dialogs.Answer = false;
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
             Assert.Equal(1, dialogs.Asked);
             Assert.Equal(saved.Revision, Assert.Single((await workspace.ReadStartListsAsync(competition.Id)).Revisions).Revision);
 
             dialogs.Answer = true;
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.Equal(2, dialogs.Asked);
             Assert.Equal(saved.Revision + 1, (await workspace.ReadStartListsAsync(competition.Id)).Revisions.Max(x => x.Revision));
             await workspace.CloseAsync();

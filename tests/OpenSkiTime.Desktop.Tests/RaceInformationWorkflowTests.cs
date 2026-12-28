@@ -24,20 +24,20 @@ public partial class DesktopWorkflowTests
             var series = await workspace.CreateAsync(path, new("Test", "Test place", "Club", date, date, "FIN", "2026/27"));
             series = await workspace.SaveCompetitionAsync(null, new("Test", "SL W", date, Discipline.Slalom, RaceType.Fis, 1, 0, "0034"), series.Revision);
             var id = series.Competitions[0].Id;
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null); await vm.ShowResultsCommand.ExecuteAsync(null); await vm.LoadResultsCommand.ExecuteAsync(null);
-            vm.ResultsRuns[0].Snow = "Hard"; vm.ResultsRuns[0].AddForerunnerCommand.Execute(null);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); await vm.Navigation.ShowResultsCommand.ExecuteAsync(null); await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+            vm.RaceSetup.ResultsRuns[0].Snow = "Hard"; vm.RaceSetup.ResultsRuns[0].AddForerunnerCommand.Execute(null);
             SavedRaceInformation? saved = null;
             for (var i = 0; i < 30 && saved is null; i++) { await Task.Delay(100); saved = await workspace.ReadRaceInformationAsync(id); }
             Assert.NotNull(saved); Assert.Equal("Hard", saved.Values.Runs[0].Weather!.Snow);
             Assert.Equal("", Assert.Single(saved.Values.Runs[0].Forerunners!).Person.FirstName);
-            vm.ResultsRuns[0].Gates = "invalid"; vm.ResultsRuns[0].Snow = "Soft";
-            Assert.False(await vm.FlushRaceInformationAsync()); Assert.Contains("Not saved", vm.RaceInformationStatus);
+            vm.RaceSetup.ResultsRuns[0].Gates = "invalid"; vm.RaceSetup.ResultsRuns[0].Snow = "Soft";
+            Assert.False(await vm.RaceSetup.FlushRaceInformationAsync()); Assert.Contains("Not saved", vm.RaceSetup.RaceInformationStatus);
             Assert.Equal("Hard", (await workspace.ReadRaceInformationAsync(id))!.Values.Runs[0].Weather!.Snow);
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            Assert.True(vm.IsError); Assert.Equal("invalid", vm.ResultsRuns[0].Gates);
-            vm.ResultsRuns[0].Gates = "45"; Assert.True(await vm.FlushRaceInformationAsync());
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            Assert.True(vm.Window.IsError); Assert.Equal("invalid", vm.RaceSetup.ResultsRuns[0].Gates);
+            vm.RaceSetup.ResultsRuns[0].Gates = "45"; Assert.True(await vm.RaceSetup.FlushRaceInformationAsync());
             await workspace.BackupAsync(path + ".bak"); await workspace.CloseAsync(); await workspace.OpenAsync(path + ".bak");
             saved = await workspace.ReadRaceInformationAsync(id);
             Assert.Equal("Soft", saved!.Values.Runs[0].Weather!.Snow); Assert.Equal(45, saved.Values.Runs[0].Gates);
@@ -50,25 +50,25 @@ public partial class DesktopWorkflowTests
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         var window = new Window();
-        using var vm = new MainViewModel(workspace, new AvaloniaFileDialogs(window));
+        using var vm = new DesktopViewModels(workspace, new AvaloniaFileDialogs(window));
         var first = new ApprovedResult(Guid.NewGuid(), Guid.NewGuid(), 1, Guid.NewGuid(), null,
             "synthetic", DateTimeOffset.UnixEpoch, "Synthetic TD", "FIN9991.xml", [1], 0m, 0m);
         var second = first with { Id = Guid.NewGuid(), CompetitionId = Guid.NewGuid(), XmlFileName = "FIN9992.xml" };
-        Assert.False(vm.CanSendToFis); Assert.True(vm.NoSubmissionOutcome);
-        vm.SelectedResultApproval = first;
-        vm.ResultSubmissionId = "00000000-0000-0000-0000-000000000123";
-        vm.ResultSubmissionOutcome = new FisUploadOutcome(FisUploadTone.Progress, "First upload pending", "", "", true, "TEST", vm.ResultSubmissionId,
+        Assert.False(vm.Results.CanSendToFis); Assert.True(vm.Results.NoSubmissionOutcome);
+        vm.Results.SelectedResultApproval = first;
+        vm.Results.ResultSubmissionId = "00000000-0000-0000-0000-000000000123";
+        vm.Results.ResultSubmissionOutcome = new FisUploadOutcome(FisUploadTone.Progress, "First upload pending", "", "", true, "TEST", vm.Results.ResultSubmissionId,
             "FIN9991.xml", "10:00:00", "", [], [], "First response");
-        Assert.True(vm.CanCheckResultsSubmission); Assert.True(vm.HasSubmissionOutcome);
-        vm.IsSubmissionBusy = true; Assert.False(vm.CanCheckResultsSubmission);
-        vm.IsSubmissionBusy = false;
-        vm.SelectedResultApproval = second;
-        Assert.Equal("", vm.ResultSubmissionId); Assert.Null(vm.ResultSubmissionOutcome);
-        Assert.False(vm.CanCheckResultsSubmission);
-        vm.SelectedResultApproval = first;
-        Assert.Equal("First upload pending", vm.ResultSubmissionOutcome!.Title); Assert.Equal("First response", vm.ResultSubmissionOutcome.RawResponse);
-        Assert.True(vm.CanCheckResultsSubmission);
-        vm.SelectedResultApproval = null; Assert.Null(vm.ResultSubmissionOutcome);
+        Assert.True(vm.Results.CanCheckResultsSubmission); Assert.True(vm.Results.HasSubmissionOutcome);
+        vm.Results.IsSubmissionBusy = true; Assert.False(vm.Results.CanCheckResultsSubmission);
+        vm.Results.IsSubmissionBusy = false;
+        vm.Results.SelectedResultApproval = second;
+        Assert.Equal("", vm.Results.ResultSubmissionId); Assert.Null(vm.Results.ResultSubmissionOutcome);
+        Assert.False(vm.Results.CanCheckResultsSubmission);
+        vm.Results.SelectedResultApproval = first;
+        Assert.Equal("First upload pending", vm.Results.ResultSubmissionOutcome!.Title); Assert.Equal("First response", vm.Results.ResultSubmissionOutcome.RawResponse);
+        Assert.True(vm.Results.CanCheckResultsSubmission);
+        vm.Results.SelectedResultApproval = null; Assert.Null(vm.Results.ResultSubmissionOutcome);
     }
 
     [AvaloniaFact]
@@ -84,42 +84,42 @@ public partial class DesktopWorkflowTests
             var series = await workspace.CreateAsync(path, new("Test", "Test location", "Test club", date, date, "FIN", "2026/27"));
             series = await workspace.SaveCompetitionAsync(null, new("First", "SL1", date, Discipline.Slalom, RaceType.Fis, 2, 0, "0034", CourseName: "Existing course"), series.Revision);
             series = await workspace.SaveCompetitionAsync(null, new("Second", "SL2", date, Discipline.Slalom, RaceType.Fis, 1, 0, "0035"), series.Revision);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null); await vm.ShowResultsCommand.ExecuteAsync(null);
-            await vm.LoadResultsCommand.ExecuteAsync(null);
-            Assert.Equal(2, vm.ResultsRuns.Count); Assert.Equal("Test location", vm.WeatherLocation);
-            var first = vm.ResultsCompetition!;
-            vm.ResultsCategory = "FIS";
-            var window = new Window { Width = 1366, Height = 900, Content = new ResultsView { DataContext = vm } };
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); await vm.Navigation.ShowResultsCommand.ExecuteAsync(null);
+            await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+            Assert.Equal(2, vm.RaceSetup.ResultsRuns.Count); Assert.Equal("Test location", vm.RaceSetup.WeatherLocation);
+            var first = vm.Results.ResultsCompetition!;
+            vm.Results.ResultsCategory = "FIS";
+            var window = new Window { Width = 1366, Height = 900, Content = new ResultsView { DataContext = vm.Results } };
             window.Show(); window.UpdateLayout();
             window.GetVisualDescendants().OfType<TabControl>().Single(x => x.Name == "ResultsTabs").SelectedIndex = 2;
             window.UpdateLayout();
-            var jury = window.GetVisualDescendants().OfType<DataGrid>().Single(x => ReferenceEquals(x.ItemsSource, vm.ResultsJury));
+            var jury = window.GetVisualDescendants().OfType<DataGrid>().Single(x => ReferenceEquals(x.ItemsSource, vm.RaceSetup.ResultsJury));
             jury.SelectedIndex = 0; jury.CurrentColumn = jury.Columns.Single(x => Equals(x.Header, "SURNAME"));
             Assert.True(jury.BeginEdit()); window.UpdateLayout();
             jury.GetVisualDescendants().OfType<TextBox>().Single().Text = "Delegate";
-            Assert.True(jury.CommitEdit()); Assert.Equal("Delegate", vm.ResultsJury[0].LastName);
+            Assert.True(jury.CommitEdit()); Assert.Equal("Delegate", vm.RaceSetup.ResultsJury[0].LastName);
             window.Close();
-            vm.ResultsJury[0].FirstName = "Test"; vm.ResultsJury[0].Nation = "FIN";
-            vm.ResultsRuns[0].AddForerunnerCommand.Execute(null);
-            vm.ResultsRuns[0].Forerunners[0].FirstName = "Test"; vm.ResultsRuns[0].Forerunners[0].LastName = "RUNNER";
-            vm.ResultsRuns[0].Forerunners[0].Nation = "FIN";
-            vm.ResultsRuns[1].Snow = "Hard";
-            vm.ResultsCompetition = vm.FisCompetitions.Single(x => x.Id != first.Id);
-            await vm.LoadResultsCommand.ExecuteAsync(null);
-            Assert.Single(vm.ResultsRuns); Assert.Equal("", vm.ResultsJury[0].LastName);
-            vm.ResultsCompetition = first; await vm.LoadResultsCommand.ExecuteAsync(null);
-            Assert.Equal("Delegate", vm.ResultsJury[0].LastName); Assert.Equal("Hard", vm.ResultsRuns[1].Snow);
-            Assert.True(await vm.FlushRaceInformationAsync());
-            Assert.Contains("saved", vm.RaceInformationStatus, StringComparison.OrdinalIgnoreCase);
+            vm.RaceSetup.ResultsJury[0].FirstName = "Test"; vm.RaceSetup.ResultsJury[0].Nation = "FIN";
+            vm.RaceSetup.ResultsRuns[0].AddForerunnerCommand.Execute(null);
+            vm.RaceSetup.ResultsRuns[0].Forerunners[0].FirstName = "Test"; vm.RaceSetup.ResultsRuns[0].Forerunners[0].LastName = "RUNNER";
+            vm.RaceSetup.ResultsRuns[0].Forerunners[0].Nation = "FIN";
+            vm.RaceSetup.ResultsRuns[1].Snow = "Hard";
+            vm.Results.ResultsCompetition = vm.Series.FisCompetitions.Single(x => x.Id != first.Id);
+            await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+            Assert.Single(vm.RaceSetup.ResultsRuns); Assert.Equal("", vm.RaceSetup.ResultsJury[0].LastName);
+            vm.Results.ResultsCompetition = first; await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+            Assert.Equal("Delegate", vm.RaceSetup.ResultsJury[0].LastName); Assert.Equal("Hard", vm.RaceSetup.ResultsRuns[1].Snow);
+            Assert.True(await vm.RaceSetup.FlushRaceInformationAsync());
+            Assert.Contains("saved", vm.RaceSetup.RaceInformationStatus, StringComparison.OrdinalIgnoreCase);
             var saved = (await workspace.ReadRaceInformationAsync(first.Id))!;
             Assert.Single(saved.Values.Runs[0].Forerunners!); Assert.Equal("Existing course", saved.Values.Runs[0].Course);
-            using var fresh = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var fresh = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await fresh.OpenSeriesCommand.ExecuteAsync(null); await fresh.ShowResultsCommand.ExecuteAsync(null);
-            await fresh.LoadResultsCommand.ExecuteAsync(null);
-            Assert.Equal("Hard", fresh.ResultsRuns[1].Snow); Assert.Equal("DELEGATE", fresh.ResultsJury[0].LastName);
+            await fresh.Series.OpenSeriesCommand.ExecuteAsync(null); await fresh.Navigation.ShowResultsCommand.ExecuteAsync(null);
+            await fresh.Results.LoadResultsCommand.ExecuteAsync(null);
+            Assert.Equal("Hard", fresh.RaceSetup.ResultsRuns[1].Snow); Assert.Equal("DELEGATE", fresh.RaceSetup.ResultsJury[0].LastName);
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -223,11 +223,11 @@ public partial class DesktopWorkflowTests
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         var window = new Window { Width = 1366, Height = 900 };
-        using var vm = new MainViewModel(workspace, new AvaloniaFileDialogs(window));
+        using var vm = new DesktopViewModels(workspace, new AvaloniaFileDialogs(window));
         var run = new RaceRunEditor(new(1, new("", "", "")));
-        vm.ResultsRuns.Add(run);
-        vm.SelectedWeatherHour = new(new DateTime(2026, 10, 2, 10, 0, 0), "Europe/Helsinki", 3.5m, 0, "Synthetic source", DateTimeOffset.UnixEpoch);
-        window.Content = new RaceInformationView { DataContext = vm };
+        vm.RaceSetup.ResultsRuns.Add(run);
+        vm.RaceSetup.SelectedWeatherHour = new(new DateTime(2026, 10, 2, 10, 0, 0), "Europe/Helsinki", 3.5m, 0, "Synthetic source", DateTimeOffset.UnixEpoch);
+        window.Content = new RaceInformationView { DataContext = vm.RaceSetup };
         window.Show(); window.UpdateLayout();
         var button = window.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Apply to Run 1"));
         Assert.NotNull(button.Command); Assert.Same(run, button.CommandParameter); Assert.True(button.IsEnabled);

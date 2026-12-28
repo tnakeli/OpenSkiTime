@@ -80,14 +80,14 @@ public partial class DesktopWorkflowTests
         => ((await f.Workspace.ReadTimingAsync(f.List.Id)).Audit.Count, (await f.Workspace.ReadTimingReportHistoryAsync(f.CompetitionId)).Count,
             (await f.Workspace.ReadApprovedTimingReportsAsync(f.CompetitionId)).Count);
 
-    private static MainViewModel NewExtraImpulseViewModel(ExtraImpulseFixture f, HttpClient http, bool automaticBackups = false,
+    private static DesktopViewModels NewExtraImpulseViewModel(ExtraImpulseFixture f, HttpClient http, bool automaticBackups = false,
         UiPreferencesStore? preferences = null)
     {
-        var vm = new MainViewModel(f.Workspace, new FileDialogsStub { OpenPath = f.File, NewPath = f.File, BackupPath = f.File + ".backup" },
+        var vm = new DesktopViewModels(f.Workspace, new FileDialogsStub { OpenPath = f.File, NewPath = f.File, BackupPath = f.File + ".backup" },
             fisStore: new FisLocalStore(f.Folder, new ReportSettingsCredential(), f.Token), recentSeriesStore: new RecentSeriesStore(f.Folder),
             reportDefaultsStore: new TimingReportDefaultsStore(f.Folder), submissionHttp: http, uiPreferencesStore: preferences,
             backupPreferencesStore: automaticBackups ? new AutomaticBackupPreferencesStore(f.Folder) : null);
-        vm.TimingOperator = "Synthetic operator";
+        vm.Timing.TimingOperator = "Synthetic operator";
         return vm;
     }
 
@@ -100,17 +100,17 @@ public partial class DesktopWorkflowTests
             using var handler = new FisHandler(_ => throw new InvalidOperationException("Save to XML never sends."));
             using var http = new HttpClient(handler);
             using var vm = NewExtraImpulseViewModel(f, http);
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
-            vm.ReportReviewed = true; vm.ReportCertified = true; await vm.FlushTimingReportAsync();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.TimingReport.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
+            vm.TimingReport.ReportReviewed = true; vm.TimingReport.ReportCertified = true; await vm.TimingReport.FlushTimingReportAsync();
             await f.Workspace.Timing!.SelectRunAsync(f.List.Id);
             var before = await ExtraImpulseStateAsync(f);
             Assert.Equal(0, before.Approvals);
 
-            await vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage + " / " + vm.ReportValidation);
-            Assert.Contains("revision 1", vm.ReportStatus, StringComparison.Ordinal);
-            Assert.DoesNotContain("Unassigned", vm.ReportValidation, StringComparison.Ordinal);
+            await vm.TimingReport.SaveTimingReportXmlCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage + " / " + vm.TimingReport.ReportValidation);
+            Assert.Contains("revision 1", vm.TimingReport.ReportStatus, StringComparison.Ordinal);
+            Assert.DoesNotContain("Unassigned", vm.TimingReport.ReportValidation, StringComparison.Ordinal);
             // Nothing was ignored: no audit row, no new draft revision; the impulses stay in Timestamps as they were.
             Assert.Equal((before.Audit, before.Drafts, 1), await ExtraImpulseStateAsync(f));
             Assert.Equal(2, f.Workspace.Timing.Snapshot!.Observations.Count(x => x.State == "Unassigned"));
@@ -127,13 +127,13 @@ public partial class DesktopWorkflowTests
             using var handler = new FisHandler(call => FisJson(FisAnswer(call.FileName!, "processed", "File successfully saved!", test: true, codex: "9991")));
             using var http = new HttpClient(handler);
             using var vm = NewExtraImpulseViewModel(f, http);
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
-            vm.ReportReviewed = true; vm.ReportCertified = true; await vm.FlushTimingReportAsync();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.TimingReport.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
+            vm.TimingReport.ReportReviewed = true; vm.TimingReport.ReportCertified = true; await vm.TimingReport.FlushTimingReportAsync();
             await f.Workspace.Timing!.SelectRunAsync(f.List.Id);
-            vm.FisUploadTestMode = true;
+            vm.Results.FisUploadTestMode = true;
             var before = await ExtraImpulseStateAsync(f);
-            await vm.SendTimingReportToFisCommand.ExecuteAsync(null);
+            await vm.TimingReport.SendTimingReportToFisCommand.ExecuteAsync(null);
             var call = Assert.Single(handler.Calls);
             var approved = Assert.Single(await f.Workspace.ReadApprovedTimingReportsAsync(f.CompetitionId));
             Assert.Equal(approved.Xml, call.File!.Where(b => b != (byte)13).ToArray());
@@ -143,8 +143,8 @@ public partial class DesktopWorkflowTests
             Assert.Equal(RequestEvent.ResponseReceived, send.Last);
             Assert.True(send.Result!.Test);
             Assert.Equal((before.Audit, before.Drafts, 1), await ExtraImpulseStateAsync(f));
-            Assert.False(vm.ReportSubmissionOutcome!.IsError, vm.ReportSubmissionOutcome.Title);
-            Assert.False(vm.IsReportBusy); Assert.False(vm.IsReportSubmitting);
+            Assert.False(vm.TimingReport.ReportSubmissionOutcome!.IsError, vm.TimingReport.ReportSubmissionOutcome.Title);
+            Assert.False(vm.TimingReport.IsReportBusy); Assert.False(vm.TimingReport.IsReportSubmitting);
         }
         finally { await f.Workspace.DisposeAsync(); Directory.Delete(f.Folder, true); }
     }

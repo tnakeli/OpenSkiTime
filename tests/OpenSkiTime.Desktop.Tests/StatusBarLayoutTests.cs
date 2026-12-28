@@ -35,18 +35,18 @@ public sealed class StatusBarLayoutTests
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         var window = new MainWindow { Width = 980, Height = 680, WindowState = WindowState.Normal };
-        using var vm = new MainViewModel(workspace, new AvaloniaFileDialogs(window));
+        using var vm = new DesktopViewModels(workspace, new AvaloniaFileDialogs(window));
         window.DataContext = vm;
         window.Show();
         try
         {
-            vm.ActiveSection = WorkspaceSection.Timing;
+            vm.Navigation.ActiveSection = WorkspaceSection.Timing;
             var row = Row();
-            vm.TimingRows.Add(row);
-            vm.SelectTimingBibs([12], 12);
-            vm.TimingSummary = "24 starters · 3 on course · 18 finished";
-            vm.IsTimingConnected = captureLabel;
-            vm.StatusMessage = message;
+            vm.Timing.TimingRows.Add(row);
+            vm.Timing.SelectTimingBibs([12], 12);
+            vm.Timing.TimingSummary = "24 starters · 3 on course · 18 finished";
+            vm.Timing.IsTimingConnected = captureLabel;
+            vm.Window.StatusMessage = message;
             Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
 
             var bar = window.GetVisualDescendants().OfType<Border>().Single(x => x.Classes.Contains("statusBar"));
@@ -54,13 +54,13 @@ public sealed class StatusBarLayoutTests
             var selected = window.FindControl<TextBlock>("SelectedTimingCompetitor")!;
             var summary = window.FindControl<TextBlock>("TimingSummaryText")!;
             Assert.True(selected.IsEffectivelyVisible); Assert.True(summary.IsEffectivelyVisible);
-            Assert.Equal(vm.SelectedTimingIdentity, selected.GetValue(Avalonia.Automation.AutomationProperties.NameProperty));
+            Assert.Equal(vm.Timing.SelectedTimingIdentity, selected.GetValue(Avalonia.Automation.AutomationProperties.NameProperty));
 
             var barBounds = Bounds(bar, window);
             var parts = new List<(string Name, Rect Rect)> { ("feedback", Bounds(feedback, window)), ("selected", Bounds(selected, window)), ("summary", Bounds(summary, window)) };
             if (captureLabel)
             {
-                var label = window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Text == vm.TimingCaptureLabel && x.IsEffectivelyVisible);
+                var label = window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Text == vm.Timing.TimingCaptureLabel && x.IsEffectivelyVisible);
                 parts.Add(("capture", Bounds(label, window)));
             }
             foreach (var (name, rect) in parts)
@@ -84,25 +84,25 @@ public sealed class StatusBarLayoutTests
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         var window = new MainWindow { Width = 980, Height = 680, WindowState = WindowState.Normal };
-        using var vm = new MainViewModel(workspace, new AvaloniaFileDialogs(window));
+        using var vm = new DesktopViewModels(workspace, new AvaloniaFileDialogs(window));
         window.DataContext = vm;
         window.Show();
         try
         {
-            vm.ActiveSection = WorkspaceSection.Timing;
-            vm.TimingRows.Add(Row());
-            vm.SelectTimingBibs([12], 12);
-            vm.TimingSummary = "TRAINING · 240 starters · 31 on course · 180 finished · 12 not started · 17 disqualified";
-            vm.TimingConnection = "Not receiving · " + string.Join(" ", Enumerable.Repeat("no signal from the timing device on COM3 for 45 seconds", 8));
-            vm.IsTimingConnected = true;
-            vm.AutomaticBackupStatusText = "Automatic backup is overdue: the last backup was made yesterday";
-            vm.AutomaticBackupWarning = true;
-            vm.StatusMessage = LongMessage;
+            vm.Navigation.ActiveSection = WorkspaceSection.Timing;
+            vm.Timing.TimingRows.Add(Row());
+            vm.Timing.SelectTimingBibs([12], 12);
+            vm.Timing.TimingSummary = "TRAINING · 240 starters · 31 on course · 180 finished · 12 not started · 17 disqualified";
+            vm.Timing.TimingConnection = "Not receiving · " + string.Join(" ", Enumerable.Repeat("no signal from the timing device on COM3 for 45 seconds", 8));
+            vm.Timing.IsTimingConnected = true;
+            vm.Window.AutomaticBackupStatusText = "Automatic backup is overdue: the last backup was made yesterday";
+            vm.Window.AutomaticBackupWarning = true;
+            vm.Window.StatusMessage = LongMessage;
             Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
 
             var bar = window.GetVisualDescendants().OfType<Border>().Single(x => x.Classes.Contains("statusBar"));
             var feedback = window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Text == LongMessage);
-            var label = window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Text == vm.TimingCaptureLabel && x.IsEffectivelyVisible);
+            var label = window.GetVisualDescendants().OfType<TextBlock>().Single(x => x.Text == vm.Timing.TimingCaptureLabel && x.IsEffectivelyVisible);
             var backup = window.FindControl<TextBlock>("AutomaticBackupStatusText")!;
             var selected = window.FindControl<TextBlock>("SelectedTimingCompetitor")!;
             var summary = window.FindControl<TextBlock>("TimingSummaryText")!;
@@ -135,13 +135,13 @@ public sealed class StatusBarLayoutTests
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         var window = new MainWindow { Width = 980, Height = 680, WindowState = WindowState.Normal };
-        using var vm = new MainViewModel(workspace, new AvaloniaFileDialogs(window));
+        using var vm = new DesktopViewModels(workspace, new AvaloniaFileDialogs(window));
         window.DataContext = vm;
         window.Show();
         try
         {
-            vm.ActiveSection = WorkspaceSection.Settings;
-            vm.StatusMessage = LongMessage;
+            vm.Navigation.ActiveSection = WorkspaceSection.Settings;
+            vm.Window.StatusMessage = LongMessage;
             Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
             Assert.False(window.FindControl<TextBlock>("SelectedTimingCompetitor")!.IsEffectivelyVisible);
             Assert.False(window.FindControl<TextBlock>("TimingSummaryText")!.IsEffectivelyVisible);

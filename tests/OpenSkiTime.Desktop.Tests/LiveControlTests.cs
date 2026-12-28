@@ -34,17 +34,17 @@ public partial class DesktopWorkflowTests
             var competition = Assert.Single(series.Competitions).Id;
             await workspace.SaveDeskRowAsync(null, new("TEST", "Synthetic", 2000, null, "FIN", "Test Club", Gender.Female),
                 competition, true, null, series.Revision);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 recentSeriesStore: new RecentSeriesStore(folder.FullName), uiPreferencesStore: preferences);
             LiveControlSession? session = null;
-            vm.LaunchLivePanel = name =>
+            vm.Live.LaunchLivePanel = name =>
             {
                 session = new(new RadioSettingsStore(Path.Combine(local, "radio.json")));
                 var connection = new PanelConnection(name, session);
                 panels.Add((connection, Task.Run(connection.RunAsync)));
             };
-            vm.LoadUiPreferences();
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            vm.AuditTrail.LoadUiPreferences();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
             await using var client = new RaceClient(local, "mcp");
             await client.InitializeAsync();
             async Task<string?> Basis() => (await client.CallAsync("live.status", new { })).Basis;
@@ -52,18 +52,18 @@ public partial class DesktopWorkflowTests
             await Open();
             var entries = new { request_id = Guid.NewGuid(), basis = await Basis(), competition };
             await client.CallAsync("live.entries", entries, expectApproval: true);
-            vm.RefreshApproval();
-            await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
+            vm.Control.RefreshApproval();
+            await vm.Control.ApproveRequestCommand.ExecuteAsync(vm.Control.Approval);
             await client.CallAsync("requests.wait", new { entries.request_id, seconds = 10 });
             Assert.Single(session!.PreDraw!.Entries);
             await Open();
             Assert.Single(session.PreDraw.Entries);
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
             await Open();
             Assert.Equal(2, panels.Count);
             Assert.False(session.PreDraw!.EntriesPublished);
             Assert.Empty(session.PreDraw.Entries);
-            await vm.PrepareWindowCloseAsync();
+            await vm.Window.PrepareWindowCloseAsync();
         }
         finally
         {
@@ -94,11 +94,11 @@ public partial class DesktopWorkflowTests
         Task? running = null;
         var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
-        vm.LaunchLivePanel = name =>
+        vm.Live.LaunchLivePanel = name =>
         {
             var form = new PanelViewModel(session);
-            form.Initialize(new(vm.LiveLocalEndpoint, vm.LiveCloudEndpoint, vm.LiveFisHttpsEndpoint,
-                vm.LiveFisTcpHost, vm.LiveFisTcpPort, "", false, "Asia/Tokyo"));
+            form.Initialize(new(vm.Live.LiveLocalEndpoint, vm.Live.LiveCloudEndpoint, vm.Live.LiveFisHttpsEndpoint,
+                vm.Live.LiveFisTcpHost, vm.Live.LiveFisTcpPort, "", false, "Asia/Tokyo"));
             connection = new(name, session);
             connection.Received += input =>
             {
@@ -110,11 +110,11 @@ public partial class DesktopWorkflowTests
         };
         try
         {
-            vm.LoadUiPreferences();
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
-            vm.LiveLocalEndpoint = $"http://localhost:{ProcessFixture.Port()}";
-            vm.LiveTimeZone = "UTC";
+            vm.AuditTrail.LoadUiPreferences();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(), 1));
+            vm.Live.LiveLocalEndpoint = $"http://localhost:{ProcessFixture.Port()}";
+            vm.Live.LiveTimeZone = "UTC";
             await using var client = new RaceClient(local, channel);
             await client.InitializeAsync();
             var competition = f.CompetitionId;
@@ -125,33 +125,33 @@ public partial class DesktopWorkflowTests
             var detached = await session.ApplyAsync(new(Guid.NewGuid(), ControlPanelAction.Reviewed, competition,
                 Instruction: new(session.ReadState().Review!, LiveAction.DetachFis), DetachThrough: session.Snapshot!.Version));
             Assert.Null(detached.Review!.Fis.Codex);
-            await vm.OpenLiveTimingCommand.ExecuteAsync(null);
+            await vm.Live.OpenLiveTimingCommand.ExecuteAsync(null);
             var reopenedRun = await client.CallAsync("live.status", new { });
             Assert.Equal("9991", reopenedRun.Result!.Value.GetProperty("fisCodex").GetString());
             Assert.False(session.ReadState().Review!.Fis.Publishing);
             Assert.Null(session.ReadState().Channels[2].ProcessId);
             var start = new { request_id = Guid.NewGuid(), basis = await Basis(), competition, channel = "Local" };
             await client.CallAsync("live.start", start, expectApproval: true);
-            vm.RefreshApproval();
-            Assert.Contains(vm.LiveLocalEndpoint, vm.Approval!.Preview, StringComparison.Ordinal);
-            Assert.Contains("Asia/Tokyo", vm.Approval.Preview, StringComparison.Ordinal);
+            vm.Control.RefreshApproval();
+            Assert.Contains(vm.Live.LiveLocalEndpoint, vm.Control.Approval!.Preview, StringComparison.Ordinal);
+            Assert.Contains("Asia/Tokyo", vm.Control.Approval.Preview, StringComparison.Ordinal);
             Assert.Null(session.ReadState().Channels[0].ProcessId);
-            await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
+            await vm.Control.ApproveRequestCommand.ExecuteAsync(vm.Control.Approval);
             await client.CallAsync("requests.wait", new { start.request_id, seconds = 10 });
-            Assert.Equal("Asia/Tokyo", vm.LiveTimeZone);
+            Assert.Equal("Asia/Tokyo", vm.Live.LiveTimeZone);
             Assert.Equal(TimeSpan.FromHours(9), Assert.Single(Assert.Single(session.Snapshot!.Runs).Results).StartedAt!.Value.Offset);
-            await ProcessFixture.Until(() => vm.CanManageAnnouncements && session.ReadState().Channels[0].Health is
+            await ProcessFixture.Until(() => vm.Live.CanManageAnnouncements && session.ReadState().Channels[0].Health is
                 { State: PublisherState.Running, PublicUrl: not null });
             var before = await client.CallAsync("announcements.list", new { competition });
             var post = new { request_id = Guid.NewGuid(), basis = before.Basis, competition, text = "Inspection starts at noon" };
             await client.CallAsync("announcements.post", post, expectApproval: true);
-            vm.RefreshApproval();
-            Assert.Contains(post.text, vm.Approval!.Preview, StringComparison.Ordinal);
-            await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
+            vm.Control.RefreshApproval();
+            Assert.Contains(post.text, vm.Control.Approval!.Preview, StringComparison.Ordinal);
+            await vm.Control.ApproveRequestCommand.ExecuteAsync(vm.Control.Approval);
             await client.CallAsync("requests.wait", new { post.request_id, seconds = 10 });
             var url = new Uri(session.ReadState().Channels[0].Health.PublicUrl!);
             using var localHttp = new HttpClient();
-            var stateUrl = vm.LiveLocalEndpoint + "/api/sessions/" + url.Segments[^1] + "/state";
+            var stateUrl = vm.Live.LiveLocalEndpoint + "/api/sessions/" + url.Segments[^1] + "/state";
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             while ((await localHttp.GetFromJsonAsync<LiveSnapshot>(stateUrl, LiveJson.Options, timeout.Token))?.Announcements
                 is not [{ Text: "Inspection starts at noon" }])
@@ -161,7 +161,7 @@ public partial class DesktopWorkflowTests
             Assert.False(session.ReadState().Review!.Local.Publishing);
             Assert.All(session.ReadState().Channels.Skip(1), other => Assert.Null(other.ProcessId));
             // Opening the file must wait for the panel reply and leave the successful Stop committed.
-            var reopen = vm.OpenSeriesCommand.ExecuteAsync(null);
+            var reopen = vm.Series.OpenSeriesCommand.ExecuteAsync(null);
             Assert.False(reopen.IsCompleted);
             release.Set();
             await stop;
@@ -176,7 +176,7 @@ public partial class DesktopWorkflowTests
         finally
         {
             release.Set();
-            await vm.PrepareWindowCloseAsync();
+            await vm.Window.PrepareWindowCloseAsync();
             vm.Dispose();
             if (running is not null) { await running.WaitAsync(TimeSpan.FromSeconds(12)); }
             if (connection is not null) { await connection.DisposeAsync(); }

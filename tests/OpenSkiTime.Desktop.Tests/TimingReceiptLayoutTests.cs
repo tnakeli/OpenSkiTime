@@ -18,19 +18,19 @@ public partial class DesktopWorkflowTests
     [AvaloniaFact]
     public void TimingReceiptHeadersFitAndColumnsAndPanelsResizeByDragging()
     {
-        using var vm = new MainViewModel(new SeriesWorkspace(new SqliteSeriesFileStore()),
+        using var vm = new DesktopViewModels(new SeriesWorkspace(new SqliteSeriesFileStore()),
             new FileDialogsStub { NewPath = "unused", OpenPath = "unused", BackupPath = "unused" });
-        vm.ReportImportPreview.Add(new() { Target = new() { Run = 1, Bib = 1, Sample = "First" },
+        vm.TimingReport.ReportImportPreview.Add(new() { Target = new() { Run = 1, Bib = 1, Sample = "First" },
             Stamp = new(new DateOnly(2026, 10, 3).ToDateTime(TimeOnly.MinValue).Ticks, 2), State = "Proposed - verify" });
-        vm.ReportImportPreview.Add(new() { Target = new() { Run = 1, Bib = 2, Sample = "Last" }, State = "Not found" });
-        var window = new TimingReceiptDialog { DataContext = vm };
+        vm.TimingReport.ReportImportPreview.Add(new() { Target = new() { Run = 1, Bib = 2, Sample = "Last" }, State = "Not found" });
+        var window = new TimingReceiptDialog { DataContext = vm.TimingReport };
         window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
         try
         {
             var grid = window.FindControl<DataGrid>("ReportImportGrid")!;
             var all = window.FindControl<CheckBox>("SelectAllReceiptMatches")!;
             all.IsChecked = true; all.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(CheckBox.ClickEvent));
-            Assert.True(vm.ReportImportPreview[0].Accept); Assert.False(vm.ReportImportPreview[1].Accept);
+            Assert.True(vm.TimingReport.ReportImportPreview[0].Accept); Assert.False(vm.TimingReport.ReportImportPreview[1].Accept);
             var headers = grid.GetVisualDescendants().OfType<DataGridColumnHeader>()
                 .Where(x => x.Content is string).ToArray();
             foreach (var column in grid.Columns)

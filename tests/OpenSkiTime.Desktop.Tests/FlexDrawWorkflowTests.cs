@@ -45,57 +45,57 @@ public sealed class FlexDrawWorkflowTests
                 }
             }
             await using var viewWorkspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(viewWorkspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(x => x.Id == competition.Id), 1));
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.True(vm.IsFlexDraw);
-            Assert.Equal(["N10", "M10", "N12"], vm.DrawBlocks.Select(x => x.ClassesText));
-            Assert.Equal([4, 4, 4], vm.DrawBlocks.Select(x => x.Starters));
+            using var vm = new DesktopViewModels(viewWorkspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(x => x.Id == competition.Id), 1));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.True(vm.Draw.IsFlexDraw);
+            Assert.Equal(["N10", "M10", "N12"], vm.Draw.DrawBlocks.Select(x => x.ClassesText));
+            Assert.Equal([4, 4, 4], vm.Draw.DrawBlocks.Select(x => x.Starters));
             // Arrange: the 12-year-olds first.
-            vm.SelectedDrawBlock = vm.DrawBlocks[2];
-            Assert.Equal("Draw #3 again", vm.DrawBlockAgainLabel);
-            vm.MoveDrawBlockUpCommand.Execute(null); vm.MoveDrawBlockUpCommand.Execute(null);
-            Assert.Equal(["N12", "N10", "M10"], vm.DrawBlocks.Select(x => x.ClassesText));
-            Assert.Equal([1, 2, 3], vm.DrawBlocks.Select(x => x.Order));
-            Assert.Equal("Draw #1 again", vm.DrawBlockAgainLabel);
+            vm.Draw.SelectedDrawBlock = vm.Draw.DrawBlocks[2];
+            Assert.Equal("Draw #3 again", vm.Draw.DrawBlockAgainLabel);
+            vm.Draw.MoveDrawBlockUpCommand.Execute(null); vm.Draw.MoveDrawBlockUpCommand.Execute(null);
+            Assert.Equal(["N12", "N10", "M10"], vm.Draw.DrawBlocks.Select(x => x.ClassesText));
+            Assert.Equal([1, 2, 3], vm.Draw.DrawBlocks.Select(x => x.Order));
+            Assert.Equal("Draw #1 again", vm.Draw.DrawBlockAgainLabel);
             // First bibs are worked out from the order and the draw settings; a typed first bib moves the blocks after it.
-            Assert.Equal(["1–4", "5–8", "9–12"], vm.DrawBlocks.Select(x => x.BibRange));
-            Assert.Equal(["1", "5", "9"], vm.DrawBlocks.Select(x => x.AutoFirstBib));
-            vm.DrawFirstBib = 11; vm.DrawSkippedBibsText = "13";
-            Assert.Equal(["11–15", "16–19", "20–23"], vm.DrawBlocks.Select(x => x.BibRange));
-            vm.DrawFirstBib = 1; vm.DrawSkippedBibsText = "";
-            vm.DrawBlocks[1].FirstBib = "20";
-            Assert.Equal(["1–4", "20–23", "24–27"], vm.DrawBlocks.Select(x => x.BibRange));
-            vm.DrawBlocks[1].FirstBib = "3";
-            Assert.True(vm.DrawBlocks[1].BibConflict);
-            vm.DrawBlocks[1].FirstBib = "11";
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal(12, vm.DrawEntries.Count);
-            Assert.All(vm.DrawEntries.Take(4), x => Assert.Equal("N12", x.Entrant.Class));
-            Assert.Equal(Enumerable.Range(1, 4).Concat(Enumerable.Range(11, 8)), vm.DrawEntries.Select(x => x.Bib));
-            Assert.Null(vm.DrawRevision!.Plan.Gender);
+            Assert.Equal(["1–4", "5–8", "9–12"], vm.Draw.DrawBlocks.Select(x => x.BibRange));
+            Assert.Equal(["1", "5", "9"], vm.Draw.DrawBlocks.Select(x => x.AutoFirstBib));
+            vm.Draw.DrawFirstBib = 11; vm.Draw.DrawSkippedBibsText = "13";
+            Assert.Equal(["11–15", "16–19", "20–23"], vm.Draw.DrawBlocks.Select(x => x.BibRange));
+            vm.Draw.DrawFirstBib = 1; vm.Draw.DrawSkippedBibsText = "";
+            vm.Draw.DrawBlocks[1].FirstBib = "20";
+            Assert.Equal(["1–4", "20–23", "24–27"], vm.Draw.DrawBlocks.Select(x => x.BibRange));
+            vm.Draw.DrawBlocks[1].FirstBib = "3";
+            Assert.True(vm.Draw.DrawBlocks[1].BibConflict);
+            vm.Draw.DrawBlocks[1].FirstBib = "11";
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal(12, vm.Draw.DrawEntries.Count);
+            Assert.All(vm.Draw.DrawEntries.Take(4), x => Assert.Equal("N12", x.Entrant.Class));
+            Assert.Equal(Enumerable.Range(1, 4).Concat(Enumerable.Range(11, 8)), vm.Draw.DrawEntries.Select(x => x.Bib));
+            Assert.Null(vm.Draw.DrawRevision!.Plan.Gender);
             // The field stays selectable after a list is saved, so the other gender can be drawn next.
-            Assert.True(vm.CanChooseDrawField);
+            Assert.True(vm.Draw.CanChooseDrawField);
             // Later runs reverse the start order without any results; run 3 repeats the order of run 2.
-            var runOne = vm.DrawEntries.Select(x => x.Bib).ToArray();
-            var listId = vm.DrawRevision.Id;
+            var runOne = vm.Draw.DrawEntries.Select(x => x.Bib).ToArray();
+            var listId = vm.Draw.DrawRevision.Id;
             await viewWorkspace.MarkRunStartedAsync(listId, (await viewWorkspace.ReadAsync()).Revision, "Starter", DateTimeOffset.UtcNow);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 2));
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.True(vm.CanPrepareDraw, vm.DrawBlockReason);
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal(runOne.Take(4).Reverse().Concat(runOne.Skip(4).Take(4).Reverse()).Concat(runOne.Skip(8).Reverse()), vm.DrawEntries.Select(x => x.Bib));
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(), 2));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.True(vm.Draw.CanPrepareDraw, vm.Draw.DrawBlockReason);
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal(runOne.Take(4).Reverse().Concat(runOne.Skip(4).Take(4).Reverse()).Concat(runOne.Skip(8).Reverse()), vm.Draw.DrawEntries.Select(x => x.Bib));
             // Run 2 was ordered without results; timing opens for it although Run 1 has no capture.
-            await viewWorkspace.MarkRunStartedAsync(vm.DrawRevision!.Id, (await viewWorkspace.ReadAsync()).Revision, "Starter", DateTimeOffset.UtcNow);
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 2));
-            Assert.False(vm.IsError, vm.StatusMessage);
-            var window = new Window { Width = 1500, Height = 900, Content = new DrawView { DataContext = vm } };
+            await viewWorkspace.MarkRunStartedAsync(vm.Draw.DrawRevision!.Id, (await viewWorkspace.ReadAsync()).Revision, "Starter", DateTimeOffset.UtcNow);
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(), 2));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            var window = new Window { Width = 1500, Height = 900, Content = new DrawView { DataContext = vm.Draw } };
             window.Show();
             Dispatcher.UIThread.RunJobs();
-            vm.IsDrawSetupOpen = true;
+            vm.Draw.IsDrawSetupOpen = true;
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
             var grid = window.GetVisualDescendants().OfType<DataGrid>().Single(x => x.Name == "DrawSetupGrid");
@@ -129,30 +129,30 @@ public sealed class FlexDrawWorkflowTests
                 }
             }
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            vm.ShowCompetitorsCommand.Execute(null);
+            using var vm = new DesktopViewModels(workspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            vm.Navigation.ShowCompetitorsCommand.Execute(null);
             // Higher points are better: 0 and empty count as no points; one of the rows has only discipline points.
             var typed = new Dictionary<string, string> { ["CUP0"] = "10", ["CUP1"] = "250.5", ["CUP2"] = "80", ["CUP3"] = "0" };
-            foreach (var (surname, points) in typed) { vm.VisibleCompetitors.Single(x => x.Surname == surname).PointsText = points; }
-            vm.VisibleCompetitors.Single(x => x.Surname == "CUP4").PointsText = "not a number";
-            Assert.Equal(string.Empty, vm.VisibleCompetitors.Single(x => x.Surname == "CUP4").PointsText);
-            await vm.CommitDeskChangesCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            foreach (var (surname, points) in typed) { vm.Competitors.VisibleCompetitors.Single(x => x.Surname == surname).PointsText = points; }
+            vm.Competitors.VisibleCompetitors.Single(x => x.Surname == "CUP4").PointsText = "not a number";
+            Assert.Equal(string.Empty, vm.Competitors.VisibleCompetitors.Single(x => x.Surname == "CUP4").PointsText);
+            await vm.Competitors.CommitDeskChangesCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             var desk = await workspace.ReadCompetitorDeskAsync();
             Assert.Equal(250.5m, desk.FisPointsOf(desk.Competitors.Single(x => x.Values.Surname == "CUP1").Id)!.For("SL"));
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
-            var block = Assert.Single(vm.DrawBlocks);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(), 1));
+            var block = Assert.Single(vm.Draw.DrawBlocks);
             block.FirstRun = DrawBlockRow.FirstRunChoices[1];
             block.BetterPoints = DrawBlockRow.BetterPointsChoices[1];
             block.ZeroIsNoPoints = true;
             block.FirstGroup = 2;
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            var order = vm.DrawEntries.Select(x => x.Entrant.Athlete.Surname).ToArray();
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            var order = vm.Draw.DrawEntries.Select(x => x.Entrant.Athlete.Surname).ToArray();
             Assert.Equal(["CUP1", "CUP2"], order.Take(2).Order(StringComparer.Ordinal).ToArray());
             Assert.Equal("CUP0", order[2]);
-            Assert.Equal(3, vm.DrawEntries.Count(x => x.Group == "No points"));
+            Assert.Equal(3, vm.Draw.DrawEntries.Count(x => x.Group == "No points"));
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -176,24 +176,24 @@ public sealed class FlexDrawWorkflowTests
                 }
             }
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            var window = new Window { Width = 1400, Height = 700, Content = new DrawView { DataContext = vm } };
+            using var vm = new DesktopViewModels(workspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            var window = new Window { Width = 1400, Height = 700, Content = new DrawView { DataContext = vm.Draw } };
             window.Show();
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
-            vm.DrawBlocks[0].FirstRun = DrawBlockRow.FirstRunChoices[0];
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(), 1));
+            vm.Draw.DrawBlocks[0].FirstRun = DrawBlockRow.FirstRunChoices[0];
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
             Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
             DataGrid Grid() => window.GetVisualDescendants().OfType<DataGrid>().Single(x => x.Name == "DrawStartListGrid");
             int FirstRow() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); return Grid().GetVisualDescendants().OfType<DataGridRow>().Where(x => x.Bounds.Height > 0).Min(x => x.Index); }
             Assert.Equal(0, FirstRow());
             // Scroll down so that a later row is the first one in view.
-            Grid().ScrollIntoView(vm.DrawStartListRows[^1], null); window.UpdateLayout();
-            Grid().ScrollIntoView(vm.DrawStartListRows[10], null); window.UpdateLayout();
-            Grid().ScrollIntoView(vm.DrawStartListRows[^1], null); window.UpdateLayout();
+            Grid().ScrollIntoView(vm.Draw.DrawStartListRows[^1], null); window.UpdateLayout();
+            Grid().ScrollIntoView(vm.Draw.DrawStartListRows[10], null); window.UpdateLayout();
+            Grid().ScrollIntoView(vm.Draw.DrawStartListRows[^1], null); window.UpdateLayout();
             var before = FirstRow();
             Assert.True(before > 10, $"The list should be scrolled, first row {before}.");
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
             for (var i = 0; i < 6; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(30); window.UpdateLayout(); }
             Assert.Equal(before, FirstRow());
             window.Close();
@@ -231,11 +231,11 @@ public sealed class FlexDrawWorkflowTests
                 await setup.SaveStartListAsync(new(plan, revision, "Test", "Draw", DateTimeOffset.UnixEpoch));
             }
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions.Single(), 1));
-            Assert.False(vm.IsError, vm.StatusMessage);
-            (typeof(MainViewModel).GetField("_timingTimer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(vm) as DispatcherTimer)?.Stop();
+            using var vm = new DesktopViewModels(workspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions.Single(), 1));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            (typeof(TimingViewModel).GetField("_timingTimer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(vm.Timing) as DispatcherTimer)?.Stop();
             var timing = workspace.Timing!;
             var source = new SimulatorTimingSource();
             await timing.StartAsync(source, new("Test", "Synthetic", s_date, Simulation: true), "Test");
@@ -257,12 +257,12 @@ public sealed class FlexDrawWorkflowTests
                 var bib = order[i];
                 await UntilAsync(() => timing.Snapshot!.Results.Single(x => x.Bib == bib).Status == TimingStatus.Finished);
             }
-            vm.RefreshTiming();
-            Assert.Equal(["N10", "N10", "N10"], vm.RankingRows.Select(x => x.Category));
+            vm.Timing.RefreshTiming();
+            Assert.Equal(["N10", "N10", "N10"], vm.Timing.RankingRows.Select(x => x.Category));
             await source.PulseAsync(1, At(1, 40));
             await UntilAsync(() => timing.Snapshot!.Results.Single(x => x.Bib == order[3]).Status == TimingStatus.Finished);
-            vm.RefreshTiming();
-            Assert.Equal(["M10", "N10", "N10", "N10"], vm.RankingRows.Select(x => x.Category));
+            vm.Timing.RefreshTiming();
+            Assert.Equal(["M10", "N10", "N10", "N10"], vm.Timing.RankingRows.Select(x => x.Category));
             await timing.StopAsync();
         }
         finally { Directory.Delete(folder, true); }

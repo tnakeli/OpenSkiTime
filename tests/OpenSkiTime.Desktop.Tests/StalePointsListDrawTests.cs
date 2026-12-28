@@ -33,24 +33,24 @@ public partial class DesktopWorkflowTests
                     competition.Id, true, null, revision)).Revision;
             }
             await SaveCachedFisPointsAsync(workspace, cache);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = file, OpenPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = file, OpenPath = file, BackupPath = file + ".backup" },
                 new EntryExchangeStub(), cache, recentSeriesStore: new RecentSeriesStore(root));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Competitions[0], 1));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(vm.Series.Competitions[0], 1));
 
-            Assert.True(vm.CanPrepareDraw, vm.DrawBlockReason);
-            Assert.True(vm.DrawPointsListWarning);
-            Assert.Contains("1327", vm.DrawPointsListText, StringComparison.Ordinal);
-            Assert.Contains("valid 2026-09-24–2026-09-30: NOT VALID on the competition date 2026-11-19", vm.DrawPointsListText, StringComparison.Ordinal);
+            Assert.True(vm.Draw.CanPrepareDraw, vm.Draw.DrawBlockReason);
+            Assert.True(vm.Draw.DrawPointsListWarning);
+            Assert.Contains("1327", vm.Draw.DrawPointsListText, StringComparison.Ordinal);
+            Assert.Contains("valid 2026-09-24–2026-09-30: NOT VALID on the competition date 2026-11-19", vm.Draw.DrawPointsListText, StringComparison.Ordinal);
 
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             var saved = Assert.Single((await workspace.ReadStartListsAsync(competition.Id)).Revisions);
             Assert.Equal(new PointsListSource("1327", new(2026, 9, 24), new(2026, 9, 30)), saved.Plan.PointsList with { PenaltyRules = null });
-            Assert.True(vm.DrawPointsListWarning);
-            Assert.StartsWith("Drawn with FIS points list 1327", vm.DrawPointsListText, StringComparison.Ordinal);
-            Assert.Contains("NOT VALID", vm.DrawPointsListText, StringComparison.Ordinal);
-            Assert.Contains("NOT VALID on the competition date", vm.StatusMessage, StringComparison.Ordinal);
+            Assert.True(vm.Draw.DrawPointsListWarning);
+            Assert.StartsWith("Drawn with FIS points list 1327", vm.Draw.DrawPointsListText, StringComparison.Ordinal);
+            Assert.Contains("NOT VALID", vm.Draw.DrawPointsListText, StringComparison.Ordinal);
+            Assert.Contains("NOT VALID on the competition date", vm.Window.StatusMessage, StringComparison.Ordinal);
             await workspace.CloseAsync();
         }
         finally { Directory.Delete(root, recursive: true); }

@@ -51,20 +51,20 @@ public partial class DesktopWorkflowTests
             var second = await SaveAsync(FlexStartOrder.LaterRun(first, Results(first, 6000, 6100, 6100, null, 6000, 6000), setup));
             await SaveAsync(FlexStartOrder.LaterRun(second, Results(second, 6000, 5850, 5850, 6000, 6000, 606234), setup));
 
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 3));
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 3));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800 };
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             try
             {
                 var gap = window.FindControl<TimingView>("TimingWorkspace")!.FindControl<DataGrid>("AtStartGrid")!.Columns.Single(x => Equals(x.Header, "GAP"));
-                string[] Gaps() => vm.AtStartRows.Reverse().Select(x => x.StartGapText).ToArray();
-                Assert.False(vm.ShowTimingDetails);
+                string[] Gaps() => vm.Timing.AtStartRows.Reverse().Select(x => x.StartGapText).ToArray();
+                Assert.False(vm.Timing.ShowTimingDetails);
                 Assert.False(gap.IsVisible);
-                vm.ShowTimingDetails = true;
+                vm.Timing.ShowTimingDetails = true;
                 Assert.True(gap.IsVisible);
                 Assert.Equal(["", "-0.50", "0.00", "", "", "+100:02.34"], Gaps());
                 // A long difference is shown in full.
@@ -73,17 +73,17 @@ public partial class DesktopWorkflowTests
                 using (var text = new Avalonia.Media.TextFormatting.TextLayout(shown.Text!, new(shown.FontFamily, shown.FontStyle, shown.FontWeight), shown.FontSize, null))
                 { Assert.True(shown.Bounds.Width - shown.Padding.Left - shown.Padding.Right >= text.Width - 0.5, $"{shown.Bounds.Width} px for {text.Width} px"); }
                 CaptureDraw(window, Environment.GetEnvironmentVariable("OPENSKITIME_RACE_VISUAL_DIR"), "timing-start-gap.png");
-                await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 2));
+                await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 2));
                 Assert.Equal(["", "+1.00", "0.00", "", "", "0.00"], Gaps());
-                await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-                Assert.False(vm.IsError, vm.StatusMessage);
+                await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
                 Assert.False(gap.IsVisible);
                 Assert.All(Gaps(), Assert.Empty);
-                await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 3));
+                await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 3));
                 Assert.True(gap.IsVisible);
-                vm.ShowTimingDetails = false;
+                vm.Timing.ShowTimingDetails = false;
                 Assert.False(gap.IsVisible);
-                await vm.TimingDetailsSaving;
+                await vm.Timing.TimingDetailsSaving;
             }
             finally { window.Close(); }
         }

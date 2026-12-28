@@ -61,7 +61,7 @@ public sealed partial class PdfFactoryView : UserControl
     internal void RestoreGroups()
     {
         _groupRestoreQueued = false;
-        if (DataContext is not MainViewModel vm || PdfReportGrid.CollectionView is not DataGridCollectionView { Groups: { } groups }) { return; }
+        if (DataContext is not PdfFactoryViewModel vm || PdfReportGrid.CollectionView is not DataGridCollectionView { Groups: { } groups }) { return; }
         foreach (var group in groups.OfType<DataGridCollectionViewGroup>())
         {
             if (group.Key is not PdfReportGroup key) { continue; }
@@ -77,7 +77,7 @@ public sealed partial class PdfFactoryView : UserControl
         // Read the state the operator sees once the header has updated its expander.
         Dispatcher.UIThread.Post(() =>
         {
-            if (DataContext is MainViewModel vm && header.DataContext is DataGridCollectionViewGroup { Key: PdfReportGroup key }
+            if (DataContext is PdfFactoryViewModel vm && header.DataContext is DataGridCollectionViewGroup { Key: PdfReportGroup key }
                 && Expander(header) is { IsChecked: { } expanded })
             { vm.RememberPdfGroupExpanded(key, expanded); }
         });
@@ -95,21 +95,21 @@ public sealed partial class PdfFactoryView : UserControl
 
     private async void AddCustomPdf_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel vm || !vm.CanChooseCustomPdf() || TopLevel.GetTopLevel(this) is not { } top) { return; }
+        if (DataContext is not PdfFactoryViewModel vm || !vm.CanChooseCustomPdf() || TopLevel.GetTopLevel(this) is not { } top) { return; }
         var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         { Title = "Choose a PDF to embed", AllowMultiple = false, FileTypeFilter = [new("PDF") { Patterns = ["*.pdf"] }] });
         if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) { await vm.AddCustomPdfAsync(path); }
     }
     private async void ReplaceCustomPdf_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel vm || (sender as Control)?.DataContext is not CustomPdfRow row || TopLevel.GetTopLevel(this) is not { } top) { return; }
+        if (DataContext is not PdfFactoryViewModel vm || (sender as Control)?.DataContext is not CustomPdfRow row || TopLevel.GetTopLevel(this) is not { } top) { return; }
         var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         { Title = "Choose the replacement PDF", AllowMultiple = false, FileTypeFilter = [new("PDF") { Patterns = ["*.pdf"] }] });
         if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) { await vm.ReplaceCustomPdfAsync(row, path); }
     }
     private async void ChooseBackground_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel vm || TopLevel.GetTopLevel(this) is not { } top) { return; }
+        if (DataContext is not PdfFactoryViewModel vm || TopLevel.GetTopLevel(this) is not { } top) { return; }
         var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         { Title = "Choose A4 PDF background", AllowMultiple = false, FileTypeFilter = [new("PDF") { Patterns = ["*.pdf"] }] });
         if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) { await vm.SetPdfTemplateAsync(path); }

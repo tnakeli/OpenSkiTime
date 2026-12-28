@@ -88,33 +88,33 @@ public partial class DesktopWorkflowTests
             }
             await SaveCachedFisPointsAsync(workspace, cache);
 
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: cache, recentSeriesStore: new RecentSeriesStore(root),
                 categoryRulePresetStore: new CategoryRulePresetStore(root), timingPreferencesStore: new TimingPreferencesStore(root),
                 reportDefaultsStore: new TimingReportDefaultsStore(root), timingDeviceCache: new FisTimingDeviceCache(root));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            vm.FileLabel = @"C:\Demo\Northern Alpine Weekend.ost";
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            vm.Window.FileLabel = @"C:\Demo\Northern Alpine Weekend.ost";
             var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1440, Height = 520 };
             window.Show();
             try
             {
-                vm.ShowSeriesCommand.Execute(null);
+                vm.Navigation.ShowSeriesCommand.Execute(null);
                 CaptureDraw(window, output, "01-event-series.png");
                 window.Height = 1150;
-                vm.ShowCompetitionsCommand.Execute(null);
-                vm.SelectedCompetition = vm.Competitions[0];
+                vm.Navigation.ShowCompetitionsCommand.Execute(null);
+                vm.Competitions.SelectedCompetition = vm.Series.Competitions[0];
                 CaptureDraw(window, output, "02-competitions.png");
                 window.Height = 850;
-                vm.ShowCompetitorsCommand.Execute(null);
+                vm.Navigation.ShowCompetitorsCommand.Execute(null);
                 CaptureDraw(window, output, "03-competitors.png");
 
-                await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(women, 1));
-                await vm.PrepareDrawCommand.ExecuteAsync(null);
-                Assert.False(vm.IsError, vm.StatusMessage);
+                await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(women, 1));
+                await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
                 window.Height = 900;
                 CaptureDraw(window, output, "04-start-lists.png");
 
-                await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(women, 1));
+                await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(women, 1));
                 window.Height = 1120;
                 window.UpdateLayout();
                 var ranking = window.FindControl<TimingView>("TimingWorkspace")!.FindControl<DataGrid>("RankingGrid")!;
@@ -123,16 +123,16 @@ public partial class DesktopWorkflowTests
                 ranking.Columns[2].Width = new DataGridLength(80);
                 ranking.Columns[4].Width = new DataGridLength(85);
                 UseSimulatorTiming(vm, 2);
-                await vm.StartTimingAsync();
-                Assert.False(vm.IsError, vm.StatusMessage);
-                await vm.ToggleTimingChannelCommand.ExecuteAsync("start");
-                await vm.ToggleTimingChannelCommand.ExecuteAsync("finish");
-                await vm.ToggleTimingChannelCommand.ExecuteAsync("intermediate:1");
+                await vm.Timing.StartTimingAsync();
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+                await vm.Timing.ToggleTimingChannelCommand.ExecuteAsync("start");
+                await vm.Timing.ToggleTimingChannelCommand.ExecuteAsync("finish");
+                await vm.Timing.ToggleTimingChannelCommand.ExecuteAsync("intermediate:1");
                 var expected = workspace.Timing!.Snapshot!.Observations.Count;
                 async Task Pulse(string channel, string time)
                 {
-                    vm.SimulationTime = time;
-                    await vm.SimulatePulseCommand.ExecuteAsync(channel);
+                    vm.Timing.SimulationTime = time;
+                    await vm.Timing.SimulatePulseCommand.ExecuteAsync(channel);
                     await WaitTimingAsync(vm, () => workspace.Timing!.Snapshot!.Observations.Count > expected
                         && workspace.Timing.Snapshot.Unresolved == 0);
                     expected++;
@@ -150,32 +150,32 @@ public partial class DesktopWorkflowTests
                 await Pulse("finish", "12:01:53.6700");
                 await Pulse("intermediate:1", "12:01:55.2700");
                 // The view refreshes after the snapshot: wait until it shows the last impulse assigned.
-                await WaitTimingAsync(vm, () => vm.TimestampRows.Count > 0 && vm.TimestampRows.All(x => x.Bib is not null));
+                await WaitTimingAsync(vm, () => vm.Timing.TimestampRows.Count > 0 && vm.Timing.TimestampRows.All(x => x.Bib is not null));
                 CaptureDraw(window, output, "overview.png");
-                await vm.StopTimingAsync();
+                await vm.Timing.StopTimingAsync();
 
                 window.Height = 1240;
-                vm.SelectTimingBibs([1], 1);
-                vm.ShowTimingClassificationEditor = true;
-                vm.TimingClassification = "DSQ";
-                vm.TimingDsqGate = "18";
-                vm.TimingDsqReason = "Missed gate (synthetic example)";
-                vm.TimingDsqJudge = "Demo judge";
-                vm.TimingOperator = "Demo race office";
-                vm.TimingReason = "Classification review for README demonstration";
-                await vm.SaveTimingClassificationCommand.ExecuteAsync(null);
-                Assert.False(vm.IsError, vm.StatusMessage);
+                vm.Timing.SelectTimingBibs([1], 1);
+                vm.Timing.ShowTimingClassificationEditor = true;
+                vm.Timing.TimingClassification = "DSQ";
+                vm.Timing.TimingDsqGate = "18";
+                vm.Timing.TimingDsqReason = "Missed gate (synthetic example)";
+                vm.Timing.TimingDsqJudge = "Demo judge";
+                vm.Timing.TimingOperator = "Demo race office";
+                vm.Timing.TimingReason = "Classification review for README demonstration";
+                await vm.Timing.SaveTimingClassificationCommand.ExecuteAsync(null);
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
                 CaptureDraw(window, output, "06-classification.png");
 
-                await vm.ShowResultsCommand.ExecuteAsync(null);
-                await vm.LoadResultsCommand.ExecuteAsync(null);
-                for (var i = 0; i < vm.ResultsJury.Count; i++)
+                await vm.Navigation.ShowResultsCommand.ExecuteAsync(null);
+                await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+                for (var i = 0; i < vm.RaceSetup.ResultsJury.Count; i++)
                 {
-                    vm.ResultsJury[i].FirstName = "Demo";
-                    vm.ResultsJury[i].LastName = "OFFICIAL " + (i + 1).ToString(CultureInfo.InvariantCulture);
-                    vm.ResultsJury[i].Nation = "FIN";
+                    vm.RaceSetup.ResultsJury[i].FirstName = "Demo";
+                    vm.RaceSetup.ResultsJury[i].LastName = "OFFICIAL " + (i + 1).ToString(CultureInfo.InvariantCulture);
+                    vm.RaceSetup.ResultsJury[i].Nation = "FIN";
                 }
-                foreach (var run in vm.ResultsRuns)
+                foreach (var run in vm.RaceSetup.ResultsRuns)
                 {
                     run.Setter.FirstName = "Demo"; run.Setter.LastName = "SETTER"; run.Setter.Nation = "FIN";
                     run.Gates = "52"; run.TurningGates = "50";
@@ -188,15 +188,15 @@ public partial class DesktopWorkflowTests
                     run.Forerunners[0].LastName = "FORERUNNER";
                     run.Forerunners[0].Nation = "FIN";
                 }
-                Assert.True(await vm.FlushRaceInformationAsync(), vm.RaceInformationStatus);
+                Assert.True(await vm.RaceSetup.FlushRaceInformationAsync(), vm.RaceSetup.RaceInformationStatus);
                 window.Height = 1120;
                 // Race information has its own Results tab.
                 window.GetVisualDescendants().OfType<ResultsView>().Single().FindControl<TabControl>("ResultsTabs")!.SelectedIndex = 2;
                 window.UpdateLayout(); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 CaptureDraw(window, output, "07-race-information.png");
-                await vm.ShowPdfFactoryCommand.ExecuteAsync(null);
-                await vm.GenerateAllPdfsCommand.ExecuteAsync(null);
-                Assert.False(vm.IsError, vm.StatusMessage);
+                await vm.PdfFactory.ShowPdfFactoryCommand.ExecuteAsync(null);
+                await vm.PdfFactory.GenerateAllPdfsCommand.ExecuteAsync(null);
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
                 window.Height = 980;
                 CaptureDraw(window, output, "11-pdf-factory.png");
             }
@@ -240,29 +240,29 @@ public partial class DesktopWorkflowTests
                 }
             }
             await workspace.ApplyDeskBatchAsync(new DeskBatch(series.Id, revision, rows, [], [FisPointsListInfo.General]));
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: new FisLocalStore(root), recentSeriesStore: new RecentSeriesStore(root),
                 categoryRulePresetStore: new CategoryRulePresetStore(root), timingPreferencesStore: new TimingPreferencesStore(root),
                 reportDefaultsStore: new TimingReportDefaultsStore(root), timingDeviceCache: new FisTimingDeviceCache(root));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            vm.FileLabel = @"C:\Demo\Club Cup Demo.ost";
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            vm.Window.FileLabel = @"C:\Demo\Club Cup Demo.ost";
             var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1440, Height = 1060 };
             window.Show();
             try
             {
-                await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(race, 1));
-                Assert.False(vm.IsError, vm.StatusMessage);
+                await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(race, 1));
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
                 // The youngest classes are drawn, the oldest are ordered by points (higher is better).
-                foreach (var block in vm.DrawBlocks.Where(x => x.ClassesText.Contains("16", StringComparison.Ordinal)))
+                foreach (var block in vm.Draw.DrawBlocks.Where(x => x.ClassesText.Contains("16", StringComparison.Ordinal)))
                 {
                     block.FirstRun = DrawBlockRow.FirstRunChoices[1];
                     block.BetterPoints = DrawBlockRow.BetterPointsChoices[1];
                     block.ZeroIsNoPoints = true;
                 }
-                vm.DrawBlocks.Single(x => x.ClassesText == "N14").FirstBib = "101";
-                await vm.PrepareDrawCommand.ExecuteAsync(null);
-                Assert.False(vm.IsError, vm.StatusMessage);
-                vm.IsDrawSetupOpen = true;
+                vm.Draw.DrawBlocks.Single(x => x.ClassesText == "N14").FirstBib = "101";
+                await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+                vm.Draw.IsDrawSetupOpen = true;
                 CaptureDraw(window, output, "13-club-start-order.png");
             }
             finally { window.Close(); }
@@ -314,29 +314,29 @@ public partial class DesktopWorkflowTests
                 await ReportUntilStatus(timing, entry.Bib, TimingStatus.Finished);
             }
             await timing.StopAsync();
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: new FisLocalStore(root), recentSeriesStore: new RecentSeriesStore(root),
                 categoryRulePresetStore: new CategoryRulePresetStore(root), timingPreferencesStore: new TimingPreferencesStore(root),
                 reportDefaultsStore: new TimingReportDefaultsStore(root), timingDeviceCache: new FisTimingDeviceCache(root));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            vm.FileLabel = @"C:\Demo\Northern Alpine Weekend.ost";
-            await vm.ShowTimingReportCommand.ExecuteAsync(null);
-            await vm.SelectReportCompetitionAsync(competition);
-            vm.ReportLevel = 3;
-            Assert.True(await vm.FlushTimingReportAsync(), vm.StatusMessage);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            vm.Window.FileLabel = @"C:\Demo\Northern Alpine Weekend.ost";
+            await vm.TimingReport.ShowTimingReportCommand.ExecuteAsync(null);
+            await vm.TimingReport.SelectReportCompetitionAsync(competition);
+            vm.TimingReport.ReportLevel = 3;
+            Assert.True(await vm.TimingReport.FlushTimingReportAsync(), vm.Window.StatusMessage);
             var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1440, Height = 900 };
             window.Show();
             try
             {
                 window.GetVisualDescendants().OfType<TimingReportView>().Single().FindControl<TabControl>("TimingReportTabs")!.SelectedIndex = 1;
                 CaptureDraw(window, output, "08-timing-report.png");
-                vm.ReportImageRole = TimingReportImageRole.B;
-                vm.ReportImportRun = 1;
-                await vm.ImportReportImagesAsync([Path.Combine(AppContext.BaseDirectory, "Fixtures", "timing-receipt.png")]);
-                Assert.False(vm.IsError, vm.StatusMessage);
-                Assert.Equal(4, vm.ReportImportPreview.Count(x => x.CanAccept));
-                foreach (var row in vm.ReportImportPreview) { row.Accept = row.CanAccept; }
-                var dialog = new TimingReceiptDialog { DataContext = vm, Width = 1440, Height = 850 };
+                vm.TimingReport.ReportImageRole = TimingReportImageRole.B;
+                vm.TimingReport.ReportImportRun = 1;
+                await vm.TimingReport.ImportReportImagesAsync([Path.Combine(AppContext.BaseDirectory, "Fixtures", "timing-receipt.png")]);
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+                Assert.Equal(4, vm.TimingReport.ReportImportPreview.Count(x => x.CanAccept));
+                foreach (var row in vm.TimingReport.ReportImportPreview) { row.Accept = row.CanAccept; }
+                var dialog = new TimingReceiptDialog { DataContext = vm.TimingReport, Width = 1440, Height = 850 };
                 dialog.Show(window);
                 try { CaptureDraw(dialog, output, "09-receipt-ocr.png"); }
                 finally { dialog.Close(); }

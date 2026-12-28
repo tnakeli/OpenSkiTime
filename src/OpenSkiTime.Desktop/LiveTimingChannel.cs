@@ -5,7 +5,7 @@ using OpenSkiTime.LiveTiming;
 
 namespace OpenSkiTime.Desktop;
 
-public sealed partial class LiveTimingChannel(MainViewModel owner, string label, PublisherKind kind) : ObservableObject
+public sealed partial class LiveTimingChannel(LiveViewModel owner, string label, PublisherKind kind) : ObservableObject
 {
     private PublisherHealth _health = new(PublisherState.Stopped);
     internal PublisherKind Kind { get; } = kind;

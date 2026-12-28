@@ -30,10 +30,10 @@ public partial class DesktopWorkflowTests
             var race = new CompetitionValues("Synthetic race", "SL1 W", date, Discipline.Slalom, RaceType.Fis, 2, 0, "0034");
             await workspace.CreateAsync(path, new("Test", "Test place", "Club", date, date, "FIN", "2026/27"),
                 [race, race with { ShortLabel = "SL2 W", FisCode = "0035" }]);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null); vm.ShowCompetitionsCommand.Execute(null);
-            vm.SelectedCompetition = vm.Competitions[0];
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); vm.Navigation.ShowCompetitionsCommand.Execute(null);
+            vm.Competitions.SelectedCompetition = vm.Series.Competitions[0];
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 1000, WindowState = WindowState.Normal };
             window.Show(); window.UpdateLayout();
             var checkbox = window.FindControl<CheckBox>("SaveCourseToAllRacesCheckBox")!;
@@ -44,26 +44,26 @@ public partial class DesktopWorkflowTests
             Assert.Contains(courseCard, checkbox.GetVisualAncestors());
             Assert.DoesNotContain(courseCard, tdCheckbox.GetVisualAncestors());
             Assert.Equal("Save Course & Homologation to all Slalom races", checkbox.Content);
-            vm.CompetitionDiscipline = Discipline.GiantSlalom;
+            vm.Competitions.CompetitionDiscipline = Discipline.GiantSlalom;
             Assert.Equal("Save Course & Homologation to all Giant Slalom races", checkbox.Content);
-            vm.CompetitionDiscipline = Discipline.Slalom;
+            vm.Competitions.CompetitionDiscipline = Discipline.Slalom;
             Assert.Equal("Save TD to all races", tdCheckbox.Content);
             Assert.False(checkbox.IsChecked); checkbox.IsChecked = true;
-            Assert.True(vm.SaveCourseToAllRaces);
-            vm.SelectedCompetition = vm.Competitions[1]; Assert.False(vm.SaveCourseToAllRaces);
-            vm.CompetitionCourseName = "Shared slope"; vm.CompetitionHomologation = "123/10/26";
-            vm.CompetitionStartAltitude = "500"; vm.CompetitionFinishAltitude = "300";
-            vm.CompetitionVerticalDrop = "200"; vm.CompetitionCourseLength = "640";
+            Assert.True(vm.Competitions.SaveCourseToAllRaces);
+            vm.Competitions.SelectedCompetition = vm.Series.Competitions[1]; Assert.False(vm.Competitions.SaveCourseToAllRaces);
+            vm.Competitions.CompetitionCourseName = "Shared slope"; vm.Competitions.CompetitionHomologation = "123/10/26";
+            vm.Competitions.CompetitionStartAltitude = "500"; vm.Competitions.CompetitionFinishAltitude = "300";
+            vm.Competitions.CompetitionVerticalDrop = "200"; vm.Competitions.CompetitionCourseLength = "640";
             checkbox.IsChecked = true;
             tdCheckbox.IsChecked = true;
-            vm.CompetitionTdLastName = "TESTLAST"; vm.CompetitionTdFirstName = "Testfirst";
-            vm.CompetitionTdNation = "FIN"; vm.CompetitionTdNumber = "1047";
+            vm.Competitions.CompetitionTdLastName = "TESTLAST"; vm.Competitions.CompetitionTdFirstName = "Testfirst";
+            vm.Competitions.CompetitionTdNation = "FIN"; vm.Competitions.CompetitionTdNumber = "1047";
             var save = window.GetVisualDescendants().OfType<Button>().Single(x => Equals(x.Content, "Save competition"));
-            Assert.Same(vm.SaveCompetitionCommand, save.Command);
-            await vm.SaveCompetitionCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError); Assert.False(vm.SaveCourseToAllRaces); Assert.False(checkbox.IsChecked);
-            Assert.False(vm.SaveTdToAllRaces); Assert.False(tdCheckbox.IsChecked);
-            Assert.Contains("all Slalom races", vm.StatusMessage); Assert.Contains("TD saved to all races", vm.StatusMessage);
+            Assert.Same(vm.Competitions.SaveCompetitionCommand, save.Command);
+            await vm.Competitions.SaveCompetitionCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError); Assert.False(vm.Competitions.SaveCourseToAllRaces); Assert.False(checkbox.IsChecked);
+            Assert.False(vm.Competitions.SaveTdToAllRaces); Assert.False(tdCheckbox.IsChecked);
+            Assert.Contains("all Slalom races", vm.Window.StatusMessage); Assert.Contains("TD saved to all races", vm.Window.StatusMessage);
             Assert.All((await workspace.ReadAsync()).Competitions, x =>
             {
                 Assert.Equal("Shared slope", x.Values.CourseName); Assert.Equal("123/10/26", x.Values.HomologationNumber);
@@ -71,8 +71,8 @@ public partial class DesktopWorkflowTests
                 Assert.Equal("1047", x.Values.Calendar!.TechnicalDelegate!.Number);
             });
             tdCheckbox.IsChecked = true;
-            vm.SelectedCompetition = vm.Competitions.First(x => x.Id != vm.SelectedCompetition!.Id);
-            Assert.False(vm.SaveTdToAllRaces);
+            vm.Competitions.SelectedCompetition = vm.Series.Competitions.First(x => x.Id != vm.Competitions.SelectedCompetition!.Id);
+            Assert.False(vm.Competitions.SaveTdToAllRaces);
             window.Close();
         }
         finally { Directory.Delete(folder, true); }
@@ -89,18 +89,18 @@ public partial class DesktopWorkflowTests
             await workspace.CreateAsync(path, new("Test", "Test place", "Club", date, date, "FIN", "2025/26"));
             var response = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var handler = new DelayedCourseHandler(response.Task); using var http = new HttpClient(handler);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder), informationHttp: http);
-            await vm.OpenSeriesCommand.ExecuteAsync(null); vm.ShowCompetitionsCommand.Execute(null);
-            vm.CompetitionCourseName = "Manual course";
-            var lookup = vm.BrowseCompetitionHomologationsCommand.ExecuteAsync(null);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); vm.Navigation.ShowCompetitionsCommand.Execute(null);
+            vm.Competitions.CompetitionCourseName = "Manual course";
+            var lookup = vm.Competitions.BrowseCompetitionHomologationsCommand.ExecuteAsync(null);
             // The list depends on nation, discipline, gender and date; a change during the lookup discards the late answer.
-            Assert.True(vm.IsHomologationBusy); vm.CompetitionNation = "SWE";
+            Assert.True(vm.Competitions.IsHomologationBusy); vm.Competitions.CompetitionNation = "SWE";
             response.SetResult(new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new {
                 data = new[] { new FisCourseHomologation(1, "123/10/26", "Test slope", "Test place", "FIN", "AL", "SL", "A", 500, 300, 200, 640, new(2025, 1, 1), new(2030, 1, 1)) } }), Encoding.UTF8, "application/json") });
             await lookup;
-            Assert.False(vm.IsHomologationBusy); Assert.Equal("Manual course", vm.CompetitionCourseName); Assert.Empty(vm.CompetitionHomologations);
-            Assert.Contains("Browse again", vm.CompetitionHomologationStatus, StringComparison.Ordinal);
+            Assert.False(vm.Competitions.IsHomologationBusy); Assert.Equal("Manual course", vm.Competitions.CompetitionCourseName); Assert.Empty(vm.Competitions.CompetitionHomologations);
+            Assert.Contains("Browse again", vm.Competitions.CompetitionHomologationStatus, StringComparison.Ordinal);
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -118,26 +118,26 @@ public partial class DesktopWorkflowTests
             using var handler = new CourseHandler(_ => new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new {
                 data = new[] { first, first with { HomologationId = 2, HomologationCode = "234/10/26", CourseName = "Other slope", StartAltitude = 510 } } }), Encoding.UTF8, "application/json") });
             using var http = new HttpClient(handler);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder), informationHttp: http);
-            await vm.OpenSeriesCommand.ExecuteAsync(null); vm.ShowCompetitionsCommand.Execute(null);
-            vm.CompetitionName = "Synthetic race"; vm.CompetitionShortLabel = "SL W"; vm.CompetitionFisCode = "0034";
-            vm.CompetitionCourseName = "Manual before browse";
-            vm.CompetitionGender = "Women"; // Shown as a word; the lookup still sends the FIS code.
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); vm.Navigation.ShowCompetitionsCommand.Execute(null);
+            vm.Competitions.CompetitionName = "Synthetic race"; vm.Competitions.CompetitionShortLabel = "SL W"; vm.Competitions.CompetitionFisCode = "0034";
+            vm.Competitions.CompetitionCourseName = "Manual before browse";
+            vm.Competitions.CompetitionGender = "Women"; // Shown as a word; the lookup still sends the FIS code.
             var window = new MainWindow { DataContext = vm, Width = 1366, Height = 900, WindowState = WindowState.Normal }; window.Show(); window.UpdateLayout();
-            await vm.BrowseCompetitionHomologationsCommand.ExecuteAsync(null);
-            Assert.Equal(2, vm.CompetitionHomologations.Count); Assert.Equal("Manual before browse", vm.CompetitionCourseName);
+            await vm.Competitions.BrowseCompetitionHomologationsCommand.ExecuteAsync(null);
+            Assert.Equal(2, vm.Competitions.CompetitionHomologations.Count); Assert.Equal("Manual before browse", vm.Competitions.CompetitionCourseName);
             // The course at the competition location is preselected but not applied.
-            Assert.Equal("Test place", vm.SelectedCompetitionHomologation?.Place);
-            Assert.Contains("Selected Test place", vm.CompetitionHomologationStatus, StringComparison.Ordinal);
+            Assert.Equal("Test place", vm.Competitions.SelectedCompetitionHomologation?.Place);
+            Assert.Contains("Selected Test place", vm.Competitions.CompetitionHomologationStatus, StringComparison.Ordinal);
             // A moved race: a new location keeps the list, and any course can be applied.
-            vm.CompetitionLocation = "Moved place";
-            var picker = window.FindControl<ComboBox>("CompetitionHomologationPicker")!; picker.SelectedItem = vm.CompetitionHomologations.Single(x => x.HomologationId == 2);
-            vm.ApplyCompetitionHomologationCommand.Execute(null);
-            Assert.Equal("Other slope", vm.CompetitionCourseName); Assert.Equal("510", vm.CompetitionStartAltitude); Assert.Equal("640", vm.CompetitionCourseLength);
-            vm.CompetitionStartAltitude = "505"; await vm.SaveCompetitionCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError); await vm.ShowResultsCommand.ExecuteAsync(null); await vm.LoadResultsCommand.ExecuteAsync(null);
-            Assert.All(vm.ResultsRuns, x => Assert.Equal("505", x.StartAltitude)); Assert.All(vm.ResultsRuns, x => Assert.Equal("234/10/26", x.Homologation));
+            vm.Competitions.CompetitionLocation = "Moved place";
+            var picker = window.FindControl<ComboBox>("CompetitionHomologationPicker")!; picker.SelectedItem = vm.Competitions.CompetitionHomologations.Single(x => x.HomologationId == 2);
+            vm.Competitions.ApplyCompetitionHomologationCommand.Execute(null);
+            Assert.Equal("Other slope", vm.Competitions.CompetitionCourseName); Assert.Equal("510", vm.Competitions.CompetitionStartAltitude); Assert.Equal("640", vm.Competitions.CompetitionCourseLength);
+            vm.Competitions.CompetitionStartAltitude = "505"; await vm.Competitions.SaveCompetitionCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError); await vm.Navigation.ShowResultsCommand.ExecuteAsync(null); await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+            Assert.All(vm.RaceSetup.ResultsRuns, x => Assert.Equal("505", x.StartAltitude)); Assert.All(vm.RaceSetup.ResultsRuns, x => Assert.Equal("234/10/26", x.Homologation));
             window.Close();
         }
         finally { Directory.Delete(folder, true); }
@@ -151,18 +151,18 @@ public partial class DesktopWorkflowTests
         {
             var path = Path.Combine(folder, "test.ost");
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            Assert.Equal(FisSeason.SeriesLabel(DateOnly.FromDateTime(DateTime.Today)), vm.Season);
-            vm.Name = "Test"; vm.Location = "Test place"; vm.Organizer = "Club";
-            vm.StartDateText = vm.EndDateText = "21.03.2026"; vm.Season = "2026/27";
-            await vm.CreateSeriesCommand.ExecuteAsync(null);
-            Assert.True(vm.IsCompetitionsSection); Assert.True(vm.IsCompetitionEditing); Assert.Equal("New competition", vm.CompetitionEditorTitle);
-            Assert.Equal("2027", vm.CompetitionSeason); Assert.Equal("21.03.2026", vm.CompetitionDateText);
-            vm.CompetitionName = "Keep draft"; vm.ShowSeriesCommand.Execute(null); vm.ShowCompetitionsCommand.Execute(null);
-            Assert.Equal("Keep draft", vm.CompetitionName);
-            vm.NewSeriesCommand.Execute(null);
-            Assert.Equal(FisSeason.SeriesLabel(DateOnly.FromDateTime(DateTime.Today)), vm.Season);
+            Assert.Equal(FisSeason.SeriesLabel(DateOnly.FromDateTime(DateTime.Today)), vm.Series.Season);
+            vm.Series.Name = "Test"; vm.Series.Location = "Test place"; vm.Series.Organizer = "Club";
+            vm.Series.StartDateText = vm.Series.EndDateText = "21.03.2026"; vm.Series.Season = "2026/27";
+            await vm.Series.CreateSeriesCommand.ExecuteAsync(null);
+            Assert.True(vm.Navigation.IsCompetitionsSection); Assert.True(vm.Competitions.IsCompetitionEditing); Assert.Equal("New competition", vm.Competitions.CompetitionEditorTitle);
+            Assert.Equal("2027", vm.Competitions.CompetitionSeason); Assert.Equal("21.03.2026", vm.Competitions.CompetitionDateText);
+            vm.Competitions.CompetitionName = "Keep draft"; vm.Navigation.ShowSeriesCommand.Execute(null); vm.Navigation.ShowCompetitionsCommand.Execute(null);
+            Assert.Equal("Keep draft", vm.Competitions.CompetitionName);
+            vm.Series.NewSeriesCommand.Execute(null);
+            Assert.Equal(FisSeason.SeriesLabel(DateOnly.FromDateTime(DateTime.Today)), vm.Series.Season);
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -181,10 +181,10 @@ public partial class DesktopWorkflowTests
                 HomologationNumber: "123/10/26", Calendar: new(2026, "Test place", "FIN", "FIS", "W", new("TESTLASTNAME", "Testfirst", "FIN", "1047")), CourseLengthMeters: 640);
             series = await workspace.SaveCompetitionAsync(null, source, series.Revision);
             series = await workspace.SaveCompetitionAsync(null, source with { Name = "Synthetic target", ShortLabel = "SL2 W", FisCode = "0035" }, series.Revision);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null); vm.ShowCompetitionsCommand.Execute(null);
-            var target = vm.Competitions.Single(x => x.Values.ShortLabel == "SL2 W");
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); vm.Navigation.ShowCompetitionsCommand.Execute(null);
+            var target = vm.Series.Competitions.Single(x => x.Values.ShortLabel == "SL2 W");
             var window = new MainWindow { DataContext = vm, Width = 1854, Height = 1100, WindowState = WindowState.Normal };
             window.Show(); window.UpdateLayout();
             var grid = window.FindControl<DataGrid>("CompetitionsGrid")!;
@@ -194,20 +194,20 @@ public partial class DesktopWorkflowTests
             grid.SelectedItem = target; window.UpdateLayout();
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == "COPY FROM COMPETITION");
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "Copy to selected competitions"));
-            Assert.Equal("", vm.CompetitionCalendarStatus); Assert.Equal("", vm.CompetitionHomologationStatus);
-            Assert.Equal("Test slope", vm.CompetitionCourseName);
-            Assert.Same(vm.BrowseCompetitionHomologationsCommand, window.FindControl<Button>("BrowseCompetitionHomologationsButton")!.Command);
+            Assert.Equal("", vm.Competitions.CompetitionCalendarStatus); Assert.Equal("", vm.Competitions.CompetitionHomologationStatus);
+            Assert.Equal("Test slope", vm.Competitions.CompetitionCourseName);
+            Assert.Same(vm.Competitions.BrowseCompetitionHomologationsCommand, window.FindControl<Button>("BrowseCompetitionHomologationsButton")!.Command);
             Assert.Equal(Avalonia.Layout.HorizontalAlignment.Left, window.FindControl<Button>("BrowseCompetitionHomologationsButton")!.HorizontalAlignment);
             Assert.DoesNotContain(window.FindControl<DockPanel>("CompetitionCourseDetails")!.GetVisualAncestors(), x => x is Expander);
-            await vm.ShowResultsCommand.ExecuteAsync(null); vm.ResultsCompetition = vm.FisCompetitions.Single(x => x.Id == target.Id); await vm.LoadResultsCommand.ExecuteAsync(null);
-            Assert.Equal("640", vm.ResultsRuns[0].Length); Assert.Equal("500", vm.ResultsRuns[1].StartAltitude);
-            vm.ResultsRuns[1].StartAltitude = "490"; vm.ResultsRuns[1].Drop = "190"; Assert.True(await vm.FlushRaceInformationAsync());
-            vm.ShowCompetitionsCommand.Execute(null); vm.SelectedCompetition = vm.Competitions.Single(x => x.Id == target.Id);
-            vm.CompetitionStartAltitude = "510"; vm.CompetitionCourseLength = "650"; await vm.SaveCompetitionCommand.ExecuteAsync(null);
-            await vm.ShowResultsCommand.ExecuteAsync(null); vm.ResultsCompetition = vm.FisCompetitions.Single(x => x.Id == target.Id); await vm.LoadResultsCommand.ExecuteAsync(null);
-            Assert.Equal("510", vm.ResultsRuns[0].StartAltitude); Assert.Equal("490", vm.ResultsRuns[1].StartAltitude);
-            Assert.Equal("650", vm.ResultsRuns[1].Length); Assert.Contains("1047", vm.ResultsTechnicalDelegateText, StringComparison.Ordinal);
-            vm.ShowCompetitionsCommand.Execute(null); vm.SelectedCompetition = vm.Competitions.Single(x => x.Id == target.Id); window.UpdateLayout();
+            await vm.Navigation.ShowResultsCommand.ExecuteAsync(null); vm.Results.ResultsCompetition = vm.Series.FisCompetitions.Single(x => x.Id == target.Id); await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+            Assert.Equal("640", vm.RaceSetup.ResultsRuns[0].Length); Assert.Equal("500", vm.RaceSetup.ResultsRuns[1].StartAltitude);
+            vm.RaceSetup.ResultsRuns[1].StartAltitude = "490"; vm.RaceSetup.ResultsRuns[1].Drop = "190"; Assert.True(await vm.RaceSetup.FlushRaceInformationAsync());
+            vm.Navigation.ShowCompetitionsCommand.Execute(null); vm.Competitions.SelectedCompetition = vm.Series.Competitions.Single(x => x.Id == target.Id);
+            vm.Competitions.CompetitionStartAltitude = "510"; vm.Competitions.CompetitionCourseLength = "650"; await vm.Competitions.SaveCompetitionCommand.ExecuteAsync(null);
+            await vm.Navigation.ShowResultsCommand.ExecuteAsync(null); vm.Results.ResultsCompetition = vm.Series.FisCompetitions.Single(x => x.Id == target.Id); await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+            Assert.Equal("510", vm.RaceSetup.ResultsRuns[0].StartAltitude); Assert.Equal("490", vm.RaceSetup.ResultsRuns[1].StartAltitude);
+            Assert.Equal("650", vm.RaceSetup.ResultsRuns[1].Length); Assert.Contains("1047", vm.RaceSetup.ResultsTechnicalDelegateText, StringComparison.Ordinal);
+            vm.Navigation.ShowCompetitionsCommand.Execute(null); vm.Competitions.SelectedCompetition = vm.Series.Competitions.Single(x => x.Id == target.Id); window.UpdateLayout();
             var output = Environment.GetEnvironmentVariable("OPENSKITIME_M7_VISUAL_DIR");
             if (!string.IsNullOrWhiteSpace(output))
             {
@@ -232,15 +232,15 @@ public partial class DesktopWorkflowTests
             var path = Path.Combine(folder, "test.ost"); var date = new DateOnly(2026, 3, 21);
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
             await workspace.CreateAsync(path, new("Test", "Test", "Club", date, date, "FIN", "2025/26"));
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
             var window = new MainWindow { DataContext = vm, Width = 1366, Height = 900, WindowState = WindowState.Normal }; window.Show(); window.UpdateLayout();
             foreach (var name in new[] { "SeriesStartDatePickerButton", "SeriesEndDatePickerButton", "CompetitionDatePickerButton", "FisDatePickerButton" })
             {
-                if (name.StartsWith("Series", StringComparison.Ordinal)) { vm.ShowSeriesCommand.Execute(null); }
-                else if (name.StartsWith("Competition", StringComparison.Ordinal)) { vm.ShowCompetitionsCommand.Execute(null); }
-                else { vm.ShowCompetitorsCommand.Execute(null); vm.IsFisPanelOpen = true; }
+                if (name.StartsWith("Series", StringComparison.Ordinal)) { vm.Navigation.ShowSeriesCommand.Execute(null); }
+                else if (name.StartsWith("Competition", StringComparison.Ordinal)) { vm.Navigation.ShowCompetitionsCommand.Execute(null); }
+                else { vm.Navigation.ShowCompetitorsCommand.Execute(null); vm.Competitors.IsFisPanelOpen = true; }
                 window.UpdateLayout(); var button = window.FindControl<Button>(name)!;
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var flyout = Assert.IsType<Flyout>(button.Flyout); var panel = Assert.IsType<StackPanel>(flyout.Content);

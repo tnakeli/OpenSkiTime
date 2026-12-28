@@ -55,73 +55,73 @@ public partial class DesktopWorkflowTests
                 revision = (await workspace.ReadAsync()).Revision;
             }
             // The live workspace last displayed B. Report A must restore its own database sources.
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            vm.TimingOperator = "Synthetic operator";
-            await vm.SelectReportCompetitionAsync(first);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            var a = Assert.Single(vm.ReportEvidence);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            vm.Timing.TimingOperator = "Synthetic operator";
+            await vm.TimingReport.SelectReportCompetitionAsync(first);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            var a = Assert.Single(vm.TimingReport.ReportEvidence);
             Assert.Contains("ALPHARACER", a.Name, StringComparison.Ordinal);
             Assert.StartsWith("12:00:00", a.AStart, StringComparison.Ordinal); Assert.Equal("1:00.00", a.Net);
-            vm.ReportLevel = 3; vm.ReportHandSync = "11:50:00.00";
-            a.BStart = "12:00:00.01"; Assert.Single(vm.ReportRuns).Comment = "Alpha notes";
+            vm.TimingReport.ReportLevel = 3; vm.TimingReport.ReportHandSync = "11:50:00.00";
+            a.BStart = "12:00:00.01"; Assert.Single(vm.TimingReport.ReportRuns).Comment = "Alpha notes";
             // Observe the durable write without invoking the drain/save boundary.
             SavedTimingReport? savedA = null;
             for (var attempt = 0; attempt < 200; attempt++)
             {
                 savedA = await workspace.ReadTimingReportAsync(first.Id);
-                if (savedA?.Values.Runs[0].Comment == "Alpha notes" && !vm.HasTimingReportEdits) { break; }
+                if (savedA?.Values.Runs[0].Comment == "Alpha notes" && !vm.TimingReport.HasTimingReportEdits) { break; }
                 await Task.Delay(25);
             }
             Assert.NotNull(savedA);
             Assert.Equal("Alpha notes", savedA.Values.Runs[0].Comment);
             Assert.NotNull(savedA.Values.HandSync); Assert.Equal(3, savedA.Values.Header.TimingLevel);
             Assert.Single(savedA.Values.Associations);
-            Assert.False(vm.HasTimingReportEdits);
+            Assert.False(vm.TimingReport.HasTimingReportEdits);
 
             a.HandStart = "12:bad";
-            Assert.False(await vm.FlushTimingReportAsync());
-            Assert.True(vm.HasTimingReportEdits);
+            Assert.False(await vm.TimingReport.FlushTimingReportAsync());
+            Assert.True(vm.TimingReport.HasTimingReportEdits);
             Assert.Equal(savedA.Revision, (await workspace.ReadTimingReportAsync(first.Id))!.Revision);
-            await vm.SelectReportCompetitionAsync(second);
-            Assert.Equal(first.Id, vm.ReportCompetition!.Id);
-            Assert.Equal("12:bad", Assert.Single(vm.ReportEvidence).HandStart);
+            await vm.TimingReport.SelectReportCompetitionAsync(second);
+            Assert.Equal(first.Id, vm.TimingReport.ReportCompetition!.Id);
+            Assert.Equal("12:bad", Assert.Single(vm.TimingReport.ReportEvidence).HandStart);
             a.HandStart = "";
-            Assert.True(await vm.FlushTimingReportAsync(), vm.StatusMessage);
+            Assert.True(await vm.TimingReport.FlushTimingReportAsync(), vm.Window.StatusMessage);
 
-            await vm.SelectReportCompetitionAsync(second);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            var b = Assert.Single(vm.ReportEvidence);
+            await vm.TimingReport.SelectReportCompetitionAsync(second);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            var b = Assert.Single(vm.TimingReport.ReportEvidence);
             Assert.Contains("BETARACER", b.Name, StringComparison.Ordinal);
             Assert.StartsWith("14:00:00", b.AStart, StringComparison.Ordinal); Assert.Equal("1:15.00", b.Net);
             Assert.Empty(b.BStart); Assert.Empty(b.HandStart);
-            b.HandFinish = "14:01:15.25"; Assert.Single(vm.ReportRuns).Comment = "Beta notes";
+            b.HandFinish = "14:01:15.25"; Assert.Single(vm.TimingReport.ReportRuns).Comment = "Beta notes";
             // Switching itself must drain the pending edit; no explicit save or refresh button.
-            await vm.SelectReportCompetitionAsync(first);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.TimingReport.SelectReportCompetitionAsync(first);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.Equal("Beta notes", (await workspace.ReadTimingReportAsync(second.Id))!.Values.Runs[0].Comment);
-            Assert.Equal("12:00:00.01", Assert.Single(vm.ReportEvidence).BStart);
-            Assert.Equal("Alpha notes", Assert.Single(vm.ReportRuns).Comment);
+            Assert.Equal("12:00:00.01", Assert.Single(vm.TimingReport.ReportEvidence).BStart);
+            Assert.Equal("Alpha notes", Assert.Single(vm.TimingReport.ReportRuns).Comment);
 
-            await vm.ShowTimingReportCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal("1:00.00", Assert.Single(vm.ReportEvidence).Net);
+            await vm.TimingReport.ShowTimingReportCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal("1:00.00", Assert.Single(vm.TimingReport.ReportEvidence).Net);
             await workspace.Timing!.SelectRunAsync(lists[0].Id);
             await workspace.Timing.CorrectAsync(new(DecisionKind.Time, CompetitorId: lists[0].Plan.Entries[0].Entrant.CompetitorId, Hundredths: 6100),
                 "Synthetic operator", "Verified synthetic correction");
             // Reopening the view reloads committed timing; it is not polled in the background.
-            await vm.ShowTimingReportCommand.ExecuteAsync(null);
-            await ReportUntil(() => vm.ReportEvidence.Count == 1 && vm.ReportEvidence[0].Net == "1:01.00");
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal("1:01.00", Assert.Single(vm.ReportEvidence).Net);
+            await vm.TimingReport.ShowTimingReportCommand.ExecuteAsync(null);
+            await ReportUntil(() => vm.TimingReport.ReportEvidence.Count == 1 && vm.TimingReport.ReportEvidence[0].Net == "1:01.00");
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal("1:01.00", Assert.Single(vm.TimingReport.ReportEvidence).Net);
             // A saved all-System-A declaration never gains replacement rows automatically.
-            Assert.Empty(vm.ReportMissed);
-            Assert.True(Assert.Single(vm.ReportRuns).AllResultsA);
-            Assert.Equal("12:00:00.01", Assert.Single(vm.ReportEvidence).BStart);
-            Assert.True(await vm.FlushTimingReportAsync(), vm.StatusMessage);
+            Assert.Empty(vm.TimingReport.ReportMissed);
+            Assert.True(Assert.Single(vm.TimingReport.ReportRuns).AllResultsA);
+            Assert.Equal("12:00:00.01", Assert.Single(vm.TimingReport.ReportEvidence).BStart);
+            Assert.True(await vm.TimingReport.FlushTimingReportAsync(), vm.Window.StatusMessage);
 
-            var view = new TimingReportView { DataContext = vm };
+            var view = new TimingReportView { DataContext = vm.TimingReport };
             var window = new Window { Width = 1100, Height = 800, Content = view };
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             try
@@ -129,18 +129,18 @@ public partial class DesktopWorkflowTests
                 Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "Save report") || Equals(x.Content, "Refresh A / B"));
                 view.FindControl<TabControl>("TimingReportTabs")!.SelectedIndex = 1;
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-                var receipt = new TimingReceiptDialog { DataContext = vm }; receipt.Show(window); receipt.UpdateLayout();
+                var receipt = new TimingReceiptDialog { DataContext = vm.TimingReport }; receipt.Show(window); receipt.UpdateLayout();
                 var picker = receipt.FindControl<ComboBox>("ReportImportRunPicker")!;
                 Assert.NotNull(picker);
                 picker.SelectedIndex = -1; Dispatcher.UIThread.RunJobs();
-                Assert.Null(vm.ReportImportRun);
+                Assert.Null(vm.TimingReport.ReportImportRun);
                 Assert.False(DataValidationErrors.GetHasErrors(picker));
-                vm.ReportImportRun = 1; Dispatcher.UIThread.RunJobs();
+                vm.TimingReport.ReportImportRun = 1; Dispatcher.UIThread.RunJobs();
                 Assert.Equal(1, picker.SelectedItem); receipt.Close();
                 Assert.False(DataValidationErrors.GetHasErrors(picker));
             }
             finally { window.Close(); }
-            Assert.True(await vm.FlushTimingReportAsync(), vm.StatusMessage);
+            Assert.True(await vm.TimingReport.FlushTimingReportAsync(), vm.Window.StatusMessage);
             Assert.Equal("Alpha notes", (await workspace.ReadTimingReportAsync(first.Id))!.Values.Runs[0].Comment);
         }
         finally { Directory.Delete(folder, recursive: true); }

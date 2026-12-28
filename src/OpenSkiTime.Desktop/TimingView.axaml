@@ -21,7 +21,7 @@
      <Border Classes="stripDivider" Height="20" VerticalAlignment="Center" />
      <ToggleButton Name="TimingDetailsButton" Content="Details" IsChecked="{Binding ShowTimingDetails}" Classes="compactAction" Focusable="False" VerticalAlignment="Center" Margin="0,0,10,0"
                    ToolTip.Tip="Show nation, club and the gaps to the fastest in the race panes, and from Run 2 on the gap to the preceding starter in At start. Remembered for this user." />
-     <local:LiveTimingView VerticalAlignment="Center" />
+     <local:LiveTimingView DataContext="{Binding Views.Live}" VerticalAlignment="Center" />
      <Border Classes="stripDivider" Height="20" VerticalAlignment="Center" />
      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
       <TextBlock Classes="raceConnectionText" Text="Device time:" Foreground="{DynamicResource MutedTextBrush}" />
@@ -73,7 +73,7 @@
   <!-- Problems that need the operator: one note style each, above the panes. -->
   <StackPanel Grid.Row="1" Spacing="6">
    <StackPanel.Styles><Style Selector="StackPanel > Border.errorNote"><Setter Property="Margin" Value="0,0,0,2" /></Style></StackPanel.Styles>
-   <Border Classes="errorNote" IsVisible="{Binding HasLiveTimingError}"><TextBlock Text="{Binding LiveTimingError}" /></Border>
+   <Border Classes="errorNote" IsVisible="{Binding Views.Live.HasLiveTimingError}"><TextBlock Text="{Binding Views.Live.LiveTimingError}" /></Border>
    <Border Classes="errorNote" IsVisible="{Binding HasBackupWarning}">
     <TextBlock Name="BackupWarningText" Text="{Binding BackupWarning}" IsVisible="{Binding HasBackupWarning}" FontWeight="SemiBold" /></Border>
    <Border Name="TimingProblemNote" Classes="errorNote" IsVisible="{Binding HasTimingProblem}">
@@ -108,7 +108,7 @@
           pane narrower than the two buttons splits them. -->
      <WrapPanel Name="AtStartActions" Orientation="Horizontal" ItemSpacing="8" LineSpacing="2" Margin="12,2,8,2" VerticalAlignment="Center">
       <Button Name="TimingAddCompetitorButton" Content="Add competitor…" Classes="secondaryAction compactAction" Click="AddCompetitor_Click" VerticalAlignment="Center"
-              IsVisible="{Binding CanAddTimingCompetitor}" />
+              IsVisible="{Binding Views.Draw.CanAddTimingCompetitor}" />
       <ToggleButton Name="ForerunnersToggle" Content="Forerunners" Classes="secondaryAction compactAction" IsChecked="{Binding ShowForerunnerEditor}"
                     VerticalAlignment="Center" ToolTip.Tip="{Binding ForerunnerSummary}" />
      </WrapPanel>
@@ -284,7 +284,7 @@
   <StackPanel Orientation="Horizontal" Spacing="6">
    <TextBlock Text="TRAINING" Classes="fieldLabel" VerticalAlignment="Center" Margin="0,0,6,0" /><TextBox Name="SimulationTimeBox" Text="{Binding SimulationTime}" Width="155" ToolTip.Tip="Simulator device time. While live, impulses use the PC clock at the press; type a time to pause and use it." />
    <Button Name="SimulationClockToggle" Content="{Binding SimulationClockToggleText}" Command="{Binding ToggleSimulationClockCommand}" Classes="secondaryAction compactAction" ToolTip.Tip="Pause the PC clock to type a simulator time, or follow the PC clock live again." />
-   <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsTimingSimulator}">
+   <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding Views.TimingSettings.IsTimingSimulator}">
     <Button Content="Test start" Command="{Binding SimulatePulseCommand}" CommandParameter="start" IsEnabled="{Binding IsTimingConnected}" Classes="secondaryAction compactAction" />
     <StackPanel Name="SimulatorIntermediateButtons" Orientation="Horizontal" Spacing="6" />
     <Button Content="Test finish" Command="{Binding SimulatePulseCommand}" CommandParameter="finish" IsEnabled="{Binding IsTimingConnected}" Classes="secondaryAction compactAction" />

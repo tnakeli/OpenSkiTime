@@ -50,26 +50,26 @@ public partial class DesktopWorkflowTests
                     "Test", "Synthetic backup result");
             }
             await workspace.BackupAsync(path + ".bak"); await workspace.CloseAsync(); await workspace.OpenAsync(path + ".bak");
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path + ".bak", BackupPath = path + ".second.bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path + ".bak", BackupPath = path + ".second.bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null); await vm.ShowResultsCommand.ExecuteAsync(null); await vm.LoadResultsCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal(includeRules, vm.ResultsReady);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); await vm.Navigation.ShowResultsCommand.ExecuteAsync(null); await vm.Results.LoadResultsCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal(includeRules, vm.Results.ResultsReady);
             if (includeRules)
             {
-                var figures = Assert.IsType<PenaltyRuleFigures>(vm.ResultsRuleFigures);
+                var figures = Assert.IsType<PenaltyRuleFigures>(vm.Results.ResultsRuleFigures);
                 Assert.Equal("731", figures.F); Assert.Equal("7.00", figures.Adder);
-                Assert.Equal("29.00", figures.Minimum); Assert.Contains("1327", vm.ResultsRuleSource);
-                Assert.Equal(5, vm.ResultTopTen.Count); Assert.Equal(5, vm.ResultBestStarted.Count);
-                var sums = Assert.IsType<PenaltySumFigures>(vm.ResultsPenaltyFigures);
+                Assert.Equal("29.00", figures.Minimum); Assert.Contains("1327", vm.Results.ResultsRuleSource);
+                Assert.Equal(5, vm.Results.ResultTopTen.Count); Assert.Equal(5, vm.Results.ResultBestStarted.Count);
+                var sums = Assert.IsType<PenaltySumFigures>(vm.Results.ResultsPenaltyFigures);
                 Assert.NotEmpty(sums.Calculated); Assert.NotEmpty(sums.Applied);
-                Assert.All(vm.ResultRows.Where(x => x.Status == "Finished"), x => Assert.NotEmpty(x.RacePoints));
+                Assert.All(vm.Results.ResultRows.Where(x => x.Status == "Finished"), x => Assert.NotEmpty(x.RacePoints));
             }
             else
             {
-                Assert.Contains("rules are missing", vm.ResultsRuleSource);
-                await vm.SaveFisXmlCommand.ExecuteAsync(null);
-                Assert.True(vm.IsError); Assert.Empty(await workspace.ReadApprovedResultsAsync(competition));
+                Assert.Contains("rules are missing", vm.Results.ResultsRuleSource);
+                await vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
+                Assert.True(vm.Window.IsError); Assert.Empty(await workspace.ReadApprovedResultsAsync(competition));
             }
         }
         finally { Directory.Delete(folder, true); }

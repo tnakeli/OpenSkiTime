@@ -26,7 +26,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     private readonly Clipboard _clipboard = new();
     private readonly FisLocalStore _points;
     private SeriesWorkspace _workspace;
-    private MainViewModel _vm;
+    private DesktopViewModels _vm;
     private string _file;
     private int _failures;
     private bool _ended;
@@ -41,13 +41,13 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     }
 
     public SeriesWorkspace Workspace => _workspace;
-    public MainViewModel ViewModel => _vm;
+    public DesktopViewModels ViewModel => _vm;
     public string EventFile => _file;
 
     /// <summary>Performs a step and returns it with what the operator was told and shown after it.</summary>
     public async Task<RaceStep> PerformAsync(RaceStep step)
     {
-        _vm.SetStatus("");
+        _vm.Window.SetStatus("");
         var clock = _environment.Clock.GetUtcNow();
         string? refused = null;
         try { await DoAsync(step); }
@@ -82,7 +82,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         LeaveTiming => LeaveTimingAsync(),
         SetInput x => SetInputAsync(x),
         DeviceSends x => SendAsync(x),
-        ExpectNext x => SelectedAsync(x.Bib, () => _vm.ExpectSelectedCommand.ExecuteAsync(x.Position)),
+        ExpectNext x => SelectedAsync(x.Bib, () => _vm.Timing.ExpectSelectedCommand.ExecuteAsync(x.Position)),
         NextDoesNotStart x => NextDoesNotStartAsync(x.Bib),
         Classify x => ClassifyAsync(x),
         Disqualify x => DisqualifyAsync(x),
@@ -90,9 +90,9 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         AssignTime x => DragAsync(x.Bib, Cell(x.Position, x.Time)),
         IgnoreTime x => IgnoreAsync(x),
         IgnoreLastFinish x => IgnoreLastFinishAsync(x),
-        ReturnToStart x => SelectedAsync(x.Bib, () => _vm.ReturnToStartCommand.ExecuteAsync(null)),
+        ReturnToStart x => SelectedAsync(x.Bib, () => _vm.Timing.ReturnToStartCommand.ExecuteAsync(null)),
         MoveInQueue x => MoveInQueueAsync(x),
-        UndoLast => _vm.UndoLastTimingChangeCommand.ExecuteAsync(null),
+        UndoLast => _vm.Timing.UndoLastTimingChangeCommand.ExecuteAsync(null),
         ReplaceByEet x => ReplaceByEetAsync(x),
         AddLateEntry x => AddLateEntryAsync(x),
         SaveResultsXml x => SaveResultsXmlAsync(x),
@@ -107,77 +107,77 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
 
     private async Task CreateEventAsync(SeriesValues x)
     {
-        _vm.Name = x.Name; _vm.Location = x.Location; _vm.Organizer = x.Organizer; _vm.Nation = x.Nation; _vm.Season = x.Season;
-        _vm.StartDateText = Date(x.StartDate); _vm.EndDateText = Date(x.EndDate);
-        await _vm.CreateSeriesCommand.ExecuteAsync(null);
+        _vm.Series.Name = x.Name; _vm.Series.Location = x.Location; _vm.Series.Organizer = x.Organizer; _vm.Series.Nation = x.Nation; _vm.Series.Season = x.Season;
+        _vm.Series.StartDateText = Date(x.StartDate); _vm.Series.EndDateText = Date(x.EndDate);
+        await _vm.Series.CreateSeriesCommand.ExecuteAsync(null);
     }
 
     private async Task AddCompetitionAsync(CompetitionValues x)
     {
-        await _vm.ShowCompetitionsCommand.ExecuteAsync(null);
-        _vm.NewCompetitionCommand.Execute(null);
-        _vm.CompetitionName = x.Name; _vm.CompetitionShortLabel = x.ShortLabel; _vm.CompetitionDateText = Date(x.Date);
-        _vm.CompetitionDiscipline = x.Discipline; _vm.CompetitionRaceType = x.RaceType; _vm.CompetitionRunCount = x.RunCount;
-        _vm.CompetitionFisCode = x.FisCode ?? "";
-        _vm.CompetitionCourseName = x.CourseName ?? ""; _vm.CompetitionHomologation = x.HomologationNumber ?? "";
-        _vm.CompetitionStartAltitude = Text(x.StartAltitudeMeters); _vm.CompetitionFinishAltitude = Text(x.FinishAltitudeMeters);
-        _vm.CompetitionVerticalDrop = Text(x.VerticalDropMeters); _vm.CompetitionCourseLength = Text(x.CourseLengthMeters);
+        await _vm.Navigation.ShowCompetitionsCommand.ExecuteAsync(null);
+        _vm.Competitions.NewCompetitionCommand.Execute(null);
+        _vm.Competitions.CompetitionName = x.Name; _vm.Competitions.CompetitionShortLabel = x.ShortLabel; _vm.Competitions.CompetitionDateText = Date(x.Date);
+        _vm.Competitions.CompetitionDiscipline = x.Discipline; _vm.Competitions.CompetitionRaceType = x.RaceType; _vm.Competitions.CompetitionRunCount = x.RunCount;
+        _vm.Competitions.CompetitionFisCode = x.FisCode ?? "";
+        _vm.Competitions.CompetitionCourseName = x.CourseName ?? ""; _vm.Competitions.CompetitionHomologation = x.HomologationNumber ?? "";
+        _vm.Competitions.CompetitionStartAltitude = Text(x.StartAltitudeMeters); _vm.Competitions.CompetitionFinishAltitude = Text(x.FinishAltitudeMeters);
+        _vm.Competitions.CompetitionVerticalDrop = Text(x.VerticalDropMeters); _vm.Competitions.CompetitionCourseLength = Text(x.CourseLengthMeters);
         if (x.Calendar is { } c)
         {
-            _vm.CompetitionSeason = Text(c.Season); _vm.CompetitionLocation = c.Location; _vm.CompetitionNation = c.Nation;
-            _vm.CompetitionCalendarCategory = c.Category; _vm.CompetitionGender = c.Gender;
+            _vm.Competitions.CompetitionSeason = Text(c.Season); _vm.Competitions.CompetitionLocation = c.Location; _vm.Competitions.CompetitionNation = c.Nation;
+            _vm.Competitions.CompetitionCalendarCategory = c.Category; _vm.Competitions.CompetitionGender = c.Gender;
             if (c.TechnicalDelegate is { } td)
-            { _vm.CompetitionTdLastName = td.LastName; _vm.CompetitionTdFirstName = td.FirstName; _vm.CompetitionTdNation = td.Nation; _vm.CompetitionTdNumber = td.Number; }
+            { _vm.Competitions.CompetitionTdLastName = td.LastName; _vm.Competitions.CompetitionTdFirstName = td.FirstName; _vm.Competitions.CompetitionTdNation = td.Nation; _vm.Competitions.CompetitionTdNumber = td.Number; }
         }
-        await _vm.SaveCompetitionCommand.ExecuteAsync(null);
+        await _vm.Competitions.SaveCompetitionCommand.ExecuteAsync(null);
     }
 
     private async Task SetCategoriesAsync(IReadOnlyList<CategoryRuleValues> rules)
     {
-        await _vm.ShowCompetitorsCommand.ExecuteAsync(null);
+        await _vm.Navigation.ShowCompetitorsCommand.ExecuteAsync(null);
         // A new event has default categories; the rehearsal says exactly which ones the race uses.
-        while (_vm.CategoryRules.Count > 0)
+        while (_vm.Competitors.CategoryRules.Count > 0)
         {
-            _vm.SelectedCategoryRule = _vm.CategoryRules[0];
-            await _vm.RemoveCategoryRuleCommand.ExecuteAsync(null);
+            _vm.Competitors.SelectedCategoryRule = _vm.Competitors.CategoryRules[0];
+            await _vm.Competitors.RemoveCategoryRuleCommand.ExecuteAsync(null);
             Require("remove a default category");
         }
         foreach (var rule in rules)
         {
-            _vm.NewCategoryRuleCommand.Execute(null);
-            _vm.CategoryLabel = rule.Label; _vm.CategoryMinYearText = Text(rule.BirthYearMin); _vm.CategoryMaxYearText = Text(rule.BirthYearMax);
-            _vm.CategoryGenderText = rule.Gender is null ? "Any" : GenderLabels.Format(rule.Gender); _vm.CategoryOrderText = Text(rule.DisplayOrder);
-            await _vm.SaveCategoryRuleCommand.ExecuteAsync(null);
+            _vm.Competitors.NewCategoryRuleCommand.Execute(null);
+            _vm.Competitors.CategoryLabel = rule.Label; _vm.Competitors.CategoryMinYearText = Text(rule.BirthYearMin); _vm.Competitors.CategoryMaxYearText = Text(rule.BirthYearMax);
+            _vm.Competitors.CategoryGenderText = rule.Gender is null ? "Any" : GenderLabels.Format(rule.Gender); _vm.Competitors.CategoryOrderText = Text(rule.DisplayOrder);
+            await _vm.Competitors.SaveCategoryRuleCommand.ExecuteAsync(null);
             Require("category " + rule.Label);
         }
     }
 
     private async Task PasteEntriesAsync(string table)
     {
-        await _vm.ShowCompetitorsCommand.ExecuteAsync(null);
+        await _vm.Navigation.ShowCompetitorsCommand.ExecuteAsync(null);
         _clipboard.Text = table;
-        await _vm.PasteFromExcelCommand.ExecuteAsync(null);
+        await _vm.Competitors.PasteFromExcelCommand.ExecuteAsync(null);
         Require("paste");
-        await _vm.CommitDeskChangesCommand.ExecuteAsync(null);
+        await _vm.Competitors.CommitDeskChangesCommand.ExecuteAsync(null);
     }
 
     private async Task UpdatePointsAsync()
     {
-        await _vm.ShowCompetitorsCommand.ExecuteAsync(null);
-        _vm.StageFisUpdatesCommand.Execute(null);
+        await _vm.Navigation.ShowCompetitorsCommand.ExecuteAsync(null);
+        _vm.Competitors.StageFisUpdatesCommand.Execute(null);
         Require("update from the points list");
-        await _vm.CommitDeskChangesCommand.ExecuteAsync(null);
+        await _vm.Competitors.CommitDeskChangesCommand.ExecuteAsync(null);
     }
 
     private async Task DrawAsync(string competition, int run)
     {
         await OpenDrawAsync(competition, run);
-        await _vm.PrepareDrawCommand.ExecuteAsync(null);
+        await _vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
     }
 
     private async Task OpenDrawAsync(string competition, int run)
     {
-        await _vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(Competition(competition), run));
+        await _vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(Competition(competition), run));
         Require($"open the start list of run {run}");
     }
 
@@ -187,35 +187,35 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         for (var i = 0; i < x.Blocks.Count; i++)
         {
             var wanted = x.Blocks[i];
-            var row = _vm.DrawBlocks.Single(b => b.ClassesText == wanted.Classes);
+            var row = _vm.Draw.DrawBlocks.Single(b => b.ClassesText == wanted.Classes);
             row.FirstRun = wanted.FirstRun; row.LaterRun = wanted.LaterRun; row.ReverseFirst = wanted.ReverseFirst;
             row.NonFinishers = wanted.NonFinishers; row.FirstBib = wanted.FirstBib;
-            while (_vm.DrawBlocks.IndexOf(row) > i) { _vm.SelectedDrawBlock = row; _vm.MoveDrawBlockUpCommand.Execute(null); }
+            while (_vm.Draw.DrawBlocks.IndexOf(row) > i) { _vm.Draw.SelectedDrawBlock = row; _vm.Draw.MoveDrawBlockUpCommand.Execute(null); }
         }
-        await _vm.PrepareDrawCommand.ExecuteAsync(null);
+        await _vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
     }
 
     private async Task DrawBlockAgainAsync(DrawBlockAgain x)
     {
         await OpenDrawAsync(x.Competition, x.Run);
-        _vm.SelectedDrawBlock = _vm.DrawBlocks.Single(b => b.ClassesText == x.Classes);
-        await _vm.DrawSelectedBlockAgainCommand.ExecuteAsync(null);
+        _vm.Draw.SelectedDrawBlock = _vm.Draw.DrawBlocks.Single(b => b.ClassesText == x.Classes);
+        await _vm.Draw.DrawSelectedBlockAgainCommand.ExecuteAsync(null);
     }
 
     private async Task MoveInStartListAsync(MoveInStartList x)
     {
         await OpenDrawAsync(x.Competition, x.Run);
-        _vm.SelectedDrawRow = _vm.DrawStartListRows.Single(row => row.Entry.Bib == x.Bib);
-        _vm.DrawMoveToPosition = Text(x.ToPosition); _vm.DrawMoveReason = x.Reason;
-        _vm.DrawMoveJuryReference = x.JuryReference; _vm.DrawMoveOperator = Operator;
-        await _vm.MoveDrawEntryCommand.ExecuteAsync(null);
+        _vm.Draw.SelectedDrawRow = _vm.Draw.DrawStartListRows.Single(row => row.Entry.Bib == x.Bib);
+        _vm.Draw.DrawMoveToPosition = Text(x.ToPosition); _vm.Draw.DrawMoveReason = x.Reason;
+        _vm.Draw.DrawMoveJuryReference = x.JuryReference; _vm.Draw.DrawMoveOperator = Operator;
+        await _vm.Draw.MoveDrawEntryCommand.ExecuteAsync(null);
     }
 
     private async Task AssignBibsAsync(AssignBibs x)
     {
         await OpenDrawAsync(x.Competition, 1);
-        _vm.DrawFirstBib = x.FirstBib; _vm.DrawSkippedBibsText = x.SkippedBibs;
-        await _vm.AssignBibsCommand.ExecuteAsync(null);
+        _vm.Draw.DrawFirstBib = x.FirstBib; _vm.Draw.DrawSkippedBibsText = x.SkippedBibs;
+        await _vm.Draw.AssignBibsCommand.ExecuteAsync(null);
     }
 
     // ---- Timing
@@ -223,16 +223,16 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     private Task ChooseDevicesAsync(ChooseDevices x)
     {
         static void Use(TimingRoleEditor role, string device) { role.Source = TimingSourceTypes.TimyUsbLabel; role.UsbId = ScriptedTimingDevices.UsbId(device); }
-        if (x.Training) { _vm.TimingStartRole.Source = TimingSourceTypes.SimulatorLabel; } else { Use(_vm.TimingStartRole, ScriptedTimingDevices.TimingA); }
-        while (_vm.HasTimingIntermediateRoles) { _vm.RemoveTimingIntermediateCommand.Execute(null); }
+        if (x.Training) { _vm.TimingSettings.TimingStartRole.Source = TimingSourceTypes.SimulatorLabel; } else { Use(_vm.TimingSettings.TimingStartRole, ScriptedTimingDevices.TimingA); }
+        while (_vm.TimingSettings.HasTimingIntermediateRoles) { _vm.TimingSettings.RemoveTimingIntermediateCommand.Execute(null); }
         foreach (var channel in x.Intermediates)
         {
-            _vm.AddTimingIntermediateCommand.Execute(null);
-            _vm.TimingIntermediateRoles[^1].Channel = channel;
+            _vm.TimingSettings.AddTimingIntermediateCommand.Execute(null);
+            _vm.TimingSettings.TimingIntermediateRoles[^1].Channel = channel;
         }
-        if (x.BClock) { _vm.AddBackupClockCommand.Execute(null); Use(_vm.BackupTimingRoles[0], ScriptedTimingDevices.BClock); }
-        if (x.HandStart) { _vm.AddHandClockCommand.Execute("start"); Use(_vm.HandTimingRoles.Single(r => r.Role == TimingRole.HandStart), ScriptedTimingDevices.HandStart); }
-        if (x.HandFinish) { _vm.AddHandClockCommand.Execute("finish"); Use(_vm.HandTimingRoles.Single(r => r.Role == TimingRole.HandFinish), ScriptedTimingDevices.HandFinish); }
+        if (x.BClock) { _vm.TimingSettings.AddBackupClockCommand.Execute(null); Use(_vm.TimingSettings.BackupTimingRoles[0], ScriptedTimingDevices.BClock); }
+        if (x.HandStart) { _vm.TimingSettings.AddHandClockCommand.Execute("start"); Use(_vm.TimingSettings.HandTimingRoles.Single(r => r.Role == TimingRole.HandStart), ScriptedTimingDevices.HandStart); }
+        if (x.HandFinish) { _vm.TimingSettings.AddHandClockCommand.Execute("finish"); Use(_vm.TimingSettings.HandTimingRoles.Single(r => r.Role == TimingRole.HandFinish), ScriptedTimingDevices.HandFinish); }
         return Task.CompletedTask;
     }
 
@@ -246,14 +246,14 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
                 Dispatcher.UIThread.Post(() => ArriveInNewRun(sent, leaving), DispatcherPriority.Send);
             };
         }
-        await _vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(Competition(x.Competition), x.Run));
+        await _vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(Competition(x.Competition), x.Run));
         Require("open timing");
         if (_devices.BeforeRunChange is not null) { throw new InvalidOperationException("The capture did not change from one run to another."); }
-        if (!_vm.IsTimingConnected) { throw new StepRefusedException("Timing is not received: " + _vm.TimingProblem); }
-        if (_vm.TimingStartRole.SourceType == TimingSourceType.TimyUsb)
+        if (!_vm.Timing.IsTimingConnected) { throw new StepRefusedException("Timing is not received: " + _vm.Timing.TimingProblem); }
+        if (_vm.TimingSettings.TimingStartRole.SourceType == TimingSourceType.TimyUsb)
         {
-            string[] others = [.. _vm.HasBackupClockRoles ? [ScriptedTimingDevices.BClock] : Array.Empty<string>(),
-                .. _vm.HandTimingRoles.Select(r => r.Role == TimingRole.HandStart ? ScriptedTimingDevices.HandStart : ScriptedTimingDevices.HandFinish)];
+            string[] others = [.. _vm.TimingSettings.HasBackupClockRoles ? [ScriptedTimingDevices.BClock] : Array.Empty<string>(),
+                .. _vm.TimingSettings.HandTimingRoles.Select(r => r.Role == TimingRole.HandStart ? ScriptedTimingDevices.HandStart : ScriptedTimingDevices.HandFinish)];
             // The B Clock and the hand clocks follow the timing to another run a moment later, while their devices stay open.
             await UntilAsync(() => _devices.IsOpen(ScriptedTimingDevices.TimingA) && others.All(d => _devices.IsOpen(d)
                 && _workspace.Auxiliary!.State(Role(d)) is { IsActive: true } state && state.ListId == _workspace.Timing!.ListId), "every timing device is received in this run");
@@ -269,13 +269,13 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         // What is shown changes last, after the count of saved packets.
         Wait(() => timing.ReadProjection() is { } shown && shown.List.Id != leaving, "the capture has changed to the other run");
         var saved = Saved(sent.Device);
-        _ = _devices.SendAsync(sent.Device, _vm.TimingCompetition!.Values.Date, sent.At, sent.Packets);
+        _ = _devices.SendAsync(sent.Device, _vm.Timing.TimingCompetition!.Values.Date, sent.At, sent.Packets);
         Wait(() => Saved(sent.Device) >= saved + sent.Packets.Count && timing.Snapshot!.Observations.Count >= sent.Packets.Count, "the impulse is handled");
     }
 
     private async Task LeaveTimingAsync()
     {
-        await _vm.ShowCompetitionsCommand.ExecuteAsync(null);
+        await _vm.Navigation.ShowCompetitionsCommand.ExecuteAsync(null);
         await TimingEndsAsync();
     }
 
@@ -283,24 +283,24 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     // event file accepts no results.
     private async Task TimingEndsAsync()
     {
-        await _vm.TimingListeningTask;
+        await _vm.Timing.TimingListeningTask;
         await UntilAsync(() => Enum.GetValues<AuxiliaryTimingRole>().All(x => _workspace.Auxiliary?.State(x).IsActive != true), "the B Clock and the hand clocks have ended");
     }
 
     private async Task SetInputAsync(SetInput x)
     {
-        if (_workspace.Timing!.IsHeld(Channel(x.Position)) == x.On) { await _vm.ToggleTimingChannelCommand.ExecuteAsync(x.Position); }
+        if (_workspace.Timing!.IsHeld(Channel(x.Position)) == x.On) { await _vm.Timing.ToggleTimingChannelCommand.ExecuteAsync(x.Position); }
     }
 
     /// <summary>Gives input to the application and does not wait until it is saved, to measure how long that takes.</summary>
-    public Task DeliverAsync(string at, IReadOnlyList<string> packets) => _devices.SendAsync(ScriptedTimingDevices.TimingA, _vm.TimingCompetition!.Values.Date, at, packets);
+    public Task DeliverAsync(string at, IReadOnlyList<string> packets) => _devices.SendAsync(ScriptedTimingDevices.TimingA, _vm.Timing.TimingCompetition!.Values.Date, at, packets);
 
     private async Task SendAsync(DeviceSends x)
     {
-        if (_vm.TimingStartRole.SourceType == TimingSourceType.Simulator) { await SimulateAsync(x); return; }
+        if (_vm.TimingSettings.TimingStartRole.SourceType == TimingSourceType.Simulator) { await SimulateAsync(x); return; }
         if (!_devices.IsOpen(x.Device)) { throw new StepRefusedException($"The application is not listening to device {x.Device}."); }
         var saved = Saved(x.Device); var impulses = _workspace.Timing!.Snapshot?.Observations.Count ?? 0;
-        await _devices.SendAsync(x.Device, _vm.TimingCompetition!.Values.Date, x.At, x.Packets, waitForProcessing: true);
+        await _devices.SendAsync(x.Device, _vm.Timing.TimingCompetition!.Values.Date, x.At, x.Packets, waitForProcessing: true);
         await SavedAsync(x, saved + x.Packets.Count, impulses);
         if (x.MemoryPrintout) { await UntilAsync(() => !_workspace.Timing!.IsReceivingDeviceMemory, "the printout has ended"); }
     }
@@ -312,8 +312,8 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         {
             var saved = Saved(x.Device); var impulses = _workspace.Timing!.Snapshot?.Observations.Count ?? 0;
             var channel = packet[packet.IndexOf('C', StringComparison.Ordinal) + 1] - '0';
-            _vm.SimulationTime = packet.Split(' ', StringSplitOptions.RemoveEmptyEntries).Single(t => t.Contains(':', StringComparison.Ordinal));
-            await _vm.SimulatePulseCommand.ExecuteAsync(channel switch { 0 => "start", 1 => "finish", _ => "intermediate:" + (channel - 1).ToString(CultureInfo.InvariantCulture) });
+            _vm.Timing.SimulationTime = packet.Split(' ', StringSplitOptions.RemoveEmptyEntries).Single(t => t.Contains(':', StringComparison.Ordinal));
+            await _vm.Timing.SimulatePulseCommand.ExecuteAsync(channel switch { 0 => "start", 1 => "finish", _ => "intermediate:" + (channel - 1).ToString(CultureInfo.InvariantCulture) });
             Require("simulated impulse");
             await SavedAsync(x with { Packets = [packet] }, saved + 1, impulses);
         }
@@ -355,69 +355,69 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         await UntilAsync(() => Saved(x.Device) >= expected && _workspace.Timing!.Pending == 0, $"{x.Packets.Count} packet(s) of device {x.Device} are saved");
         if (x.Device == ScriptedTimingDevices.TimingA) { await DecodedAsync(x, impulses); }
         // Pending reaches zero after decoding and assignment. Waiting must not issue an operator command.
-        _vm.RefreshTiming();
+        _vm.Timing.RefreshTiming();
     }
 
     private async Task NextDoesNotStartAsync(int bib)
     {
         if (_workspace.Timing!.ArmedStart != bib) { throw new StepRefusedException($"Bib {_workspace.Timing.ArmedStart} is next at the start, not {bib}."); }
-        await _vm.NextStartDnsCommand.ExecuteAsync(null);
+        await _vm.Timing.NextStartDnsCommand.ExecuteAsync(null);
     }
 
     private async Task ClassifyAsync(Classify x)
     {
-        _vm.SelectTimingBibs(x.Bibs, x.Bibs[0]);
-        await _vm.ClassifyTimingCommand.ExecuteAsync(x.Status);
+        _vm.Timing.SelectTimingBibs(x.Bibs, x.Bibs[0]);
+        await _vm.Timing.ClassifyTimingCommand.ExecuteAsync(x.Status);
     }
 
     private Task DisqualifyAsync(Disqualify x) => SelectedAsync(x.Bib, async () =>
     {
-        _vm.ShowTimingClassificationEditor = true;
-        _vm.TimingClassification = "DSQ"; _vm.TimingDsqGate = Text(x.Gate); _vm.TimingDsqReason = x.Reason; _vm.TimingDsqJudge = x.Judge;
-        await _vm.SaveTimingClassificationCommand.ExecuteAsync(null);
-        _vm.ShowTimingClassificationEditor = false;
+        _vm.Timing.ShowTimingClassificationEditor = true;
+        _vm.Timing.TimingClassification = "DSQ"; _vm.Timing.TimingDsqGate = Text(x.Gate); _vm.Timing.TimingDsqReason = x.Reason; _vm.Timing.TimingDsqJudge = x.Judge;
+        await _vm.Timing.SaveTimingClassificationCommand.ExecuteAsync(null);
+        _vm.Timing.ShowTimingClassificationEditor = false;
     });
 
     private async Task EnterTimeAsync(EnterTime x)
     {
-        if (!_vm.BeginManualTimestamp(Channel(x.Position))) { throw new StepRefusedException(_vm.StatusMessage); }
-        _vm.ManualTimestampText = x.Time;
-        await _vm.SaveManualTimestampCommand.ExecuteAsync(null);
+        if (!_vm.Timing.BeginManualTimestamp(Channel(x.Position))) { throw new StepRefusedException(_vm.Window.StatusMessage); }
+        _vm.Timing.ManualTimestampText = x.Time;
+        await _vm.Timing.SaveManualTimestampCommand.ExecuteAsync(null);
     }
 
     private async Task DragAsync(int bib, TimingTimestampCell cell)
-        => await _vm.DropTimingCompetitorAsync(_vm.CreateTimingDrag(bib)!, cell, toStart: false);
+        => await _vm.Timing.DropTimingCompetitorAsync(_vm.Timing.CreateTimingDrag(bib)!, cell, toStart: false);
 
     private async Task MoveInQueueAsync(MoveInQueue x)
     {
         // The At start list has the next starter at the bottom, so an earlier start is a drop below the other racer.
-        await _vm.DropStartQueueAsync(_vm.CreateTimingDrag(x.Bib)!, x.BeforeBib, visuallyAbove: false);
+        await _vm.Timing.DropStartQueueAsync(_vm.Timing.CreateTimingDrag(x.Bib)!, x.BeforeBib, visuallyAbove: false);
     }
 
-    private Task IgnoreAsync(IgnoreTime x) => _vm.PrepareTimestampIgnore([Cell(x.Position, x.Time)])(Operator, x.Reason);
+    private Task IgnoreAsync(IgnoreTime x) => _vm.Timing.PrepareTimestampIgnore([Cell(x.Position, x.Time)])(Operator, x.Reason);
 
     private async Task IgnoreLastFinishAsync(IgnoreLastFinish x)
     {
-        _vm.RefreshTiming();
+        _vm.Timing.RefreshTiming();
         var last = _workspace.Timing!.Snapshot!.Observations.Last(o => o.Observation.Channel == 1 && o.State is "Assigned" or "Unassigned");
         if (!TimingTime.FormatTimeOfDay(last.Observation.DeviceTicks).StartsWith(x.Time, StringComparison.Ordinal))
         { throw new StepRefusedException($"The last finish is not {x.Time}."); }
-        await _vm.IgnoreLastFinishCommand.ExecuteAsync(null);
+        await _vm.Timing.IgnoreLastFinishCommand.ExecuteAsync(null);
     }
 
     private Task ReplaceByEetAsync(ReplaceByEet x) => SelectedAsync(x.Bib, async () =>
     {
-        _vm.TimingResultTab = 2;
-        _vm.EetPosition = x.Position == "start" ? "Start" : "Finish";
-        _vm.EetSource = "System B";
-        _vm.ShowTimingClassificationEditor = true;
-        await UntilAsync(() => _vm.EetRows.Count > 0 || _vm.HasEetMessage, "the EET table is ready");
-        _vm.EetReplacementReason = x.Reason;
-        if (x.BackupTime is { } typed) { _vm.EetBackupText = typed; }
-        if (!_vm.CanSaveEet) { throw new StepRefusedException("The EET cannot be saved: " + _vm.EetMessage); }
-        await _vm.SaveEetCommand.ExecuteAsync(null);
-        _vm.ShowTimingClassificationEditor = false;
-        _vm.TimingResultTab = 0;
+        _vm.Timing.TimingResultTab = 2;
+        _vm.Timing.EetPosition = x.Position == "start" ? "Start" : "Finish";
+        _vm.Timing.EetSource = "System B";
+        _vm.Timing.ShowTimingClassificationEditor = true;
+        await UntilAsync(() => _vm.Timing.EetRows.Count > 0 || _vm.Timing.HasEetMessage, "the EET table is ready");
+        _vm.Timing.EetReplacementReason = x.Reason;
+        if (x.BackupTime is { } typed) { _vm.Timing.EetBackupText = typed; }
+        if (!_vm.Timing.CanSaveEet) { throw new StepRefusedException("The EET cannot be saved: " + _vm.Timing.EetMessage); }
+        await _vm.Timing.SaveEetCommand.ExecuteAsync(null);
+        _vm.Timing.ShowTimingClassificationEditor = false;
+        _vm.Timing.TimingResultTab = 0;
     });
 
     private async Task AddLateEntryAsync(AddLateEntry x)
@@ -426,9 +426,9 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         owner.Show();
         try
         {
-            var adding = _vm.ShowLateEntryAsync(owner, fromTiming: true);
+            var adding = _vm.Draw.ShowLateEntryAsync(owner, fromTiming: true);
             await UntilAsync(() => adding.IsCompleted || owner.OwnedWindows.OfType<LateEntryDialog>().Any(), "the late entry dialog is open");
-            if (adding.IsCompleted) { throw new StepRefusedException("The late entry dialog did not open: " + _vm.StatusMessage); }
+            if (adding.IsCompleted) { throw new StepRefusedException("The late entry dialog did not open: " + _vm.Window.StatusMessage); }
             var dialog = owner.OwnedWindows.OfType<LateEntryDialog>().Single();
             void Type(string field, string value) => dialog.FindControl<TextBox>(field)!.Text = value;
             Type("LateSurname", x.Surname); Type("LateFirstName", x.FirstName); Type("LateYear", Text(x.BirthYear)); Type("LateCode", x.Code);
@@ -449,97 +449,97 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     private async Task SetRaceInformationAsync(SetRaceInformation x)
     {
         await ShowResultsAsync(x.Competition);
-        _vm.ResultsCategory = x.Category;
-        foreach (var editor in _vm.ResultsJury)
+        _vm.Results.ResultsCategory = x.Category;
+        foreach (var editor in _vm.RaceSetup.ResultsJury)
         {
             if (!x.Officials.TryGetValue(editor.Function, out var person)) { continue; }
             editor.LastName = person.LastName; editor.FirstName = person.FirstName; editor.Nation = person.Nation;
         }
         for (var i = 0; i < x.Runs.Count; i++)
         {
-            var editor = _vm.ResultsRuns[i]; var run = x.Runs[i];
+            var editor = _vm.RaceSetup.ResultsRuns[i]; var run = x.Runs[i];
             editor.Gates = Text(run.Gates); editor.TurningGates = Text(run.TurningGates); editor.StartTime = run.StartTime;
             editor.Setter.LastName = run.Setter.LastName; editor.Setter.FirstName = run.Setter.FirstName; editor.Setter.Nation = run.Setter.Nation;
         }
-        if (!await _vm.FlushRaceInformationAsync()) { throw new InvalidOperationException(_vm.StatusMessage); }
+        if (!await _vm.RaceSetup.FlushRaceInformationAsync()) { throw new InvalidOperationException(_vm.Window.StatusMessage); }
     }
 
     private async Task ShowResultsAsync(string competition)
     {
-        await _vm.ShowResultsCommand.ExecuteAsync(null);
+        await _vm.Navigation.ShowResultsCommand.ExecuteAsync(null);
         await TimingEndsAsync();
-        if (_vm.ResultsCompetition?.Values.ShortLabel != competition) { _vm.ResultsCompetition = Competition(competition); }
-        await UntilAsync(() => _vm.ResultsJury.Count > 0, "race information is shown");
+        if (_vm.Results.ResultsCompetition?.Values.ShortLabel != competition) { _vm.Results.ResultsCompetition = Competition(competition); }
+        await UntilAsync(() => _vm.RaceSetup.ResultsJury.Count > 0, "race information is shown");
     }
 
     private async Task SaveResultsXmlAsync(SaveResultsXml x)
     {
         await ShowResultsAsync(x.Competition);
-        await _vm.LoadResultsCommand.ExecuteAsync(null);
-        if (!_vm.ResultsReady) { throw new StepRefusedException("Results are not ready: " + _vm.ResultsRuleSource + " " + _vm.ResultsState); }
-        await _vm.SaveFisXmlCommand.ExecuteAsync(null);
+        await _vm.Results.LoadResultsCommand.ExecuteAsync(null);
+        if (!_vm.Results.ResultsReady) { throw new StepRefusedException("Results are not ready: " + _vm.Results.ResultsRuleSource + " " + _vm.Results.ResultsState); }
+        await _vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
     }
 
     private async Task SaveTimingReportXmlAsync(SaveTimingReportXml x)
     {
         EnterReportEquipment();
-        await _vm.ShowTimingReportCommand.ExecuteAsync(null);
+        await _vm.TimingReport.ShowTimingReportCommand.ExecuteAsync(null);
         await TimingEndsAsync();
         Require("open the timing report");
-        if (_vm.ReportCompetition?.Values.ShortLabel != x.Competition) { await _vm.SelectReportCompetitionAsync(Competition(x.Competition)); }
-        _vm.ReportLevel ??= 3;
-        _vm.ReportSync = "08:30:00.0000"; _vm.ReportHandSync = "08:30:00.0000"; _vm.ReportCheckA = "08:45:00.0000"; _vm.ReportCheckB = "08:45:00.0000";
-        foreach (var row in _vm.ReportRuns.SelectMany(run => new[] { run.First, run.Last }).OfType<TimingReportEvidenceRow>().Distinct())
+        if (_vm.TimingReport.ReportCompetition?.Values.ShortLabel != x.Competition) { await _vm.TimingReport.SelectReportCompetitionAsync(Competition(x.Competition)); }
+        _vm.TimingReport.ReportLevel ??= 3;
+        _vm.TimingReport.ReportSync = "08:30:00.0000"; _vm.TimingReport.ReportHandSync = "08:30:00.0000"; _vm.TimingReport.ReportCheckA = "08:45:00.0000"; _vm.TimingReport.ReportCheckB = "08:45:00.0000";
+        foreach (var row in _vm.TimingReport.ReportRuns.SelectMany(run => new[] { run.First, run.Last }).OfType<TimingReportEvidenceRow>().Distinct())
         {
             if (row.BStart.Length == 0) { row.BStart = row.AStart; }
             if (row.BFinish.Length == 0) { row.BFinish = row.AFinish; }
             if (row.HandStart.Length == 0) { row.HandStart = row.AStart; }
             if (row.HandFinish.Length == 0) { row.HandFinish = row.AFinish; }
         }
-        foreach (var row in _vm.ReportMissed) { row.Reason = "Photocell alignment"; row.TimeFrom = "Manual"; }
-        _vm.ReportReviewed = true; _vm.ReportCertified = true;
-        await _vm.SaveTimingReportXmlCommand.ExecuteAsync(null);
+        foreach (var row in _vm.TimingReport.ReportMissed) { row.Reason = "Photocell alignment"; row.TimeFrom = "Manual"; }
+        _vm.TimingReport.ReportReviewed = true; _vm.TimingReport.ReportCertified = true;
+        await _vm.TimingReport.SaveTimingReportXmlCommand.ExecuteAsync(null);
     }
 
     private void EnterReportEquipment()
     {
-        _vm.EnsureReportSettingsLoaded();
-        foreach (var (device, i) in _vm.ReportDefaultDevices.Take(6).Select((device, i) => (device, i + 1)))
+        _vm.Settings.EnsureReportSettingsLoaded();
+        foreach (var (device, i) in _vm.Settings.ReportDefaultDevices.Take(6).Select((device, i) => (device, i + 1)))
         { device.Brand = "Synthetic"; device.Model = "Model " + Text(i); device.Serial = "SN-" + Text(i); device.Homologation = "HOM-" + Text(i); }
-        var person = _vm.ReportDefaultTimekeeper;
+        var person = _vm.Settings.ReportDefaultTimekeeper;
         person.FirstName = "Synthetic"; person.LastName = "TIMEKEEPER"; person.Nation = "FIN"; person.Email = "timing@example.invalid"; person.Phone = "+358 000 000";
-        _vm.SaveTimingReportDefaultsCommand.Execute(null);
-        if (!_vm.ReportDefaultsStatus.StartsWith("Saved", StringComparison.Ordinal)) { throw new InvalidOperationException(_vm.ReportDefaultsStatus); }
+        _vm.Settings.SaveTimingReportDefaultsCommand.Execute(null);
+        if (!_vm.Settings.ReportDefaultsStatus.StartsWith("Saved", StringComparison.Ordinal)) { throw new InvalidOperationException(_vm.Settings.ReportDefaultsStatus); }
     }
 
     private async Task GeneratePdfsAsync(GeneratePdfs x)
     {
-        await _vm.ShowPdfFactoryCommand.ExecuteAsync(null);
+        await _vm.PdfFactory.ShowPdfFactoryCommand.ExecuteAsync(null);
         await TimingEndsAsync();
-        if (_vm.PdfCompetition?.Values.ShortLabel != x.Competition) { throw new InvalidOperationException($"The PDF Factory shows {_vm.PdfCompetition?.Values.ShortLabel}, not {x.Competition}."); }
-        await _vm.GenerateAllPdfsCommand.ExecuteAsync(null);
+        if (_vm.PdfFactory.PdfCompetition?.Values.ShortLabel != x.Competition) { throw new InvalidOperationException($"The PDF Factory shows {_vm.PdfFactory.PdfCompetition?.Values.ShortLabel}, not {x.Competition}."); }
+        await _vm.PdfFactory.GenerateAllPdfsCommand.ExecuteAsync(null);
     }
 
     /// <summary>What live timing would publish now, or null when no run is timed.</summary>
     public async Task<LiveSnapshot?> LiveAsync()
     {
-        if (!_vm.IsTimingSection || _workspace.Timing is not { IsActive: true }) { return null; }
-        _vm.LiveTimeZone = "Europe/Helsinki";
-        await _vm.BuildLiveSnapshotAsync();
-        return _vm.PublishedLiveSnapshot;
+        if (!_vm.Navigation.IsTimingSection || _workspace.Timing is not { IsActive: true }) { return null; }
+        _vm.Live.LiveTimeZone = "Europe/Helsinki";
+        await _vm.Live.BuildLiveSnapshotAsync();
+        return _vm.Live.PublishedLiveSnapshot;
     }
 
     private async Task ReopenAsync()
     {
         await CloseAsync();
         (_workspace, _vm) = Start();
-        await _vm.OpenSeriesCommand.ExecuteAsync(null);
+        await _vm.Series.OpenSeriesCommand.ExecuteAsync(null);
     }
 
     /// <summary>Opens the event file that is already in the folder, after another process has worked with it.</summary>
     public async Task OpenAsync()
     {
-        await _vm.OpenSeriesCommand.ExecuteAsync(null);
+        await _vm.Series.OpenSeriesCommand.ExecuteAsync(null);
         Require("open the event file");
     }
 
@@ -556,15 +556,16 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         await CloseAsync();
         _file = copy;
         (_workspace, _vm) = Start();
-        await _vm.OpenSeriesCommand.ExecuteAsync(null);
+        await _vm.Series.OpenSeriesCommand.ExecuteAsync(null);
     }
 
-    private (SeriesWorkspace, MainViewModel) Start()
+    private (SeriesWorkspace, DesktopViewModels) Start()
     {
         var workspace = RaceRecording.CreateWorkspace(_environment);
-        var vm = new MainViewModel(workspace, new Dialogs(this), _clipboard, _points, recentSeriesStore: new RecentSeriesStore(_folder),
-            timingPreferencesStore: new TimingPreferencesStore(_folder), reportDefaultsStore: new TimingReportDefaultsStore(_folder)) { TimingOperator = Operator };
-        vm.LoadTimingPreferences();
+        var vm = new DesktopViewModels(workspace, new Dialogs(this), _clipboard, _points, recentSeriesStore: new RecentSeriesStore(_folder),
+            timingPreferencesStore: new TimingPreferencesStore(_folder), reportDefaultsStore: new TimingReportDefaultsStore(_folder));
+        vm.Timing.TimingOperator = Operator;
+        vm.TimingSettings.LoadTimingPreferences();
         _ended = false;
         return (workspace, vm);
     }
@@ -572,7 +573,7 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     /// <summary>Closes the event the way the application does, so that everything is in the one event file.</summary>
     public async Task CloseAsync()
     {
-        await _vm.ShowSeriesCommand.ExecuteAsync(null);
+        await _vm.Navigation.ShowSeriesCommand.ExecuteAsync(null);
         await TimingEndsAsync();
         await _workspace.CloseAsync();
         await EndAsync();
@@ -597,48 +598,48 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
     private List<string> Seen()
     {
         var seen = new List<string>();
-        if (_vm.StatusMessage.Length > 0) { seen.Add((_vm.IsError ? Error : "") + _vm.StatusMessage.Replace(_folder + Path.DirectorySeparatorChar, "", StringComparison.OrdinalIgnoreCase)); }
-        if (_vm.IsTimingSection && _workspace.Timing is { IsActive: true } timing && timing.Snapshot is { } snapshot)
+        if (_vm.Window.StatusMessage.Length > 0) { seen.Add((_vm.Window.IsError ? Error : "") + _vm.Window.StatusMessage.Replace(_folder + Path.DirectorySeparatorChar, "", StringComparison.OrdinalIgnoreCase)); }
+        if (_vm.Navigation.IsTimingSection && _workspace.Timing is { IsActive: true } timing && timing.Snapshot is { } snapshot)
         {
-            seen.Add($"next start {Bib(timing.ArmedStart)}, next finish {Bib(timing.ArmedFinish)}, on course {string.Join(' ', _vm.OnCourseRows.Select(x => x.Bib))}".TrimEnd());
-            var held = Enumerable.Range(0, _vm.TimingCheckpoints.Count + 2).Where(timing.IsHeld).Select(x => x switch { 0 => "start", 1 => "finish", _ => "I" + Text(x - 1) }).ToArray();
+            seen.Add($"next start {Bib(timing.ArmedStart)}, next finish {Bib(timing.ArmedFinish)}, on course {string.Join(' ', _vm.Timing.OnCourseRows.Select(x => x.Bib))}".TrimEnd());
+            var held = Enumerable.Range(0, _vm.Timing.TimingCheckpoints.Count + 2).Where(timing.IsHeld).Select(x => x switch { 0 => "start", 1 => "finish", _ => "I" + Text(x - 1) }).ToArray();
             if (held.Length > 0) { seen.Add("HOLD " + string.Join(' ', held)); }
             if (snapshot.Unresolved > 0) { seen.Add($"to review {snapshot.Unresolved}"); }
-            if (_vm.TimingAlarm.Length > 0) { seen.Add("alarm: " + _vm.TimingAlarm); }
+            if (_vm.Timing.TimingAlarm.Length > 0) { seen.Add("alarm: " + _vm.Timing.TimingAlarm); }
         }
-        if (_vm.IsTimingReportSection) { seen.AddRange(_vm.ReportValidation.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(x => "missing: " + x)); }
+        if (_vm.Navigation.IsTimingReportSection) { seen.AddRange(_vm.TimingReport.ReportValidation.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(x => "missing: " + x)); }
         return seen;
         static string Bib(int? bib) => bib is { } value ? Text(value) : "-";
     }
 
     private async Task SelectedAsync(int bib, Func<Task> action)
     {
-        _vm.SelectTimingBibs([bib], bib);
-        if (_vm.SelectedTimingRow?.Bib != bib) { throw new StepRefusedException($"Bib {bib} is not in this run."); }
+        _vm.Timing.SelectTimingBibs([bib], bib);
+        if (_vm.Timing.SelectedTimingRow?.Bib != bib) { throw new StepRefusedException($"Bib {bib} is not in this run."); }
         await action();
     }
 
-    private CompetitionDetails Competition(string label) => _vm.Competitions.Single(x => x.Values.ShortLabel == label);
+    private CompetitionDetails Competition(string label) => _vm.Series.Competitions.Single(x => x.Values.ShortLabel == label);
 
     /// <summary>The received and typed times on screen that can be named by their position and time alone.</summary>
     public IReadOnlyList<(string Position, string Time)> Times()
     {
-        _vm.RefreshTiming();
-        var cells = _vm.TimestampRows.SelectMany(x => x.Cells).OfType<TimingTimestampCell>().DistinctBy(x => x.Key).ToArray();
+        _vm.Timing.RefreshTiming();
+        var cells = _vm.Timing.TimestampRows.SelectMany(x => x.Cells).OfType<TimingTimestampCell>().DistinctBy(x => x.Key).ToArray();
         return cells.Where(x => cells.Count(o => o.Channel == x.Channel && o.Time.StartsWith(x.Time, StringComparison.Ordinal)) == 1)
             .Select(x => (x.Channel switch { 0 => "start", 1 => "finish", _ => "intermediate:" + Text(x.Channel - 1) }, x.Time)).ToArray();
     }
 
     private TimingTimestampCell Cell(string position, string time)
     {
-        _vm.RefreshTiming();
-        return _vm.TimestampRows.SelectMany(x => x.Cells).OfType<TimingTimestampCell>().DistinctBy(x => x.Key)
+        _vm.Timing.RefreshTiming();
+        return _vm.Timing.TimestampRows.SelectMany(x => x.Cells).OfType<TimingTimestampCell>().DistinctBy(x => x.Key)
             .Single(x => x.Channel == Channel(position) && x.Time.StartsWith(time, StringComparison.Ordinal));
     }
 
     private void Require(string action)
     {
-        if (_vm.IsError) { throw new StepRefusedException($"{action}: {_vm.StatusMessage}"); }
+        if (_vm.Window.IsError) { throw new StepRefusedException($"{action}: {_vm.Window.StatusMessage}"); }
     }
 
     private async Task UntilAsync(Func<bool> condition, string expectation)
@@ -646,9 +647,9 @@ internal sealed partial class DesktopRaceDriver : IAsyncDisposable
         var deadline = Environment.TickCount64 + 30_000;
         while (!condition())
         {
-            if (Environment.TickCount64 > deadline) { throw new TimeoutException($"Waited 30 s until {expectation}. {_vm.StatusMessage} {_vm.TimingProblem}"); }
+            if (Environment.TickCount64 > deadline) { throw new TimeoutException($"Waited 30 s until {expectation}. {_vm.Window.StatusMessage} {_vm.Timing.TimingProblem}"); }
             await Task.Delay(2);
-            _vm.RefreshTiming();
+            _vm.Timing.RefreshTiming();
             Dispatcher.UIThread.RunJobs();
         }
     }

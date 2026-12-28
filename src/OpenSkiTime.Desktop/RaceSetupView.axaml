@@ -7,14 +7,14 @@
     <Border DockPanel.Dock="Top" Classes="card" Margin="0,0,0,8">
       <Grid ColumnDefinitions="Auto,12,Auto,*" VerticalAlignment="Center">
         <TextBlock Text="Race setup" Classes="cardTitle" VerticalAlignment="Center" />
-        <ComboBox Grid.Column="2" Name="RaceSetupCompetitionPicker" ItemsSource="{Binding Competitions}" SelectedItem="{Binding SetupCompetition}"
+        <ComboBox Grid.Column="2" Name="RaceSetupCompetitionPicker" ItemsSource="{Binding Views.Series.Competitions}" SelectedItem="{Binding SetupCompetition}"
                   MinWidth="320" ToolTip.Tip="The race whose parameters are shown">
           <ComboBox.ItemTemplate><DataTemplate>
             <TextBlock><Run Text="{Binding Values.ShortLabel}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Values.Name}" /></TextBlock>
           </DataTemplate></ComboBox.ItemTemplate>
         </ComboBox>
         <TextBlock Grid.Column="3" Text="Add a competition first." Classes="supportingText" Margin="12,0,0,0" VerticalAlignment="Center"
-                   IsVisible="{Binding !Competitions.Count}" />
+                   IsVisible="{Binding !Views.Series.Competitions.Count}" />
       </Grid>
     </Border>
 
@@ -40,19 +40,19 @@
                 <StackPanel Spacing="{DynamicResource FormGap}">
                   <Grid Classes="cardHeader"><TextBlock Text="Race" Classes="cardTitle" /></Grid>
                   <local:FormRow>
-                    <StackPanel Grid.Column="0" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="SHORT NAME *" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionShortLabel}" /></StackPanel>
-                    <StackPanel Grid.Column="3" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="EVENT NAME *" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionName}" /></StackPanel>
-                    <StackPanel Grid.Column="9" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="DATE *" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionDateText}" PlaceholderText="dd.mm.yyyy" MaxLength="10" /></StackPanel>
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="SHORT NAME *" Classes="fieldLabel" /><TextBox Text="{Binding Views.Competitions.CompetitionShortLabel}" /></StackPanel>
+                    <StackPanel Grid.Column="3" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="EVENT NAME *" Classes="fieldLabel" /><TextBox Text="{Binding Views.Competitions.CompetitionName}" /></StackPanel>
+                    <StackPanel Grid.Column="9" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="DATE *" Classes="fieldLabel" /><TextBox Text="{Binding Views.Competitions.CompetitionDateText}" PlaceholderText="dd.mm.yyyy" MaxLength="10" /></StackPanel>
                   </local:FormRow>
                   <local:FormRow>
-                    <StackPanel Grid.Column="0" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="DISCIPLINE" Classes="fieldLabel" /><ComboBox ItemsSource="{Binding Disciplines}" SelectedItem="{Binding CompetitionDiscipline}" /></StackPanel>
-                    <StackPanel Grid.Column="4" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="GENDER" Classes="fieldLabel" /><ComboBox ItemsSource="{Binding CompetitionGenders}" SelectedItem="{Binding CompetitionGender}" /></StackPanel>
-                    <StackPanel Grid.Column="8" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="RUNS" Classes="fieldLabel" /><NumericUpDown Value="{Binding CompetitionRunCount}" Minimum="1" Maximum="99" FormatString="0" /></StackPanel>
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="DISCIPLINE" Classes="fieldLabel" /><ComboBox ItemsSource="{Binding Views.Competitions.Disciplines}" SelectedItem="{Binding Views.Competitions.CompetitionDiscipline}" /></StackPanel>
+                    <StackPanel Grid.Column="4" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="GENDER" Classes="fieldLabel" /><ComboBox ItemsSource="{Binding Views.Competitions.CompetitionGenders}" SelectedItem="{Binding Views.Competitions.CompetitionGender}" /></StackPanel>
+                    <StackPanel Grid.Column="8" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="RUNS" Classes="fieldLabel" /><NumericUpDown Value="{Binding Views.Competitions.CompetitionRunCount}" Minimum="1" Maximum="99" FormatString="0" /></StackPanel>
                   </local:FormRow>
                   <local:FormRow>
-                    <StackPanel Grid.Column="0" Grid.ColumnSpan="9" Classes="field"><TextBlock Text="LOCATION" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionLocation}" /></StackPanel>
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="9" Classes="field"><TextBlock Text="LOCATION" Classes="fieldLabel" /><TextBox Text="{Binding Views.Competitions.CompetitionLocation}" /></StackPanel>
                     <StackPanel Grid.Column="9" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="NATION" Classes="fieldLabel" />
-                      <AutoCompleteBox Text="{Binding CompetitionNation, Mode=TwoWay}" ItemsSource="{Binding NationChoices}" Classes="nation"
+                      <AutoCompleteBox Text="{Binding Views.Competitions.CompetitionNation, Mode=TwoWay}" ItemsSource="{Binding Views.Competitions.NationChoices}" Classes="nation"
                                        ValueMemberBinding="{Binding Code}" FilterMode="Custom" ItemFilter="{x:Static local:NationSearch.Filter}" MinimumPrefixLength="1" /></StackPanel>
                   </local:FormRow>
                 </StackPanel>
@@ -60,26 +60,26 @@
               <Border Grid.Column="8" Grid.ColumnSpan="4" Classes="card">
                 <StackPanel Spacing="{DynamicResource FormGap}">
                   <Grid Classes="cardHeader"><TextBlock Text="FIS data" Classes="cardTitle" /></Grid>
-                  <CheckBox Content="Use FIS rules" IsChecked="{Binding IsCompetitionFis}" />
-                  <local:FormRow IsVisible="{Binding !IsCompetitionFis}">
+                  <CheckBox Content="Use FIS rules" IsChecked="{Binding Views.Competitions.IsCompetitionFis}" />
+                  <local:FormRow IsVisible="{Binding !Views.Competitions.IsCompetitionFis}">
                     <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="REGISTRATION CODEX" Classes="fieldLabel" />
-                      <TextBox Text="{Binding CompetitionFisCode}" MaxLength="50" ToolTip.Tip="Codex of the race in regs-youth.fissi.fi, used by Update from fissi.fi in Competitors." /></StackPanel>
+                      <TextBox Text="{Binding Views.Competitions.CompetitionFisCode}" MaxLength="50" ToolTip.Tip="Codex of the race in regs-youth.fissi.fi, used by Update from fissi.fi in Competitors." /></StackPanel>
                   </local:FormRow>
-                  <local:FormRow IsVisible="{Binding IsCompetitionFis}">
+                  <local:FormRow IsVisible="{Binding Views.Competitions.IsCompetitionFis}">
                     <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="FIS CATEGORY" Classes="fieldLabel" />
-                      <ComboBox IsEditable="True" ItemsSource="{Binding CompetitionCategoryChoices}" Text="{Binding CompetitionCalendarCategory, Mode=TwoWay}" PlaceholderText="e.g. NJR, FIS, NC" /></StackPanel>
+                      <ComboBox IsEditable="True" ItemsSource="{Binding Views.Competitions.CompetitionCategoryChoices}" Text="{Binding Views.Competitions.CompetitionCalendarCategory, Mode=TwoWay}" PlaceholderText="e.g. NJR, FIS, NC" /></StackPanel>
                   </local:FormRow>
-                  <local:FormRow IsVisible="{Binding IsCompetitionFis}">
-                    <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="FIS CODEX" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionFisCode}" /></StackPanel>
+                  <local:FormRow IsVisible="{Binding Views.Competitions.IsCompetitionFis}">
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="FIS CODEX" Classes="fieldLabel" /><TextBox Text="{Binding Views.Competitions.CompetitionFisCode}" /></StackPanel>
                     <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="FIS SEASON" Classes="fieldLabel" />
-                      <ComboBox ItemsSource="{Binding CompetitionSeasonChoices}" SelectedItem="{Binding CompetitionSeason, Mode=TwoWay}" /></StackPanel>
+                      <ComboBox ItemsSource="{Binding Views.Competitions.CompetitionSeasonChoices}" SelectedItem="{Binding Views.Competitions.CompetitionSeason, Mode=TwoWay}" /></StackPanel>
                   </local:FormRow>
                 </StackPanel>
               </Border>
             </Grid>
             <Border Classes="card" Padding="12,10">
               <Grid ColumnDefinitions="*,Auto">
-                <Button Grid.Column="1" Name="RaceSetupSaveCompetitionButton" Content="Save competition" Command="{Binding SaveCompetitionCommand}" Classes="primaryAction" />
+                <Button Grid.Column="1" Name="RaceSetupSaveCompetitionButton" Content="Save competition" Command="{Binding Views.Competitions.SaveCompetitionCommand}" Classes="primaryAction" />
               </Grid>
             </Border>
           </StackPanel>
@@ -110,42 +110,42 @@
             <Grid ColumnDefinitions="*,*,*,*,*,*,*,*,*,*,*,*" ColumnSpacing="12">
               <Border Grid.ColumnSpan="5" Classes="card">
                 <DockPanel>
-                  <CheckBox DockPanel.Dock="Bottom" Classes="cardFooter" Content="Save TD to all races" IsChecked="{Binding SaveTdToAllRaces}"
+                  <CheckBox DockPanel.Dock="Bottom" Classes="cardFooter" Content="Save TD to all races" IsChecked="{Binding Views.Competitions.SaveTdToAllRaces}"
                             ToolTip.Tip="Also replace TD surname, first name, nation and number in every race in this series, including blank values." />
                   <StackPanel Spacing="{DynamicResource FormGap}">
                     <Grid Classes="cardHeader"><TextBlock Text="Technical delegate" Classes="cardTitle" /></Grid>
                     <local:FormRow>
-                      <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="SURNAME" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionTdLastName}" /></StackPanel>
-                      <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="FIRST NAME" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionTdFirstName}" /></StackPanel>
+                      <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="SURNAME" Classes="fieldLabel" /><TextBox Text="{Binding Views.Competitions.CompetitionTdLastName}" /></StackPanel>
+                      <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="FIRST NAME" Classes="fieldLabel" /><TextBox Text="{Binding Views.Competitions.CompetitionTdFirstName}" /></StackPanel>
                     </local:FormRow>
                     <local:FormRow>
                       <StackPanel Grid.Column="0" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="NATION" Classes="fieldLabel" />
-                        <AutoCompleteBox Text="{Binding CompetitionTdNation, Mode=TwoWay}" ItemsSource="{Binding NationChoices}" Classes="nation"
+                        <AutoCompleteBox Text="{Binding Views.Competitions.CompetitionTdNation, Mode=TwoWay}" ItemsSource="{Binding Views.Competitions.NationChoices}" Classes="nation"
                                          ValueMemberBinding="{Binding Code}" FilterMode="Custom" ItemFilter="{x:Static local:NationSearch.Filter}" MinimumPrefixLength="1" /></StackPanel>
-                      <StackPanel Grid.Column="3" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="TD NUMBER" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionTdNumber}" /></StackPanel>
+                      <StackPanel Grid.Column="3" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="TD NUMBER" Classes="fieldLabel" /><TextBox Text="{Binding Views.Competitions.CompetitionTdNumber}" /></StackPanel>
                     </local:FormRow>
                   </StackPanel>
                 </DockPanel>
               </Border>
               <Border Grid.Column="5" Grid.ColumnSpan="7" Classes="card">
                 <DockPanel>
-                  <CheckBox DockPanel.Dock="Bottom" Classes="cardFooter" Content="{Binding SaveCourseToAllRacesLabel}" IsChecked="{Binding SaveCourseToAllRaces}"
+                  <CheckBox DockPanel.Dock="Bottom" Classes="cardFooter" Content="{Binding Views.Competitions.SaveCourseToAllRacesLabel}" IsChecked="{Binding Views.Competitions.SaveCourseToAllRaces}"
                             ToolTip.Tip="Also replace course name, homologation, start/finish altitudes, vertical drop and course length in every race of the same discipline in this series, including blank values." />
                   <StackPanel Spacing="{DynamicResource FormGap}">
                     <Grid Classes="cardHeader"><TextBlock Text="Course and homologation" Classes="cardTitle" /></Grid>
                     <local:FormRow>
-                      <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="COURSE" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionCourseName}" /></StackPanel>
-                      <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="HOMOLOGATION" Classes="fieldLabel" /><TextBox Text="{Binding CompetitionHomologation}" /></StackPanel>
+                      <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="COURSE" Classes="fieldLabel" /><TextBox Text="{Binding Views.Competitions.CompetitionCourseName}" /></StackPanel>
+                      <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="HOMOLOGATION" Classes="fieldLabel" /><TextBox Text="{Binding Views.Competitions.CompetitionHomologation}" /></StackPanel>
                     </local:FormRow>
                     <local:FormRow>
                       <Border Grid.Column="0" Grid.ColumnSpan="3" Classes="statField"><StackPanel><TextBlock Text="START ALTITUDE" Classes="fieldLabel" />
-                        <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding CompetitionStartAltitude}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
+                        <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding Views.Competitions.CompetitionStartAltitude}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
                       <Border Grid.Column="3" Grid.ColumnSpan="3" Classes="statField"><StackPanel><TextBlock Text="FINISH ALTITUDE" Classes="fieldLabel" />
-                        <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding CompetitionFinishAltitude}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
+                        <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding Views.Competitions.CompetitionFinishAltitude}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
                       <Border Grid.Column="6" Grid.ColumnSpan="3" Classes="statField"><StackPanel><TextBlock Text="VERTICAL DROP" Classes="fieldLabel" />
-                        <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding CompetitionVerticalDrop}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
+                        <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding Views.Competitions.CompetitionVerticalDrop}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
                       <Border Grid.Column="9" Grid.ColumnSpan="3" Classes="statField"><StackPanel><TextBlock Text="COURSE LENGTH" Classes="fieldLabel" />
-                        <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding CompetitionCourseLength}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
+                        <Grid ColumnDefinitions="*,Auto"><TextBox Text="{Binding Views.Competitions.CompetitionCourseLength}" /><TextBlock Grid.Column="1" Text="m" Classes="unit" /></Grid></StackPanel></Border>
                     </local:FormRow>
                   </StackPanel>
                 </DockPanel>
@@ -153,7 +153,7 @@
             </Grid>
             <Border Classes="card" Padding="12,10">
               <Grid ColumnDefinitions="*,Auto">
-                <Button Grid.Column="1" Content="Save competition" Command="{Binding SaveCompetitionCommand}" Classes="primaryAction" />
+                <Button Grid.Column="1" Content="Save competition" Command="{Binding Views.Competitions.SaveCompetitionCommand}" Classes="primaryAction" />
               </Grid>
             </Border>
           </StackPanel>
@@ -222,20 +222,20 @@
               <Border Classes="card">
                 <StackPanel Spacing="{DynamicResource FormGap}">
                   <Grid Classes="cardHeader"><TextBlock Text="Chief of timing and calculations" Classes="cardTitle" /></Grid>
-                  <local:TimingReportPersonView DataContext="{Binding ReportDefaultChief}" />
+                  <local:TimingReportPersonView DataContext="{Binding Views.Settings.ReportDefaultChief}" />
                 </StackPanel>
               </Border>
               <Border Grid.Column="1" Classes="card">
                 <StackPanel Spacing="{DynamicResource FormGap}">
                   <Grid Classes="cardHeader"><TextBlock Text="Timekeeper" Classes="cardTitle" /></Grid>
-                  <local:TimingReportPersonView DataContext="{Binding ReportDefaultTimekeeper}" />
+                  <local:TimingReportPersonView DataContext="{Binding Views.Settings.ReportDefaultTimekeeper}" />
                 </StackPanel>
               </Border>
             </Grid>
             <Border Classes="card">
               <StackPanel Spacing="{DynamicResource FormGap}">
                 <Grid Classes="cardHeader"><TextBlock Text="Report equipment" Classes="cardTitle" /></Grid>
-                <DataGrid Classes="raceGrid" ItemsSource="{Binding ReportDefaultDevices}" AutoGenerateColumns="False" CanUserSortColumns="False"
+                <DataGrid Classes="raceGrid" ItemsSource="{Binding Views.Settings.ReportDefaultDevices}" AutoGenerateColumns="False" CanUserSortColumns="False"
                           CanUserReorderColumns="False" SelectionMode="Single" RowHeight="30" ColumnHeaderHeight="32" GridLinesVisibility="Horizontal"
                           HeadersVisibility="Column" HorizontalGridLinesBrush="{DynamicResource LineBrush}">
                   <DataGrid.Columns>
@@ -253,10 +253,10 @@
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock Text="These defaults are used in the timing report of every race on this computer. The FIS equipment catalogue is in Settings &gt; Timing report."
                              TextWrapping="Wrap" Classes="supportingText" />
-                  <TextBlock Name="RaceSetupReportDefaultsStatus" Text="{Binding ReportDefaultsStatus}" TextWrapping="Wrap" Classes="supportingText"
-                             IsVisible="{Binding ReportDefaultsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <TextBlock Name="RaceSetupReportDefaultsStatus" Text="{Binding Views.Settings.ReportDefaultsStatus}" TextWrapping="Wrap" Classes="supportingText"
+                             IsVisible="{Binding Views.Settings.ReportDefaultsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 </StackPanel>
-                <Button Grid.Column="2" Content="Save report defaults" Command="{Binding SaveTimingReportDefaultsCommand}" Classes="primaryAction" />
+                <Button Grid.Column="2" Content="Save report defaults" Command="{Binding Views.Settings.SaveTimingReportDefaultsCommand}" Classes="primaryAction" />
               </Grid>
             </Border>
           </StackPanel>

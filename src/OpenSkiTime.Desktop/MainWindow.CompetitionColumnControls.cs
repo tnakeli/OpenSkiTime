@@ -6,10 +6,10 @@ using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Desktop;
 
-public sealed partial class MainViewModel
+public sealed partial class CompetitionsViewModel
 {
     private DataGridCollectionView? _competitionView;
-    public DataGridCollectionView CompetitionView => _competitionView ??= new(Competitions);
+    public DataGridCollectionView CompetitionView => _competitionView ??= new(Views.Series.Competitions);
     internal bool IsChangingCompetitionPresentation { get; set; }
 }
 
@@ -22,8 +22,8 @@ public partial class MainWindow
     {
         _competitionColumnControls?.Detach();
         if (_gridViewModel is not { } vm || this.FindControl<DataGrid>("CompetitionsGrid") is not { } grid) { return; }
-        _competitionColumnControls = new(grid, vm.CompetitionView, "Competition", CompetitionColumnValue,
-            changing: value => vm.IsChangingCompetitionPresentation = value);
+        _competitionColumnControls = new(grid, vm.Competitions.CompetitionView, "Competition", CompetitionColumnValue,
+            changing: value => vm.Competitions.IsChangingCompetitionPresentation = value);
     }
 
     private static object? CompetitionColumnValue(CompetitionDetails row, string key) => key switch

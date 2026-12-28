@@ -22,13 +22,13 @@ public sealed class BackupMonitorLayoutTests
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
         var window = new Window { Width = width, Height = height };
-        using var vm = new MainViewModel(workspace, new AvaloniaFileDialogs(window));
-        vm.ShowBackupTimes = true; vm.CanShowBackup = true;
-        vm.BackupWarning = "Bib 12 finish: B signal missing";
-        vm.BackupMonitorRows.Add(new(12, "Start", "12:00:00.1234000", "12:00:00.1235000", "+0.0001000", "Observed"));
-        vm.BackupMonitorRows.Add(new(12, "Finish", "12:01:00.0000000", "—", "—", "B signal missing"));
+        using var vm = new DesktopViewModels(workspace, new AvaloniaFileDialogs(window));
+        vm.Timing.ShowBackupTimes = true; vm.Timing.CanShowBackup = true;
+        vm.Timing.BackupWarning = "Bib 12 finish: B signal missing";
+        vm.Timing.BackupMonitorRows.Add(new(12, "Start", "12:00:00.1234000", "12:00:00.1235000", "+0.0001000", "Observed"));
+        vm.Timing.BackupMonitorRows.Add(new(12, "Finish", "12:01:00.0000000", "—", "—", "B signal missing"));
         var focus = new TextBox { Text = "Operator input", Width = 160 };
-        var view = new TimingView { DataContext = vm };
+        var view = new TimingView { DataContext = vm.Timing };
         var content = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
         content.Children.Add(focus); content.Children.Add(view); Grid.SetRow(view, 1);
         window.Content = content; window.Show();

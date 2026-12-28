@@ -32,11 +32,11 @@ public partial class DesktopWorkflowTests
         {
             try
             {
-                await vm.ShowCompetitorsCommand.ExecuteAsync(null);
-                await vm.TimingListeningTask;
+                await vm.Navigation.ShowCompetitorsCommand.ExecuteAsync(null);
+                await vm.Timing.TimingListeningTask;
                 foreach (var path in paths.Values) { await seed.BackupAsync(path); }
             }
-            finally { Assert.True(await vm.PrepareWindowCloseAsync(), vm.StatusMessage); }
+            finally { Assert.True(await vm.Window.PrepareWindowCloseAsync(), vm.Window.StatusMessage); }
         }
         var expected = await TimeTwoRunsAsync(paths["desktop"], "desktop");
         foreach (var channel in channels.Skip(1))
@@ -56,39 +56,39 @@ public partial class DesktopWorkflowTests
         if (channel != "desktop") { preferences.SaveAiControl(true, true); }
         var decoders = new AlgeDecoderFactory();
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(decoders), decoders);
-        using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
+        using var vm = new DesktopViewModels(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
             timingPreferencesStore: settings, recentSeriesStore: new(local), backupPreferencesStore: new(local),
             fisStore: new(Path.GetDirectoryName(path)!));
-        vm.LoadTimingPreferences();
-        vm.LoadUiPreferences();
-        await vm.OpenSeriesCommand.ExecuteAsync(null);
+        vm.TimingSettings.LoadTimingPreferences();
+        vm.AuditTrail.LoadUiPreferences();
+        await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
         // Closing the window waits for the automatic backup reader to release the file.
         // Disposing the view model alone only requests cancellation on a background thread.
         List<Guid> lists;
         try { lists = await RunRaceAsync(workspace, vm, local, channel); }
-        finally { Assert.True(await vm.PrepareWindowCloseAsync(), vm.StatusMessage); }
+        finally { Assert.True(await vm.Window.PrepareWindowCloseAsync(), vm.Window.StatusMessage); }
         return await ReplayRunsAsync(workspace, path, lists, decoders);
     }
 
-    private static async Task<List<Guid>> RunRaceAsync(SeriesWorkspace workspace, MainViewModel vm, string local, string channel)
+    private static async Task<List<Guid>> RunRaceAsync(SeriesWorkspace workspace, DesktopViewModels vm, string local, string channel)
     {
         var desktop = channel == "desktop";
-        vm.FollowTimingOrder = true;
+        vm.Timing.FollowTimingOrder = true;
         await using var client = new RaceClient(local, channel);
         await client.InitializeAsync();
         const string competition = "SL";
         var lists = new List<Guid>();
         for (var run = 1; run <= 2; run++)
         {
-            var race = Assert.Single(vm.Competitions);
+            var race = Assert.Single(vm.Series.Competitions);
             var destination = new DrawDestination(race, run);
             if (run == 2)
             {
                 if (desktop)
                 {
-                    await vm.OpenDrawRunCommand.ExecuteAsync(destination);
-                    await vm.PrepareDrawCommand.ExecuteAsync(null);
-                    Assert.False(vm.IsError, vm.StatusMessage);
+                    await vm.Draw.OpenDrawRunCommand.ExecuteAsync(destination);
+                    await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+                    Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
                 }
                 else
                 {
@@ -112,15 +112,15 @@ public partial class DesktopWorkflowTests
                 await client.CallAsync("timing." + verb, args);
             }
 
-            if (desktop) { await vm.OpenTimingRunCommand.ExecuteAsync(destination); }
+            if (desktop) { await vm.Timing.OpenTimingRunCommand.ExecuteAsync(destination); }
             else { await Change("open"); }
-            await vm.TimingListeningTask;
-            Assert.True(timing.IsReceiving, vm.TimingProblem);
+            await vm.Timing.TimingListeningTask;
+            Assert.True(timing.IsReceiving, vm.Timing.TimingProblem);
             Assert.True(timing.IsHeld(0));
             Assert.True(timing.IsHeld(1));
             foreach (var position in new[] { "start", "finish" })
             {
-                if (desktop) { await vm.ToggleTimingChannelCommand.ExecuteAsync(position); }
+                if (desktop) { await vm.Timing.ToggleTimingChannelCommand.ExecuteAsync(position); }
                 else { await Change("resume", new { position }); }
             }
             var order = timing.Snapshot!.StartOrder.ToArray();
@@ -133,8 +133,8 @@ public partial class DesktopWorkflowTests
                 {
                     if (desktop)
                     {
-                        vm.SimulationTime = time;
-                        await vm.SimulatePulseCommand.ExecuteAsync(position);
+                        vm.Timing.SimulationTime = time;
+                        await vm.Timing.SimulatePulseCommand.ExecuteAsync(position);
                     }
                     else { await Change("pulse", new { position, role = "A", time }); }
                     var status = position == "start" ? TimingStatus.OnCourse : TimingStatus.Finished;
@@ -147,17 +147,17 @@ public partial class DesktopWorkflowTests
             const string reason = "Check the jury record";
             if (desktop)
             {
-                vm.SelectTimingBibs([last], last);
-                vm.TimingReason = reason;
-                await vm.ClassifyTimingCommand.ExecuteAsync("DNF");
+                vm.Timing.SelectTimingBibs([last], last);
+                vm.Timing.TimingReason = reason;
+                await vm.Timing.ClassifyTimingCommand.ExecuteAsync("DNF");
             }
             else { await Change("classify", new { bib = last, status = "DNF", reason }); }
             Assert.Equal(TimingStatus.DNF, timing.Snapshot!.Results.Single(x => x.Bib == last).Status);
             if (desktop)
             {
-                vm.TimingReason = reason;
-                await vm.UndoLastTimingChangeCommand.ExecuteAsync(null);
-                await vm.ShowCompetitorsCommand.ExecuteAsync(null);
+                vm.Timing.TimingReason = reason;
+                await vm.Timing.UndoLastTimingChangeCommand.ExecuteAsync(null);
+                await vm.Navigation.ShowCompetitorsCommand.ExecuteAsync(null);
             }
             else
             {
@@ -167,7 +167,7 @@ public partial class DesktopWorkflowTests
                 var status = await client.CallAsync("app.status", new { });
                 await client.CallAsync("app.navigate", new { request_id = Guid.NewGuid(), basis = status.Basis, view = "Competitors" });
             }
-            await vm.TimingListeningTask;
+            await vm.Timing.TimingListeningTask;
             Assert.False(timing.IsActive);
         }
 

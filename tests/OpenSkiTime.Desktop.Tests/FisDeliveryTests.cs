@@ -15,10 +15,10 @@ namespace OpenSkiTime.Tests;
 
 public partial class DesktopWorkflowTests
 {
-    private static async Task ConfirmResultsAsync(MainViewModel vm)
+    private static async Task ConfirmResultsAsync(DesktopViewModels vm)
     {
-        await vm.SendToFisCommand.ExecuteAsync(null);
-        await vm.ConfirmSendToFisCommand.ExecuteAsync(null);
+        await vm.Results.SendToFisCommand.ExecuteAsync(null);
+        await vm.Results.ConfirmSendToFisCommand.ExecuteAsync(null);
     }
 
     [AvaloniaFact]
@@ -34,41 +34,41 @@ public partial class DesktopWorkflowTests
             await ConfirmResultsAsync(vm);
             var first = Assert.Single(await workspace.ReadFisSendsAsync(competition));
             Assert.Equal(RequestEvent.OutcomeUnknown, first.Last);
-            Assert.Equal(Assert.Single(vm.ResultApprovals).Id, first.Delivery.ApprovalId);
+            Assert.Equal(Assert.Single(vm.Results.ResultApprovals).Id, first.Delivery.ApprovalId);
             var file = Assert.Single(handler.Calls);
             Assert.Equal(file.Url, first.Delivery.Destination);
             Assert.Equal(Convert.ToHexString(SHA256.HashData(file.File!)), first.Delivery.Digest);
             Assert.Equal(RequestEvent.OutcomeUnknown, (await workspace.FindRequestAsync(first.RequestId))!.Last);
-            var old = Assert.Single(vm.ResultRecovery!);
+            var old = Assert.Single(vm.Results.ResultRecovery!);
             var path = workspace.FilePath!;
             await workspace.CloseAsync();
             await workspace.OpenAsync(path);
-            await vm.LoadResultsCommand.ExecuteAsync(null);
+            await vm.Results.LoadResultsCommand.ExecuteAsync(null);
             await Assert.ThrowsAsync<SeriesConflictException>(() => workspace.ResolveFisSendAsync(old.Generation, first, "stale"));
             cut = false;
             var revision = (await workspace.ReadAsync()).Revision;
             await ConfirmResultsAsync(vm);
-            Assert.Equal("Previous upload unresolved", vm.ResultSubmissionOutcome!.Title);
+            Assert.Equal("Previous upload unresolved", vm.Results.ResultSubmissionOutcome!.Title);
             Assert.Single(handler.Calls);
             Assert.Equal(revision, (await workspace.ReadAsync()).Revision);
 
             // Validation sends the very same bytes to the same endpoint, but in a different mode.
-            vm.FisUploadTestMode = true;
-            vm.SelectedFisTestScenario = vm.FisTestScenarios.Single(x => x.Scenario == FisUploadTestScenario.ValidateOnly);
-            await vm.SendToFisCommand.ExecuteAsync(null);
+            vm.Results.FisUploadTestMode = true;
+            vm.Results.SelectedFisTestScenario = vm.Results.FisTestScenarios.Single(x => x.Scenario == FisUploadTestScenario.ValidateOnly);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null);
             Assert.Equal(2, handler.Calls.Count);
             Assert.Equal(file.File, handler.Calls[1].File);
             Assert.Equal("true", handler.Calls[1].TestMode);
-            var pending = Assert.Single(vm.ResultRecovery!);
-            await vm.ResolveFisSendCommand.ExecuteAsync(pending);
+            var pending = Assert.Single(vm.Results.ResultRecovery!);
+            await vm.Results.ResolveFisSendCommand.ExecuteAsync(pending);
             Assert.Equal(RequestEvent.OutcomeUnknown, (await workspace.FindRequestAsync(first.RequestId))!.Last);
             pending.Reason = "FIS confirmed that the file did not arrive";
-            await vm.ResolveFisSendCommand.ExecuteAsync(pending);
-            Assert.Null(vm.ResultRecovery);
+            await vm.Results.ResolveFisSendCommand.ExecuteAsync(pending);
+            Assert.Null(vm.Results.ResultRecovery);
             Assert.Equal(RequestEvent.Reconciled, (await workspace.FindRequestAsync(first.RequestId))!.Last);
             await Assert.ThrowsAsync<SeriesConflictException>(() => workspace.ResolveFisSendAsync(pending.Generation, first, "again"));
             Assert.Equal(2, handler.Calls.Count);
-            vm.FisUploadTestMode = false;
+            vm.Results.FisUploadTestMode = false;
             await ConfirmResultsAsync(vm);
             Assert.Equal(3, handler.Calls.Count);
             var last = (await workspace.ReadFisSendsAsync(competition))[0];
@@ -87,18 +87,18 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, competition) = await FisXmlRaceAsync(handler);
         try
         {
-            vm.FisUploadTestMode = true;
-            await vm.SendToFisCommand.ExecuteAsync(null);
+            vm.Results.FisUploadTestMode = true;
+            await vm.Results.SendToFisCommand.ExecuteAsync(null);
             var record = Assert.Single(await workspace.ReadFisSendsAsync(competition));
             Assert.Equal("Validation", record.Result!.Failure);
             Assert.Equal("FIN9991.xml", record.Delivery.FileName);
             Assert.Equal(Convert.ToHexString(SHA256.HashData(Assert.Single(handler.Calls).File!)), record.Delivery.Digest);
-            Assert.NotEqual(record.Delivery.Digest, Convert.ToHexString(SHA256.HashData(Assert.Single(vm.ResultApprovals).Xml)));
+            Assert.NotEqual(record.Delivery.Digest, Convert.ToHexString(SHA256.HashData(Assert.Single(vm.Results.ResultApprovals).Xml)));
             status = HttpStatusCode.ServiceUnavailable;
-            await vm.SendToFisCommand.ExecuteAsync(null);
-            await vm.SendToFisCommand.ExecuteAsync(null);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null);
+            await vm.Results.SendToFisCommand.ExecuteAsync(null);
             Assert.Equal(2, handler.Calls.Count);
-            Assert.Equal(RequestEvent.OutcomeUnknown, Assert.Single(vm.ResultRecovery!).Send.Last);
+            Assert.Equal(RequestEvent.OutcomeUnknown, Assert.Single(vm.Results.ResultRecovery!).Send.Last);
             await using var db = new SqliteConnection($"Data Source={workspace.FilePath};Pooling=False");
             await db.OpenAsync();
             using var sql = db.CreateCommand();
@@ -137,7 +137,7 @@ public partial class DesktopWorkflowTests
             }
             else
             {
-                Assert.Contains(s_fisSubmission.ToString("D"), vm.ResultSubmissionOutcome!.Detail);
+                Assert.Contains(s_fisSubmission.ToString("D"), vm.Results.ResultSubmissionOutcome!.Detail);
                 Assert.Equal(RequestEvent.SendStarted, Assert.Single(await workspace.ReadFisSendsAsync(competition)).Last);
                 await ConfirmResultsAsync(vm);
                 Assert.Single(handler.Calls);
@@ -156,7 +156,7 @@ public partial class DesktopWorkflowTests
         var (folder, xmlPath, workspace, vm, competition) = await FisXmlRaceAsync(handler, control: true);
         try
         {
-            await vm.SaveFisXmlCommand.ExecuteAsync(null);
+            await vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
             var expected = await File.ReadAllBytesAsync(xmlPath);
             await using var client = new RaceClient(Path.Combine(folder, "local"), channel);
             await client.InitializeAsync();
@@ -182,7 +182,7 @@ public partial class DesktopWorkflowTests
         }
         finally
         {
-            await vm.PrepareWindowCloseAsync();
+            await vm.Window.PrepareWindowCloseAsync();
             vm.Dispose(); await workspace.DisposeAsync(); Directory.Delete(folder, true);
         }
     }
@@ -221,7 +221,7 @@ public partial class DesktopWorkflowTests
         var (folder, _, workspace, vm, competition) = await FisXmlRaceAsync(handler);
         try
         {
-            await vm.SaveFisXmlCommand.ExecuteAsync(null);
+            await vm.Results.SaveFisXmlCommand.ExecuteAsync(null);
             var pipe = Path.GetFileName(folder);
             using var signal = new NamedPipeServerStream(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
                 PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
@@ -244,9 +244,9 @@ public partial class DesktopWorkflowTests
                 Assert.Equal(RequestEvent.SendStarted, record.Last);
                 await Assert.ThrowsAsync<FisSendBlockedException>(() =>
                     workspace.ResolveFisSendAsync(workspace.Session.Generation, record, "still in flight"));
-                await vm.LoadResultsCommand.ExecuteAsync(null);
+                await vm.Results.LoadResultsCommand.ExecuteAsync(null);
                 await ConfirmResultsAsync(vm);
-                Assert.Equal("Previous upload unresolved", vm.ResultSubmissionOutcome!.Title);
+                Assert.Equal("Previous upload unresolved", vm.Results.ResultSubmissionOutcome!.Title);
             }
             finally
             {
@@ -254,13 +254,13 @@ public partial class DesktopWorkflowTests
                 await child.WaitForExitAsync();
             }
             await workspace.OpenAsync(workspace.FilePath!);
-            await vm.LoadResultsCommand.ExecuteAsync(null);
+            await vm.Results.LoadResultsCommand.ExecuteAsync(null);
             await ConfirmResultsAsync(vm);
-            Assert.Equal("Previous upload unresolved", vm.ResultSubmissionOutcome!.Title);
+            Assert.Equal("Previous upload unresolved", vm.Results.ResultSubmissionOutcome!.Title);
             Assert.Empty(handler.Calls);
-            var item = Assert.Single(vm.ResultRecovery!);
+            var item = Assert.Single(vm.Results.ResultRecovery!);
             item.Reason = "Checked the submission with FIS";
-            await vm.ResolveFisSendCommand.ExecuteAsync(item);
+            await vm.Results.ResolveFisSendCommand.ExecuteAsync(item);
             Assert.Equal(RequestEvent.Reconciled, Assert.Single(await workspace.ReadFisSendsAsync(competition)).Last);
         }
         finally { vm.Dispose(); await workspace.DisposeAsync(); Directory.Delete(folder, true); }

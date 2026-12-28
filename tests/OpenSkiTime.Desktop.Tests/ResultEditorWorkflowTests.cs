@@ -53,13 +53,13 @@ public partial class DesktopWorkflowTests
             }
             await SaveCachedFisPointsAsync(workspace, cache);
             var dialogs = new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" };
-            using var vm = new MainViewModel(workspace, dialogs, fisStore: cache,
+            using var vm = new DesktopViewModels(workspace, dialogs, fisStore: cache,
                 recentSeriesStore: new RecentSeriesStore(root), timingPreferencesStore: new TimingPreferencesStore(root));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
 
             // Synthetic race: one racer at a time, System B reads every finish 0.0123 s after A. The last two finish
             // impulses never reach the computer; B still has the first of them.
@@ -68,7 +68,7 @@ public partial class DesktopWorkflowTests
             var noon = date.ToDateTime(TimeOnly.MinValue).Ticks + TimeSpan.FromHours(12).Ticks;
             var a = new SimulatorTimingSource();
             var b = new SimulatorTimingSource();
-            (typeof(MainViewModel).GetField("_timingTimer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(vm) as DispatcherTimer)?.Stop();
+            (typeof(TimingViewModel).GetField("_timingTimer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(vm.Timing) as DispatcherTimer)?.Stop();
             await timing.StartAsync(a, new("Simulator", "A", date, Simulation: true), "Operator");
             await timing.FollowStartOrderAsync(true);
             await timing.ExpectAsync(0, null);
@@ -83,7 +83,7 @@ public partial class DesktopWorkflowTests
             }
             await workspace.Auxiliary.StopAsync(AuxiliaryTimingRole.B);
             await timing.StopAsync();
-            vm.RefreshTiming();
+            vm.Timing.RefreshTiming();
             var order = timing.Snapshot!.StartOrder;
             var eetBib = order[11];
             var recordBib = order[12];
@@ -93,7 +93,7 @@ public partial class DesktopWorkflowTests
             var view = window.FindControl<TimingView>("TimingWorkspace")!;
             var toggle = view.FindControl<ToggleButton>("EditClassificationToggle")!;
             Assert.Equal("Edit result…", toggle.Content);
-            vm.SelectTimingBibs([eetBib], eetBib);
+            vm.Timing.SelectTimingBibs([eetBib], eetBib);
             toggle.IsChecked = true;
             Dispatcher.UIThread.RunJobs();
             var dialog = Assert.IsType<TimingClassificationDialog>(view.ClassificationDialog);
@@ -101,8 +101,8 @@ public partial class DesktopWorkflowTests
 
             // EET tab (Alt+3): the ten racers started before are paired with their B times; B also has the missing finish.
             dialog.KeyPressQwerty(PhysicalKey.Digit3, RawInputModifiers.Alt);
-            await UntilUiAsync(() => vm.EetRows.Count == 13, () => vm.EetMessage);
-            Assert.Equal(2, vm.TimingResultTab);
+            await UntilUiAsync(() => vm.Timing.EetRows.Count == 13, () => vm.Timing.EetMessage);
+            Assert.Equal(2, vm.Timing.TimingResultTab);
             Assert.True(dialog.FindControl<Button>("SaveEet")!.IsVisible);
             Assert.False(dialog.FindControl<Button>("SaveTimingClassification")!.IsVisible);
             // On a short screen the window height is capped: the EET content scrolls and the action bar stays in view.
@@ -116,40 +116,40 @@ public partial class DesktopWorkflowTests
             Assert.True(dialog.FindControl<ScrollViewer>("EetScroll")!.Extent.Height > dialog.FindControl<ScrollViewer>("EetScroll")!.Viewport.Height);
             dialog.ClearValue(Window.MaxHeightProperty);
             dialog.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-            Assert.Equal("12:11:40.0123000", vm.EetBackupText);
-            Assert.Equal("10 / 10", vm.EetPairCount);
-            Assert.Equal(order.Skip(1).Take(10), vm.EetRows.Where(x => x.Used).Select(x => x.Bib));
-            Assert.Equal("+0.0123000", vm.EetCorrection);
-            Assert.Equal("12:11:40.0000000", vm.EetResult);
-            Assert.Equal("0:40.00", vm.EetNetTime);
-            Assert.False(vm.CanSaveEet); // the timing report reason is still missing
-            vm.EetReplacementReason = "Wire break";
-            Assert.True(vm.CanSaveEet);
+            Assert.Equal("12:11:40.0123000", vm.Timing.EetBackupText);
+            Assert.Equal("10 / 10", vm.Timing.EetPairCount);
+            Assert.Equal(order.Skip(1).Take(10), vm.Timing.EetRows.Where(x => x.Used).Select(x => x.Bib));
+            Assert.Equal("+0.0123000", vm.Timing.EetCorrection);
+            Assert.Equal("12:11:40.0000000", vm.Timing.EetResult);
+            Assert.Equal("0:40.00", vm.Timing.EetNetTime);
+            Assert.False(vm.Timing.CanSaveEet); // the timing report reason is still missing
+            vm.Timing.EetReplacementReason = "Wire break";
+            Assert.True(vm.Timing.CanSaveEet);
 
             // Leaving a racer out needs a reason; the next earlier racer takes the place.
-            var left = vm.EetRows.Single(x => x.Bib == order[10]);
+            var left = vm.Timing.EetRows.Single(x => x.Bib == order[10]);
             left.Excluded = true;
-            Assert.False(vm.CanSaveEet);
-            Assert.Contains($"Bib {order[10]}", vm.EetMessage, StringComparison.Ordinal);
+            Assert.False(vm.Timing.CanSaveEet);
+            Assert.Contains($"Bib {order[10]}", vm.Timing.EetMessage, StringComparison.Ordinal);
             left.ExcludeReason = "Synthetic: backup cell blocked";
-            Assert.True(vm.CanSaveEet);
+            Assert.True(vm.Timing.CanSaveEet);
             // A left-out reference's backup text is not used, so an unreadable value does not block saving.
             left.BackupText = "unreadable";
-            Assert.True(vm.CanSaveEet, vm.EetMessage);
+            Assert.True(vm.Timing.CanSaveEet, vm.Timing.EetMessage);
             // A captured backup time is removed only by leaving the reference out with a reason, never by clearing it.
-            var cleared = vm.EetRows.Single(x => x.Bib == order[9]);
+            var cleared = vm.Timing.EetRows.Single(x => x.Bib == order[9]);
             cleared.BackupText = "";
-            Assert.False(vm.CanSaveEet);
-            Assert.Contains("leave it out with a reason", vm.EetMessage, StringComparison.Ordinal);
+            Assert.False(vm.Timing.CanSaveEet);
+            Assert.Contains("leave it out with a reason", vm.Timing.EetMessage, StringComparison.Ordinal);
             cleared.BackupText = cleared.PairedText;
-            Assert.True(vm.CanSaveEet, vm.EetMessage);
+            Assert.True(vm.Timing.CanSaveEet, vm.Timing.EetMessage);
             // Looking at another tab keeps the table and what was typed in it.
             dialog.KeyPressQwerty(PhysicalKey.Digit2, RawInputModifiers.Alt);
             dialog.KeyPressQwerty(PhysicalKey.Digit3, RawInputModifiers.Alt);
             Dispatcher.UIThread.RunJobs();
-            Assert.Same(left, vm.EetRows.Single(x => x.Bib == order[10]));
+            Assert.Same(left, vm.Timing.EetRows.Single(x => x.Bib == order[10]));
             Assert.True(left.Excluded);
-            Assert.True(vm.CanSaveEet, vm.EetMessage);
+            Assert.True(vm.Timing.CanSaveEet, vm.Timing.EetMessage);
             // Optional rendered review of the dialog (set OPENSKITIME_EDIT_RESULT_VISUAL_DIR).
             var visual = Environment.GetEnvironmentVariable("OPENSKITIME_EDIT_RESULT_VISUAL_DIR");
             void Capture(string name)
@@ -161,25 +161,25 @@ public partial class DesktopWorkflowTests
                 frame?.Save(Path.Combine(visual, name), PngBitmapEncoderOptions.Default);
             }
             Capture("edit-result-eet.png");
-            Assert.Equal(order.Take(10), vm.EetRows.Where(x => x.Used).Select(x => x.Bib));
+            Assert.Equal(order.Take(10), vm.Timing.EetRows.Where(x => x.Used).Select(x => x.Bib));
 
             // Save PDF before saving the EET prints the calculation shown, marked as a draft.
             Assert.True(dialog.FindControl<Button>("SaveEetPdf")!.IsVisible);
-            Assert.True(vm.SaveEetPdfCommand.CanExecute(null));
+            Assert.True(vm.Timing.SaveEetPdfCommand.CanExecute(null));
             dialogs.ExportPath = Path.Combine(root, "eet-draft.pdf");
-            await vm.SaveEetPdfCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Timing.SaveEetPdfCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.Equal(("Save EET calculation", $"EET-SL1-Run1-Bib{eetBib}-Finish-draft.pdf"), (dialogs.PdfTitle, dialogs.PdfSuggestedName));
             var draftPdf = PdfText(dialogs.ExportPath);
             Assert.Contains("DRAFT - NOT SAVED", draftPdf, StringComparison.Ordinal);
             Assert.Contains("12:11:40.0000000", draftPdf, StringComparison.Ordinal);
 
-            await vm.SaveEetCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            var eetRow = vm.TimingRows.Single(x => x.Bib == eetBib);
+            await vm.Timing.SaveEetCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            var eetRow = vm.Timing.TimingRows.Single(x => x.Bib == eetBib);
             Assert.Equal("0:40.00 e", eetRow.DisplayTime);
-            vm.ShowTimingHistory = true;
-            Assert.Contains(vm.TimingHistory, h => h.Summary.Contains("EET Finish", StringComparison.Ordinal)
+            vm.Timing.ShowTimingHistory = true;
+            Assert.Contains(vm.Timing.TimingHistory, h => h.Summary.Contains("EET Finish", StringComparison.Ordinal)
                 && h.Summary.Contains($"left out {order[10]}: Synthetic: backup cell blocked", StringComparison.Ordinal));
             var saved = await workspace.ReadTimingAsync(listId);
             var report = TimingReportProjection.FromTiming(saved, timing.Snapshot!);
@@ -187,37 +187,37 @@ public partial class DesktopWorkflowTests
 
             // After saving, Save PDF prints the saved calculation from the history, with operator and time.
             dialogs.ExportPath = Path.Combine(root, "eet.pdf");
-            await vm.SaveEetPdfCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Timing.SaveEetPdfCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.Equal($"EET-SL1-Run1-Bib{eetBib}-Finish.pdf", dialogs.PdfSuggestedName);
             if (!string.IsNullOrWhiteSpace(visual)) { File.Copy(dialogs.ExportPath, Path.Combine(visual, "edit-result-eet.pdf"), overwrite: true); }
             var savedPdf = PdfText(dialogs.ExportPath);
             Assert.DoesNotContain("DRAFT", savedPdf, StringComparison.Ordinal);
-            foreach (var expected in new[] { "Synthetic race weekend", "Synthetic Slalom", "Codex 1234", "Run 1", "Saved to the result", $"by {vm.TimingOperator}.",
+            foreach (var expected in new[] { "Synthetic race weekend", "Synthetic Slalom", "Codex 1234", "Run 1", "Saved to the result", $"by {vm.Timing.TimingOperator}.",
                 "12:11:40.0123000", "12:11:40.0000000", "+0.0123000", "0:40.00", "Wire break", $"Left out: Synthetic: backup cell blocked", "System B" })
             { Assert.Contains(expected, savedPdf, StringComparison.Ordinal); }
 
             // Time of day tab (Alt+2): the finish read from the Timy printout is a System A time, shown without a mark.
-            Assert.True(vm.ChooseTimingClassificationCompetitor(recordBib.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            Assert.True(vm.Timing.ChooseTimingClassificationCompetitor(recordBib.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             dialog.KeyPressQwerty(PhysicalKey.Digit2, RawInputModifiers.Alt);
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal(1, vm.TimingResultTab);
-            Assert.Equal(MainViewModel.DeviceRecordSourceLabel, vm.TimeEntrySource);
-            Assert.Equal("missing", vm.TimeEntryFinish);
+            Assert.Equal(1, vm.Timing.TimingResultTab);
+            Assert.Equal(TimingViewModel.DeviceRecordSourceLabel, vm.Timing.TimeEntrySource);
+            Assert.Equal("missing", vm.Timing.TimeEntryFinish);
             var time = dialog.FindControl<TextBox>("TimeEntryTime")!;
             time.Text = "12:12:40.5";
-            Assert.Equal("Invalid: too few decimals", vm.TimeEntryPreview);
+            Assert.Equal("Invalid: too few decimals", vm.Timing.TimeEntryPreview);
             time.Text = "12:12:40.512";
-            Assert.Equal("Net 0:40.51", vm.TimeEntryPreview);
-            vm.TimeEntryReference = "Printout line 0025";
+            Assert.Equal("Net 0:40.51", vm.Timing.TimeEntryPreview);
+            vm.Timing.TimeEntryReference = "Printout line 0025";
             Capture("edit-result-time-of-day.png");
             time.Focus();
             dialog.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
-            await UntilUiAsync(() => vm.TimingRows.Single(x => x.Bib == recordBib).Result.Status == TimingStatus.Finished, () => vm.StatusMessage);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal("0:40.51", vm.TimingRows.Single(x => x.Bib == recordBib).DisplayTime);
-            Assert.Equal("12:12:40.512 · A · device record", vm.TimeEntryFinish);
-            Assert.Contains(vm.TimingHistory, h => h.Summary.Contains("System A Finish", StringComparison.Ordinal)
+            await UntilUiAsync(() => vm.Timing.TimingRows.Single(x => x.Bib == recordBib).Result.Status == TimingStatus.Finished, () => vm.Window.StatusMessage);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal("0:40.51", vm.Timing.TimingRows.Single(x => x.Bib == recordBib).DisplayTime);
+            Assert.Equal("12:12:40.512 · A · device record", vm.Timing.TimeEntryFinish);
+            Assert.Contains(vm.Timing.TimingHistory, h => h.Summary.Contains("System A Finish", StringComparison.Ordinal)
                 && h.Summary.Contains("Printout line 0025", StringComparison.Ordinal));
             dialog.Close();
             window.Close();

@@ -29,16 +29,16 @@ public sealed class TimingReportClubTests
                 await setup.SaveCompetitionAsync(null, new("Club race", "CLUB", s_date, Discipline.GiantSlalom, RaceType.Club, 1, 0), series.Revision);
             }
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
+            using var vm = new DesktopViewModels(workspace, new Dialogs(path), fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
             var window = new MainWindow { DataContext = vm, Width = 1500, Height = 900 };
             window.Show();
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.ShowTimingReportCommand.ExecuteAsync(null);
-            Assert.True(vm.IsTimingReportSection);
-            Assert.Equal("CLUB", vm.ReportCompetition?.Values.ShortLabel);
-            Assert.True(vm.IsReportClub);
-            Assert.False(vm.IsReportFis);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.TimingReport.ShowTimingReportCommand.ExecuteAsync(null);
+            Assert.True(vm.Navigation.IsTimingReportSection);
+            Assert.Equal("CLUB", vm.TimingReport.ReportCompetition?.Values.ShortLabel);
+            Assert.True(vm.TimingReport.IsReportClub);
+            Assert.False(vm.TimingReport.IsReportFis);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             var cards = window.GetVisualDescendants().OfType<Border>().ToArray();
             Assert.True(cards.Single(x => x.Name == "TimingReportPdfCard").IsEffectivelyVisible);

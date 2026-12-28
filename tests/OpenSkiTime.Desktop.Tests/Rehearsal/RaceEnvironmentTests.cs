@@ -74,8 +74,8 @@ public sealed class RaceEnvironmentTests
                 await recorded.BeforeAsync(step, driver.Workspace);
                 await driver.PerformAsync(step);
             }
-            Assert.True(driver.ViewModel.IsSimulationClockRunning);
-            await driver.ViewModel.SimulatePulseCommand.ExecuteAsync("start");
+            Assert.True(driver.ViewModel.Timing.IsSimulationClockRunning);
+            await driver.ViewModel.Timing.SimulatePulseCommand.ExecuteAsync("start");
             var timing = driver.Workspace.Timing!;
             // The running time knows an impulse a moment before it is saved and shown.
             for (var i = 0; i < 1000 && (timing.LiveDeviceTicks is null || timing.Snapshot!.Observations.Count == 0); i++) { await Task.Delay(10); }

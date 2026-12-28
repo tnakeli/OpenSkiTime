@@ -8,7 +8,7 @@ using Avalonia.VisualTree;
 namespace OpenSkiTime.Desktop;
 
 /// <summary>
-/// Forerunner entry for the timed run. The Timing view opens it while <see cref="MainViewModel.ShowForerunnerEditor"/>
+/// Forerunner entry for the timed run. The Timing view opens it while <see cref="TimingViewModel.ShowForerunnerEditor"/>
 /// is set; Save or Cancel clears the flag and the view closes the dialog. Closing the window any other way cancels the draft.
 /// Rows are listed in start order: drag a row (or Ctrl+Up/Down) to change the order; Save keeps it.
 /// </summary>
@@ -29,7 +29,7 @@ public sealed partial class TimingForerunnerDialog : Window
             if (e.Key == Key.Escape && !e.Handled) { e.Handled = true; Close(); }
         });
         // A save in progress decides itself whether the editor closes.
-        Closing += (_, e) => { if (DataContext is MainViewModel { SaveTimingForerunnersCommand.IsRunning: true, ShowForerunnerEditor: true }) { e.Cancel = true; } };
+        Closing += (_, e) => { if (DataContext is TimingViewModel { SaveTimingForerunnersCommand.IsRunning: true, ShowForerunnerEditor: true }) { e.Cancel = true; } };
         var grid = this.FindControl<DataGrid>("ForerunnersGrid")!;
         DragDrop.SetAllowDrop(grid, true);
         grid.LoadingRow += (_, e) => DragDrop.SetAllowDrop(e.Row, true);
@@ -99,7 +99,7 @@ public sealed partial class TimingForerunnerDialog : Window
     {
         Highlight(null, false);
         e.Handled = true;
-        if (DropAt(e) is not { } drop || DataContext is not MainViewModel vm) { e.DragEffects = DragDropEffects.None; return; }
+        if (DropAt(e) is not { } drop || DataContext is not TimingViewModel vm) { e.DragEffects = DragDropEffects.None; return; }
         var from = vm.TimingForerunners.IndexOf(drop.Runner);
         var to = vm.TimingForerunners.IndexOf(drop.Target) + (drop.Above ? 0 : 1);
         vm.MoveTimingForerunner(drop.Runner, from < to ? to - 1 : to);
@@ -109,7 +109,7 @@ public sealed partial class TimingForerunnerDialog : Window
     private void MoveWithKeys(object? sender, KeyEventArgs e)
     {
         if (e.KeyModifiers != KeyModifiers.Control || e.Key is not (Key.Up or Key.Down) || sender is not DataGrid grid
-            || DataContext is not MainViewModel { SelectedTimingForerunner: { } runner } vm
+            || DataContext is not TimingViewModel { SelectedTimingForerunner: { } runner } vm
             || (e.Source as Visual)?.GetSelfAndVisualAncestors().OfType<TextBox>().Any() == true) { return; }
         e.Handled = true;
         vm.MoveTimingForerunner(runner, vm.TimingForerunners.IndexOf(runner) + (e.Key == Key.Up ? -1 : 1));

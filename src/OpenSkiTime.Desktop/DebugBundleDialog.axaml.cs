@@ -14,13 +14,13 @@ public sealed partial class DebugBundleDialog : Window
         AvaloniaXamlLoader.Load(this);
         Closing += (_, e) =>
         {
-            if (DataContext is MainViewModel { IsDebugBundleBusy: true }) { e.Cancel = true; }
+            if (DataContext is AuditTrailViewModel { IsDebugBundleBusy: true }) { e.Cancel = true; }
         };
     }
     private void Close_Click(object? sender, RoutedEventArgs e) => Close();
     private async void Save_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel vm || vm.IsDebugBundleBusy) { return; }
+        if (DataContext is not AuditTrailViewModel vm || vm.IsDebugBundleBusy) { return; }
         // The native picker belongs to this modal window, not its disabled main-window owner.
         try
         {

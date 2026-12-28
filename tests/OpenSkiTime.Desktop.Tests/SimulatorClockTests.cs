@@ -49,18 +49,18 @@ public partial class DesktopWorkflowTests
             await using var ownedWorkspace = workspace;
             using var ownedVm = vm;
             UseSimulatorTiming(vm);
-            await vm.StartTimingAsync();
-            Assert.True(vm.IsTimingConnected, vm.StatusMessage);
-            var check = vm.CheckForUpdatesAsync();
+            await vm.Timing.StartTimingAsync();
+            Assert.True(vm.Timing.IsTimingConnected, vm.Window.StatusMessage);
+            var check = vm.Settings.CheckForUpdatesAsync();
             for (var i = 0; i < 200 && Volatile.Read(ref handler.Count) == 0; i++) { await Task.Delay(10); }
             Assert.Equal(1, Volatile.Read(ref handler.Count));
             Assert.False(check.IsCompleted);
 
             // The request stays pending while a synthetic start impulse is captured and saved.
-            await vm.ToggleTimingChannelCommand.ExecuteAsync("start");
-            if (workspace.Timing!.IsHeld(0)) { await vm.ToggleTimingChannelCommand.ExecuteAsync("start"); }
-            vm.SimulationTime = "10:15:31.0";
-            await vm.SimulatePulseCommand.ExecuteAsync("start");
+            await vm.Timing.ToggleTimingChannelCommand.ExecuteAsync("start");
+            if (workspace.Timing!.IsHeld(0)) { await vm.Timing.ToggleTimingChannelCommand.ExecuteAsync("start"); }
+            vm.Timing.SimulationTime = "10:15:31.0";
+            await vm.Timing.SimulatePulseCommand.ExecuteAsync("start");
             await WaitTimingAsync(vm, () => workspace.Timing.Snapshot!.Observations.Count == 1);
             Assert.False(check.IsCompleted);
             var stored = await workspace.ReadTimingAsync(workspace.Timing.ListId!.Value);
@@ -68,7 +68,7 @@ public partial class DesktopWorkflowTests
 
             handler.Release();
             await check.WaitAsync(TimeSpan.FromSeconds(10));
-            await vm.StopTimingAsync();
+            await vm.Timing.StopTimingAsync();
         }
         finally { handler.Release(); Directory.Delete(root, recursive: true); }
     }
@@ -94,8 +94,8 @@ public partial class DesktopWorkflowTests
                 UseSimulatorTiming(vm);
                 window.UpdateLayout();
                 Assert.True(box.IsEffectivelyVisible);
-                Assert.True(vm.IsSimulationClockRunning);
-                Assert.Equal("10:15:30.1", vm.SimulationTime);
+                Assert.True(vm.Timing.IsSimulationClockRunning);
+                Assert.Equal("10:15:30.1", vm.Timing.SimulationTime);
                 Assert.Equal("10:15:30.1", box.Text);
                 Assert.Equal("⏸ Pause", toggle.Content);
 
@@ -103,54 +103,54 @@ public partial class DesktopWorkflowTests
                 clock.Now = clock.Now.AddSeconds(2);
                 await WaitTimingAsync(vm, () => box.Text == "10:15:32.1");
 
-                await vm.StartTimingAsync();
-                Assert.True(vm.IsTimingConnected, vm.StatusMessage);
-                await vm.ToggleTimingChannelCommand.ExecuteAsync("start");
-                if (workspace.Timing!.IsHeld(0)) { await vm.ToggleTimingChannelCommand.ExecuteAsync("start"); }
+                await vm.Timing.StartTimingAsync();
+                Assert.True(vm.Timing.IsTimingConnected, vm.Window.StatusMessage);
+                await vm.Timing.ToggleTimingChannelCommand.ExecuteAsync("start");
+                if (workspace.Timing!.IsHeld(0)) { await vm.Timing.ToggleTimingChannelCommand.ExecuteAsync("start"); }
 
                 // Live: the impulse takes the PC clock at the press with full tick precision, not the displayed tenths.
                 clock.Now = clock.Now.AddTicks(7654321);
-                Click(window, "Test start"); await vm.SimulatePulseCommand.ExecutionTask!;
+                Click(window, "Test start"); await vm.Timing.SimulatePulseCommand.ExecutionTask!;
                 await WaitTimingAsync(vm, () => workspace.Timing.Snapshot!.Observations.Count == 1);
                 Assert.Equal(TimeOfDayTicks("10:15:32.8888888"), workspace.Timing.Snapshot!.Observations[0].Observation.DeviceTicks % TimeSpan.TicksPerDay);
 
                 // Pause freezes the exact clock time; the display no longer moves and impulses use the frozen time.
                 Click(window, "⏸ Pause");
-                Assert.False(vm.IsSimulationClockRunning);
+                Assert.False(vm.Timing.IsSimulationClockRunning);
                 Assert.Equal("10:15:32.8888888", box.Text);
                 Assert.Equal("▶ Live", toggle.Content);
                 clock.Now = clock.Now.AddSeconds(5);
                 await Task.Delay(250);
                 Dispatcher.UIThread.RunJobs();
                 Assert.Equal("10:15:32.8888888", box.Text);
-                Click(window, "Test start"); await vm.SimulatePulseCommand.ExecutionTask!;
+                Click(window, "Test start"); await vm.Timing.SimulatePulseCommand.ExecutionTask!;
                 await WaitTimingAsync(vm, () => workspace.Timing.Snapshot!.Observations.Count == 2);
                 Assert.Equal(TimeOfDayTicks("10:15:32.8888888"), workspace.Timing.Snapshot!.Observations[1].Observation.DeviceTicks % TimeSpan.TicksPerDay);
 
                 // Live again, then typing a time pauses the clock so the typed value is kept and used.
                 Click(window, "▶ Live");
-                Assert.True(vm.IsSimulationClockRunning);
+                Assert.True(vm.Timing.IsSimulationClockRunning);
                 Assert.Equal("10:15:37.8", box.Text);
                 box.Text = "12:00:00.1234567";
                 Dispatcher.UIThread.RunJobs();
-                Assert.False(vm.IsSimulationClockRunning);
-                Assert.Equal("12:00:00.1234567", vm.SimulationTime);
+                Assert.False(vm.Timing.IsSimulationClockRunning);
+                Assert.Equal("12:00:00.1234567", vm.Timing.SimulationTime);
                 clock.Now = clock.Now.AddSeconds(1);
                 await Task.Delay(250);
                 Dispatcher.UIThread.RunJobs();
                 Assert.Equal("12:00:00.1234567", box.Text);
-                Click(window, "Test start"); await vm.SimulatePulseCommand.ExecutionTask!;
+                Click(window, "Test start"); await vm.Timing.SimulatePulseCommand.ExecutionTask!;
                 await WaitTimingAsync(vm, () => workspace.Timing.Snapshot!.Observations.Count == 3);
                 Assert.Equal(TimeOfDayTicks("12:00:00.1234567"), workspace.Timing.Snapshot!.Observations[2].Observation.DeviceTicks % TimeSpan.TicksPerDay);
 
                 // A malformed typed time is rejected without an impulse.
                 box.Text = "12:00";
                 Dispatcher.UIThread.RunJobs();
-                Click(window, "Test start"); await vm.SimulatePulseCommand.ExecutionTask!;
-                Assert.True(vm.IsError);
-                Assert.Contains("HH:mm:ss", vm.StatusMessage, StringComparison.Ordinal);
+                Click(window, "Test start"); await vm.Timing.SimulatePulseCommand.ExecutionTask!;
+                Assert.True(vm.Window.IsError);
+                Assert.Contains("HH:mm:ss", vm.Window.StatusMessage, StringComparison.Ordinal);
                 Assert.Equal(3, workspace.Timing.Snapshot!.Observations.Count);
-                await vm.StopTimingAsync();
+                await vm.Timing.StopTimingAsync();
             }
             finally { window.Close(); }
         }
@@ -174,33 +174,33 @@ public partial class DesktopWorkflowTests
             {
                 var view = window.FindControl<TimingView>("TimingWorkspace")!;
                 UseSimulatorTiming(vm);
-                await vm.AddBackupClockCommand.ExecuteAsync(null);
-                Assert.Contains(TimingSourceTypes.SimulatorLabel, vm.BackupTimingRoles[0].Sources);
-                vm.BackupTimingRoles[0].Source = TimingSourceTypes.SimulatorLabel;
-                vm.BackupTimingRoles[0].Channel = 3;
-                vm.BackupTimingRoles[1].Channel = 4;
-                Assert.True(vm.IsBackupTimingSimulator);
+                await vm.TimingSettings.AddBackupClockCommand.ExecuteAsync(null);
+                Assert.Contains(TimingSourceTypes.SimulatorLabel, vm.TimingSettings.BackupTimingRoles[0].Sources);
+                vm.TimingSettings.BackupTimingRoles[0].Source = TimingSourceTypes.SimulatorLabel;
+                vm.TimingSettings.BackupTimingRoles[0].Channel = 3;
+                vm.TimingSettings.BackupTimingRoles[1].Channel = 4;
+                Assert.True(vm.Timing.IsBackupTimingSimulator);
                 window.UpdateLayout();
                 var bButtons = view.FindControl<StackPanel>("SimulatorBackupButtons")!;
                 Assert.True(bButtons.IsEffectivelyVisible);
                 Assert.False(VisibleButton(window, "Test B start").IsEffectivelyEnabled); // B connects with timing
 
-                await vm.StartTimingAsync();
-                Assert.True(vm.IsTimingConnected, vm.StatusMessage);
-                await vm.BackupClockTask;
+                await vm.Timing.StartTimingAsync();
+                Assert.True(vm.Timing.IsTimingConnected, vm.Window.StatusMessage);
+                await vm.Timing.BackupClockTask;
                 var state = workspace.Auxiliary!.State(AuxiliaryTimingRole.B);
-                Assert.True(state is { IsActive: true, Live: true }, vm.BackupClockStatusText);
+                Assert.True(state is { IsActive: true, Live: true }, vm.Timing.BackupClockStatusText);
                 Assert.True(Assert.Single(state.AllOptions).Simulation);
-                Assert.True(vm.IsBackupClockActive);
+                Assert.True(vm.Timing.IsBackupClockActive);
                 window.UpdateLayout();
                 Assert.True(VisibleButton(window, "Test B start").IsEffectivelyEnabled);
 
                 // Live clock: B start at the PC time of the press; paused typed time for B finish.
-                Click(window, "Test B start"); await vm.SimulateBackupPulseCommand.ExecutionTask!;
-                Assert.False(vm.IsError, vm.StatusMessage);
-                vm.SimulationTime = "11:01:02.3456789";
-                Click(window, "Test B finish"); await vm.SimulateBackupPulseCommand.ExecutionTask!;
-                Assert.False(vm.IsError, vm.StatusMessage);
+                Click(window, "Test B start"); await vm.Timing.SimulateBackupPulseCommand.ExecutionTask!;
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+                vm.Timing.SimulationTime = "11:01:02.3456789";
+                Click(window, "Test B finish"); await vm.Timing.SimulateBackupPulseCommand.ExecutionTask!;
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
                 await WaitTimingAsync(vm, () => workspace.Auxiliary.State(AuxiliaryTimingRole.B).SavedPackets >= 2
                     && workspace.Auxiliary.State(AuxiliaryTimingRole.B).Observations.Count(x => x.Observation.Kind == ObservationKind.Impulse) == 2);
                 var impulses = workspace.Auxiliary.State(AuxiliaryTimingRole.B).Observations
@@ -209,8 +209,8 @@ public partial class DesktopWorkflowTests
                     impulses.Select(x => (x.Channel ?? -1, x.PhysicalChannel ?? -1, x.DeviceTicks!.Value % TimeSpan.TicksPerDay)));
                 Assert.Empty(workspace.Timing!.Snapshot!.Observations); // B input never enters A timing
 
-                await vm.StopTimingAsync();
-                await vm.BackupClockTask;
+                await vm.Timing.StopTimingAsync();
+                await vm.Timing.BackupClockTask;
                 // The raw B packets are durable in the auxiliary tables of this run.
                 var stored = await workspace.ReadAuxiliaryTimingAsync(workspace.Timing.ListId!.Value);
                 var session = Assert.Single(stored.Sessions);
@@ -220,9 +220,9 @@ public partial class DesktopWorkflowTests
 
                 window.UpdateLayout();
                 Assert.False(VisibleButton(window, "Test B start").IsEffectivelyEnabled);
-                await vm.SimulateBackupPulseCommand.ExecuteAsync("start");
-                Assert.True(vm.IsError);
-                Assert.Contains("B Clock simulator", vm.StatusMessage, StringComparison.Ordinal);
+                await vm.Timing.SimulateBackupPulseCommand.ExecuteAsync("start");
+                Assert.True(vm.Window.IsError);
+                Assert.Contains("B Clock simulator", vm.Window.StatusMessage, StringComparison.Ordinal);
             }
             finally { window.Close(); }
         }

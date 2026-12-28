@@ -36,7 +36,7 @@ public partial class DesktopWorkflowTests
             var cache = new FisLocalStore(root);
             await cache.SaveListAsync(race.PointsListArchive());
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = outcome.FilePath, NewPath = outcome.FilePath, BackupPath = outcome.FilePath + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = outcome.FilePath, NewPath = outcome.FilePath, BackupPath = outcome.FilePath + ".backup" },
                 fisStore: cache, recentSeriesStore: new RecentSeriesStore(root),
                 categoryRulePresetStore: new CategoryRulePresetStore(root), timingPreferencesStore: new TimingPreferencesStore(root),
                 reportDefaultsStore: new TimingReportDefaultsStore(root), timingDeviceCache: new FisTimingDeviceCache(root));
@@ -53,27 +53,27 @@ public partial class DesktopWorkflowTests
                 CaptureDraw(window, null, "");
                 Assert.False(window.FindControl<Button>("PdfFactoryButton")!.IsEffectivelyEnabled);
 
-                await vm.OpenSeriesCommand.ExecuteAsync(null);
+                await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
                 Assert.True(window.FindControl<Button>("PdfFactoryButton")!.IsEffectivelyEnabled);
-                var competition = vm.Competitions[0];
+                var competition = vm.Series.Competitions[0];
                 var views = new (string Name, Func<Task> Show)[]
                 {
-                    ("event series", () => { vm.ShowSeriesCommand.Execute(null); return Task.CompletedTask; }),
-                    ("competitions", () => { vm.ShowCompetitionsCommand.Execute(null); vm.SelectedCompetition = competition; return Task.CompletedTask; }),
-                    ("competitors", () => { vm.ShowCompetitorsCommand.Execute(null); return Task.CompletedTask; }),
-                    ("start list run 1", () => vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1))),
-                    ("start list run 2", () => vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 2))),
-                    ("timing run 1", () => vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1))),
+                    ("event series", () => { vm.Navigation.ShowSeriesCommand.Execute(null); return Task.CompletedTask; }),
+                    ("competitions", () => { vm.Navigation.ShowCompetitionsCommand.Execute(null); vm.Competitions.SelectedCompetition = competition; return Task.CompletedTask; }),
+                    ("competitors", () => { vm.Navigation.ShowCompetitorsCommand.Execute(null); return Task.CompletedTask; }),
+                    ("start list run 1", () => vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1))),
+                    ("start list run 2", () => vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 2))),
+                    ("timing run 1", () => vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1))),
                     ("timing classification", () =>
                     {
-                        vm.SelectTimingBibs([outcome.Run1Order[0].Bib], outcome.Run1Order[0].Bib);
-                        vm.ShowTimingClassificationEditor = true;
+                        vm.Timing.SelectTimingBibs([outcome.Run1Order[0].Bib], outcome.Run1Order[0].Bib);
+                        vm.Timing.ShowTimingClassificationEditor = true;
                         return Task.CompletedTask;
                     }),
-                    ("results", async () => { vm.ShowTimingClassificationEditor = false; await vm.ShowResultsCommand.ExecuteAsync(null); await vm.LoadResultsCommand.ExecuteAsync(null); }),
-                    ("timing report", async () => { await vm.ShowTimingReportCommand.ExecuteAsync(null); await vm.SelectReportCompetitionAsync(competition); }),
-                    ("pdf factory", () => vm.ShowPdfFactoryCommand.ExecuteAsync(null)),
-                    ("settings", () => { vm.ShowSettingsCommand.Execute(null); return Task.CompletedTask; }),
+                    ("results", async () => { vm.Timing.ShowTimingClassificationEditor = false; await vm.Navigation.ShowResultsCommand.ExecuteAsync(null); await vm.Results.LoadResultsCommand.ExecuteAsync(null); }),
+                    ("timing report", async () => { await vm.TimingReport.ShowTimingReportCommand.ExecuteAsync(null); await vm.TimingReport.SelectReportCompetitionAsync(competition); }),
+                    ("pdf factory", () => vm.PdfFactory.ShowPdfFactoryCommand.ExecuteAsync(null)),
+                    ("settings", () => { vm.Navigation.ShowSettingsCommand.Execute(null); return Task.CompletedTask; }),
                 };
                 foreach (var (name, show) in views)
                 {
@@ -83,7 +83,7 @@ public partial class DesktopWorkflowTests
                 }
 
                 // Timing: ranking headers fit on one line next to their icons; the classification editor's save is primary.
-                await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+                await vm.Timing.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
                 CaptureDraw(window, null, "");
                 var timing = window.GetVisualDescendants().OfType<TimingView>().Single();
                 var ranking = timing.FindControl<DataGrid>("RankingGrid")!;
@@ -97,18 +97,18 @@ public partial class DesktopWorkflowTests
                 { Assert.True(header.Bounds.Height < 20, $"Header {header.Text} wraps ({header.Bounds.Height}px)"); }
                 Assert.Equal(3, timing.GetVisualDescendants().OfType<GridSplitter>().Count(x => x.Classes.Contains("paneSplitter") && x.IsEffectivelyVisible));
                 Assert.True(ranking.Bounds.Height >= 3 * ranking.RowHeight, "The ranking shows fewer than three rows at 1280×800");
-                vm.ShowTimingClassificationEditor = true;
+                vm.Timing.ShowTimingClassificationEditor = true;
                 Dispatcher.UIThread.RunJobs();
                 Assert.Contains("primaryAction", timing.ClassificationDialog!.FindControl<Button>("SaveTimingClassification")!.Classes);
-                vm.ShowTimingClassificationEditor = false;
+                vm.Timing.ShowTimingClassificationEditor = false;
 
                 // FIS points use the FIS decimal point regardless of the Windows number format.
                 var previous = CultureInfo.CurrentCulture;
                 try
                 {
                     CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fi-FI");
-                    await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-                    Assert.All(vm.DrawStartListRows.Where(x => x.Entry.Entrant.Points is not null), row =>
+                    await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+                    Assert.All(vm.Draw.DrawStartListRows.Where(x => x.Entry.Entrant.Points is not null), row =>
                         Assert.Equal(row.Entry.Entrant.Points!.Value.ToString("0.00", CultureInfo.InvariantCulture), row.Points));
                 }
                 finally { CultureInfo.CurrentCulture = previous; }

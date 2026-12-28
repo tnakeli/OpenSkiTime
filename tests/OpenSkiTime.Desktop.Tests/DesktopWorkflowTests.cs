@@ -43,24 +43,24 @@ public partial class DesktopWorkflowTests
             series = await workspace.SaveCompetitionAsync(null,
                 new("Club Slalom", "SL2", date, Discipline.Slalom, RaceType.Club, 2, 0), series.Revision);
             var club = Assert.Single(series.Competitions);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub
                 { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 recentSeriesStore: new RecentSeriesStore(root));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.ShowResultsCommand.ExecuteAsync(null);
-            Assert.Empty(vm.FisCompetitions);
-            Assert.Null(vm.ResultsCompetition);
-            Assert.Contains("No FIS competition", vm.ResultsState, StringComparison.Ordinal);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Navigation.ShowResultsCommand.ExecuteAsync(null);
+            Assert.Empty(vm.Series.FisCompetitions);
+            Assert.Null(vm.Results.ResultsCompetition);
+            Assert.Contains("No FIS competition", vm.Results.ResultsState, StringComparison.Ordinal);
 
             series = await workspace.ReadAsync();
             series = await workspace.SaveCompetitionAsync(null,
                 new("FIS Slalom", "FIS", date, Discipline.Slalom, RaceType.Fis, 2, 0, "1234"), series.Revision);
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.ShowResultsCommand.ExecuteAsync(null);
-            Assert.Equal(2, vm.Competitions.Count);
-            Assert.Equal(RaceType.Fis, Assert.Single(vm.FisCompetitions).Values.RaceType);
-            Assert.Equal("FIS", vm.ResultsCompetition?.Values.ShortLabel);
-            Assert.NotEqual(club.Id, vm.ResultsCompetition?.Id);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Navigation.ShowResultsCommand.ExecuteAsync(null);
+            Assert.Equal(2, vm.Series.Competitions.Count);
+            Assert.Equal(RaceType.Fis, Assert.Single(vm.Series.FisCompetitions).Values.RaceType);
+            Assert.Equal("FIS", vm.Results.ResultsCompetition?.Values.ShortLabel);
+            Assert.NotEqual(club.Id, vm.Results.ResultsCompetition?.Id);
             var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1280, Height = 800 };
             window.Show(); Dispatcher.UIThread.RunJobs();
             Assert.Equal("FIS Slalom", window.FindControl<TextBlock>("ActiveRaceNameText")!.Text);
@@ -90,17 +90,17 @@ public partial class DesktopWorkflowTests
             var competition = series.Competitions[0];
             await workspace.SaveDeskRowAsync(null, new("TEST", "Athlete", 2000, "555001", "FIN", "Test", Gender.Male), competition.Id, true, null, series.Revision);
             await SaveCachedFisPointsAsync(workspace, cache);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".backup" }, fisStore: cache, recentSeriesStore: new RecentSeriesStore(root));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-            await vm.PrepareDrawCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal(Gender.Male, Assert.Single(vm.DrawEntries).Entrant.Athlete.Gender);
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".backup" }, fisStore: cache, recentSeriesStore: new RecentSeriesStore(root));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            await vm.Draw.PrepareDrawCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal(Gender.Male, Assert.Single(vm.Draw.DrawEntries).Entrant.Athlete.Gender);
             series = await workspace.ReadAsync();
             await workspace.SaveDeskRowAsync(null, new("SECOND", "Athlete", 2000, "555002", "FIN", "Test", Gender.Female), competition.Id, true, null, series.Revision);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-            Assert.False(vm.CanPrepareDraw);
-            Assert.Contains("nobody has been filtered out", vm.DrawHelp, StringComparison.Ordinal);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            Assert.False(vm.Draw.CanPrepareDraw);
+            Assert.Contains("nobody has been filtered out", vm.Draw.DrawHelp, StringComparison.Ordinal);
         }
         finally
         {
@@ -135,13 +135,13 @@ public partial class DesktopWorkflowTests
             var dialogs = new FileDialogsStub { NewPath = file, OpenPath = file, BackupPath = file + ".backup" };
             var exchange = new EntryExchangeStub();
             await SaveCachedFisPointsAsync(workspace, cache);
-            using var vm = new MainViewModel(workspace, dialogs, exchange, cache, recentSeriesStore: new RecentSeriesStore(root));
-            vm.OpenSeriesCommand.Execute(null);
-            await vm.OpenSeriesCommand.ExecutionTask!;
+            using var vm = new DesktopViewModels(workspace, dialogs, exchange, cache, recentSeriesStore: new RecentSeriesStore(root));
+            vm.Series.OpenSeriesCommand.Execute(null);
+            await vm.Series.OpenSeriesCommand.ExecutionTask!;
             var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1280, Height = 800 };
             window.Show();
             var competitionGrid = window.GetVisualDescendants().OfType<DataGrid>()
-                .Single(x => ReferenceEquals(x.ItemsSource, vm.CompetitionView));
+                .Single(x => ReferenceEquals(x.ItemsSource, vm.Competitions.CompetitionView));
             Assert.Contains(competitionGrid.Columns, x => Equals(x.Header, "EVENT NAME"));
             CaptureDraw(window, Environment.GetEnvironmentVariable("OPENSKITIME_M4_VISUAL_DIR"), "competitions-public-name.png");
             // Without an active race the title bar shows only the product name.
@@ -150,7 +150,7 @@ public partial class DesktopWorkflowTests
             Assert.Equal("Start lists", window.FindControl<Button>("DrawMenuButton")!.Content);
             var drawButton = window.FindControl<Button>("DrawMenuButton")!;
             drawButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await vm.RefreshDrawMenuCommand.ExecutionTask!;
+            await vm.Draw.RefreshDrawMenuCommand.ExecutionTask!;
             Dispatcher.UIThread.RunJobs();
             var menu = Assert.IsType<MenuFlyout>(drawButton.Flyout);
             var raceMenu = Assert.IsType<MenuItem>(Assert.Single(menu.Items));
@@ -158,123 +158,123 @@ public partial class DesktopWorkflowTests
             var runMenu = Assert.IsType<MenuItem>(Assert.Single(raceMenu.Items));
             Assert.Equal("Run 1", runMenu.Header);
             runMenu.Command!.Execute(runMenu.CommandParameter);
-            await vm.OpenDrawRunCommand.ExecutionTask!;
+            await vm.Draw.OpenDrawRunCommand.ExecutionTask!;
             menu.Hide();
-            Assert.True(vm.IsDrawSection);
+            Assert.True(vm.Navigation.IsDrawSection);
             var heading = window.FindControl<TextBlock>("ActiveRaceTitleText")!;
             Assert.Equal("SL1 / Run 1", heading.Text);
             // The Start lists menu marks the active race and opens it.
             drawButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await vm.RefreshDrawMenuCommand.ExecutionTask!;
+            await vm.Draw.RefreshDrawMenuCommand.ExecutionTask!;
             Dispatcher.UIThread.RunJobs();
             var activeMenu = Assert.IsType<MenuItem>(Assert.Single(Assert.IsType<MenuFlyout>(drawButton.Flyout).Items));
             Assert.Equal("SL1  ·  ACTIVE", activeMenu.Header);
             Assert.True(activeMenu.IsSubMenuOpen);
             CaptureDraw(window, Environment.GetEnvironmentVariable("OPENSKITIME_M4_VISUAL_DIR"), "active-start-menu.png");
             Assert.IsType<MenuFlyout>(drawButton.Flyout).Hide();
-            foreach (var navigation in new[] { vm.ShowSeriesCommand, vm.ShowCompetitorsCommand, vm.ShowSettingsCommand, vm.ShowCompetitionsCommand })
+            foreach (var navigation in new[] { vm.Navigation.ShowSeriesCommand, vm.Navigation.ShowCompetitorsCommand, vm.Navigation.ShowSettingsCommand, vm.Navigation.ShowCompetitionsCommand })
             {
                 navigation.Execute(null); Dispatcher.UIThread.RunJobs();
                 Assert.Equal(competition.Values.Name, window.FindControl<TextBlock>("ActiveRaceNameText")!.Text);
                 Assert.Contains(competition.Values.ShortLabel, heading.Text, StringComparison.Ordinal);
             }
-            await vm.OpenDrawRunCommand.ExecuteAsync(vm.ActiveRaceDestination);
-            Assert.True(vm.IsDrawSection);
-            Assert.Equal(vm.FileLabel + " — OpenSkiTime " + ProductInfo.Version + " · FIS rules 2026-27", vm.WindowTitle);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(vm.Navigation.ActiveRaceDestination);
+            Assert.True(vm.Navigation.IsDrawSection);
+            Assert.Equal(vm.Window.FileLabel + " — OpenSkiTime " + ProductInfo.Version + " · FIS rules 2026-27", vm.Window.WindowTitle);
             Assert.Equal(competition.Values.Name, window.FindControl<TextBlock>("ActiveRaceNameText")!.Text);
-            Assert.Equal("Waiting for draw", vm.DrawState);
+            Assert.Equal("Waiting for draw", vm.Draw.DrawState);
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<ComboBox>(), x => x.Name is "DrawRunPicker" or "DrawCompetitionPicker");
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 2));
-            Assert.Equal(1, vm.DrawRun);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 2));
+            Assert.Equal(1, vm.Draw.DrawRun);
             Assert.False(window.GetVisualDescendants().OfType<ComboBox>().Single(x => x.Name == "DrawReversePicker").IsEffectivelyVisible);
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "Approve list"));
             Click(window, "Draw");
-            await vm.PrepareDrawCommand.ExecutionTask!;
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal(36, vm.DrawEntries.Count);
-            Assert.True(vm.CanExportDraw);
-            Assert.All(vm.DrawStartListRows, row => Assert.Empty(row.RunOneTime));
+            await vm.Draw.PrepareDrawCommand.ExecutionTask!;
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal(36, vm.Draw.DrawEntries.Count);
+            Assert.True(vm.Draw.CanExportDraw);
+            Assert.All(vm.Draw.DrawStartListRows, row => Assert.Empty(row.RunOneTime));
             Assert.False(window.GetVisualDescendants().OfType<DataGrid>().Single(x => x.Name == "DrawStartListGrid")
                 .Columns.Single(x => Equals(x.Header, "RUN 1 TIME")).IsVisible);
-            var first = vm.DrawRevision!;
+            var first = vm.Draw.DrawRevision!;
             var output = Environment.GetEnvironmentVariable("OPENSKITIME_M4_VISUAL_DIR");
             CaptureDraw(window, output, "run1.png");
             var current = await workspace.ReadAsync();
             var renamed = await workspace.SaveCompetitionAsync(competition.Id, competition.Values with { Name = "Corrected Slalom", ShortLabel = "SL NEW" }, current.Revision);
             competition = renamed.Competitions[0];
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-            Assert.Equal(first.Plan.Entries, vm.DrawEntries);
-            await vm.RefreshDrawMenuCommand.ExecuteAsync(null);
-            Assert.Equal([1], Assert.Single(vm.DrawMenu).Runs);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            Assert.Equal(first.Plan.Entries, vm.Draw.DrawEntries);
+            await vm.Draw.RefreshDrawMenuCommand.ExecuteAsync(null);
+            Assert.Equal([1], Assert.Single(vm.Draw.DrawMenu).Runs);
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), x => Equals(x.Content, "Mark run started"));
             await workspace.MarkRunStartedAsync(first.Id, (await workspace.ReadAsync()).Revision, "Operator", DateTimeOffset.UtcNow);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.True(vm.DrawRunStarted);
-            Assert.False(vm.CanPrepareDraw);
-            await vm.RefreshDrawMenuCommand.ExecuteAsync(null);
-            Assert.Equal([1, 2], Assert.Single(vm.DrawMenu).Runs);
-            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 2));
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 1));
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.True(vm.Draw.DrawRunStarted);
+            Assert.False(vm.Draw.CanPrepareDraw);
+            await vm.Draw.RefreshDrawMenuCommand.ExecuteAsync(null);
+            Assert.Equal([1, 2], Assert.Single(vm.Draw.DrawMenu).Runs);
+            await vm.Draw.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(competition, 2));
             await WaitForDrawAsync(vm);
-            Assert.True(vm.HasDrawSource);
-            Assert.Equal(36, vm.DrawResults.Count);
+            Assert.True(vm.Draw.HasDrawSource);
+            Assert.Equal(36, vm.Draw.DrawResults.Count);
             exchange.ClipboardText = "Bib\tTime\tStatus\n" + string.Join('\n', first.Plan.Entries.Select((x, i) => $"{x.Bib}\t{60 + i}.00\tFinished"));
             Click(window, "Paste results (Bib / Time / Status)");
-            await vm.PasteDrawResultsCommand.ExecutionTask!;
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.True(vm.HasUnsavedRunInput);
-            vm.ShowCompetitorsCommand.Execute(null);
-            Assert.True(vm.IsDrawSection);
-            vm.DrawRun = 1;
-            Assert.Equal(2, vm.DrawRun);
+            await vm.Draw.PasteDrawResultsCommand.ExecutionTask!;
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.True(vm.Draw.HasUnsavedRunInput);
+            vm.Navigation.ShowCompetitorsCommand.Execute(null);
+            Assert.True(vm.Navigation.IsDrawSection);
+            vm.Draw.DrawRun = 1;
+            Assert.Equal(2, vm.Draw.DrawRun);
             window.UpdateLayout();
             var reverse = window.GetVisualDescendants().OfType<ComboBox>().Single(x => x.Name == "DrawReversePicker");
             Assert.True(reverse.IsEffectivelyVisible);
             reverse.SelectedItem = 15;
-            Assert.Equal(15, vm.DrawReverseCount);
+            Assert.Equal(15, vm.Draw.DrawReverseCount);
             Click(window, "Create start list");
-            await vm.PrepareDrawCommand.ExecutionTask!;
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.False(vm.HasUnsavedRunInput);
-            Assert.Equal(15, vm.DrawEntries[0].Bib);
+            await vm.Draw.PrepareDrawCommand.ExecutionTask!;
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.False(vm.Draw.HasUnsavedRunInput);
+            Assert.Equal(15, vm.Draw.DrawEntries[0].Bib);
             Assert.Equal(30, first.Plan.Options.ReverseCount);
-            Assert.Equal(15, vm.DrawRevision!.Plan.Options.ReverseCount);
-            Assert.All(vm.DrawStartListRows, row => Assert.Equal(
-                RunResultInput.FormatTime(vm.DrawRevision.Plan.SourceResults.Single(x => x.CompetitorId == row.Entry.Entrant.CompetitorId).Hundredths),
+            Assert.Equal(15, vm.Draw.DrawRevision!.Plan.Options.ReverseCount);
+            Assert.All(vm.Draw.DrawStartListRows, row => Assert.Equal(
+                RunResultInput.FormatTime(vm.Draw.DrawRevision.Plan.SourceResults.Single(x => x.CompetitorId == row.Entry.Entrant.CompetitorId).Hundredths),
                 row.RunOneTime));
             Assert.True(window.GetVisualDescendants().OfType<DataGrid>().Single(x => x.Name == "DrawStartListGrid")
                 .Columns.Single(x => Equals(x.Header, "RUN 1 TIME")).IsVisible);
             // A pending reversal change must be applied or discarded before the start order is edited; nothing is lost.
-            var runTwo = vm.DrawRevision!;
-            vm.DrawReverseCount = 30;
-            Assert.True(vm.HasUnsavedRunInput);
-            vm.SelectedDrawRow = vm.DrawStartListRows[0]; vm.DrawMoveToPosition = "2"; vm.DrawMoveReason = "Synthetic penalty"; vm.DrawMoveJuryReference = "J-1"; vm.DrawMoveOperator = "Jury secretary";
-            await vm.MoveDrawEntryCommand.ExecuteAsync(null);
-            Assert.True(vm.IsError);
-            Assert.True(vm.HasUnsavedRunInput);
-            Assert.Equal(30, vm.DrawReverseCount);
-            Assert.Equal(runTwo.Id, vm.DrawRevision!.Id);
+            var runTwo = vm.Draw.DrawRevision!;
+            vm.Draw.DrawReverseCount = 30;
+            Assert.True(vm.Draw.HasUnsavedRunInput);
+            vm.Draw.SelectedDrawRow = vm.Draw.DrawStartListRows[0]; vm.Draw.DrawMoveToPosition = "2"; vm.Draw.DrawMoveReason = "Synthetic penalty"; vm.Draw.DrawMoveJuryReference = "J-1"; vm.Draw.DrawMoveOperator = "Jury secretary";
+            await vm.Draw.MoveDrawEntryCommand.ExecuteAsync(null);
+            Assert.True(vm.Window.IsError);
+            Assert.True(vm.Draw.HasUnsavedRunInput);
+            Assert.Equal(30, vm.Draw.DrawReverseCount);
+            Assert.Equal(runTwo.Id, vm.Draw.DrawRevision!.Id);
             var confirmDiscard = dialogs.ConfirmDiscardResult;
             dialogs.ConfirmDiscardResult = true;
-            await vm.DiscardRunInputCommand.ExecuteAsync(null);
+            await vm.Draw.DiscardRunInputCommand.ExecuteAsync(null);
             dialogs.ConfirmDiscardResult = confirmDiscard;
-            Assert.False(vm.HasUnsavedRunInput);
-            Assert.Equal(15, vm.DrawReverseCount);
-            vm.IsResultInputOpen = true;
+            Assert.False(vm.Draw.HasUnsavedRunInput);
+            Assert.Equal(15, vm.Draw.DrawReverseCount);
+            vm.Draw.IsResultInputOpen = true;
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal(competition, vm.DrawCompetition);
-            Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == vm.DrawContext);
+            Assert.Equal(competition, vm.Draw.DrawCompetition);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), x => x.Text == vm.Draw.DrawContext);
             Assert.Equal("Corrected Slalom", window.FindControl<TextBlock>("ActiveRaceNameText")!.Text);
-            Assert.Contains("SL NEW", vm.ActiveRaceLabel, StringComparison.Ordinal);
-            Assert.DoesNotContain("Corrected Slalom", vm.DrawContext, StringComparison.Ordinal);
-            Assert.Equal(vm.FileLabel + " — OpenSkiTime " + ProductInfo.Version + " · FIS rules 2026-27", vm.WindowTitle);
+            Assert.Contains("SL NEW", vm.Navigation.ActiveRaceLabel, StringComparison.Ordinal);
+            Assert.DoesNotContain("Corrected Slalom", vm.Draw.DrawContext, StringComparison.Ordinal);
+            Assert.Equal(vm.Window.FileLabel + " — OpenSkiTime " + ProductInfo.Version + " · FIS rules 2026-27", vm.Window.WindowTitle);
             // Start lists are printed from PDF Factory; the draw view has no separate TSV or HTML export.
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), x => x.Content is "Export TSV" or "Print view…");
-            vm.ShowDrawListCommand.Execute(null);
+            vm.Draw.ShowDrawListCommand.Execute(null);
             window.UpdateLayout();
             CaptureDraw(window, output, "run2.png");
             window.Width = 980; window.Height = 680;
@@ -283,12 +283,12 @@ public partial class DesktopWorkflowTests
             {
                 Directory.CreateDirectory(output);
                 await workspace.BackupAsync(Path.Combine(output, "Synthetic-M4-" + Guid.NewGuid().ToString("N") + ".ost"));
-                await File.WriteAllTextAsync(Path.Combine(output, "start-list.html"), StartListExchange.ToPrintHtml(vm.DrawRevision!));
+                await File.WriteAllTextAsync(Path.Combine(output, "start-list.html"), StartListExchange.ToPrintHtml(vm.Draw.DrawRevision!));
             }
             await workspace.OpenAsync(file);
             Assert.Equal(2, (await workspace.ReadStartListsAsync(competition.Id)).Revisions.Count);
-            await vm.RefreshDrawMenuCommand.ExecuteAsync(null);
-            Assert.Equal([1, 2], Assert.Single(vm.DrawMenu).Runs);
+            await vm.Draw.RefreshDrawMenuCommand.ExecuteAsync(null);
+            Assert.Equal([1, 2], Assert.Single(vm.Draw.DrawMenu).Runs);
             window.Close();
         }
         finally
@@ -300,10 +300,10 @@ public partial class DesktopWorkflowTests
         }
     }
 
-    private static async Task WaitForDrawAsync(MainViewModel vm)
+    private static async Task WaitForDrawAsync(DesktopViewModels vm)
     {
-        for (var i = 0; vm.IsDrawBusy && i < 200; i++) { await Task.Delay(10); Dispatcher.UIThread.RunJobs(); }
-        Assert.False(vm.IsDrawBusy);
+        for (var i = 0; vm.Draw.IsDrawBusy && i < 200; i++) { await Task.Delay(10); Dispatcher.UIThread.RunJobs(); }
+        Assert.False(vm.Draw.IsDrawBusy);
     }
 
     private static void CaptureDraw(Window window, string? directory, string name)
@@ -376,21 +376,21 @@ public partial class DesktopWorkflowTests
                     "123456", "FIN", "Club", Gender.Female), null, false, null, old.Revision);
             }
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-            var vm = new MainViewModel(workspace, new FileDialogsStub
+            var vm = new DesktopViewModels(workspace, new FileDialogsStub
             {
                 NewPath = file, OpenPath = file, BackupPath = file + ".bak"
             },
                 categoryRulePresetStore: preset, recentSeriesStore: new RecentSeriesStore(folder));
-            vm.OpenSeriesCommand.Execute(null);
-            await vm.OpenSeriesCommand.ExecutionTask!;
-            vm.LoadCategoryRulesPresetCommand.Execute(null);
-            await vm.LoadCategoryRulesPresetCommand.ExecutionTask!;
-            Assert.Equal("Women 2002", Assert.Single(vm.CategoryRules).Values.Label);
-            Assert.Equal("Women 2002", Assert.Single(vm.VisibleCompetitors, x => !x.IsPlaceholder).Category);
-            vm.UpdateCategoriesCommand.Execute(null);
-            Assert.Contains("1 competitor", vm.StatusMessage);
-            vm.SaveCategoryRulesPresetCommand.Execute(null);
-            await vm.SaveCategoryRulesPresetCommand.ExecutionTask!;
+            vm.Series.OpenSeriesCommand.Execute(null);
+            await vm.Series.OpenSeriesCommand.ExecutionTask!;
+            vm.Competitors.LoadCategoryRulesPresetCommand.Execute(null);
+            await vm.Competitors.LoadCategoryRulesPresetCommand.ExecutionTask!;
+            Assert.Equal("Women 2002", Assert.Single(vm.Competitors.CategoryRules).Values.Label);
+            Assert.Equal("Women 2002", Assert.Single(vm.Competitors.VisibleCompetitors, x => !x.IsPlaceholder).Category);
+            vm.Competitors.UpdateCategoriesCommand.Execute(null);
+            Assert.Contains("1 competitor", vm.Window.StatusMessage);
+            vm.Competitors.SaveCategoryRulesPresetCommand.Execute(null);
+            await vm.Competitors.SaveCategoryRulesPresetCommand.ExecutionTask!;
             Assert.Equal("Women 2002", Assert.Single(await preset.LoadAsync()).Label);
         }
         finally { Directory.Delete(folder, recursive: true); }
@@ -426,17 +426,17 @@ public partial class DesktopWorkflowTests
                     "123456", null, null, null), null, false, null, series.Revision);
             }
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-            var vm = new MainViewModel(workspace, new FileDialogsStub
+            var vm = new DesktopViewModels(workspace, new FileDialogsStub
             {
                 NewPath = file, OpenPath = file, BackupPath = file + ".bak"
             }, fisStore: cache, recentSeriesStore: new RecentSeriesStore(root));
-            vm.OpenSeriesCommand.Execute(null);
-            await vm.OpenSeriesCommand.ExecutionTask!;
-            vm.StageFisUpdatesCommand.Execute(null);
-            Assert.Equal("NORD", Assert.Single(vm.VisibleCompetitors, x => !x.IsPlaceholder).Surname);
-            Assert.Contains(vm.DeskChangeLog, x => x.Field == nameof(CompetitorGridRow.Surname));
-            vm.CommitDeskChangesCommand.Execute(null);
-            await vm.CommitDeskChangesCommand.ExecutionTask!;
+            vm.Series.OpenSeriesCommand.Execute(null);
+            await vm.Series.OpenSeriesCommand.ExecutionTask!;
+            vm.Competitors.StageFisUpdatesCommand.Execute(null);
+            Assert.Equal("NORD", Assert.Single(vm.Competitors.VisibleCompetitors, x => !x.IsPlaceholder).Surname);
+            Assert.Contains(vm.Competitors.DeskChangeLog, x => x.Field == nameof(CompetitorGridRow.Surname));
+            vm.Competitors.CommitDeskChangesCommand.Execute(null);
+            await vm.Competitors.CommitDeskChangesCommand.ExecutionTask!;
             Assert.Equal("NORD", Assert.Single((await workspace.ReadCompetitorDeskAsync()).Competitors).Values.Surname);
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -460,24 +460,24 @@ public partial class DesktopWorkflowTests
                     "123456", "FIN", "North Club", Gender.Female), null, false, null, series.Revision);
             }
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-            var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = file, OpenPath = file, BackupPath = file + ".bak" },
+            var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = file, OpenPath = file, BackupPath = file + ".bak" },
                 fisStore: cache, recentSeriesStore: new RecentSeriesStore(root));
-            vm.OpenSeriesCommand.Execute(null);
-            await vm.OpenSeriesCommand.ExecutionTask!;
-            var row = Assert.Single(vm.VisibleCompetitors, x => !x.IsPlaceholder);
+            vm.Series.OpenSeriesCommand.Execute(null);
+            await vm.Series.OpenSeriesCommand.ExecutionTask!;
+            var row = Assert.Single(vm.Competitors.VisibleCompetitors, x => !x.IsPlaceholder);
             row.PointsText = "50.00";
-            await vm.CommitDeskChangesCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
-            row = Assert.Single(vm.VisibleCompetitors, x => !x.IsPlaceholder);
+            await vm.Competitors.CommitDeskChangesCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            row = Assert.Single(vm.Competitors.VisibleCompetitors, x => !x.IsPlaceholder);
             // Another athlete's Code, then only the points change undone: the saved points of 123456 are back on the row.
             row.FederationCode = "654321";
-            vm.RestoreDeskChangeCommand.Execute(vm.DeskChangeLog.Single(x => x.Field == nameof(CompetitorGridRow.FisPoints)));
+            vm.Competitors.RestoreDeskChangeCommand.Execute(vm.Competitors.DeskChangeLog.Single(x => x.Field == nameof(CompetitorGridRow.FisPoints)));
             Assert.Equal("50.00", row.PointsText);
 
-            vm.StageFisUpdatesCommand.Execute(null);
+            vm.Competitors.StageFisUpdatesCommand.Execute(null);
             Assert.Equal(("WEST", "", 24.68m), (row.Surname, row.PointsText, row.FisGs));
-            await vm.CommitDeskChangesCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Competitors.CommitDeskChangesCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             var desk = await workspace.ReadCompetitorDeskAsync();
             var saved = Assert.Single(desk.Competitors);
             Assert.Equal("654321", saved.Values.FederationCode);
@@ -506,27 +506,27 @@ public partial class DesktopWorkflowTests
             }
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
             var exchange = new EntryExchangeStub();
-            var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = file, OpenPath = file, BackupPath = file + ".bak" },
+            var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = file, OpenPath = file, BackupPath = file + ".bak" },
                 entryExchange: exchange, fisStore: cache, recentSeriesStore: new RecentSeriesStore(root));
-            vm.OpenSeriesCommand.Execute(null);
-            await vm.OpenSeriesCommand.ExecutionTask!;
+            vm.Series.OpenSeriesCommand.Execute(null);
+            await vm.Series.OpenSeriesCommand.ExecutionTask!;
             // A saved competitor with an unsaved edit, and new competitors whose names in capitals cannot be split.
-            var nord = Assert.Single(vm.VisibleCompetitors, x => !x.IsPlaceholder);
+            var nord = Assert.Single(vm.Competitors.VisibleCompetitors, x => !x.IsPlaceholder);
             nord.BirthYearText = "20";
             exchange.ClipboardText = "Name\tCode\nWEST ELI\t654321\nKOLMAS TESTI\t\n";
-            vm.PasteFromExcelCommand.Execute(null);
-            await vm.PasteFromExcelCommand.ExecutionTask!;
-            Assert.False(vm.IsError, vm.StatusMessage);
-            var west = vm.VisibleCompetitors.Single(x => x.FederationCode == "654321");
-            var other = vm.VisibleCompetitors.Single(x => x.Surname == "TESTI");
+            vm.Competitors.PasteFromExcelCommand.Execute(null);
+            await vm.Competitors.PasteFromExcelCommand.ExecutionTask!;
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            var west = vm.Competitors.VisibleCompetitors.Single(x => x.FederationCode == "654321");
+            var other = vm.Competitors.VisibleCompetitors.Single(x => x.Surname == "TESTI");
             Assert.Equal(("ELI", "WEST"), (west.Surname, west.FirstName));
             Assert.All(new[] { west, other }, x => { Assert.True(x.HasReviewText); Assert.False(x.NeedsApproval); });
             // A typed Points value stays, also when the update normalizes the Code (here a trailing space).
             west.FederationCode = "654321 ";
             west.PointsText = "5.00";
 
-            vm.StageFisUpdatesCommand.Execute(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            vm.Competitors.StageFisUpdatesCommand.Execute(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.Equal(("654321", "5.00"), (west.FederationCode, west.PointsText));
             // The unsaved rows take the list's values; the note about the name split no longer applies.
             Assert.Equal(("WEST", "Eli", "West Club", 24.68m), (west.Surname, west.FirstName, west.Club, west.FisGs));
@@ -534,9 +534,9 @@ public partial class DesktopWorkflowTests
             Assert.Equal(("2002", "North Club", 12.34m), (nord.BirthYearText, nord.Club, nord.FisSl));
             Assert.True(other.HasReviewText);
 
-            vm.CommitDeskChangesCommand.Execute(null);
-            await vm.CommitDeskChangesCommand.ExecutionTask!;
-            Assert.False(vm.IsError, vm.StatusMessage);
+            vm.Competitors.CommitDeskChangesCommand.Execute(null);
+            await vm.Competitors.CommitDeskChangesCommand.ExecutionTask!;
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             var desk = await workspace.ReadCompetitorDeskAsync();
             Assert.Equal(3, desk.Competitors.Count);
             var savedWest = desk.Competitors.Single(x => x.Values.FederationCode == "654321");
@@ -569,7 +569,7 @@ public partial class DesktopWorkflowTests
             }
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
             var dialogs = new FileDialogsStub { NewPath = file, OpenPath = file, BackupPath = file + ".bak" };
-            var vm = new MainViewModel(workspace, dialogs, fisStore: cache,
+            var vm = new DesktopViewModels(workspace, dialogs, fisStore: cache,
                 recentSeriesStore: new RecentSeriesStore(root));
             var window = new MainWindow { DataContext = vm };
             window.WindowState = WindowState.Normal;
@@ -577,7 +577,7 @@ public partial class DesktopWorkflowTests
             window.Height = 800;
             window.Show();
             Click(window, "Open file");
-            await vm.OpenSeriesCommand.ExecutionTask!;
+            await vm.Series.OpenSeriesCommand.ExecutionTask!;
             Assert.Equal(file + " — OpenSkiTime " + ProductInfo.Version + " · FIS rules 2026-27", window.Title);
             Click(window, "Competitors");
             window.UpdateLayout();
@@ -599,44 +599,44 @@ public partial class DesktopWorkflowTests
             Assert.All(grid.Columns.Skip(1), column => Assert.False(string.IsNullOrWhiteSpace(column.SortMemberPath)));
             Assert.Equal(5, grid.Columns.Count(column => column.SortMemberPath?.StartsWith("Fis", StringComparison.Ordinal) == true));
             // Points are saved with the series, not read live from the downloaded list: none are saved yet.
-            var nord = Assert.Single(vm.VisibleCompetitors, x => !x.IsPlaceholder);
+            var nord = Assert.Single(vm.Competitors.VisibleCompetitors, x => !x.IsPlaceholder);
             Assert.Null(nord.FisSl);
             fisSection.IsExpanded = true;
             Dispatcher.UIThread.RunJobs();
-            Assert.True(vm.IsFisPanelOpen);
-            Assert.Equal("1327: 13th FIS points list 2026/27 (22-09-2026)", vm.FisListDisplay);
-            Assert.Equal("2026-09-26", vm.FisEffectiveDateText);
+            Assert.True(vm.Competitors.IsFisPanelOpen);
+            Assert.Equal("1327: 13th FIS points list 2026/27 (22-09-2026)", vm.Competitors.FisListDisplay);
+            Assert.Equal("2026-09-26", vm.Competitors.FisEffectiveDateText);
             var fisDateButton = window.FindControl<Button>("FisDatePickerButton")!;
             fisDateButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var fisDatePopup = Assert.IsType<StackPanel>(Assert.IsType<Flyout>(fisDateButton.Flyout).Content);
             Assert.IsType<Avalonia.Controls.Calendar>(fisDatePopup.Children[1]).SelectedDate = new DateTime(2026, 10, 2);
             Assert.Equal("2026-10-02", window.FindControl<TextBox>("FisEffectiveDateInput")!.Text);
             Click(window, "Update from FIS list");
-            Assert.Contains(vm.DeskChangeLog, x => x.Field == nameof(CompetitorGridRow.Club));
+            Assert.Contains(vm.Competitors.DeskChangeLog, x => x.Field == nameof(CompetitorGridRow.Club));
             // The list's points are a staged (highlighted) change like the club.
             Assert.Equal(12.34m, nord.FisSl);
             Assert.True(nord.IsSlChanged);
-            Assert.Contains(vm.DeskChangeLog, x => x.Field == nameof(CompetitorGridRow.FisPoints) && x.DisplayLabel.Contains("SL 12.34", StringComparison.Ordinal));
+            Assert.Contains(vm.Competitors.DeskChangeLog, x => x.Field == nameof(CompetitorGridRow.FisPoints) && x.DisplayLabel.Contains("SL 12.34", StringComparison.Ordinal));
             Assert.Null((await workspace.ReadCompetitorDeskAsync()).FisPoints?.Values.SingleOrDefault());
             Assert.Equal("Old Club", Assert.Single((await workspace.ReadCompetitorDeskAsync()).Competitors).Values.Club);
-            vm.FisSearchText = "654321";
+            vm.Competitors.FisSearchText = "654321";
             Click(window, "×");
-            Assert.Empty(vm.FisSearchText);
-            vm.FisSearchText = "FIN";
+            Assert.Empty(vm.Competitors.FisSearchText);
+            vm.Competitors.FisSearchText = "FIN";
             var fisResults = window.FindControl<ListBox>("FisSearchResultsList")!;
-            foreach (var result in vm.FisSearchResults.Where(x => x.Athlete.Code != "123456"))
+            foreach (var result in vm.Competitors.FisSearchResults.Where(x => x.Athlete.Code != "123456"))
             {
                 fisResults.SelectedItems!.Add(result);
             }
             Assert.Equal(2, fisResults.SelectedItems!.Count);
             Click(window, "Add selected competitors");
-            Assert.Equal(3, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
+            Assert.Equal(3, vm.Competitors.VisibleCompetitors.Count(x => !x.IsPlaceholder));
             grid.Focus();
             window.KeyPressQwerty(PhysicalKey.A, RawInputModifiers.Control);
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(3, grid.SelectedItems.OfType<CompetitorGridRow>().Count(x => !x.IsPlaceholder));
             Click(window, "Save");
-            await vm.CommitDeskChangesCommand.ExecutionTask!;
+            await vm.Competitors.CommitDeskChangesCommand.ExecutionTask!;
             var savedDesk = await workspace.ReadCompetitorDeskAsync();
             var saved = savedDesk.Competitors;
             Assert.Equal(3, saved.Count);
@@ -644,7 +644,7 @@ public partial class DesktopWorkflowTests
             var savedNord = saved.Single(x => x.Values.FederationCode == "123456");
             Assert.Equal(new CompetitorFisPoints("1327", null, null, 12.34m, null, null), savedDesk.FisPointsOf(savedNord.Id));
             Assert.Equal("1327", Assert.Single(savedDesk.PointsLists!).Code);
-            Assert.False(vm.VisibleCompetitors.Single(x => x.FederationCode == "123456").IsSlChanged);
+            Assert.False(vm.Competitors.VisibleCompetitors.Single(x => x.FederationCode == "123456").IsSlChanged);
             Assert.Equal("North Club", saved.Single(x => x.Values.FederationCode == "123456").Values.Club);
             Assert.Equal("WEST", saved.Single(x => x.Values.FederationCode == "654321").Values.Surname);
             Assert.Equal("SOUTH", saved.Single(x => x.Values.FederationCode == "777777").Values.Surname);
@@ -665,15 +665,15 @@ public partial class DesktopWorkflowTests
             window.MouseUp(headerPoint, MouseButton.Left);
             Dispatcher.UIThread.RunJobs();
             Assert.EndsWith("↓", codeHeader.Content?.ToString());
-            Assert.Equal("777777", vm.VisibleCompetitors[0].FederationCode);
-            Assert.True(vm.VisibleCompetitors[^1].IsPlaceholder);
+            Assert.Equal("777777", vm.Competitors.VisibleCompetitors[0].FederationCode);
+            Assert.True(vm.Competitors.VisibleCompetitors[^1].IsPlaceholder);
             grid.Focus();
             window.KeyPressQwerty(PhysicalKey.A, RawInputModifiers.Control);
             window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal(3, vm.DeskChangeLog.Count(x => x.Kind == DeskChangeKind.Delete));
+            Assert.Equal(3, vm.Competitors.DeskChangeLog.Count(x => x.Kind == DeskChangeKind.Delete));
             Click(window, "Save");
-            await vm.CommitDeskChangesCommand.ExecutionTask!;
+            await vm.Competitors.CommitDeskChangesCommand.ExecutionTask!;
             Assert.Empty((await workspace.ReadCompetitorDeskAsync()).Competitors);
             window.Close();
         }
@@ -732,59 +732,59 @@ public partial class DesktopWorkflowTests
             var dialogs = new FileDialogsStub { NewPath = file, OpenPath = backup, BackupPath = backup };
             var exchange = new EntryExchangeStub();
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-            var vm = new MainViewModel(workspace, dialogs, entryExchange: exchange,
+            var vm = new DesktopViewModels(workspace, dialogs, entryExchange: exchange,
                 recentSeriesStore: new RecentSeriesStore(root));
             var window = new MainWindow { DataContext = vm };
             window.Show();
 
-            vm.Name = "Levi Weekend";
-            vm.Location = "Levi";
-            vm.Organizer = "Test Club";
-            vm.Season = "2025/26";
-            vm.StartDateText = "06.05.2026";
-            vm.EndDateText = "07.05.2026";
+            vm.Series.Name = "Levi Weekend";
+            vm.Series.Location = "Levi";
+            vm.Series.Organizer = "Test Club";
+            vm.Series.Season = "2025/26";
+            vm.Series.StartDateText = "06.05.2026";
+            vm.Series.EndDateText = "07.05.2026";
             AssertNumericDates(window);
             Click(window, "Create series file");
-            await vm.CreateSeriesCommand.ExecutionTask!;
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Series.CreateSeriesCommand.ExecutionTask!;
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.True(File.Exists(file));
             // A new series starts with the age classes of its season (2025/26 here); this test brings its own rule.
-            Assert.Equal(14, vm.CategoryRules.Count);
-            foreach (var rule in vm.CategoryRules.ToArray())
+            Assert.Equal(14, vm.Competitors.CategoryRules.Count);
+            foreach (var rule in vm.Competitors.CategoryRules.ToArray())
             {
-                vm.SelectedCategoryRule = rule;
-                await vm.RemoveCategoryRuleCommand.ExecuteAsync(null);
+                vm.Competitors.SelectedCategoryRule = rule;
+                await vm.Competitors.RemoveCategoryRuleCommand.ExecuteAsync(null);
             }
-            Assert.Empty(vm.CategoryRules);
+            Assert.Empty(vm.Competitors.CategoryRules);
 
             Click(window, "Event series");
-            vm.StartDateText = "31.02.2026";
+            vm.Series.StartDateText = "31.02.2026";
             Click(window, "Save series");
-            await vm.SaveSeriesCommand.ExecutionTask!;
-            Assert.True(vm.IsError);
-            vm.StartDateText = "6.5.2026";
+            await vm.Series.SaveSeriesCommand.ExecutionTask!;
+            Assert.True(vm.Window.IsError);
+            vm.Series.StartDateText = "6.5.2026";
             Click(window, "Save series");
-            await vm.SaveSeriesCommand.ExecutionTask!;
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Series.SaveSeriesCommand.ExecutionTask!;
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Click(window, "Competitions");
             Click(window, "Add competition");
-            vm.CompetitionName = "Slalom";
-            vm.CompetitionShortLabel = "3.1 SL";
-            vm.CompetitionFisCode = "1234";
+            vm.Competitions.CompetitionName = "Slalom";
+            vm.Competitions.CompetitionShortLabel = "3.1 SL";
+            vm.Competitions.CompetitionFisCode = "1234";
             AssertNumericDates(window);
             window.Width = 980;
             AssertFieldSpacing(window);
             window.Width = 1280;
             AssertFieldSpacing(window);
             Click(window, "Save competition");
-            await vm.SaveCompetitionCommand.ExecutionTask!;
+            await vm.Competitions.SaveCompetitionCommand.ExecutionTask!;
             Click(window, "Add competition");
-            vm.CompetitionName = "Giant slalom";
-            vm.CompetitionShortLabel = "3.2 GS";
-            vm.CompetitionFisCode = "1235";
+            vm.Competitions.CompetitionName = "Giant slalom";
+            vm.Competitions.CompetitionShortLabel = "3.2 GS";
+            vm.Competitions.CompetitionFisCode = "1235";
             Click(window, "Save competition");
-            await vm.SaveCompetitionCommand.ExecutionTask!;
-            Assert.Equal(2, vm.Competitions.Count);
+            await vm.Competitions.SaveCompetitionCommand.ExecutionTask!;
+            Assert.Equal(2, vm.Series.Competitions.Count);
 
             Click(window, "Competitors");
             var grid = window.FindControl<DataGrid>("CompetitorGrid")!;
@@ -796,8 +796,8 @@ public partial class DesktopWorkflowTests
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), button =>
                 Equals(button.Content, "Save row") || Equals(button.Content, "Add competitor")
                 || Equals(button.Content, "Export selection TSV") || Equals(button.Content, "Undo saved"));
-            Assert.Single(vm.VisibleCompetitors);
-            var row = vm.VisibleCompetitors.Single();
+            Assert.Single(vm.Competitors.VisibleCompetitors);
+            var row = vm.Competitors.VisibleCompetitors.Single();
             Assert.True(row.IsPlaceholder);
             grid.SelectedIndex = 0;
             grid.CurrentColumn = grid.Columns[1];
@@ -829,17 +829,17 @@ public partial class DesktopWorkflowTests
             sl.IsParticipating = true;
             Assert.True(row.IsSurnameChanged);
             Assert.True(sl.IsChanged);
-            Assert.Equal(2, vm.VisibleCompetitors.Count);
-            Assert.True(vm.VisibleCompetitors.Last().IsPlaceholder);
-            Assert.Single(vm.DeskChangeLog);
-            Assert.Equal(DeskChangeKind.Add, vm.DeskChangeLog.Single().Kind);
+            Assert.Equal(2, vm.Competitors.VisibleCompetitors.Count);
+            Assert.True(vm.Competitors.VisibleCompetitors.Last().IsPlaceholder);
+            Assert.Single(vm.Competitors.DeskChangeLog);
+            Assert.Equal(DeskChangeKind.Add, vm.Competitors.DeskChangeLog.Single().Kind);
             Assert.Empty((await workspace.ReadCompetitorDeskAsync()).Competitors);
             Click(window, "Save");
-            await vm.CommitDeskChangesCommand.ExecutionTask!;
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Competitors.CommitDeskChangesCommand.ExecutionTask!;
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             Assert.Single((await workspace.ReadCompetitorDeskAsync()).Competitors);
-            Assert.Empty(vm.DeskChangeLog);
-            row = vm.VisibleCompetitors.Single(x => !x.IsPlaceholder);
+            Assert.Empty(vm.Competitors.DeskChangeLog);
+            row = vm.Competitors.VisibleCompetitors.Single(x => !x.IsPlaceholder);
             Assert.False(row.IsSurnameChanged);
             Assert.False(row.GridEntries.Single(x => x.Label == "3.1 SL").IsChanged);
             Assert.Equal("Women", row.GenderText);
@@ -855,21 +855,21 @@ public partial class DesktopWorkflowTests
             genderCombo.SelectedItem = "Women";
             grid.CommitEdit(DataGridEditingUnit.Cell, true);
             Assert.False(row.IsGenderChanged);
-            vm.CategoryLabel = "Women U16";
-            vm.CategoryMinYearText = "2010";
-            vm.CategoryMaxYearText = "2011";
-            vm.CategoryGenderText = "Women";
+            vm.Competitors.CategoryLabel = "Women U16";
+            vm.Competitors.CategoryMinYearText = "2010";
+            vm.Competitors.CategoryMaxYearText = "2011";
+            vm.Competitors.CategoryGenderText = "Women";
             window.GetVisualDescendants().OfType<Expander>()
                 .Single(x => x.Header?.ToString()?.StartsWith("Category rules", StringComparison.Ordinal) == true).IsExpanded = true;
             window.UpdateLayout();
             Assert.Contains(window.GetVisualDescendants().OfType<ComboBox>(),
-                x => ReferenceEquals(x.ItemsSource, vm.CategoryGenderOptions));
+                x => ReferenceEquals(x.ItemsSource, vm.Competitors.CategoryGenderOptions));
             Click(window, "Save rule");
-            await vm.SaveCategoryRuleCommand.ExecutionTask!;
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal("Women U16", vm.VisibleCompetitors.Single(x => x.Surname == "MAKELA").Category);
-            Assert.Equal(["Any", "Women", "Men"], vm.CategoryGenderOptions);
-            row = vm.VisibleCompetitors.Single(x => x.Surname == "MAKELA");
+            await vm.Competitors.SaveCategoryRuleCommand.ExecutionTask!;
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal("Women U16", vm.Competitors.VisibleCompetitors.Single(x => x.Surname == "MAKELA").Category);
+            Assert.Equal(["Any", "Women", "Men"], vm.Competitors.CategoryGenderOptions);
+            row = vm.Competitors.VisibleCompetitors.Single(x => x.Surname == "MAKELA");
             grid.SelectedItem = row;
             grid.CurrentColumn = grid.Columns[7];
             grid.Focus();
@@ -878,11 +878,11 @@ public partial class DesktopWorkflowTests
             Dispatcher.UIThread.RunJobs();
             Assert.Equal("X", row.Club);
             row.Club = "Manual edit";
-            var clubChange = vm.DeskChangeLog.Single(x => x.Field == nameof(CompetitorGridRow.Club));
+            var clubChange = vm.Competitors.DeskChangeLog.Single(x => x.Field == nameof(CompetitorGridRow.Club));
             Assert.Contains("FIN123 MAKELA", clubChange.DisplayLabel);
             Assert.Contains("Club: — → Manual edit", clubChange.DisplayLabel);
-            vm.RestoreDeskChangeCommand.Execute(clubChange);
-            Assert.Empty(vm.DeskChangeLog);
+            vm.Competitors.RestoreDeskChangeCommand.Execute(clubChange);
+            Assert.Empty(vm.Competitors.DeskChangeLog);
             Assert.Equal(string.Empty, row.Club);
             Assert.False(row.IsClubChanged);
 
@@ -890,36 +890,36 @@ public partial class DesktopWorkflowTests
             exchange.ClipboardText = "Surname\tFirst name\tYear\tGender\tClub\t3.1 SL\t3.2 GS\n"
                 + "Makela\tAino\t2010\tWomen\tPaste club\tX\tX\n"
                 + "Laine\tLea\t2011\tMen\tNew club\tX\t\n";
-            vm.PasteFromExcelCommand.Execute(null);
-            await vm.PasteFromExcelCommand.ExecutionTask!;
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal(3, vm.VisibleCompetitors.Count); // two competitors and the perpetual blank row
+            vm.Competitors.PasteFromExcelCommand.Execute(null);
+            await vm.Competitors.PasteFromExcelCommand.ExecutionTask!;
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal(3, vm.Competitors.VisibleCompetitors.Count); // two competitors and the perpetual blank row
             Assert.True(row.IsClubChanged);
             Assert.True(row.GridEntries.Single(x => x.Label == "3.2 GS").IsChanged);
-            Assert.Contains(vm.DeskChangeLog, x => x.Kind == DeskChangeKind.Add);
-            Assert.Contains(vm.DeskChangeLog, x => x.Kind == DeskChangeKind.Entry);
+            Assert.Contains(vm.Competitors.DeskChangeLog, x => x.Kind == DeskChangeKind.Add);
+            Assert.Contains(vm.Competitors.DeskChangeLog, x => x.Kind == DeskChangeKind.Entry);
             Assert.Single((await workspace.ReadCompetitorDeskAsync()).Competitors);
             var gsEntry = row.GridEntries.Single(x => x.Label == "3.2 GS");
-            vm.RestoreDeskChangeCommand.Execute(vm.DeskChangeLog.Single(x =>
+            vm.Competitors.RestoreDeskChangeCommand.Execute(vm.Competitors.DeskChangeLog.Single(x =>
                 x.Kind == DeskChangeKind.Entry && x.CompetitionId == gsEntry.CompetitionId));
             Assert.False(gsEntry.IsChanged);
             gsEntry.IsParticipating = true;
-            clubChange = vm.DeskChangeLog.Single(x => x.Field == nameof(CompetitorGridRow.Club));
-            vm.RestoreDeskChangeCommand.Execute(clubChange);
+            clubChange = vm.Competitors.DeskChangeLog.Single(x => x.Field == nameof(CompetitorGridRow.Club));
+            vm.Competitors.RestoreDeskChangeCommand.Execute(clubChange);
             Assert.False(row.IsClubChanged);
             Assert.True(row.GridEntries.Single(x => x.Label == "3.2 GS").IsChanged);
             row.Club = "Reviewed club";
             Click(window, "Save");
-            await vm.CommitDeskChangesCommand.ExecutionTask!;
-            Assert.False(vm.IsError, vm.StatusMessage);
+            await vm.Competitors.CommitDeskChangesCommand.ExecutionTask!;
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             var desk = await workspace.ReadCompetitorDeskAsync();
             Assert.Equal(2, desk.Competitors.Count);
             Assert.Equal("Reviewed club", desk.Competitors.Single(x => x.Values.Surname == "MAKELA").Values.Club);
             Assert.Equal(Gender.Male, desk.Competitors.Single(x => x.Values.Surname == "LAINE").Values.Gender);
-            Assert.Empty(vm.DeskChangeLog);
-            Assert.All(vm.VisibleCompetitors.Where(x => !x.IsPlaceholder), x => Assert.False(x.HasPendingChanges));
+            Assert.Empty(vm.Competitors.DeskChangeLog);
+            Assert.All(vm.Competitors.VisibleCompetitors.Where(x => !x.IsPlaceholder), x => Assert.False(x.HasPendingChanges));
 
-            var selectedRows = vm.VisibleCompetitors.Where(x => !x.IsPlaceholder).ToArray();
+            var selectedRows = vm.Competitors.VisibleCompetitors.Where(x => !x.IsPlaceholder).ToArray();
             grid.SelectedItems.Clear();
             foreach (var selected in selectedRows) { grid.SelectedItems.Add(selected); }
             var selectedSl = selectedRows[0].GridEntries.Single(x => x.Label == "3.1 SL");
@@ -945,45 +945,45 @@ public partial class DesktopWorkflowTests
             window.MouseUp(checkPoint, MouseButton.Left);
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(selectedRows.Length, grid.SelectedItems.Count);
-            Assert.Equal(2, vm.DeskChangeLog.Count(x => x.Kind == DeskChangeKind.Entry));
-            Assert.All(vm.DeskChangeLog, x => Assert.Contains(" → ", x.DisplayLabel));
+            Assert.Equal(2, vm.Competitors.DeskChangeLog.Count(x => x.Kind == DeskChangeKind.Entry));
+            Assert.All(vm.Competitors.DeskChangeLog, x => Assert.Contains(" → ", x.DisplayLabel));
             selectedSl.IsParticipating = true;
-            await vm.StageGridEntryAsync(selectedRows[0], selectedSl, selectedRows);
-            Assert.Empty(vm.DeskChangeLog);
+            await vm.Competitors.StageGridEntryAsync(selectedRows[0], selectedSl, selectedRows);
+            Assert.Empty(vm.Competitors.DeskChangeLog);
 
             exchange.ClipboardText = "Code\t3.1 SL\nFIN123\t";
-            vm.PasteFromExcelCommand.Execute(null);
-            await vm.PasteFromExcelCommand.ExecutionTask!;
-            Assert.False(vm.VisibleCompetitors.Single(x => x.FederationCode == "FIN123")
+            vm.Competitors.PasteFromExcelCommand.Execute(null);
+            await vm.Competitors.PasteFromExcelCommand.ExecutionTask!;
+            Assert.False(vm.Competitors.VisibleCompetitors.Single(x => x.FederationCode == "FIN123")
                 .GridEntries.Single(x => x.Label == "3.1 SL").IsParticipating);
             Click(window, "Save");
-            await vm.CommitDeskChangesCommand.ExecutionTask!;
+            await vm.Competitors.CommitDeskChangesCommand.ExecutionTask!;
             var pastedRemoval = await workspace.ReadCompetitorDeskAsync();
             var removedEntryCompetitor = pastedRemoval.Competitors.Single(x => x.Values.FederationCode == "FIN123");
             Assert.False(pastedRemoval.Participations.Single(x => x.CompetitorId == removedEntryCompetitor.Id
-                && x.CompetitionId == vm.Competitions.Single(y => y.Values.ShortLabel == "3.1 SL").Id).Participates);
+                && x.CompetitionId == vm.Series.Competitions.Single(y => y.Values.ShortLabel == "3.1 SL").Id).Participates);
 
             // A Code change on a name match is a match to confirm; a new competitor without an identifier only gets a note.
             exchange.ClipboardText = "Code\tSurname\tFirst name\tYear\nFIN999\tMakela\tAino\t2010\n\tUnknown\t\t\n";
-            vm.PasteFromExcelCommand.Execute(null);
-            await vm.PasteFromExcelCommand.ExecutionTask!;
-            var recoded = vm.VisibleCompetitors.Single(x => x.FederationCode == "FIN999");
-            var uncertain = vm.VisibleCompetitors.Single(x => x.Surname == "UNKNOWN");
+            vm.Competitors.PasteFromExcelCommand.Execute(null);
+            await vm.Competitors.PasteFromExcelCommand.ExecutionTask!;
+            var recoded = vm.Competitors.VisibleCompetitors.Single(x => x.FederationCode == "FIN999");
+            var uncertain = vm.Competitors.VisibleCompetitors.Single(x => x.Surname == "UNKNOWN");
             Assert.True(recoded.NeedsApproval);
             Assert.False(uncertain.NeedsApproval);
             Assert.True(uncertain.HasReviewText);
             // A filter hides the row to confirm: Save shows it, selects it and says who, why and what to do.
-            vm.SetCompetitorColumnFilter(nameof(CompetitorGridRow.Surname), "UNKNOWN");
-            Assert.DoesNotContain(recoded, vm.VisibleCompetitors);
+            vm.Competitors.SetCompetitorColumnFilter(nameof(CompetitorGridRow.Surname), "UNKNOWN");
+            Assert.DoesNotContain(recoded, vm.Competitors.VisibleCompetitors);
             Click(window, "Save");
-            await vm.CommitDeskChangesCommand.ExecutionTask!;
-            Assert.True(vm.IsError);
-            Assert.Contains("confirm the match of MAKELA Aino (FIN999)", vm.StatusMessage, StringComparison.Ordinal);
-            Assert.Contains("Code changes from FIN123 to FIN999", vm.StatusMessage, StringComparison.Ordinal);
-            Assert.Contains("Match checked", vm.StatusMessage, StringComparison.Ordinal);
-            Assert.Contains("filters were cleared", vm.StatusMessage, StringComparison.Ordinal);
-            Assert.Equal("", vm.CompetitorColumnFilter(nameof(CompetitorGridRow.Surname)));
-            Assert.Same(recoded, vm.SelectedCompetitorRow);
+            await vm.Competitors.CommitDeskChangesCommand.ExecutionTask!;
+            Assert.True(vm.Window.IsError);
+            Assert.Contains("confirm the match of MAKELA Aino (FIN999)", vm.Window.StatusMessage, StringComparison.Ordinal);
+            Assert.Contains("Code changes from FIN123 to FIN999", vm.Window.StatusMessage, StringComparison.Ordinal);
+            Assert.Contains("Match checked", vm.Window.StatusMessage, StringComparison.Ordinal);
+            Assert.Contains("filters were cleared", vm.Window.StatusMessage, StringComparison.Ordinal);
+            Assert.Equal("", vm.Competitors.CompetitorColumnFilter(nameof(CompetitorGridRow.Surname)));
+            Assert.Same(recoded, vm.Competitors.SelectedCompetitorRow);
             Assert.Same(recoded, grid.SelectedItem);
             window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             var matchChecked = window.FindControl<CheckBox>("MatchCheckedBox")!;
@@ -991,12 +991,12 @@ public partial class DesktopWorkflowTests
             var matchRight = matchChecked.TranslatePoint(new Point(matchChecked.Bounds.Width, matchChecked.Bounds.Height), window)!.Value;
             Assert.True(matchRight.X <= window.Bounds.Width && matchRight.Y <= window.Bounds.Height, $"Match checked is at {matchRight}.");
             Assert.Equal(2, (await workspace.ReadCompetitorDeskAsync()).Competitors.Count);
-            while (vm.DeskChangeLog.Count > 0) { vm.RestoreDeskChangeCommand.Execute(vm.DeskChangeLog[0]); }
-            Assert.Empty(vm.ImportWarnings);
+            while (vm.Competitors.DeskChangeLog.Count > 0) { vm.Competitors.RestoreDeskChangeCommand.Execute(vm.Competitors.DeskChangeLog[0]); }
+            Assert.Empty(vm.Competitors.ImportWarnings);
 
-            vm.SelectedCompetitorRow = vm.VisibleCompetitors.Single(x => x.Surname == "LAINE");
-            vm.CopySelectedCompetitorCommand.Execute(null);
-            await vm.CopySelectedCompetitorCommand.ExecutionTask!;
+            vm.Competitors.SelectedCompetitorRow = vm.Competitors.VisibleCompetitors.Single(x => x.Surname == "LAINE");
+            vm.Competitors.CopySelectedCompetitorCommand.Execute(null);
+            await vm.Competitors.CopySelectedCompetitorCommand.ExecutionTask!;
             Assert.DoesNotContain("Bib", exchange.CopiedText);
             var copied = TsvExchange.Parse(exchange.CopiedText);
             Assert.Equal(2, copied.Count);
@@ -1004,20 +1004,20 @@ public partial class DesktopWorkflowTests
             Assert.Equal("Surname", copied[0][1]);
             grid.Focus();
             window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
-            Assert.True(vm.SelectedCompetitorRow!.IsPendingDelete);
+            Assert.True(vm.Competitors.SelectedCompetitorRow!.IsPendingDelete);
             Assert.Equal(2, (await workspace.ReadCompetitorDeskAsync()).Competitors.Count);
-            vm.RestoreDeskChangeCommand.Execute(vm.DeskChangeLog.Single(x => x.Kind == DeskChangeKind.Delete));
-            Assert.False(vm.SelectedCompetitorRow.IsPendingDelete);
+            vm.Competitors.RestoreDeskChangeCommand.Execute(vm.Competitors.DeskChangeLog.Single(x => x.Kind == DeskChangeKind.Delete));
+            Assert.False(vm.Competitors.SelectedCompetitorRow.IsPendingDelete);
 
             Click(window, "Backup / transfer");
-            await vm.BackupCommand.ExecutionTask!;
+            await vm.Series.BackupCommand.ExecutionTask!;
             Click(window, "Close file");
-            await vm.CloseSeriesCommand.ExecutionTask!;
+            await vm.Series.CloseSeriesCommand.ExecutionTask!;
             Click(window, "Open file");
-            await vm.OpenSeriesCommand.ExecutionTask!;
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal(backup, vm.FileLabel);
-            Assert.Equal(2, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
+            await vm.Series.OpenSeriesCommand.ExecutionTask!;
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal(backup, vm.Window.FileLabel);
+            Assert.Equal(2, vm.Competitors.VisibleCompetitors.Count(x => !x.IsPlaceholder));
             Click(window, "Event series");
             var startDateInput = window.FindControl<TextBox>("SeriesStartDateInput")!;
             startDateInput.Text = "07.05.2026";
@@ -1030,11 +1030,11 @@ public partial class DesktopWorkflowTests
             Assert.Equal("06.05.2026", startDateInput.Text);
 
             Click(window, "Competitors");
-            grid.SelectedItem = vm.VisibleCompetitors.Single(x => x.Surname == "MAKELA");
+            grid.SelectedItem = vm.Competitors.VisibleCompetitors.Single(x => x.Surname == "MAKELA");
             grid.CurrentColumn = grid.Columns[2];
-            grid.SelectedItem = vm.VisibleCompetitors.Single(x => x.Surname == "LAINE");
+            grid.SelectedItem = vm.Competitors.VisibleCompetitors.Single(x => x.Surname == "LAINE");
             grid.CurrentColumn = grid.Columns[4];
-            grid.SelectedItem = vm.VisibleCompetitors.Single(x => x.IsPlaceholder);
+            grid.SelectedItem = vm.Competitors.VisibleCompetitors.Single(x => x.IsPlaceholder);
             grid.CurrentColumn = grid.Columns[7];
             window.UpdateLayout();
             var selectedColor = ((ISolidColorBrush)Avalonia.Application.Current!.FindResource("SelectionBrush")!).Color;
@@ -1042,42 +1042,42 @@ public partial class DesktopWorkflowTests
             Assert.NotEmpty(renderedCells);
             Assert.DoesNotContain(renderedCells, cell =>
                 cell.Background is ISolidColorBrush brush && brush.Color == selectedColor);
-            vm.SelectedCompetitorRow = vm.VisibleCompetitors.Single(x => x.Surname == "LAINE");
-            vm.RemoveCompetitorCommand.Execute(null);
+            vm.Competitors.SelectedCompetitorRow = vm.Competitors.VisibleCompetitors.Single(x => x.Surname == "LAINE");
+            vm.Competitors.RemoveCompetitorCommand.Execute(null);
             Click(window, "Save");
-            await vm.CommitDeskChangesCommand.ExecutionTask!;
+            await vm.Competitors.CommitDeskChangesCommand.ExecutionTask!;
             Assert.Single((await workspace.ReadCompetitorDeskAsync()).Competitors);
-            Assert.Empty(vm.DeskChangeLog);
-            var savedRow = vm.VisibleCompetitors.Single(x => !x.IsPlaceholder);
+            Assert.Empty(vm.Competitors.DeskChangeLog);
+            var savedRow = vm.Competitors.VisibleCompetitors.Single(x => !x.IsPlaceholder);
             var savedClub = savedRow.Club;
             savedRow.Club = "Unsaved club";
-            vm.VisibleCompetitors.Single(x => x.IsPlaceholder).FederationCode = "DRAFT999";
-            Assert.Equal("2 unsaved changes", vm.UnsavedChangesText);
+            vm.Competitors.VisibleCompetitors.Single(x => x.IsPlaceholder).FederationCode = "DRAFT999";
+            Assert.Equal("2 unsaved changes", vm.Competitors.UnsavedChangesText);
             var reviewPanel = window.FindControl<Border>("ChangeReviewPanel")!;
             Assert.False(reviewPanel.IsVisible);
             Click(window, "Undo");
             Assert.True(reviewPanel.IsVisible);
             Click(window, "Discard all changes");
-            await vm.DiscardDeskChangesCommand.ExecutionTask!;
+            await vm.Competitors.DiscardDeskChangesCommand.ExecutionTask!;
             Assert.Equal(2, dialogs.RequestedDiscardCount);
-            Assert.Equal(2, vm.DeskChangeLog.Count);
+            Assert.Equal(2, vm.Competitors.DeskChangeLog.Count);
             dialogs.ConfirmDiscardResult = true;
             Click(window, "Discard all changes");
-            await vm.DiscardDeskChangesCommand.ExecutionTask!;
-            Assert.Empty(vm.DeskChangeLog);
-            Assert.Equal("All changes saved", vm.UnsavedChangesText);
+            await vm.Competitors.DiscardDeskChangesCommand.ExecutionTask!;
+            Assert.Empty(vm.Competitors.DeskChangeLog);
+            Assert.Equal("All changes saved", vm.Competitors.UnsavedChangesText);
             Assert.False(reviewPanel.IsVisible);
-            Assert.Equal(savedClub, vm.VisibleCompetitors.Single(x => !x.IsPlaceholder).Club);
+            Assert.Equal(savedClub, vm.Competitors.VisibleCompetitors.Single(x => !x.IsPlaceholder).Club);
             Assert.Single((await workspace.ReadCompetitorDeskAsync()).Competitors);
             var recentMenu = FileMenu(window).Items.OfType<MenuItem>().Single(x => x.Name == "RecentFilesMenu");
             Assert.Equal(2, recentMenu.Items.Count);
             var mostRecent = Assert.IsType<MenuItem>(recentMenu.Items[0]);
             Assert.Equal(backup, mostRecent.CommandParameter);
             Click(window, "Close file");
-            await vm.CloseSeriesCommand.ExecutionTask!;
+            await vm.Series.CloseSeriesCommand.ExecutionTask!;
             mostRecent.Command!.Execute(mostRecent.CommandParameter);
-            await vm.OpenRecentSeriesCommand.ExecutionTask!;
-            Assert.Equal(backup, vm.FileLabel);
+            await vm.Series.OpenRecentSeriesCommand.ExecutionTask!;
+            Assert.Equal(backup, vm.Window.FileLabel);
             window.Close();
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -1118,9 +1118,9 @@ public partial class DesktopWorkflowTests
             Assert.NotNull(input);
             var expected = name switch
             {
-                "SeriesStartDateInput" => ((MainViewModel)window.DataContext!).StartDateText,
-                "SeriesEndDateInput" => ((MainViewModel)window.DataContext!).EndDateText,
-                _ => ((MainViewModel)window.DataContext!).CompetitionDateText,
+                "SeriesStartDateInput" => ((DesktopViewModels)window.DataContext!).Series.StartDateText,
+                "SeriesEndDateInput" => ((DesktopViewModels)window.DataContext!).Series.EndDateText,
+                _ => ((DesktopViewModels)window.DataContext!).Competitions.CompetitionDateText,
             };
             Assert.Equal(expected, input.Text);
         }

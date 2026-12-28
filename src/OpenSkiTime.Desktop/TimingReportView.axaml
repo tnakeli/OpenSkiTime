@@ -25,7 +25,7 @@
         <StackPanel Spacing="{DynamicResource FormGap}">
          <Grid Classes="cardHeader" ColumnDefinitions="*,Auto">
           <TextBlock Text="Equipment and officials" Classes="cardTitle"/>
-          <Button Grid.Column="1" Content="Edit in Settings" Classes="secondaryAction" Command="{Binding ShowTimingReportSettingsCommand}" IsEnabled="{Binding !IsReportBusy}"/>
+          <Button Grid.Column="1" Content="Edit in Settings" Classes="secondaryAction" Command="{Binding Views.Settings.ShowTimingReportSettingsCommand}" IsEnabled="{Binding !IsReportBusy}"/>
          </Grid>
          <TextBlock Text="{Binding ReportEquipmentSummary}" TextWrapping="Wrap"/>
          <TextBlock Text="{Binding ReportSoftware}" Classes="supportingText"/>
@@ -94,7 +94,7 @@
          <StackPanel Spacing="{DynamicResource FormGap}">
           <Grid Classes="cardHeader" ColumnDefinitions="*,Auto">
            <TextBlock Text="Timing report XML" Classes="cardTitle"/>
-           <Border Grid.Column="1" Classes="chip red" IsVisible="{Binding FisUploadTestMode}"><TextBlock Text="TEST MODE"/></Border>
+           <Border Grid.Column="1" Classes="chip red" IsVisible="{Binding Views.Results.FisUploadTestMode}"><TextBlock Text="TEST MODE"/></Border>
           </Grid>
           <CheckBox Content="I reviewed the report and verified the timestamps against the original timing records." IsChecked="{Binding ReportReviewed}"/>
           <CheckBox Content="We certify that the timing and calculations adhered to the FIS rules." IsChecked="{Binding ReportCertified}"/>
@@ -109,7 +109,7 @@
           <Grid ColumnDefinitions="*,8,*">
            <Button Name="SaveTimingReportXmlButton" Grid.Column="0" Content="Save to XML" Command="{Binding SaveTimingReportXmlCommand}" IsEnabled="{Binding CanSendReportToFis}"
                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Classes="secondaryAction"/>
-           <Button Name="SendTimingReportToFisButton" Grid.Column="2" Content="{Binding SendToFisLabel}" Command="{Binding SendTimingReportToFisCommand}" IsEnabled="{Binding CanSendReportToFis}"
+           <Button Name="SendTimingReportToFisButton" Grid.Column="2" Content="{Binding Views.Results.SendToFisLabel}" Command="{Binding SendTimingReportToFisCommand}" IsEnabled="{Binding CanSendReportToFis}"
                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Classes="primaryAction"/>
           </Grid>
           <!-- A real upload is stored by FIS, so it is confirmed once, in place. -->
@@ -131,8 +131,8 @@
          </StackPanel>
         </Border>
 
-        <local:FisRecoveryView DataContext="{Binding ReportRecovery}" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}"/>
-        <local:FisTestModeCard IsVisible="{Binding IsReportFis}"/>
+        <local:FisRecoveryView DataContext="{Binding Views.Results.ReportRecovery}" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}"/>
+        <local:FisTestModeCard DataContext="{Binding Views.Results}" IsVisible="{Binding Views.TimingReport.IsReportFis}"/>
 
         <Expander Header="Check an earlier submission" HorizontalAlignment="Stretch" IsVisible="{Binding IsReportFis}">
          <local:FormRow>

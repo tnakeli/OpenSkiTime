@@ -33,9 +33,9 @@ public partial class DesktopWorkflowTests
                 series.Competitions[0].Id, false, null, series.Revision);
             await workspace.SaveDeskRowAsync(null, new("TESTTWO", "Mikko", 2008, "100002", "SWE", "Other club", Gender.Male),
                 series.Competitions[0].Id, false, null, saved.Revision);
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null); vm.ShowCompetitorsCommand.Execute(null);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); vm.Navigation.ShowCompetitorsCommand.Execute(null);
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 1000, WindowState = WindowState.Normal };
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             var grid = window.FindControl<DataGrid>("CompetitorGrid")!;
@@ -66,41 +66,41 @@ public partial class DesktopWorkflowTests
             }
             void SetFilter(string key, string value)
             {
-                if (!string.IsNullOrWhiteSpace(vm.CompetitorColumnFilter(key))) { Click(FilterIcon(key)); }
+                if (!string.IsNullOrWhiteSpace(vm.Competitors.CompetitorColumnFilter(key))) { Click(FilterIcon(key)); }
                 if (value.Length == 0) { return; }
                 OpenFilter(key).Text = value; ApplyFilter();
             }
             Assert.DoesNotContain(grid.GetVisualDescendants().OfType<TextBox>(), x => x.Name?.StartsWith("CompetitorFilter_", StringComparison.Ordinal) == true);
             var cancelledEditor = OpenFilter(nameof(CompetitorGridRow.Nation)); cancelledEditor.Text = "SWE";
             Click(((StackPanel)window.CompetitorFilterMenu!.Content!).Children.OfType<StackPanel>().Single().Children.OfType<Button>().Single(x => x.Name == "CompetitorFilterCancel"));
-            Assert.Equal("", vm.CompetitorColumnFilter(nameof(CompetitorGridRow.Nation)));
+            Assert.Equal("", vm.Competitors.CompetitorColumnFilter(nameof(CompetitorGridRow.Nation)));
             SetFilter(nameof(CompetitorGridRow.Nation), "fin");
             SetFilter(nameof(CompetitorGridRow.BirthYearText), "2007");
-            Assert.Equal("TESTONE", Assert.Single(vm.VisibleCompetitors, x => !x.IsPlaceholder).Surname);
+            Assert.Equal("TESTONE", Assert.Single(vm.Competitors.VisibleCompetitors, x => !x.IsPlaceholder).Surname);
             SetFilter(nameof(CompetitorGridRow.GenderText), "Men");
-            Assert.DoesNotContain(vm.VisibleCompetitors, x => !x.IsPlaceholder);
+            Assert.DoesNotContain(vm.Competitors.VisibleCompetitors, x => !x.IsPlaceholder);
             SetFilter(nameof(CompetitorGridRow.Nation), ""); SetFilter(nameof(CompetitorGridRow.BirthYearText), "");
-            Assert.Equal("TESTTWO", Assert.Single(vm.VisibleCompetitors, x => !x.IsPlaceholder).Surname);
+            Assert.Equal("TESTTWO", Assert.Single(vm.Competitors.VisibleCompetitors, x => !x.IsPlaceholder).Surname);
             var genderHeader = FilterIcon(nameof(CompetitorGridRow.GenderText)).Parent as Grid;
             Assert.Equal(Avalonia.Media.FontStyle.Italic, genderHeader!.Children.OfType<TextBlock>().Single().FontStyle);
             Click(FilterIcon(nameof(CompetitorGridRow.GenderText)));
             Assert.Equal(Avalonia.Media.FontStyle.Normal, genderHeader.Children.OfType<TextBlock>().Single().FontStyle);
-            Assert.Equal("", vm.CompetitorColumnFilter(nameof(CompetitorGridRow.GenderText)));
-            Assert.Equal(2, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
+            Assert.Equal("", vm.Competitors.CompetitorColumnFilter(nameof(CompetitorGridRow.GenderText)));
+            Assert.Equal(2, vm.Competitors.VisibleCompetitors.Count(x => !x.IsPlaceholder));
             var genderEditor = OpenFilter(nameof(CompetitorGridRow.GenderText));
             genderEditor.Focus(); window.KeyTextInput("men"); Dispatcher.UIThread.RunJobs();
-            Assert.Equal(2, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
+            Assert.Equal(2, vm.Competitors.VisibleCompetitors.Count(x => !x.IsPlaceholder));
             window.KeyPressQwerty(PhysicalKey.A, RawInputModifiers.Control); window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs(); Assert.Equal("", genderEditor.Text);
             genderEditor.Text = "Men"; ApplyFilter();
-            Assert.Equal("Men", Assert.Single(vm.VisibleCompetitors, x => !x.IsPlaceholder).GenderText);
+            Assert.Equal("Men", Assert.Single(vm.Competitors.VisibleCompetitors, x => !x.IsPlaceholder).GenderText);
             Click(FilterIcon(nameof(CompetitorGridRow.GenderText)));
-            Assert.Equal(2, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
-            Assert.DoesNotContain(vm.VisibleCompetitors, x => x.IsPendingDelete);
-            var selected = vm.VisibleCompetitors.First(x => !x.IsPlaceholder);
+            Assert.Equal(2, vm.Competitors.VisibleCompetitors.Count(x => !x.IsPlaceholder));
+            Assert.DoesNotContain(vm.Competitors.VisibleCompetitors, x => x.IsPendingDelete);
+            var selected = vm.Competitors.VisibleCompetitors.First(x => !x.IsPlaceholder);
             grid.SelectedItem = selected; selected.Club = "Unsaved club";
             SetFilter(nameof(CompetitorGridRow.Surname), selected.Surname.ToLowerInvariant());
-            Assert.Same(selected, vm.SelectedCompetitorRow); Assert.True(selected.HasPendingChanges);
+            Assert.Same(selected, vm.Competitors.SelectedCompetitorRow); Assert.True(selected.HasPendingChanges);
             Assert.Equal("Unsaved club", selected.Club);
             Assert.DoesNotContain((await workspace.ReadCompetitorDeskAsync()).Competitors, x => x.Values.Club == "Unsaved club");
             SetFilter(nameof(CompetitorGridRow.Surname), "");
@@ -109,9 +109,9 @@ public partial class DesktopWorkflowTests
                 .Select(x => x.SortMemberPath));
             Assert.Equal(24, grid.Columns.Count(x => x.Tag is "competition-entry" && x.IsVisible));
             var entryKey = grid.Columns.First(x => x.Tag is "competition-entry").SortMemberPath;
-            SetFilter(entryKey, "Yes"); Assert.DoesNotContain(vm.VisibleCompetitors, x => !x.IsPlaceholder);
-            Assert.True(vm.VisibleCompetitors[^1].IsPlaceholder);
-            SetFilter(entryKey, ""); Assert.Equal(2, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
+            SetFilter(entryKey, "Yes"); Assert.DoesNotContain(vm.Competitors.VisibleCompetitors, x => !x.IsPlaceholder);
+            Assert.True(vm.Competitors.VisibleCompetitors[^1].IsPlaceholder);
+            SetFilter(entryKey, ""); Assert.Equal(2, vm.Competitors.VisibleCompetitors.Count(x => !x.IsPlaceholder));
 
             window.UpdateLayout();
             // Exercise the actual header edge rather than only assigning a width property.
@@ -144,7 +144,7 @@ public partial class DesktopWorkflowTests
                 bitmap.Render(window); bitmap.Save(Path.Combine(output, "competitor-grid.png"), PngBitmapEncoderOptions.Default);
 
             }
-            await vm.DiscardDeskChangesCommand.ExecuteAsync(null);
+            await vm.Competitors.DiscardDeskChangesCommand.ExecuteAsync(null);
             window.Close();
         }
         finally { Directory.Delete(folder, true); }
@@ -171,9 +171,9 @@ public partial class DesktopWorkflowTests
                 revision = (await workspace.SaveDeskRowAsync(null, new($"TEST{i:00}", "Aino", 2007, $"1{i:00000}", "FIN", "Test club", Gender.Female),
                     series.Competitions[0].Id, false, null, revision)).Revision;
             }
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null); vm.ShowCompetitorsCommand.Execute(null);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null); vm.Navigation.ShowCompetitorsCommand.Execute(null);
             var window = new MainWindow { DataContext = vm, Width = width, Height = height, WindowState = WindowState.Normal };
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
             var grid = window.FindControl<DataGrid>("CompetitorGrid")!;
@@ -215,17 +215,17 @@ public partial class DesktopWorkflowTests
             Assert.Equal(3, expanders.Length);
             expanders[0].IsExpanded = true; Dispatcher.UIThread.RunJobs();
             expanders[2].IsExpanded = true; Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
-            Assert.False(expanders[0].IsExpanded); Assert.False(vm.IsFisPanelOpen);
+            Assert.False(expanders[0].IsExpanded); Assert.False(vm.Competitors.IsFisPanelOpen);
 
             // Everything optional open at once: Undo with many changes, the warnings, a tool and a row note with
             // Match checked. The grid keeps its minimum and nothing ends below the view.
-            var rows = vm.VisibleCompetitors.Where(x => !x.IsPlaceholder).Take(12).ToArray();
+            var rows = vm.Competitors.VisibleCompetitors.Where(x => !x.IsPlaceholder).Take(12).ToArray();
             foreach (var changed in rows) { changed.Club = "Changed club"; }
             rows[0].WarningText = "Code is 100000 here and 199999 on regs.fissi.fi; confirm this match. " + new string('x', 400);
-            vm.SelectedCompetitorRow = rows[0];
-            for (var i = 0; i < 12; i++) { vm.ImportWarnings.Add($"Synthetic warning {i} about a registration that was not updated."); }
+            vm.Competitors.SelectedCompetitorRow = rows[0];
+            for (var i = 0; i < 12; i++) { vm.Competitors.ImportWarnings.Add($"Synthetic warning {i} about a registration that was not updated."); }
             Dispatcher.UIThread.RunJobs();
-            vm.IsChangeReviewOpen = true;
+            vm.Competitors.IsChangeReviewOpen = true;
             window.FindControl<Expander>("ImportWarningsSection")!.IsExpanded = true;
             for (var pass = 0; pass < 3; pass++) { window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
             var view = window.FindControl<Grid>("CompetitorsWorkspace")!;
@@ -239,25 +239,25 @@ public partial class DesktopWorkflowTests
             Assert.True(grid.Bounds.Height >= grid.MinHeight - 0.5, $"Grid is {grid.Bounds.Height} high.");
 
             // A filter of a points column that gets hidden is cleared: its funnel is the only way to clear it.
-            await vm.DiscardDeskChangesCommand.ExecuteAsync(null);
-            vm.SetCompetitorColumnFilter("FisGs", "1");
-            Assert.DoesNotContain(vm.VisibleCompetitors, x => !x.IsPlaceholder);
+            await vm.Competitors.DiscardDeskChangesCommand.ExecuteAsync(null);
+            vm.Competitors.SetCompetitorColumnFilter("FisGs", "1");
+            Assert.DoesNotContain(vm.Competitors.VisibleCompetitors, x => !x.IsPlaceholder);
             // A reload adds the competitions one at a time: the filter of a column hidden only halfway through stays.
-            var reloaded = vm.Competitions.ToArray();
-            vm.Competitions.Clear();
-            foreach (var competition in reloaded) { vm.Competitions.Add(competition); }
+            var reloaded = vm.Series.Competitions.ToArray();
+            vm.Series.Competitions.Clear();
+            foreach (var competition in reloaded) { vm.Series.Competitions.Add(competition); }
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal("1", vm.CompetitorColumnFilter("FisGs"));
-            for (var i = 0; i < vm.Competitions.Count; i++)
+            Assert.Equal("1", vm.Competitors.CompetitorColumnFilter("FisGs"));
+            for (var i = 0; i < vm.Series.Competitions.Count; i++)
             {
-                var competition = vm.Competitions[i];
+                var competition = vm.Series.Competitions[i];
                 if (competition.Values.Discipline == Discipline.GiantSlalom)
-                { vm.Competitions[i] = competition with { Values = competition.Values with { Discipline = Discipline.Slalom } }; }
+                { vm.Series.Competitions[i] = competition with { Values = competition.Values with { Discipline = Discipline.Slalom } }; }
             }
             Dispatcher.UIThread.RunJobs();
             Assert.False(grid.Columns.Single(x => x.SortMemberPath == "FisGs").IsVisible);
-            Assert.Equal("", vm.CompetitorColumnFilter("FisGs"));
-            Assert.Equal(60, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
+            Assert.Equal("", vm.Competitors.CompetitorColumnFilter("FisGs"));
+            Assert.Equal(60, vm.Competitors.VisibleCompetitors.Count(x => !x.IsPlaceholder));
             window.Close();
         }
         finally { Directory.Delete(folder, true); }

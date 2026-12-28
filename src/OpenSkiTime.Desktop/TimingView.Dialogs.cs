@@ -30,7 +30,7 @@ public sealed partial class TimingView
             () => new TimingForerunnerDialog(), vm => { if (vm.ShowForerunnerEditor) { vm.CancelTimingForerunnersCommand.Execute(null); } });
     }
 
-    private T? SyncDialog<T>(T? dialog, Window? owner, bool open, Func<T> create, Action<MainViewModel> closedByOperator) where T : Window
+    private T? SyncDialog<T>(T? dialog, Window? owner, bool open, Func<T> create, Action<TimingViewModel> closedByOperator) where T : Window
     {
         if (open && dialog is null && owner is not null)
         {
@@ -41,7 +41,7 @@ public sealed partial class TimingView
                 if (ReferenceEquals(_classificationDialog, created)) { _classificationDialog = null; }
                 if (ReferenceEquals(_forerunnerDialog, created)) { _forerunnerDialog = null; }
                 // A dialog the view closes is detached first; only the operator's close changes the editor state.
-                var vm = created.DataContext as MainViewModel;
+                var vm = created.DataContext as TimingViewModel;
                 // Detach so a closed dialog's two-way bindings can never write into the next dialog's state.
                 created.DataContext = null;
                 if (vm is not null) { closedByOperator(vm); }

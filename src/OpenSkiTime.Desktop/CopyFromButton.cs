@@ -10,7 +10,7 @@ internal static class CopyFromButton
     public static async void Click(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string tag } button || !Enum.TryParse<CopyTarget>(tag, out var target)) { return; }
-        if (TopLevel.GetTopLevel(button) is not Window owner || owner.DataContext is not MainViewModel vm) { return; }
-        await vm.CopyFromAsync(owner, target);
+        if (TopLevel.GetTopLevel(button) is not Window owner || owner.DataContext is not DesktopViewModels vm) { return; }
+        await vm.RaceSetup.CopyFromAsync(owner, target);
     }
 }

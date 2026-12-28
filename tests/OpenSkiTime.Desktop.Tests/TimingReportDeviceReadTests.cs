@@ -34,83 +34,83 @@ public partial class DesktopWorkflowTests
             var backup = new TimingConnection(TimingSourceType.Mt1Serial) { Port = "COM5" };
             store.Save(new TimingRoleConfiguration([new(TimingRole.Start, simulator, 0), new(TimingRole.Finish, simulator, 1),
                 new(TimingRole.BackupStart, backup, 0), new(TimingRole.BackupFinish, backup, 1)]));
-            using var vm = new MainViewModel(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder),
                 timingPreferencesStore: store, reportDefaultsStore: new TimingReportDefaultsStore(folder));
-            await vm.OpenSeriesCommand.ExecuteAsync(null);
-            vm.TimingOperator = "Synthetic operator";
-            await vm.SelectReportCompetitionAsync(competition);
-            vm.ReportLevel = 3;
-            Assert.True(await vm.FlushTimingReportAsync(), vm.StatusMessage);
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            vm.Timing.TimingOperator = "Synthetic operator";
+            await vm.TimingReport.SelectReportCompetitionAsync(competition);
+            vm.TimingReport.ReportLevel = 3;
+            Assert.True(await vm.TimingReport.FlushTimingReportAsync(), vm.Window.StatusMessage);
             var preferenceFiles = SnapshotFiles(preferences);
             var savedBefore = (await workspace.ReadTimingReportAsync(competition.Id))!;
 
             var replay = Path.Combine(folder, "b-clock.txt");
             await File.WriteAllTextAsync(replay, "TIMY: synthetic\r\n0001 C0 12:00:00.0123\r\n0002 C1 12:01:00.0456\r\nnot a timing line\r\n"
                 + "0003 C0 12:02:00.0010\r\n0004 C1 12:03:00.0020\r\n", Encoding.ASCII);
-            vm.ResetReportImport();
-            vm.ReportImportRun = 1; vm.ReportImageRole = TimingReportImageRole.B;
-            vm.ReportInputMode = MainViewModel.ReportDeviceInputMode;
-            Assert.Equal("2026-10-03", vm.ReportDeviceDate);
-            vm.ReportDeviceSource = TimingSourceTypes.ReplayFileLabel; vm.ReportDeviceReplayPath = replay;
-            await vm.ReadReportDeviceCommand.ExecuteAsync(null);
-            await vm.ReportDeviceReadTask;
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.False(vm.IsReportDeviceReading);
-            Assert.Equal(4, vm.ReportImportPreview.Count(x => x.CanAccept));
-            Assert.All(vm.ReportImportPreview, x => Assert.Equal(TimingReportImageRole.B, x.Role));
-            var proposed = vm.ReportImportPreview.Single(x => x.Channel == 0 && x.Proposed.StartsWith("12:00", StringComparison.Ordinal));
+            vm.TimingReport.ResetReportImport();
+            vm.TimingReport.ReportImportRun = 1; vm.TimingReport.ReportImageRole = TimingReportImageRole.B;
+            vm.TimingReport.ReportInputMode = TimingReportViewModel.ReportDeviceInputMode;
+            Assert.Equal("2026-10-03", vm.TimingReport.ReportDeviceDate);
+            vm.TimingReport.ReportDeviceSource = TimingSourceTypes.ReplayFileLabel; vm.TimingReport.ReportDeviceReplayPath = replay;
+            await vm.TimingReport.ReadReportDeviceCommand.ExecuteAsync(null);
+            await vm.TimingReport.ReportDeviceReadTask;
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.False(vm.TimingReport.IsReportDeviceReading);
+            Assert.Equal(4, vm.TimingReport.ReportImportPreview.Count(x => x.CanAccept));
+            Assert.All(vm.TimingReport.ReportImportPreview, x => Assert.Equal(TimingReportImageRole.B, x.Role));
+            var proposed = vm.TimingReport.ReportImportPreview.Single(x => x.Channel == 0 && x.Proposed.StartsWith("12:00", StringComparison.Ordinal));
             Assert.Equal("12:00:00.0123", proposed.Proposed); Assert.Equal("0001 C0 12:00:00.0123", proposed.SourceText);
             Assert.StartsWith("device:Replay file:Replay:", proposed.Stamp!.SourceReference, StringComparison.Ordinal);
-            Assert.Contains(vm.ReportDeviceObservations, x => x.RawText.Contains("not a timing line", StringComparison.Ordinal));
-            Assert.All(vm.ReportDeviceObservations, x => Assert.StartsWith("device:Replay file:Replay:", x.Provenance, StringComparison.Ordinal));
+            Assert.Contains(vm.TimingReport.ReportDeviceObservations, x => x.RawText.Contains("not a timing line", StringComparison.Ordinal));
+            Assert.All(vm.TimingReport.ReportDeviceObservations, x => Assert.StartsWith("device:Replay file:Replay:", x.Provenance, StringComparison.Ordinal));
             await AssertReportUnchangedAsync();
 
             // Cancel / close discards everything read in the dialog.
-            var dialog = new TimingReceiptDialog { DataContext = vm };
+            var dialog = new TimingReceiptDialog { DataContext = vm.TimingReport };
             dialog.Show(); dialog.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.True(dialog.FindControl<Grid>("ReportDevicePanel")!.IsVisible);
             dialog.Close(); Dispatcher.UIThread.RunJobs();
-            Assert.Empty(vm.ReportImportPreview); Assert.Empty(vm.ReportDeviceObservations);
-            Assert.Equal(MainViewModel.ReportImageInputMode, vm.ReportInputMode);
+            Assert.Empty(vm.TimingReport.ReportImportPreview); Assert.Empty(vm.TimingReport.ReportDeviceObservations);
+            Assert.Equal(TimingReportViewModel.ReportImageInputMode, vm.TimingReport.ReportInputMode);
             await AssertReportUnchangedAsync();
 
             // Hand start uses the same workflow with one channel; the role fixes the timing position.
             var hand = Path.Combine(folder, "hand-start.txt");
             await File.WriteAllTextAsync(hand, "0001 C2 12:00:00.12\r\n0002 C2 12:02:00.15\r\n", Encoding.ASCII);
-            vm.ResetReportImport();
-            vm.ReportImportRun = 1; vm.ReportImageRole = TimingReportImageRole.HandStart;
-            vm.ReportInputMode = MainViewModel.ReportDeviceInputMode;
-            vm.ReportDeviceSource = TimingSourceTypes.ReplayFileLabel; vm.ReportDeviceReplayPath = hand; vm.ReportDeviceHandChannel = 2;
-            await vm.ReadReportDeviceCommand.ExecuteAsync(null);
-            await vm.ReportDeviceReadTask;
-            Assert.False(vm.IsError, vm.StatusMessage);
-            Assert.Equal(2, vm.ReportImportPreview.Count(x => x.CanAccept));
-            Assert.All(vm.ReportImportPreview, x => { Assert.Equal(0, x.Channel); Assert.Equal(TimingReportImageRole.HandStart, x.Role); });
-            vm.ResetReportImport();
+            vm.TimingReport.ResetReportImport();
+            vm.TimingReport.ReportImportRun = 1; vm.TimingReport.ReportImageRole = TimingReportImageRole.HandStart;
+            vm.TimingReport.ReportInputMode = TimingReportViewModel.ReportDeviceInputMode;
+            vm.TimingReport.ReportDeviceSource = TimingSourceTypes.ReplayFileLabel; vm.TimingReport.ReportDeviceReplayPath = hand; vm.TimingReport.ReportDeviceHandChannel = 2;
+            await vm.TimingReport.ReadReportDeviceCommand.ExecuteAsync(null);
+            await vm.TimingReport.ReportDeviceReadTask;
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.Equal(2, vm.TimingReport.ReportImportPreview.Count(x => x.CanAccept));
+            Assert.All(vm.TimingReport.ReportImportPreview, x => { Assert.Equal(0, x.Channel); Assert.Equal(TimingReportImageRole.HandStart, x.Role); });
+            vm.TimingReport.ResetReportImport();
             await AssertReportUnchangedAsync();
 
             // A Timy saved by an earlier version as a connection number is never read: it names no USB port.
-            vm.ReportImportRun = 1; vm.ReportImageRole = TimingReportImageRole.B;
-            vm.ReportInputMode = MainViewModel.ReportDeviceInputMode;
-            vm.ReportDeviceSource = TimingSourceTypes.TimyUsbLabel; vm.ReportDeviceUsbId = "1";
-            await vm.ReadReportDeviceCommand.ExecuteAsync(null);
-            Assert.True(vm.IsError);
-            Assert.Contains("Choose the Timy again", vm.StatusMessage, StringComparison.Ordinal);
-            Assert.False(vm.IsReportDeviceReading);
-            vm.ReportDeviceUsbId = "";
-            vm.ResetReportImport();
+            vm.TimingReport.ReportImportRun = 1; vm.TimingReport.ReportImageRole = TimingReportImageRole.B;
+            vm.TimingReport.ReportInputMode = TimingReportViewModel.ReportDeviceInputMode;
+            vm.TimingReport.ReportDeviceSource = TimingSourceTypes.TimyUsbLabel; vm.TimingReport.ReportDeviceUsbId = "1";
+            await vm.TimingReport.ReadReportDeviceCommand.ExecuteAsync(null);
+            Assert.True(vm.Window.IsError);
+            Assert.Contains("Choose the Timy again", vm.Window.StatusMessage, StringComparison.Ordinal);
+            Assert.False(vm.TimingReport.IsReportDeviceReading);
+            vm.TimingReport.ReportDeviceUsbId = "";
+            vm.TimingReport.ResetReportImport();
 
             // Only OK applies the reviewed selection, with device provenance in the audit reason.
-            vm.ReportImportRun = 1; vm.ReportImageRole = TimingReportImageRole.B;
-            vm.ReportInputMode = MainViewModel.ReportDeviceInputMode;
-            vm.ReportDeviceSource = TimingSourceTypes.ReplayFileLabel; vm.ReportDeviceReplayPath = replay;
-            await vm.ReadReportDeviceCommand.ExecuteAsync(null);
-            await vm.ReportDeviceReadTask;
-            vm.ReportImportPreview.Last(x => x.Channel == 1).Accept = false;
-            vm.ReportImportVerified = true;
-            await vm.AcceptReportImageMatchesCommand.ExecuteAsync(null);
-            Assert.False(vm.IsError, vm.StatusMessage);
+            vm.TimingReport.ReportImportRun = 1; vm.TimingReport.ReportImageRole = TimingReportImageRole.B;
+            vm.TimingReport.ReportInputMode = TimingReportViewModel.ReportDeviceInputMode;
+            vm.TimingReport.ReportDeviceSource = TimingSourceTypes.ReplayFileLabel; vm.TimingReport.ReportDeviceReplayPath = replay;
+            await vm.TimingReport.ReadReportDeviceCommand.ExecuteAsync(null);
+            await vm.TimingReport.ReportDeviceReadTask;
+            vm.TimingReport.ReportImportPreview.Last(x => x.Channel == 1).Accept = false;
+            vm.TimingReport.ReportImportVerified = true;
+            await vm.TimingReport.AcceptReportImageMatchesCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
             var accepted = (await workspace.ReadTimingReportAsync(competition.Id))!;
             Assert.Equal(3, accepted.Values.Associations.Count(x => x.Role == TimingReportImageRole.B));
             var startStamp = accepted.Values.Associations.Single(x => x.Role == TimingReportImageRole.B && x.Channel == 0
@@ -119,33 +119,33 @@ public partial class DesktopWorkflowTests
             Assert.Equal(ReportTimeMethod.DeviceRead, ReportTimes.SourceOf(startStamp).Method);
             Assert.StartsWith("device:", ReportTimes.SourceOf(startStamp).Evidence, StringComparison.Ordinal);
             Assert.NotNull(ReportTimes.SourceOf(startStamp).ConfirmedAt);
-            Assert.Equal("Operator verified device import (Replay file, b-clock.txt): " + vm.ReportChangeReason, accepted.Reason);
+            Assert.Equal("Operator verified device import (Replay file, b-clock.txt): " + vm.TimingReport.ReportChangeReason, accepted.Reason);
             Assert.Empty((await workspace.Auxiliary!.ReadAsync(list.Id)).Packets);
             Assert.Equal(preferenceFiles, SnapshotFiles(preferences));
-            vm.ResetReportImport();
+            vm.TimingReport.ResetReportImport();
 
             // A device used by live capture is refused before the endpoint is opened.
             var reportRevision = accepted.Revision;
             await workspace.Timing!.SelectRunAsync(list.Id);
             await workspace.Timing.StartAsync(new SimulatorTimingSource(), new(TimingSourceTypes.Mt1SerialLabel, "COM9", date, Simulation: true), "Operator");
-            vm.ReportImportRun = 1; vm.ReportImageRole = TimingReportImageRole.B;
-            vm.ReportInputMode = MainViewModel.ReportDeviceInputMode;
-            vm.ReportDeviceSource = TimingSourceTypes.Mt1SerialLabel; vm.ReportDevicePort = "COM9";
-            await vm.ReadReportDeviceCommand.ExecuteAsync(null);
-            Assert.True(vm.IsError); Assert.Contains("live timing (A)", vm.ReportImportStatus, StringComparison.Ordinal);
-            Assert.False(vm.IsReportDeviceReading); Assert.Empty(vm.ReportDeviceObservations);
+            vm.TimingReport.ReportImportRun = 1; vm.TimingReport.ReportImageRole = TimingReportImageRole.B;
+            vm.TimingReport.ReportInputMode = TimingReportViewModel.ReportDeviceInputMode;
+            vm.TimingReport.ReportDeviceSource = TimingSourceTypes.Mt1SerialLabel; vm.TimingReport.ReportDevicePort = "COM9";
+            await vm.TimingReport.ReadReportDeviceCommand.ExecuteAsync(null);
+            Assert.True(vm.Window.IsError); Assert.Contains("live timing (A)", vm.TimingReport.ReportImportStatus, StringComparison.Ordinal);
+            Assert.False(vm.TimingReport.IsReportDeviceReading); Assert.Empty(vm.TimingReport.ReportDeviceObservations);
             await workspace.Timing.StopAsync();
             await workspace.Auxiliary.StartAsync(list.Id, AuxiliaryTimingRole.B, new SimulatorTimingSource(),
                 new(TimingSourceTypes.Mt1SerialLabel, "COM8", date), "Operator", live: true);
             try
             {
-                vm.ReportDevicePort = "COM8";
-                await vm.ReadReportDeviceCommand.ExecuteAsync(null);
-                Assert.True(vm.IsError); Assert.Contains("live B Clock", vm.ReportImportStatus, StringComparison.Ordinal);
-                Assert.False(vm.IsReportDeviceReading);
+                vm.TimingReport.ReportDevicePort = "COM8";
+                await vm.TimingReport.ReadReportDeviceCommand.ExecuteAsync(null);
+                Assert.True(vm.Window.IsError); Assert.Contains("live B Clock", vm.TimingReport.ReportImportStatus, StringComparison.Ordinal);
+                Assert.False(vm.TimingReport.IsReportDeviceReading);
             }
             finally { await workspace.Auxiliary.StopAsync(AuxiliaryTimingRole.B); }
-            vm.ResetReportImport();
+            vm.TimingReport.ResetReportImport();
             Assert.Equal(reportRevision, (await workspace.ReadTimingReportAsync(competition.Id))!.Revision);
             Assert.Equal(preferenceFiles, SnapshotFiles(preferences));
 
@@ -157,7 +157,7 @@ public partial class DesktopWorkflowTests
                 var auxiliary = await workspace.Auxiliary!.ReadAsync(list.Id);
                 Assert.Empty(auxiliary.Sessions); Assert.Empty(auxiliary.Packets);
                 Assert.Empty(await workspace.ReadTimingReportImagesAsync(competition.Id));
-                Assert.All(vm.ReportEvidence, x => { Assert.Empty(x.BStart); Assert.Empty(x.BFinish); Assert.Empty(x.HandStart); });
+                Assert.All(vm.TimingReport.ReportEvidence, x => { Assert.Empty(x.BStart); Assert.Empty(x.BFinish); Assert.Empty(x.HandStart); });
                 Assert.Equal(preferenceFiles, SnapshotFiles(preferences));
             }
         }
@@ -167,38 +167,38 @@ public partial class DesktopWorkflowTests
     [AvaloniaFact]
     public void TimingObservationDialogRendersImageAndDeviceInputs()
     {
-        using var vm = new MainViewModel(new SeriesWorkspace(new SqliteSeriesFileStore()),
+        using var vm = new DesktopViewModels(new SeriesWorkspace(new SqliteSeriesFileStore()),
             new FileDialogsStub { NewPath = "unused", OpenPath = "unused", BackupPath = "unused" },
             timingPreferencesStore: new TimingPreferencesStore(Path.Combine(Path.GetTempPath(), "openskitime-unused-" + Guid.NewGuid().ToString("N"))));
-        var window = new TimingReceiptDialog { DataContext = vm };
+        var window = new TimingReceiptDialog { DataContext = vm.TimingReport };
         window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
         try
         {
             Assert.Equal("Read timing observations", window.Title);
-            Assert.Equal(MainViewModel.ReportImageInputMode, vm.ReportInputMode);
+            Assert.Equal(TimingReportViewModel.ReportImageInputMode, vm.TimingReport.ReportInputMode);
             var imagePanel = window.FindControl<Grid>("ReportImagePanel")!;
             var devicePanel = window.FindControl<Grid>("ReportDevicePanel")!;
             Assert.True(imagePanel.IsVisible); Assert.False(devicePanel.IsVisible);
             Assert.True(window.FindControl<Button>("OpenReceiptImagesButton")!.IsVisible);
 
-            window.FindControl<ComboBox>("ReportInputModePicker")!.SelectedItem = MainViewModel.ReportDeviceInputMode;
+            window.FindControl<ComboBox>("ReportInputModePicker")!.SelectedItem = TimingReportViewModel.ReportDeviceInputMode;
             window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-            Assert.Equal(MainViewModel.ReportDeviceInputMode, vm.ReportInputMode);
+            Assert.Equal(TimingReportViewModel.ReportDeviceInputMode, vm.TimingReport.ReportInputMode);
             Assert.False(imagePanel.IsVisible); Assert.True(devicePanel.IsVisible); Assert.True(devicePanel.Bounds.Width >= 240);
             Assert.False(window.FindControl<Button>("OpenReceiptImagesButton")!.IsVisible);
-            Assert.Equal(TimingSourceTypes.DeviceRead.Select(TimingSourceTypes.Label), vm.ReportDeviceSources);
+            Assert.Equal(TimingSourceTypes.DeviceRead.Select(TimingSourceTypes.Label), vm.TimingReport.ReportDeviceSources);
             Assert.True(window.FindControl<StackPanel>("ReportDeviceUsbFields")!.IsVisible);
             Assert.False(window.FindControl<StackPanel>("ReportDeviceSerialFields")!.IsVisible);
             Assert.True(window.FindControl<ComboBox>("ReportDeviceStartChannelPicker")!.IsEffectivelyVisible);
             Assert.False(window.FindControl<ComboBox>("ReportDeviceHandChannelPicker")!.IsEffectivelyVisible);
-            vm.ReportDeviceSource = TimingSourceTypes.ReplayFileLabel;
-            vm.ReportImageRole = TimingReportImageRole.HandFinish;
+            vm.TimingReport.ReportDeviceSource = TimingSourceTypes.ReplayFileLabel;
+            vm.TimingReport.ReportImageRole = TimingReportImageRole.HandFinish;
             window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.True(window.FindControl<StackPanel>("ReportDeviceReplayFields")!.IsVisible);
             Assert.False(window.FindControl<StackPanel>("ReportDeviceUsbFields")!.IsVisible);
             Assert.False(window.FindControl<StackPanel>("ReportDeviceAlgeFields")!.IsVisible);
             Assert.True(window.FindControl<ComboBox>("ReportDeviceHandChannelPicker")!.IsEffectivelyVisible);
-            Assert.Equal(1, vm.ReportDeviceHandChannel);
+            Assert.Equal(1, vm.TimingReport.ReportDeviceHandChannel);
             Assert.True(window.FindControl<Button>("ReadReportDeviceButton")!.IsEffectivelyEnabled);
             Assert.False(window.FindControl<Button>("StopReportDeviceButton")!.IsEffectivelyEnabled);
             Assert.Equal(["TIME", "POSITION", "KIND", "RAW", "PROVENANCE"],

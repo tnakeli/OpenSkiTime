@@ -9,16 +9,16 @@ namespace OpenSkiTime.Desktop;
 
 public partial class DrawView : UserControl
 {
-    private MainViewModel? _model;
+    private DrawViewModel? _model;
     private int? _firstVisibleRow;
 
     public DrawView()
     {
         AvaloniaXamlLoader.Load(this);
-        DataContextChanged += (_, _) => Attach(DataContext as MainViewModel);
+        DataContextChanged += (_, _) => Attach(DataContext as DrawViewModel);
     }
 
-    private void Attach(MainViewModel? model)
+    private void Attach(DrawViewModel? model)
     {
         if (_model is not null) { _model.PropertyChanged -= OnModelChanged; }
         _model = model;
@@ -40,7 +40,7 @@ public partial class DrawView : UserControl
     // top, so the operator does not lose their place among the starters.
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(MainViewModel.IsDrawBusy) || _model is null) { return; }
+        if (e.PropertyName != nameof(DrawViewModel.IsDrawBusy) || _model is null) { return; }
         if (_model.IsDrawBusy)
         {
             _firstVisibleRow ??= FirstVisibleRow();
