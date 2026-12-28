@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Desktop;

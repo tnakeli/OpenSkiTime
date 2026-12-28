@@ -1,4 +1,4 @@
-namespace OpenSkiTime.Desktop;
+namespace OpenSkiTime.Application;
 
 public sealed record SetupItem(string Label, bool Given);
 
