@@ -602,6 +602,44 @@ public sealed class CaptureRecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task ClientRunChangeChecksTheWriterAgainBeforeFallingBackToStop()
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var first = await TimingStorageTests.SeedAsync(workspace, PathFor("client-fallback.ost"), 1);
+        var timing = workspace.Timing!;
+        workspace.Session.TimingVisible = true;
+        var service = new CaptureService(workspace, TimeProvider.System, (_, _) => throw new InvalidOperationException());
+        await service.OpenRunFromClientAsync(first, true, true);
+        var training = new SimulatorTimingSource();
+        await timing.StartAsync(training, SimulatorOptions(), "Operator");
+        await timing.ExpectAsync(0, null);
+        await timing.ExpectAsync(1, null);
+        await training.PulseAsync(0, TimeSpan.FromHours(9).Ticks);
+        await ProcessedAsync(timing, 1);
+        await training.PulseAsync(1, TimeSpan.FromHours(9).Ticks + TimeSpan.TicksPerMinute);
+        await ProcessedAsync(timing, 2);
+        var started = (await workspace.ReadStartListsAsync(first.Plan.CompetitionId)).Revisions.Single(x => x.Id == first.Id);
+        var second = (await workspace.SaveStartListAsync(new(FisStartOrder.SecondRun(started, timing.Snapshot!.ToRunFinishes()),
+            (await workspace.ReadAsync()).Revision, "Operator", "Run 2", TimingRulesTests.At,
+            TimingReplay.InputVersion(await workspace.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        Assert.True(await service.OpenRunFromClientAsync(second, false, true));
+        Assert.True(timing.IsReceiving);
+        Assert.True(timing.IsHeld(0));
+        Assert.True(timing.IsHeld(1));
+        await service.StopFromClientAsync();
+        // A live source cannot switch into training input. A start reaches the helper between that refusal and the stop.
+        var source = new BufferingSource { OnSecondDelivery = Page(Trigger(0, 10, 0, 1)) };
+        await timing.StartAsync(source, AlgeOptions(), "Operator");
+        await timing.ExpectAsync(0, null);
+        await Assert.ThrowsAsync<TimingBlockedException>(() => service.OpenRunFromClientAsync(first, false, true));
+        Assert.Equal(2, source.Deliveries);
+        Assert.Equal(second.Id, timing.ListId);
+        Assert.True(timing.IsReceiving);
+        Assert.Equal(1, service.OnCourse);
+        await service.StopForCloseAsync();
+    }
+
+    [Fact]
     public async Task ClientStopSeesBufferedStartAndNeverReleasesHoldByExpectingABib()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
@@ -689,8 +727,11 @@ public sealed class CaptureRecoveryTests : IDisposable
         public TaskCompletionSource? Gate { get; set; } // holds a delivery request until released
         public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool Interrupted { get; set; } // as a Timy whose helper failed before delivering
+        public int Deliveries { get; private set; }
+        public string? OnSecondDelivery { get; init; }
         public async Task DeliverReceivedAsync(CancellationToken ct)
         {
+            if (++Deliveries == 2 && OnSecondDelivery is { } packet) { Receive(packet); }
             Asked.TrySetResult();
             if (Interrupted) { throw new IOException("Timy USB input was interrupted (synthetic)."); }
             if (Gate is { } gate) { await gate.Task.WaitAsync(ct); }

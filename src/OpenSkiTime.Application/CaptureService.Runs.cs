@@ -16,22 +16,32 @@ public sealed partial class CaptureService
         return list;
     }
 
-    public async Task<bool> OpenRunAsync(StartListRevision list, bool entering, bool followOrder)
+    public Task<bool> OpenRunAsync(StartListRevision list, bool entering, bool followOrder)
+        => OpenRunCoreAsync(list, entering, followOrder, fromClient: false, CancellationToken.None);
+
+    public Task<bool> OpenRunFromClientAsync(StartListRevision list, bool entering, bool followOrder, CancellationToken ct = default)
+        => OpenRunCoreAsync(list, entering, followOrder, fromClient: true, ct);
+
+    private async Task<bool> OpenRunCoreAsync(StartListRevision list, bool entering, bool followOrder, bool fromClient, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(list);
         var timing = VisibleTiming();
-        if (entering && timing.IsActive && timing.ListId is not null) { await timing.HoldAllAsync(); }
+        if (entering && timing.IsActive && timing.ListId is not null) { await timing.HoldAllAsync(ct); }
         var changingRun = timing.ListId != list.Id;
-        if (changingRun || !timing.IsActive) { await SelectTimingRunAsync(timing, list.Id); }
+        if (changingRun || !timing.IsActive)
+        {
+            if (fromClient && !entering && changingRun) { CheckClientLeave(); }
+            await SelectTimingRunAsync(timing, list.Id, fromClient, ct);
+        }
         else if (timing.ReadProjection()?.List.Plan.Competition.IntermediateCount !=
             workspace.Session.Series?.Competitions.Single(x => x.Id == list.Plan.CompetitionId).Values.IntermediateCount)
-        { await timing.RefreshIntermediateCountAsync(); }
+        { await timing.RefreshIntermediateCountAsync(ct); }
         if (changingRun && timing.IsActive && workspace.Auxiliary is { } auxiliary
             && auxiliary.State(AuxiliaryTimingRole.B) is { IsActive: true, Live: true })
         { QueueLiveBackupRunSwitch(auxiliary, list.Id); }
         if (changingRun && timing.IsActive) { QueueLiveHandRunSwitches(); }
-        await timing.FollowStartOrderAsync(followOrder);
-        if (entering || changingRun) { await timing.HoldAllAsync(); }
+        await timing.FollowStartOrderAsync(followOrder, CancellationToken.None);
+        if (entering || changingRun) { await timing.HoldAllAsync(CancellationToken.None); }
         return changingRun;
     }
 
@@ -43,22 +53,34 @@ public sealed partial class CaptureService
 
     // Changing runs while timing is received keeps the device open. A run the running capture cannot continue into (for
     // example one with training times) is still opened; the view then says why nothing is received.
-    private async Task SelectTimingRunAsync(TimingWorkspace timing, Guid listId)
+    private async Task SelectTimingRunAsync(TimingWorkspace timing, Guid listId, bool fromClient, CancellationToken ct)
     {
+        if (fromClient && timing.IsActive)
+        {
+            if (timing.IsReceiving)
+            {
+                try { await timing.SwitchFromClientAsync(listId, ct); return; }
+                // A valid list with incompatible capture settings can still be opened after a guarded stop.
+                catch (DomainValidationException) when (timing is { IsReceiving: true, Fault: null }) { }
+            }
+            await StopFromClientAsync(ct);
+            await timing.SelectRunAsync(listId, ct);
+            return;
+        }
         try
         {
-            var change = timing.SelectRunAsync(listId);
+            var change = timing.SelectRunAsync(listId, ct);
             var waits = !change.IsCompleted && timing.IsReceivingDeviceMemory;
             if (waits) { WaitingForMemory?.Invoke(true); }
             await change;
             if (waits) { WaitingForMemory?.Invoke(false); }
         }
         // Input the source had received but not delivered keeps the run: stopping to change it anyway would lose its place.
-        catch (Exception ex) when (ex is DomainValidationException or SeriesFileException && ex.InnerException is not TimingInputUndeliveredException
+        catch (Exception ex) when (!fromClient && ex is DomainValidationException or SeriesFileException && ex.InnerException is not TimingInputUndeliveredException
             && timing is { IsActive: true, Fault: null, Snapshot: { } snapshot } && RaceFlow.OnCourse(snapshot).Count == 0)
         {
             await StopAsync();
-            await timing.SelectRunAsync(listId);
+            await timing.SelectRunAsync(listId, ct);
         }
     }
 

@@ -58,8 +58,7 @@ public sealed partial class ControlDispatcher
 
         async Task CheckAsync(CancellationToken token)
         {
-            if (action != EventFileAction.Backup && !workspace.CanSwitchFileFromClient)
-            { throw new ControlException(ControlErrors.Blocked, "Only the operator can leave Timing or end capture."); }
+            if (action != EventFileAction.Backup) { CheckClientLeave(); }
             if (reads.CaptureNeedsStorage())
             { throw new ControlException(ControlErrors.Blocked, "Timing is waiting for storage. Check app.status."); }
             if (workspace.Session.Generation != generation || (current is not null &&

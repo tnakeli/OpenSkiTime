@@ -139,6 +139,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         catch (SeriesConflictException) { return Conflict(id); }
         catch (DomainValidationException ex) { return Error(id, ControlErrors.Invalid, ex.Message); }
         catch (ControlException ex) { return Error(id, ex.Code, ex.Message); }
+        catch (TimingBlockedException ex) { return Error(id, ControlErrors.Blocked, ex.Message); }
         catch (SeriesFileException) { return Error(id, ControlErrors.Failed, "Cannot read or record this request. Check the event file."); }
         finally { _admission.Release(); }
     }
@@ -177,7 +178,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             await localHistory!.AppendAsync(context, RequestEvent.Committed, Now, result?.Id, result?.Revision ?? 0, CancellationToken.None);
             return Reply(id, new(context.Command!, context.ContentHash, context.Origin.ConnectionId, RequestEvent.Committed, result?.Revision ?? 0));
         }
-        catch (Exception ex) when (ex is ControlException or SeriesConflictException or DomainValidationException)
+        catch (Exception ex) when (ex is ControlException or TimingBlockedException or SeriesConflictException or DomainValidationException)
         {
             if (workspace.Session.Generation != context.Target.Generation) { return Unknown(id); }
             try { await RecordAsync(context, true, RequestEvent.Failed, Now, CancellationToken.None); }
@@ -185,6 +186,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             return ex switch
             {
                 ControlException error => Error(id, error.Code, error.Message),
+                TimingBlockedException blocked => Error(id, ControlErrors.Blocked, blocked.Message),
                 DomainValidationException invalid => Error(id, ControlErrors.Invalid, invalid.Message),
                 _ => Conflict(id)
             };
@@ -287,7 +289,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
                 if (result.Error is { Code: not ControlErrors.OutcomeUnknown }) { return await EndAsync(item, RequestEvent.Failed); }
                 return Complete(item, result);
             }
-            catch (Exception ex) when (ex is ControlException or SeriesConflictException or DomainValidationException or SeriesFileException)
+            catch (Exception ex) when (ex is ControlException or TimingBlockedException or SeriesConflictException or DomainValidationException or SeriesFileException)
             { return await EndAsync(item, RequestEvent.Lapsed); }
         }
         finally { _admission.Release(); }

@@ -573,7 +573,8 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
             if (input.Boundary is { } boundary)
             {
                 await DecideBoundaryAsync(boundary, change is not null);
-                continue;
+                if (!boundary.Decision.Task.IsCompletedSuccessfully || boundary.Change is null) { continue; }
+                change = boundary.Change;
             }
             if (input.Change is { } requested)
             {

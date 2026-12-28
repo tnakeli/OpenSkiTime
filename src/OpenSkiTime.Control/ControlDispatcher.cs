@@ -7,7 +7,8 @@ namespace OpenSkiTime.AiControl;
 public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDispatcher reads,
     Func<ChangeRequests?> changes, Func<EventFileOperation, CancellationToken, Task>? changeFile = null,
     Func<ControlView, CommandTarget, CancellationToken, Task>? navigate = null, IWeatherService? weather = null,
-    IFisEventService? fis = null, IRegistrationLookup? registrations = null, Func<FisPointsList?>? loadedList = null) : IControlDispatcher
+    IFisEventService? fis = null, IRegistrationLookup? registrations = null, Func<FisPointsList?>? loadedList = null,
+    CaptureService? capture = null) : IControlDispatcher
 {
     public string? SeriesName => reads.SeriesName;
 
@@ -44,12 +45,19 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         return coordinator.SubmitAsync(client, request, token => PrepareAsync(client, command, request, token), ct);
     }
 
+    private void CheckClientLeave()
+    {
+        if (workspace.CanSwitchFileFromClient) { return; }
+        if (capture is null) { throw new ControlException(ControlErrors.Blocked, "Timing cannot be stopped in this window."); }
+        capture.CheckClientLeave();
+    }
+
     private async Task<PreparedChange> PrepareNavigationAsync(ControlHello client, ControlCommand command, ControlRequest request, CancellationToken ct)
     {
         var args = new CommandArguments(command, request.Arguments);
         if (request.Id != args.RequestId) { throw CommandArguments.Invalid("The request IDs do not match."); }
-        if (navigate is null || !workspace.CanSwitchFileFromClient)
-        { throw new ControlException(ControlErrors.Blocked, "Cannot change views while Timing is open or capture is busy."); }
+        if (navigate is null) { throw new ControlException(ControlErrors.Blocked, "Navigation is unavailable."); }
+        CheckClientLeave();
         var generation = workspace.Session.Generation;
         var current = workspace.Session.Series;
         var basis = new ReadBasis(client.Instance, generation, current?.Id, current?.Revision);

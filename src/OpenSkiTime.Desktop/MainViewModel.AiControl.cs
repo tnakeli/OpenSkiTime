@@ -48,7 +48,7 @@ public sealed partial class MainViewModel
                     .DownloadAsync(date, _fisStore.ReadApiKey() ?? "", token), StorePointsFromClientAsync));
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync,
                 new WeatherBrowseClient(_informationHttp), new FisEventService(_informationHttp, _fisStore.ReadApiKey),
-                new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey), () => _fisList);
+                new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey), () => _fisList, Capture);
             _control = new ControlHost(_uiPreferences.LocalDirectory, dispatcher);
             SetAccess(changes, skipApprovals);
             AiControlEnabled = true;
@@ -123,7 +123,7 @@ public sealed partial class MainViewModel
         });
     }
 
-    private void CheckWindowForClient(CommandTarget target, bool leaving)
+    private void CheckWindowForClient(CommandTarget target, bool leaving, bool coordinated = false)
     {
         if (_disposed || _changingSeriesFile || _savingAccess || Requests is null || _viewOperations != 0 ||
             _deskCommitGate.CurrentCount == 0 || _informationSaveGate.CurrentCount == 0 ||
@@ -132,8 +132,23 @@ public sealed partial class MainViewModel
             leaving && (target.ApprovedAt is null && IsEditingText?.Invoke() == true || !TimingListeningTask.IsCompleted))
         { throw new ControlException(ControlErrors.Blocked, "Finish the open editor or operation in OpenSkiTime first."); }
         if (target.Generation != workspace.Session.Generation) { throw new SeriesConflictException(); }
-        if (leaving && !workspace.CanSwitchFileFromClient)
+        if (leaving && !coordinated && !workspace.CanSwitchFileFromClient)
         { throw new ControlException(ControlErrors.Blocked, "Only the operator can leave Timing or end capture."); }
+    }
+
+    private async Task LeaveTimingFromClientAsync(CommandTarget target, CancellationToken ct)
+    {
+        CheckWindowForClient(target, leaving: true, coordinated: true);
+        if (workspace.CanSwitchFileFromClient) { return; }
+        if (!IsTimingSection || IsTimingBusy || _openingTimingRun)
+        { throw new TimingBlockedException("Timing is busy. Wait for the current operation to finish."); }
+        // Keep the window enabled until the device barrier and drain finish. The operator can always stop or retry.
+        await Capture.StopFromClientAsync(ct);
+        _timingRetryAt = long.MaxValue;
+        RefreshTiming();
+        CheckWindowForClient(target, leaving: true, coordinated: true);
+        if (!IsTimingSection || IsTimingBusy || _openingTimingRun || workspace.Timing?.IsActive == true)
+        { throw new SeriesConflictException(); }
     }
 
     private async Task NavigateFromClientAsync(ControlView view, CommandTarget target, CancellationToken ct)
@@ -141,11 +156,11 @@ public sealed partial class MainViewModel
         await Dispatcher.UIThread.InvokeAsync(async () =>
         {
             ct.ThrowIfCancellationRequested();
-            CheckWindowForClient(target, leaving: true);
             var race = target.CompetitionId is { } id
                 ? Competitions.FirstOrDefault(x => x.Id == id) ?? throw new SeriesConflictException() : null;
             if (view == ControlView.AuditTrail && !AdvancedMode)
             { throw new ControlException(ControlErrors.Blocked, "The audit trail requires advanced mode."); }
+            await LeaveTimingFromClientAsync(target, ct);
             _changingSeriesFile = ChangingEventFromClient = true;
             try
             {
@@ -196,7 +211,8 @@ public sealed partial class MainViewModel
         {
             ct.ThrowIfCancellationRequested();
             var backup = operation.Action == EventFileAction.Backup;
-            CheckWindowForClient(operation.Target, leaving: !backup);
+            if (backup) { CheckWindowForClient(operation.Target, leaving: false); }
+            else { await LeaveTimingFromClientAsync(operation.Target, ct); }
 
             // The coordinator already owns admission and has lapsed the other previews. Do not
             // try to enter it recursively. This path cannot confirm, discard or flush an open edit.
