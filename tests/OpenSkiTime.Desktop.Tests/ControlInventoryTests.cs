@@ -39,7 +39,11 @@ public sealed class ControlInventoryTests
             var type = metadata.GetString(metadata.GetTypeReference((TypeReferenceHandle)member.Parent).Name);
             var method = metadata.GetString(member.Name);
             if (type is "FisStartOrder" or "FlexStartOrder" or "TimingReplay" or "FisResultXml" or "Random" or "RandomNumberGenerator"
-                || type == "RaceEnvironment" && method == "get_NewDrawSeed")
+                || type == "RaceEnvironment" && method == "get_NewDrawSeed"
+                || type == "TimingWorkspace" && method is "StartAsync" or "StopAsync" or "SelectRunAsync" or "HoldAllAsync"
+                    or "FollowStartOrderAsync" or "ExpectAsync" or "ArmAsync" or "RetryStorage" or "RefreshIntermediateCountAsync"
+                || type == "AuxiliaryTimingWorkspace" && method is "StartAsync" or "StopAsync" or "SwitchRunAsync"
+                    or "RequestStop" or "StopAllAsync" or "RetryStorage")
             { calls.Add(type + "." + method); }
         }
         return [.. calls];

@@ -121,7 +121,9 @@ $env:OPENSKITIME_REPLAY_RANDOM_RACES = 'C:\temp\races'   # in the present workin
 dotnet test --project tests/OpenSkiTime.Desktop.Tests -c Release --filter-method "*RandomRaceTests.RunWrittenRandomRacesAgain"
 ```
 
-`races.txt` in the folder has one line for each race and `failed/` the reason of each failure. A table or a column that the baseline did not have, such as the change log, is left out of the comparison of the event file.
+`races.txt` in the folder has one line for each race and `failed/` the reason of each failure. The event file comparison uses the tables and columns of the baseline.
+
+The random race writer at `baseline/ai-control-0b` used schema 5, before the change log and command receipts existed. A random recording can omit `changes.txt` only if its event file has neither history table. Supplied change logs are always compared. The replay also checks the current file for a committed desktop receipt for creating the series. The fixed reference races still require their complete change logs.
 
 ## Crashes
 

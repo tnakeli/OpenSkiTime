@@ -89,7 +89,7 @@ public sealed partial class MainViewModel
         if (!active)
         {
             ResetBackupMonitor();
-            BackupWarning = state is { IsActive: true, Live: true } ? _backupRunSwitchMessage : "";
+            BackupWarning = state is { IsActive: true, Live: true } ? Capture.BackupRunSwitchMessage : "";
             return;
         }
         // Cloud polling/history recovery takes longer than directly attached devices.

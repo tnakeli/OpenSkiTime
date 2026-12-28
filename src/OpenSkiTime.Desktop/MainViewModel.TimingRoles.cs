@@ -261,6 +261,21 @@ public sealed partial class MainViewModel
         foreach (var editor in editors) { target.Add(editor); }
     }
 
+    private CaptureSettings CaptureConfiguration()
+    {
+        var assignments = new List<TimingSourceAssignment>();
+        var errors = new Dictionary<TimingRole, string>();
+        foreach (var row in AllTimingRoles)
+        {
+            try { assignments.Add(row.ToAssignment()); }
+            catch (DomainValidationException ex) when (!row.Role.IsPrimary) { errors[row.Role] = ex.Message; }
+        }
+        return new(new TimingRoleConfiguration(assignments)
+        {
+            BackupWarnings = new(BackupStartWarningMilliseconds, BackupFinishWarningMilliseconds, BackupMissingGraceSeconds)
+        }) { Errors = errors };
+    }
+
     // The configuration currently shown in Settings. It is validated before saving and before timing starts.
     public TimingRoleConfiguration CurrentTimingConfiguration()
     {

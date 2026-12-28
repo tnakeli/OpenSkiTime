@@ -171,6 +171,22 @@ public partial class DesktopWorkflowTests
 
     [AvaloniaFact]
     [Trait("Shard", "2")]
+    public async Task UnselectedSupportingSourcesNeverBlockThePrimaryClock() => await InTimingListeningRunAsync(async (workspace, vm, device) =>
+    {
+        await vm.AddBackupClockCommand.ExecuteAsync(null);
+        await vm.AddHandClockCommand.ExecuteAsync("start");
+        vm.BackupTimingRoles[0].Source = "";
+        vm.HandTimingRoles[0].Source = "";
+        await vm.OpenTimingRunCommand.ExecuteAsync(new DrawDestination(vm.TimingCompetition!, 1));
+        Assert.True(vm.IsTimingConnected, vm.TimingProblem);
+        await BenchUntilAsync(vm, () => device.Open == 1 && vm.HasBackupClockProblem && vm.HasHandClockProblem);
+        await device.SendAsync(" 0001 C0 12:00:00.0000\r");
+        await BenchUntilAsync(vm, () => workspace.Timing!.Snapshot!.Observations.Count == 1);
+        Assert.True(workspace.Timing!.IsHeld(0));
+    });
+
+    [AvaloniaFact]
+    [Trait("Shard", "2")]
     public async Task ASlowBClockNeverDelaysTheReturnToTiming() => await InTimingListeningRunAsync(async (_, vm, device) =>
     {
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

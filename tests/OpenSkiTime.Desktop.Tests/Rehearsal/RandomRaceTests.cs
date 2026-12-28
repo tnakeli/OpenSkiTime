@@ -67,14 +67,52 @@ public sealed class RandomRaceTests
                 RandomRace.CheckJournal(file, recording.Script.Steps);
                 // The event files are compared by the tables and columns that the earlier version had.
                 var older = await File.ReadAllBytesAsync(Path.Combine(folder, name, EventFile));
-                var text = RaceReference.Differences(EventFileText.Read(older, version: recording.Script.Version).Text, EventFileText.Read(file, older).Text);
+                var baseline = EventFileText.Read(older, version: recording.Script.Version);
+                var text = RaceReference.Differences(baseline.Text, EventFileText.Read(file, older).Text);
                 if (text.Length > 0) { throw new RaceDiffersException("The event file is not as before:\n" + text); }
-                var others = now with { Parts = now.Parts.Where(x => x.Key != RaceReference.EventFilePart).ToDictionary() };
+                var others = OtherParts(now, baseline, folder);
                 if (RaceReplay.Differences(others, folder) is { Length: > 0 } differences) { throw new RaceDiffersException(differences); }
                 return recording.Script.Steps.Count;
             });
         }
         report.End();
+    }
+
+    private static RaceReference OtherParts(RaceReference now, EventFileText baseline, string folder)
+    {
+        var parts = now.Parts.Where(x => x.Key != RaceReference.EventFilePart).ToDictionary();
+        // The 0b writer predates schema 6. Only omit the history it could not record.
+        // Supplied references and recordings made with history tables must always match.
+        if (!baseline.HasHistoryTables && RaceReference.Read(now.Name, RaceReference.HistoryPart, folder) is null)
+        { parts.Remove(RaceReference.HistoryPart); }
+        return now with { Parts = parts };
+    }
+
+    [Fact]
+    public async Task OnlyARecordingWithoutHistoryTablesCanOmitTheChangeLogReference()
+    {
+        var folder = Directory.CreateTempSubdirectory("openskitime-random-reference-");
+        try
+        {
+            var recording = RaceRecording.Read("late-entry");
+            var old = EventFileText.Read(recording.EventFile);
+            var upgraded = await RaceRecording.WithCopyAsync(recording.EventFile, async workspace =>
+            {
+                var path = Path.Combine(folder.FullName, EventFile);
+                await workspace.BackupAsync(path);
+                return EventFileText.Read(await File.ReadAllBytesAsync(path));
+            });
+            var now = new RaceReference("random-4000", new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [RaceReference.EventFilePart] = "compared separately", ["live"] = "live timing", [RaceReference.HistoryPart] = "history"
+            });
+            var legacy = OtherParts(now, old, folder.FullName);
+            Assert.Equal("live", Assert.Single(legacy.Parts).Key);
+            Assert.Contains(RaceReference.HistoryPart, OtherParts(now, upgraded, folder.FullName).Parts.Keys);
+            now.Write(folder.FullName);
+            Assert.Contains(RaceReference.HistoryPart, OtherParts(now, old, folder.FullName).Parts.Keys);
+        }
+        finally { folder.Delete(true); }
     }
 
     private static int Number(string variable, int usual)

@@ -36,6 +36,28 @@ To repeat it:
 2. Follow the presses with `python scripts/timing-device-stress.py --file <event>.ost --expect 30 --watch`, or run it afterwards without `--watch`. `--report <file>.md` writes the tables below, and `--since`/`--until` choose a part of the recording.
 3. Leave at least 2–3 seconds between manual signals. Devices have a dead time of their own for each channel.
 
+## Capture under load with one USB Timy
+
+The automated test `CaptureKeepsEveryPacketDuringBackupPrintingAndConcurrentClients` sends 240 simulated impulses. The bench variant uses a real Timy in the same workload. Both create a temporary event, start on HOLD and run a backup, PDF generation, an idle pipe client, a timing read and a competition edit. After a clean stop the tests compare the saved packets with the original input byte for byte and replay the event from disk. The USB variant also checks the Timy's record numbers. This test covers a single device. Use the wired setup above to check simultaneous delivery across devices.
+
+On a Windows test bench, close other timing applications, attach one Timy in PC Timer mode and point the test at the directory containing the reviewed ALGE library. From the repository root in PowerShell, run
+
+```powershell
+$env:OPENSKITIME_TIMY_SDK = (Resolve-Path artifacts/alge).Path
+$env:OPENSKITIME_TIMY_BENCH = '1'
+try {
+    dotnet test tests/OpenSkiTime.Tests -c Release --filter-method "*TimyBenchKeepsEveryPacketUnderLoad*"
+} finally {
+    Remove-Item Env:OPENSKITIME_TIMY_BENCH, Env:OPENSKITIME_TIMY_SDK
+}
+```
+
+Once the USB host is running, give 30 live impulses on C0 or C1, at least 2–3 seconds apart. Do not list or clear the device memory during the test. The workload repeats until 30 impulses have arrived or the ten-minute limit expires. A timeout does not establish that the device lost any signals. The temporary event and its backups are removed at the end.
+
+For an unattended USB test with a Timy sending its time of day once per second, set `OPENSKITIME_TIMY_BENCH` to `clock` and use the filter `*TimyBenchSavesTheRunningClockUnderLoad*` in the same commands. In 130 seconds the test must record at least 120 time-of-day messages with exactly one second between every pair. It verifies all raw SDK packets against the journal after stopping. This checks continuous reception under load. Only the manual test exercises the start and finish inputs.
+
+On 2026-12-28 the unattended check passed with one Timy3. An independent read of the journal while capture was still running saw 127 consecutive seconds without gaps. After shutdown the original packets and the journal matched byte for byte. The manual check on the same day timed out without live start or finish impulses. The multi-device results below come from the earlier wired tests.
+
 ## Test 1: manual signals, 2026-12-27
 
 **Passed: 41 signals, 246 impulses, none lost.** 30 signals were planned and 41 were given.

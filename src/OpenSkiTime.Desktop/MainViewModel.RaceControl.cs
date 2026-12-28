@@ -86,20 +86,18 @@ public sealed partial class MainViewModel
         SwitchSection(WorkspaceSection.Timing);
         if (!IsTimingSection) { return; }
         ConfigureTimingCheckpoints();
-        if (entering && workspace.Timing is { IsActive: true } timing)
-            { await HoldTimingChannelsAsync(timing); }
+        if (entering)
+        {
+            await Capture.ReturnAsync();
+            RefreshTiming();
+            OnPropertyChanged(nameof(TimingChannelStates));
+        }
         await TimingListeningTask;
     }
 
-    private async Task HoldTimingChannelsAsync(TimingWorkspace timing)
-    {
-        await timing.HoldAllAsync();
-        RefreshTiming();
-        OnPropertyChanged(nameof(TimingChannelStates));
-    }
     [RelayCommand] private async Task ApplyFollowTimingOrderAsync()
     {
-        if (workspace.Timing is { } timing) { await timing.FollowStartOrderAsync(FollowTimingOrder); RefreshTiming(); }
+        if (workspace.Timing is not null) { await Capture.FollowStartOrderAsync(FollowTimingOrder); RefreshTiming(); }
     }
     private void ConfigureTimingCheckpoints()
     {
@@ -128,9 +126,7 @@ public sealed partial class MainViewModel
                 && int.TryParse(position[13..], out var number) && number >= 1 && number <= TimingCheckpoints.Count => number + 1,
             _ => throw new DomainValidationException("Choose a configured timing position.")
         };
-        if (channel >= 2 && !timing.ActiveCaptureOptions.Any(x => x.Channel(channel) is not null))
-        { throw new DomainValidationException($"Configure the channel for intermediate {channel - 1} in Settings, then reconnect timing."); }
-        await timing.ExpectAsync(channel, null, !timing.IsHeld(channel));
+        await Capture.TogglePositionAsync(channel);
         RefreshTiming();
         OnPropertyChanged(nameof(TimingChannelStates));
         var label = channel switch { 0 => "Start", 1 => "Finish", _ => $"Intermediate {channel - 1}" };
@@ -280,7 +276,7 @@ public sealed partial class MainViewModel
         var channel = position switch
         { "start" => 0, "finish" => 1, _ => throw new DomainValidationException("Choose start or finish.") };
         if (channel == 0) { await timing.MoveWaitingToNextAsync(row.Bib, Command()); }
-        else { await timing.ExpectAsync(channel, row.Bib); }
+        else { await Capture.ExpectFinishAsync(row.Bib); }
         RefreshTiming();
     });
 
@@ -303,10 +299,10 @@ public sealed partial class MainViewModel
 
     [RelayCommand] private async Task HoldTimingPositionAsync(string position) => await GuardAsync(async () =>
     {
-        if (workspace.Timing is not { } timing) { return; }
+        if (workspace.Timing is null) { return; }
         var channel = position switch
         { "start" => 0, "finish" => 1, _ => throw new DomainValidationException("Choose start or finish.") };
-        await timing.ExpectAsync(channel, null, !timing.IsHeld(channel)); RefreshTiming();
+        await Capture.TogglePositionAsync(channel); RefreshTiming();
     });
 
     [RelayCommand] private async Task NextStartDnsAsync()
