@@ -15,6 +15,10 @@ public sealed partial class TimingWorkspace
     public long PositionVersion => Interlocked.Read(ref _positionVersion);
     public bool FollowsOrder => _followOrder;
 
+    // A client may stop waiting on a storage failure. The writer still owns an uncertain
+    // transaction and must reconcile it on Retry before routing any later packets.
+    public Task StorageFailure => Volatile.Read(ref _failed).Task;
+
     private void PositionChanged()
     {
         Interlocked.Increment(ref _positionVersion);
@@ -114,8 +118,14 @@ public sealed partial class TimingWorkspace
         {
             if (IsReceiving)
             {
-                using var delivery = CancellationTokenSource.CreateLinkedTokenSource(ct, _readCancellation!.Token);
-                try { await DeliverReceivedAsync(_sources, delivery.Token); }
+                var reader = _readCancellation ?? throw new SeriesConflictException();
+                try
+                {
+                    using var delivery = CancellationTokenSource.CreateLinkedTokenSource(ct, reader.Token);
+                    await DeliverReceivedAsync(_sources, delivery.Token);
+                }
+                catch (ObjectDisposedException) when (reader != _readCancellation || IsStopping || !IsActive)
+                { throw new SeriesConflictException(); }
                 catch (SeriesFileException)
                 { throw new TimingBlockedException("The device has not delivered all received input. Check the source in Settings."); }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new SeriesConflictException(); }
@@ -135,7 +145,7 @@ public sealed partial class TimingWorkspace
             }
             else
             {
-                await Task.WhenAny(boundary.Decision.Task, writer, boundary.Failed);
+                await Task.WhenAny(boundary.Decision.Task, writer, boundary.Failed).WaitAsync(ct);
                 if (!boundary.Decision.Task.IsCompleted) { throw Unavailable(); }
             }
         }
@@ -144,6 +154,7 @@ public sealed partial class TimingWorkspace
 
     private async Task DecideBoundaryAsync(ClientBoundary boundary, bool changingRun)
     {
+        // The writer must keep processing later packets if this particular caller disconnects.
         await _state.WaitAsync();
         try
         {

@@ -8,9 +8,18 @@ internal sealed record PreparedTiming(CommandTarget Target, TimingOperation Oper
 
 public sealed partial class ChangeRequests
 {
-    private sealed record TimingWork(CommandContext Context, PreparedTiming Plan)
+    private sealed record TimingWork(CommandContext Context, PreparedTiming Plan, Task? StorageFailure)
     {
         public TaskCompletionSource<ControlReply> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<ControlReply> ReplyAsync(CancellationToken ct)
+        {
+            if (StorageFailure is null) { return await Completion.Task; }
+            // After a switch was dispatched the commit can already be durable. Do not cancel its
+            // reconciliation, keep the desktop and supporting clocks following it through Retry.
+            await Task.WhenAny(Completion.Task, StorageFailure).WaitAsync(ct);
+            return Completion.Task.IsCompleted ? await Completion.Task : Unknown(Context.RequestId);
+        }
     }
 
     private volatile TimingWork? _timingWork;
@@ -30,20 +39,28 @@ public sealed partial class ChangeRequests
             if (Volatile.Read(ref _paused) != 0) { return Busy(request.Id); }
             var context = attempt with { Target = plan.Target };
             await workspace.RecordTimingOperationAsync(context, plan.Operation, RequestEvent.StepDone, ct);
-            _timingWork = work = new(context, plan);
+            var failure = plan.Operation.Action == TimingAction.Open && workspace.Timing is { IsActive: true } timing
+                ? timing.StorageFailure : null;
+            _timingWork = work = new(context, plan, failure);
             return new(request.Id);
         }, ct);
         if (work is null) { return reply; }
-        reply = Unknown(request.Id);
+        _ = FinishTimingAsync(work, ct);
+        return await work.ReplyAsync(ct);
+    }
+
+    private async Task FinishTimingAsync(TimingWork work, CancellationToken ct)
+    {
+        var reply = Unknown(work.Context.RequestId);
         try
         {
             reply = await ExecuteTimingAsync(work, ct);
-            return reply;
         }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { /* The durable claim prevents a second execution. */ }
         finally
         {
-            work.Completion.TrySetResult(reply);
             _timingWork = null;
+            work.Completion.TrySetResult(reply);
         }
     }
 

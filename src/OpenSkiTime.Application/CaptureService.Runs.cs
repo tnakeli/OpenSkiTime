@@ -54,8 +54,8 @@ public sealed partial class CaptureService
         if (timing.IsActive) { await timing.HoldAllAsync(); }
     }
 
-    // Changing runs while timing is received keeps the device open. A run the running capture cannot continue into (for
-    // example one with training times) is still opened; the view then says why nothing is received.
+    // A client's live switch must be atomic. Never turn a refusal (including an obsolete
+    // revision or incompatible input) into permission to stop and open the rejected run.
     private async Task SelectTimingRunAsync(TimingWorkspace timing, Guid listId, bool fromClient, CancellationToken ct)
     {
         if (fromClient && timing.IsActive)
@@ -63,8 +63,8 @@ public sealed partial class CaptureService
             if (timing.IsReceiving)
             {
                 try { await timing.SwitchFromClientAsync(listId, ct); return; }
-                // A valid list with incompatible capture settings can still be opened after a guarded stop.
-                catch (DomainValidationException) when (timing is { IsReceiving: true, Fault: null }) { }
+                catch (DomainValidationException ex)
+                { throw new TimingBlockedException(ex.Message + " The active run has been kept. Check Timing before stopping it."); }
             }
             await StopFromClientAsync(ct);
             await timing.SelectRunAsync(listId, ct);

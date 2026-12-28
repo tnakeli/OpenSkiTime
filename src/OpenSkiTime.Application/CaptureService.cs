@@ -31,6 +31,9 @@ public sealed partial class CaptureService(SeriesWorkspace workspace, TimeProvid
     private static readonly TimeSpan s_releaseDelay = TimeSpan.FromMilliseconds(500);
     public static TimeSpan RetryDelay { get; } = TimeSpan.FromSeconds(5);
     public bool Connected => workspace.Timing is { IsActive: true, IsStopping: false };
+    // A failed reconnection of A can leave the other live readers protecting the run.
+    public bool HasLiveClocks => workspace.Timing?.IsActive == true || workspace.Auxiliary is { } support &&
+        Enum.GetValues<AuxiliaryTimingRole>().Any(role => support.State(role) is { IsActive: true, Live: true });
     public int OnCourse => workspace.Timing?.Snapshot is { } snapshot ? RaceFlow.OnCourse(snapshot).Count : 0;
     public event Action<CompetitionDetails>? CompetitionUpdated;
     public event Action<bool>? WaitingForMemory;
@@ -131,10 +134,10 @@ public sealed partial class CaptureService(SeriesWorkspace workspace, TimeProvid
 
     public async Task<int> StopAsync()
     {
-        if (workspace.Timing is not { IsActive: true } timing) { return 0; }
+        if (!HasLiveClocks) { return 0; }
         var onCourse = OnCourse;
         RequestAuxiliaryStops();
-        try { await timing.StopAsync(); }
+        try { if (workspace.Timing is { IsActive: true } timing) { await timing.StopAsync(); } }
         finally
         {
             // Even when A is waiting for storage, no other role may keep recording the run we left.

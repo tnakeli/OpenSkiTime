@@ -108,7 +108,7 @@ public sealed partial class MainViewModel
                 CommitTimingSettings();
                 await StopSignalMonitorAsync();
             }
-            if (!IsTimingSection && workspace.Timing?.IsActive == true) { await StopTimingAsync(leaving: true); }
+            if (!IsTimingSection && Capture.HasLiveClocks) { await StopTimingAsync(leaving: true); }
             if (IsTimingSection && !_openingTimingRun && !ChangingEventFromClient) { await StartTimingAsync(); }
             if (IsTimingDevicesOpen)
             {
@@ -163,7 +163,7 @@ public sealed partial class MainViewModel
 
     internal async Task StopTimingAsync(bool leaving = false)
     {
-        if (workspace.Timing is not { IsActive: true } timing) { return; }
+        if (!Capture.HasLiveClocks) { return; }
         _timingRetryAt = long.MaxValue;
         IsTimingBusy = true;
         try
@@ -175,7 +175,7 @@ public sealed partial class MainViewModel
                 { SetStatus($"Timing is off: {onCourse} competitor(s) on course. Impulses are not received until Timing is open again.", error: true); }
             });
             RefreshTiming();
-            if (timing.IsActive) { RetryTimingLater(); }
+            if (workspace.Timing?.IsActive == true) { RetryTimingLater(); }
         }
         finally { IsTimingBusy = false; }
     }

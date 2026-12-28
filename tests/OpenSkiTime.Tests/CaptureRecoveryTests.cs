@@ -602,7 +602,7 @@ public sealed class CaptureRecoveryTests : IDisposable
     }
 
     [Fact]
-    public async Task ClientRunChangeChecksTheWriterAgainBeforeFallingBackToStop()
+    public async Task ARefusedClientSwitchKeepsTheRunAndAnExplicitStopChecksTheWriterAgain()
     {
         await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
         var first = await TimingStorageTests.SeedAsync(workspace, PathFor("client-fallback.ost"), 1);
@@ -627,11 +627,15 @@ public sealed class CaptureRecoveryTests : IDisposable
         Assert.True(timing.IsHeld(0));
         Assert.True(timing.IsHeld(1));
         await service.StopFromClientAsync();
-        // A live source cannot switch into training input. A start reaches the helper between that refusal and the stop.
+        // A live source cannot switch into training input. A start reaches the helper before a separate stop request.
         var source = new BufferingSource { OnSecondDelivery = Page(Trigger(0, 10, 0, 1)) };
         await timing.StartAsync(source, AlgeOptions(), "Operator");
         await timing.ExpectAsync(0, null);
         await Assert.ThrowsAsync<TimingBlockedException>(() => service.OpenRunFromClientAsync(first, false, true));
+        Assert.Equal(1, source.Deliveries);
+        Assert.True(timing.IsReceiving);
+        Assert.Equal(second.Id, timing.ListId);
+        await Assert.ThrowsAsync<TimingBlockedException>(() => service.StopFromClientAsync());
         Assert.Equal(2, source.Deliveries);
         Assert.Equal(second.Id, timing.ListId);
         Assert.True(timing.IsReceiving);

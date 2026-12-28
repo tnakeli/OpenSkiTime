@@ -30,6 +30,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
 
     private readonly ConcurrentDictionary<Guid, Pending> _pending = new();
     private readonly SemaphoreSlim _admission = new(1, 1);
+    private TaskCompletionSource? _leavingTiming;
     private int _paused;
     private int _waiters;
     private DateTimeOffset Now => workspace.Environment.Clock.GetUtcNow();
@@ -131,7 +132,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
                 return previous.ContentHash == hash && previous.Command == request.Command ? Reply(id, previous)
                     : Error(id, ControlErrors.Invalid, "This request ID was already used with different content.");
             }
-            if (_timingWork is not null && request.Command != "timing.retry-storage") { return Busy(id); }
+            if ((_timingWork is not null || _leavingTiming is not null) && request.Command != "timing.retry-storage") { return Busy(id); }
             if (!localAction && !workspace.IsOpen) { return Error(id, ControlErrors.Blocked, "Open the event first."); }
             if (Volatile.Read(ref _paused) != 0) { return Busy(id); }
             var origin = new ChangeOrigin(client.Channel == "mcp" ? ChangeChannel.Mcp : ChangeChannel.Cli,
@@ -177,7 +178,9 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             }
             Check(change, context.Target.Generation, localAction: true);
             // The desktop needs to distinguish an operator click from a skipped approval.
-            await change.Save(context, ct);
+            if (change.Edit.Kind == EditorKind.Series || context.Command == "app.navigate")
+            { await SaveAcrossDeviceDrainAsync(change, context, ct); }
+            else { await change.Save(context, ct); }
             var result = workspace.Session.Series ?? previous;
             await localHistory!.AppendAsync(context, RequestEvent.Committed, Now, result?.Id, result?.Revision ?? 0, CancellationToken.None);
             return Reply(id, new(context.Command!, context.ContentHash, context.Origin.ConnectionId, RequestEvent.Committed, result?.Revision ?? 0));
@@ -197,6 +200,21 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SeriesFileException or OperationCanceledException)
         { return Unknown(id); }
+    }
+
+    // Keep the reservation through the desktop transition, but let a separate request retry storage.
+    // The local claim was written under admission, so duplicate IDs cannot repeat the transition.
+    private async Task SaveAcrossDeviceDrainAsync(PreparedChange change, CommandContext context, CancellationToken ct)
+    {
+        _leavingTiming = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _admission.Release();
+        try { await change.Save(context, ct); }
+        finally
+        {
+            await _admission.WaitAsync(CancellationToken.None);
+            _leavingTiming.TrySetResult();
+            _leavingTiming = null;
+        }
     }
 
     private async Task<ControlReply> SaveAsync(PreparedChange change, CommandContext context, CancellationToken ct)
@@ -284,6 +302,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         {
             var item = _pending.Values.FirstOrDefault(x => x.Card.Key == key);
             if (item is null) { return null; }
+            if (_leavingTiming is not null) { return Busy(item.Card.RequestId); }
             if (item.Card.Expires <= Now) { return await EndAsync(item, RequestEvent.Expired); }
             if (!approve) { return await EndAsync(item, RequestEvent.Rejected); }
             if (_timingWork is not null) { return Busy(item.Card.RequestId); }
@@ -334,6 +353,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         if (!await _admission.WaitAsync(0)) { return; }
         try
         {
+            if (_leavingTiming is not null) { return; }
             if (Volatile.Read(ref _paused) == 0) { ForgetOldLookups(); }
             foreach (var item in _pending.Values)
             {
@@ -352,7 +372,13 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         await _admission.WaitAsync();
         try
         {
-            if (_timingWork is { } timing) { await timing.Completion.Task; }
+            if (_leavingTiming is { } leaving)
+            {
+                _admission.Release();
+                await leaving.Task;
+                await _admission.WaitAsync();
+            }
+            if (_timingWork is { } timing) { await timing.ReplyAsync(CancellationToken.None); }
             await CancelLookupsAsync();
             foreach (var item in _pending.Values) { await EndAsync(item, RequestEvent.Lapsed); }
         }

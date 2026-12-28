@@ -241,6 +241,38 @@ public sealed class CaptureServiceTests : IDisposable
         Assert.Equal(device.Capture.Id, Assert.Single(saved.Packets).SessionId);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LeavingAfterAFailedPrimaryReconnectDrainsTheRemainingClocks(bool restart)
+    {
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var list = await TimingStorageTests.SeedAsync(workspace, Path.Combine(_root.FullName, "failed-primary.ost"), 1);
+        var settings = WithSupportingClocks();
+        var opened = false;
+        var service = new CaptureService(workspace, TimeProvider.System, (_, role) =>
+        {
+            if (role is not null) { return new SimulatorTimingSource(); }
+            if (opened) { throw new IOException("Primary device unplugged"); }
+            opened = true;
+            return restart ? new SimulatorTimingSource() : new EndedSource();
+        });
+        workspace.Session.TimingVisible = true;
+        await service.OpenRunFromClientAsync(list, true, true);
+        Assert.True((await service.StartAsync(list.Id, TimingRulesTests.Date, settings, true)).Started);
+        await Task.WhenAll(service.BackupClockTask, service.HandClockTask);
+        await TimingStorageTests.UntilAsync(() => service.RoleStatus(CaptureRole.A).Receiving == restart);
+        await Assert.ThrowsAsync<IOException>(() => service.ReconnectFromClientAsync(CaptureRole.A, restart, settings, TimingRulesTests.Date, true));
+        Assert.False(workspace.Timing!.IsActive);
+        Assert.True(service.HasLiveClocks);
+        workspace.Session.TimingVisible = false;
+        await service.StopAsync();
+        await Task.WhenAll(service.BackupClockTask, service.HandClockTask);
+        Assert.False(service.HasLiveClocks);
+        Assert.False(workspace.Auxiliary!.IsActive);
+        Assert.All((await workspace.ReadAuxiliaryTimingAsync(list.Id)).Sessions, session => Assert.True(session.Capture.CleanStop));
+    }
+
     [Fact]
     public async Task ReconnectingAnEndedHandDoesNotRestartItsPartnerAndRestartUsesTheOnCourseGuard()
     {

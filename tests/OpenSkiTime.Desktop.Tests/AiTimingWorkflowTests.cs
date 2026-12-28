@@ -129,11 +129,16 @@ public partial class DesktopWorkflowTests
             // A second window changed the saved settings while this window still has the old editors.
             var changed = devices.Load()! with { BackupWarnings = new(70, 120, 6) };
             new TimingPreferencesStore(local).Save(changed);
+            Assert.Equal(ControlErrors.Conflict, (await Send("open", await Args())).Error?.Code);
+            Assert.False(timing.IsActive);
             vm.BackupStartWarningMilliseconds = 80;
             Assert.False(vm.SaveTimingSettings());
             Assert.Equal(80, vm.BackupStartWarningMilliseconds);
             Assert.Equal(70, devices.Load()!.BackupWarnings.StartWarningMilliseconds);
             Assert.Equal(ControlErrors.Blocked, (await Configure(90)).Error?.Code);
+            Assert.Equal(ControlErrors.Blocked, (await Send("open", await Args())).Error?.Code);
+            Assert.Equal(ControlErrors.Blocked, (await Send("start", await Args())).Error?.Code);
+            Assert.False(timing.IsActive);
         }
         finally { Directory.Delete(root, true); }
     }

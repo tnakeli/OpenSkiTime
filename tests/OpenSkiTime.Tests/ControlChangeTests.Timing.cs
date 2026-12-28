@@ -1,7 +1,12 @@
 using System.Globalization;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using OpenSkiTime.AiControl;
 using OpenSkiTime.Application;
 using OpenSkiTime.Devices;
+using OpenSkiTime.Domain;
+using OpenSkiTime.Persistence;
+using OpenSkiTime.Reporting;
 using OpenSkiTime.Timing;
 using Xunit;
 
@@ -9,6 +14,90 @@ namespace OpenSkiTime.Tests;
 
 public sealed partial class ControlChangeTests
 {
+    [Theory]
+    [InlineData("app.navigate", EditorKind.Dialog)]
+    [InlineData("series.close", EditorKind.Series)]
+    public async Task StorageRecoveryCanEnterDuringALocalDeviceDrain(string command, EditorKind editor)
+    {
+        var client = new ControlHello(ControlProtocol.Version, Guid.NewGuid(), ControlProtocol.Build, "cli", "Synthetic", "1");
+        var inside = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var target = new CommandTarget(_workspace.Session.Generation, _workspace.Session.Series!.Id);
+        var count = 0;
+        Task<ControlReply> Submit(string verb, Guid id, Func<Task> save) =>
+            _requests.SubmitLocalAsync(client, new(id, verb, JsonSerializer.SerializeToElement(new { request_id = id })),
+                _ => Task.FromResult(new PreparedChange(target, RiskClass.Change, "Test", "Test", "Test",
+                    new(verb == command ? editor : EditorKind.Devices), (_, _) => save())));
+        var first = Guid.NewGuid();
+        var waiting = Submit(command, first, async () => { count++; inside.SetResult(); await release.Task; });
+        try
+        {
+            await inside.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(ControlErrors.Blocked, (await Submit(command, Guid.NewGuid(), () => Task.CompletedTask)).Error?.Code);
+            Assert.Equal(ControlErrors.OutcomeUnknown, (await Submit(command, first, () => Task.CompletedTask)).Error?.Code);
+            Assert.Null((await Submit("timing.retry-storage", Guid.NewGuid(), () => Task.CompletedTask)).Error);
+            Assert.Equal(1, count);
+        }
+        finally { release.TrySetResult(); }
+        Assert.Null((await waiting.WaitAsync(TimeSpan.FromSeconds(5))).Error);
+    }
+
+    [Fact]
+    public async Task AFailedClientSwitchLetsTheHostPauseWhileTheWriterKeepsTheBoundaryForRetry()
+    {
+        var path = Path.Combine(_root.FullName, "switch.ost");
+        var first = await TimingStorageTests.SeedAsync(_workspace, path, 1);
+        await _workspace.MarkRunStartedAsync(first.Id, (await _workspace.ReadAsync()).Revision, "Operator", TimingRulesTests.At);
+        var plan = FisStartOrder.SecondRun(first,
+            first.Plan.Entries.Select(x => new RunFinish(x.Entrant.CompetitorId, FinishStatus.Finished, 6000)).ToArray());
+        var second = (await _workspace.SaveStartListAsync(new(plan, (await _workspace.ReadAsync()).Revision, "Operator", "Run 2",
+            TimingRulesTests.At, TimingReplay.InputVersion(await _workspace.ReadTimingAsync(first.Id))))).Revisions.Single(x => x.Plan.RunNumber == 2);
+        var service = new CaptureService(_workspace, TimeProvider.System, (_, _) => new SimulatorTimingSource());
+        _workspace.Session.TimingVisible = true;
+        await service.OpenRunFromClientAsync(first, true, true);
+        var timing = _workspace.Timing!;
+        await timing.StartAsync(new SimulatorTimingSource(), new("Sim", "Synthetic", TimingRulesTests.Date, Simulation: true), "Operator");
+        var decoders = new AlgeDecoderFactory();
+        var reads = new ReadDispatcher(_workspace, decoders, new SqliteAuditTrailReader(decoders), _ => new DesktopStatus(),
+            ReportStatusService.GetStatus, () => _requests);
+        var dispatcher = new ControlDispatcher(_workspace, reads, () => _requests, capture: service,
+            timingControl: async (request, ct) => await service.OpenRunFromClientAsync(request.List!, false, true, ct));
+        var client = new ControlHello(ControlProtocol.Version, Guid.NewGuid(), ControlProtocol.Build, "cli", "Synthetic", "1");
+        var competition = first.Plan.Competition.ShortLabel;
+        var list = second.Id;
+        var id = Guid.NewGuid();
+        var state = await dispatcher.ExecuteAsync(client, new(Guid.NewGuid(), "timing.state",
+            JsonSerializer.SerializeToElement(new { competition, run = 2, list })), CancellationToken.None);
+        Assert.Null(state.Error);
+        var request = new ControlRequest(id, "timing.open",
+            JsonSerializer.SerializeToElement(new { request_id = id, basis = state.Basis, competition, run = 2, list }));
+        await using var sql = new SqliteConnection($"Data Source={path};Pooling=False");
+        await sql.OpenAsync();
+        using var command = sql.CreateCommand();
+        command.CommandText = "CREATE TRIGGER FailSwitch BEFORE INSERT ON TimingCaptures BEGIN SELECT RAISE(ABORT, 'Injected'); END;";
+        await command.ExecuteNonQueryAsync();
+        try
+        {
+            var change = dispatcher.ExecuteAsync(client, request, CancellationToken.None);
+            await TimingStorageTests.UntilAsync(() => timing.Fault is not null || change.IsCompleted);
+            Assert.Equal(ControlErrors.OutcomeUnknown, (await change.WaitAsync(TimeSpan.FromSeconds(5))).Error?.Code);
+            Assert.NotNull(timing.Fault);
+            Assert.Equal(first.Id, timing.ListId);
+            await _requests.PauseAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            _requests.Resume();
+        }
+        finally
+        {
+            command.CommandText = "DROP TRIGGER FailSwitch";
+            await command.ExecuteNonQueryAsync();
+            await service.RetryStorageAsync(CaptureRole.A);
+        }
+        Assert.Null((await _requests.WaitAsync(id, TimeSpan.FromSeconds(5))).Error);
+        Assert.Equal(second.Id, timing.ListId);
+        await service.StopForCloseAsync();
+        Assert.Single((await _workspace.ReadTimingAsync(second.Id)).Sessions);
+    }
+
     [Fact]
     public async Task TimingDevicesRejectSecretFieldsMissingChannelsAndProtectedReplayPaths()
     {

@@ -34,6 +34,7 @@ public sealed partial class MainViewModel
             var stamp = request.Stamp!;
             if (opening)
             {
+                var saved = SavedCaptureSettings();
                 var race = Competitions.FirstOrDefault(x => x.Id == target.CompetitionId) ?? throw new SeriesConflictException();
                 timing.ReadSnapshot(out var version);
                 if (version != stamp.RunSelection || timing.PositionVersion != stamp.PositionVersion)
@@ -41,10 +42,10 @@ public sealed partial class MainViewModel
                 _openingTimingRun = true;
                 try
                 {
-                    await ShowTimingRunAsync(new(race, target.Run!.Value), request, ct);
+                    await ShowTimingRunAsync(new(race, target.Run!.Value), request, saved, ct);
                     if (!IsTimingSection || timing.ListId != operation.ListId) { throw new SeriesConflictException(); }
                     await TimingListeningTask;
-                    if (!timing.IsActive) { await StartFromClientAsync(request.List!, required: false); }
+                    if (!timing.IsActive) { await StartFromClientAsync(request.List!, saved, required: false); }
                 }
                 finally { _openingTimingRun = false; }
                 return;
@@ -62,7 +63,7 @@ public sealed partial class MainViewModel
                     break;
                 case TimingAction.Start:
                     if (timing.IsActive) { throw new TimingBlockedException("Timing is already active. Check the clock state."); }
-                    await StartFromClientAsync(request.List!, required: true);
+                    await StartFromClientAsync(request.List!, SavedCaptureSettings(), required: true);
                     break;
                 case TimingAction.Stop:
                     await Capture.StopFromClientAsync(ct);
@@ -90,20 +91,36 @@ public sealed partial class MainViewModel
         });
     }
 
-    private CaptureSettings? SavedCaptureSettings() => timingPreferencesStore?.Load() is { } configuration
-        ? new(configuration) { SavedCredentialsOnly = true } : null;
+    private CaptureSettings? SavedCaptureSettings()
+    {
+        CheckDeviceEditors();
+        var saved = timingPreferencesStore?.Load();
+        if (!TimingPreferencesStore.Matches(saved, _savedTimingPreferences)) { throw new SeriesConflictException(); }
+        return saved is null ? null : new(saved) { SavedCredentialsOnly = true };
+    }
 
-    private async Task StartFromClientAsync(StartListRevision list, bool required)
+    private async Task StartFromClientAsync(StartListRevision list, CaptureSettings? settings, bool required)
     {
         _timingRetryAt = long.MaxValue;
-        if (SavedCaptureSettings() is not { } settings)
+        if (settings is null)
         {
             if (required) { throw new TimingBlockedException("Save the timing devices in Settings first."); }
             SetTimingProblem("Choose and save the timing devices in Settings.");
             return;
         }
-        var result = await Capture.StartAsync(list.Id, workspace.Timing?.LastCaptureOptions?.DeviceDate ?? list.Plan.Competition.Date,
-            settings, FollowTimingOrder);
+        CaptureStart result;
+        try
+        {
+            result = await Capture.StartAsync(list.Id, workspace.Timing?.LastCaptureOptions?.DeviceDate ?? list.Plan.Competition.Date,
+                settings, FollowTimingOrder);
+        }
+        catch (DomainValidationException ex) when (!required)
+        {
+            // Opening succeeded. As in the operator view, report why the clock cannot start here.
+            SetTimingProblem(ex.Message);
+            RefreshTiming();
+            return;
+        }
         SetTimingProblem(result.Problem, result.CanSetAside);
         if (!result.Started && required) { throw new TimingBlockedException("Timing could not start. Check the devices in OpenSkiTime."); }
         ConfigureTimingCheckpoints();

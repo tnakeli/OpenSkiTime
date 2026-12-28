@@ -324,7 +324,8 @@ public sealed partial class MainViewModel
 
     internal const string DeviceMemoryWaitMessage = "The timing device is sending its memory (printing). The run changes when the printout has ended.";
 
-    private async Task ShowTimingRunAsync(DrawDestination destination, TimingControl? request = null, CancellationToken ct = default)
+    private async Task ShowTimingRunAsync(DrawDestination destination, TimingControl? request = null, CaptureSettings? saved = null,
+        CancellationToken ct = default)
     {
         EnsureDeskClean();
         // Timing that was left a moment ago has stopped before the run is read again.
@@ -354,11 +355,11 @@ public sealed partial class MainViewModel
             { IntermediateCount = TimingCompetition.Values.IntermediateCount } } };
         // Capture that stays open into another run gives that race the configured intermediates, as starting timing does,
         // so its intermediate impulses are timed rather than ignored.
-        if (timing.IsActive && _timingConfigured)
+        if (timing.IsActive && (request is null ? _timingConfigured : saved is not null))
         {
             try
             {
-                await Capture.ConfigureActiveRunAsync(list.Id, new(PrimaryTimingRoles.Select(x => x.ToAssignment()).ToArray()));
+                await Capture.ConfigureActiveRunAsync(list.Id, saved?.Configuration ?? new(PrimaryTimingRoles.Select(x => x.ToAssignment()).ToArray()));
             }
             catch (DomainValidationException ex) { SetTimingProblem(ex.Message); }
         }
