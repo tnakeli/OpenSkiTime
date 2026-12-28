@@ -83,6 +83,7 @@
   <Thickness x:Key="PageInset">12,8,12,8</Thickness>
   <Thickness x:Key="SectionInset">16,12</Thickness>
   <Thickness x:Key="CardInset">16,12,16,14</Thickness>
+  <Thickness x:Key="ExampleInset">10,5</Thickness>
   <x:Double x:Key="FormGap">10</x:Double>
   <!-- Gaps between the stacked parts of a full-height view (competitors), where a collapsed part leaves no gap. -->
   <Thickness x:Key="StackGapBelow">0,0,0,8</Thickness>

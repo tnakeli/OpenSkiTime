@@ -250,36 +250,57 @@
    </TabItem>
    <TabItem Header="AI control">
     <StackPanel Classes="tabPage">
-     <Border Classes="card">
-      <StackPanel Spacing="{DynamicResource FormGap}">
-       <Grid Classes="cardHeader"><TextBlock Text="Local access to race data" Classes="cardTitle"/></Grid>
-       <TextBlock Text="Allow programs running under your account to read saved race data and follow live timing through the CLI or MCP." TextWrapping="Wrap"/>
-       <TextBlock Classes="supportingText" TextWrapping="Wrap"
-                  Text="Your AI client may send personal data to its provider. Check its privacy settings before enabling access. You are responsible for the data you share."/>
-       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <TextBlock Text="Pseudonyms hide names and clubs in CLI and MCP replies. Bibs and results can still identify people. Files you share directly are outside this setting. Switching renews the window ID."
-                   TextWrapping="Wrap" VerticalAlignment="Center"/>
-        <Button Grid.Column="1" Name="ToggleAiPseudonymsButton" Content="{Binding Views.Control.PseudonymsAction}" Command="{Binding Views.Control.ToggleAiPseudonymsCommand}"/>
-       </Grid>
-       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <StackPanel VerticalAlignment="Center">
-         <TextBlock Name="AiControlStatusText" Text="{Binding Views.Control.AiControlStatus}" TextWrapping="Wrap"/>
-         <SelectableTextBlock Text="{Binding Views.Control.AiControlInstance}" IsVisible="{Binding Views.Control.AiControlEnabled}" Classes="supportingText"/>
+     <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+      <Border Classes="card">
+       <StackPanel Spacing="{DynamicResource FormGap}">
+        <Grid Classes="cardHeader"><TextBlock Text="Access for local programs" Classes="cardTitle"/></Grid>
+        <TextBlock Text="Your AI provider may receive race data. Bibs and results can still identify people."
+                   Classes="supportingText" TextWrapping="Wrap"/>
+        <StackPanel IsEnabled="{Binding !Views.Control.RetryDisable}">
+         <local:AccessCheckBox Name="ToggleAiPseudonymsButton" Content="Use pseudonyms for competitors and clubs"
+                               IsChecked="{Binding Views.Control.AiPseudonyms, Mode=OneWay}" Command="{Binding Views.Control.ToggleAiPseudonymsCommand}"/>
+         <local:AccessCheckBox Name="ToggleAiControlButton" Content="Allow read access"
+                               IsChecked="{Binding Views.Control.AiControlEnabled, Mode=OneWay}" Command="{Binding Views.Control.ToggleAiControlCommand}"/>
+         <local:AccessCheckBox Name="ToggleAiChangesButton" Content="Allow changes"
+                               IsVisible="{Binding Views.Control.AiControlEnabled}"
+                               IsChecked="{Binding Views.Control.AiChangesEnabled, Mode=OneWay}" Command="{Binding Views.Control.ToggleAiChangesCommand}"/>
+         <local:AccessCheckBox Name="ToggleAiApprovalsButton" Content="Skip optional approvals"
+                               IsVisible="{Binding Views.Control.AiChangesEnabled}"
+                               IsChecked="{Binding Views.Control.SkipApprovals, Mode=OneWay}" Command="{Binding Views.Control.ToggleAiApprovalsCommand}"/>
+         <TextBlock Text="Skipping approvals allows deletions and redraws without asking. Timing reports still need your approval."
+                    IsVisible="{Binding Views.Control.AiChangesEnabled}" Classes="supportingText" TextWrapping="Wrap"/>
         </StackPanel>
-        <Button Grid.Column="1" Name="ToggleAiControlButton" Classes="primaryAction" Content="{Binding Views.Control.AiControlAction}" Command="{Binding Views.Control.ToggleAiControlCommand}"/>
-       </Grid>
-       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding Views.Control.AiControlEnabled}">
-        <TextBlock Text="Programs with change access can edit saved race data. Approvals for irreversible actions are on by default."
-                   TextWrapping="Wrap" VerticalAlignment="Center"/>
-        <Button Grid.Column="1" Name="ToggleAiChangesButton" Content="{Binding Views.Control.ChangesAction}" Command="{Binding Views.Control.ToggleAiChangesCommand}"/>
-       </Grid>
-       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding Views.Control.AiChangesEnabled}">
-        <TextBlock Text="Skipping approvals lets a client remove a competition or redraw a list without asking. Timing report certification always requires your approval."
-                   TextWrapping="Wrap" VerticalAlignment="Center"/>
-        <Button Grid.Column="1" Name="ToggleAiApprovalsButton" Content="{Binding Views.Control.ApprovalsAction}" Command="{Binding Views.Control.ToggleAiApprovalsCommand}"/>
-       </Grid>
+        <TextBlock Name="AiControlStatusText" Text="{Binding Views.Control.AiControlStatus}" TextWrapping="Wrap" Classes="supportingText"/>
+        <Button Name="RetryAiDisableButton" Content="Save access as off" Classes="primaryAction" IsVisible="{Binding Views.Control.RetryDisable}"
+                Command="{Binding Views.Control.ToggleAiControlCommand}"/>
+       </StackPanel>
+      </Border>
+      <Border Grid.Column="1" Classes="card">
+       <StackPanel Spacing="{DynamicResource FormGap}">
+        <Grid Classes="cardHeader"><TextBlock Text="Connect an AI assistant (MCP)" Classes="cardTitle"/></Grid>
+        <TextBlock Text="Allow read access, then send this to Codex or Claude Code." TextWrapping="Wrap"/>
+        <Border Classes="subtleSurface" Padding="{DynamicResource ExampleInset}" MinHeight="{DynamicResource ControlHeight}">
+         <SelectableTextBlock Name="AiSetupPrompt" VerticalAlignment="Center" TextWrapping="Wrap"
+                              Text="Set up OpenSkiTime AI from github.com/tnakeli/openskitime-ai."/>
+        </Border>
+        <WrapPanel Classes="links">
+         <HyperlinkButton Name="AiSetupLink" Content="Setup guide and skills on GitHub" NavigateUri="https://github.com/tnakeli/openskitime-ai"/>
+        </WrapPanel>
+        <Grid Classes="cardHeader"><TextBlock Text="Use the command line (CLI)" Classes="cardTitle"/></Grid>
+        <TextBlock Text="Allow read access, then run this in PowerShell from OpenSkiTime’s Cli folder." TextWrapping="Wrap"/>
+        <Border Classes="subtleSurface" Padding="{DynamicResource ExampleInset}" MinHeight="{DynamicResource ControlHeight}">
+         <SelectableTextBlock Name="AiCliExample" VerticalAlignment="Center" FontFamily="{DynamicResource TimeFontFamily}" Text=".\openskitime.exe doctor"/>
+        </Border>
+       </StackPanel>
+      </Border>
+     </Grid>
+     <Expander Name="AiWindowDetails" Header="Using more than one OpenSkiTime window?" HorizontalAlignment="Stretch"
+               IsVisible="{Binding Views.Control.AiControlEnabled}">
+      <StackPanel Spacing="{DynamicResource FormGap}">
+       <TextBlock Text="To use this window, give your assistant its window ID." TextWrapping="Wrap"/>
+       <SelectableTextBlock Name="AiWindowId" Text="{Binding Views.Control.AiControlInstance}"/>
       </StackPanel>
-     </Border>
+     </Expander>
     </StackPanel>
    </TabItem>
    <!-- About stays the last tab; add new tabs above it (SettingsViewModel.AboutSettingsTab, MainWindow.SettingsTabs). -->
