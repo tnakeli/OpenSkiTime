@@ -141,6 +141,52 @@ public sealed partial class CompetitorGridRow : ObservableObject
         RestoreAll();
     }
 
+    // Keep the row, its editor and the exact text of unfinished fields, even an invalid year.
+    internal void RefreshSaved(CompetitorDetails incoming, CompetitorFisPoints? points, Action<string, string, string, Action> conflict)
+    {
+        if (SavedValues is not { } old || Id != incoming.Id) { throw new InvalidOperationException("The saved competitor changed."); }
+        var saved = incoming.Values;
+        void Field(string name, string? before, string draft, string? after, Action<string> assign)
+        {
+            before ??= "";
+            after ??= "";
+            if (before == after || draft == after) { return; }
+            if (draft == before) { assign(after); }
+            else { conflict(name, draft, after, () => assign(after)); }
+        }
+        Field("Surname", old.Surname, Surname, saved.Surname, x => Surname = x);
+        Field("First name", old.FirstName, FirstName, saved.FirstName, x => FirstName = x);
+        Field("Birth year", old.BirthYear?.ToString(CultureInfo.InvariantCulture), BirthYearText,
+            saved.BirthYear?.ToString(CultureInfo.InvariantCulture), x => BirthYearText = x);
+        Field("Gender", GenderLabels.Format(old.Gender), GenderText, GenderLabels.Format(saved.Gender), x => GenderText = x);
+        Field("Nation", old.Nation, Nation, saved.Nation, x => Nation = x);
+        Field("Club", old.Club, Club, saved.Club, x => Club = x);
+        var codeChanged = IsFederationCodeChanged;
+        Field("Code", old.FederationCode, FederationCode, saved.FederationCode, x => FederationCode = x);
+        if (points != SavedFisPoints || old.FederationCode != saved.FederationCode)
+        {
+            void UsePoints() => SetFisPoints(points, saved.FederationCode ?? "");
+            if (!codeChanged && !IsFisPointsChanged) { UsePoints(); }
+            else if (points != FisPoints)
+            {
+                conflict("FIS points", MainViewModel.DescribePoints(FisPoints) ?? "None",
+                    MainViewModel.DescribePoints(points) ?? "None", UsePoints);
+            }
+        }
+        SavedValues = saved;
+        SavedFisPoints = points;
+        NotifyDraftChanged();
+    }
+
+    internal void KeepAsNew()
+    {
+        Id = null;
+        SavedValues = null;
+        SavedFisPoints = null;
+        foreach (var choice in GridEntries) { choice.ResetOriginal(false, null); }
+        NotifyDraftChanged();
+    }
+
     public void RestoreAll()
     {
         if (SavedValues is { } values)

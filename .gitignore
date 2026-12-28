@@ -67,6 +67,7 @@ Thumbs.db
 *.ost-wal
 *.ost-shm
 *.capture.lock
+*.live.lock
 
 # Device traces and optional vendor SDK/driver downloads belong outside the repository.
 timing-captures/

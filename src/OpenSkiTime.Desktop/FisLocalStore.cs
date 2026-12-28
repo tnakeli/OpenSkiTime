@@ -1,4 +1,4 @@
-using System.Net;
+using OpenSkiTime.Application;
 
 namespace OpenSkiTime.Desktop;
 
@@ -26,9 +26,19 @@ public sealed class FisLocalStore
         _archivePath = Path.Combine(directory, "fis-points-list.zip");
     }
 
-    public byte[]? LoadList() => File.Exists(_archivePath) ? File.ReadAllBytes(_archivePath) : null;
+    public byte[]? LoadList()
+    {
+        var archive = new FileInfo(_archivePath);
+        if (!archive.Exists) { return null; }
+        if (archive.Length > 40_000_000 || archive.LinkTarget is not null) { throw new IOException("Check the cached FIS list."); }
+        return File.ReadAllBytes(_archivePath);
+    }
 
-    public async Task SaveListAsync(byte[] bytes)
+    public Task SaveListAsync(byte[] bytes) => StoreAsync(bytes, false, null);
+
+    internal Task SaveCheckedListAsync(byte[] bytes, string? expected) => StoreAsync(bytes, true, expected);
+
+    private async Task StoreAsync(byte[] bytes, bool check, string? expected)
     {
         var directory = Path.GetDirectoryName(_archivePath)!;
         Directory.CreateDirectory(directory);
@@ -36,7 +46,10 @@ public sealed class FisLocalStore
         try
         {
             await File.WriteAllBytesAsync(temporary, bytes);
-            File.Move(temporary, _archivePath, overwrite: true);
+            // Serialize the final check and atomic rename across desktop windows, including manual downloads.
+            using var guard = new FileStream(_archivePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            if (check && FisPointsListReader.ArchiveId(LoadList()) != expected) { throw new SeriesConflictException(); }
+            File.Move(temporary, _archivePath, overwrite: !check || expected is not null);
         }
         finally { if (File.Exists(temporary)) { File.Delete(temporary); } }
     }
@@ -84,41 +97,5 @@ public sealed class FisLocalStore
         public string? Read() => _value;
         public void Save(string key) => _value = key;
         public void Remove() => _value = null;
-    }
-}
-public sealed class FisPointsDownloader(HttpClient client)
-{
-    public async Task<byte[]> DownloadAsync(DateOnly effectiveDate, string apiKey, CancellationToken cancellationToken = default)
-    {
-        var date = effectiveDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-        using var request = new HttpRequestMessage(HttpMethod.Get,
-            $"https://api.fis-ski.com/data-feeds/fis-points-lists/normal/AL/download?effectiveDate={date}");
-        request.Headers.Accept.ParseAdd("application/octet-stream");
-        if (!request.Headers.TryAddWithoutValidation("X-CSRF-TOKEN", apiKey))
-        {
-            throw new IOException("The saved FIS API key cannot be sent as a request header.");
-        }
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        if (response.StatusCode != HttpStatusCode.OK)
-        {
-            throw new IOException($"FIS download failed (HTTP {(int)response.StatusCode}). Check the API key and date.");
-        }
-        if (response.Content.Headers.ContentLength is > 40_000_000)
-        {
-            throw new IOException("FIS download is unexpectedly large.");
-        }
-        await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var output = new MemoryStream();
-        var buffer = new byte[81920];
-        int read;
-        while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
-        {
-            if (output.Length + read > 40_000_000)
-            {
-                throw new IOException("FIS download is unexpectedly large.");
-            }
-            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-        }
-        return output.ToArray();
     }
 }

@@ -1,12 +1,16 @@
 using System.IO.Pipes;
+using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using OpenSkiTime.AiControl;
 using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
 using OpenSkiTime.Devices;
+using OpenSkiTime.Domain;
 using OpenSkiTime.Persistence;
 using Xunit;
 
@@ -14,6 +18,811 @@ namespace OpenSkiTime.Tests;
 
 public partial class DesktopWorkflowTests
 {
+    private static async Task<ControlReply> ControlCall(string local, string name, object? args = null, Guid? requestId = null)
+    {
+        var target = Assert.Single(InstanceRecord.ReadAll(local));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var pipe = new NamedPipeClientStream(".", target.Pipe, PipeDirection.InOut,
+            PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
+        await pipe.ConnectAsync(timeout.Token);
+        var wire = new MessageChannel(pipe);
+        var json = ControlJson.Default;
+        await wire.WriteAsync(new(target.Protocol, target.Instance, ControlProtocol.Build, "mcp", "Synthetic", "1"),
+            json.ControlHello, 4096, timeout.Token);
+        var welcome = await wire.ReadAsync(json.ControlWelcome, 4096, TimeSpan.FromSeconds(5), timeout.Token);
+        Assert.Null(welcome!.Error);
+        var id = requestId ?? Guid.NewGuid();
+        await wire.WriteAsync(new(id, name, args is null ? null : JsonSerializer.SerializeToElement(args)), json.ControlRequest,
+            ControlProtocol.MaxRequestBytes, timeout.Token);
+        var answer = await wire.ReadAsync(json.ControlReply, ControlProtocol.MaxReplyBytes, TimeSpan.FromSeconds(5), timeout.Token);
+        Assert.Equal(id, answer!.Id);
+        return answer;
+    }
+
+    [AvaloniaFact]
+    public async Task AiControlDrawRefreshesTheDisplayedRunAndCannotDiscardEditedBlocks()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var path = Path.Combine(root, "race.ost");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            await using var other = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var date = new DateOnly(2026, 12, 1);
+            var initial = await other.CreateAsync(path, new("Example", "Test", "Test", date, date, "FIN", "2026/27"));
+            var saved = await other.SaveCompetitionAsync(null, new("Club", "SL", date, Discipline.Slalom, RaceType.Club, 2, 0), initial.Revision);
+            var competition = saved.Competitions[0].Id;
+            await other.SaveDeskRowAsync(null, new("Synthetic", "Athlete", 2005, "990301", "FIN", null, Gender.Female),
+                competition, true, null, saved.Revision);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.LoadUiPreferences();
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            async Task<ControlReply> Navigate(string view, int run)
+            {
+                var id = Guid.NewGuid();
+                var basis = (await ControlCall(local, "app.status")).Basis;
+                return await ControlCall(local, "app.navigate", new { request_id = id, basis, view, competition, run }, id);
+            }
+            Assert.Null((await Navigate("StartLists", 1)).Error);
+            Assert.True(vm.IsDrawSection);
+            Assert.Null(vm.DrawRevision);
+            async Task<ControlReply> Draw(string command)
+            {
+                var id = Guid.NewGuid();
+                var preview = await ControlCall(local, "startlists.preview", new { competition, run = 1 });
+                Assert.Null(preview.Error);
+                return await ControlCall(local, command, new { request_id = id, basis = preview.Basis, competition, run = 1 }, id);
+            }
+            Assert.Null((await Draw("startlists.prepare")).Error);
+            await vm.RefreshSavedDataAsync();
+            var drawn = Assert.IsType<StartListRevision>(vm.DrawRevision);
+            Assert.Single(vm.DrawEntries);
+            Assert.Equal(ControlErrors.ApprovalRequired, (await Draw("startlists.redraw")).Error?.Code);
+            vm.RefreshApproval();
+            Assert.NotNull(vm.Approval);
+            vm.DrawBlocks[0].FirstBib = "44";
+            Assert.Equal(ControlErrors.Blocked, (await Draw("startlists.redraw")).Error?.Code);
+            Assert.NotNull(workspace.Session.Edits.Blocking(new(EditorKind.StartList, Competition: competition)));
+            await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
+            Assert.Null(vm.Approval);
+            Assert.Equal(drawn.Id, Assert.Single((await workspace.ReadStartListsAsync(competition)).Revisions).Id);
+            Assert.Equal("44", vm.DrawBlocks[0].FirstBib);
+            Assert.Equal(ControlErrors.Blocked, (await Navigate("StartLists", 1)).Error?.Code);
+            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(saved.Competitions[0], 1));
+            await other.MarkRunStartedAsync(drawn.Id, (await other.ReadAsync()).Revision, "Starter", DateTimeOffset.UtcNow);
+            await vm.RefreshSavedDataAsync();
+            Assert.Null((await Navigate("RunInput", 2)).Error);
+            Assert.Equal(2, vm.DrawRun);
+            Assert.True(vm.IsResultInputOpen);
+            Assert.True(await vm.PrepareWindowCloseAsync());
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task AiControlPointsUseTheSavedKeyAndRefreshTheOfflineListWithoutExposingTheArchive()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            var calls = 0;
+            var bytes = SyntheticFisArchive();
+            using var http = new HttpClient(new CalendarUiHandler(request =>
+            {
+                Interlocked.Increment(ref calls);
+                Assert.Equal("api.fis-ski.com", request.RequestUri!.Host);
+                Assert.Equal("synthetic-key", Assert.Single(request.Headers.GetValues("X-CSRF-TOKEN")));
+                return new(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+            }));
+            var cache = new FisLocalStore(local, new CalendarTestCredential());
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: cache, informationHttp: http);
+            vm.LoadUiPreferences();
+            vm.FisApiKeyInput = "unsaved";
+            var id = Guid.NewGuid();
+            var basis = (await ControlCall(local, "app.status")).Basis;
+            Assert.Null((await ControlCall(local, "points.download", new { request_id = id, basis, date = "2026-09-24" }, id)).Error);
+            Assert.Null((await ControlCall(local, "requests.wait", new { request_id = id, seconds = 3 }, id)).Error);
+            var page = await ControlCall(local, "lookups.show", new { operation = id });
+            Assert.Null(page.Error);
+            Assert.DoesNotContain("synthetic-key", page.Result!.Value.GetRawText());
+            Assert.DoesNotContain("123456", page.Result!.Value.GetRawText());
+            Assert.Null(cache.LoadList());
+            var save = Guid.NewGuid();
+            var result = await ControlCall(local, "points.store", new { request_id = save, basis = page.Basis, operation = id }, save);
+            Assert.Null(result.Error);
+            Assert.Equal(bytes, cache.LoadList());
+            Assert.Contains("1327", vm.FisListDisplay);
+            vm.FisSearchText = "123456";
+            Assert.Single(vm.FisSearchResults);
+            Assert.Null((await ControlCall(local, "points.search", new { search = "123456" })).Error);
+            Assert.Equal(1, calls);
+            var other = new FisLocalStore(local, new CalendarTestCredential());
+            var expected = FisPointsListReader.ArchiveId(bytes);
+            await other.SaveListAsync([1, 2, 3]);
+            await Assert.ThrowsAsync<SeriesConflictException>(() => cache.SaveCheckedListAsync(bytes, expected));
+            Assert.Equal(new byte[] { 1, 2, 3 }, other.LoadList());
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task AiControlForerunnersRefreshTheOpenTimingViewAndRespectTheOperatorsDraft()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            var (workspace, vm) = await CreateTimingRunAsync(root, uiPreferencesStore: preferences);
+            await using var lifetime = workspace;
+            using var window = vm;
+            vm.LoadUiPreferences();
+            async Task<ControlReply> Add(string letter)
+            {
+                var race = new { competition = "SL" };
+                var basis = (await ControlCall(local, "raceinfo.show", race)).Basis;
+                var id = Guid.NewGuid();
+                return await ControlCall(local, "raceinfo.forerunner",
+                    new { request_id = id, basis, race.competition, run = 1, action = "add", letter }, id);
+            }
+            Assert.Null((await Add("A")).Error);
+            await vm.RefreshSavedDataAsync();
+            vm.RefreshTiming();
+            Assert.Equal("Forerunners: A", vm.ForerunnerSummary);
+            Assert.Equal("A", Assert.Single(vm.TimingForerunners).Letter);
+            Assert.Equal("F · A", vm.AtStartRows[^1].BibText);
+            vm.ShowForerunnerEditor = true;
+            vm.TimingForerunners[0].FirstName = "Draft";
+            Assert.Equal(ControlErrors.Blocked, (await Add("B")).Error?.Code);
+            Assert.Equal("Draft", Assert.Single(vm.TimingForerunners).FirstName);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task AiControlFileCommandsUpdateTheRunningWindowAndCannotLeaveTimingOrDiscardEdits()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var path = Path.Combine(root, "first.ost");
+            var local = Path.Combine(root, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.LoadUiPreferences();
+            async Task<string> Status() => (await ControlCall(local, "app.status")).Basis!;
+            async Task<ControlReply> Navigate(string view)
+            {
+                var id = Guid.NewGuid();
+                return await ControlCall(local, "app.navigate", new { request_id = id, basis = await Status(), view }, id);
+            }
+            var create = Guid.NewGuid();
+            var values = new { request_id = create, basis = await Status(), path, name = "First", location = "Place", organizer = "Club",
+                nation = "FIN", season = "2026/27", start_date = "2026-12-01", end_date = "2026-12-02" };
+            var made = await ControlCall(local, "series.create", values, create);
+            Assert.Null(made.Error);
+            Assert.True(vm.IsOpen);
+            Assert.Equal("First", vm.Name);
+            Assert.Equal(path, vm.FileLabel);
+            Assert.NotEmpty(vm.CategoryRules);
+            Assert.Null((await Navigate("Competitions")).Error);
+            Assert.True(vm.IsCompetitionEditing);
+            Assert.Empty(vm.CompetitionName);
+            vm.CompetitionRunCount = 1;
+            Assert.Equal(ControlErrors.Blocked, (await Navigate("Series")).Error?.Code);
+            Assert.Equal(1, vm.CompetitionRunCount);
+            vm.CompetitionRunCount = 2;
+            vm.CompetitionTdLastName = "Synthetic";
+            var unsaved = new { request_id = Guid.NewGuid(), basis = await Status(), series = workspace.Session.Series!.Id };
+            Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.close", unsaved, unsaved.request_id)).Error?.Code);
+            Assert.Equal("Synthetic", vm.CompetitionTdLastName);
+            vm.CompetitionTdLastName = "";
+            Assert.Null((await Navigate("Competitors")).Error);
+            Assert.True(vm.IsCompetitorsSection);
+            vm.SetDialogOpen(true);
+            Assert.Equal(ControlErrors.Blocked, (await Navigate("Settings")).Error?.Code);
+            Assert.True(vm.IsCompetitorsSection);
+            vm.SetDialogOpen(false);
+            Assert.Null((await Navigate("Series")).Error);
+            Assert.True(vm.IsSeriesSection);
+            var series = workspace.Session.Series!.Id;
+            var copy = Path.Combine(root, "copy.ost");
+            var backup = new { request_id = Guid.NewGuid(), path = copy, basis = await Status(), series };
+            Assert.Null((await ControlCall(local, "series.backup", backup, backup.request_id)).Error);
+            var bytes = await File.ReadAllBytesAsync(copy);
+            var overwrite = backup with { request_id = Guid.NewGuid() };
+            Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.backup", overwrite, overwrite.request_id)).Error?.Code);
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(copy));
+            var close = new { request_id = Guid.NewGuid(), basis = await Status(), series };
+            vm.Name = "Unsaved";
+            Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.close", close, close.request_id)).Error?.Code);
+            Assert.Equal("Unsaved", vm.Name);
+            vm.Name = "First";
+            vm.ActiveSection = WorkspaceSection.Timing;
+            Assert.Equal(ControlErrors.Blocked, (await Navigate("Competitors")).Error?.Code);
+            var open = new { request_id = Guid.NewGuid(), path = copy, basis = await Status() };
+            Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.open", open, open.request_id)).Error?.Code);
+            Assert.True(vm.IsTimingSection);
+            Assert.Equal(path, workspace.FilePath);
+            vm.ActiveSection = WorkspaceSection.Series;
+            Assert.Null((await ControlCall(local, "series.close", close, close.request_id)).Error);
+            Assert.False(vm.IsOpen);
+            Assert.False(workspace.IsOpen);
+            var reopen = open with { request_id = Guid.NewGuid(), basis = await Status() };
+            Assert.Null((await ControlCall(local, "series.open", reopen, reopen.request_id)).Error);
+            Assert.Equal(copy, vm.FileLabel);
+            Assert.Equal("First", vm.Name);
+            Assert.False(vm.ChangingEventFromClient);
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task AiControlTestImportReopensTheEventAndCanRecoverTheOriginalReceipt()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            var path = Path.Combine(root, "event.ost");
+            var date = new DateOnly(2026, 3, 21);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            await workspace.CreateAsync(path, new("Synthetic", "Slope", "Club", date, date, "FIN", "2025/26"));
+            using var vm = new MainViewModel(workspace,
+                new FileDialogsStub { OpenPath = path, NewPath = path, BackupPath = path + ".backup" },
+                uiPreferencesStore: preferences, recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.LoadUiPreferences();
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.ShowSeriesCommand.ExecuteAsync(null);
+            var generation = workspace.Session.Generation;
+            var file = SkiAlpProTestEvent.TwoRuns().Write(Path.Combine(root, "source"));
+            var input = new { path = file, scope = "Run1Starters" };
+            Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "skialp.preview", input)).Error?.Code);
+            vm.AdvancedMode = true;
+            var read = await ControlCall(local, "skialp.preview", input);
+            Assert.Null(read.Error);
+            var id = Guid.NewGuid();
+            var args = new { request_id = id, basis = read.Basis, input.path, input.scope };
+            Assert.Equal(ControlErrors.ApprovalRequired, (await ControlCall(local, "skialp.import", args, id)).Error?.Code);
+            var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
+            window.Show();
+            try
+            {
+                var editor = window.FindControl<TextBox>("SeriesStartDateInput")!;
+                Assert.True(editor.Focus());
+                vm.RefreshApproval();
+                Assert.True(vm.IsEditingText!());
+                PressSettingsControl(window, window.FindControl<Button>("ApproveRequestButton")!);
+                await vm.ApproveRequestCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(15));
+                var result = await ControlCall(local, "requests.wait", new { request_id = id }, id);
+                Assert.Null(result.Error);
+                Assert.True(workspace.Session.Generation > generation);
+                Assert.Single(vm.Competitions);
+                Assert.Equal(6, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
+                Assert.Equal(result.Result!.Value.GetRawText(), (await ControlCall(local, "skialp.import", args, id)).Result!.Value.GetRawText());
+                Assert.Single((await workspace.ReadRaceIndexAsync()).Competitions);
+            }
+            finally
+            {
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                window.Closed += (_, _) => closed.TrySetResult();
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task AiControlPreferencesUseTheDesktopStoresAndNeverReadASettingsDraft()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            var backup = new AutomaticBackupPreferencesStore(local);
+            var presets = new CategoryRulePresetStore(local);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: backup, categoryRulePresetStore: presets, fisStore: new(local));
+            vm.LoadUiPreferences();
+            var path = Path.Combine(root, "race.ost");
+            var create = Guid.NewGuid();
+            var values = new { request_id = create, basis = (await ControlCall(local, "app.status")).Basis, path,
+                name = "First", location = "Place", organizer = "Club", nation = "FIN", season = "2026/27",
+                start_date = "2026-12-01", end_date = "2026-12-02" };
+            Assert.Null((await ControlCall(local, "series.create", values, create)).Error);
+            var store = Guid.NewGuid();
+            var set = new { request_id = store, basis = (await ControlCall(local, "categories.preset")).Basis };
+            Assert.Equal(ControlErrors.ApprovalRequired, (await ControlCall(local, "categories.store", set, store)).Error?.Code);
+            Assert.Null((await vm.Requests!.DecideAsync(vm.Requests.First!.Key, true))!.Error);
+            Assert.Equal(vm.CategoryRules.Select(x => x.Values), await presets.LoadAsync());
+            var saved = backup.Load();
+            vm.AutomaticBackupFolder = "unfinished";
+            var read = await ControlCall(local, "backups.settings");
+            Assert.Equal(saved.Directory, read.Result!.Value.GetProperty("directory").GetString());
+            var update = new { request_id = Guid.NewGuid(), basis = read.Basis,
+                directory = Directory.CreateDirectory(Path.Combine(root, "safety")).FullName };
+            Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "backups.configure", update, update.request_id)).Error?.Code);
+            Assert.Equal("unfinished", vm.AutomaticBackupFolder);
+            vm.AutomaticBackupFolder = saved.Directory;
+            Assert.Equal(ControlErrors.ApprovalRequired, (await ControlCall(local, "backups.configure", update, update.request_id)).Error?.Code);
+            Assert.Null((await vm.Requests.DecideAsync(vm.Requests.First!.Key, true))!.Error);
+            Assert.Equal(update.directory, vm.AutomaticBackupFolder);
+            Assert.Equal(saved with { Directory = update.directory }, backup.Load());
+            Assert.Null(await workspace.FindRequestAsync(update.request_id));
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task AiControlLocalHistorySeparatesFileAndPreferenceActionsFromThePortableEvent()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var path = Path.Combine(root, "synthetic-private-path.ost");
+            var local = Path.Combine(root, "local");
+            var ids = new System.Collections.Concurrent.ConcurrentQueue<Guid>();
+            var environment = RaceEnvironment.System with
+            {
+                AccountName = "Test",
+                NewRequestId = () => { var id = Guid.NewGuid(); ids.Enqueue(id); return id; }
+            };
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), environment: environment);
+            var dialogs = new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" };
+            using var vm = new MainViewModel(workspace, dialogs, uiPreferencesStore: new(local),
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.Name = "Synthetic private event"; vm.Location = "Place"; vm.Organizer = "Club";
+            await vm.CreateSeriesCommand.ExecuteAsync(null);
+            Assert.True(vm.IsOpen, vm.StatusMessage);
+            await vm.ToggleAiControlCommand.ExecuteAsync(null);
+            await vm.ToggleAiChangesCommand.ExecuteAsync(null);
+            await vm.ToggleAiControlCommand.ExecuteAsync(null);
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.LocalHistorySaved;
+            var history = new LocalCommandHistory(local);
+            var actions = new List<string>();
+            foreach (var id in ids)
+            {
+                if (await history.FindRequestAsync(id) is not { } entry) { continue; }
+                Assert.Equal(RequestEvent.Committed, entry.Last);
+                actions.Add(entry.Command);
+                var portable = await workspace.FindRequestAsync(id);
+                if (entry.Command == "series.create") { Assert.Equal(RequestEvent.Committed, portable!.Last); }
+                else { Assert.Null(portable); }
+            }
+            Assert.Equal(["series.create", "access.readOnly", "access.requireApprovals", "access.off", "series.close", "series.open"], actions);
+            var bytes = await File.ReadAllBytesAsync(Path.Combine(local, "local-history.sqlite3"));
+            var text = System.Text.Encoding.UTF8.GetString(bytes);
+            Assert.DoesNotContain(vm.Name, text, StringComparison.Ordinal);
+            Assert.DoesNotContain(Path.GetFileName(path), text, StringComparison.Ordinal);
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task AiControlBrokenLocalHistoryWarnsAndStillLetsTheOperatorRevokeAccess()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "local-history.sqlite3"));
+            var preferences = new UiPreferencesStore(root);
+            preferences.SaveAiControl(true, true);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences);
+            vm.LoadUiPreferences();
+            await vm.ToggleAiControlCommand.ExecuteAsync(null);
+            await vm.LocalHistorySaved;
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.LocalHistoryWarning);
+            Assert.False(vm.AiControlEnabled);
+            Assert.False(preferences.Load().AiControl);
+            Assert.Empty(InstanceRecord.ReadAll(root));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task AiControlRaceInformationMergesUnrelatedFieldsAndStopsAutosaveOnAConflict()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var path = Path.Combine(root, "race.ost");
+            var local = Path.Combine(root, "local");
+            var date = new DateOnly(2026, 10, 3);
+            await using var other = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var series = await other.CreateAsync(path, new("Test", "Test", "Test", date, date, "FIN", "2026/27"));
+            series = await other.SaveCompetitionAsync(null, new("Test", "SL", date, Discipline.Slalom, RaceType.Fis, 1, 0, "0034"), series.Revision);
+            var race = Assert.Single(series.Competitions);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.LoadUiPreferences();
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.ShowResultsCommand.ExecuteAsync(null);
+            await vm.LoadResultsCommand.ExecuteAsync(null);
+            var editor = Assert.Single(vm.ResultsRuns);
+            editor.Gates = "4x";
+            Assert.NotNull(workspace.Session.Edits.Blocking(new(EditorKind.RaceInformation, Competition: race.Id)));
+            var blank = RaceInformation.Empty(race.Values);
+            var first = blank with { Runs = [blank.Runs.Single() with { Weather = new(Snow: "Hard") }] };
+            await other.SaveRaceInformationAsync(race.Id, first, series.Revision, DateTimeOffset.UnixEpoch);
+            await vm.RefreshSavedDataAsync();
+            Assert.Same(editor, vm.ResultsRuns.Single());
+            Assert.Equal("4x", editor.Gates);
+            Assert.Equal("Hard", editor.Snow);
+            Assert.False(vm.HasEditConflict);
+            var second = first with { Runs = [first.Runs.Single() with { Gates = 48, StartTime = "10:00" }] };
+            var outside = await other.SaveRaceInformationAsync(race.Id, second, (await other.ReadAsync()).Revision, DateTimeOffset.UnixEpoch);
+            editor.Gates = "46";
+            // Save before any notification. Reading the latest series revision alone used to overwrite 48.
+            Assert.False(await vm.FlushRaceInformationAsync());
+            Assert.Equal(outside, (await other.ReadAsync()).Revision);
+            Assert.True(vm.HasEditConflict);
+            Assert.Contains("48", vm.EditConflict, StringComparison.Ordinal);
+            Assert.Contains("46", vm.EditConflict, StringComparison.Ordinal);
+            Assert.Equal("10:00", editor.StartTime);
+            vm.ResolveEditCommand.Execute("mine");
+            Assert.True(await vm.FlushRaceInformationAsync(), vm.RaceInformationStatus);
+            var saved = (await other.ReadRaceInformationAsync(race.Id))!.Values.Runs.Single();
+            Assert.Equal(46, saved.Gates);
+            Assert.Equal("10:00", saved.StartTime);
+            Assert.Equal("Hard", saved.Weather!.Snow);
+            Assert.Null(workspace.Session.Edits.Blocking(new(EditorKind.RaceInformation, Competition: race.Id)));
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public Task AiControlPreDrawRefusesAChangedLiveDestinationBeforeRefresh() =>
+        WithSelectedRaceAsync(async (vm, workspace, local) =>
+        {
+            var selector = new { competition = vm.SelectedCompetition!.Id };
+            var read = await ControlCall(local, "competitions.show", selector);
+            var edit = new { request_id = Guid.NewGuid(), basis = read.Basis, selector.competition, codex = "0099" };
+            Assert.Null((await ControlCall(local, "competitions.save", edit, edit.request_id)).Error);
+            Assert.Equal("1234", vm.SelectedCompetition.Values.FisCode);
+            await vm.OpenCompetitionLiveTimingCommand.ExecuteAsync(null);
+            Assert.Contains("changed", vm.LiveTimingError, StringComparison.Ordinal);
+            Assert.Null(vm.LiveControlPanelProcessId);
+            Assert.Null(workspace.Session.Published);
+            await vm.RefreshSavedDataAsync();
+            Assert.Equal("0099", vm.SelectedCompetition.Values.FisCode);
+            var retry = edit with { request_id = Guid.NewGuid(), basis = (await ControlCall(local, "competitions.show", selector)).Basis,
+                codex = "0100" };
+            Assert.Null((await ControlCall(local, "competitions.save", retry, retry.request_id)).Error);
+        });
+
+    [AvaloniaFact]
+    public Task AiControlNewCategoryFollowsRuleCountWithoutOverwritingAnEditedOrder() =>
+        WithSelectedRaceAsync(async (vm, workspace, local) =>
+        {
+            async Task<ControlReply> Add(string label, int year)
+            {
+                var id = Guid.NewGuid();
+                var basis = (await ControlCall(local, "categories.list")).Basis;
+                return await ControlCall(local, "categories.save", new { request_id = id, basis, label, min_year = year, max_year = year }, id);
+            }
+            Assert.Null((await Add("First", 2001)).Error);
+            await vm.RefreshSavedDataAsync();
+            vm.NewCategoryRuleCommand.Execute(null);
+            Assert.Equal("1", vm.CategoryOrderText);
+            Assert.Null((await Add("Second", 2002)).Error);
+            await vm.RefreshSavedDataAsync();
+            Assert.Equal("2", vm.CategoryOrderText);
+            Assert.DoesNotContain(EditorKind.Categories, workspace.Session.Edits.Kinds);
+            Assert.Null((await Add("Third", 2003)).Error);
+            vm.CategoryOrderText = "0";
+            await vm.RefreshSavedDataAsync();
+            Assert.Equal("0", vm.CategoryOrderText);
+            Assert.Contains(EditorKind.Categories, workspace.Session.Edits.Kinds);
+            Assert.Equal(ControlErrors.Blocked, (await Add("Fourth", 2004)).Error?.Code);
+            vm.NewCategoryRuleCommand.Execute(null);
+            Assert.Equal("3", vm.CategoryOrderText);
+            Assert.Null((await Add("Fourth", 2004)).Error);
+        });
+
+    [AvaloniaFact]
+    public Task AiControlSeriesChangesMergeInheritedCalendarFieldsAndKeepRealDrafts() =>
+        WithSelectedRaceAsync(async (vm, workspace, local) =>
+        {
+            Assert.Null(vm.SelectedCompetition!.Values.Calendar);
+            async Task<ControlReply> Edit(string location)
+            {
+                var id = Guid.NewGuid();
+                var basis = (await ControlCall(local, "series.show")).Basis;
+                return await ControlCall(local, "series.edit", new { request_id = id, basis, series = workspace.Session.Series!.Id,
+                    location, nation = "NOR", season = "2027/28" }, id);
+            }
+            Assert.Null((await Edit("North")).Error);
+            await vm.RefreshSavedDataAsync();
+            Assert.Equal("North", vm.CompetitionLocation);
+            Assert.Equal("NOR", vm.CompetitionNation);
+            Assert.Equal("2028", vm.CompetitionSeason);
+            Assert.DoesNotContain(EditorKind.Competition, workspace.Session.Edits.Kinds);
+            Assert.Null((await Edit("East")).Error);
+            vm.CompetitionLocation = "My draft";
+            await vm.RefreshSavedDataAsync();
+            Assert.True(vm.HasEditConflict);
+            Assert.Equal("My draft", vm.CompetitionLocation);
+            vm.ResolveEditCommand.Execute("saved");
+            Assert.Equal("East", vm.CompetitionLocation);
+            Assert.DoesNotContain(EditorKind.Competition, workspace.Session.Edits.Kinds);
+        });
+
+    private static async Task WithSelectedRaceAsync(Func<MainViewModel, SeriesWorkspace, string, Task> test)
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var path = Path.Combine(root, "race.ost");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var date = new DateOnly(2026, 12, 1);
+            var series = await workspace.CreateAsync(path, new("Example", "Test", "Test", date, date, "FIN", "2026/27"));
+            await workspace.SaveCompetitionAsync(null, new("Race", "SL", date, Discipline.Slalom, RaceType.Fis, 2, 0, "1234"), series.Revision);
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.LoadUiPreferences();
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            vm.ShowCompetitionsCommand.Execute(null);
+            vm.SelectedCompetition = Assert.Single(vm.Competitions);
+            try { await test(vm, workspace, local); }
+            finally { Assert.True(await vm.PrepareWindowCloseAsync()); }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task AiControlDoesNotLendTheRevisionOfAnotherViewToAnOldEditor()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var path = Path.Combine(root, "race.ost");
+            var local = Path.Combine(root, "local");
+            var date = new DateOnly(2026, 10, 3);
+            await using var other = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var series = await other.CreateAsync(path, new("Test", "Test", "Test", date, date, "FIN", "2026/27"));
+            series = await other.SaveCompetitionAsync(null, new("Club", "SL", date, Discipline.Slalom, RaceType.Club, 1, 0), series.Revision);
+            var race = Assert.Single(series.Competitions);
+            var first = await other.SaveDeskRowAsync(null, new("First", "Athlete", 2001, null, "FIN", "Original", Gender.Female),
+                null, false, null, series.Revision);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.LoadUiPreferences();
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            vm.SelectedCompetition = vm.Competitions.Single();
+            vm.CompetitionName = "My race";
+            Assert.NotNull(workspace.Session.Edits.Blocking(new(EditorKind.Competition, race.Id, race.Id)));
+            var changed = await other.SaveCompetitionAsync(race.Id, race.Values with { Name = "Updated elsewhere" }, first.Revision);
+            workspace.Session.AdoptRevision(changed.Revision);
+            await vm.SaveCompetitionCommand.ExecuteAsync(null);
+            Assert.True(vm.IsError);
+            Assert.Equal("Updated elsewhere", (await other.ReadAsync()).Competitions.Single().Values.Name);
+            await vm.RefreshSavedDataAsync();
+            Assert.True(vm.HasEditConflict);
+            vm.ResolveEditCommand.Execute("saved");
+            Assert.Equal("Updated elsewhere", vm.CompetitionName);
+            await vm.ShowCompetitorsCommand.ExecuteAsync(null);
+            var row = vm.VisibleCompetitors.Single(x => x.Id == first.Value.Id);
+            row.Club = "My club";
+            var outside = await other.SaveDeskRowAsync(first.Value.Id, first.Value.Values with { Club = "Other club" },
+                null, false, null, changed.Revision);
+            workspace.Session.AdoptRevision(outside.Revision);
+            await vm.CommitDeskChangesCommand.ExecuteAsync(null);
+            Assert.True(vm.IsError);
+            Assert.Equal("Other club", (await other.ReadCompetitorDeskAsync()).Competitors.Single().Values.Club);
+            await vm.RefreshSavedDataAsync();
+            Assert.True(vm.HasEditConflict);
+            vm.ResolveEditCommand.Execute("mine");
+            await vm.CommitDeskChangesCommand.ExecuteAsync(null);
+            Assert.Equal("My club", (await other.ReadCompetitorDeskAsync()).Competitors.Single().Values.Club);
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task AiControlRefreshPreservesSelectionDraftAndOriginalValuesUntilAConflictIsResolved()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var path = Path.Combine(root, "race.ost");
+            var local = Path.Combine(root, "local");
+            await using var other = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var date = new DateOnly(2026, 10, 3);
+            var initial = await other.CreateAsync(path, new("Test", "Test", "Test", date, date, "FIN", "2026/27"));
+            var first = await other.SaveDeskRowAsync(null, new("First", "Athlete", 2001, null, "FIN", "Original", Gender.Female),
+                null, false, null, initial.Revision);
+            var second = await other.SaveDeskRowAsync(null, new("Second", "Athlete", 2002, null, "FIN", "Original", Gender.Male),
+                null, false, null, first.Revision);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.LoadUiPreferences();
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.ShowCompetitorsCommand.ExecuteAsync(null);
+            var row = vm.VisibleCompetitors.Single(x => x.Id == first.Value.Id);
+            vm.SelectedCompetitorRow = row;
+            row.Club = "My edit";
+            row.BirthYearText = "20x";
+            Assert.NotNull(workspace.Session.Edits.Blocking(new(EditorKind.Competitor, row.Id)));
+            Assert.Null(workspace.Session.Edits.Blocking(new(EditorKind.Competitor, second.Value.Id)));
+            var status = (await ControlCall(local, "app.status")).Result!.Value;
+            Assert.Equal("change", status.GetProperty("access").GetString());
+            Assert.Contains("Competitor", status.GetProperty("openEditors").EnumerateArray().Select(e => e.GetString()));
+            Assert.DoesNotContain("My edit", status.GetRawText(), StringComparison.Ordinal);
+            async Task<ControlReply> Edit(Guid id, string club)
+            {
+                var read = await ControlCall(local, "competitors.show", new { id });
+                Assert.Null(read.Error);
+                var request = Guid.NewGuid();
+                return await ControlCall(local, "competitors.save", new { id, club, basis = read.Basis, request_id = request }, request);
+            }
+            Assert.Equal(ControlErrors.Blocked, (await Edit(first.Value.Id, "Overwrite")).Error?.Code);
+            var changed = await Edit(second.Value.Id, "Other club");
+            Assert.Null(changed.Error);
+            var updated = await other.ReadAsync();
+            Assert.Equal(second.Revision + 1, updated.Revision);
+            await vm.RefreshSavedDataAsync();
+            Assert.Same(row, vm.SelectedCompetitorRow);
+            Assert.Contains(vm.VisibleCompetitors, x => x.Id == second.Value.Id && x.Club == "Other club");
+            Assert.Equal("20x", row.BirthYearText);
+            Assert.False(vm.HasEditConflict);
+            var elsewhere = await other.SaveDeskRowAsync(first.Value.Id, first.Value.Values with { Club = "Saved club", Nation = "NOR" },
+                null, false, null, updated.Revision);
+            await vm.RefreshSavedDataAsync();
+            Assert.Same(row, vm.SelectedCompetitorRow);
+            Assert.Equal("My edit", row.Club);
+            Assert.Equal("NOR", row.Nation);
+            Assert.True(vm.HasEditConflict);
+            Assert.Contains("Saved club", vm.EditConflict, StringComparison.Ordinal);
+            Assert.Contains("My edit", vm.EditConflict, StringComparison.Ordinal);
+            row.BirthYearText = "2003";
+            await vm.CommitDeskChangesCommand.ExecuteAsync(null);
+            Assert.Equal(elsewhere.Revision, (await other.ReadAsync()).Revision);
+            vm.ResolveEditCommand.Execute("saved");
+            Assert.False(vm.HasEditConflict);
+            Assert.Equal("Saved club", row.Club);
+            await vm.CommitDeskChangesCommand.ExecuteAsync(null);
+            var saved = (await other.ReadCompetitorDeskAsync()).Competitors.Single(x => x.Id == first.Value.Id);
+            Assert.Equal(elsewhere.Value.Values with { BirthYear = 2003 }, saved.Values);
+            var toRemove = second.Value.Id;
+            var read = await ControlCall(local, "competitors.show", new { id = toRemove });
+            var removal = Guid.NewGuid();
+            var request = await ControlCall(local, "competitors.remove",
+                new { id = toRemove, basis = read.Basis, request_id = removal }, removal);
+            Assert.Equal(ControlErrors.ApprovalRequired, request.Error?.Code);
+            vm.RefreshApproval();
+            Assert.Equal(removal, vm.Approval!.RequestId);
+            Assert.Contains(toRemove.ToString(), vm.Approval.Preview, StringComparison.Ordinal);
+            Assert.Equal(2, (await other.ReadCompetitorDeskAsync()).Competitors.Count);
+            await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
+            Assert.Null((await ControlCall(local, "requests.wait", new { request_id = removal }, removal)).Error);
+            await vm.RefreshSavedDataAsync();
+            Assert.DoesNotContain(vm.VisibleCompetitors, x => x.Id == toRemove);
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task AiControlApprovalLeavesKeysWithTheEditorAndDisablingChangesLapsesTheRequest()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var preferences = new UiPreferencesStore(root);
+            preferences.SaveAiControl(true);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var date = new DateOnly(2026, 10, 3);
+            var series = await workspace.CreateAsync(Path.Combine(root, "race.ost"), new("Test", "Test", "Test", date, date, "FIN", "2026/27"));
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+                recentSeriesStore: new(root), backupPreferencesStore: new(root));
+            vm.LoadUiPreferences();
+            Assert.True(vm.AiControlEnabled);
+            Assert.Null(vm.Requests);
+            await vm.ToggleAiChangesCommand.ExecuteAsync(null);
+            Assert.True(preferences.Load().AiChanges);
+            Assert.False(preferences.Load().SkipAiApprovals);
+            var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
+            window.Show();
+            try
+            {
+                var editor = window.FindControl<TextBox>("SeriesStartDateInput")!;
+                Assert.True(editor.Focus());
+                var navigation = Guid.NewGuid();
+                var status = await ControlCall(root, "app.status");
+                var show = await ControlCall(root, "app.navigate", new { request_id = navigation, basis = status.Basis, view = "Settings" }, navigation);
+                Assert.Equal(ControlErrors.Blocked, show.Error?.Code);
+                Assert.True(editor.IsFocused);
+                var record = Assert.Single(InstanceRecord.ReadAll(root));
+                var hello = new ControlHello(record.Protocol, record.Instance, ControlProtocol.Build, "cli", "Client", "1");
+                var id = Guid.NewGuid();
+                var reply = await vm.Requests!.SubmitAsync(hello, new(id, "test.edit", System.Text.Json.JsonSerializer.SerializeToElement(new { series.Id })),
+                    _ => Task.FromResult(new PreparedChange(new(workspace.Session.Generation, series.Id), RiskClass.Approval,
+                        "Test change", "Test preview", "one", new(EditorKind.Competitor, Guid.NewGuid()), (_, _) => throw new InvalidOperationException())));
+                Assert.Equal(ControlErrors.ApprovalRequired, reply.Error!.Code);
+                vm.RefreshApproval();
+                window.UpdateLayout();
+                var card = vm.Approval!;
+                Assert.True(editor.IsFocused);
+                foreach (var name in new[] { "ApproveRequestButton", "RejectRequestButton" })
+                {
+                    var button = window.FindControl<Button>(name)!;
+                    Assert.True(button.IsEffectivelyVisible);
+                    Assert.False(button.Focusable);
+                    Assert.False(button.IsTabStop);
+                    Assert.Same(card, button.CommandParameter);
+                }
+                window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Same(card, vm.Approval);
+                Assert.Equal(RequestEvent.ApprovalAsked, (await workspace.FindRequestAsync(id))!.Last);
+                await vm.ToggleAiApprovalsCommand.ExecuteAsync(null);
+                Assert.True(preferences.Load().SkipAiApprovals);
+                Assert.Same(card, vm.Requests.First);
+                await vm.ToggleAiChangesCommand.ExecuteAsync(null);
+                Assert.Null(vm.Approval);
+                Assert.Null(vm.Requests);
+                Assert.True(vm.AiControlEnabled);
+                Assert.False(preferences.Load().SkipAiApprovals);
+                Assert.Equal(RequestEvent.Lapsed, (await workspace.FindRequestAsync(id))!.Last);
+            }
+            finally { window.Close(); }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [AvaloniaFact]
     public async Task AiControlDoesNotSaveConsentWhenTheDiscoveryFolderIsBlocked()
     {

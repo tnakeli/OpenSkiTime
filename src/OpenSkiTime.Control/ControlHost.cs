@@ -136,17 +136,17 @@ public sealed class ControlHost : IAsyncDisposable
             catch (ControlException ex) { reply = new(request.Id, null, Error: new(ex.Code, ex.Message)); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (OperationCanceledException)
-            { reply = new(request.Id, null, Error: new(ControlErrors.Failed, "The read timed out. Ask for less at a time.")); }
+            { reply = request.CanChange ? ControlReply.Unknown(request.Id) : new(request.Id, null, Error: new(ControlErrors.Failed, "The read timed out. Ask for less at a time.")); }
 #pragma warning disable CA1031 // An unexpected failure must neither end a listener nor disclose exception text or race data.
             catch (Exception)
-            { reply = new(request.Id, null, Error: new(ControlErrors.Failed, "The application could not read this request. Check the open race.")); }
+            { reply = request.CanChange ? ControlReply.Unknown(request.Id) : new(request.Id, null, Error: new(ControlErrors.Failed, "The application could not read this request. Check the open race.")); }
 #pragma warning restore CA1031
             using var write = CancellationTokenSource.CreateLinkedTokenSource(ct);
             write.CancelAfter(timeout);
             try { await channel.WriteAsync(reply, json.ControlReply, ControlProtocol.MaxReplyBytes, write.Token); }
             catch (ControlException ex)
             {
-                await channel.WriteAsync(new(request.Id, null, Error: new(ex.Code, ex.Message)), json.ControlReply,
+                await channel.WriteAsync(request.CanChange ? ControlReply.Unknown(request.Id) : new(request.Id, null, Error: new(ex.Code, ex.Message)), json.ControlReply,
                     ControlProtocol.MaxReplyBytes, write.Token);
             }
         }

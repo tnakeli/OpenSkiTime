@@ -241,16 +241,13 @@ internal sealed partial class SqliteSeriesFileSession
         if (plan.RunNumber == 1)
         {
             var otherRuns = await db.Runs.Where(x => x.CompetitionId == plan.CompetitionId && x.Gender != field && x.Number == 1).ToArrayAsync(ct);
-            if (otherRuns.Length > 0 && (field == Gender.Other || otherRuns.Any(x => x.Gender == Gender.Other)))
-            { throw new DomainValidationException("A start list for all genders cannot be combined with separate Men and Women lists in one competition."); }
-            foreach (var otherRun in otherRuns.Select(x => x.Id))
+            foreach (var otherRun in otherRuns)
             {
-                var lists = await db.StartLists.Where(x => x.RunId == otherRun).OrderByDescending(x => x.Revision).ToArrayAsync(ct);
+                var lists = await db.StartLists.Where(x => x.RunId == otherRun.Id).OrderByDescending(x => x.Revision).ToArrayAsync(ct);
                 var reservedLists = new[] { lists.FirstOrDefault(), lists.FirstOrDefault(x => x.ApprovedAt is not null) }
                     .OfType<StartListRow>().Select(x => x.Id).Distinct().ToArray();
                 var reserved = await db.StartListEntries.Where(x => reservedLists.Contains(x.ListId)).Select(x => x.Bib).ToArrayAsync(ct);
-                if (plan.Entries.Any(x => reserved.Contains(x.Bib)))
-                { throw new DomainValidationException("These bibs are already used by the other field in this competition. Choose a different first bib in Draw settings."); }
+                StartListPreparation.CheckOtherField(plan, otherRun.Gender, reserved);
             }
             expected = plan.Setup is { } setup
                 ? FlexStartOrder.FirstRun(plan.CompetitionId, plan.Competition, plan.Gender, FisStartOrder.BaseEntrants(plan).ToArray(),

@@ -34,6 +34,7 @@ public sealed partial class MainViewModel
     private DispatcherTimer? _liveTimer;
     // What the panel was given last. It outlives the open file for a moment: the change of it is what moves or stops the channels.
     private Guid? _livePanelCompetition;
+    private AiControl.LiveDestinationGuard? _liveDestination;
     private Guid? LiveCompetitionId { get => _livePanelCompetition; set => workspace.Session.Published = _livePanelCompetition = value; }
     private LiveSnapshot? _liveSnapshot;
     private LivePreDraw? _livePreDraw;
@@ -94,12 +95,35 @@ public sealed partial class MainViewModel
         _liveLedgerFile = path;
     }
 
-    private async Task BuildPreDrawAsync(CompetitionDetails race, bool publish, bool offer = true)
+    private async Task WithLiveDestinationAsync(Guid competition, Func<Task> project)
+    {
+        if (workspace.FilePath is null) { throw new LiveValidationException("Open an event series first."); }
+        AiControl.LiveDestinationGuard? preparing = null;
+        try
+        {
+            // Hold the old destination until the new snapshot is ready, including on a failed race switch.
+            preparing = AiControl.LiveDestinationGuard.Publish(workspace, competition);
+            await project();
+            _liveDestination?.Dispose();
+            _liveDestination = preparing;
+            preparing = null;
+        }
+        catch (AiControl.ControlException)
+        { throw new LiveValidationException("Cannot secure the Live destination. Check the event folder and try again."); }
+        finally { preparing?.Dispose(); }
+    }
+
+    private Task BuildPreDrawAsync(CompetitionDetails race, bool publish, bool offer = true) =>
+        WithLiveDestinationAsync(race.Id, () => ProjectPreDrawAsync(race, publish, offer));
+
+    private async Task ProjectPreDrawAsync(CompetitionDetails race, bool publish, bool offer)
     {
         var path = workspace.FilePath ?? throw new LiveValidationException("Open an event series first.");
         var series = await Task.Run(() => workspace.ReadAsync());
         var savedRace = series.Competitions.FirstOrDefault(c => c.Id == race.Id)
             ?? throw new LiveValidationException("The selected live competition no longer exists.");
+        if (LiveDestination.Changes(race.Values, savedRace.Values))
+        { throw new LiveValidationException("The competition changed. Review the updated competition before starting Live."); }
         var entries = Array.Empty<LivePreDrawEntry>();
         if (publish)
         {
@@ -212,14 +236,24 @@ public sealed partial class MainViewModel
         try { if (!_liveDisposed) { LiveTimingError = ""; await action(); } }
         catch (LiveValidationException ex) { LiveTimingError = ex.Message; }
         catch (Exception) { LiveTimingError = "Live timing control failed. Reopen the panel and check the selected run, time zone and installed components. Timing capture continues."; }
-        finally { _liveControlGate.Release(); }
+        finally
+        {
+            if (_livePanel?.IsConnected != true) { ReleaseLiveDestination(); }
+            _liveControlGate.Release();
+        }
     }
     // The latest projection offered to the control panel; tests read it to check what live timing publishes.
     internal LiveSnapshot? PublishedLiveSnapshot => _liveSnapshot;
-    internal async Task BuildLiveSnapshotAsync()
+    internal Task BuildLiveSnapshotAsync() => TimingCompetition is { } race
+        ? WithLiveDestinationAsync(race.Id, () => ProjectLiveSnapshotAsync(race))
+        : throw new LiveValidationException("Choose a timing competition.");
+
+    private async Task ProjectLiveSnapshotAsync(CompetitionDetails race)
     {
         EnsureLiveLedger();
-        var race = TimingCompetition ?? throw new LiveValidationException("Choose a timing competition.");
+        var saved = (await workspace.ReadRaceIndexAsync()).Competitions.FirstOrDefault(x => x.Id == race.Id);
+        if (saved is null || LiveDestination.Changes(race.Values, saved.Values))
+        { throw new LiveValidationException("The competition changed. Reopen the timing run before starting Live."); }
         var listId = _timingList?.Id ?? throw new LiveValidationException("Choose a saved timing run.");
         var timing = workspace.Timing ?? throw new LiveValidationException("Timing state unavailable.");
         var lists = await workspace.ReadStartListsAsync(race.Id);
@@ -233,7 +267,7 @@ public sealed partial class MainViewModel
         foreach (var list in selected)
         {
             var data = await workspace.ReadTimingAsync(list.Id);
-            var forerunners = (information.Runs.FirstOrDefault(x => x.Number == list.Plan.RunNumber)?.Forerunners ?? []).Select(ToTiming).ToArray();
+            var forerunners = (information.Runs.FirstOrDefault(x => x.Number == list.Plan.RunNumber)?.Forerunners ?? []).Select(x => x.ForTiming()).ToArray();
             var snapshot = list.Id == current.ListId ? current : TimingReplay.Restore(data, new AlgeDecoderFactory(), forerunners: forerunners);
             if (!TimingReplay.HasInput(data, snapshot) && activeList.Plan.SourceListId == list.Id && activeList.Plan.SourceResults.Count > 0)
             {
@@ -284,7 +318,11 @@ public sealed partial class MainViewModel
         try
         {
             ApplyLivePanelState(_livePanel.State, _livePanel.IsConnected);
-            if (!_livePanel.IsConnected) { return; }
+            if (!_livePanel.IsConnected)
+            {
+                if (_liveControlGate.CurrentCount > 0) { ReleaseLiveDestination(); }
+                return;
+            }
             if (_preDrawCompetition is { } preDraw)
             {
                 if (_liveLedgerFile != workspace.FilePath)
@@ -320,12 +358,17 @@ public sealed partial class MainViewModel
                             // The new race cannot be published: the previous race's feed must not stay on in its place. The
                             // channels stop and the projection is tried again; the operator starts them for the new race.
                             await _livePanel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Reset));
+                            ReleaseLiveDestination();
                             LiveCompetitionId = null; _liveSwitchRetryAt = DateTimeOffset.UtcNow.AddSeconds(5);
                             throw new LiveValidationException("Live timing stopped with the race change: the new race cannot be published yet."
                                 + (ex is LiveValidationException ? " " + ex.Message : "") + " Timing capture continues.");
                         }
                     }
-                    else if (TimingCompetition is null) { await _livePanel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Reset)); }
+                    else if (TimingCompetition is null)
+                    {
+                        await _livePanel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Reset));
+                        ReleaseLiveDestination();
+                    }
                 });
                 return;
             }
@@ -349,12 +392,20 @@ public sealed partial class MainViewModel
         catch (LiveValidationException ex) { LiveTimingError = $"Live timing state could not update: {ex.Message} Timing capture continues."; }
         catch (Exception) { LiveTimingError = "Live timing state could not update. Reopen the panel and check race settings. Timing capture continues."; }
     }
+    private void ReleaseLiveDestination()
+    {
+        _liveDestination?.Dispose();
+        _liveDestination = null;
+        workspace.Session.Published = null;
+    }
+
     private void DisposeLiveTiming()
     {
         _liveDisposed = true; _liveTimer?.Stop(); _liveLedger?.Dispose();
         // Waits briefly (off the UI thread's context) so the panel can stop the race radio and save its final spend
         // before the desktop's exit closes the job that owns the live timing processes.
         if (_livePanel is { } panel) { Task.Run(() => panel.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(10)); }
+        ReleaseLiveDestination();
     }
     private static string DisciplineCode(Discipline value) => value switch
     { Discipline.Slalom => "SL", Discipline.GiantSlalom => "GS", Discipline.SuperG => "SG", Discipline.Downhill => "DH", Discipline.AlpineCombined => "SC", _ => "Other" };

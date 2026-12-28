@@ -53,7 +53,11 @@ public sealed partial class MainViewModel
     private void SaveKnownTimys()
     {
         if (!_knownTimysChanged) { return; }
-        timingPreferencesStore?.SaveKnownTimys(_knownTimys);
+        if (timingPreferencesStore is not null)
+        {
+            timingPreferencesStore.SaveKnownTimys(_knownTimys);
+            RecordDesktopAction("devices.knownTimys");
+        }
         _knownTimysChanged = false;
     }
 

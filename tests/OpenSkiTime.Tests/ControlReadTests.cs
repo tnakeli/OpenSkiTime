@@ -65,9 +65,17 @@ public sealed class ControlReadTests : IDisposable
         var fixtures = new Dictionary<string, object?>
         {
             ["app.status"] = null, ["series.show"] = null, ["series.recent"] = null,
+            ["backups.settings"] = null, ["categories.preset"] = null,
+            ["lookups.show"] = new { operation = Guid.NewGuid() },
+            ["points.search"] = new { search = "990" }, ["points.preview"] = null,
+            ["skialp.preview"] = new { path = Path.Combine(_folder.FullName, "Event901.scdb"), scope = "Competitors" },
+            ["copy.sources"] = null, ["copy.preview"] = new { part = "CategoryRules", path = Path.Combine(_folder.FullName, "other.ost") },
+            ["requests.wait"] = new { request_id = Guid.NewGuid() },
+            ["import.preview"] = new { path = Path.Combine(_folder.FullName, "entries.tsv") },
             ["competitions.list"] = null, ["competitions.show"] = race, ["competitions.checklist"] = race,
             ["competitors.find"] = null, ["competitors.show"] = new { id }, ["categories.list"] = null, ["points.lists"] = null,
             ["startlists.list"] = race, ["startlists.show"] = run, ["startlists.evidence"] = run,
+            ["startlists.preview"] = run,
             ["timing.state"] = null, ["timing.ranking"] = run, ["timing.competitor"] = new { bib = 1 },
             ["timing.timestamps"] = run, ["timing.clocks"] = null, ["devices.list"] = null,
             ["raceinfo.show"] = race, ["results.show"] = race, ["results.penalty"] = race, ["results.files"] = race,
@@ -78,7 +86,16 @@ public sealed class ControlReadTests : IDisposable
         Assert.Equal(CommandCatalogue.All.Where(x => x.Risk == RiskClass.Read).Select(x => x.Name).Order(), fixtures.Keys.Order());
         foreach (var (name, args) in fixtures)
         {
-            if (name == "results.penalty")
+            if (name == "requests.wait")
+            {
+                var values = JsonSerializer.SerializeToElement(args);
+                var answer = await new ControlClient(_folder.FullName, "cli", "test", "1").SendAsync(null,
+                    new(values.GetProperty("request_id").GetGuid(), name, values), TestContext.Current.CancellationToken);
+                Assert.Equal(ControlErrors.Blocked, answer.Error!.Code);
+                continue;
+            }
+            if (name is "results.penalty" or "import.preview" or "backups.settings" or "categories.preset" or "copy.preview" or
+                "skialp.preview" or "lookups.show" or "points.search" or "points.preview" or "startlists.preview")
             { Assert.Equal(ControlErrors.Blocked, (await Send(name, args)).Error!.Code); continue; }
             var result = await Read(name, args);
             Assert.True(result.ValueKind is JsonValueKind.Array or JsonValueKind.Object);
@@ -223,6 +240,7 @@ public sealed class ControlReadTests : IDisposable
     private sealed class OpenSession(ISeriesFileSession session) : ISeriesFileStore
     {
         public Task<ISeriesFileSession> OpenAsync(string filePath, CancellationToken ct = default) => Task.FromResult(session);
+        public Task<bool> RequiresUpgradeAsync(string filePath, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<ISeriesFileSession> CreateAsync(string filePath, SeriesValues values, IReadOnlyList<CompetitionValues>? competitions,
             IReadOnlyList<CategoryRuleValues>? categories, CommandContext context, CancellationToken ct = default) => throw new NotSupportedException();
         public Task UpgradeAsync(string filePath, CancellationToken ct = default) => throw new NotSupportedException();

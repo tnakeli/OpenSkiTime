@@ -52,6 +52,12 @@ public sealed class CommandArguments
 
     public string? Text(string name) => _values.TryGetValue(name, out var value) ? value.GetString() : null;
     public int? Number(string name) => _values.TryGetValue(name, out var value) ? value.GetInt32() : null;
+    public bool? Flag(string name) => _values.TryGetValue(name, out var value) ? value.GetBoolean() : null;
+    public DateOnly? Date(string name) => Text(name) is { } text
+        ? DateOnly.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
+    public Guid? Id(string name) => Text(name) is not { } text ? null : Guid.TryParseExact(text, "D", out var id)
+        && id != Guid.Empty ? id : throw Invalid($"Give a non-empty UUID for {name}.");
+    public Guid RequestId => Id("request_id") ?? Guid.NewGuid();
     public DateTimeOffset? Moment(string name) => _values.TryGetValue(name, out var value) ? value.GetDateTimeOffset() : null;
 
     public static JsonElement FromOptions(ControlCommand command, IReadOnlyDictionary<string, string> options)

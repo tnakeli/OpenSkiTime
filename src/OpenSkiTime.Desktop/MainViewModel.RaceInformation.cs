@@ -3,13 +3,15 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
+using OpenSkiTime.Integrations;
 using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Desktop;
 
 public sealed partial class MainViewModel
 {
-    private readonly HttpClient _informationHttp = informationHttp ?? new() { Timeout = TimeSpan.FromSeconds(20) };
+    private readonly HttpClient _informationHttp = informationHttp ?? new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        { Timeout = TimeSpan.FromSeconds(20) };
     private readonly bool _ownsInformationHttp = informationHttp is null;
     private readonly Dictionary<(string?, Guid), (string Category, RacePersonEditor[] Jury, RaceRunEditor[] Runs, string Source)> _informationDrafts = [];
     private (string?, Guid)? _informationKey;
@@ -43,6 +45,7 @@ public sealed partial class MainViewModel
         {
             var key = (workspace.FilePath, id);
             _informationDrafts.Remove(key);
+            if (!_pendingInformation.ContainsKey(key)) { _informationBasis.Remove(key); }
             if (_informationKey == key) { StopInformationTracking(); _informationKey = null; _informationCompetition = null; }
         }
     }
@@ -59,7 +62,7 @@ public sealed partial class MainViewModel
             ResultsJury.Clear(); ResultsRuns.Clear();
             WeatherPlaces.Clear(); WeatherHours.Clear(); SelectedWeatherPlace = null; SelectedWeatherHour = null;
             ResultsCategory = ""; RaceInformationSource = "";
-            if (_informationDrafts.TryGetValue(key, out var draft))
+            if ((_pendingInformation.ContainsKey(key) || _informationErrors.ContainsKey(key)) && _informationDrafts.TryGetValue(key, out var draft))
             {
                 ResultsCategory = draft.Category; RaceInformationSource = draft.Source;
                 foreach (var row in draft.Jury) { ResultsJury.Add(row); }
@@ -70,6 +73,7 @@ public sealed partial class MainViewModel
                 var saved = await workspace.ReadRaceInformationAsync(competition.Id);
                 if (!stillWanted() || workspace.FilePath != key.FilePath) { return; }
                 var information = (saved?.Values ?? RaceInformation.Empty(competition.Values)).WithCompetitionCourse(competition.Values).WithRunsFor(competition.Values);
+                _informationBasis[key] = new(saved?.Revision ?? 0, competition.Values, information);
                 ResultsCategory = competition.Values.Calendar?.Category ?? information.Category; RaceInformationSource = information.Source;
                 _legacyDelegates[key] = information.Jury.FirstOrDefault(x => x.Function == "TechnicalDelegate")?.Person ?? new("", "", "");
                 foreach (var function in RaceInformation.JuryFunctions.Where(x => x != "TechnicalDelegate"))
@@ -142,7 +146,9 @@ public sealed partial class MainViewModel
 
     [RelayCommand] private void ApplyWeatherToRun(RaceRunEditor? run)
     {
-        if (SelectedWeatherHour is { } hour && run is not null && ResultsRuns.Contains(run)) { run.ApplyForecast(hour); }
+        if (SelectedWeatherHour is not { } hour || run is null || !ResultsRuns.Contains(run)) { return; }
+        try { run.ApplyForecast(hour); }
+        catch (DomainValidationException ex) { SetStatus(ex.Message, error: true); }
     }
 
     private async Task InformationRequestAsync(Func<Task> action)

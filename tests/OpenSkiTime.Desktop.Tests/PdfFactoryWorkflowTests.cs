@@ -226,6 +226,15 @@ public partial class DesktopWorkflowTests
             {
                 for (var i = 0; i < 3; i++) { window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
             }
+            static async Task CloseAsync(Window window, MainViewModel vm)
+            {
+                // Closing finishes the backup and releases the shared workspace before it can be reopened.
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                window.Closed += (_, _) => closed.TrySetResult();
+                window.Close();
+                try { await closed.Task.WaitAsync(TimeSpan.FromSeconds(15)); }
+                finally { vm.Dispose(); }
+            }
             static DataGridRowGroupHeader Header(DataGrid grid, PdfReportScope scope) => grid.GetVisualDescendants().OfType<DataGridRowGroupHeader>()
                 .Single(x => x.IsVisible && x.DataContext is Avalonia.Collections.DataGridCollectionViewGroup { Key: PdfReportGroup group } && group.Scope == scope);
             static Avalonia.Controls.Primitives.ToggleButton Expander(DataGridRowGroupHeader header)
@@ -284,7 +293,7 @@ public partial class DesktopWorkflowTests
                 Assert.Equal([PdfReportScope.Series], Shown(grid));
                 Assert.Equal([PdfReportScope.Competition], preferences.Load().CollapsedPdfGroups);
             }
-            finally { window.Close(); vm.Dispose(); }
+            finally { await CloseAsync(window, vm); }
 
             // The next start shows the groups as they were left; the advanced mode saved with them is untouched.
             preferences.SaveAdvancedMode(true);
@@ -297,7 +306,7 @@ public partial class DesktopWorkflowTests
                 Assert.False(Expander(Header(grid, PdfReportScope.Competition)).IsChecked);
                 Assert.True(Expander(Header(grid, PdfReportScope.Series)).IsChecked);
             }
-            finally { window.Close(); vm.Dispose(); }
+            finally { await CloseAsync(window, vm); }
         }
         finally { Directory.Delete(root, recursive: true); }
     }

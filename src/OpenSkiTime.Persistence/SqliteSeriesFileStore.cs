@@ -145,12 +145,18 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         return objects.ToArray();
     }
 
+    public async Task<bool> RequiresUpgradeAsync(string filePath, CancellationToken ct = default)
+    {
+        try { return await VerifyFormatAsync(ExistingPath(filePath), ct) < SeriesMigrations.Current; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException) { throw FileError(ex); }
+    }
+
     public async Task<ISeriesFileSession> OpenAsync(string filePath, CancellationToken ct = default)
     {
         var fullPath = ExistingPath(filePath);
         try
         {
-            if (await VerifyFormatAsync(fullPath, ct) < SeriesMigrations.Current) { throw new SeriesUpgradeRequiredException(); }
+            if (await RequiresUpgradeAsync(fullPath, ct)) { throw new SeriesUpgradeRequiredException(); }
             var session = new SqliteSeriesFileSession(fullPath, decoders, _environment);
             await session.ReadAsync(ct);
             return session;
@@ -699,6 +705,7 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
     {
         if (_captureLease is not null) { throw new SeriesFileException("Timing capture must drain before closing this series."); }
         _disposed = true;
+        _observer?.Dispose();
         _write.Dispose();
         return ValueTask.CompletedTask;
     }

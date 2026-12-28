@@ -99,13 +99,18 @@ public sealed record SkiAlpProRunCommit(Guid ListId, StartListPlan Plan, Capture
 /// <summary>The complete validated import. It is applied exactly as built or not at all.</summary>
 public sealed record SkiAlpProCommit(Guid SeriesId, long ExpectedRevision, Guid CompetitionId, bool IsNewCompetition,
     CompetitionValues Competition, IReadOnlyList<SkiAlpProAthlete> Athletes, FisPointsListInfo? PointsList,
-    IReadOnlyList<SkiAlpProRunCommit> Runs, IReadOnlyList<string> Notices, string Operator, string Reason, DateTimeOffset At);
+    IReadOnlyList<SkiAlpProRunCommit> Runs, IReadOnlyList<string> Notices, string Operator, string Reason, DateTimeOffset At)
+{
+    public SkiAlpProReplacement? ReviewedReplacement { get; init; }
+}
 
 /// <summary>What an import into an existing competition replaces. DeviceSessions: timing captured from real devices.</summary>
 public sealed record SkiAlpProReplacement(int Entries, int StartLists, int TimingSessions, int DeviceSessions, int RawPackets,
     int TimingChanges, int ApprovedResults, int TimingReports)
 {
     public bool Any => Entries + StartLists + TimingSessions + RawPackets + TimingChanges + ApprovedResults + TimingReports > 0;
+    // Timing corrections and report revisions can change without raising the series revision.
+    public long LastCommit { get; init; }
 }
 
 public sealed record SkiAlpProImportResult(SeriesDetails Series, string? BackupPath);

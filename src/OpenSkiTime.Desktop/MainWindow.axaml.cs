@@ -30,6 +30,12 @@ public partial class MainWindow : Window
         DataContextChanged += (_, _) => BindCompetitionColumns();
         Closing += OnClosing;
         Opened += (_, _) => _ = (DataContext as MainViewModel)?.ScheduleStartupUpdateCheck();
+        Opened += (_, _) => _gridViewModel?.StartObservingChanges();
+        Closed += (_, _) => _gridViewModel?.StopObservingChanges();
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsEffectivelyEnabledProperty) { _gridViewModel?.SetDialogOpen(!IsEffectivelyEnabled); }
+        };
         AddHandler(KeyDownEvent, OnGridKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(TextInputEvent, OnGridTextInput, handledEventsToo: true);
         AddHandler(PointerPressedEvent, OnGridPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -67,7 +73,7 @@ public partial class MainWindow : Window
         var ready = false;
         try
         {
-            ready = vm.CanLeaveDrawInput() && await vm.ConfirmLeavingTimingAsync() && await vm.PrepareWindowCloseAsync();
+            ready = await vm.PrepareWindowCloseAsync();
         }
         finally
         {
@@ -106,6 +112,8 @@ public partial class MainWindow : Window
     {
         if (_gridViewModel is not null)
         {
+            _gridViewModel.StopObservingChanges();
+            _gridViewModel.IsEditingText = null;
             _gridViewModel.Competitions.CollectionChanged -= OnCompetitionsChanged;
             _gridViewModel.RecentFiles.CollectionChanged -= OnRecentFilesChanged;
             _gridViewModel.PropertyChanged -= OnGridViewModelPropertyChanged;
@@ -114,6 +122,8 @@ public partial class MainWindow : Window
         _gridViewModel = DataContext as MainViewModel;
         if (_gridViewModel is not null)
         {
+            if (IsVisible) { _gridViewModel.StartObservingChanges(); }
+            _gridViewModel.IsEditingText = () => FocusManager?.GetFocusedElement() is TextBox { IsReadOnly: false };
             _gridViewModel.Competitions.CollectionChanged += OnCompetitionsChanged;
             _gridViewModel.RecentFiles.CollectionChanged += OnRecentFilesChanged;
             _gridViewModel.PropertyChanged += OnGridViewModelPropertyChanged;
@@ -339,6 +349,9 @@ public partial class MainWindow : Window
     private void OnGridViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.CalendarFiltersVersion)) { UpdateCalendarHeaders(); }
+        if (e.PropertyName == nameof(MainViewModel.Approval) && _gridViewModel?.Approval is not null &&
+            !IsActive && OperatingSystem.IsWindows() && TryGetPlatformHandle() is { HandleDescriptor: "HWND" } window)
+        { TaskbarAttention.Flash(window.Handle); }
     }
 
     private void ClearCompetitorSortHeader()

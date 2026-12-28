@@ -7,6 +7,7 @@
     <Project Path="src/OpenSkiTime.Recognition/OpenSkiTime.Recognition.csproj" />
     <Project Path="src/OpenSkiTime.TimyUsbHost/OpenSkiTime.TimyUsbHost.csproj" />
     <Project Path="src/OpenSkiTime.Application/OpenSkiTime.Application.csproj" />
+    <Project Path="src/OpenSkiTime.Integrations/OpenSkiTime.Integrations.csproj" />
     <Project Path="src/OpenSkiTime.Control.Contracts/OpenSkiTime.Control.Contracts.csproj" />
     <Project Path="src/OpenSkiTime.Control/OpenSkiTime.Control.csproj" />
     <Project Path="src/OpenSkiTime.Cli/OpenSkiTime.Cli.csproj" />

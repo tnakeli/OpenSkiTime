@@ -18,9 +18,17 @@ public sealed record DesktopStatus
 
 public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDecoderFactory decoders,
     IControlAuditReader audit, Func<string, DesktopStatus> desktop,
-    Func<PdfReportSource, PdfReportDescriptor, PdfReportStatus> pdfStatus) : IControlDispatcher
+    Func<PdfReportSource, PdfReportDescriptor, PdfReportStatus> pdfStatus, Func<ChangeRequests?>? changes = null,
+    ControlFiles? files = null, ControlPreferences? preferences = null, SkiAlpProControl? skiAlpPro = null,
+    ControlPoints? points = null) : IControlDispatcher
 {
+    internal ControlPoints Points => points is not null && changes?.Invoke() is not null ? points
+        : throw new ControlException(ControlErrors.Blocked, "Local FIS list access requires change access in OpenSkiTime.");
+    internal SkiAlpProControl TestImport => skiAlpPro ?? throw new ControlException(ControlErrors.Blocked, "Test import is unavailable.");
+    internal ControlPreferences Preferences => preferences ?? throw new ControlException(ControlErrors.Blocked, "Local preferences are unavailable.");
     public string? SeriesName => workspace.Session.Series?.Values.Name;
+    internal ControlFiles Files => files is not null && changes?.Invoke() is not null ? files
+        : throw new ControlException(ControlErrors.Blocked, "Local file access requires change access in OpenSkiTime.");
     private int _reading;
 
     public async Task<ControlReply> ExecuteAsync(ControlHello client, ControlRequest request, CancellationToken ct)
@@ -31,6 +39,13 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
         { throw CommandArguments.Invalid("Give a request ID and a known read command."); }
 
         var args = new CommandArguments(command, request.Arguments);
+        if (request.Command == "requests.wait")
+        {
+            if (request.Id != args.RequestId) { throw CommandArguments.Invalid("Give the original request ID."); }
+            if (changes?.Invoke() is not { } coordinator) { throw new ControlException(ControlErrors.Blocked, "Change access is off."); }
+            try { return await coordinator.WaitAsync(request.Id, TimeSpan.FromSeconds(args.Number("seconds") ?? 0), ct); }
+            catch (SeriesFileException) { return ControlReply.Unknown(request.Id); }
+        }
         var session = workspace.Session;
         var generation = session.Generation;
         var series = session.Series;
@@ -50,6 +65,15 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
     private async Task<ControlReply> ReadAsync(ReadQuery query, RaceSession session, CancellationToken ct)
     {
         if (query.Name == "app.status") { return Status(query, session); }
+        if (query.Name == "lookups.show")
+        { return changes?.Invoke()?.ReadLookup(query) ?? throw new ControlException(ControlErrors.Blocked, "Change access is off."); }
+        if (query.Name == "points.search") { return Points.Search(query); }
+        if (query.Name == "backups.settings")
+        {
+            var backup = Preferences.ReadBackup();
+            query.Basis = query.Basis with { Evidence = ReadQuery.Digest(backup) };
+            return query.Answer(backup);
+        }
         if (query.Name == "series.recent") { return query.Answer(new { files = desktop(query.Name).RecentFiles }); }
         if (query.Name == "devices.list")
         {
@@ -66,6 +90,12 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
             // Deliberately exhaustive. A new verb must not silently inherit another verb's handler.
             return query.Name switch
             {
+                "import.preview" => await ImportTable.PreviewAsync(query, workspace, Files, ct),
+                "points.preview" => await Points.ReadPreviewAsync(query, workspace, ct),
+                "startlists.preview" => await PreviewStartListAsync(query, ct),
+                "categories.preset" => await PresetAsync(query, ct),
+                "copy.sources" or "copy.preview" => await RaceCopies.ReadAsync(query, workspace, this, ct),
+                "skialp.preview" => await TestImport.PreviewAsync(query, workspace, Files, ct),
                 "series.show" or "competitions.list" or "competitors.find" or "competitors.show" or
                     "categories.list" or "points.lists" => await OverviewAsync(query, ct),
                 "pdf.status" when query.Args.Text("competition") is null => await OverviewAsync(query, ct),
@@ -81,7 +111,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
         finally { Interlocked.Decrement(ref _reading); }
     }
 
-    private bool CaptureNeedsStorage()
+    internal bool CaptureNeedsStorage()
     {
         if (workspace.Timing is { Pending: >= 512 } or { Pending: > 0, Fault: not null }) { return true; }
         return workspace.Auxiliary is { } aux && Enum.GetValues<AuxiliaryTimingRole>()
@@ -109,9 +139,12 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
                     recovery = Recovery(x.IsActive, x.IsReceiving, x.Pending, x.Fault is not null)
                 }).ToArray()
         };
+        var coordinator = changes?.Invoke();
         return query.Answer(new
         {
             query.Basis.Instance, version = ControlProtocol.Build, protocol = ControlProtocol.Version,
+            access = coordinator is null ? "read" : "change", pendingApprovals = coordinator?.Count ?? 0,
+            openEditors = coordinator is null ? [] : session.Edits.Kinds,
             series = session.Series is { } s ? new { s.Id, s.Values.Name, file = workspace.FilePath } : null,
             session.Viewed, session.Armed, session.Published, timing
         });

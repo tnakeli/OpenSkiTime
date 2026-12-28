@@ -4,8 +4,6 @@ using OpenSkiTime.Application;
 
 namespace OpenSkiTime.Persistence;
 
-public sealed record AutomaticBackupSettings(bool Enabled, string Directory);
-
 public sealed record AutomaticBackupStatus(DateTimeOffset? LastSuccess, bool IsStale, string? Error);
 
 /// <summary>Schedules verified backups for a single open file, independently of its write and capture sessions.</summary>

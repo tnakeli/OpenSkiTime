@@ -44,6 +44,8 @@ public sealed partial class ReadDispatcher
             })
         };
         var c = race.Competition.Values;
+        if (query.Name is "competitions.show" or "raceinfo.show")
+        { query.Basis = query.Basis with { Evidence = null }; }
         switch (query.Name)
         {
             case "competitions.show":
@@ -57,7 +59,7 @@ public sealed partial class ReadDispatcher
                 });
             case "competitions.checklist": return Checklist(query, race);
             case "raceinfo.show":
-                var info = race.Information;
+                var info = race.Information.WithRunsFor(race.Competition.Values);
                 return query.Answer(new { info.Category, info.Jury, info.Runs, revision = race.SavedInformation?.Revision });
             case "announcements.list":
                 var announcements = race.Announcements;
@@ -115,7 +117,7 @@ public sealed partial class ReadDispatcher
         if (matches.Length != 1) { throw CommandArguments.Invalid("Choose one saved run and revision from startlists.list."); }
         var list = matches[0];
         var plan = list.Plan;
-        query.Basis = query.Basis with { List = list.Id, Revision = list.Revision };
+        query.Basis = ListBasis(query.Basis.Instance, query.Basis.Generation, race, list);
         if (query.Name == "startlists.evidence")
         {
             return query.Answer(new

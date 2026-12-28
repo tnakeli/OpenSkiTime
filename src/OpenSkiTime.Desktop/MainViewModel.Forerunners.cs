@@ -13,13 +13,11 @@ namespace OpenSkiTime.Desktop;
 public sealed partial class MainViewModel
 {
     public ObservableCollection<ForerunnerEditor> TimingForerunners { get; } = [];
+    private IReadOnlyList<RaceForerunner> _shownForerunners = [];
     [ObservableProperty] private ForerunnerEditor? _selectedTimingForerunner;
     [ObservableProperty] private bool _showForerunnerEditor;
     [ObservableProperty] private string _forerunnerSummary = "No forerunners";
     public bool CanCopyForerunnersFromRunOne => TimingRun > 1;
-
-    private static TimingForerunner ToTiming(RaceForerunner runner)
-        => new(runner.Letter, runner.Person.FirstName, runner.Person.LastName, runner.Person.Nation);
 
     private async Task<RaceInformation> ReadRaceInformationForAsync(CompetitionDetails competition)
         => ((await workspace.ReadRaceInformationAsync(competition.Id))?.Values ?? RaceInformation.Empty(competition.Values))
@@ -28,22 +26,27 @@ public sealed partial class MainViewModel
     // Reads the run's saved forerunners into the timing queues and, unless an open editor holds a draft, the editor.
     private async Task LoadTimingForerunnersAsync(bool keepEditorDraft = false)
     {
-        if (TimingCompetition is not { } competition || workspace.Timing is not { ListId: { } listId } timing) { return; }
+        if (TimingCompetition is not { } competition || workspace.Timing?.ListId is not { } listId) { return; }
         var run = TimingRun;
         var file = workspace.FilePath;
-        var information = await ReadRaceInformationForAsync(competition);
+        var editorWasOpen = ShowForerunnerEditor;
+        if (await Task.Run(() => workspace.SynchronizeForerunnersAsync(listId)) is not { } runners) { return; }
         // A load that finishes after the operator moved to another run or file is stale: it must not touch the editor.
         if (TimingRun != run || TimingCompetition?.Id != competition.Id || workspace.Timing?.ListId != listId || workspace.FilePath != file) { return; }
-        var runners = information.Runs.FirstOrDefault(x => x.Number == run)?.Forerunners ?? [];
-        if (!keepEditorDraft)
+        if (!keepEditorDraft && (editorWasOpen || !ShowForerunnerEditor))
         {
-            TimingForerunners.Clear();
-            foreach (var runner in runners)
-            { TimingForerunners.Add(new() { Letter = runner.Letter, FirstName = runner.Person.FirstName, LastName = runner.Person.LastName, Nation = runner.Person.Nation }); }
+            PresentForerunners(runners);
         }
         ForerunnerSummary = runners.Count == 0 ? "No forerunners" : $"Forerunners: {string.Join(", ", runners.Select(x => x.Letter))}";
-        await timing.SetForerunnersAsync(listId, runners.Select(ToTiming).ToArray());
         OnPropertyChanged(nameof(CanCopyForerunnersFromRunOne));
+    }
+
+    private void PresentForerunners(IReadOnlyList<RaceForerunner> runners)
+    {
+        _shownForerunners = runners;
+        TimingForerunners.Clear();
+        foreach (var runner in runners)
+        { TimingForerunners.Add(new() { Letter = runner.Letter, FirstName = runner.Person.FirstName, LastName = runner.Person.LastName, Nation = runner.Person.Nation }); }
     }
 
     [RelayCommand]
@@ -85,8 +88,19 @@ public sealed partial class MainViewModel
     private async Task SaveTimingForerunnersAsync() => await GuardAsync(async () =>
     {
         var runners = TimingForerunners.Select(x => x.Values).ToArray();
-        TimingForerunner.Validate(runners.Select(ToTiming).ToArray());
-        if (await SaveRunForerunnersAsync(_ => runners) is not { } run) { return; }
+        TimingForerunner.Validate(runners.Select(x => x.ForTiming()).ToArray());
+        if (HasEditConflict) { throw new DomainValidationException("Resolve the conflicting changes first."); }
+        if (await SaveRunForerunnersAsync(saved =>
+        {
+            if (!saved.SequenceEqual(_shownForerunners) && !saved.SequenceEqual(runners))
+            {
+                Conflict("Forerunners", DescribeForerunners(runners), DescribeForerunners(saved),
+                    () => PresentForerunners(saved), () => _shownForerunners = saved);
+                NotifyConflicts();
+                throw new DomainValidationException("The saved forerunners changed. Resolve the conflicting changes first.");
+            }
+            return runners;
+        }) is not { } run) { return; }
         ShowForerunnerEditor = false;
         SetStatus(runners.Length == 0 ? $"Run {run}: no forerunners." : $"Run {run} forerunners saved: {string.Join(", ", runners.Select(x => x.Letter))}. They are shown in Results.");
     });
@@ -114,14 +128,14 @@ public sealed partial class MainViewModel
         EnsureSameRun();
         if (information.Runs.FirstOrDefault(x => x.Number == run) is not { } saved) { throw new DomainValidationException($"Run {run} is not part of this competition."); }
         var runners = build(saved.Forerunners ?? []);
-        TimingForerunner.Validate(runners.Select(ToTiming).ToArray());
+        TimingForerunner.Validate(runners.Select(x => x.ForTiming()).ToArray());
         var updated = information with { Runs = information.Runs.Select(x => x.Number == run ? x with { Forerunners = runners } : x).ToArray() };
         updated.Validate(competition.Values.RunCount);
         // The save and the queue change happen together under the capture state gate: no impulse is attributed while
         // the save runs, and timing changes only after it committed (a failed save leaves timing unchanged).
         EnsureSameRun();
         await workspace.SaveRaceInformationWithForerunnersAsync(competition.Id, updated, current.Revision,
-            listId, runners.Select(ToTiming).ToArray(), Command());
+            listId, runners.Select(x => x.ForTiming()).ToArray(), Command());
         // A Results draft queued meanwhile carries these forerunners too, so its later save cannot bring back the old
         // ones; a new generation makes an autosave already writing the older copy save again.
         if (_pendingInformation.TryGetValue((file, competition.Id), out var pending))

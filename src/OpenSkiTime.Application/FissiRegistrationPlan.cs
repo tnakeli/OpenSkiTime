@@ -28,6 +28,21 @@ public sealed record FissiRaceOutcome(Guid CompetitionId, string ShortLabel, str
 public sealed record FissiRegistrationPlan(IReadOnlyList<ImportReviewItem> Rows, IReadOnlyList<FissiRaceOutcome> Races,
     IReadOnlyList<string> Warnings)
 {
+    // As in the registration grid, only a new or changed code takes points from the loaded list.
+    // An unchanged code keeps all of its saved points, including a manually entered general value.
+    public DeskBatch ToBatch(CompetitorDeskDetails desk, FisPointsList? list)
+    {
+        ArgumentNullException.ThrowIfNull(desk);
+        var rows = Rows.Select(row =>
+        {
+            if (list is null || row.Values.FederationCode is not { } code || !row.IsNew && !row.ChangedFields.Contains("Code"))
+            { return new DeskBatchRow(row.CompetitorId, row.Values, row.Entries); }
+            list.Athletes.TryGetValue(code, out var athlete);
+            return new DeskBatchRow(row.CompetitorId, row.Values, row.Entries, FisPointsUpdate.Points(list, athlete), true);
+        }).ToArray();
+        return new(desk.SeriesId, desk.Revision, rows, [], list is not null && rows.Any(x => x.FisPointsSpecified) ? [list.Info] : []);
+    }
+
     /// <param name="series">The open series with its competitions.</param>
     /// <param name="desk">The saved competitors and entries of the series.</param>
     /// <param name="registrations">The registrations found for the competitions.</param>

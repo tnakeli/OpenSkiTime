@@ -19,6 +19,10 @@ public sealed class RaceSession
     private long _generation;
     private Guid? _published;
     private string _operatorText;
+    private volatile bool _timingVisible;
+    public SessionChanges Changes { get; } = new();
+    public OpenEdits Edits { get; } = new();
+    public bool TimingVisible { get => _timingVisible; set => _timingVisible = value; }
 
     internal RaceSession(string accountName)
     {
@@ -54,7 +58,15 @@ public sealed class RaceSession
     {
         // Live moves on a moment after the file does: a competition of the previous file is not one of this file.
         get { lock (_change) { return _series?.Competitions.Any(x => x.Id == _published) == true ? _published : null; } }
-        set { lock (_change) { _published = value; } }
+        set
+        {
+            lock (_change)
+            {
+                if (_published == value) { return; }
+                _published = value;
+                Changes.Publish(SessionScope.Live);
+            }
+        }
     }
 
     /// <summary>
@@ -70,7 +82,10 @@ public sealed class RaceSession
         set => Volatile.Write(ref _operatorText, value ?? string.Empty);
     }
 
-    public void View(RunSelection? run) => Volatile.Write(ref _viewed, run);
+    public void View(RunSelection? run)
+    {
+        if (Interlocked.Exchange(ref _viewed, run) != run) { Changes.Publish(SessionScope.Selection); }
+    }
 
     /// <summary>
     /// Takes over series data that was just read, with everything another window changed in it. Data older than what is
@@ -109,11 +124,13 @@ public sealed class RaceSession
     internal void Opened(SeriesDetails details)
     {
         lock (_change) { _generation++; Volatile.Write(ref _series, details); Volatile.Write(ref _viewed, null); }
+        Changes.Publish(SessionScope.All);
     }
 
     internal void Closed()
     {
         lock (_change) { _generation++; Volatile.Write(ref _series, null); Volatile.Write(ref _viewed, null); }
+        Changes.Publish(SessionScope.All);
     }
 
     /// <summary>

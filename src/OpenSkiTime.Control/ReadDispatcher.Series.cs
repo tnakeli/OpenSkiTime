@@ -48,6 +48,7 @@ public sealed partial class ReadDispatcher
             case "competitors.show":
                 var competitor = desk.Competitors.FirstOrDefault(x => x.Id == id) ??
                     throw CommandArguments.Invalid("Competitor not found. See competitors.find.");
+                query.Basis = query.Basis with { Evidence = ReadQuery.Digest(competitor.Id) };
                 var athlete = competitor.Values;
                 var points = desk.FisPointsOf(competitor.Id);
                 var participation = desk.Participations.Where(x => x.CompetitorId == id).ToDictionary(x => x.CompetitionId);

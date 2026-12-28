@@ -380,7 +380,10 @@ public sealed partial class MainViewModel
             // Retry its revision only; never overwrite a report revision we did not load.
             catch (SeriesConflictException) when (attempt < 2) { }
         }
-        _reportSaved = await workspace.ReadTimingReportAsync(draft.CompetitionId);
+        var saved = await workspace.ReadTimingReportAsync(draft.CompetitionId);
+        if (saved?.Revision != (_reportSaved?.Revision ?? 0) + 1)
+        { throw new DomainValidationException("The saved report changed again. Reopen the report before editing it further."); }
+        _reportSaved = saved;
         if (generation == _reportEditGeneration) { _reportDraft = draft; HasTimingReportEdits = false; }
         await workspace.ReloadAsync();
         ReportValidation = string.Join("\n", TimingReportXml.Validate(draft));

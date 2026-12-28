@@ -2,19 +2,10 @@ using System.Globalization;
 using System.Net;
 
 using System.Text.Json;
+using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
-namespace OpenSkiTime.Application;
-
-public sealed record FisCompetitionInformation(int Id, int Codex, int SeasonCode, DateOnly Date,
-    string EventCode, string CategoryCode, string? PlaceNationCode, bool IsCancelled,
-    string? PlaceName = null, string? GenderCode = null, int EventId = 0);
-public sealed record RaceInformationSuggestion(int Run, string Field, string Value)
-{
-    public string Display => (Run == 0 ? "Race" : $"Run {Run}") + $" · {Field}: {Value}";
-}
-public sealed record FisInformationPreview(int CompetitionId, string Source,
-    IReadOnlyList<RaceInformationSuggestion> Suggestions, string Note);
+namespace OpenSkiTime.Integrations;
 
 public sealed partial class FisRaceInformationClient(HttpClient client)
 {

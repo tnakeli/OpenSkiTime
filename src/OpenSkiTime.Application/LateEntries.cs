@@ -21,7 +21,7 @@ public sealed partial class SeriesWorkspace
         CommandContext context, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return ChangeAsync(request.ExpectedRevision, async session =>
+        return ChangeAsync(context, request.ExpectedRevision, async session =>
         {
             var lateEntries = session as ILateEntryStore ?? throw new SeriesFileException("Late entry storage is unavailable.");
             return Timing is { } timing

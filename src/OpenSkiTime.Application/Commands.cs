@@ -34,4 +34,6 @@ public sealed record CommandContext(Guid RequestId, ChangeOrigin Origin, string 
     public string? Command { get; init; }
     /// <summary>A hash of the whole request, which tells a repeated request from another one with the same ID.</summary>
     public string? ContentHash { get; init; }
+    /// <summary>Set by the application for a client change to a particular opening of a series.</summary>
+    public CommandTarget? Target { get; init; }
 }

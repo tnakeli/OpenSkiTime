@@ -1,11 +1,8 @@
-using System.Globalization;
 using Avalonia.Controls;
 using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Desktop;
-
-public enum CopyTarget { CourseAndDelegate, Organization, Runs, CategoryRules }
 
 // Copy from another race: race parameters that are often the same in several races (jury, course setters, forerunners,
 // course, gates, technical delegate, category rules) are copied from a race of this event file or of another one, after
@@ -50,30 +47,47 @@ public sealed partial class MainViewModel
 
     private IReadOnlyList<CopyField> CopyPreview(CopyTarget target, SeriesCopySource source, CopySourceRace? race) => target switch
     {
-        CopyTarget.Organization => race is null ? [] : RaceCopy.Organization(race.Information, ResultsJury, ResultsRuns),
-        CopyTarget.Runs => race is null ? [] : RaceCopy.Runs(race.Information, ResultsRuns),
+        CopyTarget.Organization => race is null ? [] : RaceCopy.Organization(race.Information,
+            ResultsJury.Select(member => new CopyOfficial(member.Function, member.Values, person => SetOfficial(member, person))),
+            ResultsRuns.Select(OrganizationInputs)),
+        CopyTarget.Runs => race is null ? [] : RaceCopy.Runs(race.Information, ResultsRuns.Select(RunInputs)),
         CopyTarget.CourseAndDelegate => race is null ? [] : CourseAndDelegateCopy(race.Competition.Values),
         _ => RaceCopy.CategoryRules(source.CategoryRules, CategoryRules.Select(x => x.Values).OrderBy(x => x.DisplayOrder).ToArray()),
     };
 
-    private CopyField[] CourseAndDelegateCopy(CompetitionValues source)
-    {
-        static string Number(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "";
-        var td = source.Calendar?.TechnicalDelegate;
-        var fields = new List<CopyField>();
-        void Add(string label, string current, string value, Action<string> set) => fields.Add(new(label, current, value, () => set(value)));
-        Add("Course", CompetitionCourseName, source.CourseName ?? "", x => CompetitionCourseName = x);
-        Add("Homologation", CompetitionHomologation, source.HomologationNumber ?? "", x => CompetitionHomologation = x);
-        Add("Start altitude", CompetitionStartAltitude, Number(source.StartAltitudeMeters), x => CompetitionStartAltitude = x);
-        Add("Finish altitude", CompetitionFinishAltitude, Number(source.FinishAltitudeMeters), x => CompetitionFinishAltitude = x);
-        Add("Vertical drop", CompetitionVerticalDrop, Number(source.VerticalDropMeters), x => CompetitionVerticalDrop = x);
-        Add("Course length", CompetitionCourseLength, Number(source.CourseLengthMeters), x => CompetitionCourseLength = x);
-        Add("TD surname", CompetitionTdLastName, td?.LastName ?? "", x => CompetitionTdLastName = x);
-        Add("TD first name", CompetitionTdFirstName, td?.FirstName ?? "", x => CompetitionTdFirstName = x);
-        Add("TD nation", CompetitionTdNation, td?.Nation ?? "", x => CompetitionTdNation = x);
-        Add("TD number", CompetitionTdNumber, td?.Number ?? "", x => CompetitionTdNumber = x);
-        return fields.Where(x => x.Current.Trim() != x.New).ToArray();
-    }
+    private static void SetOfficial(RacePersonEditor editor, FisPerson person)
+    { editor.LastName = person.LastName; editor.FirstName = person.FirstName; editor.Nation = person.Nation; }
+
+    private static CopyOrganization OrganizationInputs(RaceRunEditor run) =>
+        new(run.Number, run.Setter.Values, person => SetOfficial(run.Setter, person),
+            run.Forerunners.Select(x => x.Values).ToArray(), runners =>
+            {
+                run.SelectedForerunner = null;
+                run.Forerunners.Clear();
+                foreach (var runner in runners)
+                {
+                    run.Forerunners.Add(new() { Letter = runner.Letter, LastName = runner.Person.LastName,
+                        FirstName = runner.Person.FirstName, Nation = runner.Person.Nation });
+                }
+            });
+
+    private static CopyRun RunInputs(RaceRunEditor run) =>
+        new(run.Number, new(run.StartTime, x => run.StartTime = x),
+            new(run.Gates, x => run.Gates = RaceCopy.Number(x)), new(run.TurningGates, x => run.TurningGates = RaceCopy.Number(x)),
+            new(new(run.Course, x => run.Course = x), new(run.Homologation, x => run.Homologation = x),
+                new(run.StartAltitude, x => run.StartAltitude = RaceCopy.Number(x)),
+                new(run.FinishAltitude, x => run.FinishAltitude = RaceCopy.Number(x)),
+                new(run.Drop, x => run.Drop = RaceCopy.Number(x)), new(run.Length, x => run.Length = RaceCopy.Number(x))));
+
+    private IReadOnlyList<CopyField> CourseAndDelegateCopy(CompetitionValues source) =>
+        RaceCopy.CourseAndDelegate(source,
+            new(new(CompetitionCourseName, x => CompetitionCourseName = x), new(CompetitionHomologation, x => CompetitionHomologation = x),
+                new(CompetitionStartAltitude, x => CompetitionStartAltitude = RaceCopy.Number(x)),
+                new(CompetitionFinishAltitude, x => CompetitionFinishAltitude = RaceCopy.Number(x)),
+                new(CompetitionVerticalDrop, x => CompetitionVerticalDrop = RaceCopy.Number(x)),
+                new(CompetitionCourseLength, x => CompetitionCourseLength = RaceCopy.Number(x))),
+            new(new(CompetitionTdLastName, x => CompetitionTdLastName = x), new(CompetitionTdFirstName, x => CompetitionTdFirstName = x),
+                new(CompetitionTdNation, x => CompetitionTdNation = x), new(CompetitionTdNumber, x => CompetitionTdNumber = x)));
 
     internal async Task ApplyCopyAsync(CopyTarget target, CopyFromViewModel model)
     {

@@ -10,7 +10,849 @@ Tells what is open, what the operator is looking at and whether times are being 
 
 **Read** · `openskitime app status`
 
-**Response** · Version, open event and file, viewed and armed runs, published race, timing state and fault indicators.
+**Response** · Version, open event and file, viewed and armed runs, published race, timing state, fault indicators, access, pending approvals and editor types.
+
+## `requests.wait`
+
+Check a change or wait for a lookup or operator decision in OpenSkiTime.
+
+**Read** · `openskitime requests wait`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) The original request UUID.
+- `--seconds` (WholeNumber, optional, min 0, max 40) Seconds to wait. Omit for an immediate check.
+
+## `lookups.show`
+
+Inspect a lookup in this window without contacting the service.
+
+**Read** · `openskitime lookups show`
+
+**Response** · Running state or numbered rows with a page cursor.
+
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
+- `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
+
+## `weather.places`
+
+Search Open-Meteo online for a location.
+
+**Change** · `openskitime weather places`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--location` (Text, required) Location to search for.
+
+## `weather.hours`
+
+Fetch an hourly forecast from Open-Meteo for one of the returned locations.
+
+**Change** · `openskitime weather hours`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from lookups.show in this application instance.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--item` (WholeNumber, required, min 1) Item number from lookups.show.
+- `--date` (Date, optional) Forecast day. Defaults to today.
+
+## `weather.apply`
+
+Apply a forecast hour without replacing manual measurements.
+
+**Change** · `openskitime weather apply`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from raceinfo.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--item` (WholeNumber, required, min 1) Item number from lookups.show.
+
+## `app.navigate`
+
+Show a view while Timing is closed and the operator is not editing.
+
+**Change** · `openskitime app navigate`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--view` (Choice, required, Series / Competitions / Competitors / RaceSetup / Results / TimingReport / PdfFactory / AuditTrail / Settings / TimingDevices / TimingReportSettings / StartLists / RunInput) Destination. TimingDevices opens the device signal monitor.
+- `--competition` (Text, optional) Required for StartLists and RunInput, optional for Results, TimingReport or PdfFactory.
+- `--run` (WholeNumber, optional, min 1, max 99) Required for StartLists and RunInput only.
+
+## `backups.settings`
+
+Check the saved automatic backup settings on this computer.
+
+**Read** · `openskitime backups settings`
+
+**Response** · Enabled flag and backup directory.
+
+## `backups.configure`
+
+Change automatic backup settings on this computer.
+
+**Approval** · `openskitime backups configure`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from backups.settings in this application instance.
+- `--enabled` (YesNo, optional) Enable or disable automatic backups.
+- `--directory` (Text, optional) An existing absolute local folder separate from the event and application.
+
+## `categories.preset`
+
+Read the reusable category rules from this computer.
+
+**Read** · `openskitime categories preset`
+
+**Response** · Saved rules in display order, or an empty list if no preset exists.
+
+## `categories.store`
+
+Save this event's age classes as the reusable set on this computer.
+
+**Approval** · `openskitime categories store`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from categories.preset in this application instance.
+
+## `categories.load`
+
+Replace this event's age classes with the reusable set.
+
+**Approval** · `openskitime categories load`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from categories.preset in this application instance.
+
+## `series.edit`
+
+Edit event details. Omitted fields keep their saved values.
+
+**Change** · `openskitime series edit`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from series.show in this application instance.
+- `--series` (Text, required) Event ID from series.show.
+- `--name` (Text, optional) Event name.
+- `--location` (Text, optional) Location.
+- `--organizer` (Text, optional) Organizing club.
+- `--start-date` (Date, optional) First day, yyyy-MM-dd.
+- `--end-date` (Date, optional) Last day, yyyy-MM-dd.
+- `--nation` (Text, optional) Three-letter nation.
+- `--season` (Text, optional) Season, for example 2026/27.
+
+## `series.create`
+
+Create and open a new event with its default age classes.
+
+**Change** · `openskitime series create`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--path` (Text, required) Absolute local path for a new .ost file. Existing files are refused.
+- `--name` (Text, required) Event name.
+- `--location` (Text, required) Location.
+- `--organizer` (Text, required) Organizing club.
+- `--start-date` (Date, required) First day, yyyy-MM-dd.
+- `--end-date` (Date, required) Last day, yyyy-MM-dd.
+- `--nation` (Text, required) Three-letter nation.
+- `--season` (Text, required) Season, for example 2026/27.
+
+## `series.open`
+
+Open a current-format event. Older files require series.upgrade.
+
+**Change** · `openskitime series open`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--path` (Text, required) Absolute local path of the saved .ost file.
+
+## `series.upgrade`
+
+Back up, upgrade and open an event from an earlier supported version.
+
+**Approval** · `openskitime series upgrade`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--path` (Text, required) Absolute local path of the saved .ost file.
+
+## `series.close`
+
+Close the specified event.
+
+**Change** · `openskitime series close`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--series` (Text, required) Open event ID from app.status.
+
+## `series.backup`
+
+Save a portable backup of the open event without overwriting a file.
+
+**Change** · `openskitime series backup`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--series` (Text, required) Open event ID from app.status.
+- `--path` (Text, required) Absolute local path for a new .ost file. Existing files are refused.
+
+## `fis.calendar`
+
+Fetch the alpine calendar using the saved FIS key.
+
+**Change** · `openskitime fis calendar`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--season` (WholeNumber, required, min 1900, max 2999) FIS season year.
+- `--search` (Text, optional) Filter by location, event, nation, organizer or codex.
+
+## `fis.check`
+
+Check one calendar event online and preview the proposed event and races.
+
+**Change** · `openskitime fis check`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from lookups.show for fis.calendar in this application instance.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--item` (WholeNumber, required, min 1) Item number from lookups.show.
+- `--mode` (Choice, required, Create / Merge) Create a new file or merge with the open event.
+- `--location` (Text, optional) Fallback location for Create.
+- `--organizer` (Text, optional) Fallback organizer for Create.
+- `--nation` (Text, optional) Fallback three-letter nation for Create.
+
+## `fis.apply`
+
+Merge the checked calendar preview into the same event.
+
+**Approval** · `openskitime fis apply`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from lookups.show for fis.check in Merge mode in this application instance.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+
+## `fis.create`
+
+Create and open a new event from the checked calendar preview.
+
+**Change** · `openskitime fis create`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from lookups.show for fis.check in Create mode in this application instance.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--path` (Text, required) Absolute local path for a new .ost file. Existing files are refused.
+
+## `fis.race`
+
+Fetch one FIS race online and preview its competition details.
+
+**Change** · `openskitime fis race`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from competitions.show for edits or competitions.list for additions in this application instance.
+- `--competition` (Text, optional) ID, short label or codex of an existing race. Omit to add a race.
+- `--season` (WholeNumber, required, min 1900, max 2999) FIS season year.
+- `--codex` (Text, required) Four-digit FIS codex.
+
+## `fis.save`
+
+Save the competition preview from fis.race for the same target.
+
+**Change** · `openskitime fis save`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from competitions.show for edits or competitions.list for additions in this application instance.
+- `--competition` (Text, optional) ID, short label or codex of an existing race. Omit to add a race.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--item` (WholeNumber, required, min 1) Item number from lookups.show.
+
+## `fis.courses`
+
+Fetch valid FIS homologations for the competition.
+
+**Change** · `openskitime fis courses`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from competitions.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+
+## `fis.course`
+
+Save a selected homologation from fis.courses to the same race.
+
+**Change** · `openskitime fis course`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from competitions.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--item` (WholeNumber, required, min 1) Item number from lookups.show.
+
+## `fissi.preview`
+
+Fetch and compare registrations for every competition with the saved desk.
+
+**Change** · `openskitime fissi preview`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from series.show in this application instance.
+
+## `fissi.apply`
+
+Apply the reviewed fissi.fi registration changes, including entry removals.
+
+**Approval** · `openskitime fissi apply`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from lookups.show for fissi.preview in this application instance.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--reviewed` (YesNo, required) Confirm review of all races, warnings, matches and removed entries.
+
+## `points.download`
+
+Download and validate the FIS points list for a date without replacing the cache.
+
+**Change** · `openskitime points download`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--date` (Date, required) Effective date.
+
+## `points.store`
+
+Save the first FIS list for offline searches.
+
+**Change** · `openskitime points store`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from lookups.show for points.download in this application instance.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+
+## `points.replace`
+
+Replace the saved local FIS list with the downloaded list.
+
+**Approval** · `openskitime points replace`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from lookups.show for points.download in this application instance.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+
+## `points.search`
+
+Search the local FIS list offline. Requires access to local files.
+
+**Read** · `openskitime points search`
+
+**Response** · List details and up to 40 matches.
+
+- `--search` (Text, required) Code or name, at least two characters.
+
+## `points.preview`
+
+Preview an addition or updates to all unique saved codes from the offline list.
+
+**Read** · `openskitime points preview`
+
+**Response** · Proposed competitor details, points and counts of skipped duplicates and missing codes.
+
+- `--code` (Text, optional) Exact code from points.search to add one new athlete. Omit for a bulk update.
+- `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
+- `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
+
+## `points.add`
+
+Add one new athlete from the offline FIS list.
+
+**Change** · `openskitime points add`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from points.preview for this code in this application instance.
+- `--code` (Text, required) Exact code from points.search to add one new athlete. Omit for a bulk update.
+
+## `points.apply`
+
+Apply the proposed FIS identities and points, retaining general points.
+
+**Approval** · `openskitime points apply`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from points.preview without a code in this application instance.
+- `--reviewed` (YesNo, required) Confirm review including missing codes and cleared discipline points.
+
+## `competitions.save`
+
+Add or edit a race. New races require name, label, date, discipline, type and runs. Omitted settings on an existing race stay unchanged.
+
+**Change** · `openskitime competitions save`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from competitions.show for edits or competitions.list for additions in this application instance.
+- `--competition` (Text, optional) ID, short label or codex of an existing race. Omit to add a race.
+- `--name` (Text, optional) Race name.
+- `--label` (Text, optional) Short label.
+- `--date` (Date, optional) Race date, yyyy-MM-dd.
+- `--discipline` (Choice, optional, Slalom / GiantSlalom / SuperG / Downhill / AlpineCombined / Other) Alpine discipline.
+- `--type` (Choice, optional, Fis / Club) Race rules.
+- `--runs` (WholeNumber, optional, min 1, max 99) Number of runs.
+- `--codex` (Text, optional) FIS codex as text, including leading zeroes.
+- `--course` (Text, optional) Course name.
+- `--start-altitude` (WholeNumber, optional, min 0, max 9000) Metres.
+- `--finish-altitude` (WholeNumber, optional, min 0, max 9000) Metres.
+- `--drop` (WholeNumber, optional, min 0, max 9000) Metres.
+- `--length` (WholeNumber, optional, min 0, max 9000) Metres.
+- `--homologation` (Text, optional) Homologation number.
+- `--season` (WholeNumber, optional, min 1900, max 2999) FIS season year.
+- `--location` (Text, optional) Race location.
+- `--nation` (Text, optional) Three-letter race nation.
+- `--category` (Text, optional) FIS category.
+- `--field` (Choice, optional, W / M / A) Race field.
+- `--td-surname` (Text, optional) Technical delegate surname.
+- `--td-first-name` (Text, optional) Technical delegate first name.
+- `--td-nation` (Text, optional) Technical delegate nation.
+- `--td-number` (Text, optional) Technical delegate number.
+- `--share-course` (YesNo, optional) Apply the course and homologation to all races of this discipline.
+- `--share-td` (YesNo, optional) Apply the technical delegate to all races.
+
+## `competitions.remove`
+
+Remove an existing race.
+
+**Approval** · `openskitime competitions remove`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from competitions.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+
+## `competitors.save`
+
+Add or edit a competitor and optionally change one race entry. Omitted fields keep their saved values.
+
+**Change** · `openskitime competitors save`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from competitors.show for edits or series.show for additions in this application instance.
+- `--id` (Text, optional) Competitor ID from competitors.find. Omit to add a new person.
+- `--surname` (Text, optional) Surname.
+- `--first-name` (Text, optional) First name.
+- `--year` (WholeNumber, optional, min 1850) Birth year.
+- `--code` (Text, optional) Federation code. Changing it clears the old athlete's points.
+- `--nation` (Text, optional) Three-letter nation.
+- `--club` (Text, optional) Club.
+- `--gender` (Choice, optional, Female / Male / Other) Competitor gender.
+- `--clear` (Choice, optional, first_name / year / code / nation / club / gender) Explicitly erase one optional field.
+- `--competition` (Text, optional) Race to enter or withdraw from. Supply entered too.
+- `--entered` (YesNo, optional) Whether this person participates in the named race.
+
+## `competitors.remove`
+
+Remove a competitor and their entries.
+
+**Approval** · `openskitime competitors remove`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from competitors.show in this application instance.
+- `--id` (Text, required) Competitor ID from competitors.find.
+
+## `categories.save`
+
+Add or edit an age class. New rules require a label and both birth years.
+
+**Change** · `openskitime categories save`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from categories.list in this application instance.
+- `--id` (Text, optional) Rule ID from categories.list. Omit to add a rule.
+- `--label` (Text, optional) Category label.
+- `--min-year` (WholeNumber, optional, min 1850) Earliest birth year.
+- `--max-year` (WholeNumber, optional, min 1850) Latest birth year.
+- `--gender` (Choice, optional, Any / Female / Male / Other) Gender restriction.
+- `--order` (WholeNumber, optional, min 0) Display order.
+
+## `categories.remove`
+
+Remove an age class.
+
+**Approval** · `openskitime categories remove`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from categories.list in this application instance.
+- `--id` (Text, required) Rule ID from categories.list.
+
+## `categories.defaults`
+
+Replace all age classes with defaults for this season.
+
+**Approval** · `openskitime categories defaults`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from categories.list in this application instance.
+
+## `import.preview`
+
+Preview a local competitor table against saved entries. Requires change access.
+
+**Read** · `openskitime import preview`
+
+**Response** · Proposed values, changed fields, matches, review notes, warnings and page cursor. A blank cell preserves a saved value. A tilde clears it.
+
+- `--path` (Text, required) Absolute local path of the UTF-8 .tsv file, at most 1 MiB.
+- `--competition` (Text, optional) Race for an unqualified Bib column. Keep this the same as in the preview.
+- `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
+- `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
+
+## `import.add`
+
+Apply a reviewed table containing only new competitors.
+
+**Change** · `openskitime import add`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from import.preview in this application instance.
+- `--path` (Text, required) Absolute local path of the UTF-8 .tsv file, at most 1 MiB.
+- `--competition` (Text, optional) Race for an unqualified Bib column. Keep this the same as in the preview.
+- `--reviewed` (YesNo, optional) Set true only after reviewing all warnings, uncertain matches and explicit clears.
+
+## `import.apply`
+
+Apply a reviewed table including changes to existing competitors.
+
+**Approval** · `openskitime import apply`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from import.preview in this application instance.
+- `--path` (Text, required) Absolute local path of the UTF-8 .tsv file, at most 1 MiB.
+- `--competition` (Text, optional) Race for an unqualified Bib column. Keep this the same as in the preview.
+- `--reviewed` (YesNo, optional) Set true only after reviewing all warnings, uncertain matches and explicit clears.
+
+## `copy.sources`
+
+List races available for copying.
+
+**Read** · `openskitime copy sources`
+
+**Response** · Source event name, category count and races with IDs.
+
+- `--path` (Text, optional) Absolute local path of another .ost file. Omit for the open event. Other files require change access.
+- `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
+- `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
+
+## `copy.preview`
+
+Preview changes from another race or the category rules of another event.
+
+**Read** · `openskitime copy preview`
+
+**Response** · Each changed field with its current and proposed values.
+
+- `--part` (Choice, required, CourseAndDelegate / Organization / Runs / CategoryRules) Group of settings to copy.
+- `--path` (Text, optional) Absolute local path of another .ost file. Omit for the open event. Other files require change access.
+- `--source-id` (Text, optional) Source race ID from copy.sources. Omit for CategoryRules.
+- `--competition` (Text, optional) Destination race in the open event. Omit for CategoryRules.
+- `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
+- `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
+
+## `copy.apply`
+
+Apply exactly one previewed group of settings to the open event.
+
+**Approval** · `openskitime copy apply`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from copy.preview in this application instance.
+- `--part` (Choice, required, CourseAndDelegate / Organization / Runs / CategoryRules) Group of settings to copy.
+- `--path` (Text, optional) Absolute local path of another .ost file. Omit for the open event. Other files require change access.
+- `--source-id` (Text, optional) Source race ID from copy.sources. Omit for CategoryRules.
+- `--competition` (Text, optional) Destination race in the open event. Omit for CategoryRules.
+
+## `skialp.preview`
+
+Inspect a Ski-Alp-Pro test import in advanced mode with change access.
+
+**Read** · `openskitime skialp preview`
+
+**Response** · Input files, scope, competitors, notices, run statistics and history to replace.
+
+- `--path` (Text, required) Absolute local path of the Ski-Alp-Pro .scdb event or its Ex file.
+- `--scope` (Choice, required, Competitors / Run1Starters / Run1Times / Run2Starters / Run2Times) Import up to and including this stage.
+- `--competition` (Text, optional) Existing race to replace completely. Omit to create one.
+- `--codex` (Text, optional) Optional codex for a new race. Defaults to the one in the file.
+
+## `skialp.import`
+
+Import Ski-Alp-Pro test data. Replacing a race backs up the whole event first.
+
+**Approval** · `openskitime skialp import`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from skialp.preview in this application instance.
+- `--path` (Text, required) Absolute local path of the Ski-Alp-Pro .scdb event or its Ex file.
+- `--scope` (Choice, required, Competitors / Run1Starters / Run1Times / Run2Starters / Run2Times) Import up to and including this stage.
+- `--competition` (Text, optional) Existing race to replace completely. Omit to create one.
+- `--codex` (Text, optional) Optional codex for a new race. Defaults to the one in the file.
+
+## `raceinfo.jury`
+
+Edit a race official. Omitted fields keep their saved values.
+
+**Change** · `openskitime raceinfo jury`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from raceinfo.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--function` (Choice, required, ChiefRace / Referee / ChiefCourse / StartReferee / FinishReferee / ChiefTiming) Jury function. Set the technical delegate in competitions.save.
+- `--surname` (Text, optional) Surname.
+- `--first-name` (Text, optional) First name.
+- `--nation` (Text, optional) Three-letter nation.
+- `--clear` (YesNo, optional) Remove this official.
+- `--share` (YesNo, optional) Copy the whole jury except technical delegates to all races.
+
+## `raceinfo.run`
+
+Edit course, setter, weather or start details of a run.
+
+**Change** · `openskitime raceinfo run`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from raceinfo.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--gates` (WholeNumber, optional, min 1, max 1000) Gate count.
+- `--turns` (WholeNumber, optional, min 1, max 1000) Changes of direction.
+- `--start-time` (Text, optional) Local start time, HH:mm.
+- `--course` (Text, optional) Course name.
+- `--start-altitude` (WholeNumber, optional, min 0, max 9000) Metres.
+- `--finish-altitude` (WholeNumber, optional, min 0, max 9000) Metres.
+- `--drop` (WholeNumber, optional, min 0, max 9000) Metres.
+- `--length` (WholeNumber, optional, min 0, max 9000) Metres.
+- `--homologation` (Text, optional) Homologation number.
+- `--setter-surname` (Text, optional) Course setter surname.
+- `--setter-first-name` (Text, optional) Course setter first name.
+- `--setter-nation` (Text, optional) Course setter nation.
+- `--conditions` (Text, optional) Weather conditions.
+- `--snow` (Text, optional) Snow conditions.
+- `--start-temperature` (Text, optional) Measured start temperature in °C, as decimal text.
+- `--finish-temperature` (Text, optional) Measured finish temperature in °C, as decimal text.
+- `--air-temperature` (Text, optional) Air temperature in °C without a measured location, as decimal text.
+- `--clear` (Choice, optional, gates / turns / start_time / course / start_altitude / finish_altitude / drop / length / homologation / setter_surname / setter_first_name / setter_nation / conditions / snow / start_temperature / finish_temperature / air_temperature) Explicitly erase one field.
+
+## `raceinfo.forerunner`
+
+Add, edit, move or remove one forerunner. A timed forerunner must be kept.
+
+**Change** · `openskitime raceinfo forerunner`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from raceinfo.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--action` (Choice, required, add / edit / remove) Choose add, edit or remove.
+- `--letter` (Text, required) Forerunner letter or identifier.
+- `--surname` (Text, optional) Surname.
+- `--first-name` (Text, optional) First name.
+- `--nation` (Text, optional) Three-letter nation.
+- `--position` (WholeNumber, optional, min 1) Place in start order, beginning at one.
+
+## `startlists.preview`
+
+Validate the run settings and show draw inputs or the proposed later order. Never draws a seed.
+
+**Read** · `openskitime startlists preview`
+
+**Response** · Entrants, settings, lost moves and the command to use.
+
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--field` (Choice, optional, Male / Female) Separate Club field. Omit for all entrants or FIS.
+- `--first-bib` (WholeNumber, optional, min 1, max 99999) First bib of Run 1.
+- `--skip` (Text, optional) Skipped bibs, e.g. 13,27,40-42. Use none to clear.
+- `--first-group` (WholeNumber, optional, min 1, max 15) Run 1 FIS first group size.
+- `--reverse` (WholeNumber, optional, min 15, max 30) Run 2 FIS reversal, 15 or 30.
+- `--blocks` (Text, optional) Ordered Club blocks as a JSON array with classes and options. See the start list guide.
+- `--results-path` (Text, optional) Absolute local TSV path for external Bib, Time and optional Status when no timing exists.
+- `--block` (WholeNumber, optional, min 1) Redraw only this numbered saved Club block.
+- `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
+- `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
+
+## `startlists.prepare`
+
+Draw a new list or prepare a later run without dropping moves.
+
+**Change** · `openskitime startlists prepare`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from startlists.preview with the same options in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--field` (Choice, optional, Male / Female) Separate Club field. Omit for all entrants or FIS.
+- `--first-bib` (WholeNumber, optional, min 1, max 99999) First bib of Run 1.
+- `--skip` (Text, optional) Skipped bibs, e.g. 13,27,40-42. Use none to clear.
+- `--first-group` (WholeNumber, optional, min 1, max 15) Run 1 FIS first group size.
+- `--reverse` (WholeNumber, optional, min 15, max 30) Run 2 FIS reversal, 15 or 30.
+- `--blocks` (Text, optional) Ordered Club blocks as a JSON array with classes and options. See the start list guide.
+- `--results-path` (Text, optional) Absolute local TSV path for external Bib, Time and optional Status when no timing exists.
+
+## `startlists.redraw`
+
+Redraw Run 1 or recreate a later list that drops manual moves.
+
+**Approval** · `openskitime startlists redraw`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from startlists.preview with the same options in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--field` (Choice, optional, Male / Female) Separate Club field. Omit for all entrants or FIS.
+- `--first-bib` (WholeNumber, optional, min 1, max 99999) First bib of Run 1.
+- `--skip` (Text, optional) Skipped bibs, e.g. 13,27,40-42. Use none to clear.
+- `--first-group` (WholeNumber, optional, min 1, max 15) Run 1 FIS first group size.
+- `--reverse` (WholeNumber, optional, min 15, max 30) Run 2 FIS reversal, 15 or 30.
+- `--blocks` (Text, optional) Ordered Club blocks as a JSON array with classes and options. See the start list guide.
+- `--results-path` (Text, optional) Absolute local TSV path for external Bib, Time and optional Status when no timing exists.
+
+## `startlists.block`
+
+Redraw one saved Club block, retaining the other blocks' draw seeds.
+
+**Approval** · `openskitime startlists block`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from startlists.preview with the same options in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--field` (Choice, optional, Male / Female) Separate Club field. Omit for all entrants or FIS.
+- `--block` (WholeNumber, required, min 1) Redraw only this numbered saved Club block.
+
+## `startlists.move`
+
+Move a starter, keeping their bib and recording the reason and Jury reference.
+
+**Change** · `openskitime startlists move`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from startlists.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--bib` (WholeNumber, required, min 1, max 99999) The bib number.
+- `--position` (WholeNumber, required, min 1) New start position.
+- `--reason` (Text, required) Reason for the move.
+- `--jury` (Text, optional) Jury decision reference, required in runs 1 and 2.
+
+## `startlists.bibs`
+
+Number the Run 1 starters in the current order.
+
+**Change** · `openskitime startlists bibs`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from startlists.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--first-bib` (WholeNumber, required, min 1, max 99999) First bib of Run 1.
+- `--skip` (Text, optional) Skipped bibs, e.g. 13,27,40-42. Use none to clear.
 
 ## `series.show`
 

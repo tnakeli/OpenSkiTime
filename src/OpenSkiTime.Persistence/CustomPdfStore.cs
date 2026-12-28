@@ -130,7 +130,7 @@ internal sealed partial class SqliteSeriesFileSession
                 {
                     await ReclaimOrphanedCustomDataAsync(new(db), ct);
                     return true;
-                }, ct);
+                }, ct, scope: SessionScope.Reports);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException and (SeriesFileException or DomainValidationException or IOException or UnauthorizedAccessException or SqliteException)) { }

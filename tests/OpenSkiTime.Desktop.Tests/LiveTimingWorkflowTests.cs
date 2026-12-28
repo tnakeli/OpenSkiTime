@@ -190,6 +190,27 @@ public partial class DesktopWorkflowTests
             Assert.False(workspace.Timing?.IsActive);
             Assert.Empty((await workspace.ReadStartListsAsync(competition.Id)).Revisions);
 
+            if (raceType == RaceType.Fis)
+            {
+                // A second desktop cannot route this panel's next snapshot to another codex.
+                var localData = Path.Combine(root, "other");
+                var prefs = new UiPreferencesStore(localData);
+                prefs.SaveAiControl(true, true, true);
+                await using var other = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+                using var second = new MainViewModel(other, new AuditFileDialogs { OpenPath = file },
+                    uiPreferencesStore: prefs, recentSeriesStore: new(localData), backupPreferencesStore: new(localData), fisStore: new(localData));
+                second.LoadUiPreferences();
+                await second.OpenSeriesCommand.ExecuteAsync(null);
+                var read = await ControlCall(localData, "competitions.show", new { competition = competition.Id });
+                Assert.Null(read.Error);
+                var request = new { request_id = Guid.NewGuid(), basis = read.Basis, competition = competition.Id, codex = "0099" };
+                var refused = await ControlCall(localData, "competitions.save", request, request.request_id);
+                Assert.Equal(AiControl.ControlErrors.Blocked, refused.Error?.Code);
+                Assert.Contains("Live", refused.Error!.Message);
+                Assert.Equal("1234", (await other.ReadRaceIndexAsync()).Competitions.Single(x => x.Id == competition.Id).Values.FisCode);
+                Assert.True(await second.PrepareWindowCloseAsync());
+            }
+
             var url = local.PublicUrl;
             var id = new Uri(url).Segments[^1];
             using var http = new HttpClient();

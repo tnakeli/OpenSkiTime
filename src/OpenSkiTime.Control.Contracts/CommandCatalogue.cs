@@ -1,7 +1,7 @@
 namespace OpenSkiTime.AiControl;
 
 /// <summary>Every command of this version, in the order they are listed.</summary>
-public static class CommandCatalogue
+public static partial class CommandCatalogue
 {
     public const int DefaultPage = 50;
     public const int MaxPage = 200;
@@ -27,7 +27,9 @@ public static class CommandCatalogue
     public static IReadOnlyList<ControlCommand> All { get; } =
     [
         new("app.status", RiskClass.Read, "Tells what is open, what the operator is looking at and whether times are being received.",
-            "version, open event and file, viewed and armed runs, published race, timing state and fault indicators."),
+            "version, open event and file, viewed and armed runs, published race, timing state, fault indicators, access, pending approvals and editor types."),
+        .. Preparation(),
+        .. StartLists(),
 
         new("series.show", RiskClass.Read, "Shows the open event series.",
             "name, location, organizer, dates, nation, season and the number of races and competitors."),

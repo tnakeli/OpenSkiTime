@@ -190,6 +190,22 @@ public sealed class SkiAlpProImportTests : IDisposable
     }
 
     [Fact]
+    public async Task ReplacingACompetitionChecksTheReviewedHistoryBeforeMakingItsBackup()
+    {
+        var race = await ReadAsync(SkiAlpProTestEvent.TwoRuns());
+        var (workspace, path) = await SeriesAsync();
+        await using var owned = workspace;
+        var imported = await ImportAsync(workspace, race, SkiAlpProScope.Run2Times);
+        var target = imported.Series.Competitions[0].Id;
+        var reviewed = await workspace.ReadSkiAlpProReplacementAsync(target);
+        var edit = await BuildAsync(workspace, race, SkiAlpProScope.Competitors, target);
+        var stale = edit with { ReviewedReplacement = reviewed with { LastCommit = reviewed.LastCommit - 1 } };
+        await Assert.ThrowsAsync<SeriesConflictException>(() => workspace.ApplySkiAlpProImportAsync(stale));
+        Assert.Equal(reviewed, await workspace.ReadSkiAlpProReplacementAsync(target));
+        Assert.Equal(path, Assert.Single(Directory.GetFiles(_root, "*.ost")));
+    }
+
+    [Fact]
     public async Task AnImportReplacesTheCompetitionAfterSavingACopyOfTheSeries()
     {
         var race = await ReadAsync(SkiAlpProTestEvent.TwoRuns());

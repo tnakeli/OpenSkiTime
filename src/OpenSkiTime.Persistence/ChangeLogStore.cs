@@ -77,12 +77,24 @@ internal sealed partial class SqliteSeriesFileSession
         using var idleLease = EnterChange(kind);
         return await WriteAsync(async db =>
         {
+            if (context.Target is { } target)
+            {
+                if (!await db.Series.AnyAsync(s => s.Id == target.SeriesId, ct)) { throw new SeriesConflictException(); }
+                var (connection, transaction) = Raw(db);
+                var prior = await FindRequestAsync(connection, transaction, context.RequestId, ct);
+                if (target.ApprovedAt is { } at)
+                {
+                    RequireWaiting(prior, context);
+                    await AppendEventAsync(db, context, RequestEvent.Approved, at, null, ct);
+                }
+                else if (prior is not null) { throw new SeriesConflictException(); }
+            }
             var log = db.StartLog();
             var result = await change(db);
             await db.SaveChangesAsync(ct);
             await RecordAsync(db, kind.ToString(), context, log, ct);
             return result;
-        }, ct, refused, committing);
+        }, ct, refused, committing, SessionChanges.Affected(kind));
     }
 
     /// <summary>
@@ -90,7 +102,8 @@ internal sealed partial class SqliteSeriesFileSession
     /// <paramref name="committing"/> the change may be saved even when an error is reported.
     /// </summary>
     private async Task<T> WriteAsync<T>(Func<SeriesDbContext, Task<T>> change, CancellationToken ct,
-        Func<SqliteException, Exception>? refused = null, Action? committing = null)
+        Func<SqliteException, Exception>? refused = null, Action? committing = null,
+        SessionScope scope = SessionScope.Timing | SessionScope.Reports | SessionScope.Live | SessionScope.Audit)
     {
         CheckOpen();
         await _write.WaitAsync(ct);
@@ -106,6 +119,7 @@ internal sealed partial class SqliteSeriesFileSession
             await db.SaveChangesAsync(ct);
             committing?.Invoke();
             await transaction.CommitAsync(ct);
+            _changes?.Publish(scope);
             return result;
         }
         catch (DbUpdateConcurrencyException) { throw new SeriesConflictException(); }
@@ -122,19 +136,21 @@ internal sealed partial class SqliteSeriesFileSession
     /// <summary>Saves who asked for a change and what it wrote, in the transaction of the change.</summary>
     internal static async Task RecordAsync(SeriesDbContext db, string change, CommandContext context, ChangeRows log, CancellationToken ct)
     {
-        // A request that changed nothing, such as an import that was saved before, leaves no trace.
-        if (!log.HasWritten) { return; }
-        var origin = context.Origin;
-        await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO CommandReceipts (RequestId, Command, ContentHash, CompetitionId, Run, Channel, Client, ClientVersion, ConnectionId, Operator, At)
-            VALUES ({Key(context.RequestId)}, {context.Command ?? change}, {context.ContentHash}, {Key(log.Target?.CompetitionId)}, {log.Target?.Run},
-                {origin.Channel.ToString()}, {origin.Client}, {origin.ClientVersion}, {Key(origin.ConnectionId)}, {context.Operator}, {context.At})
-            """, ct);
+        // A no-op in a view leaves no trace. A client still needs its durable answer on retry.
+        if (!log.HasWritten && context.Target is null) { return; }
+        if (context.Target?.ApprovedAt is null)
+        {
+            await InsertReceiptAsync(db, change, context, log.Target?.CompetitionId ?? context.Target?.CompetitionId,
+                log.Target?.Run ?? context.Target?.Run, ct);
+        }
         var details = new JsonObject { ["change"] = change, ["rows"] = log.Json }.ToJsonString();
-        await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO ChangeLog (RequestId, Event, At, Operator, Revision, Details)
-            VALUES ({Key(context.RequestId)}, 'Committed', {context.At}, {context.Operator}, (SELECT Revision FROM Series), {details})
+        var client = context.Target is not null;
+        var saved = await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO ChangeLog (RequestId, Event, At, Operator, Revision, Details, Result)
+            SELECT {Key(context.RequestId)}, 'Committed', {context.Target?.ApprovedAt ?? context.At}, {context.Operator},
+                Revision, {details}, CASE WHEN {client} THEN json_object('revision', CAST(Revision AS TEXT)) END FROM Series
             """, ct);
+        if (saved != 1) { throw new SeriesConflictException(); }
     }
 
     // The spelling of an identifier in every table of the file.

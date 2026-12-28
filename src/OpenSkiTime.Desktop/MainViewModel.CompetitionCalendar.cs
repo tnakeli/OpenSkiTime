@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
+using OpenSkiTime.Integrations;
 using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Desktop;
@@ -53,10 +54,11 @@ public sealed partial class MainViewModel
     {
         if (!int.TryParse(CompetitionSeason, NumberStyles.None, CultureInfo.InvariantCulture, out var season))
         { throw new DomainValidationException("Enter the FIS season as a year, for example 2027."); }
+        // The unedited form is also a draft. CompetitionValues.Validated checks the calendar on save.
         return new CompetitionCalendarData(season, CompetitionLocation, CompetitionNation, CompetitionCalendarCategory,
             CompetitionGenderLabels.ToCode(CompetitionGender), new(CompetitionTdLastName, CompetitionTdFirstName, CompetitionTdNation, CompetitionTdNumber,
                 string.IsNullOrWhiteSpace(CompetitionTdFirstName) || string.IsNullOrWhiteSpace(CompetitionTdLastName) ? CompetitionTdOriginalName : ""),
-            _competitionCalendarSource, _competitionCalendarRaceId).Validated();
+            _competitionCalendarSource, _competitionCalendarRaceId);
     }
 
     [RelayCommand]
@@ -75,27 +77,12 @@ public sealed partial class MainViewModel
                 _fisStore.ReadApiKey() ?? "", DateOnly.FromDateTime(DateTime.UtcNow));
             if (workspace.FilePath != path || _editingCompetitionId != id || CompetitionFisCode.Trim() != codex || CompetitionSeason != seasonText)
             { return; }
-            var race = data.Competition;
-            var discipline = race.EventCode.ToUpperInvariant() switch
-            { "SL" => Discipline.Slalom, "GS" => Discipline.GiantSlalom, "SG" => Discipline.SuperG, "DH" => Discipline.Downhill,
-                "AC" => Discipline.AlpineCombined, _ => throw new DomainValidationException("This FIS event is not supported. No fields were changed.") };
-            var previousTd = new CompetitionTechnicalDelegateInfo(CompetitionTdLastName, CompetitionTdFirstName,
-                CompetitionTdNation, CompetitionTdNumber, CompetitionTdOriginalName);
-            var importedTd = data.TechnicalDelegate;
-            if (importedTd is { Number.Length: 0 } && string.Equals(importedTd.LastName, previousTd.LastName, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(importedTd.FirstName, previousTd.FirstName, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(importedTd.Nation, previousTd.Nation, StringComparison.OrdinalIgnoreCase))
-            { importedTd = importedTd with { Number = previousTd.Number }; }
-            var calendar = new CompetitionCalendarData(season, race.PlaceName ?? CompetitionLocation, race.PlaceNationCode ?? CompetitionNation,
-                race.CategoryCode, race.GenderCode ?? "", importedTd ?? previousTd, data.Source, race.Id > 0 ? race.Id : null).Validated();
-            var values = new CompetitionValues(data.EventName ?? (string.IsNullOrWhiteSpace(CompetitionName)
-                    ? $"{calendar.Location} {race.EventCode}" : CompetitionName),
-                string.IsNullOrWhiteSpace(CompetitionShortLabel) ? $"{race.EventCode} {calendar.Gender} {codex}" : CompetitionShortLabel,
-                race.Date, discipline, RaceType.Fis, id is null && discipline is Discipline.Downhill or Discipline.SuperG ? 1 : CompetitionRunCount,
-                SavedIntermediateCount(), codex, CompetitionCourseName,
+            var draft = new CompetitionValues(CompetitionName, CompetitionShortLabel, data.Competition.Date, CompetitionDiscipline,
+                RaceType.Fis, CompetitionRunCount, SavedIntermediateCount(), codex, CompetitionCourseName,
                 OptionalInt(CompetitionStartAltitude, "Start altitude"), OptionalInt(CompetitionFinishAltitude, "Finish altitude"),
-                OptionalInt(CompetitionVerticalDrop, "Drop"), CompetitionHomologation, calendar,
-                OptionalInt(CompetitionCourseLength, "Course length")).Validated();
+                OptionalInt(CompetitionVerticalDrop, "Drop"), CompetitionHomologation, null, OptionalInt(CompetitionCourseLength, "Course length"));
+            var values = FisEventPreparation.Competition(data, draft, id is null, season, codex, CompetitionLocation, CompetitionNation,
+                new(CompetitionTdLastName, CompetitionTdFirstName, CompetitionTdNation, CompetitionTdNumber, CompetitionTdOriginalName));
             // Stage the complete validated response, then use the existing transactional competition save.
             CompetitionName = values.Name; CompetitionShortLabel = values.ShortLabel; CompetitionDateText = FormatDate(values.Date);
             CompetitionDiscipline = values.Discipline; CompetitionRunCount = values.RunCount;

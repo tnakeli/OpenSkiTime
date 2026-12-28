@@ -52,7 +52,12 @@ public sealed partial class MainViewModel
     internal Task TimingListeningTask { get; private set; } = Task.CompletedTask;
     private bool IsTimingDevicesOpen => IsSettingsSection && SelectedSettingsTab == TimingDevicesTab;
 
-    partial void OnActiveSectionChanged(WorkspaceSection value) { UpdateTimingListening(); CheckForUpdatesOnAboutOpened(); }
+    partial void OnActiveSectionChanged(WorkspaceSection value)
+    {
+        workspace.Session.TimingVisible = value == WorkspaceSection.Timing;
+        UpdateTimingListening();
+        CheckForUpdatesOnAboutOpened();
+    }
 
     partial void OnSelectedSettingsTabChanged(int value) { UpdateTimingListening(); CheckForUpdatesOnAboutOpened(); }
 
@@ -291,7 +296,11 @@ public sealed partial class MainViewModel
             SaveKnownTimys();
             var configuration = CurrentTimingConfiguration();
             configuration.Validate();
-            timingPreferencesStore?.Save(configuration);
+            if (timingPreferencesStore is not null)
+            {
+                timingPreferencesStore.Save(configuration);
+                RecordDesktopAction("devices.configuration");
+            }
             TimingMigrationNotes = "";
             TimingSettingsStatus = "Timing settings saved on this computer." + UseTimyNumbersInReport();
             RefreshBackupClockStatus(); RefreshHandClockStatus();

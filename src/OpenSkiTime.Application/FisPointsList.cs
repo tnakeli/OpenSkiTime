@@ -20,6 +20,7 @@ public sealed class FisPointsList(
     public DateOnly ValidTo { get; } = validTo;
     public IReadOnlyDictionary<string, FisAthlete> Athletes { get; } = athletes;
     public FisPenaltyListRules? PenaltyRules { get; } = penaltyRules;
+    public FisPointsListInfo Info => new(ListCode, Name, ValidFrom, ValidTo, PenaltyRules);
     public string DisplayName => $"{ListCode}: {Name} ({PublishedOn:dd-MM-yyyy})";
 
     public IEnumerable<FisAthlete> Search(string query)
@@ -37,6 +38,17 @@ public sealed class FisPointsList(
 
 public static class FisPointsListReader
 {
+    public static string? ArchiveId(byte[]? archive) => archive is null
+        ? null : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(archive));
+
+    public static FisPointsList ReadEffective(byte[] archive, DateOnly date)
+    {
+        var parsed = Read(archive);
+        if (date < parsed.ValidFrom || date > parsed.ValidTo)
+        { throw new DomainValidationException("Downloaded FIS list is not effective on the selected date."); }
+        return parsed;
+    }
+
     public static FisPointsList Read(byte[] archive)
     {
         ArgumentNullException.ThrowIfNull(archive);

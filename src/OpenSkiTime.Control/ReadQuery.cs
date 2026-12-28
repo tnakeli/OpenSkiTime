@@ -13,6 +13,7 @@ internal sealed record ReadBasis(Guid Instance, long Generation, Guid? Series, l
 internal sealed class ReadQuery(ControlRequest request, CommandArguments args, ReadBasis basis)
 {
     public string Name => request.Command;
+    public Guid RequestId => request.Id;
     public CommandArguments Args => args;
     public ReadBasis Basis { get; set; } = basis;
 

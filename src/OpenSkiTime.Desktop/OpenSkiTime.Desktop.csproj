@@ -12,6 +12,7 @@
     <PackageReference Include="Avalonia.Controls.DataGrid" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <ProjectReference Include="../OpenSkiTime.Application/OpenSkiTime.Application.csproj" />
+    <ProjectReference Include="../OpenSkiTime.Integrations/OpenSkiTime.Integrations.csproj" />
     <ProjectReference Include="../OpenSkiTime.Control/OpenSkiTime.Control.csproj" />
     <ProjectReference Include="../OpenSkiTime.Persistence/OpenSkiTime.Persistence.csproj" />
     <ProjectReference Include="../OpenSkiTime.Devices/OpenSkiTime.Devices.csproj" />
