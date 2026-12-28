@@ -19,6 +19,7 @@ public sealed class ControlChangeTests : IAsyncLifetime
     private ControlHost _host = null!;
     private ChangeRequests _requests = null!;
     private bool _allow;
+    private bool _advanced;
     private readonly List<(ControlView View, Guid? Competition)> _views = [];
     private IReadOnlyList<CategoryRuleValues> _preset = [];
     private AutomaticBackupSettings _backup = new(false, "");
@@ -38,7 +39,13 @@ public sealed class ControlChangeTests : IAsyncLifetime
             new ControlPreferences(() => _backup,
                 (before, after, _) => { Assert.Equal(_backup, before); _backup = after; return Task.CompletedTask; },
                 () => Task.FromResult(_preset),
-                (before, after, _) => { Assert.Equal(_preset, before); _preset = after; return Task.CompletedTask; }));
+                (before, after, _) => { Assert.Equal(_preset, before); _preset = after; return Task.CompletedTask; }),
+            new SkiAlpProControl(() => _advanced, decoders, SkiAlpProFileReader.ReadCheckedAsync, () => [],
+                async (commit, context, ct) =>
+                {
+                    await _workspace.ApplySkiAlpProImportAsync(commit, context, ct);
+                    await _workspace.OpenAsync(_workspace.FilePath!, ct);
+                }));
         _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access,
             (operation, ct) => operation.Execute(ct),
             (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }));
@@ -205,6 +212,19 @@ public sealed class ControlChangeTests : IAsyncLifetime
         Assert.Equal("New", _workspace.Session.Series!.Values.Name);
         Assert.Equal(RequestEvent.Committed, (await _workspace.FindRequestAsync(create))!.Last);
         Assert.NotEmpty((await _workspace.ReadCompetitorDeskAsync()).Categories);
+        _advanced = true;
+        var fixture = SkiAlpProTestEvent.TwoRuns().Write(Path.Combine(_root.FullName, "source"));
+        var testRace = new { path = fixture, scope = "Run2Times" };
+        await Change("skialp.import", new { request_id = Guid.NewGuid(), basis = await Basis("skialp.preview", testRace),
+            testRace.path, testRace.scope });
+        var testId = Assert.Single(_workspace.Session.Series!.Competitions).Id;
+        var history = await _workspace.ReadSkiAlpProReplacementAsync(testId);
+        Assert.Equal(2, history.TimingSessions);
+        var replacement = new { path = fixture, scope = "Competitors", competition = testId };
+        await Change("skialp.import", new { request_id = Guid.NewGuid(), basis = await Basis("skialp.preview", replacement),
+            replacement.competition, replacement.path, replacement.scope });
+        Assert.Equal(0, (await _workspace.ReadSkiAlpProReplacementAsync(testId)).TimingSessions);
+        Assert.Single(_root.GetFiles("*before-import*.ost"));
         await Change("series.open", new { request_id = Guid.NewGuid(), path = backup, basis = await Basis("app.status") });
         Assert.Equal(series.Id, _workspace.Session.Series!.Id);
         var old = Path.Combine(_root.FullName, "old.ost");
@@ -217,6 +237,29 @@ public sealed class ControlChangeTests : IAsyncLifetime
         Assert.Equal(old, _workspace.FilePath);
         Assert.False(await _workspace.RequiresUpgradeAsync(old));
         Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read).Select(c => c.Name).Order(), _exercised.Order());
+    }
+
+    [Fact]
+    public async Task SkiAlpProRequiresAdvancedModeAndRejectsAnAlteredCompanionFile()
+    {
+        _allow = true;
+        var folder = Path.Combine(_root.FullName, "test-source");
+        var fixture = SkiAlpProTestEvent.TwoRuns().Write(folder);
+        var input = new { path = fixture, scope = "Run1Times" };
+        Assert.Equal(ControlErrors.Blocked, (await Send("skialp.preview", input)).Error?.Code);
+        _advanced = true;
+        _workspace.Session.TimingVisible = true;
+        Assert.Equal(ControlErrors.Blocked, (await Send("skialp.preview", input)).Error?.Code);
+        _workspace.Session.TimingVisible = false;
+        var preview = await Send("skialp.preview", input);
+        Assert.Null(preview.Error);
+        Assert.Equal(6, preview.Result!.Value.GetProperty("competitors").GetInt32());
+        var request = new { request_id = Guid.NewGuid(), basis = preview.Basis, input.path, input.scope };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("skialp.import", request, request.request_id)).Error?.Code);
+        var companion = Assert.Single(Directory.GetFiles(folder, "*Ex.scdb"));
+        await File.AppendAllTextAsync(companion, "changed");
+        Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
+        Assert.Empty((await _workspace.ReadRaceIndexAsync()).Competitions);
     }
 
     [Fact]

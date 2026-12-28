@@ -147,6 +147,47 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    public async Task AiControlTestImportReopensTheEventAndCanRecoverTheOriginalReceipt()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            var path = Path.Combine(root, "event.ost");
+            var date = new DateOnly(2026, 3, 21);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            await workspace.CreateAsync(path, new("Synthetic", "Slope", "Club", date, date, "FIN", "2025/26"));
+            using var vm = new MainViewModel(workspace,
+                new FileDialogsStub { OpenPath = path, NewPath = path, BackupPath = path + ".backup" },
+                uiPreferencesStore: preferences, recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.LoadUiPreferences();
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            var generation = workspace.Session.Generation;
+            var file = SkiAlpProTestEvent.TwoRuns().Write(Path.Combine(root, "source"));
+            var input = new { path = file, scope = "Run1Starters" };
+            Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "skialp.preview", input)).Error?.Code);
+            vm.AdvancedMode = true;
+            var read = await ControlCall(local, "skialp.preview", input);
+            Assert.Null(read.Error);
+            var id = Guid.NewGuid();
+            var args = new { request_id = id, basis = read.Basis, input.path, input.scope };
+            Assert.Equal(ControlErrors.ApprovalRequired, (await ControlCall(local, "skialp.import", args, id)).Error?.Code);
+            var result = await vm.Requests!.DecideAsync(vm.Requests.First!.Key, true);
+            Assert.Null(result!.Error);
+            Assert.True(workspace.Session.Generation > generation);
+            Assert.Single(vm.Competitions);
+            Assert.Equal(6, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
+            Assert.Equal(result.Result!.Value.GetRawText(), (await ControlCall(local, "skialp.import", args, id)).Result!.Value.GetRawText());
+            Assert.Single((await workspace.ReadRaceIndexAsync()).Competitions);
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public async Task AiControlPreferencesUseTheDesktopStoresAndNeverReadASettingsDraft()
     {
         var root = AuditFolder();

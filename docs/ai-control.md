@@ -53,6 +53,8 @@ Use absolute local paths outside the application, settings and automatic backup 
 
 Use `copy.sources` to find another race in this event or give the path of a separate event file. With `copy.preview`, specify the source ID, destination competition and one group of settings. Review all pages, including any fields that become blank. For CategoryRules, give the other event's path and omit both races. Use the same options and preview basis with `copy.apply`. The operator can approve the copy only while the data still matches the preview.
 
+Ski-Alp-Pro is a test import for advanced mode. Close Timing and the source event in Ski-Alp-Pro first. Use `skialp.preview` with the local `.scdb` path and the last stage to include. Check the statistics, notices and target. Omitting `competition` creates a new race. Naming an existing competition **replaces all of its entries, lists, timing and approvals**, including real timing data. OpenSkiTime saves a complete backup before replacement. Use `skialp.import` with the same options and basis. Both the main file and its optional Ex file must still match. The application reopens the event after import.
+
 ## Import a competitor table
 
 Save a tab-separated table as a local UTF-8 `.tsv` file. A file can contain up to 5,000 competitors, 256 columns and 1 MiB. Use `import.preview` with its absolute path and inspect all pages. File previews require change access. A missing column or blank cell keeps the saved value. A tilde (`~`) clears a value where supported. Correct ambiguous identities in the source before going further.
@@ -348,5 +350,6 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `PdfFactoryRow.ToggleLiveCommand` | Toggle live | Milestone 6d | — | — |
 | `RaceRunEditor.AddForerunnerCommand` | Add forerunner | `raceinfo.forerunner` | Change | ControlChangeTests |
 | `RaceRunEditor.RemoveForerunnerCommand` | Remove forerunner | `raceinfo.forerunner` | Change | ControlChangeTests |
-| `SkiAlpProImportViewModel.ImportCommand` | Import | Milestone 3b | — | — |
+| `SkiAlpProImportViewModel.ImportCommand` | Import a Ski-Alp-Pro test race | `skialp.import` | Approval | ControlChangeTests |
+| `UI/Ski-Alp-Pro preview` | Inspect a test race and the history it would replace | `skialp.preview` | Read | ControlReadTests |
 | `TimingReportDeviceEditor.ClearCommand` | Clear | Milestone 6b | — | — |

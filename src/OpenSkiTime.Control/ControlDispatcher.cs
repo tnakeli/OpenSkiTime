@@ -74,6 +74,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { return await PrepareRaceInformationAsync(client.Instance, command, args, ct); }
         if (command.Name == "copy.apply")
         { return await RaceCopies.PrepareAsync(client.Instance, command, args, workspace, reads, ct); }
+        if (command.Name == "skialp.import")
+        { return await reads.TestImport.PrepareAsync(client.Instance, command, args, workspace, reads.Files, ct); }
         var generation = workspace.Session.Generation;
         var view = await workspace.ReadOverviewAsync(ct: ct);
         var series = view.Series;

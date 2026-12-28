@@ -379,6 +379,34 @@ Apply exactly one previewed group of settings to the open event.
 - `--source-id` (Text, optional) Source race ID from copy.sources. Omit for CategoryRules.
 - `--competition` (Text, optional) Destination race in the open event. Omit for CategoryRules.
 
+## `skialp.preview`
+
+Inspect a Ski-Alp-Pro test import in advanced mode with change access.
+
+**Read** · `openskitime skialp preview`
+
+**Response** · Input files, scope, competitors, notices, run statistics and history to replace.
+
+- `--path` (Text, required) Absolute local path of the Ski-Alp-Pro .scdb event or its Ex file.
+- `--scope` (Choice, required, Competitors / Run1Starters / Run1Times / Run2Starters / Run2Times) Import up to and including this stage.
+- `--competition` (Text, optional) Existing race to replace completely. Omit to create one.
+- `--codex` (Text, optional) Optional codex for a new race. Defaults to the one in the file.
+
+## `skialp.import`
+
+Import Ski-Alp-Pro test data. Replacing a race backs up the whole event first.
+
+**Approval** · `openskitime skialp import`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from skialp.preview in this application instance.
+- `--path` (Text, required) Absolute local path of the Ski-Alp-Pro .scdb event or its Ex file.
+- `--scope` (Choice, required, Competitors / Run1Starters / Run1Times / Run2Starters / Run2Times) Import up to and including this stage.
+- `--competition` (Text, optional) Existing race to replace completely. Omit to create one.
+- `--codex` (Text, optional) Optional codex for a new race. Defaults to the one in the file.
+
 ## `raceinfo.jury`
 
 Edit a race official. Omitted fields keep their saved values.

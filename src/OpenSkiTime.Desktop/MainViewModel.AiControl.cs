@@ -40,7 +40,9 @@ public sealed partial class MainViewModel
                 ReadControlStatus, ReportStatusService.GetStatus, () => Requests,
                 new ControlFiles(_uiPreferences.LocalDirectory, () => workspace.FilePath, SavedBackupDirectory),
                 new ControlPreferences(_backupPreferences.Load, SetBackupsFromClientAsync, _categoryRulePresetStore.ReadAsync,
-                    StoreCategoriesFromClientAsync));
+                    StoreCategoriesFromClientAsync),
+                new SkiAlpProControl(() => _uiPreferences.Load().AdvancedMode, new AlgeDecoderFactory(),
+                    SkiAlpProFileReader.ReadCheckedAsync, ReadStoredPointsLists, ImportTestRaceFromClientAsync));
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync);
             _control = new ControlHost(_uiPreferences.LocalDirectory, dispatcher);
             SetAccess(changes, skipApprovals);

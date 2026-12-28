@@ -126,6 +126,16 @@ public static partial class CommandCatalogue
         yield return new("copy.apply", RiskClass.Approval, "Apply exactly one previewed group of settings to the open event.", Saved,
             RequestId, Basis("copy.preview"), part, other, from, target);
 
+        CommandParameter skiFile = new("path", ParameterKind.Text, "Absolute local path of the Ski-Alp-Pro .scdb event or its Ex file.") { Required = true };
+        CommandParameter scope = new("scope", ParameterKind.Choice, "Import up to and including this stage.")
+        { Required = true, Choices = ["Competitors", "Run1Starters", "Run1Times", "Run2Starters", "Run2Times"] };
+        var replace = s_competition with { Required = false, Description = "Existing race to replace completely. Omit to create one." };
+        CommandParameter codex = new("codex", ParameterKind.Text, "Optional codex for a new race. Defaults to the one in the file.");
+        yield return new("skialp.preview", RiskClass.Read, "Inspect a Ski-Alp-Pro test import in advanced mode with change access.",
+            "input files, scope, competitors, notices, run statistics and history to replace.", skiFile, scope, replace, codex);
+        yield return new("skialp.import", RiskClass.Approval, "Import Ski-Alp-Pro test data. Replacing a race backs up the whole event first.",
+            Saved, RequestId, Basis("skialp.preview"), skiFile, scope, replace, codex);
+
         var role = new CommandParameter("function", ParameterKind.Choice, "Jury function. Set the technical delegate in competitions.save.")
         {
             Required = true, Choices = ["ChiefRace", "Referee", "ChiefCourse", "StartReferee", "FinishReferee", "ChiefTiming"]

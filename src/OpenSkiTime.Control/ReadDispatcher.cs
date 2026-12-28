@@ -19,8 +19,9 @@ public sealed record DesktopStatus
 public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDecoderFactory decoders,
     IControlAuditReader audit, Func<string, DesktopStatus> desktop,
     Func<PdfReportSource, PdfReportDescriptor, PdfReportStatus> pdfStatus, Func<ChangeRequests?>? changes = null,
-    ControlFiles? files = null, ControlPreferences? preferences = null) : IControlDispatcher
+    ControlFiles? files = null, ControlPreferences? preferences = null, SkiAlpProControl? skiAlpPro = null) : IControlDispatcher
 {
+    internal SkiAlpProControl TestImport => skiAlpPro ?? throw new ControlException(ControlErrors.Blocked, "Test import is unavailable.");
     internal ControlPreferences Preferences => preferences ?? throw new ControlException(ControlErrors.Blocked, "Local preferences are unavailable.");
     public string? SeriesName => workspace.Session.Series?.Values.Name;
     internal ControlFiles Files => files is not null && changes?.Invoke() is not null ? files
@@ -86,6 +87,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
                 "import.preview" => await ImportTable.PreviewAsync(query, workspace, Files, ct),
                 "categories.preset" => await PresetAsync(query, ct),
                 "copy.sources" or "copy.preview" => await RaceCopies.ReadAsync(query, workspace, this, ct),
+                "skialp.preview" => await TestImport.PreviewAsync(query, workspace, Files, ct),
                 "series.show" or "competitions.list" or "competitors.find" or "competitors.show" or
                     "categories.list" or "points.lists" => await OverviewAsync(query, ct),
                 "pdf.status" when query.Args.Text("competition") is null => await OverviewAsync(query, ct),

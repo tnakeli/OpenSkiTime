@@ -1,3 +1,5 @@
+using Avalonia.Threading;
+using OpenSkiTime.AiControl;
 using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
@@ -7,6 +9,47 @@ namespace OpenSkiTime.Desktop;
 public sealed partial class MainViewModel
 {
     public bool CanUpdateFromSkiAlpPro => AdvancedMode && IsEditingSeries;
+
+    private IReadOnlyList<FisPointsListInfo> ReadStoredPointsLists()
+    {
+        try
+        {
+            if (_fisStore.LoadList() is not { } data) { return []; }
+            var list = FisPointsListReader.Read(data);
+            return [new(list.ListCode, list.Name, list.ValidFrom, list.ValidTo, list.PenaltyRules)];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DomainValidationException)
+        { throw new ControlException(ControlErrors.Blocked, "Check the saved FIS list before importing."); }
+    }
+
+    private async Task ImportTestRaceFromClientAsync(SkiAlpProCommit commit, CommandContext context, CancellationToken ct)
+    {
+        await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            ct.ThrowIfCancellationRequested();
+            CheckWindowForClient(context.Target!, leaving: true);
+            if (!CanUpdateFromSkiAlpPro) { throw new SeriesConflictException(); }
+            _changingSeriesFile = ChangingEventFromClient = true;
+            try
+            {
+                var result = await Task.Run(() => workspace.ApplySkiAlpProImportAsync(commit, context, ct), ct);
+                try
+                {
+                    await ReloadSeriesAsync(commit.CompetitionId);
+                    await ShowSeriesAsync();
+                    SetStatus($"Test import saved to {commit.Competition.ShortLabel}." +
+                        (result.BackupPath is null ? "" : $" Previous event saved as {Path.GetFileName(result.BackupPath)}."));
+                }
+                catch (Exception ex) when (ex is SeriesFileException or IOException or UnauthorizedAccessException)
+                { SetStatus("Test import saved. Close and reopen the event before continuing.", error: true); }
+            }
+            finally
+            {
+                _changingSeriesFile = ChangingEventFromClient = false;
+                PublishOpenEdits();
+            }
+        });
+    }
 
     /// <summary>Asks for a Ski-Alp-Pro file and reads it. Null when there is nothing to show; the status bar says why.</summary>
     public async Task<SkiAlpProImportViewModel?> OpenSkiAlpProAsync()
