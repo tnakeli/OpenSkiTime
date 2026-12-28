@@ -21,6 +21,12 @@ public sealed record CaptureStart(bool Started, string Problem = "", bool CanSet
 public sealed partial class CaptureService(SeriesWorkspace workspace, TimeProvider clock,
     Func<TimingCaptureSource, AuxiliaryTimingRole?, ITimingSource> openSource)
 {
+    // The owner serializes requests, but detached auxiliary continuations can also run on
+    // worker threads. Keep generation checks and their status updates together. Never call
+    // devices, the journal or event handlers while holding this lock.
+    private readonly Lock _clockStatus = new();
+    private readonly Dictionary<AuxiliaryTimingRole, Task> _runSwitches = [];
+
     private static readonly TimeSpan s_releaseDelay = TimeSpan.FromMilliseconds(500);
     public static TimeSpan RetryDelay { get; } = TimeSpan.FromSeconds(5);
     public bool Connected => workspace.Timing is { IsActive: true, IsStopping: false };
@@ -124,10 +130,46 @@ public sealed partial class CaptureService(SeriesWorkspace workspace, TimeProvid
 
     public async Task StopForCloseAsync()
     {
-        await EndBackupClockForCloseAsync();
-        await EndHandClocksForCloseAsync();
+        lock (_clockStatus)
+        {
+            _backupClockGeneration++; _handClockGeneration++;
+            _backupClockConnecting = false; _handClockConnecting.Clear();
+        }
+        try { await Task.WhenAll(_backupClockTask, _handClockTask); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { /* StopAllAsync retries any incomplete drain. */ }
         if (workspace.Auxiliary is { IsActive: true } auxiliary) { await auxiliary.StopAllAsync(); }
-        await StopAsync();
+        // A run change waiting for a fragmented device message is released by stopping the
+        // source. Await it only here, after the drain, and before the owner can replace the file.
+        Task[] switches;
+        lock (_clockStatus) { switches = [.. _runSwitches.Values]; }
+        await Task.WhenAll(switches);
+        if (workspace.Timing?.IsActive != true) { return; }
+        try { await StopAsync(); }
+        finally { await Task.WhenAll(_backupClockTask, _handClockTask); }
+    }
+
+    // Reserve the next slot before starting a switch, including one requested by a late
+    // device connection. A different role never has to wait for this device's barrier.
+    private void QueueRunSwitch(AuxiliaryTimingRole role, Func<Task> change)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task? previous;
+        lock (_clockStatus)
+        {
+            previous = _runSwitches.GetValueOrDefault(role);
+            _runSwitches[role] = done.Task;
+        }
+        _ = SwitchAsync();
+
+        async Task SwitchAsync()
+        {
+            try
+            {
+                if (previous is not null) { await previous; }
+                await change();
+            }
+            finally { done.TrySetResult(); }
+        }
     }
 
     public void RetryStorage() => workspace.Timing?.RetryStorage();
