@@ -294,6 +294,7 @@ public partial class DesktopWorkflowTests
                 uiPreferencesStore: preferences, recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
             vm.LoadUiPreferences();
             await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.ShowSeriesCommand.ExecuteAsync(null);
             var generation = workspace.Session.Generation;
             var file = SkiAlpProTestEvent.TwoRuns().Write(Path.Combine(root, "source"));
             var input = new { path = file, scope = "Run1Starters" };
@@ -314,20 +315,21 @@ public partial class DesktopWorkflowTests
                 Assert.True(vm.IsEditingText!());
                 PressSettingsControl(window, window.FindControl<Button>("ApproveRequestButton")!);
                 await vm.ApproveRequestCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(15));
+                var result = await ControlCall(local, "requests.wait", new { request_id = id }, id);
+                Assert.Null(result.Error);
+                Assert.True(workspace.Session.Generation > generation);
+                Assert.Single(vm.Competitions);
+                Assert.Equal(6, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
+                Assert.Equal(result.Result!.Value.GetRawText(), (await ControlCall(local, "skialp.import", args, id)).Result!.Value.GetRawText());
+                Assert.Single((await workspace.ReadRaceIndexAsync()).Competitions);
             }
             finally
             {
-                window.DataContext = null;
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                window.Closed += (_, _) => closed.TrySetResult();
                 window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(15));
             }
-            var result = await ControlCall(local, "requests.wait", new { request_id = id }, id);
-            Assert.Null(result.Error);
-            Assert.True(workspace.Session.Generation > generation);
-            Assert.Single(vm.Competitions);
-            Assert.Equal(6, vm.VisibleCompetitors.Count(x => !x.IsPlaceholder));
-            Assert.Equal(result.Result!.Value.GetRawText(), (await ControlCall(local, "skialp.import", args, id)).Result!.Value.GetRawText());
-            Assert.Single((await workspace.ReadRaceIndexAsync()).Competitions);
-            await vm.CloseSeriesCommand.ExecuteAsync(null);
         }
         finally { Directory.Delete(root, true); }
     }
