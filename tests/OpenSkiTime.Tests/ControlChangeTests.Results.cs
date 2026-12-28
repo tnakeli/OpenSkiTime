@@ -1,3 +1,4 @@
+using System.Text;
 using OpenSkiTime.AiControl;
 using OpenSkiTime.Application;
 using OpenSkiTime.Tests.Rehearsal;
@@ -36,12 +37,18 @@ public sealed partial class ControlChangeTests
         var id = (await _workspace.ReadAsync()).Competitions.Single(x => x.Values.ShortLabel == competition).Id;
         var original = Assert.Single(await _workspace.ReadApprovedResultsAsync(id));
         await Change("results.create", new { request_id = Guid.NewGuid(), competition, basis = await Basis("results.show", race) });
-        var latest = (await _workspace.ReadApprovedResultsAsync(id))[^1];
-        Assert.Equal(original.Xml, latest.Xml);
+        // The recording keeps its original bytes. Only the software version may change in a new revision.
+        var revisions = await _workspace.ReadApprovedResultsAsync(id);
+        Assert.Equal(2, revisions.Count);
+        Assert.Equal(original.Xml, revisions[0].Xml);
+        var latest = revisions[^1];
+        var expected = RaceOutcome.ComparableXml(original.Xml).Replace("<Softwareversion></Softwareversion>",
+            $"<Softwareversion>{ProductInfo.Version}</Softwareversion>", StringComparison.Ordinal);
+        Assert.Equal(Encoding.UTF8.GetBytes(expected), latest.Xml);
         var path = Path.Combine(_root.FullName, "export.xml");
         var export = new { request_id = Guid.NewGuid(), competition, path, revision = latest.Revision, basis = await Basis("results.files", race) };
         await Change("results.export", export);
-        Assert.Equal(original.Xml, await File.ReadAllBytesAsync(path));
+        Assert.Equal(latest.Xml, await File.ReadAllBytesAsync(path));
         var again = export with { request_id = Guid.NewGuid() };
         Assert.Equal(ControlErrors.Blocked, (await Send("results.export", again, again.request_id)).Error?.Code);
         Assert.Equal(ControlErrors.ApprovalRequired, (await Send("results.replace", again, again.request_id)).Error?.Code);
@@ -49,7 +56,7 @@ public sealed partial class ControlChangeTests
         Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
         Assert.Equal("changed after preview", await File.ReadAllTextAsync(path));
         await Change("results.replace", export with { request_id = Guid.NewGuid() });
-        Assert.Equal(original.Xml, await File.ReadAllBytesAsync(path));
+        Assert.Equal(latest.Xml, await File.ReadAllBytesAsync(path));
 
         var invalid = new { request_id = Guid.NewGuid(), competition, basis = export.basis, scenario = "ValidateOnly", test = false };
         Assert.Equal(ControlErrors.Invalid, (await Send("results.test", invalid, invalid.request_id)).Error?.Code);
@@ -68,7 +75,7 @@ public sealed partial class ControlChangeTests
                 Assert.Single(_uploads.Sent);
                 var card = _requests.First!;
                 Assert.Contains("FIN9123.xml", card.Preview, StringComparison.Ordinal);
-                Assert.Contains(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(original.Xml)), card.Preview, StringComparison.Ordinal);
+                Assert.Contains(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(latest.Xml)), card.Preview, StringComparison.Ordinal);
                 reply = (await _requests.DecideAsync(card.Key, true))!;
             }
             Assert.True(reply.Error is null, name + " " + reply.Error);
@@ -86,9 +93,9 @@ public sealed partial class ControlChangeTests
         }
         Assert.Equal(2, _uploads.Sent.Count);
         Assert.True(_uploads.Sent[0].Test);
-        Assert.NotEqual(original.Xml, _uploads.Sent[0].Bytes);
+        Assert.NotEqual(latest.Xml, _uploads.Sent[0].Bytes);
         Assert.False(_uploads.Sent[1].Test);
-        Assert.Equal(original.Xml, _uploads.Sent[1].Bytes);
+        Assert.Equal(latest.Xml, _uploads.Sent[1].Bytes);
     }
 
     [Fact]
