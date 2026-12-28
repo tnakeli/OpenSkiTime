@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -8,7 +9,9 @@ public static class ControlProtocol
 {
     /// <summary>Raised when a command is removed or changes so that an earlier client would misunderstand it.</summary>
     public const int Version = 1;
-    public static string Build { get; } = typeof(ControlProtocol).Assembly.GetName().Version!.ToString(3);
+    // Include pre-release labels. An MCP process can outlive an upgrade from a preview to the final release.
+    public static string Build { get; } = typeof(ControlProtocol).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
     public static string PipeName(Guid instance) => "OpenSkiTime-control-" + instance.ToString("N");
 

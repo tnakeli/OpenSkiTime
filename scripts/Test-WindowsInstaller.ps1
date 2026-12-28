@@ -24,7 +24,30 @@ if ($VerifySignatures) {
 # A file not supplied by the installer must survive both reinstall and uninstall.
 $sentinel = Join-Path $directory 'synthetic-user-data.txt'
 Set-Content -LiteralPath $sentinel -Value 'Synthetic preservation check'
-Run-Setup $installerPath $arguments
+# Hold an actual initialized MCP connection across the reinstall. The client must be able to
+# finish its session, and the next client must find the new executable in its usual place.
+$cli = Join-Path $directory 'Cli/openskitime.exe'
+$start = [Diagnostics.ProcessStartInfo]::new($cli, 'mcp')
+$start.UseShellExecute = $false
+$start.CreateNoWindow = $true
+$start.RedirectStandardInput = $start.RedirectStandardOutput = $true
+$mcp = [Diagnostics.Process]::Start($start)
+try {
+    $mcp.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"installer","version":"1"}}}')
+    $ready = $mcp.StandardOutput.ReadLineAsync().WaitAsync([TimeSpan]::FromSeconds(30)).GetAwaiter().GetResult() | ConvertFrom-Json
+    if (!$ready.result.serverInfo) { throw 'The installed MCP server did not start.' }
+    $mcp.StandardInput.WriteLine('{"jsonrpc":"2.0","method":"notifications/initialized"}')
+    Run-Setup $installerPath $arguments
+    $mcp.StandardInput.WriteLine('{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}')
+    $listed = $mcp.StandardOutput.ReadLineAsync().WaitAsync([TimeSpan]::FromSeconds(30)).GetAwaiter().GetResult() | ConvertFrom-Json
+    if ('status' -notin $listed.result.tools.name) { throw 'Reinstall interrupted the MCP session.' }
+    $command = & $cli describe app.status --json | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $command.name -ne 'app.status') { throw 'Cannot run the replacement CLI.' }
+} finally {
+    $mcp.StandardInput.Close()
+    if (!$mcp.WaitForExit(10000)) { $mcp.Kill() }
+    $mcp.Dispose()
+}
 if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -ne 'Synthetic preservation check') { throw 'Reinstall changed user data.' }
 
 # The restart-to-update path, with the arguments the desktop passes (UpdateRestart.cs). A short
@@ -50,6 +73,7 @@ try {
     if (!$waiting.HasExited) { throw 'The update installed before the waiting process exited.' }
 } finally { if (!$waiting.HasExited) { $waiting.Kill() }; $waiting.Dispose() }
 if (!(Test-Path -LiteralPath $log)) { throw 'The update did not write the installer log.' }
+if (Get-ChildItem -LiteralPath (Split-Path $cli) -Filter 'openskitime.exe.previous-*') { throw 'Update left a retired CLI behind.' }
 $deadline = (Get-Date).AddSeconds(30)
 while (!($started = Get-AfterUpdateDesktop) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
 if (!$started) { throw 'The update did not restart the desktop with --after-update.' }
@@ -66,5 +90,6 @@ if (Get-AfterUpdateDesktop) { throw 'A refused update started the desktop.' }
 Run-Setup (Join-Path $directory 'unins000.exe') @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
 if (!(Test-Path -LiteralPath $sentinel)) { throw 'Uninstall removed an unrelated user file.' }
 if (Test-Path -LiteralPath (Join-Path $directory 'OpenSkiTime.Desktop.exe')) { throw 'Uninstall left the application installed.' }
+if (Test-Path -LiteralPath $cli) { throw 'Uninstall left the CLI installed.' }
 Write-Host "Installer check passed: install,$(if ($VerifySignatures) { ' signatures,' }) self-contained processes, reinstall, restart-to-update (wait, log, --after-update, refusal) and user-file preservation on uninstall."
 # Leave the small synthetic sentinel for the ephemeral runner to clean up. No recursive deletion is needed.

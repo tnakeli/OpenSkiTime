@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using OpenSkiTime.AiControl;
-using static OpenSkiTime.Control.CommandArguments;
+using static OpenSkiTime.AiControl.CommandArguments;
 
 namespace OpenSkiTime.Cli;
 

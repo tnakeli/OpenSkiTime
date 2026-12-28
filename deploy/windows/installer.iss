@@ -32,6 +32,8 @@ UninstallDisplayIcon={app}\OpenSkiTime.Desktop.exe
 LicenseFile={#SourceDir}\LICENSE.txt
 InfoBeforeFile={#SourceDir}\NOTICE.txt
 CloseApplications=yes
+; The MCP process may stay open in the client. Move its single file before replacing it.
+CloseApplicationsFilterExcludes=openskitime.exe
 RestartApplications=no
 SetupLogging=no
 MinVersion=10.0.22000
@@ -49,7 +51,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; Excludes: "\Cli\openskitime.exe"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\Cli\openskitime.exe"; DestDir: "{app}\Cli"; Flags: ignoreversion; BeforeInstall: PrepareCli
 
 [Icons]
 Name: "{group}\OpenSkiTime"; Filename: "{app}\OpenSkiTime.Desktop.exe"
@@ -67,6 +70,69 @@ const
   SYNCHRONIZE = $00100000;
   WAIT_OBJECT_0 = 0;
   UpdateWaitMilliseconds = 60000;
+
+var
+  PreviousCli: String;
+  CliPath: String;
+
+// Remove only our own renamed executables. A client may still hold one from an earlier update.
+procedure CleanOldCli;
+var
+  Found: TFindRec;
+  Path: String;
+begin
+  if FindFirst(CliPath + '.previous-*', Found) then
+  try
+    repeat
+      Path := ExtractFilePath(CliPath) + Found.Name;
+      if FileExists(Path) and (Length(Path) = Length(CliPath + '.previous-') + 64 + 4) then
+      try
+        if Copy(Path, Length(CliPath + '.previous-') + 1, 64) = GetSHA256OfFile(Path) then
+          DeleteFile(Path);
+      except
+        Log('An earlier CLI is still in use.');
+      end;
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+procedure PrepareCli;
+var
+  Prefix: String;
+  Candidate: String;
+  Index: Integer;
+begin
+  CliPath := ExpandConstant('{app}\Cli\openskitime.exe');
+  CleanOldCli;
+  if not FileExists(CliPath) then
+    Exit;
+  Prefix := CliPath + '.previous-' + GetSHA256OfFile(CliPath);
+  for Index := 1000 to 9999 do
+  begin
+    Candidate := Prefix + IntToStr(Index);
+    if not FileExists(Candidate) then
+    begin
+      if not RenameFile(CliPath, Candidate) then
+        RaiseException('Cannot replace the OpenSkiTime CLI. Close the MCP client and try again.');
+      PreviousCli := Candidate;
+      Exit;
+    end;
+  end;
+  RaiseException('Cannot reserve a file name for the previous OpenSkiTime CLI.');
+end;
+
+procedure DeinitializeSetup;
+begin
+  if PreviousCli <> '' then
+  begin
+    if FileExists(CliPath) then
+      DeleteFile(PreviousCli)
+    else
+      RenameFile(PreviousCli, CliPath); // Setup rolled back.
+  end;
+end;
 
 function OpenProcess(DesiredAccess: Cardinal; InheritHandle: Boolean; ProcessId: Cardinal): THandle;
   external 'OpenProcess@kernel32.dll stdcall';

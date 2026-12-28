@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using OpenSkiTime.AiControl;
-using static OpenSkiTime.Control.CommandArguments;
+using static OpenSkiTime.AiControl.CommandArguments;
 
 namespace OpenSkiTime.Cli;
 
