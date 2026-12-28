@@ -153,7 +153,7 @@ public sealed partial class MainViewModel
             var preferences = _uiPreferences;
             TimingDetailsSaving = TimingDetailsSaving.ContinueWith(_ =>
             {
-                try { preferences.SaveTimingDetails(value); }
+                try { preferences.SaveTimingDetails(value); RecordDesktopAction("preferences.timingDetails"); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     Dispatcher.UIThread.Post(() =>

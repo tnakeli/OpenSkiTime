@@ -108,7 +108,7 @@ public sealed partial class MainViewModel
     {
         if (!_loadingUiPreferences)
         {
-            try { _uiPreferences.SaveAdvancedMode(value); }
+            try { _uiPreferences.SaveAdvancedMode(value); RecordDesktopAction("preferences.advancedMode"); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { _advancedMode = !value; OnPropertyChanged(nameof(AdvancedMode)); SetStatus("Advanced mode could not be saved. Check local application data permissions and retry.", error: true); return; }
         }

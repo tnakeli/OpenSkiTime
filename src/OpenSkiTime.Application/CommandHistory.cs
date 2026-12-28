@@ -4,7 +4,7 @@ namespace OpenSkiTime.Application;
 public sealed record CommandTarget(long Generation, Guid SeriesId, Guid? CompetitionId = null, int? Run = null,
     DateTimeOffset? ApprovedAt = null);
 
-public enum RequestEvent { ApprovalAsked, Approved, Rejected, Expired, Lapsed, Failed, Committed, OutcomeUnknown }
+public enum RequestEvent { ApprovalAsked, Approved, Rejected, Expired, Lapsed, Failed, Committed, OutcomeUnknown, Started }
 
 public sealed record RequestRecord(string Command, string? ContentHash, Guid? ConnectionId, RequestEvent Last, long? Revision);
 
@@ -12,6 +12,14 @@ public interface ICommandHistory
 {
     Task<RequestRecord?> FindRequestAsync(Guid requestId, CancellationToken ct);
     Task RecordRequestAsync(CommandContext context, RequestEvent transition, DateTimeOffset at, string? reason, CancellationToken ct);
+}
+
+/// <summary>Per-user history for work outside an open event. No paths, settings, credentials or command arguments.</summary>
+public interface ILocalCommandHistory
+{
+    Task<RequestRecord?> FindRequestAsync(Guid requestId, CancellationToken ct = default);
+    Task AppendAsync(CommandContext context, RequestEvent transition, DateTimeOffset at, Guid? seriesId = null,
+        long? revision = null, CancellationToken ct = default);
 }
 
 public sealed partial class SeriesWorkspace

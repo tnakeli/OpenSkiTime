@@ -291,7 +291,11 @@ public sealed partial class MainViewModel
             SaveKnownTimys();
             var configuration = CurrentTimingConfiguration();
             configuration.Validate();
-            timingPreferencesStore?.Save(configuration);
+            if (timingPreferencesStore is not null)
+            {
+                timingPreferencesStore.Save(configuration);
+                RecordDesktopAction("devices.configuration");
+            }
             TimingMigrationNotes = "";
             TimingSettingsStatus = "Timing settings saved on this computer." + UseTimyNumbersInReport();
             RefreshBackupClockStatus(); RefreshHandClockStatus();

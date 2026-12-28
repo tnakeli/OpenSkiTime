@@ -286,8 +286,11 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             if (path is null) { return; }
             if (workspace.IsOpen && !await FinishOpenSeriesAsync()) { return; }
             // Every season starts with its age classes; the rules can be changed or replaced in Competitors.
+            var previous = CurrentSeries;
+            var create = Command();
             var details = await workspace.CreateAsync(path, values, _pendingCalendarCompetitions,
-                DefaultCategories.ForSeason(FisSeason.FromSeries(values.Season, values.StartDate)), Command());
+                DefaultCategories.ForSeason(FisSeason.FromSeries(values.Season, values.StartDate)), create);
+            RecordFileChange(previous, details, create);
             FileLabel = workspace.FilePath ?? FileLabel;
             var (backupReady, previousBackupFinished) = ChangeSeriesBackup(newlyCreated: true);
             await backupReady;
@@ -335,6 +338,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         if (workspace.IsOpen && !await FinishOpenSeriesAsync()) { return; }
         await TimingListeningTask;
         SeriesDetails details;
+        var previous = CurrentSeries;
         try { details = await workspace.OpenAsync(path); }
         catch (SeriesUpgradeRequiredException)
         {
@@ -346,6 +350,7 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
             await workspace.UpgradeAsync(path);
             details = await workspace.OpenAsync(path);
         }
+        RecordFileChange(previous, details);
         var (backupReady, previousBackupFinished) = ChangeSeriesBackup();
         ClearActiveRace();
         ResetTimingUi();
@@ -388,7 +393,9 @@ public sealed partial class MainViewModel(SeriesWorkspace workspace, IFileDialog
         {
             EnsureDeskClean();
             if (!await FinishOpenSeriesAsync()) { return; }
+            var previous = CurrentSeries;
             await workspace.CloseAsync();
+            RecordFileChange(previous, null);
             var backupFinished = ChangeSeriesBackup().PreviousFinished;
             StopInformationTracking(); _informationKey = null; _informationCompetition = null; _setupCompetitionId = null;
             ClearActiveRace();

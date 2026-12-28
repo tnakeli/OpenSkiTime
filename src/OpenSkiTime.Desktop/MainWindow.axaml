@@ -698,6 +698,8 @@
           <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Classes="statusText" Classes.error="{Binding IsError}"
                      FontSize="12" TextWrapping="Wrap" />
         </Grid>
+        <TextBlock Classes="statusText error" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding LocalHistoryWarning}"
+                   Text="Local history is incomplete. Check free space and access to the application data folder." />
         <!-- The capture label takes the star width and trims; the backup status takes at most 320 px and wraps. An Auto
              label column would measure a long label at its full width and push it under the Timing summary. -->
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">

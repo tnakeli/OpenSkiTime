@@ -8,6 +8,8 @@ Review the action and its target on the approval card. The client supplies its o
 
 The application checks the open event for changes from other windows. It updates untouched fields and keeps your edits. When the same field changes in both places, compare the two values and choose **Use saved** or **Keep my edit**. Race information saves automatically after the decision. Save other edits as usual. The order and identities of forerunners are reviewed as a single list.
 
+The event file carries its own history. File actions, access changes, display preferences and device settings are recorded separately in `local-history.sqlite3` in your local application data folder. This history identifies the action, its time, operator, reported client and event ID where applicable. It omits paths, credentials and setting values. If a local history warning appears, check free space and folder permissions. You can still stop timing and turn off access.
+
 The Windows package includes `Cli/openskitime.exe`. Run these commands from its directory.
 
 ```powershell

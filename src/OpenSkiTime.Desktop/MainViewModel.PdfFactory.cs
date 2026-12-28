@@ -96,7 +96,7 @@ public sealed partial class MainViewModel
     {
         ArgumentNullException.ThrowIfNull(group);
         if (!(expanded ? _collapsedPdfGroups.Remove(group.Scope) : _collapsedPdfGroups.Add(group.Scope))) { return; }
-        try { _uiPreferences.SaveCollapsedPdfGroups(_collapsedPdfGroups); }
+        try { _uiPreferences.SaveCollapsedPdfGroups(_collapsedPdfGroups); RecordDesktopAction("preferences.pdfGroups"); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { SetStatus("PDF Factory could not remember the folded groups. Check local application data permissions.", error: true); }
     }

@@ -67,6 +67,7 @@ public sealed partial class MainViewModel
             UseReportDefaults(_reportDefaultsStore.Save(WithReportDevices(new() { ChiefOfTiming = ReportDefaultChief.Values,
                 Timekeeper = ReportDefaultTimekeeper.Values, ConnectionA = ReportDefaultConnectionA,
                 ConnectionB = ReportDefaultConnectionB, Voice = ReportDefaultVoice }, devices)));
+            RecordDesktopAction("preferences.timingReport");
             LoadReportDefaultsEditors(ReportDefaults);
             ReportDefaultsStatus = "Saved. Timing reports use the equipment and officials from Settings.";
         }
@@ -123,7 +124,7 @@ public sealed partial class MainViewModel
         }
         if (filled.Count != 0)
         {
-            try { UseReportDefaults(_reportDefaultsStore.Save(WithReportDevices(saved, devices))); }
+            try { UseReportDefaults(_reportDefaultsStore.Save(WithReportDevices(saved, devices))); RecordDesktopAction("preferences.reportDevices"); }
             // The timing settings themselves are saved; the next change tries this again.
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DomainValidationException)
             { return " Timing report equipment was not updated: " + ex.Message; }

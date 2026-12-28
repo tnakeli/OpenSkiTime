@@ -65,6 +65,7 @@ public sealed partial class MainViewModel
             var settings = new AutomaticBackupSettings(AutomaticBackupsEnabled,
                 folder.Length == 0 ? _backupPreferences.Defaults.Directory : Path.GetFullPath(folder));
             await Task.Run(() => _backupPreferences.Save(settings));
+            RecordDesktopAction("preferences.backup");
             _automaticBackupSettings = settings;
             AutomaticBackupFolder = settings.Directory;
             if (_automaticBackup is { } backup)
@@ -190,7 +191,10 @@ public sealed partial class MainViewModel
             await TimingDetailsSaving;
             await GuardAsync(async () =>
             {
+                var previous = CurrentSeries;
                 await workspace.CloseAsync();
+                RecordFileChange(previous, null);
+                await LocalHistorySaved;
                 await ChangeSeriesBackup().PreviousFinished;
                 ready = true;
             });

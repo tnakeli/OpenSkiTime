@@ -18,6 +18,78 @@ namespace OpenSkiTime.Tests;
 public partial class DesktopWorkflowTests
 {
     [AvaloniaFact]
+    public async Task AiControlLocalHistorySeparatesFileAndPreferenceActionsFromThePortableEvent()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var path = Path.Combine(root, "synthetic-private-path.ost");
+            var local = Path.Combine(root, "local");
+            var ids = new System.Collections.Concurrent.ConcurrentQueue<Guid>();
+            var environment = RaceEnvironment.System with
+            {
+                AccountName = "Test",
+                NewRequestId = () => { var id = Guid.NewGuid(); ids.Enqueue(id); return id; }
+            };
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), environment: environment);
+            var dialogs = new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak" };
+            using var vm = new MainViewModel(workspace, dialogs, uiPreferencesStore: new(local),
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.Name = "Synthetic private event"; vm.Location = "Place"; vm.Organizer = "Club";
+            await vm.CreateSeriesCommand.ExecuteAsync(null);
+            Assert.True(vm.IsOpen, vm.StatusMessage);
+            await vm.ToggleAiControlCommand.ExecuteAsync(null);
+            await vm.ToggleAiChangesCommand.ExecuteAsync(null);
+            await vm.ToggleAiControlCommand.ExecuteAsync(null);
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.LocalHistorySaved;
+            var history = new LocalCommandHistory(local);
+            var actions = new List<string>();
+            foreach (var id in ids)
+            {
+                if (await history.FindRequestAsync(id) is not { } entry) { continue; }
+                Assert.Equal(RequestEvent.Committed, entry.Last);
+                actions.Add(entry.Command);
+                var portable = await workspace.FindRequestAsync(id);
+                if (entry.Command == "series.create") { Assert.Equal(RequestEvent.Committed, portable!.Last); }
+                else { Assert.Null(portable); }
+            }
+            Assert.Equal(["series.create", "access.readOnly", "access.requireApprovals", "access.off", "series.close", "series.open"], actions);
+            var bytes = await File.ReadAllBytesAsync(Path.Combine(local, "local-history.sqlite3"));
+            var text = System.Text.Encoding.UTF8.GetString(bytes);
+            Assert.DoesNotContain(vm.Name, text, StringComparison.Ordinal);
+            Assert.DoesNotContain(Path.GetFileName(path), text, StringComparison.Ordinal);
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task AiControlBrokenLocalHistoryWarnsAndStillLetsTheOperatorRevokeAccess()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "local-history.sqlite3"));
+            var preferences = new UiPreferencesStore(root);
+            preferences.SaveAiControl(true, true);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences);
+            vm.LoadUiPreferences();
+            await vm.ToggleAiControlCommand.ExecuteAsync(null);
+            await vm.LocalHistorySaved;
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.LocalHistoryWarning);
+            Assert.False(vm.AiControlEnabled);
+            Assert.False(preferences.Load().AiControl);
+            Assert.Empty(InstanceRecord.ReadAll(root));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public async Task AiControlRaceInformationMergesUnrelatedFieldsAndStopsAutosaveOnAConflict()
     {
         var root = AuditFolder();

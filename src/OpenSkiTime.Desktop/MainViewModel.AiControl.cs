@@ -117,6 +117,7 @@ public sealed partial class MainViewModel
             if (!changes) { await EndChangesAsync(); }
             else if (!skip) { SkipApprovals = _allowWithoutAsking = false; }
             await Task.Run(() => _uiPreferences.SaveAiControl(true, changes, skip));
+            RecordDesktopAction(!changes ? "access.readOnly" : skip ? "access.skipApprovals" : "access.requireApprovals");
             if (AiControlEnabled && !_controlDisposed) { SetAccess(changes, skip); }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -160,6 +161,7 @@ public sealed partial class MainViewModel
         try
         {
             await Task.Run(() => _uiPreferences.SaveAiControl(enable));
+            RecordDesktopAction(enable ? "access.readOnly" : "access.off");
             _retryDisable = false;
             OnPropertyChanged(nameof(AiControlAction));
             if (enable)
@@ -170,6 +172,7 @@ public sealed partial class MainViewModel
                     // The discovery directory can be unavailable even when preferences are writable.
                     enable = false;
                     await Task.Run(() => _uiPreferences.SaveAiControl(false));
+                    RecordDesktopAction("access.off");
                     _retryDisable = false;
                     OnPropertyChanged(nameof(AiControlAction));
                     AiControlStatus = "Could not start read access. Access is off. Check local application data permissions.";
