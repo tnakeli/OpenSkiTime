@@ -6,10 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-28
+
+This version uses live protocol 2.
+
 This version changes the `.ost` series format to version 6. A file opened in it is upgraded once, after a backup copy is saved next to it, and can no longer be opened in 0.7.2 or earlier.
 
 ### Added
 
+- **Use an AI assistant with the open race.** The [OpenSkiTime AI setup guide](https://github.com/tnakeli/openskitime-ai) covers Codex, Claude Code and the Claude Desktop extension. Start with read access and a practice event. Race operation still works offline without an AI service.
+- **Follow and correct timing through the CLI or MCP.** Check the start order, competitors on course, unassigned impulses and provisional rankings. Corrections keep the raw input and record the reason. While a competitor is on course, only the operator in OpenSkiTime can leave Timing, stop capture or change runs.
 - **Use pseudonyms for competitors and clubs.** Select this option in Settings → AI control. Both the CLI and MCP can use a current start list and bib or a saved competitor's alias. Real names stay visible on the desktop and in local documents. Bibs and results can still identify people.
 - **Choose a window before reading a race.** When several windows are open, MCP asks for the intended instance ID.
 - **Check a local connection with `openskitime doctor`.** Verify the desktop version and access level without printing race data or opening an event.
@@ -17,11 +23,9 @@ This version changes the `.ost` series format to version 6. A file opened in it 
 - **Use PDF Factory from local tools.** Preview and save print settings, create race reports, print forerunner and EET sheets, and manage custom documents. By default, replacing an existing PDF or selecting a document for Live requires approval in OpenSkiTime.
 - **Read race data from local tools.** Turn on read access in Settings → AI control to let a command line or an MCP client ask the running application about start lists, times, results and the audit trail. Access starts off. Results during a run are provisional. A client can send personal race data to its provider, so check its privacy settings before connecting.
 - **Control changes separately from reads.** In Settings → AI control, choose whether local tools can edit saved data. Review irreversible actions in the application. An approval expires after ten minutes and applies only to the change shown.
-- **Prepare a race through the CLI or MCP.** Create an event, enter competitors, preview imports, check FIS and fissi.fi data, and prepare start lists. Review redraws and dropped manual moves in OpenSkiTime. A local tool cannot close Timing or choose the draw seed.
+- **Prepare a race through the CLI or MCP.** Create an event, enter competitors, preview imports, check FIS and fissi.fi data, and prepare start lists. Review redraws and dropped manual moves in OpenSkiTime. OpenSkiTime chooses the draw seed.
 - **Prepare and send FIS results from local tools.** Create or export a saved results file, run a test upload, send official results and follow processing. OpenSkiTime asks before an official upload or file replacement by default.
-
 - **Review timing reports prepared by local tools.** Read receipts or a backup clock, check the source of each time and review the complete report in OpenSkiTime. Creating, sending, testing or exporting a timing report always needs your approval, even when other approvals are turned off.
-
 - **The event file tells who made every change.** Each change of the race is saved together with its origin, the operator name, the time, and the old and new values, also for registrations, competitions, categories and settings, which had no history before. In the advanced mode, Audit trail shows it as **ChangeLog**, with a **Changed by** column and filter. The history begins when the file is created or upgraded. The old values of a removed competitor stay in it, so remember that when you share a file.
 
 ### Changed
@@ -369,7 +373,8 @@ First public preview of the Windows application, for rehearsals and evaluation. 
 - Local category draws, special Cup, youth, snow-seed and three-run formats are not supported. Automatic backup-time substitution and production FIS submission are pending.
 - ALGE native USB needs the vendor driver and SDK, installed separately.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.0...v0.7.2
 [0.7.1]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.5...v0.7.0
