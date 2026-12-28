@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
+using static OpenSkiTime.Application.DrawPlanning;
 
 namespace OpenSkiTime.Desktop;
 
@@ -133,45 +134,12 @@ public sealed partial class MainViewModel
             ? LaterRunSource.Incomplete(flexIncomplete, DrawRun - 1, DrawRun).Message + " Or order the blocks by start order."
         : string.Empty;
 
-    private static Dictionary<Guid, string> ResolveDrawClasses(CompetitorDeskDetails desk, IEnumerable<CompetitorDetails> entrants, out string issue)
-    {
-        var classes = new Dictionary<Guid, string>();
-        var bad = new List<string>();
-        foreach (var entrant in entrants)
-        {
-            var label = desk.Categories.Count == 0 ? "All" : CategoryResolver.Resolve(entrant.Values, desk.Categories);
-            if (label is CategoryResolver.Unclassified or "Ambiguous") { bad.Add($"{entrant.Values.Surname} {entrant.Values.FirstName} ({label.ToLowerInvariant()})".Trim()); }
-            classes[entrant.Id] = label;
-        }
-        issue = bad.Count == 0 ? string.Empty
-            : "Every starter needs exactly one class. Check the birth year, gender and category rules in Competitors for: "
-                + string.Join(", ", bad.Order(StringComparer.CurrentCulture).Take(8)) + (bad.Count > 8 ? $" and {bad.Count - 8} more." : ".");
-        return classes;
-    }
-
     // The setup grid: the saved setup of this list, else the setup of the run before it, else one block per class.
     private void BuildDrawSetup(IReadOnlyCollection<CompetitorDetails> entrants, CompetitorDeskDetails desk, StartListRevision? saved)
     {
         DrawBlocks.Clear();
-        var counts = entrants.Where(x => _drawClasses.ContainsKey(x.Id)).GroupBy(x => _drawClasses[x.Id]).ToDictionary(x => x.Key, x => x.Count(), StringComparer.OrdinalIgnoreCase);
-        var template = saved?.Plan.Setup ?? (DrawRun > 1 ? _sourceRun?.Plan.Setup : null);
-        var covered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (template is not null)
-        {
-            foreach (var block in template.Blocks)
-            {
-                var present = block.Classes.Where(counts.ContainsKey).ToArray();
-                if (present.Length == 0 && saved is null) { continue; }
-                var row = DrawBlockRow.From(block with { Classes = present.Length == 0 ? block.Classes : present }, present.Sum(x => counts[x]));
-                if (saved is null && DrawRun == 1) { row.Seed = string.Empty; }
-                if (saved is null && DrawRun > 1) { row.Seed = string.Empty; }
-                DrawBlocks.Add(row);
-                foreach (var c in present) { covered.Add(c); }
-            }
-        }
-        var order = desk.Categories.Select((x, i) => (x.Values.Label, i)).ToDictionary(x => x.Label, x => x.i, StringComparer.OrdinalIgnoreCase);
-        foreach (var className in counts.Keys.Where(x => !covered.Contains(x)).OrderBy(x => order.GetValueOrDefault(x, int.MaxValue)).ThenBy(x => x, StringComparer.CurrentCulture))
-        { DrawBlocks.Add(new([className], counts[className])); }
+        foreach (var (block, count) in DrawPlanning.Blocks(entrants, desk, _drawClasses, saved, DrawRun > 1 ? _sourceRun : null))
+        { DrawBlocks.Add(DrawBlockRow.From(block, count)); }
         RenumberDrawBlocks();
     }
 
@@ -296,24 +264,12 @@ public sealed partial class MainViewModel
     {
         var desk = await workspace.ReadCompetitorDeskAsync();
         if (desk.Revision != _drawDesk!.SeriesRevision) { throw new SeriesConflictException(); }
-        var ids = desk.Participations.Where(x => x.CompetitionId == competition.Id && x.Participates).Select(x => x.CompetitorId).ToHashSet();
-        var field = DrawFieldGender;
-        var starters = desk.Competitors.Where(x => ids.Contains(x.Id) && (field is null || x.Values.Gender == field)).ToArray();
         var setup = ReadDrawSetup(drawAllAgain && DrawRun == 1);
         StartListPlan plan;
         if (DrawRun == 1)
         {
-            var classes = ResolveDrawClasses(desk, starters, out var issue);
-            if (issue.Length > 0) { throw new DomainValidationException(issue); }
-            var discipline = CompetitorFisPoints.DisciplineCode(competition.Values.Discipline);
-            var entrants = starters.Select(x => new DrawEntrant(x.Id, x.Values, desk.FisPointsOf(x.Id)?.For(discipline), classes[x.Id])).ToArray();
-            var listCode = entrants.Where(x => x.Points is not null).Select(x => desk.FisPointsOf(x.CompetitorId)!.ListCode)
-                .GroupBy(x => x, StringComparer.OrdinalIgnoreCase).OrderByDescending(x => x.Count()).FirstOrDefault()?.Key;
-            var list = listCode is null ? null : desk.PointsList(listCode);
-            if (setup.UsesPoints && list is null && entrants.Any(x => x.Points is not null))
-            { throw new DomainValidationException("No points are saved for the starters. Enter Points in Competitors, or use Update from FIS list, then Save."); }
-            plan = FlexStartOrder.FirstRun(competition.Id, competition.Values, field, entrants, list?.ToSource() ?? PointsListSource.None,
-                new(15, 30, DrawFirstBib, SkippedBibsOrNull()), setup);
+            plan = DrawPlanning.FirstRun(competition, desk, DrawFieldGender,
+                new(15, 30, DrawFirstBib, SkippedBibsOrNull()), "", setup);
         }
         else
         {
@@ -321,10 +277,10 @@ public sealed partial class MainViewModel
             IReadOnlyList<RunFinish> results = [];
             if (_sourceTiming is { Complete: true } timing) { results = timing.ToRunFinishes(); }
             else if (setup.UsesResults(DrawRun)) { results = DrawResults.Select(x => x.Read()).ToArray(); }
-            plan = ReplayManualMoves(FlexStartOrder.LaterRun(source, results, setup));
+            plan = ConfirmManualMoves(DrawPlanning.LaterRun(source, DrawRevision, results, DrawReverseCount, setup));
         }
         await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Operator,
-            StartListSaveReason(), Clock.GetUtcNow(), plan.SourceResults.Count > 0 ? _sourceTimingVersion : null), Command());
+            DrawPlanning.Reason(DrawRun, DrawRevision), Clock.GetUtcNow(), plan.SourceResults.Count > 0 ? _sourceTimingVersion : null), Command());
         await LoadDrawAsync();
         SetStatus("Start list saved.");
     }
