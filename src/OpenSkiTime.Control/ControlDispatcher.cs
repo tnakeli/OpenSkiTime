@@ -29,6 +29,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { throw new ControlException(ControlErrors.Blocked, "Timing is waiting for storage. Check app.status."); }
         var args = new CommandArguments(command, request.Arguments);
         if (request.Id != args.RequestId) { throw CommandArguments.Invalid("The request IDs do not match."); }
+        if (command.Name is "import.apply" or "import.add")
+        { return await ImportTable.PrepareAsync(client.Instance, command, args, workspace, reads.Files, ct); }
         var generation = workspace.Session.Generation;
         var view = await workspace.ReadOverviewAsync(ct: ct);
         var series = view.Series;

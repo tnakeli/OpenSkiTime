@@ -164,6 +164,47 @@ Replace all age classes with defaults for this season.
 - `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
 - `--basis` (Text, required) Exact basis token from categories.list in this application instance.
 
+## `import.preview`
+
+Preview a local competitor table against saved entries. Requires change access.
+
+**Read** · `openskitime import preview`
+
+**Response** · Proposed values, changed fields, matches, review notes, warnings and page cursor. A blank cell preserves a saved value. A tilde clears it.
+
+- `--path` (Text, required) Absolute local path of the UTF-8 .tsv file, at most 1 MiB.
+- `--competition` (Text, optional) Race for an unqualified Bib column. Keep this the same as in the preview.
+- `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
+- `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
+
+## `import.add`
+
+Apply a reviewed table containing only new competitors.
+
+**Change** · `openskitime import add`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from import.preview in this application instance.
+- `--path` (Text, required) Absolute local path of the UTF-8 .tsv file, at most 1 MiB.
+- `--competition` (Text, optional) Race for an unqualified Bib column. Keep this the same as in the preview.
+- `--reviewed` (YesNo, optional) Set true only after reviewing all warnings, uncertain matches and explicit clears.
+
+## `import.apply`
+
+Apply a reviewed table including changes to existing competitors.
+
+**Approval** · `openskitime import apply`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from import.preview in this application instance.
+- `--path` (Text, required) Absolute local path of the UTF-8 .tsv file, at most 1 MiB.
+- `--competition` (Text, optional) Race for an unqualified Bib column. Keep this the same as in the preview.
+- `--reviewed` (YesNo, optional) Set true only after reviewing all warnings, uncertain matches and explicit clears.
+
 ## `series.show`
 
 Shows the open event series.

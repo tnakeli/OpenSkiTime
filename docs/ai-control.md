@@ -41,6 +41,12 @@ If separate fields share a run number, use the `list` ID from `startlists.list` 
 
 Timing shows a forerunner by letter, with a null bib. A clock impulse without a matching starter also has a null bib. Audit search marks forerunners with `isForerunner`. Report checks use the field of the draft, or all fields for mixed or unspecified drafts. An interrupted earlier capture remains visible in `report.missing` during a later capture. A read during a switch may return `conflict` until the new run is visible.
 
+## Import a competitor table
+
+Save a tab-separated table as a local UTF-8 `.tsv` file. A file can contain up to 5,000 competitors, 256 columns and 1 MiB. Use `import.preview` with its absolute path and inspect all pages. File previews require change access. A missing column or blank cell keeps the saved value. A tilde (`~`) clears a value where supported. Correct ambiguous identities in the source before going further.
+
+Use the preview's `basis`, file path and competition for the change. Use `import.add` for new competitors only. Use `import.apply` to update existing records. When `needsReview` is true, check the notes, matches and clears before setting `reviewed` to true. A changed file or event invalidates the preview, including while approval is pending.
+
 ## Operator inventory
 
 The desktop tests compare the tables below with the compiled relay commands of the desktop and live control panel, including commands on individual rows. The core tests call every catalogue entry through the pipe with a synthetic race. The UI rows cover interactions without a relay command. Review those manually when an editor, dialog, gesture or keyboard shortcut changes.
@@ -81,7 +87,8 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `UI/Race copy dialog` | Choose a source race and copy selected settings | Milestone 3b | — | — |
 | `UI/FIS calendar dialog` | Search and apply a calendar event | Milestone 3b | — | — |
 | `UI/Competitor context menu` | Add, paste, delete or change participation in a selection | Milestone 3b | — | — |
-| `UI/Import preview` | Review matches, blanks, removals and apply a preview | Milestone 3b | — | — |
+| `UI/Import preview` | Review matches, blanks, entries and explicit clears | `import.preview` | Read | ControlReadTests |
+| `UI/Apply import` | Apply an accepted preview including changes to saved competitors | `import.apply` | Approval | ControlChangeTests |
 | `UI/Competitor grid` | Edit a row, category or late entry | Milestone 3b | — | — |
 | `UI/Race information dialog` | Edit jury, course, weather, equipment and forerunners | Milestone 3b | — | — |
 | `UI/Draw block editor` | Change groups, exclusions, seeds and bib ranges | Milestone 4 | — | — |
@@ -206,7 +213,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.OpenSeriesCommand` | Open series | Milestone 3b | — | — |
 | `MainViewModel.OpenTimingRunCommand` | Open timing run | Milestone 5b | — | — |
 | `MainViewModel.PasteDrawResultsCommand` | Paste draw results | Milestone 4 | — | — |
-| `MainViewModel.PasteFromExcelCommand` | Paste from excel | Milestone 3b | — | — |
+| `MainViewModel.PasteFromExcelCommand` | Add new competitors from a table | `import.add` | Change | ControlChangeTests |
 | `MainViewModel.PrepareDrawCommand` | Prepare draw | Milestone 4 | — | — |
 | `MainViewModel.PrepareNextTimedRunCommand` | Prepare next timed run | Milestone 4 | — | — |
 | `MainViewModel.PreviewPdfProfileCommand` | Preview PDF profile | Milestone 6c | — | — |

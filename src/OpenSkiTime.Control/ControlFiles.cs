@@ -12,6 +12,7 @@ public sealed record FilePreview(string Path, ControlFileKind Kind, string? Cont
 /// <summary>Local file checks shared by previews and execution. Callers choose the type, never the client.</summary>
 public sealed class ControlFiles(string settings, Func<string?> openSeries, Func<string?> backups)
 {
+    internal const int TableByteLimit = 1024 * 1024;
     private static readonly StringComparison s_comparison = OperatingSystem.IsWindows()
         ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
@@ -88,6 +89,8 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
         { throw new ControlException(ControlErrors.Blocked, "An event file cannot be overwritten. Choose a new file name."); }
         await using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read, 81920,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (kind == ControlFileKind.TabSeparated && stream.Length > TableByteLimit)
+        { throw CommandArguments.Invalid("The competitor table is too large. Split it into files of at most 1 MiB."); }
         var hash = await SHA256.HashDataAsync(stream, ct);
         return new(full, kind, Convert.ToHexString(hash));
     }

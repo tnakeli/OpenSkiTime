@@ -67,6 +67,17 @@ public static partial class CommandCatalogue
         yield return new("categories.defaults", RiskClass.Approval, "Replace all age classes with defaults for this season.", Saved,
             RequestId, Basis("categories.list"));
 
+        CommandParameter path = new("path", ParameterKind.Text, "Absolute local path of the UTF-8 .tsv file, at most 1 MiB.") { Required = true };
+        CommandParameter bibRace = s_competition with { Required = false, Description = "Race for an unqualified Bib column. Keep this the same as in the preview." };
+        CommandParameter review = new("reviewed", ParameterKind.YesNo, "Set true only after reviewing all warnings, uncertain matches and explicit clears.");
+        yield return new("import.preview", RiskClass.Read, "Preview a local competitor table against saved entries. Requires change access.",
+            "proposed values, changed fields, matches, review notes, warnings and page cursor. A blank cell preserves a saved value. A tilde clears it.",
+            path, bibRace, s_limit, s_cursor);
+        yield return new("import.add", RiskClass.Change, "Apply a reviewed table containing only new competitors.", Saved,
+            RequestId, Basis("import.preview"), path, bibRace, review);
+        yield return new("import.apply", RiskClass.Approval, "Apply a reviewed table including changes to existing competitors.", Saved,
+            RequestId, Basis("import.preview"), path, bibRace, review);
+
         static CommandParameter Metres(string name) => new(name, ParameterKind.WholeNumber, "Metres.") { Minimum = 0, Maximum = 9000 };
     }
 

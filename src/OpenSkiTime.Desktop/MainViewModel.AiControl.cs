@@ -36,7 +36,8 @@ public sealed partial class MainViewModel
         try
         {
             var reads = new ReadDispatcher(workspace, new AlgeDecoderFactory(), new SqliteAuditTrailReader(),
-                ReadControlStatus, ReportStatusService.GetStatus, () => Requests);
+                ReadControlStatus, ReportStatusService.GetStatus, () => Requests,
+                new ControlFiles(_uiPreferences.LocalDirectory, () => workspace.FilePath, SavedBackupDirectory));
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests);
             _control = new ControlHost(_uiPreferences.LocalDirectory, dispatcher);
             SetAccess(changes, skipApprovals);
@@ -52,6 +53,13 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(AiControlAction));
             AiControlStatus = "Could not start read access. Turn off the saved setting or check local application data permissions.";
         }
+    }
+
+    private string SavedBackupDirectory()
+    {
+        try { return _backupPreferences.Load().Directory; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        { throw new ControlException(ControlErrors.Blocked, "Check the saved backup folder in OpenSkiTime."); }
     }
 
     private async void ControlStatusTick(object? sender, EventArgs args)

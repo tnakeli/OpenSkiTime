@@ -29,7 +29,8 @@ public sealed class ControlChangeTests : IAsyncLifetime
         ChangeRequests? Access() => _allow ? _requests : null;
         var decoders = new AlgeDecoderFactory();
         var reads = new ReadDispatcher(_workspace, decoders, new SqliteAuditTrailReader(decoders), _ => new DesktopStatus(),
-            ReportStatusService.GetStatus, Access);
+            ReportStatusService.GetStatus, Access, new ControlFiles(Path.Combine(_root.FullName, "settings"),
+                () => _workspace.FilePath, () => Path.Combine(_root.FullName, "backups")));
         _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access));
     }
 
@@ -123,9 +124,52 @@ public sealed class ControlChangeTests : IAsyncLifetime
         Assert.Empty((await _workspace.ReadCompetitorDeskAsync()).Categories);
         await Change("categories.defaults", new { request_id = Guid.NewGuid(), basis = await Basis("categories.list") });
         Assert.NotEmpty((await _workspace.ReadCompetitorDeskAsync()).Categories);
+        var path = Path.Combine(_root.FullName, "entries.tsv");
+        await File.WriteAllTextAsync(path, "Code\tSurname\tClub\n101\tSample\tClub");
+        await Change("import.add", new { request_id = Guid.NewGuid(), basis = await Basis("import.preview", new { path }), path });
+        await File.WriteAllTextAsync(path, "Code\tSurname\tClub\n101\t\tNew");
+        await Change("import.apply", new { request_id = Guid.NewGuid(), basis = await Basis("import.preview", new { path }), path });
+        var imported = (await _workspace.ReadCompetitorDeskAsync()).Competitors.Single();
+        Assert.Equal("SAMPLE", imported.Values.Surname);
+        Assert.Equal("New", imported.Values.Club);
         await Change("competitions.remove", new { request_id = Guid.NewGuid(), basis = await Basis("competitions.show", race), race.competition });
         Assert.Empty((await _workspace.ReadAsync()).Competitions);
         Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read).Select(c => c.Name).Order(), _exercised.Order());
+    }
+
+    [Fact]
+    public async Task ImportBindsTheExactBytesAndRequiresReviewBeforeExplicitClears()
+    {
+        _allow = true;
+        var path = Path.Combine(_root.FullName, "table.tsv");
+        await File.WriteAllTextAsync(path, "Code\tSurname\tClub\n101\tTest\tClub\n102\tOther\tClub");
+        var sample = await Send("import.preview", new { path, limit = 1 });
+        var cursor = sample.Result!.Value.GetProperty("next").GetString();
+        Assert.NotNull(cursor);
+        await Change("import.add", new { request_id = Guid.NewGuid(), basis = sample.Basis, path });
+        Assert.Equal(ControlErrors.Conflict, (await Send("import.preview", new { path, limit = 1, cursor })).Error?.Code);
+        const string clear = "Code\tClub\n101\t~";
+        await File.WriteAllTextAsync(path, clear);
+        var preview = await Send("import.preview", new { path });
+        Assert.True(preview.Result!.Value.GetProperty("context").GetProperty("needsReview").GetBoolean());
+        var request = new { request_id = Guid.NewGuid(), path, basis = preview.Basis, reviewed = false };
+        Assert.Equal(ControlErrors.Blocked, (await Send("import.apply", request, request.request_id)).Error?.Code);
+        var reviewed = request with { reviewed = true };
+        Assert.Equal(ControlErrors.Blocked, (await Send("import.add", reviewed, request.request_id)).Error?.Code);
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("import.apply", reviewed, request.request_id)).Error?.Code);
+        Assert.Contains("clears", _requests.First!.Preview, StringComparison.Ordinal);
+        // Same rows and canonical source identity, different bytes. The old approval must lapse.
+        await File.WriteAllTextAsync(path, clear.Replace("\n", "\r\n", StringComparison.Ordinal));
+        Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First.Key, true))!.Error?.Code);
+        Assert.All((await _workspace.ReadCompetitorDeskAsync()).Competitors, c => Assert.Equal("Club", c.Values.Club));
+        var again = reviewed with { request_id = Guid.NewGuid() };
+        Assert.Equal(ControlErrors.Conflict, (await Send("import.apply", again, again.request_id)).Error?.Code);
+        await Change("import.apply", again with { basis = await Basis("import.preview", new { path }) });
+        var saved = (await _workspace.ReadCompetitorDeskAsync()).Competitors;
+        Assert.Null(saved.Single(x => x.Values.FederationCode == "101").Values.Club);
+        Assert.Equal("Club", saved.Single(x => x.Values.FederationCode == "102").Values.Club);
+        Assert.Equal(ControlErrors.Blocked, (await Send("import.preview",
+            new { path = Path.Combine(_root.FullName, "settings", "entries.tsv") })).Error?.Code);
     }
 
     [Fact]

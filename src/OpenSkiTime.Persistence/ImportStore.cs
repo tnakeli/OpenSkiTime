@@ -21,6 +21,9 @@ internal sealed partial class SqliteSeriesFileSession
             }
             if (await db.ImportReceipts.AnyAsync(x => x.SeriesId == series.Id && x.SourceHash == commit.SourceHash, ct))
             {
+                // A retry of the original request has already returned its receipt. A new request must
+                // never claim to have applied a later preview if this source would be ignored.
+                if (context.Target is not null) { throw new DomainValidationException("This table has already been imported."); }
                 return new ImportCommitResult(series.Revision, 0, 0, AlreadyApplied: true);
             }
             if (series.Revision != commit.ExpectedRevision) { throw new SeriesConflictException(); }

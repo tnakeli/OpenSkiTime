@@ -18,9 +18,12 @@ public sealed record DesktopStatus
 
 public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDecoderFactory decoders,
     IControlAuditReader audit, Func<string, DesktopStatus> desktop,
-    Func<PdfReportSource, PdfReportDescriptor, PdfReportStatus> pdfStatus, Func<ChangeRequests?>? changes = null) : IControlDispatcher
+    Func<PdfReportSource, PdfReportDescriptor, PdfReportStatus> pdfStatus, Func<ChangeRequests?>? changes = null,
+    ControlFiles? files = null) : IControlDispatcher
 {
     public string? SeriesName => workspace.Session.Series?.Values.Name;
+    internal ControlFiles Files => files is not null && changes?.Invoke() is not null ? files
+        : throw new ControlException(ControlErrors.Blocked, "Local file access requires change access in OpenSkiTime.");
     private int _reading;
 
     public async Task<ControlReply> ExecuteAsync(ControlHello client, ControlRequest request, CancellationToken ct)
@@ -73,6 +76,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
             // Deliberately exhaustive. A new verb must not silently inherit another verb's handler.
             return query.Name switch
             {
+                "import.preview" => await ImportTable.PreviewAsync(query, workspace, Files, ct),
                 "series.show" or "competitions.list" or "competitors.find" or "competitors.show" or
                     "categories.list" or "points.lists" => await OverviewAsync(query, ct),
                 "pdf.status" when query.Args.Text("competition") is null => await OverviewAsync(query, ct),
