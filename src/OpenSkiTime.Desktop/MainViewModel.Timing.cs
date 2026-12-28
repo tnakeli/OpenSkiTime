@@ -323,53 +323,18 @@ public sealed partial class MainViewModel
 
     internal const string DeviceMemoryWaitMessage = "The timing device is sending its memory (printing). The run changes when the printout has ended.";
 
-    // Changing runs while timing is received keeps the device open. A run the running capture cannot continue into (for
-    // example one with training times) is still opened; the view then says why nothing is received.
-    private async Task SelectTimingRunAsync(TimingWorkspace timing, Guid listId)
-    {
-        try
-        {
-            var change = timing.SelectRunAsync(listId);
-            var waits = !change.IsCompleted && timing.IsReceivingDeviceMemory;
-            if (waits) { SetStatus(DeviceMemoryWaitMessage); }
-            await change;
-            if (waits && StatusMessage == DeviceMemoryWaitMessage) { SetStatus(""); }
-        }
-        // Input the source had received but not delivered keeps the run: stopping to change it anyway would lose its place.
-        catch (Exception ex) when (ex is DomainValidationException or SeriesFileException && ex.InnerException is not TimingInputUndeliveredException
-            && timing is { IsActive: true, Fault: null, Snapshot: { } snapshot } && RaceFlow.OnCourse(snapshot).Count == 0)
-        {
-            await StopTimingAsync();
-            await timing.SelectRunAsync(listId);
-        }
-    }
-
     private async Task ShowTimingRunAsync(DrawDestination destination)
     {
         EnsureDeskClean();
         // Timing that was left a moment ago has stopped before the run is read again.
         await TimingListeningTask;
         var timing = workspace.Timing ?? throw new SeriesFileException("Timing is unavailable in this workspace.");
-        var lists = await workspace.ReadStartListsAsync(destination.Competition.Id);
-        var list = lists.Revisions.Where(x => x.Plan.RunNumber == destination.Run).MaxBy(x => x.Revision)
-            ?? throw new DomainValidationException("Draw and save this run's start list first.");
-        if (list.SourceNeedsRebuild && !list.HasCapture)
-        { throw new DomainValidationException("The source start list changed. Recreate this run's start list in Start lists before opening Timing."); }
+        var list = await Capture.FindRunAsync(destination.Competition.Id, destination.Run);
         var entering = !IsTimingSection;
         SwitchSection(WorkspaceSection.Timing);
         if (!IsTimingSection) { return; }
-        if (entering && timing.IsActive && timing.ListId is not null && _timingList is not null)
-        { await HoldTimingChannelsAsync(timing); }
-        var changingRun = timing.ListId != list.Id;
-        // The saved series, not the race list: the intermediate count can change in timing without a list reload.
+        var changingRun = await Capture.OpenRunAsync(list, entering, FollowTimingOrder);
         var currentCompetition = (CurrentSeries?.Competitions ?? Competitions).Single(x => x.Id == destination.Competition.Id);
-        if (changingRun || !timing.IsActive) { await SelectTimingRunAsync(timing, list.Id); }
-        else if (_timingList?.Plan.Competition.IntermediateCount != currentCompetition.Values.IntermediateCount)
-        { await timing.RefreshIntermediateCountAsync(); }
-        if (changingRun && timing.IsActive && workspace.Auxiliary is { } auxiliary
-            && auxiliary.State(AuxiliaryTimingRole.B) is { IsActive: true, Live: true })
-        { QueueLiveBackupRunSwitch(auxiliary, list.Id); }
-        if (changingRun && timing.IsActive) { QueueLiveHandRunSwitches(); }
         if (changingRun)
         {
             TimestampSort = null;
@@ -389,9 +354,7 @@ public sealed partial class MainViewModel
         {
             try
             {
-                var primary = new TimingRoleConfiguration(PrimaryTimingRoles.Select(x => x.ToAssignment()).ToArray());
-                primary.Validate();
-                await ApplyRaceIntermediatesAsync(timing, primary.Intermediates.Count);
+                await Capture.ConfigureActiveRunAsync(list.Id, CurrentTimingConfiguration());
             }
             catch (DomainValidationException ex) { SetTimingProblem(ex.Message); }
         }
@@ -412,14 +375,11 @@ public sealed partial class MainViewModel
         _previousRuns = await PreviousRuns.ReadAsync(list, id => workspace.ReadTimingAsync(id), new AlgeDecoderFactory());
         _queueSnapshot = null;
         TimingDeviceDate = (timing.LastCaptureOptions?.DeviceDate ?? TimingCompetition.Values.Date).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        await timing.FollowStartOrderAsync(FollowTimingOrder);
         // Reopening the same run keeps an open forerunner draft; another run starts from its saved forerunners.
         if (changingRun || !ShowForerunnerEditor) { ShowForerunnerEditor = false; await LoadTimingForerunnersAsync(); }
         else { await LoadTimingForerunnersAsync(keepEditorDraft: true); }
         _shownTiming = null;
         ConfigureTimingCheckpoints();
-        if (entering || changingRun)
-        { await HoldTimingChannelsAsync(timing); }
         RefreshTiming();
         ListTimingDevices();
         _timingTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => { RefreshTiming(); RetryTimingStart(); });
@@ -428,42 +388,13 @@ public sealed partial class MainViewModel
         SetStatus("Timing changes save automatically. Original device data and correction history are retained.");
     }
 
-    // The race's intermediate count is not entered anywhere: it is the number of intermediates of the validated primary
-    // timing configuration (Settings > Timing devices), saved to the race in the event file each time timing starts for
-    // one of its runs, before capture opens, so results, reports and the file on another computer use it. A race that
-    // already has timing input keeps its intermediates when fewer are configured, so splits already timed stay in its
-    // results. The race is read with its revision, so a concurrent change is a conflict, never overwritten; a failure
-    // stops timing from starting and the start is retried. Only the saved series snapshot is updated: unsaved editors stay.
-    private string _timingIntermediatesNote = "";
-
-    private async Task ApplyRaceIntermediatesAsync(TimingWorkspace timing, int configured)
+    private void ShowTimingCompetition(CompetitionDetails competition)
     {
-        if (TimingCompetition is not { } shown || _timingList is null) { return; }
-        _timingIntermediatesNote = "";
-        var series = await workspace.ReadAsync();
-        var competition = series.Competitions.Single(x => x.Id == shown.Id);
-        var saved = competition.Values.IntermediateCount;
-        if (configured != saved)
-        {
-            if (configured < saved && (await workspace.ReadStartListsAsync(competition.Id)).Revisions.Any(x => x.HasCapture))
-            { _timingIntermediatesNote = $" The race keeps {saved} intermediate(s): it has timing already, and fewer are configured in Settings."; }
-            else
-            {
-                series = await workspace.SaveCompetitionAsync(competition.Id, competition.Values with { IntermediateCount = configured }, series.Revision, Command());
-                competition = series.Competitions.Single(x => x.Id == shown.Id);
-            }
-        }
-        // Only the competition the timing saved is taken over: a change another window made meanwhile stays unseen, so
-        // a later save of this window's series values is still a conflict rather than silently overwriting it.
-        if (CurrentSeries?.Id == series.Id)
-        {
-            workspace.Session.AdoptCompetition(competition);
-            ShowSavedCompetition(competition);
-        }
+        if (_timingList is null || TimingCompetition?.Id != competition.Id) { return; }
+        ShowSavedCompetition(competition);
         TimingCompetition = competition;
         var current = competition.Values.IntermediateCount;
         if (current == _timingList.Plan.Competition.IntermediateCount) { return; }
-        if (timing.ListId == _timingList.Id) { await timing.RefreshIntermediateCountAsync(); }
         _timingList = _timingList with { Plan = _timingList.Plan with { Competition = _timingList.Plan.Competition with { IntermediateCount = current } } };
     }
 
@@ -484,11 +415,6 @@ public sealed partial class MainViewModel
         finally { IsChangingCompetitionPresentation = presenting; }
     }
 
-    // ALGE Results history is read from when this run's capture first started (so triggers during an interruption are
-    // recovered; duplicates are recognized), otherwise from now. This is an absolute instant, not a clock setting.
-    private DateTimeOffset AlgeReceiveFrom(TimingWorkspace timing) =>
-        timing.LastCaptureGroup.Select(x => x.FromUtc).OfType<DateTimeOffset>().DefaultIfEmpty(Clock.GetUtcNow()).Min();
-
     public async Task<bool> StopTimingForCloseAsync()
     {
         var closed = await StopAllForCloseAsync();
@@ -501,20 +427,14 @@ public sealed partial class MainViewModel
     {
         if (!await FlushTimingReportAsync()) { return false; }
         await EndTimingListeningAsync();
-        await EndBackupClockForCloseAsync();
-        await EndHandClocksForCloseAsync();
-        if (workspace.Auxiliary is { IsActive: true } auxiliary)
-        {
-            var stopped = false;
-            await GuardAsync(async () => { await auxiliary.StopAllAsync(); stopped = true; });
-            if (!stopped) { return false; }
-        }
-        if (workspace.Timing?.IsActive != true) { return true; }
-        await StopTimingAsync();
-        return workspace.Timing?.IsActive != true;
+        var closed = false;
+        _timingRetryAt = long.MaxValue;
+        await GuardAsync(async () => { await Capture.StopForCloseAsync(); closed = true; });
+        if (_timingList is not null) { RefreshTiming(); }
+        return closed;
     }
 
-    [RelayCommand] private void RetryTimingStorage() { workspace.Timing?.RetryStorage(); RefreshTiming(); }
+    [RelayCommand] private void RetryTimingStorage() { Capture.RetryStorage(); RefreshTiming(); }
     [RelayCommand]
     private async Task ArmStartAsync()
     {
@@ -522,7 +442,7 @@ public sealed partial class MainViewModel
         {
             if (workspace.Timing is not { } timing) { return; }
             var text = string.IsNullOrWhiteSpace(StartBibText) ? SelectedTimingRow?.Bib.ToString(CultureInfo.InvariantCulture) ?? "" : StartBibText;
-            await timing.ArmAsync(ReadBib(text), timing.ArmedFinish); StartBibText = ""; RefreshTiming();
+            await Capture.ArmAsync(ReadBib(text), timing.ArmedFinish); StartBibText = ""; RefreshTiming();
         });
     }
     [RelayCommand]
@@ -532,11 +452,11 @@ public sealed partial class MainViewModel
         {
             if (workspace.Timing is not { } timing) { return; }
             var text = string.IsNullOrWhiteSpace(FinishBibText) ? SelectedTimingRow?.Bib.ToString(CultureInfo.InvariantCulture) ?? "" : FinishBibText;
-            await timing.ArmAsync(timing.ArmedStart, ReadBib(text)); FinishBibText = ""; RefreshTiming();
+            await Capture.ArmAsync(timing.ArmedStart, ReadBib(text)); FinishBibText = ""; RefreshTiming();
         });
     }
     [RelayCommand] private async Task ClearArmedBibsAsync()
-    { if (workspace.Timing is { } timing) { await timing.ArmAsync(null, null); RefreshTiming(); } }
+    { if (workspace.Timing is not null) { await Capture.ArmAsync(null, null); RefreshTiming(); } }
 
     [RelayCommand]
     private async Task SimulatePulseAsync(string channel)
