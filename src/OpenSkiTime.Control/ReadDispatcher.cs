@@ -103,7 +103,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
                 "audit.search" or "audit.show" => await AuditAsync(query, ct),
                 "competitions.show" or "competitions.checklist" or "raceinfo.show" or "announcements.list" or
                     "startlists.list" or "startlists.show" or "startlists.evidence" or
-                    "timing.state" or "timing.ranking" or "timing.timestamps" or "timing.competitor" or "timing.clocks" or "timing.history" or
+                    "timing.state" or "timing.ranking" or "timing.timestamps" or "timing.competitor" or "timing.clocks" or "timing.history" or "timing.eet-preview" or
                     "results.show" or "results.penalty" or "results.files" or "pdf.status" or
                     "report.show" or "report.files" or "report.missing" => await RaceAsync(query, ct),
                 _ => throw new InvalidOperationException("Missing read handler.")

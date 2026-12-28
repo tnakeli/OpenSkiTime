@@ -53,7 +53,7 @@ public sealed partial class ControlDispatcher
         ControlRequest request, CancellationToken ct)
     {
         var args = TimingArguments(command, request);
-        var (run, stamp, target) = await reads.TimingTargetAsync(client.Instance, args, ct);
+        var (run, stamp, target, _) = await reads.TimingTargetAsync(client.Instance, args, eet: false, ct);
         var action = command.Name switch
         {
             "timing.open" => TimingAction.Open,

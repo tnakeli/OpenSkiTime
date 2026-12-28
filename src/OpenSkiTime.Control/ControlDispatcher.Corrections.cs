@@ -11,7 +11,7 @@ public sealed partial class ControlDispatcher
     {
         var args = new CommandArguments(command, request.Arguments);
         if (request.Id != args.RequestId) { throw CommandArguments.Invalid("The request IDs do not match."); }
-        var (run, stamp, target) = await reads.TimingTargetAsync(client.Instance, args, ct);
+        var (run, stamp, target, eet) = await reads.TimingTargetAsync(client.Instance, args, command.Name == "timing.eet", ct);
         if (!workspace.Session.TimingVisible || workspace.Timing?.ListId != stamp.ListId)
         { throw new TimingBlockedException("Open the run in Timing first."); }
         workspace.Timing.CheckTarget(stamp);
@@ -19,7 +19,8 @@ public sealed partial class ControlDispatcher
         return new(target, command.Risk, "Change timing", command.Summary, args.Text("basis")!,
             new(EditorKind.Timing, Competition: target.CompetitionId), (context, token) =>
             workspace.ChangeTimingAsync(context with { Timing = stamp, TimingReason = reason },
-                (timing, bound) => CorrectAsync(command.Name, args, run.Timing, timing, bound, token), token));
+                (timing, bound) => eet is null ? CorrectAsync(command.Name, args, run.Timing, timing, bound, token)
+                    : timing.EnterCompetitorTimeAsync(stamp.ListId, eet, bound, reason!, token), token));
     }
 
     private static Task CorrectAsync(string command, CommandArguments args, TimingSnapshot snapshot,

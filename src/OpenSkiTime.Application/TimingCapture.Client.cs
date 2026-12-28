@@ -7,7 +7,7 @@ namespace OpenSkiTime.Application;
 public sealed class TimingBlockedException(string message) : Exception(message);
 
 public sealed record TimingTarget(Guid ListId, long RunSelection, long AuditVersion, long PositionVersion, bool Active,
-    int Observations, long SeriesRevision);
+    int Observations, long SeriesRevision, int? SupportingSessions = null, int? SupportingPackets = null);
 
 public sealed partial class TimingWorkspace
 {

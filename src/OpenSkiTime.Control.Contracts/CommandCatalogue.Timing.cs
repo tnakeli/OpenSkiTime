@@ -30,6 +30,15 @@ public static partial class CommandCatalogue
         yield return new("timing.enter", RiskClass.Change, "Enter a start or finish from a hand clock or device record. Previous impulses remain available for review.",
             Saved, [.. run, bib, position, time, why, new("source", ParameterKind.Choice, "Origin of the typed timestamp.")
                 { Required = true, Choices = ["Hand", "DeviceRecord"] }, new("reference", ParameterKind.Text, "Source record or note.")]);
+        CommandParameter[] eet = [s_competition, s_run, s_list with { Required = true }, bib, position,
+            new("source", ParameterKind.Choice, "Backup source.") { Required = true, Choices = ["SystemB", "HandTime", "PhotoFinish"] },
+            new("time", ParameterKind.Text, "Target time of day. Omit only when the backup clock has exactly one matching time."),
+            new("references", ParameterKind.Text, "JSON object mapping reference bibs to backup times of day. Captured pairs are used by default."),
+            new("exclude", ParameterKind.Text, "JSON object mapping excluded reference bibs to reasons."), why];
+        yield return new("timing.eet-preview", RiskClass.Read, "Calculate a replacement time using the same evidence and selection as the EET dialog.",
+            "reference pairs, exclusions, source, correction and calculated time.", eet);
+        yield return new("timing.eet", RiskClass.Change, "Save the exact previewed replacement time and its supporting calculation.",
+            Saved, [RequestId, Basis("timing.eet-preview with the same arguments"), .. eet]);
         yield return new("timing.return", RiskClass.Change, "Return an on-course or finished racer to the start queue, retaining the original impulses.",
             Saved, [.. run, s_bib, letter, why]);
         yield return new("timing.reorder", RiskClass.Change, "Move a waiting bib before or after another waiting bib, or to the next start.",

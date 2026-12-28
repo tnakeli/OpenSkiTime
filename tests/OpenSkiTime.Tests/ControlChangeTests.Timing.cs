@@ -10,6 +10,52 @@ namespace OpenSkiTime.Tests;
 public sealed partial class ControlChangeTests
 {
     [Fact]
+    public async Task TimingEetCommitsOnlyThePreviewedCalculationAndKeepsTheReferenceEvidence()
+    {
+        _allow = true;
+        var path = Path.Combine(_root.FullName, "eet.ost");
+        var saved = await TimingStorageTests.SeedAsync(_workspace, path, 3);
+        _workspace.Session.TimingVisible = true;
+        var timing = _workspace.Timing!;
+        await timing.SelectRunAsync(saved.Id);
+        var simulator = new SimulatorTimingSource();
+        await timing.StartAsync(simulator, new("Training", "Synthetic", TimingRulesTests.Date, Simulation: true), "Operator");
+        var order = timing.Snapshot!.StartOrder;
+        for (var index = 0; index < order.Count; index++)
+        {
+            var start = TimeSpan.FromHours(11).Ticks + index * 2 * TimeSpan.TicksPerMinute;
+            await timing.ExpectAsync(0, order[index]);
+            await simulator.PulseAndSaveAsync(0, start, TestContext.Current.CancellationToken);
+            if (index == 1) { continue; }
+            await timing.ExpectAsync(1, order[index]);
+            await simulator.PulseAndSaveAsync(1, start + TimeSpan.TicksPerMinute, TestContext.Current.CancellationToken);
+        }
+        var competition = saved.Plan.Competition.ShortLabel;
+        var list = saved.Id;
+        const int run = 1;
+        var bib = order[1];
+        const string position = "finish", source = "PhotoFinish", reason = "Finish cell missed";
+        var references = System.Text.Json.JsonSerializer.Serialize(new Dictionary<int, string>
+            { [order[0]] = "11:01:00.0100", [order[2]] = "11:05:00.0100" });
+        var preview = new { competition, run, list, bib, position, source, reason, references, time = "11:03:00.0100" };
+        var basis = await Basis("timing.eet-preview", preview);
+        var change = new { request_id = Guid.NewGuid(), basis, competition, run, list, bib, position, source, reason, references, preview.time };
+        var modified = change with { time = "11:03:04.0100" };
+        Assert.Equal(ControlErrors.Conflict, (await Send("timing.eet", modified, modified.request_id)).Error?.Code);
+        Assert.Single(RaceFlow.OnCourse(timing.Snapshot!));
+        await Change("timing.eet", change);
+        await timing.StopAsync();
+        await _workspace.OpenAsync(path);
+        var replay = TimingReplay.Restore(await _workspace.ReadTimingAsync(list), new AlgeDecoderFactory());
+        var result = replay.Results.Single(x => x.Bib == bib);
+        Assert.Equal(6000L, result.Hundredths);
+        Assert.True(result.FinishEet);
+        var calculation = Assert.Single(replay.Audit, x => x.After.Timestamp?.Eet is not null).After.Timestamp!.Eet!;
+        Assert.Equal(2, calculation.Pairs.Count);
+        Assert.True(calculation.IsConsistent());
+    }
+
+    [Fact]
     public async Task TimingCorrectionsUseTheReadEvidenceAndReplayTheAcceptedDecisionsAfterReopen()
     {
         _allow = true;

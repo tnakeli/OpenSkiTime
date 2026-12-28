@@ -9,26 +9,30 @@ public sealed partial class ReadDispatcher
     private static ReadBasis ForTiming(ReadBasis basis, Guid list, int revision, long positions)
         => basis with { List = list, Revision = revision, Evidence = ReadQuery.Digest(new { basis.Evidence, positions }) };
 
-    internal async Task<(RunReportData Run, TimingTarget Stamp, CommandTarget Target)> TimingTargetAsync(
-        Guid instance, CommandArguments args, CancellationToken ct)
+    internal async Task<(RunReportData Run, TimingTarget Stamp, CommandTarget Target, CompetitorTimeEntry? Eet)> TimingTargetAsync(
+        Guid instance, CommandArguments args, bool eet, CancellationToken ct)
     {
         if (CaptureNeedsStorage() || workspace.Timing is not { } timing)
         { throw new TimingBlockedException("Timing is unavailable or waiting for storage. Check app.status."); }
         var generation = workspace.Session.Generation;
         var competition = ReadQuery.Resolve(await workspace.ReadRaceIndexAsync(ct), args.Text("competition")!).Id;
-        var reading = await workspace.ReadRaceViewAsync(competition, RaceParts.Timing, decoders, ct);
+        var parts = eet ? RaceParts.Timing | RaceParts.SupportingClocks : RaceParts.Timing;
+        var reading = await workspace.ReadRaceViewAsync(competition, parts, decoders, ct);
         var listId = args.Id("list")!.Value;
         var number = args.Number("run")!.Value;
         var run = reading.Runs.SingleOrDefault(x => x.List.Id == listId && x.List.Plan.RunNumber == number)
             ?? throw ReadQuery.Conflict();
         var positions = timing.PositionVersion;
-        var basis = RaceBasis(new(instance, generation, null, null), reading, competition, RaceParts.Timing);
+        var basis = RaceBasis(new(instance, generation, null, null), reading, competition, parts);
         var current = ForTiming(basis, listId, run.List.Revision, positions);
+        var entry = eet ? PrepareEet(args, reading, run) : null;
+        if (entry is not null) { current = EetBasis(current, entry, args); }
+        var support = eet ? reading.Race.SupportingClocks.Single(x => x.ListId == listId) : null;
         if (workspace.Session.Generation != generation || args.Text("basis") != ReadQuery.Digest(current) ||
             ReadQuery.Resolve(reading.Race.Series, args.Text("competition")!).Id != competition) { throw ReadQuery.Conflict(); }
         return (run, new(listId, reading.RunSelection, run.Timing.AuditVersion, positions, reading.ActiveList == listId,
-                run.Timing.Observations.Count, reading.Race.Series.Revision),
-            new(generation, reading.Race.Series.Id, competition, number));
+                run.Timing.Observations.Count, reading.Race.Series.Revision, support?.Sessions.Count, support?.Packets.Count),
+            new(generation, reading.Race.Series.Id, competition, number), entry);
     }
 
     private async Task<ControlReply> TimingAsync(ReadQuery query, RaceReading reading, int number)
@@ -106,6 +110,11 @@ public sealed partial class ReadDispatcher
                     decisions = snapshot.Audit.Where(x => ForCompetitor(x.Before) || ForCompetitor(x.After)).Select(x =>
                         new { x.Id, x.Operator, x.Reason, x.At, before = Decision(x.Before), after = Decision(x.After), x.ReversesId })
                 });
+            case "timing.eet-preview":
+                var entry = PrepareEet(query.Args, reading, run);
+                query.Basis = EetBasis(query.Basis, entry, query.Args);
+                return query.Answer(new { context, calculation = entry.Eet, entry.Replacing,
+                    time = TimingTime.FormatTimeOfDay(entry.Eet!.ResultTimeOfDay, entry.Eet.ResultPrecision) });
             case "timing.history":
                 return query.Page(snapshot.Audit.OrderByDescending(x => x.Id).Select(x => new
                 {

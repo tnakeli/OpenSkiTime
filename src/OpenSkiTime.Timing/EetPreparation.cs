@@ -219,6 +219,28 @@ public static class EetPreparation
         return selected.Select(x => x.Bib).Order().SequenceEqual(eet.Pairs.Select(x => x.Bib).Order());
     }
 
+    public static EetSelection SelectReferences(EetPreparationResult preparation,
+        IReadOnlyDictionary<int, (long TimeOfDay, int Precision, string? Key)> values, IReadOnlySet<int> excluded,
+        long? backupTimeOfDay)
+    {
+        ArgumentNullException.ThrowIfNull(preparation);
+        EetSelection SelectAt(EetPreparationResult place) => EetCalculator.Select(EetPreparation.Candidates(place, values, excluded), preparation.Bib);
+        var selection = SelectAt(preparation);
+        // A missing start takes its place in the actual start order from its time on the System A scale: the backup
+        // start minus the mean difference of the references, repeated until the place is stable.
+        if (preparation.Channel == 0 && backupTimeOfDay is { } typedBackup)
+        {
+            for (var i = 0; i < 4 && selection.Pairs.Count > 0; i++)
+            {
+                var estimate = typedBackup - selection.Pairs.Sum(x => x.DifferenceTicks) / selection.Pairs.Count;
+                var next = SelectAt(EetPreparation.Placed(preparation, (estimate % TimeSpan.TicksPerDay + TimeSpan.TicksPerDay) % TimeSpan.TicksPerDay));
+                if (next.Pairs.Select(x => x.Bib).SequenceEqual(selection.Pairs.Select(x => x.Bib))) { break; }
+                selection = next;
+            }
+        }
+        return selection;
+    }
+
     /// <summary>The EET reference candidates in start order, using the backup values the operator confirmed or typed.</summary>
     public static IReadOnlyList<EetCandidate> Candidates(EetPreparationResult preparation,
         IReadOnlyDictionary<int, (long TimeOfDay, int Precision, string? Key)> backup, IReadOnlySet<int> excluded)

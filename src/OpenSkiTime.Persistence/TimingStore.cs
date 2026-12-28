@@ -358,6 +358,10 @@ internal sealed partial class SqliteSeriesFileSession : ITimingStore
             {
                 if (context.Target is not { } target || stamp.ListId != listId || stamp.AuditVersion != expectedVersion ||
                     !await db.Series.AnyAsync(s => s.Id == target.SeriesId && s.Revision == stamp.SeriesRevision, ct) ||
+                    stamp.SupportingSessions is { } count && await db.AuxiliaryCaptures.CountAsync(x => x.ListId == listId, ct) != count ||
+                    stamp.SupportingPackets is { } packets && await (from raw in db.AuxiliaryRawPackets
+                        join capture in db.AuxiliaryCaptures on raw.SessionId equals capture.Id
+                        where capture.ListId == listId select raw.Sequence).CountAsync(ct) != packets ||
                     !await (from list in db.StartLists join run in db.Runs on list.RunId equals run.Id
                             where list.Id == listId && run.CompetitionId == target.CompetitionId && run.Number == target.Run
                             && !db.StartLists.Any(x => x.RunId == run.Id && x.Revision > list.Revision)
