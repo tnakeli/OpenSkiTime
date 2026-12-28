@@ -21,7 +21,8 @@ internal static class McpControl
         ["read_results"] = "results.show",
         ["search_audit"] = "audit.search",
         ["wait_for_approval"] = "requests.wait",
-        ["change_competitors"] = "competitors.save"
+        ["change_competitors"] = "competitors.save",
+        ["prepare_start_list"] = "startlists.prepare"
     };
 
     private static readonly CommandParameter s_instance = new("instance", ParameterKind.Text, "Application ID, required when several are running.");

@@ -3,7 +3,7 @@ namespace OpenSkiTime.AiControl;
 public enum ControlView
 {
     Series, Competitions, Competitors, RaceSetup, Results, TimingReport, PdfFactory, AuditTrail,
-    Settings, TimingDevices, TimingReportSettings
+    Settings, TimingDevices, TimingReportSettings, StartLists, RunInput
 }
 
 public static partial class CommandCatalogue
@@ -35,7 +35,8 @@ public static partial class CommandCatalogue
         yield return new("app.navigate", RiskClass.Change, "Show a view while Timing is closed and the operator is not editing.", Saved,
             RequestId, Basis("app.status"),
             new("view", ParameterKind.Choice, "Destination. TimingDevices opens the device signal monitor.") { Required = true, Choices = Enum.GetNames<ControlView>() },
-            s_competition with { Required = false, Description = "Optional race for Results, TimingReport or PdfFactory." });
+            s_competition with { Required = false, Description = "Required for StartLists and RunInput, optional for Results, TimingReport or PdfFactory." },
+            s_run with { Required = false, Description = "Required for StartLists and RunInput only." });
 
         yield return new("backups.settings", RiskClass.Read, "Check the saved automatic backup settings on this computer.",
             "enabled flag and backup directory.");

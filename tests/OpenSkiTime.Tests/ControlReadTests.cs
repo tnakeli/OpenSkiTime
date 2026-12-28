@@ -75,6 +75,7 @@ public sealed class ControlReadTests : IDisposable
             ["competitions.list"] = null, ["competitions.show"] = race, ["competitions.checklist"] = race,
             ["competitors.find"] = null, ["competitors.show"] = new { id }, ["categories.list"] = null, ["points.lists"] = null,
             ["startlists.list"] = race, ["startlists.show"] = run, ["startlists.evidence"] = run,
+            ["startlists.preview"] = run,
             ["timing.state"] = null, ["timing.ranking"] = run, ["timing.competitor"] = new { bib = 1 },
             ["timing.timestamps"] = run, ["timing.clocks"] = null, ["devices.list"] = null,
             ["raceinfo.show"] = race, ["results.show"] = race, ["results.penalty"] = race, ["results.files"] = race,
@@ -94,7 +95,7 @@ public sealed class ControlReadTests : IDisposable
                 continue;
             }
             if (name is "results.penalty" or "import.preview" or "backups.settings" or "categories.preset" or "copy.preview" or
-                "skialp.preview" or "lookups.show" or "points.search" or "points.preview")
+                "skialp.preview" or "lookups.show" or "points.search" or "points.preview" or "startlists.preview")
             { Assert.Equal(ControlErrors.Blocked, (await Send(name, args)).Error!.Code); continue; }
             var result = await Read(name, args);
             Assert.True(result.ValueKind is JsonValueKind.Array or JsonValueKind.Object);

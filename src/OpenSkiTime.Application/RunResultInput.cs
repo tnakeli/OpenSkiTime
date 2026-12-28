@@ -24,7 +24,7 @@ public static class RunResultInput
     public static string FormatTime(long? hundredths) => hundredths is { } value
         ? string.Create(CultureInfo.InvariantCulture, $"{value / 6000}:{value % 6000 / 100:00}.{value % 100:00}") : string.Empty;
 
-    public static IReadOnlyList<RunFinish> ParseTsv(string text, StartListRevision source)
+    public static IReadOnlyList<RunFinish> ParseTsv(string text, StartListRevision source, StartOrderSetup? setup = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(source);
@@ -52,7 +52,7 @@ public static class RunResultInput
             { throw new DomainValidationException("A DNS/DNF/DSQ/NPS row must not contain a time."); }
             results.Add(new(entry.Entrant.CompetitorId, status, status == FinishStatus.Finished ? ParseTime(fields[1]) : null));
         }
-        _ = FisStartOrder.SecondRun(source, results);
+        _ = setup is null ? FisStartOrder.SecondRun(source, results) : FlexStartOrder.LaterRun(source, results, setup);
         return results;
     }
 }

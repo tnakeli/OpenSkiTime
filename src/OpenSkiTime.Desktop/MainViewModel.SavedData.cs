@@ -110,7 +110,7 @@ public sealed partial class MainViewModel
         if (CategoryDirty()) { yield return new(EditorKind.Categories, SelectedCategoryRule?.Id); }
         foreach (var row in _allCompetitorRows.Where(x => x.HasPendingChanges))
         { yield return new(EditorKind.Competitor, row.Id ?? row.LocalId); }
-        if (HasUnsavedRunInput) { yield return new(EditorKind.StartList, Competition: DrawCompetition?.Id); }
+        if (HasDrawDraft || IsDrawBusy) { yield return new(EditorKind.StartList, Competition: DrawCompetition?.Id); }
         if (HasTimingReportEdits || IsReportBusy || ReportImportPreview.Count > 0)
         { yield return new(EditorKind.TimingReport, Competition: _reportDraft?.CompetitionId); }
         foreach (var key in _pendingInformation.Keys.Concat(_informationErrors.Keys).Where(x => x.Item1 == workspace.FilePath))
@@ -126,11 +126,15 @@ public sealed partial class MainViewModel
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(FirstDrawGroup) or nameof(DrawFirstBib) or nameof(DrawSkippedBibsText))
+        { MarkDrawSetupEdited(); }
         if (Requests is null || _applyingSavedData || _viewOperations != 0 || _changingSeriesFile) { return; }
         if (e.PropertyName is nameof(Name) or nameof(Location) or nameof(Organizer) or nameof(Nation) or
             nameof(StartDateText) or nameof(EndDateText) or nameof(Season) or nameof(IsCreatingNew) or
             nameof(IsCompetitionEditing) or nameof(SaveCourseToAllRaces) or nameof(SaveTdToAllRaces) or
-            nameof(HasUnsavedRunInput) or nameof(HasTimingReportEdits) or nameof(IsReportBusy) or
+            nameof(HasUnsavedRunInput) or nameof(IsDrawBusy) or nameof(ActiveSection) or
+            nameof(DrawMoveToPosition) or nameof(DrawMoveReason) or nameof(DrawMoveJuryReference) or nameof(DrawMoveOperator) or
+            nameof(HasTimingReportEdits) or nameof(IsReportBusy) or
             nameof(ShowForerunnerEditor) or nameof(IsTimingDevicesOpen) or nameof(HasEditConflict) or
             nameof(AutomaticBackupsEnabled) or nameof(AutomaticBackupFolder) ||
             e.PropertyName?.StartsWith("Competition", StringComparison.Ordinal) == true ||
@@ -221,6 +225,19 @@ public sealed partial class MainViewModel
             finally { _applyingSavedData = _suspendDeskChangeLog = false; }
             NotifyConflicts();
             RebuildChangeLog();
+            if (IsDrawSection && DrawCompetition is { } shown && !HasDrawDraft && !IsDrawBusy && !HasEditConflict &&
+                _drawDesk?.SeriesRevision != saved.Series.Revision)
+            {
+                var updated = saved.Series.Competitions.FirstOrDefault(x => x.Id == shown.Id);
+                _settingDraw = true;
+                try
+                {
+                    DrawCompetition = updated;
+                    if (updated is not null && DrawRun > updated.Values.RunCount) { DrawRun = 1; }
+                }
+                finally { _settingDraw = false; }
+                await LoadDrawAsync();
+            }
         }
         finally { _readingChanges = false; }
     }

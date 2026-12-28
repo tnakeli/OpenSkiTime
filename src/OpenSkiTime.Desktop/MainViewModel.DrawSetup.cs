@@ -155,6 +155,10 @@ public sealed partial class MainViewModel
             {
                 DrawBlocks[i].PropertyChanged += (_, e) =>
                 {
+                    if (e.PropertyName is nameof(DrawBlockRow.FirstRun) or nameof(DrawBlockRow.BetterPoints)
+                        or nameof(DrawBlockRow.FirstGroup) or nameof(DrawBlockRow.ZeroIsNoPoints) or nameof(DrawBlockRow.LaterRun)
+                        or nameof(DrawBlockRow.ReverseFirst) or nameof(DrawBlockRow.NonFinishers) or nameof(DrawBlockRow.FirstBib))
+                    { MarkDrawSetupEdited(); }
                     if (e.PropertyName == nameof(DrawBlockRow.FirstBib)) { RecomputeDrawBibs(); }
                     // Changed options of a saved later-run list are unsaved input until the list is created again or discarded.
                     if (e.PropertyName is nameof(DrawBlockRow.LaterRun) or nameof(DrawBlockRow.ReverseFirst) or nameof(DrawBlockRow.NonFinishers)
@@ -212,6 +216,7 @@ public sealed partial class MainViewModel
         // Remove and insert rather than Move: the grid does not follow a moved item, so the rows looked unchanged.
         DrawBlocks.RemoveAt(index);
         DrawBlocks.Insert(target, row);
+        MarkDrawSetupEdited();
         SelectedDrawBlock = row;
         RenumberDrawBlocks();
         if (DrawRevision is not null) { SetStatus($"Block order changed. {DrawActionLabel} to apply it to the start list."); }

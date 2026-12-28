@@ -117,7 +117,7 @@ public sealed partial class ReadDispatcher
         if (matches.Length != 1) { throw CommandArguments.Invalid("Choose one saved run and revision from startlists.list."); }
         var list = matches[0];
         var plan = list.Plan;
-        query.Basis = query.Basis with { List = list.Id, Revision = list.Revision };
+        query.Basis = ListBasis(query.Basis.Instance, query.Basis.Generation, race, list);
         if (query.Name == "startlists.evidence")
         {
             return query.Answer(new

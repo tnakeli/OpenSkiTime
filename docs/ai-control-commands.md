@@ -86,8 +86,9 @@ Show a view while Timing is closed and the operator is not editing.
 
 - `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
 - `--basis` (Text, required) Exact basis token from app.status in this application instance.
-- `--view` (Choice, required, Series / Competitions / Competitors / RaceSetup / Results / TimingReport / PdfFactory / AuditTrail / Settings / TimingDevices / TimingReportSettings) Destination. TimingDevices opens the device signal monitor.
-- `--competition` (Text, optional) Optional race for Results, TimingReport or PdfFactory.
+- `--view` (Choice, required, Series / Competitions / Competitors / RaceSetup / Results / TimingReport / PdfFactory / AuditTrail / Settings / TimingDevices / TimingReportSettings / StartLists / RunInput) Destination. TimingDevices opens the device signal monitor.
+- `--competition` (Text, optional) Required for StartLists and RunInput, optional for Results, TimingReport or PdfFactory.
+- `--run` (WholeNumber, optional, min 1, max 99) Required for StartLists and RunInput only.
 
 ## `backups.settings`
 
@@ -742,6 +743,116 @@ Add, edit, move or remove one forerunner. A timed forerunner must be kept.
 - `--first-name` (Text, optional) First name.
 - `--nation` (Text, optional) Three-letter nation.
 - `--position` (WholeNumber, optional, min 1) Place in start order, beginning at one.
+
+## `startlists.preview`
+
+Validate the run settings and show draw inputs or the proposed later order. Never draws a seed.
+
+**Read** · `openskitime startlists preview`
+
+**Response** · Entrants, settings, lost moves and the command to use.
+
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--field` (Choice, optional, Male / Female) Separate Club field. Omit for all entrants or FIS.
+- `--first-bib` (WholeNumber, optional, min 1, max 99999) First bib of Run 1.
+- `--skip` (Text, optional) Skipped bibs, e.g. 13,27,40-42. Use none to clear.
+- `--first-group` (WholeNumber, optional, min 1, max 15) Run 1 FIS first group size.
+- `--reverse` (WholeNumber, optional, min 15, max 30) Run 2 FIS reversal, 15 or 30.
+- `--blocks` (Text, optional) Ordered Club blocks as a JSON array with classes and options. See the start list guide.
+- `--results-path` (Text, optional) Absolute local TSV path for external Bib, Time and optional Status when no timing exists.
+- `--block` (WholeNumber, optional, min 1) Redraw only this numbered saved Club block.
+- `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
+- `--cursor` (Text, optional) "next" of the previous page, with the other values unchanged. Refused when the data changed in between: then start again.
+
+## `startlists.prepare`
+
+Draw a new list or prepare a later run without dropping moves.
+
+**Change** · `openskitime startlists prepare`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from startlists.preview with the same options in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--field` (Choice, optional, Male / Female) Separate Club field. Omit for all entrants or FIS.
+- `--first-bib` (WholeNumber, optional, min 1, max 99999) First bib of Run 1.
+- `--skip` (Text, optional) Skipped bibs, e.g. 13,27,40-42. Use none to clear.
+- `--first-group` (WholeNumber, optional, min 1, max 15) Run 1 FIS first group size.
+- `--reverse` (WholeNumber, optional, min 15, max 30) Run 2 FIS reversal, 15 or 30.
+- `--blocks` (Text, optional) Ordered Club blocks as a JSON array with classes and options. See the start list guide.
+- `--results-path` (Text, optional) Absolute local TSV path for external Bib, Time and optional Status when no timing exists.
+
+## `startlists.redraw`
+
+Redraw Run 1 or recreate a later list that drops manual moves.
+
+**Approval** · `openskitime startlists redraw`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from startlists.preview with the same options in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--field` (Choice, optional, Male / Female) Separate Club field. Omit for all entrants or FIS.
+- `--first-bib` (WholeNumber, optional, min 1, max 99999) First bib of Run 1.
+- `--skip` (Text, optional) Skipped bibs, e.g. 13,27,40-42. Use none to clear.
+- `--first-group` (WholeNumber, optional, min 1, max 15) Run 1 FIS first group size.
+- `--reverse` (WholeNumber, optional, min 15, max 30) Run 2 FIS reversal, 15 or 30.
+- `--blocks` (Text, optional) Ordered Club blocks as a JSON array with classes and options. See the start list guide.
+- `--results-path` (Text, optional) Absolute local TSV path for external Bib, Time and optional Status when no timing exists.
+
+## `startlists.block`
+
+Redraw one saved Club block, retaining the other blocks' draw seeds.
+
+**Approval** · `openskitime startlists block`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from startlists.preview with the same options in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--field` (Choice, optional, Male / Female) Separate Club field. Omit for all entrants or FIS.
+- `--block` (WholeNumber, required, min 1) Redraw only this numbered saved Club block.
+
+## `startlists.move`
+
+Move a starter, keeping their bib and recording the reason and Jury reference.
+
+**Change** · `openskitime startlists move`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from startlists.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--bib` (WholeNumber, required, min 1, max 99999) The bib number.
+- `--position` (WholeNumber, required, min 1) New start position.
+- `--reason` (Text, required) Reason for the move.
+- `--jury` (Text, optional) Jury decision reference, required in runs 1 and 2.
+
+## `startlists.bibs`
+
+Number the Run 1 starters in the current order.
+
+**Change** · `openskitime startlists bibs`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from startlists.show in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
+- `--first-bib` (WholeNumber, required, min 1, max 99999) First bib of Run 1.
+- `--skip` (Text, optional) Skipped bibs, e.g. 13,27,40-42. Use none to clear.
 
 ## `series.show`
 

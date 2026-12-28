@@ -64,6 +64,16 @@ public sealed partial class MainViewModel
     private bool _settingDraw;
     private bool _autoDrawField = true;
     private bool _keepDrawSeeds;
+    private bool _drawSetupEdited;
+    private bool HasDrawDraft => HasUnsavedRunInput || IsDrawSection && (_drawSetupEdited ||
+        DrawMoveToPosition.Length > 0 || DrawMoveReason.Length > 0 || DrawMoveJuryReference.Length > 0 || DrawMoveOperator.Length > 0);
+
+    private void MarkDrawSetupEdited()
+    {
+        if (!IsDrawSection || IsDrawBusy || _settingDraw || _drawSetupEdited) { return; }
+        _drawSetupEdited = true;
+        PublishOpenEdits();
+    }
     public ObservableCollection<DrawMenuCompetition> DrawMenu { get; } = [];
     public ObservableCollection<StartListEntry> DrawEntries { get; } = [];
     public ObservableCollection<DrawStartListRow> DrawStartListRows { get; } = [];
@@ -263,6 +273,8 @@ public sealed partial class MainViewModel
     private async Task LoadDrawAsync()
     {
         var load = ++_drawLoad;
+        _drawSetupEdited = false;
+        _trackedDrawBlocks.Clear();
         _confirmedMoveLoss = null; // a confirmation only holds for the view it was shown in
         HasUnsavedRunInput = false;
         var competition = DrawCompetition;

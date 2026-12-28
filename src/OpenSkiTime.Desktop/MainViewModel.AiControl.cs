@@ -148,6 +148,16 @@ public sealed partial class MainViewModel
             _changingSeriesFile = ChangingEventFromClient = true;
             try
             {
+                if (view is ControlView.StartLists or ControlView.RunInput)
+                {
+                    SetStatus($"Opening {race!.Values.ShortLabel} · Run {target.Run}…");
+                    await OpenDrawRunAsync(new(race!, target.Run!.Value));
+                    if (!IsDrawSection || DrawCompetition?.Id != race!.Id || DrawRun != target.Run || IsError)
+                    { throw new ControlException(ControlErrors.Blocked, "Cannot open the selected start list."); }
+                    IsResultInputOpen = view == ControlView.RunInput;
+                    SetStatus($"{race.Values.ShortLabel} · Run {target.Run}");
+                    return;
+                }
                 var (section, show) = Destination(view);
                 await show();
                 if (ActiveSection != section)
@@ -297,7 +307,7 @@ public sealed partial class MainViewModel
 
     private async Task DecideRequestAsync(ApprovalCard card, bool approve)
     {
-        if (Requests is not { } requests || Approval != card) { return; }
+        if (card is null || Requests is not { } requests || Approval != card) { return; }
         try
         {
             var reply = await Task.Run(() => requests.DecideAsync(card.Key, approve));

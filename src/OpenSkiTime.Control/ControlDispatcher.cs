@@ -59,19 +59,26 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         if (current is null && view is not (ControlView.Series or ControlView.Settings or ControlView.TimingDevices or ControlView.TimingReportSettings))
         { throw new ControlException(ControlErrors.Blocked, "Open an event first."); }
         Guid? race = null;
+        var draw = view is ControlView.StartLists or ControlView.RunInput;
+        var run = args.Number("run");
+        if (draw && (args.Text("competition") is null || run is null) || !draw && run is not null)
+        { throw CommandArguments.Invalid("Give both race and run for StartLists or RunInput. Omit run for other views."); }
         if (args.Text("competition") is { } name)
         {
-            if (view is not (ControlView.Results or ControlView.TimingReport or ControlView.PdfFactory))
-            { throw CommandArguments.Invalid("Choose a competition only for Results, TimingReport or PdfFactory."); }
+            if (!draw && view is not (ControlView.Results or ControlView.TimingReport or ControlView.PdfFactory))
+            { throw CommandArguments.Invalid("This view does not select a race."); }
             var saved = await workspace.ReadRaceIndexAsync(ct);
             if (saved.Revision != current!.Revision || saved.Id != current.Id) { throw ReadQuery.Conflict(); }
             var selected = ReadQuery.Resolve(saved, name);
             if (view == ControlView.Results && selected.Values.RaceType != RaceType.Fis)
             { throw CommandArguments.Invalid("Results requires a FIS competition."); }
+            if (run is { } number && (number > selected.Values.RunCount || view == ControlView.RunInput && number == 1 ||
+                !DrawPlanning.IsRunAvailable(await workspace.ReadStartListsAsync(selected.Id, ct), number)))
+            { throw CommandArguments.Invalid("Choose an available run. RunInput requires a later run."); }
             race = selected.Id;
         }
-        var target = new CommandTarget(generation, current?.Id ?? Guid.Empty, race);
-        return new(target, command.Risk, "Show view", view.ToString(), ReadQuery.Digest(new { basis, view, race }),
+        var target = new CommandTarget(generation, current?.Id ?? Guid.Empty, race, run);
+        return new(target, command.Risk, "Show view", view.ToString(), ReadQuery.Digest(new { basis, view, race, run }),
             new(EditorKind.Dialog), (_, token) => navigate(view, target, token));
     }
 
@@ -95,6 +102,8 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { return await PrepareRegistrationsAsync(client.Instance, command, args, ct); }
         if (command.Name is "points.add" or "points.apply")
         { return await reads.Points.PrepareAsync(client.Instance, workspace, command, args, ct); }
+        if (command.Area == "startlists")
+        { return await reads.PrepareListChangeAsync(client.Instance, command, args, ct); }
         var generation = workspace.Session.Generation;
         var view = await workspace.ReadOverviewAsync(ct: ct);
         var series = view.Series;

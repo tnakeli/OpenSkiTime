@@ -14,7 +14,14 @@ namespace OpenSkiTime.Tests;
 public sealed partial class ControlChangeTests : IAsyncLifetime
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("openskitime-change-");
-    private readonly SeriesWorkspace _workspace = new(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+    private readonly SeriesWorkspace _workspace;
+    private int _drawSeeds;
+
+    public ControlChangeTests()
+    {
+        _workspace = new(new SqliteSeriesFileStore(), new AlgeDecoderFactory(),
+            RaceEnvironment.System with { NewDrawSeed = () => $"synthetic-{Interlocked.Increment(ref _drawSeeds)}" });
+    }
     private readonly HashSet<string> _exercised = [];
     private ControlHost _host = null!;
     private ChangeRequests _requests = null!;
@@ -295,6 +302,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         await CheckFisEventPreparationAsync();
         await CheckFissiRegistrationAsync();
         await CheckFisPointsAsync();
+        await CheckStartListsAsync();
         Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read).Select(c => c.Name).Order(), _exercised.Order());
     }
 
@@ -543,7 +551,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
     public async Task CliAndStdioShareOneLiveEventAndCannotUseAnotherCompetitorsRead()
     {
         _allow = true;
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         async Task<ControlReply> Cli(int expectedExitCode, params string[] args)
         {
             using var child = ControlPipeTests.StartClient(_root.FullName, args);
@@ -595,6 +603,17 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
             await _requests.DecideAsync(_requests.First!.Key, true);
             await Cli(0, "requests.wait", "--request-id", remove.ToString());
             Assert.Equal(second, (await _workspace.ReadCompetitorDeskAsync()).Competitors.Single());
+            await Cli(0, "competitions.save", "--basis", (await Cli(0, "competitions.list")).Basis!, "--request-id", Guid.NewGuid().ToString(),
+                "--name", "Synthetic", "--label", "Club", "--date", "2026-12-01", "--discipline", "Slalom", "--type", "Club", "--runs", "2");
+            await Cli(0, "competitors.save", "--request-id", Guid.NewGuid().ToString(), "--id", second.Id.ToString(),
+                "--basis", (await Cli(0, "competitors.show", "--id", second.Id.ToString())).Basis!,
+                "--competition", "Club", "--entered", "true");
+            var preview = await Cli(0, "startlists.preview", "--competition", "Club", "--run", "1");
+            var draw = await Rpc(4, "tools/call", new { name = "prepare_start_list",
+                arguments = new { request_id = Guid.NewGuid(), basis = preview.Basis, competition = "Club", run = 1 } });
+            Assert.False(draw.TryGetProperty("isError", out var error) && error.GetBoolean(), draw.GetRawText());
+            var list = await Cli(0, "startlists.show", "--competition", "Club", "--run", "1");
+            Assert.Equal(second.Id, list.Result!.Value.GetProperty("rows")[0].GetProperty("competitorId").GetGuid());
             mcp.StandardInput.Close();
             await mcp.WaitForExitAsync(timeout.Token);
             Assert.Equal(0, mcp.ExitCode);

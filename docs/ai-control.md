@@ -59,7 +59,7 @@ Timing shows a forerunner by letter, with a null bib. A clock impulse without a 
 
 Read `app.status` in the intended window first. Use its basis with `series.open`, `series.create`, `series.close` or `series.backup`. Give the open event ID for a close or backup. Creation uses the same default age classes as the application. An older supported file requires `series.upgrade`, which backs up the original before upgrading and opening it. Check the file path on the approval card.
 
-Use `app.navigate` with that window's status basis to show a view. An optional competition selects the race for Results, PDF Factory or Timing Report. Settings opens on Backups. Choose TimingDevices explicitly to open the signal monitor. A view change is blocked while Timing is open, a dialog is active or the operator is editing. Read the status again after the operator has finished.
+Use `app.navigate` with that window's status basis to show a view. An optional competition selects the race for Results, PDF Factory or Timing Report. Use `StartLists` with a competition and run to display a list, or `RunInput` with a later run to show its input. Settings opens on Backups. Choose TimingDevices explicitly to open the signal monitor. A view change is blocked while Timing is open, a dialog is active or the operator is editing. Read the status again after the operator has finished.
 
 Read `backups.settings` before using `backups.configure`. Choose an existing local folder separate from the event file. Read `categories.preset` before copying a set of age classes. `categories.store` saves the event's rules for reuse on this computer. `categories.load` replaces the event's rules with that set. Check the direction of the copy before approving it.
 
@@ -74,6 +74,26 @@ Ski-Alp-Pro is a test import for advanced mode. Close Timing and the source even
 Save a tab-separated table as a local UTF-8 `.tsv` file. A file can contain up to 5,000 competitors, 256 columns and 1 MiB. Use `import.preview` with its absolute path and inspect all pages. File previews require change access. A missing column or blank cell keeps the saved value. A tilde (`~`) clears a value where supported. Correct ambiguous identities in the source before going further.
 
 Use the preview's `basis`, file path and competition for the change. Use `import.add` for new competitors only. Use `import.apply` to update existing records. When `needsReview` is true, check the notes, matches and clears before setting `reviewed` to true. A changed file or event invalidates the preview, including while approval is pending.
+
+## Start lists
+
+Use `startlists.preview` with the competition and run. For Run 1 it shows the entrants and settings. Random order, bibs and seeds are determined only when saving. For later runs it shows the proposed order and any manual moves that cannot be replayed. Send the same settings, the preview's basis and a new request ID to the command named in `context.command`.
+
+- `startlists.prepare` draws a new list or prepares a later run that keeps the manual moves. Its MCP shortcut is `prepare_start_list`.
+- `startlists.redraw` requests approval to redraw Run 1 or drop moves when rebuilding a later run.
+- `startlists.block` redraws one saved Club block after approval. Include the same one-based `block` number in the preview and the change. The other blocks keep their seeds.
+
+The FIS draw uses the whole competition and the points saved in the event file. Choose a first group from 1 to 15 and a Run 2 reversal of 15 or 30. A Club draw uses all entrants unless you select a separate `Male` or `Female` field. Omit `blocks` to take the saved settings or the default block for each class. To customize them, pass a JSON array as text in start order. Include each class once. For example, two blocks with separate bib ranges can use
+
+```json
+[{"classes":["U12"],"first":"ByPoints","group":8,"later":"ReverseResults","reverse":null},{"classes":["U14"],"firstBib":51}]
+```
+
+In each block, `first` is `DrawAll` or `ByPoints`. Optional settings include `group`, `direction` (`LowerIsBetter` or `HigherIsBetter`), `ignoreZero` and `firstBib`. Choose `ReverseStartOrder`, `ReverseResults` or `SameOrder` for `later`. For results, set `reverse` to a positive count or null for all, and `nonFinishers` to `StartLast` or `DoNotStart`.
+
+Once the previous run has started, later lists can use its saved results. If there is no timing input, `results_path` accepts a local UTF-8 TSV file with Bib, Time and optional Status. Use hundredths, for example `52.34`, or DNS, DNF, DSQ or NPS. The file is checked again on save. This input does not write timing data.
+
+To edit an unlocked list, use its ID, competition, run and `startlists.show` basis. `startlists.bibs` numbers Run 1 in the current order, skipping the specified bibs. `startlists.move` keeps the starter's bib. Supply a reason and, for the first two runs, the Jury reference. OpenSkiTime records the operator and time.
 
 ## Operator inventory
 
@@ -136,8 +156,8 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `UI/Competitor late entry` | Add a late entry to an existing start list | Milestone 5b | — | — |
 | `UI/Race information dialog` | Edit a run's start, course, setter and weather | `raceinfo.run` | Change | ControlChangeTests |
 | `UI/Report equipment` | Edit timing report equipment defaults in Race setup | Milestone 6b | — | — |
-| `UI/Draw block editor` | Change groups, exclusions, seeds and bib ranges | Milestone 4 | — | — |
-| `UI/Order editor` | Move starters or prepare the next run | Milestone 4 | — | — |
+| `UI/Draw block editor` | Preview groups, exclusions and bib ranges | `startlists.preview` | Read | ControlReadTests |
+| `UI/Order editor` | Replace a draw or drop manual moves | `startlists.redraw` | Approval | ControlChangeTests |
 | `UI/Timing drag and drop` | Reorder waiting racers or assign a signal to a racer | Milestone 5b | — | — |
 | `UI/Timing context menu` | Change classification, enter a time or calculate an EET | Milestone 5b | — | — |
 | `UI/Forerunner dialog` | Reorder forerunners by dragging | Milestone 5b | — | — |
@@ -176,12 +196,12 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.AddTimingForerunnerCommand` | Add timing forerunner | Milestone 5b | — | — |
 | `MainViewModel.AddTimingIntermediateCommand` | Add timing intermediate | Milestone 5b | — | — |
 | `MainViewModel.ApplyCompetitionHomologationCommand` | Apply competition homologation | `fis.course` | Change | ControlChangeTests |
-| `MainViewModel.ApplyDrawBlockToAllCommand` | Apply draw block to all | Milestone 4 | — | — |
+| `MainViewModel.ApplyDrawBlockToAllCommand` | Apply draw block to all | `startlists.prepare` | Change | ControlChangeTests |
 | `MainViewModel.ApplyFollowTimingOrderCommand` | Apply follow timing order | Milestone 5b | — | — |
 | `MainViewModel.ApplyWeatherToRunCommand` | Apply weather to run | `weather.apply` | Change | ControlChangeTests |
 | `MainViewModel.ArmFinishCommand` | Arm finish | Milestone 5b | — | — |
 | `MainViewModel.ArmStartCommand` | Arm start | Milestone 5b | — | — |
-| `MainViewModel.AssignBibsCommand` | Assign bibs | Milestone 4 | — | — |
+| `MainViewModel.AssignBibsCommand` | Assign bibs | `startlists.bibs` | Change | ControlChangeTests |
 | `MainViewModel.BackupCommand` | Backup | `series.backup` | Change | ControlChangeTests |
 | `MainViewModel.BrowseCompetitionHomologationsCommand` | Browse competition homologations | `fis.courses` | Change | ControlChangeTests |
 | `MainViewModel.BrowseSeriesCalendarCommand` | Browse series calendar | `fis.calendar` | Change | ControlChangeTests |
@@ -223,7 +243,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.DiscardRunInputCommand` | Discard run input | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.DownloadFisListCommand` | Download FIS list | `points.download` | Change | ControlChangeTests |
 | `MainViewModel.DownloadUpdateCommand` | Download update | Excluded because software and driver installation belongs to the operator | — | — |
-| `MainViewModel.DrawSelectedBlockAgainCommand` | Draw selected block again | Milestone 4 | — | — |
+| `MainViewModel.DrawSelectedBlockAgainCommand` | Draw selected block again | `startlists.block` | Approval | ControlChangeTests |
 | `MainViewModel.ExpectSelectedCommand` | Expect selected | Milestone 5b | — | — |
 | `MainViewModel.FetchAlgeDevicesCommand` | Fetch ALGE devices | Milestone 5b | — | — |
 | `MainViewModel.FetchReportDeviceAlgeDevicesCommand` | Fetch report device ALGE devices | Milestone 6b | — | — |
@@ -239,9 +259,9 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.LoadDefaultCategoriesCommand` | Load default categories | `categories.defaults` | Approval | ControlChangeTests |
 | `MainViewModel.LoadResultsCommand` | Load results | `results.show` | Read | ControlReadTests |
 | `MainViewModel.LoadTimingReportCommand` | Load timing report | `report.show` | Read | ControlReadTests |
-| `MainViewModel.MoveDrawBlockDownCommand` | Move draw block down | Milestone 4 | — | — |
-| `MainViewModel.MoveDrawBlockUpCommand` | Move draw block up | Milestone 4 | — | — |
-| `MainViewModel.MoveDrawEntryCommand` | Move draw entry | Milestone 4 | — | — |
+| `MainViewModel.MoveDrawBlockDownCommand` | Move draw block down | `startlists.prepare` | Change | ControlChangeTests |
+| `MainViewModel.MoveDrawBlockUpCommand` | Move draw block up | `startlists.prepare` | Change | ControlChangeTests |
+| `MainViewModel.MoveDrawEntryCommand` | Move draw entry | `startlists.move` | Change | ControlChangeTests |
 | `MainViewModel.MoveStartRowCommand` | Move start row | Milestone 5b | — | — |
 | `MainViewModel.NewCategoryRuleCommand` | New category rule | `categories.save` | Change | ControlChangeTests |
 | `MainViewModel.NewCompetitionCommand` | New competition | `competitions.save` | Change | ControlChangeTests |
@@ -252,15 +272,15 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.OpenCompetitionAnnouncementsCommand` | Open competition announcements | Milestone 6d | — | — |
 | `MainViewModel.OpenCompetitionLiveTimingCommand` | Open competition live timing | Milestone 6d | — | — |
 | `MainViewModel.OpenDebugBundleFolderCommand` | Open debug bundle folder | Excluded because diagnostics may include private data | — | — |
-| `MainViewModel.OpenDrawRunCommand` | Open draw run | Milestone 4 | — | — |
+| `MainViewModel.OpenDrawRunCommand` | Open draw run | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.OpenLiveTimingCommand` | Open live timing | Milestone 6d | — | — |
 | `MainViewModel.OpenRecentSeriesCommand` | Open recent series | `series.open` | Change | ControlChangeTests |
 | `MainViewModel.OpenSeriesCommand` | Open series | `series.open` | Change | ControlChangeTests |
 | `MainViewModel.OpenTimingRunCommand` | Open timing run | Milestone 5b | — | — |
-| `MainViewModel.PasteDrawResultsCommand` | Paste draw results | Milestone 4 | — | — |
+| `MainViewModel.PasteDrawResultsCommand` | Paste draw results | `startlists.preview` | Read | ControlReadTests |
 | `MainViewModel.PasteFromExcelCommand` | Add new competitors from a table | `import.add` | Change | ControlChangeTests |
-| `MainViewModel.PrepareDrawCommand` | Prepare draw | Milestone 4 | — | — |
-| `MainViewModel.PrepareNextTimedRunCommand` | Prepare next timed run | Milestone 4 | — | — |
+| `MainViewModel.PrepareDrawCommand` | Prepare draw | `startlists.prepare` | Change | ControlChangeTests |
+| `MainViewModel.PrepareNextTimedRunCommand` | Prepare next timed run | `startlists.prepare` | Change | ControlChangeTests |
 | `MainViewModel.PreviewPdfProfileCommand` | Preview PDF profile | Milestone 6c | — | — |
 | `MainViewModel.PreviousAuditPageCommand` | Previous audit page | `audit.search` | Read | ControlReadTests |
 | `MainViewModel.PrintForerunnerTimesCommand` | Print forerunner times | Milestone 6c | — | — |
@@ -326,12 +346,12 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.ShowBackupCommand` | Show backup | Excluded because local presentation or clipboard only | — | — |
 | `MainViewModel.ShowCompetitionsCommand` | Show competitions | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowCompetitorsCommand` | Show competitors | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.ShowDrawListCommand` | Show draw list | Milestone 4 | — | — |
+| `MainViewModel.ShowDrawListCommand` | Show draw list | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowLocalAuditLogCommand` | Show local audit log | Excluded because diagnostics may include private data | — | — |
 | `MainViewModel.ShowPdfFactoryCommand` | Show PDF factory | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowRaceSetupCommand` | Show race setup | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowResultsCommand` | Show results | `app.navigate` | Change | ControlChangeTests |
-| `MainViewModel.ShowRunInputCommand` | Show run input | Milestone 4 | — | — |
+| `MainViewModel.ShowRunInputCommand` | Show run input | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowSeriesCommand` | Show series | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowSettingsCommand` | Show settings | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowTimingDevicesCommand` | Show timing devices | `app.navigate` | Change | ControlChangeTests |

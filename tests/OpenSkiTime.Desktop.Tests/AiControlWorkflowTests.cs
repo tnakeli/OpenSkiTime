@@ -40,6 +40,70 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    public async Task AiControlDrawRefreshesTheDisplayedRunAndCannotDiscardEditedBlocks()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var path = Path.Combine(root, "race.ost");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            await using var other = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var date = new DateOnly(2026, 12, 1);
+            var initial = await other.CreateAsync(path, new("Example", "Test", "Test", date, date, "FIN", "2026/27"));
+            var saved = await other.SaveCompetitionAsync(null, new("Club", "SL", date, Discipline.Slalom, RaceType.Club, 2, 0), initial.Revision);
+            var competition = saved.Competitions[0].Id;
+            await other.SaveDeskRowAsync(null, new("Synthetic", "Athlete", 2005, "990301", "FIN", null, Gender.Female),
+                competition, true, null, saved.Revision);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.LoadUiPreferences();
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            async Task<ControlReply> Navigate(string view, int run)
+            {
+                var id = Guid.NewGuid();
+                var basis = (await ControlCall(local, "app.status")).Basis;
+                return await ControlCall(local, "app.navigate", new { request_id = id, basis, view, competition, run }, id);
+            }
+            Assert.Null((await Navigate("StartLists", 1)).Error);
+            Assert.True(vm.IsDrawSection);
+            Assert.Null(vm.DrawRevision);
+            async Task<ControlReply> Draw(string command)
+            {
+                var id = Guid.NewGuid();
+                var preview = await ControlCall(local, "startlists.preview", new { competition, run = 1 });
+                Assert.Null(preview.Error);
+                return await ControlCall(local, command, new { request_id = id, basis = preview.Basis, competition, run = 1 }, id);
+            }
+            Assert.Null((await Draw("startlists.prepare")).Error);
+            await vm.RefreshSavedDataAsync();
+            var drawn = Assert.IsType<StartListRevision>(vm.DrawRevision);
+            Assert.Single(vm.DrawEntries);
+            Assert.Equal(ControlErrors.ApprovalRequired, (await Draw("startlists.redraw")).Error?.Code);
+            vm.RefreshApproval();
+            Assert.NotNull(vm.Approval);
+            vm.DrawBlocks[0].FirstBib = "44";
+            Assert.Equal(ControlErrors.Blocked, (await Draw("startlists.redraw")).Error?.Code);
+            Assert.NotNull(workspace.Session.Edits.Blocking(new(EditorKind.StartList, Competition: competition)));
+            await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
+            Assert.Null(vm.Approval);
+            Assert.Equal(drawn.Id, Assert.Single((await workspace.ReadStartListsAsync(competition)).Revisions).Id);
+            Assert.Equal("44", vm.DrawBlocks[0].FirstBib);
+            Assert.Equal(ControlErrors.Blocked, (await Navigate("StartLists", 1)).Error?.Code);
+            await vm.OpenDrawRunCommand.ExecuteAsync(new DrawDestination(saved.Competitions[0], 1));
+            await other.MarkRunStartedAsync(drawn.Id, (await other.ReadAsync()).Revision, "Starter", DateTimeOffset.UtcNow);
+            await vm.RefreshSavedDataAsync();
+            Assert.Null((await Navigate("RunInput", 2)).Error);
+            Assert.Equal(2, vm.DrawRun);
+            Assert.True(vm.IsResultInputOpen);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public async Task AiControlPointsUseTheSavedKeyAndRefreshTheOfflineListWithoutExposingTheArchive()
     {
         var root = AuditFolder();
