@@ -1,4 +1,5 @@
 using System.IO.Pipes;
+using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -17,6 +18,27 @@ namespace OpenSkiTime.Tests;
 
 public partial class DesktopWorkflowTests
 {
+    private static async Task<ControlReply> ControlCall(string local, string name, object? args = null, Guid? requestId = null)
+    {
+        var target = Assert.Single(InstanceRecord.ReadAll(local));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var pipe = new NamedPipeClientStream(".", target.Pipe, PipeDirection.InOut,
+            PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
+        await pipe.ConnectAsync(timeout.Token);
+        var wire = new MessageChannel(pipe);
+        var json = ControlJson.Default;
+        await wire.WriteAsync(new(target.Protocol, target.Instance, ControlProtocol.Build, "mcp", "Synthetic", "1"),
+            json.ControlHello, 4096, timeout.Token);
+        var welcome = await wire.ReadAsync(json.ControlWelcome, 4096, TimeSpan.FromSeconds(5), timeout.Token);
+        Assert.Null(welcome!.Error);
+        var id = requestId ?? Guid.NewGuid();
+        await wire.WriteAsync(new(id, name, args is null ? null : JsonSerializer.SerializeToElement(args)), json.ControlRequest,
+            ControlProtocol.MaxRequestBytes, timeout.Token);
+        var answer = await wire.ReadAsync(json.ControlReply, ControlProtocol.MaxReplyBytes, TimeSpan.FromSeconds(5), timeout.Token);
+        Assert.Equal(id, answer!.Id);
+        return answer;
+    }
+
     [AvaloniaFact]
     public async Task AiControlLocalHistorySeparatesFileAndPreferenceActionsFromThePortableEvent()
     {
@@ -229,8 +251,22 @@ public partial class DesktopWorkflowTests
             row.BirthYearText = "20x";
             Assert.NotNull(workspace.Session.Edits.Blocking(new(EditorKind.Competitor, row.Id)));
             Assert.Null(workspace.Session.Edits.Blocking(new(EditorKind.Competitor, second.Value.Id)));
-            var updated = await other.SaveDeskRowAsync(second.Value.Id, second.Value.Values with { Club = "Other club" },
-                null, false, null, second.Revision);
+            var status = (await ControlCall(local, "app.status")).Result!.Value;
+            Assert.Equal("change", status.GetProperty("access").GetString());
+            Assert.Contains("Competitor", status.GetProperty("openEditors").EnumerateArray().Select(e => e.GetString()));
+            Assert.DoesNotContain("My edit", status.GetRawText(), StringComparison.Ordinal);
+            async Task<ControlReply> Edit(Guid id, string club)
+            {
+                var read = await ControlCall(local, "competitors.show", new { id });
+                Assert.Null(read.Error);
+                var request = Guid.NewGuid();
+                return await ControlCall(local, "competitors.save", new { id, club, basis = read.Basis, request_id = request }, request);
+            }
+            Assert.Equal(ControlErrors.Blocked, (await Edit(first.Value.Id, "Overwrite")).Error?.Code);
+            var changed = await Edit(second.Value.Id, "Other club");
+            Assert.Null(changed.Error);
+            var updated = await other.ReadAsync();
+            Assert.Equal(second.Revision + 1, updated.Revision);
             await vm.RefreshSavedDataAsync();
             Assert.Same(row, vm.SelectedCompetitorRow);
             Assert.Contains(vm.VisibleCompetitors, x => x.Id == second.Value.Id && x.Club == "Other club");
@@ -254,6 +290,20 @@ public partial class DesktopWorkflowTests
             await vm.CommitDeskChangesCommand.ExecuteAsync(null);
             var saved = (await other.ReadCompetitorDeskAsync()).Competitors.Single(x => x.Id == first.Value.Id);
             Assert.Equal(elsewhere.Value.Values with { BirthYear = 2003 }, saved.Values);
+            var toRemove = second.Value.Id;
+            var read = await ControlCall(local, "competitors.show", new { id = toRemove });
+            var removal = Guid.NewGuid();
+            var request = await ControlCall(local, "competitors.remove",
+                new { id = toRemove, basis = read.Basis, request_id = removal }, removal);
+            Assert.Equal(ControlErrors.ApprovalRequired, request.Error?.Code);
+            vm.RefreshApproval();
+            Assert.Equal(removal, vm.Approval!.RequestId);
+            Assert.Contains(toRemove.ToString(), vm.Approval.Preview, StringComparison.Ordinal);
+            Assert.Equal(2, (await other.ReadCompetitorDeskAsync()).Competitors.Count);
+            await vm.ApproveRequestCommand.ExecuteAsync(vm.Approval);
+            Assert.Null((await ControlCall(local, "requests.wait", new { request_id = removal }, removal)).Error);
+            await vm.RefreshSavedDataAsync();
+            Assert.DoesNotContain(vm.VisibleCompetitors, x => x.Id == toRemove);
             await vm.CloseSeriesCommand.ExecuteAsync(null);
         }
         finally { Directory.Delete(root, true); }

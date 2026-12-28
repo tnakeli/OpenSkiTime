@@ -77,13 +77,22 @@ public sealed record ControlHello(int Protocol, Guid Instance, string Build, str
 /// </summary>
 public sealed record ControlWelcome(int Protocol, Guid Instance, string Version, string? Series = null, ControlError? Error = null);
 
-public sealed record ControlRequest(Guid Id, string Command, JsonElement? Arguments = null);
+public sealed record ControlRequest(Guid Id, string Command, JsonElement? Arguments = null)
+{
+    [JsonIgnore]
+    public bool CanChange => Command is not null && CommandCatalogue.Find(Command)?.Risk is
+        RiskClass.Change or RiskClass.Approval or RiskClass.ApprovalAlways;
+}
 
 /// <summary>
 /// Either a result or an error. The basis names what the result was read from. A later change carries it, so that nothing is
 /// applied to a race that is no longer the one that was read.
 /// </summary>
-public sealed record ControlReply(Guid Id, JsonElement? Result = null, string? Basis = null, ControlError? Error = null);
+public sealed record ControlReply(Guid Id, JsonElement? Result = null, string? Basis = null, ControlError? Error = null)
+{
+    public static ControlReply Unknown(Guid id) => new(id, Error: new(ControlErrors.OutcomeUnknown,
+        $"Check request {id} with requests.wait in the original event. Do not repeat the action with another ID."));
+}
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     AllowDuplicateProperties = false, UseStringEnumConverter = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,

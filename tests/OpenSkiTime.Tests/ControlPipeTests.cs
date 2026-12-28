@@ -39,7 +39,7 @@ public sealed class ControlPipeTests : IDisposable
         {
             Started.TrySetResult();
             if (request.Command == "wait") { await Task.Delay(Timeout.Infinite, ct); }
-            if (request.Command == "fail") { throw new InvalidOperationException("private diagnostic"); }
+            if (request.Command is "fail" or "competitions.remove") { throw new InvalidOperationException("private diagnostic"); }
             return new(request.Id, JsonSerializer.SerializeToElement(new { series = name, client.Channel, request.Arguments }));
         }
     }
@@ -141,10 +141,22 @@ public sealed class ControlPipeTests : IDisposable
         Assert.Equal(2, (await Run("competitors.find", "--text", "a", "--text", "b")).ExitCode);
         Assert.Equal(2, (await Run("app.status", "--unknown", "y")).ExitCode);
         Assert.Equal(2, (await Run("audit.search", "--from", "2026-01-01T10:00:00")).ExitCode);
+        Assert.Equal(2, (await Run("series.edit", "--basis", "test", "--series", Guid.NewGuid().ToString())).ExitCode);
+        var id = Guid.NewGuid();
+        var change = await Run("competitors", "save", "--request-id", id.ToString(), "--basis", "test", "--surname", "Test",
+            "--competition", "SL1", "--entered", "true");
+        Assert.Equal(0, change.ExitCode);
+        var changed = JsonSerializer.Deserialize(change.Output, ControlJson.Default.ControlReply)!;
+        Assert.Equal(id, changed.Id);
+        Assert.True(changed.Result!.Value.GetProperty("Arguments").GetProperty("entered").GetBoolean());
+        var unknown = await Run("competitions.remove", "--request-id", id.ToString(), "--basis", "test", "--competition", "SL1");
+        Assert.Equal(7, unknown.ExitCode);
+        Assert.Contains(id.ToString(), unknown.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("private diagnostic", unknown.Output, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task StdioServerExposesOnlyReadToolsAndKeepsWorkingAfterARejectedCall()
+    public async Task StdioServerSeparatesReadsChangesAndApprovalToolsAndKeepsWorkingAfterARejectedCall()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         using var process = StartClient(_folder.FullName, "mcp");
@@ -172,11 +184,31 @@ public sealed class ControlPipeTests : IDisposable
             var tools = (await Send("tools/list", new { })).GetProperty("tools");
             Assert.InRange(tools.GetArrayLength(), 1, 20);
             Assert.True(Encoding.UTF8.GetByteCount(tools.GetRawText()) <= 15000);
-            Assert.All(tools.EnumerateArray(), t => Assert.True(t.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
+            foreach (var tool in tools.EnumerateArray())
+            {
+                var name = tool.GetProperty("name").GetString();
+                var change = name is "run_change" or "run_with_approval" or "change_competitors" or "prepare_start_list";
+                Assert.Equal(!change, tool.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
+            }
             Assert.Contains("not_available", Text(await Call("status", new { })), StringComparison.Ordinal);
             await using var host = new ControlHost(_folder.FullName, new Echo("test"));
             Assert.Contains("competitions.list", Text(await Call("find_command", new { text = "competitions.list" })), StringComparison.Ordinal);
             Assert.True((await Call("run_read", new { command = "series.close" })).GetProperty("isError").GetBoolean());
+            var request = new { request_id = Guid.NewGuid(), basis = "test", competition = "SL1" };
+            foreach (var tool in new[] { "run_read", "run_change" })
+            {
+                var refused = await Call(tool, new { command = "competitions.remove", arguments = request });
+                Assert.Contains("cannot run that class", Text(refused), StringComparison.Ordinal);
+            }
+            Assert.Contains("outcome_unknown", Text(await Call("run_with_approval",
+                new { command = "competitions.remove", arguments = request })), StringComparison.Ordinal);
+            Assert.True((await Call("run_change", new { command = "competitions.list" })).GetProperty("isError").GetBoolean());
+            Assert.True((await Call("run_with_approval", new { command = "competitors.save" })).GetProperty("isError").GetBoolean());
+            var changeId = Guid.NewGuid();
+            var edit = new { request_id = changeId, basis = "test", surname = "Synthetic" };
+            var changed = await Call("change_competitors", edit);
+            Assert.Equal(changeId, JsonSerializer.Deserialize<JsonElement>(Text(changed)).GetProperty("id").GetGuid());
+            Assert.Contains("Synthetic", Text(await Call("run_change", new { command = "competitors.save", arguments = edit })), StringComparison.Ordinal);
             Assert.True((await Call("find_competitors", new { limit = "2" })).GetProperty("isError").GetBoolean());
             var ok = await Call("run_read", new { command = "competitions.list" });
             var data = JsonSerializer.Deserialize<JsonElement>(Text(ok)).GetProperty("result");

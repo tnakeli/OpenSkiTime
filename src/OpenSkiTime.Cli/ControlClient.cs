@@ -45,6 +45,8 @@ public sealed class ControlClient(string localData, string channel, string clien
         var json = ControlJson.Default;
         var messages = new MessageChannel(pipe);
         var timeout = TimeSpan.FromSeconds(5);
+        var sendingChange = false;
+        var sent = false;
         try
         {
             using var connect = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -59,12 +61,17 @@ public sealed class ControlClient(string localData, string channel, string clien
 
             using var command = CancellationTokenSource.CreateLinkedTokenSource(ct);
             command.CancelAfter(ControlProtocol.CommandTimeout + timeout);
+            sendingChange = request.CanChange;
             await messages.WriteAsync(request, json.ControlRequest, ControlProtocol.MaxRequestBytes, command.Token);
+            sent = true;
             var reply = await messages.ReadAsync(json.ControlReply, ControlProtocol.MaxReplyBytes, timeout, command.Token);
             if (reply is null || reply.Id != request.Id || (reply.Result is null) == (reply.Error is null))
             { throw new ControlException(ControlErrors.Failed, "No matching response from the application."); }
             return reply;
         }
+        catch (Exception ex) when (sendingChange && (ex is IOException or OperationCanceledException or TimeoutException
+            or UnauthorizedAccessException || sent && ex is ControlException))
+        { return ControlReply.Unknown(request.Id); }
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         { throw new ControlException(ControlErrors.NotAvailable, "Timed out waiting for OpenSkiTime.", ex); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)

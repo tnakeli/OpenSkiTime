@@ -77,8 +77,8 @@ internal static class Program
 
         var entry = Find(words);
         var values = FromOptions(entry, options);
-        _ = new CommandArguments(entry, values);
-        var reply = await client.SendAsync(instance, new(Guid.NewGuid(), entry.Name, values), ct);
+        var parsed = new CommandArguments(entry, values);
+        var reply = await client.SendAsync(instance, new(parsed.RequestId, entry.Name, values), ct);
         Console.WriteLine(JsonSerializer.Serialize(reply, json.ControlReply));
         return reply.Error is { } error ? ControlErrors.ExitCode(error.Code) : 0;
     }

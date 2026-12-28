@@ -289,9 +289,11 @@ public sealed class ChangeRequests(SeriesWorkspace workspace, Func<bool> approva
         finally { _admission.Release(); }
     }
 
+    public void StopAccepting() => Volatile.Write(ref _paused, 1);
+
     public async Task PauseAsync()
     {
-        Volatile.Write(ref _paused, 1);
+        StopAccepting();
         await _admission.WaitAsync();
         try { foreach (var item in _pending.Values) { await EndAsync(item, RequestEvent.Lapsed); } }
         finally { _admission.Release(); }

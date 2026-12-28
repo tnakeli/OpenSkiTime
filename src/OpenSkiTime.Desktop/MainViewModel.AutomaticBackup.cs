@@ -150,6 +150,7 @@ public sealed partial class MainViewModel
     private async Task PauseChangesAsync()
     {
         if (Requests is not { } requests) { return; }
+        requests.StopAccepting();
         await Task.Run(requests.PauseAsync);
         RefreshApproval();
     }

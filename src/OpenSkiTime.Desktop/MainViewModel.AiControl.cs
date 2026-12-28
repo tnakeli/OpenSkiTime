@@ -13,7 +13,8 @@ namespace OpenSkiTime.Desktop;
 public sealed partial class MainViewModel
 {
     private ControlHost? _control;
-    internal ChangeRequests? Requests { get; private set; }
+    private volatile ChangeRequests? _requests;
+    internal ChangeRequests? Requests => _requests;
     private volatile bool _allowWithoutAsking;
     private bool _refreshingControl;
     private bool _savingAccess;
@@ -34,8 +35,9 @@ public sealed partial class MainViewModel
         if (_control is not null || _controlDisposed) { return; }
         try
         {
-            var dispatcher = new ReadDispatcher(workspace, new AlgeDecoderFactory(), new SqliteAuditTrailReader(),
-                ReadControlStatus, ReportStatusService.GetStatus);
+            var reads = new ReadDispatcher(workspace, new AlgeDecoderFactory(), new SqliteAuditTrailReader(),
+                ReadControlStatus, ReportStatusService.GetStatus, () => Requests);
+            var dispatcher = new ControlDispatcher(workspace, reads, () => Requests);
             _control = new ControlHost(_uiPreferences.LocalDirectory, dispatcher);
             SetAccess(changes, skipApprovals);
             AiControlEnabled = true;
@@ -86,8 +88,8 @@ public sealed partial class MainViewModel
         AiChangesEnabled = changes;
         if (changes)
         {
-            Requests ??= new(workspace, () => !_allowWithoutAsking, new LocalCommandHistory(_uiPreferences.LocalDirectory));
-            PublishOpenEdits();
+            workspace.Session.Edits.Replace(OpenEditors());
+            _requests ??= new(workspace, () => !_allowWithoutAsking, new LocalCommandHistory(_uiPreferences.LocalDirectory));
         }
     }
 
@@ -96,7 +98,9 @@ public sealed partial class MainViewModel
     private async Task EndChangesAsync()
     {
         var requests = Requests;
-        Requests = null;
+        requests?.StopAccepting();
+        _requests = null;
+        workspace.Session.Edits.Replace([]);
         SetAccess(false, false);
         RefreshApproval();
         if (requests is not null) { await Task.Run(async () => await requests.DisposeAsync()).ConfigureAwait(false); }

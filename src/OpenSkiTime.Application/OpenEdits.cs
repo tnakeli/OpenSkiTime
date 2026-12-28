@@ -10,6 +10,8 @@ public sealed class OpenEdits
 {
     private OpenEdit[] _current = [];
 
+    public IReadOnlyList<EditorKind> Kinds => Volatile.Read(ref _current).Select(e => e.Kind).Distinct().ToArray();
+
     public void Replace(IEnumerable<OpenEdit> edits)
     {
         ArgumentNullException.ThrowIfNull(edits);

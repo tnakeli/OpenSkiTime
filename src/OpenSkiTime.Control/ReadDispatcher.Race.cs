@@ -44,6 +44,8 @@ public sealed partial class ReadDispatcher
             })
         };
         var c = race.Competition.Values;
+        if (query.Name is "competitions.show" or "raceinfo.show")
+        { query.Basis = query.Basis with { Evidence = null }; }
         switch (query.Name)
         {
             case "competitions.show":

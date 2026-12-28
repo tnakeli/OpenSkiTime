@@ -1,0 +1,83 @@
+namespace OpenSkiTime.AiControl;
+
+public static partial class CommandCatalogue
+{
+    private static CommandParameter RequestId => new("request_id", ParameterKind.Text,
+        "New UUID per action. Repeat the same ID and arguments only to check the original outcome.") { Required = true };
+    private static CommandParameter Basis(string source) => new("basis", ParameterKind.Text,
+        $"Exact basis token from {source} in this application instance.") { Required = true };
+    private const string Saved = "saved revision as a string, or an approval or error with the request ID.";
+
+    private static IEnumerable<ControlCommand> Preparation()
+    {
+        yield return new("requests.wait", RiskClass.Read, "Check a change or wait for the operator's decision in OpenSkiTime.",
+            Saved, RequestId with { Description = "The original request UUID." },
+            new("seconds", ParameterKind.WholeNumber, "Seconds to wait. Omit for an immediate check.") { Minimum = 0, Maximum = 40 });
+
+        yield return new("series.edit", RiskClass.Change, "Edit event details. Omitted fields keep their saved values.", Saved,
+            [RequestId, Basis("series.show"), new("series", ParameterKind.Text, "Event ID from series.show.") { Required = true },
+            .. SeriesFields(required: false)]);
+
+        CommandParameter race = s_competition with { Required = false, Description = "ID, short label or codex of an existing race. Omit to add a race." };
+        yield return new("competitions.save", RiskClass.Change,
+            "Add or edit a race. New races require name, label, date, discipline, type and runs. Omitted settings on an existing race stay unchanged.",
+            Saved, RequestId, Basis("competitions.show for edits or competitions.list for additions"), race,
+            new("name", ParameterKind.Text, "Race name."), new("label", ParameterKind.Text, "Short label."),
+            new("date", ParameterKind.Date, "Race date, yyyy-MM-dd."),
+            new("discipline", ParameterKind.Choice, "Alpine discipline.") { Choices = ["Slalom", "GiantSlalom", "SuperG", "Downhill", "AlpineCombined", "Other"] },
+            new("type", ParameterKind.Choice, "Race rules.") { Choices = ["Fis", "Club"] },
+            new("runs", ParameterKind.WholeNumber, "Number of runs.") { Minimum = 1, Maximum = 99 },
+            new("codex", ParameterKind.Text, "FIS codex as text, including leading zeroes."),
+            new("course", ParameterKind.Text, "Course name."),
+            Metres("start_altitude"), Metres("finish_altitude"), Metres("drop"), Metres("length"),
+            new("homologation", ParameterKind.Text, "Homologation number."),
+            new("season", ParameterKind.WholeNumber, "FIS season year.") { Minimum = 1900, Maximum = 2999 },
+            new("location", ParameterKind.Text, "Race location."), new("nation", ParameterKind.Text, "Three-letter race nation."),
+            new("category", ParameterKind.Text, "FIS category."), new("field", ParameterKind.Choice, "Race field.") { Choices = ["W", "M", "A"] },
+            new("td_surname", ParameterKind.Text, "Technical delegate surname."), new("td_first_name", ParameterKind.Text, "Technical delegate first name."),
+            new("td_nation", ParameterKind.Text, "Technical delegate nation."), new("td_number", ParameterKind.Text, "Technical delegate number."),
+            new("share_course", ParameterKind.YesNo, "Apply the course and homologation to all races of this discipline."),
+            new("share_td", ParameterKind.YesNo, "Apply the technical delegate to all races."));
+        yield return new("competitions.remove", RiskClass.Approval, "Remove an existing race.", Saved,
+            RequestId, Basis("competitions.show"), s_competition);
+
+        CommandParameter competitor = new("id", ParameterKind.Text, "Competitor ID from competitors.find. Omit to add a new person.");
+        yield return new("competitors.save", RiskClass.Change, "Add or edit a competitor and optionally change one race entry. Omitted fields keep their saved values.",
+            Saved, RequestId, Basis("competitors.show for edits or series.show for additions"), competitor,
+            new("surname", ParameterKind.Text, "Surname."), new("first_name", ParameterKind.Text, "First name."),
+            new("year", ParameterKind.WholeNumber, "Birth year.") { Minimum = 1850 },
+            new("code", ParameterKind.Text, "Federation code. Changing it clears the old athlete's points."),
+            new("nation", ParameterKind.Text, "Three-letter nation."), new("club", ParameterKind.Text, "Club."),
+            new("gender", ParameterKind.Choice, "Competitor gender.") { Choices = ["Female", "Male", "Other"] },
+            new("clear", ParameterKind.Choice, "Explicitly erase one optional field.") { Choices = ["first_name", "year", "code", "nation", "club", "gender"] },
+            s_competition with { Required = false, Description = "Race to enter or withdraw from. Supply entered too." },
+            new("entered", ParameterKind.YesNo, "Whether this person participates in the named race."));
+        yield return new("competitors.remove", RiskClass.Approval, "Remove a competitor and their entries.", Saved,
+            RequestId, Basis("competitors.show"), competitor with { Required = true, Description = "Competitor ID from competitors.find." });
+
+        CommandParameter category = new("id", ParameterKind.Text, "Rule ID from categories.list. Omit to add a rule.");
+        yield return new("categories.save", RiskClass.Change, "Add or edit an age class. New rules require a label and both birth years.", Saved,
+            RequestId, Basis("categories.list"), category, new("label", ParameterKind.Text, "Category label."),
+            new("min_year", ParameterKind.WholeNumber, "Earliest birth year.") { Minimum = 1850 },
+            new("max_year", ParameterKind.WholeNumber, "Latest birth year.") { Minimum = 1850 },
+            new("gender", ParameterKind.Choice, "Gender restriction.") { Choices = ["Any", "Female", "Male", "Other"] },
+            new("order", ParameterKind.WholeNumber, "Display order.") { Minimum = 0 });
+        yield return new("categories.remove", RiskClass.Approval, "Remove an age class.", Saved, RequestId, Basis("categories.list"),
+            category with { Required = true, Description = "Rule ID from categories.list." });
+        yield return new("categories.defaults", RiskClass.Approval, "Replace all age classes with defaults for this season.", Saved,
+            RequestId, Basis("categories.list"));
+
+        static CommandParameter Metres(string name) => new(name, ParameterKind.WholeNumber, "Metres.") { Minimum = 0, Maximum = 9000 };
+    }
+
+    private static CommandParameter[] SeriesFields(bool required) =>
+    [
+        new("name", ParameterKind.Text, "Event name.") { Required = required },
+        new("location", ParameterKind.Text, "Location.") { Required = required },
+        new("organizer", ParameterKind.Text, "Organizing club.") { Required = required },
+        new("start_date", ParameterKind.Date, "First day, yyyy-MM-dd.") { Required = required },
+        new("end_date", ParameterKind.Date, "Last day, yyyy-MM-dd.") { Required = required },
+        new("nation", ParameterKind.Text, "Three-letter nation.") { Required = required },
+        new("season", ParameterKind.Text, "Season, for example 2026/27.") { Required = required }
+    ];
+}

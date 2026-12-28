@@ -18,7 +18,7 @@ public sealed record DesktopStatus
 
 public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDecoderFactory decoders,
     IControlAuditReader audit, Func<string, DesktopStatus> desktop,
-    Func<PdfReportSource, PdfReportDescriptor, PdfReportStatus> pdfStatus) : IControlDispatcher
+    Func<PdfReportSource, PdfReportDescriptor, PdfReportStatus> pdfStatus, Func<ChangeRequests?>? changes = null) : IControlDispatcher
 {
     public string? SeriesName => workspace.Session.Series?.Values.Name;
     private int _reading;
@@ -31,6 +31,13 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
         { throw CommandArguments.Invalid("Give a request ID and a known read command."); }
 
         var args = new CommandArguments(command, request.Arguments);
+        if (request.Command == "requests.wait")
+        {
+            if (request.Id != args.RequestId) { throw CommandArguments.Invalid("Give the original request ID."); }
+            if (changes?.Invoke() is not { } coordinator) { throw new ControlException(ControlErrors.Blocked, "Change access is off."); }
+            try { return await coordinator.WaitAsync(request.Id, TimeSpan.FromSeconds(args.Number("seconds") ?? 0), ct); }
+            catch (SeriesFileException) { return ControlReply.Unknown(request.Id); }
+        }
         var session = workspace.Session;
         var generation = session.Generation;
         var series = session.Series;
@@ -81,7 +88,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
         finally { Interlocked.Decrement(ref _reading); }
     }
 
-    private bool CaptureNeedsStorage()
+    internal bool CaptureNeedsStorage()
     {
         if (workspace.Timing is { Pending: >= 512 } or { Pending: > 0, Fault: not null }) { return true; }
         return workspace.Auxiliary is { } aux && Enum.GetValues<AuxiliaryTimingRole>()
@@ -109,9 +116,12 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
                     recovery = Recovery(x.IsActive, x.IsReceiving, x.Pending, x.Fault is not null)
                 }).ToArray()
         };
+        var coordinator = changes?.Invoke();
         return query.Answer(new
         {
             query.Basis.Instance, version = ControlProtocol.Build, protocol = ControlProtocol.Version,
+            access = coordinator is null ? "read" : "change", pendingApprovals = coordinator?.Count ?? 0,
+            openEditors = coordinator is null ? [] : session.Edits.Kinds,
             series = session.Series is { } s ? new { s.Id, s.Values.Name, file = workspace.FilePath } : null,
             session.Viewed, session.Armed, session.Published, timing
         });

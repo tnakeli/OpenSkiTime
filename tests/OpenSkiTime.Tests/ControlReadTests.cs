@@ -65,6 +65,7 @@ public sealed class ControlReadTests : IDisposable
         var fixtures = new Dictionary<string, object?>
         {
             ["app.status"] = null, ["series.show"] = null, ["series.recent"] = null,
+            ["requests.wait"] = new { request_id = Guid.NewGuid() },
             ["competitions.list"] = null, ["competitions.show"] = race, ["competitions.checklist"] = race,
             ["competitors.find"] = null, ["competitors.show"] = new { id }, ["categories.list"] = null, ["points.lists"] = null,
             ["startlists.list"] = race, ["startlists.show"] = run, ["startlists.evidence"] = run,
@@ -78,6 +79,14 @@ public sealed class ControlReadTests : IDisposable
         Assert.Equal(CommandCatalogue.All.Where(x => x.Risk == RiskClass.Read).Select(x => x.Name).Order(), fixtures.Keys.Order());
         foreach (var (name, args) in fixtures)
         {
+            if (name == "requests.wait")
+            {
+                var values = JsonSerializer.SerializeToElement(args);
+                var answer = await new ControlClient(_folder.FullName, "cli", "test", "1").SendAsync(null,
+                    new(values.GetProperty("request_id").GetGuid(), name, values), TestContext.Current.CancellationToken);
+                Assert.Equal(ControlErrors.Blocked, answer.Error!.Code);
+                continue;
+            }
             if (name == "results.penalty")
             { Assert.Equal(ControlErrors.Blocked, (await Send(name, args)).Error!.Code); continue; }
             var result = await Read(name, args);

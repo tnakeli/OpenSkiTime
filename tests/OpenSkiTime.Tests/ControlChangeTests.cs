@@ -1,0 +1,217 @@
+using System.Text.Json;
+using OpenSkiTime.AiControl;
+using OpenSkiTime.Application;
+using OpenSkiTime.Cli;
+using OpenSkiTime.Devices;
+using OpenSkiTime.Domain;
+using OpenSkiTime.Persistence;
+using OpenSkiTime.Reporting;
+using Xunit;
+
+namespace OpenSkiTime.Tests;
+
+public sealed class ControlChangeTests : IAsyncLifetime
+{
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("openskitime-change-");
+    private readonly SeriesWorkspace _workspace = new(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+    private readonly HashSet<string> _exercised = [];
+    private ControlHost _host = null!;
+    private ChangeRequests _requests = null!;
+    private bool _allow;
+    private ControlClient Client => new(_root.FullName, "mcp", "Synthetic", "1");
+    private string FileName => Path.Combine(_root.FullName, "test.ost");
+
+    public async ValueTask InitializeAsync()
+    {
+        var date = new DateOnly(2026, 12, 1);
+        await _workspace.CreateAsync(FileName, new("Example", "Test", "Club", date, date, "FIN", "2026/27"));
+        _requests = new(_workspace, () => true, new LocalCommandHistory(_root.FullName));
+        ChangeRequests? Access() => _allow ? _requests : null;
+        var decoders = new AlgeDecoderFactory();
+        var reads = new ReadDispatcher(_workspace, decoders, new SqliteAuditTrailReader(decoders), _ => new DesktopStatus(),
+            ReportStatusService.GetStatus, Access);
+        _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _host.DisposeAsync();
+        await _requests.DisposeAsync();
+        await _workspace.DisposeAsync();
+        _root.Delete(true);
+    }
+
+    private Task<ControlReply> Send(string name, object? values = null, Guid? id = null) =>
+        Client.SendAsync(null, new(id ?? Guid.NewGuid(), name, values is null ? null : JsonSerializer.SerializeToElement(values)),
+            TestContext.Current.CancellationToken);
+
+    private async Task<string> Basis(string name, object? args = null)
+    {
+        var read = await Send(name, args);
+        Assert.True(read.Error is null, name + " " + read.Error);
+        return read.Basis!;
+    }
+
+    private async Task<ControlReply> Change(string name, object values)
+    {
+        _exercised.Add(name);
+        var id = JsonSerializer.SerializeToElement(values).GetProperty("request_id").GetGuid();
+        var answer = await Send(name, values, id);
+        if (CommandCatalogue.Find(name)!.Risk == RiskClass.Approval)
+        {
+            Assert.Equal(ControlErrors.ApprovalRequired, answer.Error?.Code);
+            Assert.Equal(id, _requests.First!.RequestId);
+            var pending = await Send("requests.wait", new { request_id = id }, id);
+            Assert.Equal(ControlErrors.ApprovalRequired, pending.Error?.Code);
+            answer = (await _requests.DecideAsync(_requests.First.Key, true))!;
+        }
+        Assert.True(answer.Error is null, name + " " + answer.Error);
+        var durable = (await _workspace.FindRequestAsync(id))!;
+        Assert.Equal(RequestEvent.Committed, durable.Last);
+        Assert.Equal(name, durable.Command);
+        var repeated = await Send(name, values, id);
+        var check = await Send("requests.wait", new { request_id = id }, id);
+        Assert.Equal(answer.Result!.Value.GetRawText(), repeated.Result!.Value.GetRawText());
+        Assert.Equal(answer.Result!.Value.GetRawText(), check.Result!.Value.GetRawText());
+        return answer;
+    }
+
+    [Fact]
+    public async Task EveryPreparationCommandGoesThroughThePipeAndHasExactlyOneDurableResult()
+    {
+        var series = _workspace.Session.Series!;
+        var edit = new { request_id = Guid.NewGuid(), series = series.Id, basis = await Basis("series.show"), name = "North" };
+        Assert.Equal(ControlErrors.Blocked, (await Send("series.edit", edit, edit.request_id)).Error?.Code);
+        Assert.Equal("Example", (await _workspace.ReadAsync()).Values.Name);
+        _allow = true;
+        await Change("series.edit", edit);
+        Assert.Equal("North", (await _workspace.ReadAsync()).Values.Name);
+        await Change("competitions.save", new
+        {
+            request_id = Guid.NewGuid(), basis = await Basis("competitions.list"), name = "Race", label = "SL",
+            date = "2026-12-01", discipline = "Slalom", type = "Fis", runs = 2, codex = "0034"
+        });
+        var race = new { competition = "SL" };
+        await Change("competitions.save", new
+        {
+            request_id = Guid.NewGuid(), basis = await Basis("competitions.show", race), race.competition,
+            course = "North slope", start_altitude = 400, finish_altitude = 220, drop = 180, td_surname = "Test"
+        });
+        var competition = (await _workspace.ReadAsync()).Competitions.Single();
+        Assert.Equal("0034", competition.Values.FisCode);
+        Assert.Equal("TEST", competition.Values.Calendar!.TechnicalDelegate!.LastName);
+        await Change("categories.save", new { request_id = Guid.NewGuid(), basis = await Basis("categories.list"),
+            label = "Test", min_year = 2000, max_year = 2008, gender = "Female" });
+        var category = (await _workspace.ReadCompetitorDeskAsync()).Categories.Single();
+        await Change("categories.save", new { request_id = Guid.NewGuid(), basis = await Basis("categories.list"),
+            id = category.Id, label = "Updated" });
+        await Change("competitors.save", new { request_id = Guid.NewGuid(), basis = await Basis("series.show"),
+            surname = "Test", first_name = "Synthetic", year = 2002, gender = "Female", club = "Club", race.competition, entered = true });
+        var desk = await _workspace.ReadCompetitorDeskAsync();
+        var athlete = desk.Competitors.Single();
+        var id = athlete.Id;
+        Assert.Equal("TEST", athlete.Values.Surname);
+        Assert.Equal("Updated", CategoryResolver.Resolve(athlete.Values, desk.Categories));
+        Assert.True(desk.Participations.Single().Participates);
+        await Change("competitors.save", new { request_id = Guid.NewGuid(), basis = await Basis("competitors.show", new { id }),
+            id, clear = "club", nation = "FIN" });
+        var updated = (await _workspace.ReadCompetitorDeskAsync()).Competitors.Single();
+        Assert.Equal(athlete.Values with { Nation = "FIN", Club = null }, updated.Values);
+        await Change("competitors.remove", new { request_id = Guid.NewGuid(), basis = await Basis("competitors.show", new { id }), id });
+        Assert.Empty((await _workspace.ReadCompetitorDeskAsync()).Competitors);
+        await Change("categories.remove", new { request_id = Guid.NewGuid(), basis = await Basis("categories.list"), id = category.Id });
+        Assert.Empty((await _workspace.ReadCompetitorDeskAsync()).Categories);
+        await Change("categories.defaults", new { request_id = Guid.NewGuid(), basis = await Basis("categories.list") });
+        Assert.NotEmpty((await _workspace.ReadCompetitorDeskAsync()).Categories);
+        await Change("competitions.remove", new { request_id = Guid.NewGuid(), basis = await Basis("competitions.show", race), race.competition });
+        Assert.Empty((await _workspace.ReadAsync()).Competitions);
+        Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read).Select(c => c.Name).Order(), _exercised.Order());
+    }
+
+    [Fact]
+    public async Task CliAndStdioShareOneLiveEventAndCannotUseAnotherCompetitorsRead()
+    {
+        _allow = true;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        async Task<ControlReply> Cli(int expectedExitCode, params string[] args)
+        {
+            using var child = ControlPipeTests.StartClient(_root.FullName, args);
+            var output = child.StandardOutput.ReadToEndAsync(timeout.Token);
+            var errors = child.StandardError.ReadToEndAsync(timeout.Token);
+            await child.WaitForExitAsync(timeout.Token);
+            Assert.True(expectedExitCode == child.ExitCode, await errors + await output);
+            return JsonSerializer.Deserialize(await output, ControlJson.Default.ControlReply)!;
+        }
+        var basis = (await Cli(0, "series", "show")).Basis!;
+        await Cli(0, "competitors", "save", "--request-id", Guid.NewGuid().ToString(), "--basis", basis, "--surname", "First");
+        var first = (await _workspace.ReadCompetitorDeskAsync()).Competitors.Single();
+        await Cli(0, "competitors", "save", "--request-id", Guid.NewGuid().ToString(), "--basis",
+            (await Cli(0, "series.show")).Basis!, "--surname", "Second");
+        var second = (await _workspace.ReadCompetitorDeskAsync()).Competitors.Single(x => x.Id != first.Id);
+        var original = await Cli(0, "competitors.show", "--id", first.Id.ToString());
+        var request = Guid.NewGuid();
+        using var mcp = ControlPipeTests.StartClient(_root.FullName, "mcp");
+        try
+        {
+            async Task<JsonElement> Rpc(int id, string method, object parameters)
+            {
+                var payload = JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method, @params = parameters });
+                await mcp.StandardInput.WriteLineAsync(payload);
+                var line = await mcp.StandardOutput.ReadLineAsync(timeout.Token);
+                return JsonSerializer.Deserialize<JsonElement>(line!).GetProperty("result");
+            }
+            await Rpc(1, "initialize", new { protocolVersion = "2025-11-25", capabilities = new { },
+                clientInfo = new { name = "Synthetic", version = "1" } });
+            await mcp.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
+            async Task<ControlReply> Edit(int call, Guid athlete)
+            {
+                var result = await Rpc(call, "tools/call", new { name = "change_competitors",
+                    arguments = new { id = athlete, basis = original.Basis, request_id = request, club = "New" } });
+                return JsonSerializer.Deserialize(result.GetProperty("content")[0].GetProperty("text").GetString()!, ControlJson.Default.ControlReply)!;
+            }
+            Assert.Equal(ControlErrors.Conflict, (await Edit(2, second.Id)).Error?.Code);
+            var changed = await Edit(3, first.Id);
+            Assert.Null(changed.Error);
+            Assert.True(JsonElement.DeepEquals(changed.Result!.Value,
+                (await Cli(0, "requests.wait", "--request-id", request.ToString())).Result!.Value));
+            var desk = await _workspace.ReadCompetitorDeskAsync();
+            Assert.Equal("New", desk.Competitors.Single(x => x.Id == first.Id).Values.Club);
+            Assert.Null(desk.Competitors.Single(x => x.Id == second.Id).Values.Club);
+            var remove = Guid.NewGuid();
+            var waiting = await Cli(4, "competitors.remove", "--id", first.Id.ToString(), "--basis",
+                (await Cli(0, "competitors.show", "--id", first.Id.ToString())).Basis!, "--request-id", remove.ToString());
+            Assert.Equal(ControlErrors.ApprovalRequired, waiting.Error?.Code);
+            await _requests.DecideAsync(_requests.First!.Key, true);
+            await Cli(0, "requests.wait", "--request-id", remove.ToString());
+            Assert.Equal(second, (await _workspace.ReadCompetitorDeskAsync()).Competitors.Single());
+            mcp.StandardInput.Close();
+            await mcp.WaitForExitAsync(timeout.Token);
+            Assert.Equal(0, mcp.ExitCode);
+        }
+        finally { if (!mcp.HasExited) { mcp.Kill(); } }
+    }
+
+    [Fact]
+    public async Task AnOldReadAnotherWindowAndAnotherCompetitorCannotAuthorizeAChange()
+    {
+        _allow = true;
+        var initial = await Basis("series.show");
+        await Change("competitors.save", new { request_id = Guid.NewGuid(), basis = initial, surname = "One" });
+        var request = Guid.NewGuid();
+        Assert.Equal(ControlErrors.Conflict, (await Send("competitors.save", new { request_id = request, basis = initial, surname = "Two" }, request)).Error?.Code);
+        await Change("competitors.save", new { request_id = Guid.NewGuid(), basis = await Basis("series.show"), surname = "Two" });
+        var rows = (await _workspace.ReadCompetitorDeskAsync()).Competitors;
+        var basis = await Basis("competitors.show", new { id = rows[0].Id });
+        var change = new { request_id = request, basis, id = rows[0].Id, club = "Club" };
+        Assert.Equal(ControlErrors.Conflict, (await Send("competitors.save", change with { id = rows[1].Id }, request)).Error?.Code);
+        Assert.Equal(ControlErrors.Invalid, (await Send("competitors.save", change)).Error?.Code);
+        _workspace.Session.Edits.Replace([new(EditorKind.Competitor, rows[0].Id)]);
+        Assert.Equal(ControlErrors.Blocked, (await Send("competitors.save", change, request)).Error?.Code);
+        _workspace.Session.Edits.Replace([new(EditorKind.Competitor, rows[1].Id)]);
+        await Change("competitors.save", change);
+        var again = change with { request_id = Guid.NewGuid(), basis = await Basis("competitors.show", new { id = rows[0].Id }) };
+        await _workspace.OpenAsync(FileName);
+        Assert.Equal(ControlErrors.Conflict, (await Send("competitors.save", again, again.request_id)).Error?.Code);
+        Assert.Null((await _workspace.ReadCompetitorDeskAsync()).Competitors.Single(x => x.Id == rows[1].Id).Values.Club);
+    }
+}

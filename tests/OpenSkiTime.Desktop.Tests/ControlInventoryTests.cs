@@ -44,7 +44,7 @@ public sealed class ControlInventoryTests
             var command = CommandCatalogue.Find(decision);
             Assert.True(command is not null, line);
             Assert.Equal(command.Risk.ToString(), cells[4]);
-            Assert.Equal("ControlReadTests", cells[5]);
+            Assert.Equal(command.Risk == RiskClass.Read ? "ControlReadTests" : "ControlChangeTests", cells[5]);
             mapped.Add(command.Name);
         }
         Assert.Equal(expected.Order(), documented.Order());
