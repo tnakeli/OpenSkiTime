@@ -14,7 +14,9 @@ OpenSkiTime is a desktop race-office application for alpine skiing. It brings re
 
 From version 0.8.0, you can ask an AI assistant to check a start list, explain a missing finish time or prepare results while you work in OpenSkiTime. The desktop stays open and records changes in the event file. You can run the entire race offline without an assistant.
 
-Start with a practice event and **Settings → AI control → Allow read access**. Follow the [OpenSkiTime AI setup guide](https://github.com/tnakeli/openskitime-ai) for Codex, Claude Code or Claude Desktop. **Allow changes** is a separate choice. Review actions such as a redraw in OpenSkiTime before approving them.
+Start with a practice event in **Settings → AI control**. To keep names and clubs out of replies, select **Use pseudonyms** before **Allow read access**. Follow the [OpenSkiTime AI setup guide](https://github.com/tnakeli/openskitime-ai) for Codex, Claude Code or Claude Desktop. **Allow changes** is a separate choice. Review actions such as a redraw in OpenSkiTime before approving them.
+
+With pseudonyms on, you can refer to a starter by their bib on a particular list or copy their alias from **Competitors**. Approvals and locally generated PDFs show real names. Bibs and results can still identify people. Files you give directly to an assistant and information it has already seen are outside this protection.
 
 ![AI control settings with local read access on and changes still off](docs/screenshots/14-ai-control.png)
 
