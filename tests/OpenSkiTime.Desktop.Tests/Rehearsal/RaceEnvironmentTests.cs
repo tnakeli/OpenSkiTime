@@ -6,6 +6,40 @@ namespace OpenSkiTime.Tests.Rehearsal;
 
 public sealed class RaceEnvironmentTests
 {
+    [AvaloniaFact]
+    public async Task TheFixedReferenceNeedsExactlyTheClockActionsOfTheOperator()
+    {
+        var recording = RaceRecording.Read("training");
+        var recorded = await RecordedEnvironment.ReadAsync(recording);
+        var folder = Directory.CreateTempSubdirectory("openskitime-actions-").FullName;
+        try
+        {
+            await using var driver = new DesktopRaceDriver(folder, recorded.Environment);
+            var opening = recording.Script.Steps.OfType<OpenTiming>().First();
+            foreach (var step in recording.Script.Steps.TakeWhile(s => s != opening))
+            {
+                await recorded.BeforeAsync(step, driver.Workspace);
+                await driver.PerformAsync(step);
+                recorded.After(step);
+            }
+            await recorded.BeforeAsync(opening, driver.Workspace);
+            var expected = ExpectedTimingAction.Before(driver, opening)!;
+            await driver.PerformAsync(opening);
+            expected = expected.After(driver);
+            await driver.CloseAsync();
+            var file = await File.ReadAllBytesAsync(driver.EventFile);
+            Assert.Contains("timing.open", EventFileText.Read(file).History(), StringComparison.Ordinal);
+            var original = EventFileText.ReadFixedRace(file, [expected]).History();
+            Assert.Contains("SeriesCreated", original, StringComparison.Ordinal);
+            Assert.DoesNotContain("timing.open", original, StringComparison.Ordinal);
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => EventFileText.ReadFixedRace(file, []));
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => EventFileText.ReadFixedRace(file, [expected, expected]));
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => EventFileText.ReadFixedRace(file, [expected with { Run = opening.Run + 1 }]));
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => EventFileText.ReadFixedRace(file, [expected with { List = Guid.Empty }]));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
     // The recorded training race types every time, so the running clock of the simulator is checked on its own.
     [AvaloniaFact]
     public async Task ASimulatedImpulseAndTheRunningTimeFollowTheClockOfTheEnvironment()
