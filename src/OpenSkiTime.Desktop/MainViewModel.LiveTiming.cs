@@ -122,6 +122,8 @@ public sealed partial class MainViewModel
         var series = await Task.Run(() => workspace.ReadAsync());
         var savedRace = series.Competitions.FirstOrDefault(c => c.Id == race.Id)
             ?? throw new LiveValidationException("The selected live competition no longer exists.");
+        if (LiveDestination.Changes(race.Values, savedRace.Values))
+        { throw new LiveValidationException("The competition changed. Review the updated competition before starting Live."); }
         var entries = Array.Empty<LivePreDrawEntry>();
         if (publish)
         {

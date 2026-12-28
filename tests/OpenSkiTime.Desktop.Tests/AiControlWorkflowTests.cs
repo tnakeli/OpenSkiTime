@@ -509,6 +509,109 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    public Task AiControlPreDrawRefusesAChangedLiveDestinationBeforeRefresh() =>
+        WithSelectedRaceAsync(async (vm, workspace, local) =>
+        {
+            var selector = new { competition = vm.SelectedCompetition!.Id };
+            var read = await ControlCall(local, "competitions.show", selector);
+            var edit = new { request_id = Guid.NewGuid(), basis = read.Basis, selector.competition, codex = "0099" };
+            Assert.Null((await ControlCall(local, "competitions.save", edit, edit.request_id)).Error);
+            Assert.Equal("1234", vm.SelectedCompetition.Values.FisCode);
+            await vm.OpenCompetitionLiveTimingCommand.ExecuteAsync(null);
+            Assert.Contains("changed", vm.LiveTimingError, StringComparison.Ordinal);
+            Assert.Null(vm.LiveControlPanelProcessId);
+            Assert.Null(workspace.Session.Published);
+            await vm.RefreshSavedDataAsync();
+            Assert.Equal("0099", vm.SelectedCompetition.Values.FisCode);
+            var retry = edit with { request_id = Guid.NewGuid(), basis = (await ControlCall(local, "competitions.show", selector)).Basis,
+                codex = "0100" };
+            Assert.Null((await ControlCall(local, "competitions.save", retry, retry.request_id)).Error);
+        });
+
+    [AvaloniaFact]
+    public Task AiControlNewCategoryFollowsRuleCountWithoutOverwritingAnEditedOrder() =>
+        WithSelectedRaceAsync(async (vm, workspace, local) =>
+        {
+            async Task<ControlReply> Add(string label, int year)
+            {
+                var id = Guid.NewGuid();
+                var basis = (await ControlCall(local, "categories.list")).Basis;
+                return await ControlCall(local, "categories.save", new { request_id = id, basis, label, min_year = year, max_year = year }, id);
+            }
+            Assert.Null((await Add("First", 2001)).Error);
+            await vm.RefreshSavedDataAsync();
+            vm.NewCategoryRuleCommand.Execute(null);
+            Assert.Equal("1", vm.CategoryOrderText);
+            Assert.Null((await Add("Second", 2002)).Error);
+            await vm.RefreshSavedDataAsync();
+            Assert.Equal("2", vm.CategoryOrderText);
+            Assert.DoesNotContain(EditorKind.Categories, workspace.Session.Edits.Kinds);
+            Assert.Null((await Add("Third", 2003)).Error);
+            vm.CategoryOrderText = "0";
+            await vm.RefreshSavedDataAsync();
+            Assert.Equal("0", vm.CategoryOrderText);
+            Assert.Contains(EditorKind.Categories, workspace.Session.Edits.Kinds);
+            Assert.Equal(ControlErrors.Blocked, (await Add("Fourth", 2004)).Error?.Code);
+            vm.NewCategoryRuleCommand.Execute(null);
+            Assert.Equal("3", vm.CategoryOrderText);
+            Assert.Null((await Add("Fourth", 2004)).Error);
+        });
+
+    [AvaloniaFact]
+    public Task AiControlSeriesChangesMergeInheritedCalendarFieldsAndKeepRealDrafts() =>
+        WithSelectedRaceAsync(async (vm, workspace, local) =>
+        {
+            Assert.Null(vm.SelectedCompetition!.Values.Calendar);
+            async Task<ControlReply> Edit(string location)
+            {
+                var id = Guid.NewGuid();
+                var basis = (await ControlCall(local, "series.show")).Basis;
+                return await ControlCall(local, "series.edit", new { request_id = id, basis, series = workspace.Session.Series!.Id,
+                    location, nation = "NOR", season = "2027/28" }, id);
+            }
+            Assert.Null((await Edit("North")).Error);
+            await vm.RefreshSavedDataAsync();
+            Assert.Equal("North", vm.CompetitionLocation);
+            Assert.Equal("NOR", vm.CompetitionNation);
+            Assert.Equal("2028", vm.CompetitionSeason);
+            Assert.DoesNotContain(EditorKind.Competition, workspace.Session.Edits.Kinds);
+            Assert.Null((await Edit("East")).Error);
+            vm.CompetitionLocation = "My draft";
+            await vm.RefreshSavedDataAsync();
+            Assert.True(vm.HasEditConflict);
+            Assert.Equal("My draft", vm.CompetitionLocation);
+            vm.ResolveEditCommand.Execute("saved");
+            Assert.Equal("East", vm.CompetitionLocation);
+            Assert.DoesNotContain(EditorKind.Competition, workspace.Session.Edits.Kinds);
+        });
+
+    private static async Task WithSelectedRaceAsync(Func<MainViewModel, SeriesWorkspace, string, Task> test)
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var path = Path.Combine(root, "race.ost");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var date = new DateOnly(2026, 12, 1);
+            var series = await workspace.CreateAsync(path, new("Example", "Test", "Test", date, date, "FIN", "2026/27"));
+            await workspace.SaveCompetitionAsync(null, new("Race", "SL", date, Discipline.Slalom, RaceType.Fis, 2, 0, "1234"), series.Revision);
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs { OpenPath = path }, uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.LoadUiPreferences();
+            await vm.OpenSeriesCommand.ExecuteAsync(null);
+            vm.ShowCompetitionsCommand.Execute(null);
+            vm.SelectedCompetition = Assert.Single(vm.Competitions);
+            try { await test(vm, workspace, local); }
+            finally { Assert.True(await vm.PrepareWindowCloseAsync()); }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public async Task AiControlDoesNotLendTheRevisionOfAnotherViewToAnOldEditor()
     {
         var root = AuditFolder();

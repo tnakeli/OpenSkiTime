@@ -56,6 +56,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] private string _categoryMaxYearText = string.Empty;
     [ObservableProperty] private string _categoryGenderText = "Any";
     [ObservableProperty] private string _categoryOrderText = "0";
+    private string _newCategoryOrder = "0";
 
     partial void OnSelectedCategoryRuleChanged(CategoryRuleDetails? value)
     {
@@ -517,7 +518,9 @@ public sealed partial class MainViewModel
         SelectedCategoryRule = null;
         CategoryLabel = CategoryMinYearText = CategoryMaxYearText = string.Empty;
         CategoryGenderText = "Any";
-        CategoryOrderText = CategoryRules.Count.ToString(CultureInfo.InvariantCulture);
+        _newCategoryOrder = CategoryRules.Count.ToString(CultureInfo.InvariantCulture);
+        CategoryOrderText = _newCategoryOrder;
+        PublishOpenEdits();
     }
 
     [RelayCommand]

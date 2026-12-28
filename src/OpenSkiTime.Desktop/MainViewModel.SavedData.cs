@@ -101,7 +101,7 @@ public sealed partial class MainViewModel
         if (!IsCompetitionEditing) { return false; }
         var original = _editingCompetitionId is { } id
             ? Competitions.FirstOrDefault(x => x.Id == id)?.Values : _newCompetitionDefaults;
-        return original is null || CompetitionFields(original, original, apply: false) || SaveCourseToAllRaces || SaveTdToAllRaces;
+        return original is null || CompetitionFields(original, original) || SaveCourseToAllRaces || SaveTdToAllRaces;
     }
 
     private IEnumerable<OpenEdit> OpenEditors()
@@ -247,7 +247,7 @@ public sealed partial class MainViewModel
     private bool CategoryDirty() => SelectedCategoryRule is { } rule
         ? CategoryFields(rule.Values, rule.Values, apply: false)
         : CategoryLabel.Length != 0 || CategoryMinYearText.Length != 0 || CategoryMaxYearText.Length != 0 ||
-            CategoryGenderText != "Any" || (CategoryOrderText != "0" && CategoryOrderText != CategoryRules.Count.ToString(CultureInfo.InvariantCulture));
+            CategoryGenderText != "Any" || CategoryOrderText != _newCategoryOrder;
 
     private bool CategoryFields(CategoryRuleValues a, CategoryRuleValues b, bool apply)
     {
@@ -285,6 +285,7 @@ public sealed partial class MainViewModel
                 else if (dirty) { Conflict(selected.Values.Label, "Keep as a new category", "Removed", NewCategoryRule); }
                 else { NewCategoryRule(); }
             }
+            else if (!dirty) { NewCategoryRule(); }
         }
         var columns = Competitions.Select(x => (x.Id, x.Values.ShortLabel)).ToArray();
         foreach (var row in _allCompetitorRows)
@@ -370,12 +371,12 @@ public sealed partial class MainViewModel
             Field("Start date", FormatDate(a.StartDate), StartDateText, FormatDate(b.StartDate), x => StartDateText = x);
             Field("End date", FormatDate(a.EndDate), EndDateText, FormatDate(b.EndDate), x => EndDateText = x);
         }
-        if (Competitions.SequenceEqual(saved.Competitions)) { return; }
+        // A race without a calendar inherits fields even when its own saved row did not change.
         var selected = _editingCompetitionId;
         if (selected is not null && Competitions.FirstOrDefault(x => x.Id == selected) is { } before)
         {
             if (saved.Competitions.FirstOrDefault(x => x.Id == selected) is { } current)
-            { CompetitionFields(before.Values, current.Values, apply: true); }
+            { CompetitionFields(before.Values, current.Values, saved.Values); }
             else
             {
                 if (CompetitionDirty()) { Conflict(before.Values.ShortLabel, "Keep as a new competition", "Removed", () => IsCompetitionEditing = false); }
@@ -383,6 +384,7 @@ public sealed partial class MainViewModel
                 _editingCompetitionId = null;
             }
         }
+        if (Competitions.SequenceEqual(saved.Competitions)) { return; }
         var desk = DeskCompetition?.Id;
         IsChangingCompetitionPresentation = true;
         try
@@ -402,8 +404,11 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ActiveRaceName));
     }
 
-    private bool CompetitionFields(CompetitionValues a, CompetitionValues b, bool apply)
+    private bool CompetitionFields(CompetitionValues a, CompetitionValues b, SeriesValues? savedSeries = null)
     {
+        var apply = savedSeries is not null;
+        var beforeSeries = _shownSeries?.Values;
+        var afterSeries = savedSeries ?? beforeSeries;
         var dirty = false;
         var id = _editingCompetitionId;
         void Field<T>(string label, T before, T draft, T after, Action<T> assign)
@@ -431,16 +436,16 @@ public sealed partial class MainViewModel
         var right = b.Calendar;
         var oldTd = left?.TechnicalDelegate;
         var nextTd = right?.TechnicalDelegate;
-        Field("Location", left?.Location ?? _shownSeries?.Values.Location ?? "", CompetitionLocation, right?.Location ?? _shownSeries?.Values.Location ?? "", x => CompetitionLocation = x);
-        Field("Nation", left?.Nation ?? _shownSeries?.Values.Nation ?? "", CompetitionNation, right?.Nation ?? _shownSeries?.Values.Nation ?? "", x => CompetitionNation = x);
+        Field("Location", left?.Location ?? beforeSeries?.Location ?? "", CompetitionLocation, right?.Location ?? afterSeries?.Location ?? "", x => CompetitionLocation = x);
+        Field("Nation", left?.Nation ?? beforeSeries?.Nation ?? "", CompetitionNation, right?.Nation ?? afterSeries?.Nation ?? "", x => CompetitionNation = x);
         Field("Category", left?.Category ?? "", CompetitionCalendarCategory, right?.Category ?? "", x => CompetitionCalendarCategory = x);
         Field("Field", CompetitionGenderLabels.Format(left?.Gender), CompetitionGender, CompetitionGenderLabels.Format(right?.Gender), x => CompetitionGender = x);
         Field("TD surname", oldTd?.LastName ?? "", CompetitionTdLastName, nextTd?.LastName ?? "", x => CompetitionTdLastName = x);
         Field("TD first name", oldTd?.FirstName ?? "", CompetitionTdFirstName, nextTd?.FirstName ?? "", x => CompetitionTdFirstName = x);
         Field("TD nation", oldTd?.Nation ?? "", CompetitionTdNation, nextTd?.Nation ?? "", x => CompetitionTdNation = x);
         Field("TD number", oldTd?.Number ?? "", CompetitionTdNumber, nextTd?.Number ?? "", x => CompetitionTdNumber = x);
-        Field("Season", Number(left?.Season ?? FisSeason.FromSeries(Season, a.Date)), CompetitionSeason,
-            Number(right?.Season ?? FisSeason.FromSeries(Season, b.Date)), x => CompetitionSeason = x);
+        Field("Season", Number(left?.Season ?? FisSeason.FromSeries(beforeSeries?.Season ?? Season, a.Date)), CompetitionSeason,
+            Number(right?.Season ?? FisSeason.FromSeries(afterSeries?.Season ?? Season, b.Date)), x => CompetitionSeason = x);
         if (apply && left != right)
         {
             _competitionCalendarRaceId = right?.RaceId;

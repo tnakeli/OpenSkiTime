@@ -55,7 +55,7 @@ If separate fields share a run number, use the `list` ID from `startlists.list` 
 
 Timing shows a forerunner by letter, with a null bib. A clock impulse without a matching starter also has a null bib. Audit search marks forerunners with `isForerunner`. Report checks use the field of the draft, or all fields for mixed or unspecified drafts. An interrupted earlier capture remains visible in `report.missing` during a later capture. A read during a switch may return `conflict` until the new run is visible.
 
-While a competition is selected in the Live panel, a client cannot redirect that competition, remove it or replace it with test data. This includes changes through a FIS calendar merge or a second window. Close the panel before changing the codex, race type, date, discipline, field or FIS identity. The empty `.live.lock` file next to the event holds no race data and can stay there after closing. Only the event file is needed for transfer.
+While a competition is selected in the Live panel, a client cannot redirect that competition, remove it or replace it with test data. This includes changes through a FIS calendar merge, a copied technical delegate or a second window. Close the panel before changing the codex, race type, date, discipline, field or FIS identity. If the destination changed just before opening Live, review the updated competition and open Live again. The empty `.live.lock` file next to the event holds no race data and can stay there after closing. Only the event file is needed for transfer.
 
 ## Open, create, back up or close an event
 
