@@ -1330,6 +1330,314 @@ Run or pause the visible training clock.
 - `--list` (Text, required) Start list ID from startlists.list. Use it to distinguish two fields with the same run number.
 - `--enabled` (YesNo, required) Use true to enable or false to disable.
 
+## `results.create`
+
+Create or reuse the immutable XML revision of the completed FIS race.
+
+**Change** · `openskitime results create`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID. Read results.files for its XML revision.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from results.show, results.files or results.penalty for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+
+## `results.export`
+
+Export a saved results revision to a new XML file.
+
+**Change** · `openskitime results export`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from results.show, results.files or results.penalty for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--revision` (WholeNumber, required, min 1) Exact saved XML revision from results.files.
+- `--path` (Text, required) Absolute local path ending in .xml.
+
+## `results.replace`
+
+Replace an existing XML file with a saved results revision.
+
+**Approval** · `openskitime results replace`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from results.show, results.files or results.penalty for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--revision` (WholeNumber, required, min 1) Exact saved XML revision from results.files.
+- `--path` (Text, required) Absolute local path ending in .xml.
+
+## `results.test`
+
+Send results to FIS in test mode only. A simulation changes the codex on a copy.
+
+**Change** · `openskitime results test`
+
+**Response** · Operation ID. Use requests.wait for the submission ID, mode and initial counts. An unknown outcome must be checked in OpenSkiTime. Never repeat the upload.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from results.show, results.files or results.penalty for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--scenario` (Choice, required, ValidateOnly / SimulateSuccess / SimulateNoPermission) Choose validation or a simulated FIS response.
+
+## `results.send`
+
+Send official results to FIS for storage and processing.
+
+**Approval** · `openskitime results send`
+
+**Response** · Operation ID. Use requests.wait for the submission ID, mode and initial counts. An unknown outcome must be checked in OpenSkiTime. Never repeat the upload.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from results.show, results.files or results.penalty for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+
+## `fis.submission`
+
+Check a submission ID at FIS without uploading anything.
+
+**Change** · `openskitime fis submission`
+
+**Response** · Operation ID. Use requests.wait then lookups.show for mode and processing counts.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--submission` (Text, required) FIS submission UUID.
+
+## `report.settings`
+
+Inspect saved timing report defaults on this computer.
+
+**Read** · `openskitime report settings`
+
+**Response** · Equipment, connections, officials and whether their contact details are filled in.
+
+## `report.homologations`
+
+Refresh the FIS timing equipment catalogue on this computer.
+
+**Change** · `openskitime report homologations`
+
+**Response** · Operation ID. Use requests.wait and lookups.show for model numbers, categories and validity.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+
+## `report.configure`
+
+Edit a saved timing report default on this computer. Use report.refresh to bring settings into a draft.
+
+**Change** · `openskitime report configure`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from report.settings in this application instance.
+- `--row` (Choice, required, TimerA / TimerB / StartDevice / StartClock / FinishCellsA / FinishCellsB / TimerStartA / TimerStartB / ChiefOfTiming / Timekeeper / ConnectionA / ConnectionB / Voice) Equipment, person or connection.
+- `--field` (Choice, optional, Brand / Model / Serial / Homologation / FirstName / LastName / Nation / Email / Phone / Company / Number) Field to change. Omit for a connection, a catalogue selection or clearing an equipment row.
+- `--value` (Text, optional) New value. Connections use Cable, Radio, LAN, WLAN, Mobile, USB or Other.
+- `--clear` (YesNo, optional) Explicitly clear a field or an entire equipment row.
+- `--operation` (Text, optional) Completed report.homologations lookup.
+- `--item` (WholeNumber, optional, min 1) Catalogue row from lookups.show. Keeps the serial number.
+
+## `report.receipt`
+
+Read one receipt image locally without saving it or accepting any times.
+
+**Change** · `openskitime report receipt`
+
+**Response** · Operation ID. Use requests.wait then lookups.show to inspect matches before report.apply.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from report.missing for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--role` (Choice, required, B / HandStart / HandFinish) Clock being read.
+- `--tolerance-ms` (WholeNumber, optional, min 1, max 60000) Maximum difference from A in milliseconds. Defaults to 1000 for B and 2000 for hand time.
+- `--path` (Text, required) Absolute local path to a PNG, JPEG, BMP or TIFF image up to 20 MB.
+
+## `report.device`
+
+Read a device temporarily for up to 90 seconds without changing capture settings. Stop early with report.stop.
+
+**Change** · `openskitime report device`
+
+**Response** · Operation ID. Use requests.wait then lookups.show to inspect matches before report.apply.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from report.missing for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--role` (Choice, required, B / HandStart / HandFinish) Clock being read.
+- `--tolerance-ms` (WholeNumber, optional, min 1, max 60000) Maximum difference from A in milliseconds. Defaults to 1000 for B and 2000 for hand time.
+- `--source` (Choice, required, TimyUsb / Mt1Serial / AlgeResults / ReplayFile) Device or raw timing file.
+- `--date` (Date, optional) Device date. Defaults to the race day.
+- `--channel` (WholeNumber, optional, min 0, max 8) Start or hand channel, default 0.
+- `--finish-channel` (WholeNumber, optional, min 0, max 8) B finish channel, default 1.
+- `--usb-id` (Text, optional) Timy ID from devices.list.
+- `--port` (Text, optional) MT1 COM port.
+- `--baud-rate` (WholeNumber, optional) MT1 baud rate, default 38400.
+- `--account-from` (Text, optional) Role with a saved ALGE Results account from devices.list.
+- `--device-id` (Text, optional) Start or hand device ID from devices.fetch.
+- `--finish-device` (Text, optional) Optional separate ALGE Results finish device ID.
+- `--path` (Text, optional) Absolute local path to raw ALGE ASCII.
+
+## `report.stop`
+
+Finish a one-time report device read and match its observations.
+
+**Change** · `openskitime report stop`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--operation` (Text, required) Operation ID of the temporary read.
+
+## `report.apply`
+
+Apply only the selected evidence matches to the unchanged draft, without confirming them.
+
+**Change** · `openskitime report apply`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from report.missing for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--operation` (Text, required) Operation ID of the temporary read.
+- `--items` (Text, required) Comma-separated match numbers from lookups.show, including any replacements.
+
+## `report.refresh`
+
+Refresh the draft from saved A timing, supporting clocks, race details and local report settings.
+
+**Change** · `openskitime report refresh`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from report.missing for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+
+## `report.time`
+
+Enter or clear a B, hand or synchronization time. A client entry is always unconfirmed.
+
+**Change** · `openskitime report time`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from report.missing for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--field` (Choice, required, BStart / BFinish / HandStart / HandFinish / Sync / HandSync / SyncCheckA / SyncCheckB / SyncCheckAStart / SyncCheckBStart) Specify run and bib only for B or hand sample times.
+- `--run` (WholeNumber, optional, min 1, max 99) The run number.
+- `--bib` (WholeNumber, optional, min 1, max 99999) The bib number.
+- `--time` (Text, optional) HH:mm:ss with up to seven decimals. Omit only with clear.
+- `--clear` (YesNo, optional) Explicitly remove the selected value.
+
+## `report.edit`
+
+Set the timing level or edit a run comment.
+
+**Change** · `openskitime report edit`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from report.missing for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--level` (WholeNumber, optional, min 0, max 4) FIS timing level.
+- `--run` (WholeNumber, optional, min 1, max 99) The run number.
+- `--comment` (Text, optional) Comment for the given run.
+- `--clear` (YesNo, optional) Explicitly remove the selected value.
+
+## `report.replacement`
+
+Explain or remove a replacement for a missed A time.
+
+**Change** · `openskitime report replacement`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from report.missing for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--run` (WholeNumber, required, min 1, max 99) The run number.
+- `--bib` (WholeNumber, required, min 1, max 99999) The bib number.
+- `--reason` (Text, optional) Why A was missed.
+- `--source` (Choice, optional, System B / Manual) Replacement used.
+- `--clear` (YesNo, optional) Explicitly remove the selected value.
+
+## `report.create`
+
+Create timing report XML. The operator must verify the exact times and certify the report in OpenSkiTime.
+
+**ApprovalAlways** · `openskitime report create`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID. Read report.files for its XML revision.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from report.missing for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+
+## `report.test`
+
+Create and test the timing report at FIS in test mode only. The operator must verify the exact times and certify the report in OpenSkiTime.
+
+**ApprovalAlways** · `openskitime report test`
+
+**Response** · Operation ID. Use requests.wait for the submission. Check unknown outcomes in OpenSkiTime before any new send.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from report.missing for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--scenario` (Choice, required, ValidateOnly / SimulateSuccess / SimulateNoPermission) Validation or simulated response.
+
+## `report.send`
+
+Create and send the official timing report to FIS. The operator must verify the exact times and certify the report in OpenSkiTime.
+
+**ApprovalAlways** · `openskitime report send`
+
+**Response** · Operation ID. Use requests.wait for the submission. Check unknown outcomes in OpenSkiTime before any new send.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from report.missing for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+
+## `report.export`
+
+Export a certified timing report to a new XML file.
+
+**ApprovalAlways** · `openskitime report export`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from report.missing for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--revision` (WholeNumber, required, min 1) XML revision of the current certified draft from report.files.
+- `--path` (Text, required) Absolute local path ending in .xml.
+
+## `report.replace`
+
+Replace an existing XML file with a certified timing report.
+
+**ApprovalAlways** · `openskitime report replace`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from report.missing for this race in this application instance.
+- `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
+- `--revision` (WholeNumber, required, min 1) XML revision of the current certified draft from report.files.
+- `--path` (Text, required) Absolute local path ending in .xml.
+
 ## `series.show`
 
 Shows the open event series.
@@ -1569,7 +1877,7 @@ Lists the FIS result files (XML) saved for a race.
 
 **Read** · `openskitime results files`
 
-**Response** · Revision, file name, when and by whom it was saved, its penalty, and whether it still matches the present results.
+**Response** · Revision, file name, approval, penalty, whether current, and recent FIS submission IDs, modes and outcomes.
 
 - `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
 

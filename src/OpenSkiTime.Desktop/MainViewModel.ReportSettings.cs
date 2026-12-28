@@ -37,10 +37,10 @@ public sealed partial class MainViewModel
         if (_reportSettingsLoaded) { return; }
         _reportSettingsLoaded = true;
         try { _reportDefaults = _reportDefaultsStore.Load(); LoadReportDefaultsEditors(_reportDefaults); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or DomainValidationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or DomainValidationException or SeriesConflictException)
         { ReportDefaultsStatus = "Defaults could not be loaded: " + ex.Message; }
         try { if (_timingDeviceCache.Load() is { } catalogue) { ShowTimingDeviceCatalogue(catalogue); } }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or DomainValidationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or DomainValidationException or SeriesConflictException)
         { TimingDeviceCatalogueStatus = ex.Message; }
     }
 
@@ -67,12 +67,12 @@ public sealed partial class MainViewModel
             }
             UseReportDefaults(_reportDefaultsStore.Save(WithReportDevices(new() { ChiefOfTiming = ReportDefaultChief.Values,
                 Timekeeper = ReportDefaultTimekeeper.Values, ConnectionA = ReportDefaultConnectionA,
-                ConnectionB = ReportDefaultConnectionB, Voice = ReportDefaultVoice }, devices)));
+                ConnectionB = ReportDefaultConnectionB, Voice = ReportDefaultVoice }, devices), _reportDefaults));
             RecordDesktopAction("preferences.timingReport");
             LoadReportDefaultsEditors(ReportDefaults);
             ReportDefaultsStatus = "Saved. Timing reports use the equipment and officials from Settings.";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DomainValidationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DomainValidationException or SeriesConflictException)
         { ReportDefaultsStatus = "Not saved: " + ex.Message; }
     }
 
@@ -125,9 +125,9 @@ public sealed partial class MainViewModel
         }
         if (filled.Count != 0)
         {
-            try { UseReportDefaults(_reportDefaultsStore.Save(WithReportDevices(saved, devices))); RecordDesktopAction("preferences.reportDevices"); }
+            try { UseReportDefaults(_reportDefaultsStore.Save(WithReportDevices(saved, devices), saved)); RecordDesktopAction("preferences.reportDevices"); }
             // The timing settings themselves are saved; the next change tries this again.
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DomainValidationException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DomainValidationException or SeriesConflictException)
             { return " Timing report equipment was not updated: " + ex.Message; }
             // Only these rows: other equipment and people may be half edited.
             foreach (var row in filled) { ReportDefaultDevices[row].Load(devices[row]); }

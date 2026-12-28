@@ -122,8 +122,20 @@ public partial class DesktopWorkflowTests
                 var accepted = (await workspace.ReadTimingReportAsync(competition.Id))!.Values;
                 Assert.Equal(4, accepted.Associations.Length);
                 Assert.Equal(3, accepted.Associations.Count(x => x.Role == TimingReportImageRole.B));
-                Assert.All(accepted.Associations, x => Assert.True(x.Stamp.Verified));
-                Assert.All(accepted.Associations.Where(x => x.Role == TimingReportImageRole.B), x => Assert.Equal("manual", x.Stamp.SourceReference));
+                var typed = Assert.Single(accepted.Associations, x => x.Role == TimingReportImageRole.HandStart).Stamp;
+                Assert.Equal(ReportTimeMethod.Operator, ReportTimes.SourceOf(typed).Method);
+                Assert.False(typed.Verified); // Accepting B readings cannot confirm an unrelated hand time.
+                Assert.Null(ReportTimes.SourceOf(typed).ConfirmedAt);
+                Assert.All(accepted.Associations.Where(x => x.Role == TimingReportImageRole.B), x =>
+                {
+                    Assert.True(x.Stamp.Verified);
+                    var source = ReportTimes.SourceOf(x.Stamp);
+                    Assert.Equal(ReportTimeMethod.Receipt, source.Method);
+                    Assert.StartsWith("sha256:", source.Evidence, StringComparison.Ordinal);
+                    Assert.Equal(workspace.Session.Operator, source.EnteredBy);
+                    Assert.Equal(source.EnteredBy, source.ConfirmedBy);
+                    Assert.NotNull(source.ConfirmedAt);
+                });
                 Assert.False(accepted.Reviewed); Assert.False(accepted.CertifyFis);
                 Assert.Equal(originalResults, TimingReplay.Restore(await workspace.ReadTimingAsync(list.Id), new AlgeDecoderFactory()).Results.Select(x => x.Hundredths));
                 await vm.LoadTimingReportCommand.ExecuteAsync(null);

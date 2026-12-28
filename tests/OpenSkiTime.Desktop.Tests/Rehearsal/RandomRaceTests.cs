@@ -68,7 +68,8 @@ public sealed class RandomRaceTests
                 // The event files are compared by the tables and columns that the earlier version had.
                 var older = await File.ReadAllBytesAsync(Path.Combine(folder, name, EventFile));
                 var baseline = EventFileText.Read(older, version: recording.Script.Version);
-                var text = RaceReference.Differences(baseline.Text, EventFileText.Read(file, older).Text);
+                var current = baseline.HasHistoryTables ? EventFileText.Read(file, older) : EventFileText.ReadAgainstSchemaFive(file, older);
+                var text = RaceReference.Differences(baseline.Text, current.Text);
                 if (text.Length > 0) { throw new RaceDiffersException("The event file is not as before:\n" + text); }
                 var others = OtherParts(now, baseline, folder);
                 if (RaceReplay.Differences(others, folder) is { Length: > 0 } differences) { throw new RaceDiffersException(differences); }

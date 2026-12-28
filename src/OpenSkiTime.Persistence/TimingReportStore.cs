@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -183,6 +184,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
         if (row.Revision != draftRevision) { throw new DomainValidationException("Timing report changed; review the latest draft."); }
         var draft = Report(row).Values;
         var competition = await db.Competitions.SingleAsync(x => x.Id == competitionId, ct);
+        if (competition.RaceType != RaceType.Fis) { throw new DomainValidationException("Only a FIS competition can have timing report XML."); }
         var discipline = competition.Discipline switch { Discipline.Downhill => "DH", Discipline.SuperG => "SG", Discipline.GiantSlalom => "GS", Discipline.Slalom => "SL", _ => "" };
         if (draft.Header.Date != competition.Date || draft.Header.Discipline != discipline || draft.Header.Codex != competition.FisCode)
         { throw new DomainValidationException("Race metadata changed. Refresh the timing report header before approving."); }
@@ -234,17 +236,43 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
             // Readiness first, for every run: the operator learns what blocks the timing before any missing report field.
             var snapshots = RestoreReportSnapshots(sources, decoders);
             TimingReportReadiness.Evaluate(snapshots.Select(x => (x.Source.List.Plan.RunNumber, x.Snapshot))).ThrowIfBlocked();
+            var client = context.Origin.Channel is ChangeChannel.Cli or ChangeChannel.Mcp;
+            if (client)
+            {
+                if (context.Target?.ApprovedAt is not { } at || request.At != at || request.ApprovedBy != context.Operator ||
+                    request.Review is not { } review || review.DraftRevision != row.Revision || review.DraftHash != ReportReview.Digest(draft))
+                { throw new SeriesConflictException(); }
+                // Validate the exact sample-to-evidence links before propagating the confirmations into the samples.
+                await VerifyReportEvidenceAsync(db, draft, snapshots, decoders, ct);
+                draft = ReportTimes.Confirm(draft, context.Operator, at) with { Reviewed = true, CertifyFis = true };
+                var json = JsonSerializer.Serialize(draft);
+                if (json.Length > 2_000_000) { throw new DomainValidationException("Timing report data is too large."); }
+                db.Add(new TimingReportRow { CompetitionId = request.CompetitionId, Revision = ++draftRevision, ValuesJson = json,
+                    SavedAt = at, Operator = context.Operator, Reason = $"Verified and certified draft {row.Revision} · XML SHA-256 {review.XmlHash}" });
+            }
             var xml = TimingReportXml.Create(draft, request.SoftwareVersion);
-            await VerifyReportEvidenceAsync(db, draft, snapshots, decoders, ct);
-            // The latest revision is exactly this XML for the same timing: it is the revision to use again.
+            if (client)
+            {
+                if (request.Review!.XmlHash != Convert.ToHexString(SHA256.HashData(xml))) { throw new SeriesConflictException(); }
+            }
+            else { await VerifyReportEvidenceAsync(db, draft, snapshots, decoders, ct); }
+            // A card gets its own approval linked to the confirmed draft, even when only provenance changed.
             var newest = await db.Set<ApprovedTimingReportRow>().AsNoTracking().Where(x => x.CompetitionId == request.CompetitionId)
                 .OrderByDescending(x => x.Revision).FirstOrDefaultAsync(ct);
-            if (newest is not null && newest.SourceFingerprint == draft.SourceFingerprint && newest.Xml.AsSpan().SequenceEqual(xml)) { return Approval(newest); }
+            ApprovedTimingReport Use(ApprovedTimingReportRow saved)
+            {
+                var approval = Approval(saved);
+                context.Dispatch?.Bind(approval);
+                return approval;
+            }
+            if (!client && newest is not null && newest.DraftRevision == draftRevision &&
+                newest.SourceFingerprint == draft.SourceFingerprint && newest.Xml.AsSpan().SequenceEqual(xml))
+            { return Use(newest); }
             var approved = new ApprovedTimingReportRow { Id = _environment.NewId(), CompetitionId = request.CompetitionId,
                 Revision = (await db.Set<ApprovedTimingReportRow>().Where(x => x.CompetitionId == request.CompetitionId).MaxAsync(x => (int?)x.Revision, ct) ?? 0) + 1,
                 DraftRevision = draftRevision, SourceFingerprint = draft.SourceFingerprint, ApprovedAt = request.At,
                 ApprovedBy = request.ApprovedBy.Trim(), XmlFileName = TimingReportXml.FileName(draft), Xml = xml };
-            db.Add(approved); return Approval(approved);
+            db.Add(approved); return Use(approved);
         }, request.ExpectedSeriesRevision, ct);
         return saved.Value;
         }

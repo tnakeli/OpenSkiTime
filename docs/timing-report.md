@@ -42,6 +42,8 @@ In **Times**, click **Read B…**, **Hand start…** or **Hand finish…** on th
 
 Closing or cancelling discards everything read in the dialog: images, OCR text, device packets and proposals. Switching the input also discards the other input's unaccepted data. Reading and previewing write nothing to the series database; only accepted report values and their audit history are saved.
 
+The report records how each B, hand or synchronization time was obtained, the source reference if one exists, who entered it and any operator confirmation. An accepted image reading keeps a hash of the image and a reference to the reading. No photograph is saved. Accepting selected readings confirms only those readings.
+
 ### Image / OCR
 
 Only printed ALGE timing receipts (rows such as `  12 C1M 13:57:14.14` or `123 C0 12:44:32.6927`) are in scope; screen photographs and handwriting are not recognized. OCR runs locally with the bundled recognition model. No race image is sent to an online recognition service.
@@ -72,7 +74,9 @@ Press **Connect / Read**, let the device send its timestamps (request memory out
 
 ## Export and FIS test transmission
 
-Results and Timing report use the single key at **Settings > API keys**. The API uses endpoint-specific authentication headers internally. Equipment lookup and submission do not require a second secret. XML uploads require the appropriate FIS account permissions.
+Results and Timing report use the FIS Member Section token in **Settings > API keys** for XML uploads. Equipment lookup uses the separate FIS API key. Both stay on this computer. XML uploads require the appropriate FIS account permissions.
+
+**CLI and MCP.** Local tools can prepare drafts and propose times. The operator must approve each request to create, test or send the XML, even with optional approvals off. Check the source counts and individual agent times in the approval card. Approving confirms the evidence and certifies the exact report. When sending, this same approval covers the upload. A change to the draft, even to a source alone, invalidates the card. The local tool receives the submission identifier and status without the raw FIS response. See [timing report commands](ai-control.md#timing-reports).
 
 **Save to XML** writes the exact stored XML revision (creating it first when needed) and suggests a `-timing-report.xml` suffix to avoid overwriting an exported result file. Approved XML uses line feeds on every operating system, like the result XML, so its bytes do not depend on where it was approved. Exports (approved XML, start list TSV and print HTML) are written to a temporary file beside the destination and then moved over it: a failed write leaves the previous file or none, never a truncated file. API submission uses the prescribed NSA/codex filename from the immutable revision. **Send XML - test mode** submits only that saved revision; it cannot publish official results. **Check FIS status** resumes using the persisted submission UUID after reopening the file. **Stop FIS check** cancels waiting without issuing another upload. Transport acceptance and completed FIS processing are separate states. An uncertain network result is not automatically retried as a new upload.
 
@@ -84,7 +88,7 @@ The supplied XML description labels one `Allresults` attribute `System`, while i
 
 Report editing and receipt import are available throughout the race: before starts, with racers on course, during pauses and between runs. A, B and hand clocks can remain connected; report preparation never requires a completed run or disconnection. Receipt recognition runs in memory while timing input continues through its durable capture queue. XML approval separately requires complete timing results, resolved capture history and all mandatory reviewed evidence; the current clocks may remain connected during approval.
 
-Raw auxiliary packets, manual changes, report revisions and submission history travel with the `.ost` database and its backups. Reusable preferences and credentials remain separate. Current development format `/4` creates new series files directly; incompatible older files are rejected unchanged, without migrations.
+Raw auxiliary packets, manual changes, report revisions and submission history travel with the `.ost` database and its backups. Reusable preferences and credentials remain separate. Opening a supported older series creates a backup before the upgrade. An old manual timestamp keeps an unknown source because the earlier format did not distinguish a typed time from an accepted receipt.
 
 The recognition adapter is isolated from domain calculations. The first build downloads the pinned Apache-2.0 PaddleOCR PP-OCRv4 recognition model (ONNX conversion by RapidOCR), verifies its SHA-256 and copies it to the `models` folder beside the application. Subsequent cached builds and runtime recognition work offline. Keep the `models` folder and the native ONNX Runtime and OpenCV libraries with the application. On Windows the native libraries require the Microsoft Visual C++ 2015-2022 x64 runtime. Linux recognition/device packaging remains unverified.
 

@@ -13,10 +13,12 @@ public sealed class TimingReportDefaultsStore(string? directory = null)
         ? Normalize(JsonSerializer.Deserialize<TimingReportDefaults>(File.ReadAllText(_path))
             ?? throw new IOException("Timing report defaults are unreadable.")) : new();
 
-    public TimingReportDefaults Save(TimingReportDefaults defaults)
+    public TimingReportDefaults Save(TimingReportDefaults defaults, TimingReportDefaults? expected = null)
     {
         var valid = Normalize(defaults);
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        using var guard = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        if (expected is not null && Load() != expected) { throw new SeriesConflictException(); }
         var temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try { File.WriteAllText(temporary, JsonSerializer.Serialize(valid)); File.Move(temporary, _path, overwrite: true); }
         finally { if (File.Exists(temporary)) { File.Delete(temporary); } }

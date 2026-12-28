@@ -46,7 +46,7 @@ public sealed partial class MainViewModel
             if (timingPreferencesStore is null || IsTimingBusy || _openingTimingRun || !TimingListeningTask.IsCompleted ||
                 !BackupClockTask.IsCompleted || !HandClockTask.IsCompleted || !TimyIdentificationTask.IsCompleted ||
                 _signalMonitor is not null || _backupSignalMonitor is not null || _handSignalMonitor is not null ||
-                IsReportDeviceReading || !_reportDeviceStopping.IsCompleted || !ReportDeviceReadTask.IsCompleted ||
+                _clientReportRead is not null || IsReportDeviceReading || !_reportDeviceStopping.IsCompleted || !ReportDeviceReadTask.IsCompleted ||
                 workspace.Timing?.IsActive == true || workspace.Auxiliary?.IsActive == true ||
                 Enum.GetValues<CaptureRole>().Select(Capture.RoleStatus).Any(x =>
                     x.Receiving || x.Connecting || x.Stopping || x.SwitchPending || x.Fault || x.Pending != 0))

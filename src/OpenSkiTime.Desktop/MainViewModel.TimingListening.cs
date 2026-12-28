@@ -46,6 +46,7 @@ public sealed partial class MainViewModel
             AuxiliaryTimingRole.B => _backupSimulator = new(),
             _ => _handSimulators[role.Value] = new()
         };
+        CheckReportEndpoint(device.Options);
         if (device.SavedCredentialsOnly) { CheckClientReplay(device.Connection); }
         // Client connections cannot consume a password being edited, change Remember or touch the operator's session cache.
         return TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp,
@@ -345,6 +346,7 @@ public sealed partial class MainViewModel
                     try
                     {
                         // A printed device memory must not show old times as the latest signal.
+                        CheckReportEndpoint(device.Options);
                         if (_clientSignalMonitor) { CheckClientReplay(device.Connection); }
                         inputs.Add(new(TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp,
                             _clientSignalMonitor ? SavedAlgePassword : AlgePassword, TimyName, live: true),

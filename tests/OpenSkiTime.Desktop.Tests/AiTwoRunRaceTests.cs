@@ -223,13 +223,15 @@ public partial class DesktopWorkflowTests
             return JsonSerializer.Deserialize<JsonElement>(response!).GetProperty("result");
         }
 
-        public async Task<ControlReply> CallAsync(string command, object arguments)
+        public async Task<ControlReply> CallAsync(string command, object arguments, bool expectApproval = false)
         {
             string body;
             if (_server is not null)
             {
                 var definition = CommandCatalogue.Find(command)!;
-                var name = definition.Risk == RiskClass.Read ? "run_read" : command == "timing.undo" ? "undo_change" :
+                var name = definition.Risk == RiskClass.Read ? "run_read" :
+                    definition.Risk is RiskClass.Approval or RiskClass.ApprovalAlways ? "run_with_approval" :
+                    command == "timing.undo" ? "undo_change" :
                     CommandCatalogue.IsTimingCorrection(command) ? "correct_timing" : definition.Area == "timing" ? "control_timing" : "run_change";
                 var result = await Rpc("tools/call", new { name, arguments = name == "undo_change" ? arguments : new { command, arguments } });
                 body = result.GetProperty("content")[0].GetProperty("text").GetString()!;
@@ -250,12 +252,14 @@ public partial class DesktopWorkflowTests
                     var errors = process.StandardError.ReadToEndAsync(_timeout.Token);
                     await process.WaitForExitAsync(_timeout.Token);
                     body = await output;
-                    Assert.True(process.ExitCode == 0, command + " " + await errors + body);
+                    Assert.True(process.ExitCode == (expectApproval ? ControlErrors.ExitCode(ControlErrors.ApprovalRequired) : 0),
+                        command + " " + await errors + body);
                 }
                 finally { if (!process.HasExited) { process.Kill(); } }
             }
             var reply = JsonSerializer.Deserialize(body, ControlJson.Default.ControlReply)!;
-            Assert.True(reply.Error is null && reply.Result is not null, command + " " + body);
+            if (expectApproval) { Assert.True(reply.Error?.Code == ControlErrors.ApprovalRequired, command + " " + body); }
+            else { Assert.True(reply.Error is null && reply.Result is not null, command + " " + body); }
             return reply;
         }
 

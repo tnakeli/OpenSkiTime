@@ -116,6 +116,9 @@ public partial class DesktopWorkflowTests
             var startStamp = accepted.Values.Associations.Single(x => x.Role == TimingReportImageRole.B && x.Channel == 0
                 && x.Stamp.Ticks == date.ToDateTime(new TimeOnly(12, 0)).Ticks + 123_000).Stamp;
             Assert.Equal(4, startStamp.Precision); Assert.True(startStamp.Verified);
+            Assert.Equal(ReportTimeMethod.DeviceRead, ReportTimes.SourceOf(startStamp).Method);
+            Assert.StartsWith("device:", ReportTimes.SourceOf(startStamp).Evidence, StringComparison.Ordinal);
+            Assert.NotNull(ReportTimes.SourceOf(startStamp).ConfirmedAt);
             Assert.Equal("Operator verified device import (Replay file, b-clock.txt): " + vm.ReportChangeReason, accepted.Reason);
             Assert.Empty((await workspace.Auxiliary!.ReadAsync(list.Id)).Packets);
             Assert.Equal(preferenceFiles, SnapshotFiles(preferences));

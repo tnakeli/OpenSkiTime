@@ -196,9 +196,7 @@ public sealed partial class MainViewModel
     {
         if (_reportDraft is null) { return; }
         var date = _reportDraft.Header.Date;
-        var evidence = images.SelectMany(image => image.RecognizedText.Split('\n').SelectMany((line, index) =>
-            TimingEvidenceMatching.ParseLine($"image:{image.Id:D}:{index}", line, date,
-                image.Role == TimingReportImageRole.B ? null : image.Role == TimingReportImageRole.HandStart ? 0 : 1))).ToArray();
+        var evidence = images.SelectMany(image => Application.ReportEvidence.Parse(image, date)).ToArray();
         if (!await PreviewReportEvidenceCoreAsync(evidence, ImageImportProvenance)) { return; }
         ReportImportStatus = $"{images.Length} image(s) in memory; {evidence.Length} timestamp(s) read; {ReportImportPreview.Count(x => x.CanAccept)} report timestamps matched. Check selected timestamps before pressing OK. Unmatched fields remain unchanged.";
         var disputed = images.Sum(image => image.RecognizedText.Split('\n')
@@ -272,9 +270,12 @@ public sealed partial class MainViewModel
             foreach (var row in ReportImportPreview.Where(x => x.Accept && x.Stamp is not null))
             {
                 var existing = assignments.FindIndex(x => x.Run == row.Run && x.Bib == row.Bib && x.Channel == row.Channel && x.Role == row.Role);
-                if (existing >= 0 && assignments[existing].Stamp.Ticks == row.Stamp!.Ticks
-                    && assignments[existing].Stamp.Precision == row.Stamp.Precision && assignments[existing].Stamp.Verified) { continue; }
-                var replacement = new TimingReportAssociation(row.Run, row.Bib, row.Channel, row.Role, row.Stamp! with { Verified = true, SourceReference = "manual" });
+                var source = row.ImageId is { } id && ReportImages.FirstOrDefault(image => image.Id == id) is { } image
+                    ? ReportTimes.Receipt(row.Stamp!, image, Operator)
+                    : ReportTimes.DeviceRead(row.Stamp!, Operator);
+                if (existing >= 0 && ReportTimes.SameReading(assignments[existing].Stamp, source)) { continue; }
+                var replacement = new TimingReportAssociation(row.Run, row.Bib, row.Channel, row.Role,
+                    ReportTimes.Confirm(source, Operator, Clock.GetUtcNow()));
                 if (existing >= 0) { assignments[existing] = replacement; } else { assignments.Add(replacement); }
                 count++;
             }
@@ -283,11 +284,7 @@ public sealed partial class MainViewModel
                 if (!ReportImportPreview.Any(x => x.Accept && x.CanAccept)) { throw new DomainValidationException("Select at least one matched timestamp."); }
                 ClearReportPreview(); ReportStatus = "Selected timestamps are already present."; SetStatus(ReportStatus); return;
             }
-            TimingReportBib Sample(int run, TimingReportBib sample)
-            {
-                TimingReportStamp? Find(TimingReportImageRole role, int channel) => assignments.FirstOrDefault(x => x.Run == run && x.Bib == sample.Bib && x.Role == role && x.Channel == channel)?.Stamp;
-                return sample with { BStart = Find(TimingReportImageRole.B, 0), BFinish = Find(TimingReportImageRole.B, 1), HandStart = Find(TimingReportImageRole.HandStart, 0), HandFinish = Find(TimingReportImageRole.HandFinish, 1) };
-            }
+            TimingReportBib Sample(int run, TimingReportBib sample) => ReportPreparation.Sample(run, sample, assignments);
             var accepted = current with { Associations = assignments.ToArray(), Reviewed = false, CertifyFis = false,
                 Runs = current.Runs.Select(r => r with { First = Sample(r.Run, r.First), Last = Sample(r.Run, r.Last) }).ToArray() };
             await workspace.ApplyTimingReportImportAsync(accepted, _importSeriesRevision,

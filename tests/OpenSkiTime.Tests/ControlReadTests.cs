@@ -82,7 +82,7 @@ public sealed class ControlReadTests : IDisposable
                 source = "HandTime", time = "10:00:00.15", reason = "Missing start" },
             ["timing.timestamps"] = run, ["timing.clocks"] = null, ["devices.list"] = null,
             ["raceinfo.show"] = race, ["results.show"] = race, ["results.penalty"] = race, ["results.files"] = race,
-            ["report.show"] = race, ["report.missing"] = race, ["report.files"] = race,
+            ["report.settings"] = null, ["report.show"] = race, ["report.missing"] = race, ["report.files"] = race,
             ["pdf.status"] = race, ["live.status"] = null, ["announcements.list"] = race,
             ["audit.search"] = new { changed_by = "desktop" }, ["audit.show"] = new { record }
         };
@@ -97,7 +97,7 @@ public sealed class ControlReadTests : IDisposable
                 Assert.Equal(ControlErrors.Blocked, answer.Error!.Code);
                 continue;
             }
-            if (name is "timing.eet-preview" or "results.penalty" or "import.preview" or "backups.settings" or "categories.preset" or "copy.preview" or
+            if (name is "timing.eet-preview" or "results.penalty" or "import.preview" or "report.settings" or "backups.settings" or "categories.preset" or "copy.preview" or
                 "skialp.preview" or "lookups.show" or "points.search" or "points.preview" or "startlists.preview")
             { Assert.Equal(ControlErrors.Blocked, (await Send(name, args)).Error!.Code); continue; }
             var result = await Read(name, args);

@@ -29,7 +29,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
     IControlAuditReader audit, Func<string, DesktopStatus> desktop,
     Func<PdfReportSource, PdfReportDescriptor, PdfReportStatus> pdfStatus, Func<ChangeRequests?>? changes = null,
     ControlFiles? files = null, ControlPreferences? preferences = null, SkiAlpProControl? skiAlpPro = null,
-    ControlPoints? points = null, ControlDevices? devices = null) : IControlDispatcher
+    ControlPoints? points = null, ControlDevices? devices = null, ControlReports? reports = null) : IControlDispatcher
 {
     internal ControlDevices Devices => devices ?? throw new ControlException(ControlErrors.Blocked, "Device settings are unavailable.");
     internal ControlPoints Points => points is not null && changes?.Invoke() is not null ? points
@@ -85,6 +85,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
             return query.Answer(backup);
         }
         if (query.Name == "series.recent") { return query.Answer(new { files = desktop(query.Name).RecentFiles }); }
+        if (query.Name == "report.settings") { return Reports.ReadSettings(query); }
         if (query.Name == "devices.list")
         {
             var state = desktop(query.Name);

@@ -57,9 +57,6 @@ public sealed partial class MainViewModel
     internal Task<FisSubmissionResponse> UploadApprovedFisArtifactTestAsync(ApprovedFisXmlArtifact artifact, CancellationToken ct = default)
         => SharedFisRequestAsync((client, key) => client.UploadAsync(artifact, key, ct));
 
-    internal Task<FisSubmissionResponse> PollFisArtifactTestAsync(Guid uuid, CancellationToken ct = default)
-        => SharedFisRequestAsync((client, key) => client.PollAsync(uuid, key, ct));
-
     private async Task<FisSubmissionResponse> SharedFisRequestAsync(Func<FisResultSubmissionClient, string, Task<FisSubmissionResponse>> action)
     {
         ObjectDisposedException.ThrowIf(_submissionDisposed, this);
@@ -112,8 +109,7 @@ public sealed partial class MainViewModel
     {
         OnPropertyChanged(nameof(CanSendToFis)); OnPropertyChanged(nameof(CanSaveFisXml)); OnPropertyChanged(nameof(ResultsXmlReadyText));
         if (_resultRace is null || CurrentSeries is null || ResultsCompetition is null) { ResultsXmlFileName = ""; ResultsXmlState = ""; return; }
-        try { ResultsXmlFileName = FisResultXml.FileName(_resultRace with { FirstList = _resultRace.FirstList with
-            { Plan = _resultRace.FirstList.Plan with { Competition = ResultsCompetition.Values } } }, CurrentSeries.Values); }
+        try { ResultsXmlFileName = ResultPreparation.FileName(_resultRace, ResultsCompetition.Values, CurrentSeries.Values); }
         catch (DomainValidationException ex) { ResultsXmlFileName = ""; ResultsXmlState = ex.Message; return; }
         ResultsXmlState = SelectedResultApproval is { } latest
             ? $"Latest saved revision {latest.Revision} · {latest.ApprovedAt.ToLocalTime():yyyy-MM-dd HH:mm}. A new revision is saved when the results or race information change."
@@ -123,7 +119,7 @@ public sealed partial class MainViewModel
     // Creates the XML of the current results and stores it as an immutable revision in the event file. When the latest
     // revision is already exactly this XML for the same timing and race information, the event file returns that revision,
     // so sending twice never adds revisions.
-    private async Task<ApprovedResult> EnsureResultsXmlAsync()
+    private async Task<ApprovedResult> EnsureResultsXmlAsync(FisDispatch? send = null)
     {
         if (_resultRace is null || _resultFingerprint is null || ResultsCompetition is null || CurrentSeries is null)
         { throw new DomainValidationException("Reload complete race results first."); }
@@ -132,26 +128,18 @@ public sealed partial class MainViewModel
         { throw new DomainValidationException("The penalty is not available: " + (string.IsNullOrWhiteSpace(ResultsRuleSource) ? ResultsState : ResultsRuleSource)); }
         // Timing can change after the results were loaded (another window, a live capture). A saved revision is reused only
         // for the timing that is committed now, and a changed race is never sent as if it were current.
-        if (await CommittedResultFingerprintAsync(ResultsCompetition.Id, ResultsCompetition.Values.RunCount) != _resultFingerprint)
+        if (await workspace.CommittedResultFingerprintAsync(ResultsCompetition.Id, ResultsCompetition.Values.RunCount) != _resultFingerprint)
         { throw new DomainValidationException("Timing or start-list data changed since the results were loaded. Press Refresh timing and check the results before sending."); }
         var committed = await workspace.ReadAsync();
         if (committed.Competitions.FirstOrDefault(x => x.Id == ResultsCompetition.Id)?.Values != ResultsCompetition.Values || committed.Values != CurrentSeries.Values)
         { throw new DomainValidationException("The competition or series details changed since the results were loaded. Press Refresh timing and check the results before sending."); }
         var penalty = CalculateCurrentPenalty();
         var information = CurrentRaceInformation(ResultsCompetition);
-        var td = information.Jury.Single(x => x.Function == "TechnicalDelegate").Person;
-        var chief = information.Jury.Single(x => x.Function == "ChiefRace").Person;
-        var metadata = new FisXmlDetails(information.Category, td, chief,
-            information.Runs.Select(x => new FisRunXmlDetails(x.Gates ?? 0, x.TurningGates ?? 0, x.StartTime, x.CourseSetter)).ToArray(), information);
-        var xmlRace = _resultRace with { FirstList = _resultRace.FirstList with
-        { Plan = _resultRace.FirstList.Plan with { Competition = ResultsCompetition.Values } } };
-        var xml = FisResultXml.Create(xmlRace, CurrentSeries.Values, penalty, metadata);
+        var request = ResultPreparation.Prepare(CurrentSeries, ResultsCompetition, _resultRace, _resultFingerprint, penalty, information, Operator);
         var competitionId = ResultsCompetition.Id;
         var path = workspace.FilePath;
         var backup = _automaticBackup;
-        var saved = await workspace.ApproveResultAsync(new(competitionId, _resultRace.FirstList.Id, _resultRace.SecondList?.Id,
-            _resultFingerprint, CurrentSeries.Revision, Operator, FisResultXml.FileName(xmlRace, CurrentSeries.Values), xml,
-            penalty.Calculated, penalty.Applied, information), Command());
+        var saved = await workspace.ApproveResultAsync(request, send?.Context ?? Command());
         backup?.RequestBoundary();
         if (workspace.FilePath == path && ResultsCompetition?.Id == competitionId)
         {
@@ -160,15 +148,6 @@ public sealed partial class MainViewModel
             SelectedResultApproval = ResultApprovals.First(x => x.Id == saved.Id);
         }
         return saved;
-    }
-
-    private async Task<string> CommittedResultFingerprintAsync(Guid competitionId, int runCount)
-    {
-        var desk = await workspace.ReadStartListsAsync(competitionId);
-        var first = desk.Revisions.Where(x => x.Plan.RunNumber == 1).OrderByDescending(x => x.Revision).FirstOrDefault()
-            ?? throw new DomainValidationException("Draw Run 1 before preparing results.");
-        var second = runCount == 2 ? desk.Revisions.Where(x => x.Plan.RunNumber == 2).OrderByDescending(x => x.Revision).FirstOrDefault() : null;
-        return ResultSourceFingerprint.Create(await workspace.ReadTimingAsync(first.Id), second is null ? null : await workspace.ReadTimingAsync(second.Id));
     }
 
     [RelayCommand]
@@ -216,10 +195,17 @@ public sealed partial class MainViewModel
         _submissionCancellation = cancellation;
         var mode = test ? "TEST · " + SelectedFisTestScenario.Label.ToLowerInvariant() : "LIVE";
         var key = CurrentSubmissionKey;
+        var competition = ResultsCompetition?.Id;
         try
         {
+            using var send = workspace.BeginFisSend(Command(), test ? SelectedFisTestScenario.Scenario : null);
             ApprovedResult approval;
-            try { approval = await EnsureResultsXmlAsync(); }
+            try { approval = await EnsureResultsXmlAsync(send); }
+            catch (FisSendBlockedException ex)
+            {
+                Publish(key, FisUploadOutcomes.Blocked(ex, test, mode));
+                return;
+            }
             catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException or IOException)
             {
                 var message = ex is DomainValidationException or SeriesFileException or SeriesConflictException ? ex.Message
@@ -227,30 +213,26 @@ public sealed partial class MainViewModel
                 Publish(key, FisUploadOutcomes.Notice(FisUploadTone.Error, "XML not created", message, "Nothing was sent to FIS.", test, mode, "", ""));
                 return;
             }
-            key = (workspace.FilePath, approval.Id);
+            key = (key.Item1, approval.Id);
             // Practice timing (simulator or replay) never becomes official results; a test upload is still allowed.
-            if (!test && await UsesSimulatedTimingAsync(approval))
+            if (send.BlockedBySimulation)
             {
                 Publish(key, FisUploadOutcomes.Notice(FisUploadTone.Error, "Simulation timing", "These results come from simulator or replay timing, which cannot be sent to FIS as official results.",
                     "Nothing was sent to FIS. Use a test upload to try the XML.", test, mode, "", ""));
                 return;
             }
-            await SendXmlToFisAsync(approval.XmlFileName, approval.Xml, test, mode, outcome => Publish(key, outcome), null, cancellation.Token);
+            await SendXmlToFisAsync(send, mode, outcome => Publish(key, outcome), null, cancellation.Token);
         }
-        catch (Exception ex) when (ex is DomainValidationException or FisSubmissionException or SeriesFileException or IOException or HttpRequestException
+        catch (Exception ex) when (ex is DomainValidationException or FisSubmissionException or SeriesFileException or SeriesConflictException or IOException or HttpRequestException
             or OperationCanceledException or PlatformNotSupportedException or ArgumentException)
         {
             Publish(key, FisUploadOutcomes.FailureOutcome(ex, test, mode, _submissionDisplays.GetValueOrDefault(key).Id ?? "", ResultSubmissionOutcome?.FileName ?? ""));
         }
-        finally { _submissionCancellation = null; IsSubmissionBusy = false; _submissionOperations--; TryDisposeSubmissionClient(); }
-    }
-
-    private async Task<bool> UsesSimulatedTimingAsync(ApprovedResult approval)
-    {
-        var listIds = approval.SecondListId is { } second ? new[] { approval.FirstListId, second } : [approval.FirstListId];
-        foreach (var id in listIds)
-        { if (TimingReplay.UsesTraining(await workspace.ReadTimingAsync(id))) { return true; } }
-        return false;
+        finally
+        {
+            _submissionCancellation = null; IsSubmissionBusy = false; _submissionOperations--; TryDisposeSubmissionClient();
+            if (competition is { } id && key.Item1 == workspace.FilePath) { await RefreshFisHistoryAsync(id, report: false); }
+        }
     }
 
     [RelayCommand]
@@ -287,14 +269,15 @@ public sealed partial class MainViewModel
 
     // The XML of any FIS view goes out through here: the stored bytes in normal mode, the simulation copy in test mode.
     // Every state is published; a persisted answer is handed to the caller (the Timing report keeps its answers).
-    private async Task SendXmlToFisAsync(string fileName, byte[] xml, bool test, string mode, Action<FisUploadOutcome> publish,
+    private async Task SendXmlToFisAsync(FisDispatch send, string mode, Action<FisUploadOutcome> publish,
         Func<FisSubmissionResponse, Task>? persist, CancellationToken ct)
     {
-        var payload = test ? FisTestPayloads.Prepare(fileName, xml, SelectedFisTestScenario.Scenario) : new FisTestPayload(fileName, xml, null, null);
+        var payload = send.Delivery ?? throw new SeriesConflictException();
+        var test = payload.Test;
         publish(FisUploadOutcomes.Notice(FisUploadTone.Progress, test ? "Sending test upload…" : "Sending to FIS…", "Waiting for the answer from FIS.", "", test, mode, "", payload.FileName));
         _submissionClient ??= new(_submissionHttp);
         var token = _fisStore.ReadMemberToken() ?? "";
-        var response = await _submissionClient.UploadAsync(payload.FileName, payload.Xml, token, test, ct);
+        var response = await send.SendAsync(_submissionClient, token, ct);
         // The mode an upload was sent in belongs to its submission id for as long as the program runs.
         _confirmedModes[response.Submission.Uuid] = test;
         await FollowFisSubmissionAsync(_submissionClient, token, response, mode, payload.FileName, publish, persist, ct);

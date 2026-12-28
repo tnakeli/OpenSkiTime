@@ -73,7 +73,12 @@ public sealed partial class MainViewModel
         if (!_reportLoading) { _reportLevelFromCategory = false; }
         ReportChanged();
     }
-    partial void OnReportReviewedChanged(bool value) => ReportChanged(false);
+    private DateTimeOffset? _reportReviewAt;
+    partial void OnReportReviewedChanged(bool value)
+    {
+        if (!_reportLoading) { _reportReviewAt = value ? Clock.GetUtcNow() : null; }
+        ReportChanged(false);
+    }
     partial void OnReportCertifiedChanged(bool value) => ReportChanged(false);
     private void ReportChanged(bool invalidateReview = true)
     {
@@ -156,28 +161,7 @@ public sealed partial class MainViewModel
             { sources.Add(await workspace.ReadTimingAsync(list.Id)); }
             if (generation != _reportLoadGeneration || workspace.FilePath != file) { return; }
             _reportSources.Clear(); _reportSources.AddRange(sources);
-            var c = competition.Values; var calendar = c.Calendar; var td = calendar?.TechnicalDelegate;
-            var header = new TimingReportHeader(calendar?.Season ?? (c.Date.Month >= 7 ? c.Date.Year + 1 : c.Date.Year),
-                c.FisCode ?? "", calendar?.Nation is { Length: > 0 } nation ? nation : series.Values.Nation,
-                c.Discipline switch { Discipline.Slalom => "SL", Discipline.GiantSlalom => "GS", Discipline.SuperG => "SG", Discipline.Downhill => "DH", _ => "" },
-                calendar?.Category ?? "", calendar?.Gender ?? "", c.Name,
-                calendar?.Location is { Length: > 0 } place ? place : series.Values.Location, c.Date);
-            var draft = saved?.Values ?? new TimingReportDraft { CompetitionId = competition.Id, Defaults = ReportDefaults };
-            var runs = sources.OrderBy(s => s.List.Plan.RunNumber).Select(s => TimingReportProjection.FromTiming(s, TimingReplay.Restore(s, new AlgeDecoderFactory())))
-                .Select(run => run with { Comment = draft.Runs.FirstOrDefault(r => r.Run == run.Run)?.Comment ?? "",
-                    AllResultsA = draft.Runs.FirstOrDefault(r => r.Run == run.Run)?.AllResultsA ?? run.AllResultsA,
-                    MissedA = draft.Runs.FirstOrDefault(r => r.Run == run.Run) is { } savedRun
-                        ? savedRun.AllResultsA ? [] : savedRun.MissedA.GroupBy(m => m.Bib).Select(g => g.Last()).ToArray()
-                        : run.MissedA }).ToArray();
-            var fingerprint = TimingReportProjection.Fingerprint(sources);
-            // A level not chosen comes from the FIS category of the race and follows it; a chosen level stays.
-            var categoryLevel = FisTimingLevels.ForCategory(calendar?.Category);
-            header = draft.Header.TimingLevel is null || draft.Header.TimingLevelFromCategory
-                ? header with { TimingLevel = categoryLevel, TimingLevelFromCategory = categoryLevel is not null }
-                : header with { TimingLevel = draft.Header.TimingLevel };
-            var stale = draft.SourceFingerprint != fingerprint || draft.Header != header || draft.Defaults != ReportDefaults;
-            draft = draft with { Defaults = ReportDefaults, Header = header, TechnicalDelegate = td is null ? new() : new(td.FirstName, td.LastName, td.Nation, Number: td.Number),
-                Runs = runs, SourceFingerprint = fingerprint, Reviewed = !stale && draft.Reviewed, CertifyFis = !stale && draft.CertifyFis };
+            var (draft, stale) = ReportPreparation.Refresh(series, competition, saved, sources, ReportDefaults, new AlgeDecoderFactory());
             _reportFile = file; _reportSaved = saved; _reportDraft = draft;
             await PopulateReportAsync(draft, autoFill: true);
             var importRun = sameReport && (previousImportRun is null || ReportRuns.Any(x => x.Run == previousImportRun)) ? previousImportRun
@@ -193,6 +177,7 @@ public sealed partial class MainViewModel
             foreach (var approval in (await workspace.ReadApprovedTimingReportsAsync(competition.Id)).Reverse()) { ReportApprovals.Add(approval); }
             SelectedReportApproval = ReportApprovals.FirstOrDefault();
             ShowReportSubmission(SelectedReportApproval);
+            await RefreshFisHistoryAsync(competition.Id, report: true);
 
             // A and connected auxiliary evidence are projections of the current database,
             // not operator edits that require importing or saving before changing races.
@@ -219,6 +204,7 @@ public sealed partial class MainViewModel
             ReportCheckA = TimingReportEvidenceRow.Format(draft.SyncCheckA); ReportCheckB = TimingReportEvidenceRow.Format(draft.SyncCheckB);
             ReportCheckAStart = TimingReportEvidenceRow.Format(draft.SyncCheckAStart); ReportCheckBStart = TimingReportEvidenceRow.Format(draft.SyncCheckBStart);
             ReportLevel = draft.Header.TimingLevel; _reportLevelFromCategory = draft.Header.TimingLevelFromCategory;
+            _reportReviewAt = null;
             ReportReviewed = draft.Reviewed; ReportCertified = draft.CertifyFis;
             var dropped = false;
             foreach (var source in _reportSources.OrderBy(x => x.List.Plan.RunNumber))
@@ -264,13 +250,12 @@ public sealed partial class MainViewModel
                 }
                 editor.First = ReportEvidence.FirstOrDefault(x => x.Run == run.Run && x.Bib == run.First.Bib);
                 editor.Last = ReportEvidence.FirstOrDefault(x => x.Run == run.Run && x.Bib == run.Last.Bib);
-                // Other assigned A passages (forerunners, a second impulse under review) compete for readings too; they never
-                // get report cells.
-                var selected = snapshot.Results.SelectMany(x => new[] { x.StartKey, x.FinishKey }).OfType<string>().ToHashSet(StringComparer.Ordinal);
-                var others = snapshot.Observations.Where(x => x.Bib is not null && !x.Ignored && x.DuplicateOf is null
-                        && x.Observation.Channel is 0 or 1 && x.Observation.DeviceTicks is not null && !selected.Contains(x.Observation.Key))
-                    .Select(x => new EvidenceTarget("other:" + x.Observation.Key, x.Bib!.Value, x.Observation.Channel!.Value, x.Observation.DeviceTicks!.Value)).ToArray();
-                if (autoFill) { ApplyAutomaticAuxiliary(run.Run, auxiliary, others); }
+                if (autoFill)
+                {
+                    var rows = ReportEvidence.Where(x => x.Run == run.Run).ToDictionary(x => x.Bib);
+                    foreach (var match in Application.ReportEvidence.Automatic(run, snapshot, auxiliary))
+                    { SetReportStamp(rows[match.Bib], match.Role, match.Channel, match.Stamp, false); }
+                }
             }
             foreach (var row in ReportEvidence) { row.PropertyChanged += ReportRowChanged; }
             UpdateReportReplacementRuns();
@@ -284,32 +269,7 @@ public sealed partial class MainViewModel
     private static bool IsDeviceSource(TimingReportStamp? stamp) => stamp?.SourceReference is { } source
         && source != "manual" && !source.StartsWith("image:", StringComparison.Ordinal);
 
-    private void ApplyAutomaticAuxiliary(int run, IReadOnlyList<AuxiliaryTimingObservation> observations, IReadOnlyList<EvidenceTarget> others)
-    {
-        var rows = ReportEvidence.Where(x => x.Run == run).ToDictionary(x => x.Bib);
-        foreach (var role in Enum.GetValues<TimingReportImageRole>())
-        {
-            // Every A passage of the run is a candidate, so a reading near another competitor is never taken for a sample;
-            // only sample cells are filled.
-            var targets = ReportTargets(run, role, samplesOnly: false)
-                .Concat(others.Where(x => role == TimingReportImageRole.B || x.Channel == (role == TimingReportImageRole.HandStart ? 0 : 1))).ToArray();
-            var auxiliaryRole = role switch { TimingReportImageRole.B => AuxiliaryTimingRole.B,
-                TimingReportImageRole.HandStart => AuxiliaryTimingRole.HandStart, _ => AuxiliaryTimingRole.HandFinish };
-            var evidence = observations.Where(x => x.Role == auxiliaryRole).Select(x => x.Observation)
-                .Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null)
-                .Select(x => new EvidenceTimestamp(x.Key, x.DeviceTicks!.Value, x.Precision, x.Channel, "Captured device evidence")).ToArray();
-            var proposals = TimingEvidenceMatching.Match(targets, evidence,
-                role == TimingReportImageRole.B ? TimeSpan.TicksPerSecond : 2 * TimeSpan.TicksPerSecond);
-            foreach (var proposal in proposals.Where(x => x.Evidence is not null).GroupBy(x => x.Evidence!.Key).Where(g => g.Count() == 1))
-            {
-                var match = proposal.Single(); var found = match.Evidence!;
-                if (match.Target.Key.StartsWith("other:", StringComparison.Ordinal) || !rows.TryGetValue(match.Target.Bib, out var row) || row.Sample.Length == 0) { continue; }
-                SetReportStamp(rows[match.Target.Bib], role, match.Target.Channel, new(found.Ticks, found.Precision, found.Key), false);
-            }
-        }
-    }
-
-    private EvidenceTarget[] ReportTargets(int run, TimingReportImageRole role, bool samplesOnly = true) => ReportEvidence.Where(x => x.Run == run && (!samplesOnly || x.Sample.Length > 0))
+    private EvidenceTarget[] ReportTargets(int run, TimingReportImageRole role) => ReportEvidence.Where(x => x.Run == run && x.Sample.Length > 0)
         .SelectMany(row => new[] { (Channel: 0, Stamp: row.AStartStamp), (Channel: 1, Stamp: row.AFinishStamp) }
             .Where(p => p.Stamp is not null && (role == TimingReportImageRole.B || p.Channel == (role == TimingReportImageRole.HandStart ? 0 : 1)))
             .Select(p => new EvidenceTarget($"{run}:{row.Bib}:{p.Channel}", row.Bib, p.Channel, p.Stamp!.Ticks))).ToArray();
@@ -333,27 +293,25 @@ public sealed partial class MainViewModel
             void Add(TimingReportImageRole role, int channel, string text, TimingReportStamp? original, TimingReportStamp? reference)
             {
                 if (row.Read(text, original, reference is null ? date : DateOnly.FromDateTime(new(reference.Ticks))) is { } stamp)
-                { associations.Add(new(row.Run, row.Bib, channel, role, stamp)); }
+                { associations.Add(new(row.Run, row.Bib, channel, role, stamp == original ? stamp : ReportTimes.Typed(stamp, Operator))); }
             }
             Add(TimingReportImageRole.B, 0, row.BStart, row.OriginalBStart, row.AStartStamp);
             Add(TimingReportImageRole.B, 1, row.BFinish, row.OriginalBFinish, row.AFinishStamp);
             Add(TimingReportImageRole.HandStart, 0, row.HandStart, row.OriginalHandStart, row.AStartStamp);
             Add(TimingReportImageRole.HandFinish, 1, row.HandFinish, row.OriginalHandFinish, row.AFinishStamp);
         }
-        TimingReportBib Sample(int run, TimingReportBib sample)
-        {
-            TimingReportStamp? Get(TimingReportImageRole role, int channel) => associations.FirstOrDefault(x => x.Run == run && x.Bib == sample.Bib && x.Role == role && x.Channel == channel)?.Stamp;
-            return sample with { BStart = Get(TimingReportImageRole.B, 0), BFinish = Get(TimingReportImageRole.B, 1),
-                HandStart = Get(TimingReportImageRole.HandStart, 0), HandFinish = Get(TimingReportImageRole.HandFinish, 1) };
-        }
+        TimingReportBib Sample(int run, TimingReportBib sample) => ReportPreparation.Sample(run, sample, associations);
         var parser = new TimingReportEvidenceRow();
-        return draft with { Sync = parser.Read(ReportSync, draft.Sync, date), HandSync = parser.Read(ReportHandSync, draft.HandSync, date),
-            SyncCheckA = parser.Read(ReportCheckA, draft.SyncCheckA, date), SyncCheckB = parser.Read(ReportCheckB, draft.SyncCheckB, date),
-            SyncCheckAStart = parser.Read(ReportCheckAStart, draft.SyncCheckAStart, date), SyncCheckBStart = parser.Read(ReportCheckBStart, draft.SyncCheckBStart, date),
+        TimingReportStamp? Sync(string text, TimingReportStamp? old) => parser.Read(text, old, date) is { } stamp
+            ? stamp == old ? stamp : ReportTimes.Typed(stamp, Operator) : null;
+        var current = draft with { Sync = Sync(ReportSync, draft.Sync), HandSync = Sync(ReportHandSync, draft.HandSync),
+            SyncCheckA = Sync(ReportCheckA, draft.SyncCheckA), SyncCheckB = Sync(ReportCheckB, draft.SyncCheckB),
+            SyncCheckAStart = Sync(ReportCheckAStart, draft.SyncCheckAStart), SyncCheckBStart = Sync(ReportCheckBStart, draft.SyncCheckBStart),
             Defaults = ReportDefaults, Header = draft.Header with { TimingLevel = ReportLevel, TimingLevelFromCategory = _reportLevelFromCategory && ReportLevel is not null },
             Reviewed = ReportReviewed, CertifyFis = ReportCertified, Associations = associations.ToArray(),
             Runs = ReportRuns.Select(r => r.Source with { First = Sample(r.Run, r.Source.First), Last = Sample(r.Run, r.Source.Last), Comment = r.Comment, AllResultsA = r.AllResultsA,
                 MissedA = r.AllResultsA ? [] : ReportMissed.Where(m => m.Run == r.Run).Select(m => new TimingReportMissed(m.Bib, m.Reason, m.TimeFrom)).ToArray() }).ToArray() };
+        return ReportReviewed && _reportReviewAt is { } at ? ReportTimes.Confirm(current, Operator, at) : current;
     }
 
     private void NotifyReportDefaults() { OnPropertyChanged(nameof(ReportEquipmentSummary)); OnPropertyChanged(nameof(ReportHasStartTimerA)); OnPropertyChanged(nameof(ReportHasStartTimerB)); }
@@ -384,7 +342,18 @@ public sealed partial class MainViewModel
         if (saved?.Revision != (_reportSaved?.Revision ?? 0) + 1)
         { throw new DomainValidationException("The saved report changed again. Reopen the report before editing it further."); }
         _reportSaved = saved;
-        if (generation == _reportEditGeneration) { _reportDraft = draft; HasTimingReportEdits = false; }
+        if (generation == _reportEditGeneration)
+        {
+            _reportDraft = draft; HasTimingReportEdits = false;
+            // Compare subsequent edits with the durable source, including a change from agent to operator.
+            var originals = draft.Associations.ToDictionary(x => (x.Run, x.Bib, x.Role, x.Channel), x => x.Stamp);
+            foreach (var row in ReportEvidence)
+            {
+                TimingReportStamp? Get(TimingReportImageRole role, int channel) => originals.GetValueOrDefault((row.Run, row.Bib, role, channel));
+                row.OriginalBStart = Get(TimingReportImageRole.B, 0); row.OriginalBFinish = Get(TimingReportImageRole.B, 1);
+                row.OriginalHandStart = Get(TimingReportImageRole.HandStart, 0); row.OriginalHandFinish = Get(TimingReportImageRole.HandFinish, 1);
+            }
+        }
         await workspace.ReloadAsync();
         ReportValidation = string.Join("\n", TimingReportXml.Validate(draft));
         if (!HasTimingReportEdits) { ReportStatus = "All changes saved."; SetStatus(ReportStatus); }
@@ -397,6 +366,7 @@ public sealed partial class MainViewModel
         _reportSaveDelay?.Cancel();
         _reportLoadGeneration++; _reportDraft = null; _reportSaved = null; _reportFile = null;
         ReportEvidence.Clear(); ReportRuns.Clear(); ReportMissed.Clear(); ReportApprovals.Clear();
+        ReportRecovery = null;
         ReportCompetition = null; SelectedReportApproval = null; HasTimingReportEdits = false;
         _reportSubmissionDisplays.Clear(); ReportSubmissionOutcome = null; ReportSubmissionId = ""; ReportXmlSavedNote = ""; IsReportSendConfirmationOpen = false;
         ResetReportImport();

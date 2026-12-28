@@ -181,15 +181,6 @@ public sealed partial class MainViewModel
         var alge = type == TimingSourceType.AlgeResults;
         var startDevice = ReportDeviceAlgeStartDevice.Trim();
         var finishDevice = b && ReportDeviceAlgeFinishDevice.Trim().Length != 0 ? ReportDeviceAlgeFinishDevice.Trim() : startDevice;
-        DateTimeOffset? fromUtc = null;
-        if (alge)
-        {
-            if (startDevice.Length == 0 || !startDevice.All(char.IsAsciiDigit) || !finishDevice.All(char.IsAsciiDigit))
-            { throw new DomainValidationException("Enter the ALGE Results device ID (digits only)."); }
-            // Read the whole device day: a bound 14 hours before the date covers every device clock setting. The decoder keeps
-            // only triggers whose device time falls on the chosen device date.
-            fromUtc = new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero).AddHours(-14);
-        }
         if (type == TimingSourceType.Mt1Serial && (ReportDevicePort ?? "").Trim().Length == 0)
         { throw new DomainValidationException("Choose the MT1 COM port."); }
         if (type == TimingSourceType.ReplayFile && !File.Exists(ReportDeviceReplayPath.Trim()))
@@ -203,18 +194,14 @@ public sealed partial class MainViewModel
             AlgeUsername = alge ? ReportDeviceAlgeUsername.Trim() : "",
             ReplayPath = type == TimingSourceType.ReplayFile ? ReportDeviceReplayPath.Trim() : ""
         };
-        connection.Validate("Timing device");
-        var endpoint = alge ? $"{startDevice}/{startChannel};{finishDevice}/{finishChannel}" : connection.Endpoint;
-        var options = new CaptureOptions(connection.SourceLabel, endpoint, date, startChannel, finishChannel,
-            type == TimingSourceType.ReplayFile, "Not queried", alge ? startDevice : null, alge ? finishDevice : null, fromUtc)
-        { BaudRate = connection.BaudRate };
-        AuxiliaryTimingValidation.Validate(role, options);
+        var options = Application.ReportEvidence.DeviceOptions(connection, date, role, startChannel, finishChannel, finishDevice);
         return (connection, options, role);
     }
 
     // A device endpoint used by live capture is never opened a second time from this dialog.
     private void ValidateReportDeviceEndpoint(CaptureOptions options)
     {
+        CheckReportEndpoint(options);
         if (workspace.Timing is { IsActive: true } timing && timing.ActiveCaptureOptions.Any(live => SameLocalTimingEndpoint(options, live)))
         { throw new DomainValidationException("This device is in use by live timing (A). Choose another device, or read it after live capture is disconnected."); }
         if (workspace.Auxiliary is not { } auxiliary) { return; }

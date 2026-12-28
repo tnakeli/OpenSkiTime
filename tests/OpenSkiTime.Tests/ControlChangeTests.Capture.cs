@@ -114,8 +114,23 @@ public sealed partial class ControlChangeTests
             }
             await feed;
         }
-        finally { await service.StopForCloseAsync(); }
+        finally
+        {
+            // A burst can take longer than one 15-second close attempt on a slow disk. Keep the
+            // original capture open and retry only the close while durable writes are advancing.
+            var timing = _workspace.Timing!;
+            for (var attempt = 1; ; attempt++)
+            {
+                var before = timing.SavedPackets;
+                try { await service.StopForCloseAsync(); break; }
+                catch (SeriesFileException ex) when (attempt < 5 && !ct.IsCancellationRequested &&
+                    timing.IsStopping && timing.Fault is null && timing.SavedPackets > before &&
+                    ex.Message == "Received times are still being saved. Keep the file open.") { }
+            }
+        }
 
+        Assert.False(_workspace.Timing!.IsActive);
+        Assert.Equal(0, _workspace.Timing.Pending);
         var saved = await _workspace.ReadTimingAsync(list.Id);
         Assert.True(Assert.Single(saved.Sessions).CleanStop);
         Assert.Equal(observed.Packets.Count, saved.Packets.Count);

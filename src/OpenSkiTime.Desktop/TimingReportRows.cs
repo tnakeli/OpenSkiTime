@@ -56,15 +56,7 @@ public sealed partial class TimingReportEvidenceRow : ObservableObject
         => TimingEvidenceCheck.Compare(a, a is null ? null : Parse(text, original, a), hand);
     public TimingReportStamp? Read(string text, TimingReportStamp? original, DateOnly date)
     {
-        ArgumentNullException.ThrowIfNull(text);
-        if (text == Format(original)) { return original; }
-        if (string.IsNullOrWhiteSpace(text)) { return null; }
-        var input = text.Trim(); var wholeSeconds = input.Length == 8;
-        if (!TimingTime.TryTimeOfDay(wholeSeconds ? input + ".0" : input, out var ticks, out var precision))
-        { throw new DomainValidationException($"Run {Run}, bib {Bib}: use HH:mm:ss with 1-7 decimal places."); }
-        // Manual entry remains on the date of the corresponding source observation, including midnight runs.
-        return new((original is null ? date.ToDateTime(TimeOnly.MinValue).Ticks
-            : original.Ticks / TimeSpan.TicksPerDay * TimeSpan.TicksPerDay) + ticks, wholeSeconds ? 0 : precision, "manual");
+        return ReportPreparation.Read(text, original, date, Run, Bib);
     }
 }
 

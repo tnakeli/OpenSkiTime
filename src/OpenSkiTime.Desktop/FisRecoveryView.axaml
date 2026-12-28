@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="OpenSkiTime.Desktop.FisRecoveryView" x:CompileBindings="False">
+  <ItemsControl ItemsSource="{Binding}">
+    <ItemsControl.ItemTemplate>
+      <DataTemplate>
+        <Border Classes="resultBanner warning">
+          <StackPanel Spacing="{DynamicResource FormGap}">
+            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="No confirmed response. Wait for any upload to finish and check with FIS before allowing another send." TextWrapping="Wrap" />
+            <StackPanel Classes="field">
+              <TextBlock Text="VERIFIED OUTCOME" Classes="fieldLabel" />
+              <TextBox Text="{Binding Reason, Mode=TwoWay}" PlaceholderText="How did you verify the outcome?" />
+            </StackPanel>
+            <Button Content="Record outcome and allow resend" Classes="secondaryAction"
+                    Command="{Binding Owner.ResolveFisSendCommand}" CommandParameter="{Binding}" />
+          </StackPanel>
+        </Border>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>

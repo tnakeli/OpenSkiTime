@@ -31,9 +31,11 @@ public sealed partial class ReadDispatcher
         {
             case "pdf.status": return PdfStatus(query, source);
             case "results.files":
+                var sends = await workspace.ReadFisSendsAsync(c.Id);
                 return query.Answer(race.ResultFiles.Select(x => new
                 {
                     x.Id, x.Revision, x.XmlFileName, x.ApprovedBy, x.ApprovedAt, x.CalculatedPenalty, x.AppliedPenalty,
+                    uploads = sends.Where(s => s.Delivery.ApprovalId == x.Id).Take(10).Select(Submission),
                     current = source.Finals.Any(f => f.Approval?.Id == x.Id)
                 }));
             case "results.penalty":
@@ -80,6 +82,14 @@ public sealed partial class ReadDispatcher
         });
     }
 
+    private static object Submission(FisSendRecord send) => new
+    {
+        send.RequestId, send.Started, send.Delivery.Test, send.Delivery.Scenario, send.Delivery.Digest,
+        state = send.Last is RequestEvent.SendStarted or RequestEvent.OutcomeUnknown ? "unresolved" :
+            send.Last == RequestEvent.Reconciled ? "reconciled" : send.Result?.Failure is null ? "received" : "refused",
+        submission = send.Result?.SubmissionId, summary = send.Result?.Summary, failure = send.Result?.Failure
+    };
+
     private static object Selection(PenaltySelection x) =>
         new { x.Competitor.Bib, x.Competitor.ListedPoints, x.UsedPoints, x.RacePoints, x.SubstitutedMaximum };
 
@@ -90,24 +100,38 @@ public sealed partial class ReadDispatcher
             x.Blocker.IncompleteBibs, x.Blocker.Observations, x.Blocker.CaptureIssue
         });
 
-    private static ControlReply Report(ReadQuery query, RaceReading reading)
+    private async Task<ControlReply> ReportAsync(ReadQuery query, RaceReading reading, CancellationToken ct)
     {
         var race = reading.Race;
         var saved = race.TimingReport;
         if (query.Name == "report.files")
         {
+            var sends = await workspace.ReadFisSendsAsync(race.Competition.Id, ct);
             return query.Answer(race.TimingReportFiles.Select(x => new
             {
                 x.File.Id, x.File.Revision, x.File.DraftRevision, x.File.XmlFileName, x.File.ApprovedAt, x.File.ApprovedBy,
+                uploads = sends.Where(s => s.Delivery.ApprovalId == x.File.Id).Take(10).Select(Submission),
                 submission = x.Submission is { } s ? new { s.Status, s.At } : null
             }));
         }
         if (query.Name == "report.missing")
         {
             var field = saved?.Values.Header.Gender;
+            var settings = reports?.Settings();
+            query.Basis = ReportBasis(query.Basis, settings);
+            var sources = reading.Runs.Where(x => field switch
+            {
+                "M" => x.List.Plan.Gender == Gender.Male,
+                "W" or "L" => x.List.Plan.Gender == Gender.Female,
+                _ => true
+            }).Select(x => x.Source).ToArray();
             return query.Answer(new
             {
                 reading.IsLive, missingRuns = reading.MissingRuns(field), blockers = Blockers(reading, field),
+                fis = race.Competition.Values.RaceType == RaceType.Fis,
+                training = sources.Any(TimingReplay.UsesTraining),
+                refresh = saved is null || ReportPreparation.RefreshMetadata(race.Series, race.Competition, saved.Values,
+                    settings ?? saved.Values.Defaults, reading.IsLive ? saved.Values.SourceFingerprint : TimingReportProjection.Fingerprint(sources)).Stale,
                 fields = saved is null ? ["Save the timing report draft first."] : TimingReportXml.Validate(saved.Values)
             });
         }

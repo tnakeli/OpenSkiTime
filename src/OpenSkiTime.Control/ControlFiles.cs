@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 
 namespace OpenSkiTime.AiControl;
 
-public enum ControlFileKind { Series, TabSeparated, PrintableList, Results, Pdf, SkiAlpPro, Replay }
+public enum ControlFileKind { Series, TabSeparated, PrintableList, Results, Pdf, SkiAlpPro, Replay, Receipt }
 
 public sealed record FilePreview(string Path, ControlFileKind Kind, string? ContentHash)
 {
@@ -48,6 +48,12 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
 
     public string CheckPath(string path, ControlFileKind kind)
     {
+        if (kind == ControlFileKind.Receipt)
+        {
+            if (Path.GetExtension(path).ToUpperInvariant() is not (".PNG" or ".JPG" or ".JPEG" or ".BMP" or ".TIF" or ".TIFF"))
+            { throw CommandArguments.Invalid("Give a local PNG, JPEG, BMP or TIFF image."); }
+            return CheckLocalPath(path, kind);
+        }
         if (kind == ControlFileKind.Replay) { return CheckReplay(path); }
         if (!string.Equals(Path.GetExtension(path), Extension(kind), StringComparison.OrdinalIgnoreCase))
         { throw CommandArguments.Invalid($"Give an absolute local path ending in {Extension(kind)}."); }
@@ -129,6 +135,9 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
         { throw new ControlException(ControlErrors.Blocked, "An event file cannot be overwritten. Choose a new file name."); }
         await using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read, 81920,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
+        if (kind == ControlFileKind.Receipt && stream.Length is 0 or > 20_000_000 ||
+            kind == ControlFileKind.Replay && stream.Length is 0 or > 16_000_000)
+        { throw CommandArguments.Invalid("Choose a non-empty image up to 20 MB or timing file up to 16 MB."); }
         if (kind == ControlFileKind.TabSeparated && stream.Length > TableByteLimit)
         { throw CommandArguments.Invalid("The competitor table is too large. Split it into files of at most 1 MiB."); }
         var hash = await SHA256.HashDataAsync(stream, ct);
@@ -140,6 +149,38 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
         ArgumentNullException.ThrowIfNull(preview);
         if (await PreviewAsync(preview.Path, preview.Kind, source: preview.Exists, ct) != preview)
         { throw ReadQuery.Conflict(); }
+    }
+
+    // Stage a complete file before the final path check. Hold the reviewed file against writes on Windows
+    // while verifying its hash. An export never falls back to overwrite if a file appears in the meantime.
+    internal async Task WriteAsync(FilePreview target, byte[] bytes, CancellationToken ct)
+    {
+        var path = CheckPath(target.Path, target.Kind);
+        var staged = Path.Combine(Path.GetDirectoryName(path)!, $".openskitime-{Guid.NewGuid():N}.tmp");
+        var created = false;
+        try
+        {
+            await using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                created = true;
+                await output.WriteAsync(bytes, ct);
+                output.Flush(flushToDisk: true);
+            }
+            CheckPath(path, target.Kind);
+            if (!target.Exists) { File.Move(staged, path); }
+            else
+            {
+                await using var old = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                if (Convert.ToHexString(await SHA256.HashDataAsync(old, ct)) != target.ContentHash) { throw ReadQuery.Conflict(); }
+                await RecheckAsync(target, ct);
+                File.Replace(staged, path, null);
+            }
+            created = false;
+        }
+        finally
+        {
+            if (created) { File.Delete(staged); }
+        }
     }
 
     /// <summary>Read the bytes that were previewed. No second open after checking their hash.</summary>

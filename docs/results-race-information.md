@@ -96,7 +96,9 @@ Contract: the supplied FIS Member API schema (OpenAPI 3.0.3, reviewed 2026-11-07
 
 Polling uses at least five seconds between requests, shared across submissions, and respects `Retry-After`. It stops on `summary.isComplete`, an error, **Stop waiting** or after two minutes (the banner then says FIS is still processing). Stop waiting cancels local waiting, not a remote accepted upload. No POST is ever retried automatically, including after a timeout or uncertain network failure; the banner then says the upload may have reached FIS and to check status first. Test submissions can be polled for 24 hours.
 
-Submission answers are kept per XML revision in session memory, so switching revisions or races never shows another race's answer. They are **not** durable event history: keep the submission ID to resume after a restart. The XML revisions themselves remain durable in the portable event database. The Timing report tab sends the same way (shared test mode); its answers are additionally saved with the XML revision in the event file and shown again after reopening.
+The event file records the XML revision, destination, mode and hash of the exact upload before contacting FIS. It saves the submission ID and initial counts as soon as FIS replies. The full Results response stays in this session. Timing report also saves its full answer with the XML revision.
+
+**If an upload was interrupted**, the same file in the same mode stays blocked in all windows, including after a restart. Wait for any upload to finish. Use **Check status** with the submission ID if you have it, or check with FIS directly. Enter what you verified under **Verified outcome** and choose **Record outcome and allow resend**. This records your explanation and releases the block. It never sends a file. If FIS already received the upload, follow that submission.
 
 ## Existing FIS points list
 

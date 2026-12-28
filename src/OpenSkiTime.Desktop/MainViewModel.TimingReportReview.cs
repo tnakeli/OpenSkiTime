@@ -94,7 +94,7 @@ public sealed partial class MainViewModel
     // Returns null when required fields are missing; ReportValidation then lists them.
     private string _reportBlockedHeadline = DefaultReportBlockedHeadline;
     private const string DefaultReportBlockedHeadline = "Complete the listed fields before creating XML.";
-    private async Task<ApprovedTimingReport?> EnsureReportXmlAsync()
+    private async Task<ApprovedTimingReport?> EnsureReportXmlAsync(FisDispatch? send = null)
     {
         _reportBlockedHeadline = DefaultReportBlockedHeadline;
         if (_reportDraft is null || _reportFile != workspace.FilePath) { throw new DomainValidationException("Open the timing report of this series first."); }
@@ -117,7 +117,7 @@ public sealed partial class MainViewModel
         var request = new ApproveTimingReportRequest(_reportDraft!.CompetitionId, _reportSaved!.Revision,
             CurrentSeries!.Revision, Operator, Clock.GetUtcNow(), ReportSoftwareVersion);
         var backup = _automaticBackup;
-        try { approved = await workspace.ApproveTimingReportAsync(request, Command()); }
+        try { approved = await workspace.ApproveTimingReportAsync(request, send?.Context ?? Command()); }
         // The event file explains what blocks approval (shared readiness check): show it as the list of blockers, not as one error.
         catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Blockers)
         { ShowApprovalBlockers(ex.Message, fieldErrors); return null; }
@@ -195,10 +195,17 @@ public sealed partial class MainViewModel
         using var cancellation = new CancellationTokenSource();
         var mode = test ? "TEST · " + SelectedFisTestScenario.Label.ToLowerInvariant() : "LIVE";
         var key = ReportDisplayKey(SelectedReportApproval);
+        var competition = ReportCompetition?.Id;
         try
         {
+            using var send = workspace.BeginFisSend(Command(), test ? SelectedFisTestScenario.Scenario : null);
             ApprovedTimingReport? approval;
-            try { approval = await EnsureReportXmlAsync(); }
+            try { approval = await EnsureReportXmlAsync(send); }
+            catch (FisSendBlockedException ex)
+            {
+                PublishReport(key, FisUploadOutcomes.Blocked(ex, test, mode));
+                return;
+            }
             catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException or IOException)
             {
                 var message = ex is IOException ? "The event file could not be written. Check the file and try again." : ex.Message;
@@ -214,7 +221,7 @@ public sealed partial class MainViewModel
             key = approval.Id;
             // Only now is something sent: progress and "Stop waiting" belong to the upload, not to the approval.
             IsReportSubmitting = true; _reportSubmissionCancellation = cancellation;
-            await SendXmlToFisAsync(approval.XmlFileName, approval.Xml, test, mode, outcome => { if (workspace.FilePath == file) { PublishReport(approval.Id, outcome); } },
+            await SendXmlToFisAsync(send, mode, outcome => { if (workspace.FilePath == file) { PublishReport(approval.Id, outcome); } },
                 response => PersistReportSubmissionAsync(approval, response, file), cancellation.Token);
         }
         catch (Exception ex) when (ex is DomainValidationException or FisSubmissionException or SeriesFileException or SeriesConflictException
@@ -223,7 +230,11 @@ public sealed partial class MainViewModel
             if (workspace.FilePath == file)
             { PublishReport(key, FisUploadOutcomes.FailureOutcome(ex, test, mode, _reportSubmissionDisplays.GetValueOrDefault(key).Id ?? "", ReportSubmissionOutcome?.FileName ?? "")); }
         }
-        finally { _reportSubmissionCancellation = null; IsReportSubmitting = false; IsReportBusy = false; }
+        finally
+        {
+            _reportSubmissionCancellation = null; IsReportSubmitting = false; IsReportBusy = false;
+            if (competition is { } id && workspace.FilePath == file) { await RefreshFisHistoryAsync(id, report: true); }
+        }
     }
 
     // The answer stays with the XML revision in the event file, so it can be read again after a restart.

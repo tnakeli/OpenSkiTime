@@ -64,7 +64,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
     {
         var date = new DateOnly(2026, 12, 1);
         await _workspace.CreateAsync(FileName, new("Example", "Test", "Club", date, date, "FIN", "2026/27"));
-        _requests = new(_workspace, () => true, new LocalCommandHistory(_root.FullName));
+        _requests = new(_workspace, () => !_skipApprovals, new LocalCommandHistory(_root.FullName));
         ChangeRequests? Access() => _allow ? _requests : null;
         var decoders = new AlgeDecoderFactory();
         var reads = new ReadDispatcher(_workspace, decoders, new SqliteAuditTrailReader(decoders), _ => new DesktopStatus(),
@@ -93,10 +93,26 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
                 {
                     Assert.Equal(SavedAccount, account);
                     return Task.FromResult<IReadOnlyList<AccountDevice>>([new("123", "Trainer", "MT1")]);
+                }), new ControlReports("1.2.3", () => _reportSettings, (change, _) =>
+                {
+                    Assert.Equal(_reportSettings, change.Before);
+                    _reportSettings = change.After;
+                    return Task.CompletedTask;
+                }, _ => Task.FromResult(new ReportCatalogue(TimingRulesTests.At,
+                    [new(1, "Clock", "123", 2028, 1, "Synthetic", 1, "Timers", 4, null, true)])),
+                (bytes, _) => Task.FromResult(new TimingImageText("Test", [new(System.Text.Encoding.UTF8.GetString(bytes), 0, 0, 1, 1)])),
+                async (device, finish, ct) =>
+                {
+                    Assert.Equal(TimingSourceType.TimyUsb, device.Connection.Source);
+                    if (_holdDeviceOpen is not null) { await _holdDeviceOpen(ct); }
+                    await finish.WaitAsync(ct);
+                    return [new("device:Timy:1", _reportDeviceTime!.Ticks, _reportDeviceTime.Precision, 0, "Test")];
                 }));
         _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access,
             (operation, ct) => operation.Execute(ct),
-            (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }, _weather, _fis, _registrations));
+            (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }, _weather, _fis, _registrations,
+            submissions: new((dispatch, token) => dispatch.SendAsync(_uploads, "synthetic", token),
+                (id, token) => _uploads.PollAsync(id, "synthetic", token))));
     }
 
     public async ValueTask DisposeAsync()
@@ -140,7 +156,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         _exercised.Add(name);
         var id = JsonSerializer.SerializeToElement(values).GetProperty("request_id").GetGuid();
         var answer = await Send(name, values, id);
-        if (CommandCatalogue.Find(name)!.Risk == RiskClass.Approval)
+        if (CommandCatalogue.Find(name)!.Risk is RiskClass.Approval or RiskClass.ApprovalAlways)
         {
             Assert.True(answer.Error?.Code == ControlErrors.ApprovalRequired, name + " " + answer.Error);
             Assert.Equal(id, _requests.First!.RequestId);
@@ -331,6 +347,9 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         await Change("series.upgrade", open with { request_id = Guid.NewGuid() });
         Assert.Equal(old, _workspace.FilePath);
         Assert.False(await _workspace.RequiresUpgradeAsync(old));
+        await CheckResultCommandsAsync();
+        await CheckReportCommandsAsync();
+        await _workspace.ReloadAsync();
         await CheckFisEventPreparationAsync();
         await CheckFissiRegistrationAsync();
         await CheckFisPointsAsync();
