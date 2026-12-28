@@ -92,15 +92,24 @@ internal sealed partial class EventFileText
             Assert.Equal(actions.Count, next);
             changes = changes[..^next];
             receipts = receipts[..^next];
-            foreach (var row in tables.Single(t => t.Name == "TimingReports").Rows)
-            {
-                var savedAt = Assert.IsType<string>(row.Single(x => x.Column == "SavedAt").Value);
-                var index = Array.FindIndex(row, x => x.Column == "ValuesJson");
-                row[index] = ("ValuesJson", CheckReportSources(Assert.IsType<string>(row[index].Value),
-                    DateTimeOffset.Parse(savedAt, CultureInfo.InvariantCulture)));
-            }
-            return FromTables(tables, version: null);
+            return CompareWithOriginalReports(tables);
         });
+
+    // The nightly schema 5 writer also fills and confirms a timing report after every FIS race.
+    public static EventFileText ReadAgainstSchemaFive(byte[] file, byte[] older) =>
+        RaceRecording.ReadDatabase(file, db => CompareWithOriginalReports(Tables(db, older)));
+
+    private static EventFileText CompareWithOriginalReports((string Name, (string Column, object? Value)[][] Rows)[] tables)
+    {
+        foreach (var row in tables.Single(t => t.Name == "TimingReports").Rows)
+        {
+            var savedAt = Assert.IsType<string>(row.Single(x => x.Column == "SavedAt").Value);
+            var index = Array.FindIndex(row, x => x.Column == "ValuesJson");
+            row[index] = ("ValuesJson", CheckReportSources(Assert.IsType<string>(row[index].Value),
+                DateTimeOffset.Parse(savedAt, CultureInfo.InvariantCulture)));
+        }
+        return FromTables(tables, version: null);
+    }
 
     // The recorded operator fills the gaps in captured evidence, then reviews and saves in the same step.
     // Keep every original field, including SourceReference, for the exact comparison with the recording.

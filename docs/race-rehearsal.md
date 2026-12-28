@@ -129,6 +129,8 @@ dotnet test --project tests/OpenSkiTime.Desktop.Tests -c Release --filter-method
 
 The random race writer at `baseline/ai-control-0b` used schema 5, before the change log and command receipts existed. A random recording can omit `changes.txt` only if its event file has neither history table. Supplied change logs are always compared. The replay also checks the current file for a committed desktop receipt for creating the series. The fixed reference races still require their complete change logs.
 
+The schema 5 writer used the same operator steps to complete the timing report as the fixed races. When comparing with this writer, replay checks the new time sources separately as described above. Comparisons between present-day recordings retain the full source data.
+
 ## Crashes
 
 `CrashTests` runs a recorded race in a process of its own and kills it just before or just after one of its changes is saved to the event file. The test then opens the file again and checks that
