@@ -6,7 +6,7 @@ using OpenSkiTime.LiveTiming;
 
 namespace OpenSkiTime.Desktop;
 
-public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspace workspace) : WorkspaceViewModel(views), IDisposable
+public sealed partial class LiveViewModel
 {
     internal async Task LiveFromClientAsync(LiveWork work, CommandContext context, CancellationToken ct) =>
         await Dispatcher.UIThread.InvokeAsync(async () =>
@@ -17,8 +17,8 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
             {
                 void Check()
                 {
-                    if (_liveDisposed || context.Target is not { } target || target.Generation != workspace.Session.Generation ||
-                        target.SeriesId != workspace.Session.Series?.Id || Views.Window._changingSeriesFile || _announcementDialog is not null)
+                    if (LiveDisposed || context.Target is not { } target || target.Generation != workspace.Session.Generation ||
+                        target.SeriesId != workspace.Session.Series?.Id || Views.Window.ChangingSeriesFile || _announcementDialog is not null)
                     { throw new SeriesConflictException(); }
                 }
                 Check();
@@ -28,7 +28,7 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
                     await OpenLiveFromClientAsync(work.Competition, Check, ct);
                     return;
                 }
-                if (_livePanel is not { IsConnected: true } panel || _liveGeneration != workspace.Session.Generation ||
+                if (LivePanel is not { IsConnected: true } panel || _liveGeneration != workspace.Session.Generation ||
                     LiveCompetitionId != work.Competition || panel.State.Review != instruction.Expected)
                 { throw new SeriesConflictException(); }
 
@@ -39,7 +39,7 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
                 _stagingLive = refresh || instruction.Action == LiveAction.Entries;
                 if (instruction.Action == LiveAction.Entries || refresh && instruction.Expected.PreDraw)
                 {
-                    if (_preDrawCompetition is not { } before || before.Id != work.Competition) { throw new SeriesConflictException(); }
+                    if (PreDrawCompetition is not { } before || before.Id != work.Competition) { throw new SeriesConflictException(); }
                     (race, entries) = await ReadPreDrawAsync(before, instruction.Entries ?? instruction.Expected.Entries, requirePreDraw: true);
                 }
                 else if (refresh)
@@ -56,7 +56,7 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
                 // A file dialog may be waiting for this request to finish. A confirmed side effect
                 // must still be recorded, even if the operator has just asked to leave this file.
                 if (result.ReviewChanged) { throw new SeriesConflictException(); }
-                if (_livePanel != panel || _liveGeneration != workspace.Session.Generation || LiveCompetitionId != work.Competition)
+                if (LivePanel != panel || _liveGeneration != workspace.Session.Generation || LiveCompetitionId != work.Competition)
                 { throw new IOException("The Live panel changed during the request."); }
                 if (result.Error.Length != 0)
                 { throw new ControlException(ControlErrors.Blocked, "Check the selected race, settings and channel in Live."); }
@@ -82,7 +82,7 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
                         try { await Task.Run(() => commit(context, ct), ct); }
                         finally
                         {
-                            if (workspace.Session.Generation == context.Target!.Generation && _livePanel == panel)
+                            if (workspace.Session.Generation == context.Target!.Generation && LivePanel == panel)
                             { _liveDestination = LiveDestinationGuard.Publish(workspace, work.Competition); }
                         }
                     }
@@ -96,26 +96,26 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
             finally
             {
                 _stagingLive = false;
-                if (_livePanel?.IsConnected != true) { ReleaseLiveDestination(); }
+                if (LivePanel?.IsConnected != true) { ReleaseLiveDestination(); }
                 _liveControlGate.Release();
             }
         });
 
     private async Task OpenLiveFromClientAsync(Guid competition, Action check, CancellationToken ct)
     {
-        if (_livePanel is not null && _liveGeneration != workspace.Session.Generation)
+        if (LivePanel is not null && _liveGeneration != workspace.Session.Generation)
         {
             await EndPanelAsync();
             check();
         }
-        if (_livePanel is { IsConnected: true } && LiveCompetitionId is { } current && current != competition &&
-            (_livePanel.State.Review is not { } review || review.Local.Publishing || review.Cloud.Publishing || review.Fis.Publishing))
+        if (LivePanel is { IsConnected: true } && LiveCompetitionId is { } current && current != competition &&
+            (LivePanel.State.Review is not { } review || review.Local.Publishing || review.Cloud.Publishing || review.Fis.Publishing))
         { throw new SeriesConflictException(); }
         var view = await Task.Run(() => workspace.ReadOverviewAsync(ct: ct), ct);
         var race = view.Series.Competitions.SingleOrDefault(x => x.Id == competition) ?? throw new SeriesConflictException();
         check();
         if (view.Runs.Any(x => x.CompetitionId == competition && x.Number == 1) &&
-            (Views.Timing.TimingCompetition?.Id != competition || Views.Timing._timingList is null || workspace.Timing?.Snapshot is null))
+            (Views.Timing.TimingCompetition?.Id != competition || Views.Timing.TimingList is null || workspace.Timing?.Snapshot is null))
         { throw new ControlException(ControlErrors.Blocked, "Open the saved run in Timing before opening Live."); }
         // Keep the previous destination and projection until the panel has checked its actual
         // channels under the same gate as an operator Start. No background Offer may switch early.
@@ -123,7 +123,7 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
         {
             LiveProjection? projection = null;
             LivePreDraw? entries = null;
-            if (Views.Timing.TimingCompetition is { } timed && timed.Id == competition && Views.Timing._timingList is not null && workspace.Timing?.Snapshot is not null)
+            if (Views.Timing.TimingCompetition is { } timed && timed.Id == competition && Views.Timing.TimingList is not null && workspace.Timing?.Snapshot is not null)
             { projection = await ReadLiveSnapshotAsync(timed, LiveTimeZone); }
             else
             {
@@ -133,8 +133,8 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
             EnsureLiveLedger();
             await EnsureLivePanelAsync(offer: false);
             check();
-            if (_livePanel?.SeriesId != view.Series.Id) { throw new SeriesConflictException(); }
-            var response = await _livePanel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Activate, competition,
+            if (LivePanel?.SeriesId != view.Series.Id) { throw new SeriesConflictException(); }
+            var response = await LivePanel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Activate, competition,
                 projection?.State, PreDraw: entries, LedgerPipe: _liveLedger?.Name), ct);
             if (response.ReviewChanged) { throw new SeriesConflictException(); }
             if (_liveGeneration != workspace.Session.Generation || response.Review?.Competition != competition)

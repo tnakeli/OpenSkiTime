@@ -21,10 +21,10 @@ public sealed partial class TimingViewModel
             if (workspace.FilePath != file) { return; } // another series was opened meanwhile
             if (!sheet.HasTimes) { Views.Window.SetStatus($"{competition.Values.ShortLabel}: no forerunner has a recorded time yet."); return; }
             var path = Path.Combine(Path.GetTempPath(), "OpenSkiTime-ForerunnerTimes-" + Guid.NewGuid().ToString("N") + ".pdf");
-            Views.PdfFactory._temporaryPdfs.Add(path);
+            Views.PdfFactory.TemporaryPdfs.Add(path);
             await Task.Run(() => File.WriteAllBytes(path, ForerunnerTimesPdf.Render(sheet)));
             if (workspace.FilePath != file) { return; }
-            Views.PdfFactory._pdfOpener.Open(path);
+            Views.PdfFactory.PdfOpener.Open(path);
             Views.Window.SetStatus($"{competition.Values.ShortLabel}: forerunner times opened for printing.");
         }
         catch (SeriesConflictException) { /* Another series was opened meanwhile: nothing to print. */ }

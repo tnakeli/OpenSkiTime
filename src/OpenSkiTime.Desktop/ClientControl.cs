@@ -12,7 +12,9 @@ using OpenSkiTime.Reporting;
 
 namespace OpenSkiTime.Desktop;
 
-public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspace workspace, TimingPreferencesStore? timingPreferencesStore) : WorkspaceViewModel(views), IDisposable
+public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspace workspace,
+    TimingPreferencesStore? timingPreferencesStore)
+    : WorkspaceViewModel(views), IDisposable
 {
     private ControlHost? _control;
     private volatile ChangeRequests? _requests;
@@ -22,7 +24,8 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
     private bool _savingAccess;
     private DispatcherTimer? _controlTimer;
     internal sealed record PanelStatus(long Generation, DesktopStatus State);
-    internal volatile PanelStatus? _controlPanelStatus;
+    private volatile PanelStatus? _controlPanelStatus;
+    internal PanelStatus? LivePanelStatus { get => _controlPanelStatus; set => _controlPanelStatus = value; }
     private bool _controlDisposed;
     private bool _retryDisable;
 
@@ -40,21 +43,21 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
         {
             var reads = new ReadDispatcher(workspace, new AlgeDecoderFactory(), new SqliteAuditTrailReader(),
                 ReadControlStatus, ReportStatusService.GetStatus, () => Requests,
-                new ControlFiles(Views.AuditTrail._uiPreferences.LocalDirectory, () => workspace.FilePath, SavedBackupDirectory),
-                new ControlPreferences(Views.Window._backupPreferences.Load, SetBackupsFromClientAsync, Views.Competitors._categoryRulePresetStore.ReadAsync,
+                new ControlFiles(Views.AuditTrail.UiPreferences.LocalDirectory, () => workspace.FilePath, SavedBackupDirectory),
+                new ControlPreferences(Views.Window.BackupPreferences.Load, SetBackupsFromClientAsync, Views.Competitors.CategoryRulePresetStore.ReadAsync,
                     StoreCategoriesFromClientAsync),
-                new SkiAlpProControl(() => Views.AuditTrail._uiPreferences.Load().AdvancedMode, new AlgeDecoderFactory(),
+                new SkiAlpProControl(() => Views.AuditTrail.UiPreferences.Load().AdvancedMode, new AlgeDecoderFactory(),
                     SkiAlpProFileReader.ReadCheckedAsync, Views.Series.ReadStoredPointsLists, Views.Series.ImportTestRaceFromClientAsync),
-                new ControlPoints(Views.Competitors._fisStore.LoadList, (date, token) => new FisPointsDownloader(Views.Competitors._pointsHttp)
-                    .DownloadAsync(date, Views.Competitors._fisStore.ReadApiKey() ?? "", token), StorePointsFromClientAsync),
+                new ControlPoints(Views.Competitors.FisStore.LoadList, (date, token) => new FisPointsDownloader(Views.Competitors.PointsHttp)
+                    .DownloadAsync(date, Views.Competitors.FisStore.ReadApiKey() ?? "", token), StorePointsFromClientAsync),
                 new ControlDevices(() => timingPreferencesStore?.Load(), Views.Timing.SetDevicesFromClientAsync, Views.Timing.FetchDevicesFromClientAsync),
-                new ControlReports(TimingReportViewModel.ReportSoftwareVersion, Views.Settings._reportDefaultsStore.Load, SetReportDefaultsFromClientAsync, RefreshReportCatalogueAsync,
-                    Views.TimingReport._reportRecognizer.RecognizeAsync, ReadReportEvidenceFromClientAsync), new QuestPdfRenderer());
+                new ControlReports(TimingReportViewModel.ReportSoftwareVersion, Views.Settings.ReportDefaultsStore.Load, SetReportDefaultsFromClientAsync, RefreshReportCatalogueAsync,
+                    Views.TimingReport.ReportRecognizer.RecognizeAsync, ReadReportEvidenceFromClientAsync), new QuestPdfRenderer());
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync,
-                new WeatherBrowseClient(Views.RaceSetup._informationHttp), new FisEventService(Views.RaceSetup._informationHttp, Views.Competitors._fisStore.ReadApiKey),
-                new RegistrationLookup(Views.Competitors._fissiApiHttp, Views.Competitors.ReadFissiApiKey), () => Views.Competitors._fisList, Views.Timing.Capture, Views.Timing.TimingFromClientAsync,
+                new WeatherBrowseClient(Views.RaceSetup.InformationHttp), new FisEventService(Views.RaceSetup.InformationHttp, Views.Competitors.FisStore.ReadApiKey),
+                new RegistrationLookup(Views.Competitors.FissiApiHttp, Views.Competitors.ReadFissiApiKey), () => Views.Competitors.FisList, Views.Timing.Capture, Views.Timing.TimingFromClientAsync,
                 new(UploadFromClientAsync, CheckSubmissionFromClientAsync), new(Views.Live.LiveFromClientAsync));
-            _control = new ControlHost(Views.AuditTrail._uiPreferences.LocalDirectory, dispatcher);
+            _control = new ControlHost(Views.AuditTrail.UiPreferences.LocalDirectory, dispatcher);
             SetAccess(changes, skipApprovals);
             AiControlEnabled = true;
             UpdateControlStatus();
@@ -74,7 +77,7 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
         => await Dispatcher.UIThread.InvokeAsync(async () =>
         {
             var response = await Views.Results.SharedFisRequestAsync((client, key) => dispatch.SendAsync(client, key, ct));
-            Views.Results._confirmedModes[response.Submission.Uuid] = response.Submission.IsTest;
+            Views.Results.ConfirmedModes[response.Submission.Uuid] = response.Submission.IsTest;
             return response;
         });
 
@@ -82,9 +85,9 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
         => await Dispatcher.UIThread.InvokeAsync(async () =>
         {
             var response = await Views.Results.SharedFisRequestAsync((client, key) => client.PollAsync(id, key, ct));
-            if (Views.Results._confirmedModes.TryGetValue(id, out var mode) && response.Submission.IsTest != mode)
+            if (Views.Results.ConfirmedModes.TryGetValue(id, out var mode) && response.Submission.IsTest != mode)
             { throw new DomainValidationException("FIS changed the mode of this submission."); }
-            Views.Results._confirmedModes[id] = response.Submission.IsTest;
+            Views.Results.ConfirmedModes[id] = response.Submission.IsTest;
             return response;
         });
 
@@ -93,15 +96,14 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
         await Dispatcher.UIThread.InvokeAsync(async () =>
         {
             ct.ThrowIfCancellationRequested();
-            if (Views.Edits._disposed || Requests is null || Views.Window._changingSeriesFile || _savingAccess ||
+            if (Views.Edits.IsDisposed || Requests is null || Views.Window.ChangingSeriesFile || _savingAccess ||
                 Views.Competitors.IsFisBusy || Views.Competitors.IsFissiBusy || Views.Edits.OpenEditors().Any())
             { throw new ControlException(ControlErrors.Blocked, "Finish the open editor or operation first."); }
             Views.Competitors.IsFisBusy = true;
             try
             {
-                await Views.Competitors._fisStore.SaveCheckedListAsync(bytes, expected);
-                Views.Competitors._fisList = parsed;
-                Views.Competitors._fisCacheLoaded = true;
+                await Views.Competitors.FisStore.SaveCheckedListAsync(bytes, expected);
+                Views.Competitors.UseCachedList(parsed);
                 Views.Competitors.ShowFisListInfo();
                 Views.Competitors.RefreshFisSearch();
             }
@@ -111,7 +113,7 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
 
     internal string SavedBackupDirectory()
     {
-        try { return Views.Window._backupPreferences.Load().Directory; }
+        try { return Views.Window.BackupPreferences.Load().Directory; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         { throw new ControlException(ControlErrors.Blocked, "Check the saved backup folder in OpenSkiTime."); }
     }
@@ -124,10 +126,10 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
         await Dispatcher.UIThread.InvokeAsync(async () =>
         {
             ct.ThrowIfCancellationRequested();
-            if (Views.Edits._disposed || Requests is null || Views.Window._changingSeriesFile || _savingAccess ||
+            if (Views.Edits.IsDisposed || Requests is null || Views.Window.ChangingSeriesFile || _savingAccess ||
                 Views.Window.SaveAutomaticBackupSettingsCommand.IsRunning || Views.Edits.OpenEditors().Any())
             { throw new ControlException(ControlErrors.Blocked, "Finish the open editor or operation first."); }
-            if (Views.Window.GetAutomaticBackupSettings() != before || Views.Window._backupPreferences.Load() != before)
+            if (Views.Window.GetAutomaticBackupSettings() != before || Views.Window.BackupPreferences.Load() != before)
             { throw new SeriesConflictException(); }
             await Views.Window.StoreBackupSettingsAsync(after);
         });
@@ -139,18 +141,18 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
         await Dispatcher.UIThread.InvokeAsync(async () =>
         {
             ct.ThrowIfCancellationRequested();
-            if (Views.Edits._disposed || Requests is null || Views.Window._changingSeriesFile || _savingAccess ||
+            if (Views.Edits.IsDisposed || Requests is null || Views.Window.ChangingSeriesFile || _savingAccess ||
                 Views.Competitors.SaveCategoryRulesPresetCommand.IsRunning || Views.Edits.OpenEditors().Any())
             { throw new ControlException(ControlErrors.Blocked, "Finish the open editor or operation first."); }
-            await Views.Competitors._categoryRulePresetStore.SaveAsync(after, before);
+            await Views.Competitors.CategoryRulePresetStore.SaveAsync(after, before);
         });
     }
 
     internal void CheckWindowForClient(CommandTarget target, bool leaving, bool coordinated = false)
     {
-        if (Views.Edits._disposed || Views.Window._changingSeriesFile || _savingAccess || Requests is null || Views.Edits._viewOperations != 0 ||
-            Views.Competitors._deskCommitGate.CurrentCount == 0 || Views.RaceSetup._informationSaveGate.CurrentCount == 0 ||
-            Views.Draw.IsDrawBusy || Views.PdfFactory.IsPdfBusy || Views.Edits.OpenEditors().Any() || Views.Series._pendingCalendarCompetitions is not null ||
+        if (Views.Edits.IsDisposed || Views.Window.ChangingSeriesFile || _savingAccess || Requests is null || Views.Edits.ActiveOperations != 0 ||
+            Views.Competitors.IsCommitting || Views.RaceSetup.IsSavingInformation ||
+            Views.Draw.IsDrawBusy || Views.PdfFactory.IsPdfBusy || Views.Edits.OpenEditors().Any() || Views.Series.PendingCalendarCompetitions is not null ||
             // A card click deliberately leaves keyboard focus alone. It never excuses an actual unsaved edit.
             leaving && (target.ApprovedAt is null && IsEditingText?.Invoke() == true || !Views.Timing.TimingListeningTask.IsCompleted))
         { throw new ControlException(ControlErrors.Blocked, "Finish the open editor or operation in OpenSkiTime first."); }
@@ -163,14 +165,14 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
     {
         CheckWindowForClient(target, leaving: true, coordinated: true);
         if (workspace.CanSwitchFileFromClient) { return; }
-        if (!Views.Navigation.IsTimingSection || Views.Timing.IsTimingBusy || Views.Timing._openingTimingRun)
+        if (!Views.Navigation.IsTimingSection || Views.Timing.IsTimingBusy || Views.Timing.OpeningTimingRun)
         { throw new TimingBlockedException("Timing is busy. Wait for the current operation to finish."); }
         // Keep the window enabled until the device barrier and drain finish. The operator can always stop or retry.
         await Views.Timing.Capture.StopFromClientAsync(ct);
-        Views.Timing._timingRetryAt = long.MaxValue;
+        Views.Timing.CancelPendingRetry();
         Views.Timing.RefreshTiming();
         CheckWindowForClient(target, leaving: true, coordinated: true);
-        if (!Views.Navigation.IsTimingSection || Views.Timing.IsTimingBusy || Views.Timing._openingTimingRun || workspace.Timing?.IsActive == true)
+        if (!Views.Navigation.IsTimingSection || Views.Timing.IsTimingBusy || Views.Timing.OpeningTimingRun || workspace.Timing?.IsActive == true)
         { throw new SeriesConflictException(); }
     }
 
@@ -185,7 +187,7 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
             { throw new ControlException(ControlErrors.Blocked, "The audit trail requires advanced mode."); }
             if (view == ControlView.TimingDevices) { Views.Timing.CheckDeviceEditors(); }
             await LeaveTimingFromClientAsync(target, ct);
-            Views.Window._changingSeriesFile = ChangingEventFromClient = true;
+            Views.Window.ChangingSeriesFile = ChangingEventFromClient = true;
             try
             {
                 if (view == ControlView.TimingDevices)
@@ -211,7 +213,7 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
             }
             finally
             {
-                Views.Window._changingSeriesFile = ChangingEventFromClient = false;
+                Views.Window.ChangingSeriesFile = ChangingEventFromClient = false;
                 Views.Edits.PublishOpenEdits();
             }
         });
@@ -245,12 +247,12 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
 
             // The coordinator already owns admission and has lapsed the other previews. Do not
             // try to enter it recursively. This path cannot confirm, discard or flush an open edit.
-            Views.Window._changingSeriesFile = ChangingEventFromClient = true;
+            Views.Window.ChangingSeriesFile = ChangingEventFromClient = true;
             try
             {
                 if (!backup && workspace.IsOpen && !await Views.Window.FinishOpenSeriesAsync())
                 { throw new ControlException(ControlErrors.Blocked, "Finish closing the event in OpenSkiTime."); }
-                if (Views.Edits._disposed || Requests is null || Views.Edits.OpenEditors().Any()) { throw new SeriesConflictException(); }
+                if (Views.Edits.IsDisposed || Requests is null || Views.Edits.OpenEditors().Any()) { throw new SeriesConflictException(); }
                 var result = await Task.Run(() => operation.Execute(ct), ct);
                 switch (operation.Action)
                 {
@@ -305,7 +307,7 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
         if (changes)
         {
             workspace.Session.Edits.Replace(Views.Edits.OpenEditors());
-            _requests ??= new(workspace, () => !_allowWithoutAsking, new LocalCommandHistory(Views.AuditTrail._uiPreferences.LocalDirectory));
+            _requests ??= new(workspace, () => !_allowWithoutAsking, new LocalCommandHistory(Views.AuditTrail.UiPreferences.LocalDirectory));
         }
     }
 
@@ -330,13 +332,13 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
 
     private async Task ChangeAccessAsync(bool changes, bool skip)
     {
-        if (!AiControlEnabled || Views.Window._changingSeriesFile || _savingAccess) { return; }
+        if (!AiControlEnabled || Views.Window.ChangingSeriesFile || _savingAccess) { return; }
         _savingAccess = true;
         try
         {
             if (!changes) { await EndChangesAsync(); }
             else if (!skip) { SkipApprovals = _allowWithoutAsking = false; }
-            await Task.Run(() => Views.AuditTrail._uiPreferences.SaveAiControl(true, changes, skip));
+            await Task.Run(() => Views.AuditTrail.UiPreferences.SaveAiControl(true, changes, skip));
             Views.Window.RecordDesktopAction(!changes ? "access.readOnly" : skip ? "access.skipApprovals" : "access.requireApprovals");
             if (AiControlEnabled && !_controlDisposed) { SetAccess(changes, skip); }
         }
@@ -375,12 +377,12 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
     [RelayCommand]
     private async Task ToggleAiControlAsync()
     {
-        if (_savingAccess || Views.Window._changingSeriesFile) { return; }
+        if (_savingAccess || Views.Window.ChangingSeriesFile) { return; }
         var enable = !_retryDisable && !AiControlEnabled;
         if (!enable) { await StopAiControlAsync(); }
         try
         {
-            await Task.Run(() => Views.AuditTrail._uiPreferences.SaveAiControl(enable));
+            await Task.Run(() => Views.AuditTrail.UiPreferences.SaveAiControl(enable));
             Views.Window.RecordDesktopAction(enable ? "access.readOnly" : "access.off");
             _retryDisable = false;
             OnPropertyChanged(nameof(AiControlAction));
@@ -391,7 +393,7 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
                 {
                     // The discovery directory can be unavailable even when preferences are writable.
                     enable = false;
-                    await Task.Run(() => Views.AuditTrail._uiPreferences.SaveAiControl(false));
+                    await Task.Run(() => Views.AuditTrail.UiPreferences.SaveAiControl(false));
                     Views.Window.RecordDesktopAction("access.off");
                     _retryDisable = false;
                     OnPropertyChanged(nameof(AiControlAction));
@@ -433,13 +435,13 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
     // Called off the UI thread. Only read saved preferences and immutable snapshots, never controls or edit buffers.
     private DesktopStatus ReadControlStatus(string command)
     {
-        if (command == "timing.clocks") { return new() { Warnings = Views.Timing._controlAlerts }; }
-        if (command == "series.recent") { return new() { RecentFiles = Views.Series._recentSeriesStore.RecordedPaths() }; }
+        if (command == "timing.clocks") { return new() { Warnings = Views.Timing.ClockAlerts }; }
+        if (command == "series.recent") { return new() { RecentFiles = Views.Series.RecentSeriesStore.RecordedPaths() }; }
         if (command == "live.status")
         { return _controlPanelStatus is { } panel && panel.Generation == workspace.Session.Generation ? panel.State : new(); }
         if (command == "competitions.checklist")
         {
-            var saved = Views.Settings._reportDefaultsStore.Load();
+            var saved = Views.Settings.ReportDefaultsStore.Load();
             string[] names = ["Timer A", "Timer B", "Start gate", "Start clock", "Finish cells A", "Finish cells B"];
             var devices = SettingsViewModel.ReportDevices(saved).Take(names.Length).Select((d, i) => (names[i], d.Brand, d.Model)).ToArray();
             return new() { TimingReportSetup = RaceSetupChecklist.TimingReport(saved.ChiefOfTiming.LastName, saved.Timekeeper.LastName, devices) };
@@ -450,8 +452,8 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
         {
             // Enumerating serial ports does not open a device. The UI cache may never have been populated.
             DeviceVersion = ControlDevices.Version(configuration),
-            UsbIds = Views.TimingSettings._deviceCatalog.TimyUsbDevices().Select(x => x.Id).ToArray(),
-            Ports = Views.TimingSettings._deviceCatalog.SerialPorts().Select(x => x.Name).ToArray(),
+            UsbIds = Views.TimingSettings.DeviceCatalog.TimyUsbDevices().Select(x => x.Id).ToArray(),
+            Ports = Views.TimingSettings.DeviceCatalog.SerialPorts().Select(x => x.Name).ToArray(),
             Devices = assignments.Select(DescribeDevice).ToArray(),
             Clocks = Enum.GetValues<CaptureRole>().Select(Views.Timing.Capture.RoleStatus).ToArray()
         };

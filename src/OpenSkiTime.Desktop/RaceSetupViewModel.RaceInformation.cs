@@ -10,14 +10,14 @@ namespace OpenSkiTime.Desktop;
 
 public sealed partial class RaceSetupViewModel
 {
-    internal readonly HttpClient _informationHttp = informationHttp ?? new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+    internal HttpClient InformationHttp { get; } = informationHttp ?? new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         { Timeout = TimeSpan.FromSeconds(20) };
     private readonly bool _ownsInformationHttp = informationHttp is null;
-    internal readonly Dictionary<(string?, Guid), (string Category, RacePersonEditor[] Jury, RaceRunEditor[] Runs, string Source)> _informationDrafts = [];
-    internal (string?, Guid)? _informationKey;
+    private readonly Dictionary<(string?, Guid), (string Category, RacePersonEditor[] Jury, RaceRunEditor[] Runs, string Source)> _informationDrafts = [];
+    internal (string?, Guid)? InformationKey { get; private set; }
     // The competition whose race information the editors hold: the Results race, or the race chosen for Organization or
     // Race setup. One competition at a time; every view edits the same editors.
-    internal CompetitionDetails? _informationCompetition;
+    private CompetitionDetails? _informationCompetition;
     public ObservableCollection<RacePersonEditor> ResultsJury { get; } = [];
     public ObservableCollection<RaceRunEditor> ResultsRuns { get; } = [];
     public ObservableCollection<WeatherPlace> WeatherPlaces { get; } = [];
@@ -35,7 +35,7 @@ public sealed partial class RaceSetupViewModel
     [ObservableProperty] private string _weatherBrowseStatus = "Optional forecast browser. Select a location and hour; enter measured temperatures and snow manually.";
     internal void RememberInformationDraft()
     {
-        if (_informationKey is { } key)
+        if (InformationKey is { } key)
         { _informationDrafts[key] = (Views.Results.ResultsCategory, ResultsJury.ToArray(), ResultsRuns.ToArray(), RaceInformationSource); }
     }
 
@@ -46,18 +46,18 @@ public sealed partial class RaceSetupViewModel
             var key = (workspace.FilePath, id);
             _informationDrafts.Remove(key);
             if (!_pendingInformation.ContainsKey(key)) { _informationBasis.Remove(key); }
-            if (_informationKey == key) { StopInformationTracking(); _informationKey = null; _informationCompetition = null; }
+            if (InformationKey == key) { StopInformationTracking(); InformationKey = null; _informationCompetition = null; }
         }
     }
 
     internal async Task LoadRaceInformationAsync(CompetitionDetails competition, Func<bool> stillWanted)
     {
         var key = (workspace.FilePath, competition.Id);
-        if (_informationKey != key)
+        if (InformationKey != key)
         {
             RememberInformationDraft();
             StopInformationTracking();
-            _informationKey = null; _informationCompetition = null;
+            InformationKey = null; _informationCompetition = null;
             SaveJuryToAllRaces = false;
             ResultsJury.Clear(); ResultsRuns.Clear();
             WeatherPlaces.Clear(); WeatherHours.Clear(); SelectedWeatherPlace = null; SelectedWeatherHour = null;
@@ -82,7 +82,7 @@ public sealed partial class RaceSetupViewModel
                 RaceInformationStatus = saved is null ? "Changes are saved automatically."
                     : "All changes saved.";
             }
-            _informationKey = key;
+            InformationKey = key;
             WeatherLocation = competition.Values.Calendar?.Location ?? Views.Series.CurrentSeries?.Values.Location ?? "";
             TrackInformationEditors();
         }
@@ -101,7 +101,7 @@ public sealed partial class RaceSetupViewModel
     internal RaceInformation CurrentRaceInformation(CompetitionDetails? expected = null)
     {
         var competition = expected ?? _informationCompetition ?? throw new DomainValidationException("Choose a competition.");
-        if (_informationKey is not { } key || key != (workspace.FilePath, competition.Id) || _informationCompetition?.Id != competition.Id)
+        if (InformationKey is not { } key || key != (workspace.FilePath, competition.Id) || _informationCompetition?.Id != competition.Id)
         { throw new DomainValidationException("Wait for race information to load."); }
         var td = competition.Values.Calendar?.TechnicalDelegate;
         var delegatePerson = td is null ? _legacyDelegates.GetValueOrDefault(key) ?? new("", "", "") : new FisPerson(td.FirstName, td.LastName, td.Nation, td.Number);
@@ -115,11 +115,11 @@ public sealed partial class RaceSetupViewModel
     [RelayCommand]
     private async Task SearchWeatherPlacesAsync()
     {
-        var key = _informationKey;
+        var key = InformationKey;
         await InformationRequestAsync(async () =>
         {
-            var places = await new WeatherBrowseClient(_informationHttp).SearchAsync(WeatherLocation);
-            if (key != _informationKey) { return; }
+            var places = await new WeatherBrowseClient(InformationHttp).SearchAsync(WeatherLocation);
+            if (key != InformationKey) { return; }
             WeatherPlaces.Clear(); WeatherHours.Clear(); SelectedWeatherHour = null;
             foreach (var place in places) { WeatherPlaces.Add(place); }
             SelectedWeatherPlace = null;
@@ -133,11 +133,11 @@ public sealed partial class RaceSetupViewModel
     private async Task BrowseWeatherHoursAsync()
     {
         if (SelectedWeatherPlace is not { } place || _informationCompetition is null) { return; }
-        var key = _informationKey;
+        var key = InformationKey;
         await InformationRequestAsync(async () =>
         {
-            var hours = await new WeatherBrowseClient(_informationHttp).BrowseAsync(place, DateOnly.FromDateTime(DateTime.Now), DateTimeOffset.UtcNow);
-            if (key != _informationKey || SelectedWeatherPlace != place) { return; }
+            var hours = await new WeatherBrowseClient(InformationHttp).BrowseAsync(place, DateOnly.FromDateTime(DateTime.Now), DateTimeOffset.UtcNow);
+            if (key != InformationKey || SelectedWeatherPlace != place) { return; }
             WeatherHours.Clear(); SelectedWeatherHour = null;
             foreach (var hour in hours) { WeatherHours.Add(hour); }
             WeatherBrowseStatus = "Select an hour and apply to a run. Forecast temperature remains separate from measured start/finish temperatures. Open-Meteo (CC BY 4.0).";
@@ -161,5 +161,22 @@ public sealed partial class RaceSetupViewModel
         { Views.Window.SetStatus(ex is TaskCanceledException ? "Information lookup timed out. Retry or enter fields manually."
             : ex is HttpRequestException or JsonException ? "Information lookup failed. Retry or enter fields manually." : ex.Message, error: true); }
         finally { IsInformationBusy = false; }
+    }
+
+    internal void ClearInformationSelection()
+    {
+        StopInformationTracking();
+        InformationKey = null;
+        _informationCompetition = null;
+    }
+
+    internal void ResetForSeries(bool clearDrafts)
+    {
+        ClearInformationSelection();
+        _setupCompetitionId = null;
+        if (!clearDrafts) { return; }
+        _informationDrafts.Clear();
+        _informationBasis.Clear();
+        _legacyDelegates.Clear();
     }
 }

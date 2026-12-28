@@ -10,11 +10,11 @@ namespace OpenSkiTime.Desktop;
 
 public sealed partial class WindowViewModel
 {
-    internal readonly AutomaticBackupPreferencesStore _backupPreferences = backupPreferencesStore ?? new();
-    internal AutomaticBackupSettings? _automaticBackupSettings;
-    internal AutomaticSeriesBackup? _automaticBackup;
+    internal AutomaticBackupPreferencesStore BackupPreferences { get; } = backupPreferencesStore ?? new();
+    internal AutomaticBackupSettings? AutomaticBackupSettings { get; private set; }
+    internal AutomaticSeriesBackup? AutomaticBackup { get; private set; }
     private string? _automaticBackupPath;
-    internal bool _changingSeriesFile;
+    internal bool ChangingSeriesFile { get; set; }
     private long? _finishedGeneration;
     private bool _restartBackup;
 
@@ -28,16 +28,16 @@ public sealed partial class WindowViewModel
 
     internal AutomaticBackupSettings GetAutomaticBackupSettings()
     {
-        if (_automaticBackupSettings is not null) { return _automaticBackupSettings; }
-        try { _automaticBackupSettings = _backupPreferences.Load(); }
+        if (AutomaticBackupSettings is not null) { return AutomaticBackupSettings; }
+        try { AutomaticBackupSettings = BackupPreferences.Load(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            _automaticBackupSettings = _backupPreferences.Defaults;
+            AutomaticBackupSettings = BackupPreferences.Defaults;
             BackupPreferencesStatus = "Could not read backup preferences. Using defaults.";
         }
-        AutomaticBackupsEnabled = _automaticBackupSettings.Enabled;
-        AutomaticBackupFolder = _automaticBackupSettings.Directory;
-        return _automaticBackupSettings;
+        AutomaticBackupsEnabled = AutomaticBackupSettings.Enabled;
+        AutomaticBackupFolder = AutomaticBackupSettings.Directory;
+        return AutomaticBackupSettings;
     }
 
     [RelayCommand]
@@ -64,7 +64,7 @@ public sealed partial class WindowViewModel
                 return;
             }
             var settings = new AutomaticBackupSettings(AutomaticBackupsEnabled,
-                folder.Length == 0 ? _backupPreferences.Defaults.Directory : Path.GetFullPath(folder));
+                folder.Length == 0 ? BackupPreferences.Defaults.Directory : Path.GetFullPath(folder));
             await StoreBackupSettingsAsync(settings);
             RecordDesktopAction("preferences.backup");
         }
@@ -74,11 +74,11 @@ public sealed partial class WindowViewModel
 
     internal async Task StoreBackupSettingsAsync(AutomaticBackupSettings settings)
     {
-        await Task.Run(() => _backupPreferences.Save(settings));
-        _automaticBackupSettings = settings;
+        await Task.Run(() => BackupPreferences.Save(settings));
+        AutomaticBackupSettings = settings;
         AutomaticBackupsEnabled = settings.Enabled;
         AutomaticBackupFolder = settings.Directory;
-        if (_automaticBackup is { } backup)
+        if (AutomaticBackup is { } backup)
         {
             backup.UpdateSettings(settings);
             ShowSeriesBackupStatus(backup.Status);
@@ -102,9 +102,9 @@ public sealed partial class WindowViewModel
             backup = new AutomaticSeriesBackup(path, settings, newlyCreated, clock, status =>
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (ReferenceEquals(_automaticBackup, backup)) { ShowSeriesBackupStatus(status); }
+                    if (ReferenceEquals(AutomaticBackup, backup)) { ShowSeriesBackupStatus(status); }
                 }));
-            _automaticBackup = backup;
+            AutomaticBackup = backup;
             _automaticBackupPath = path;
             ShowSeriesBackupStatus(backup.Status);
             return (backup.Ready, finish);
@@ -127,8 +127,8 @@ public sealed partial class WindowViewModel
 
     internal AutomaticSeriesBackup? DetachSeriesBackup()
     {
-        var previous = _automaticBackup;
-        _automaticBackup = null;
+        var previous = AutomaticBackup;
+        AutomaticBackup = null;
         _automaticBackupPath = null;
         AutomaticBackupStatusText = "";
         AutomaticBackupWarning = false;
@@ -145,8 +145,8 @@ public sealed partial class WindowViewModel
 
     internal async Task ChangeSeriesFileAsync(Func<Task> action)
     {
-        if (_changingSeriesFile) { return; }
-        _changingSeriesFile = true;
+        if (ChangingSeriesFile) { return; }
+        ChangingSeriesFile = true;
         try
         {
             await PauseChangesAsync();
@@ -165,7 +165,7 @@ public sealed partial class WindowViewModel
 
     internal void ResumeChanges()
     {
-        _changingSeriesFile = false;
+        ChangingSeriesFile = false;
         // An open or upgrade may have been refused after the previous backup finished.
         // Restore the old file's observer and the devices of the view that remains open.
         if (_finishedGeneration == workspace.Session.Generation && workspace.IsOpen)
@@ -181,15 +181,15 @@ public sealed partial class WindowViewModel
     {
         if (!await Views.RaceSetup.FlushRaceInformationAsync() || !await Views.Timing.StopTimingForCloseAsync()) { return false; }
         _finishedGeneration = workspace.Session.Generation;
-        _restartBackup = _automaticBackup is not null;
+        _restartBackup = AutomaticBackup is not null;
         await FinishSeriesBackupAsync(DetachSeriesBackup());
         return true;
     }
 
     internal async Task<bool> PrepareWindowCloseAsync()
     {
-        if (_changingSeriesFile) { return false; }
-        _changingSeriesFile = true;
+        if (ChangingSeriesFile) { return false; }
+        ChangingSeriesFile = true;
         var ready = false;
         try
         {

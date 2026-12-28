@@ -11,7 +11,10 @@ namespace OpenSkiTime.Desktop;
 
 // Settings → Timing devices: role-based timing configuration (Start, Finish, Intermediate N, B Clock Start/Finish,
 // Hand Start/Finish).
-public sealed partial class TimingSettingsViewModel
+public sealed partial class TimingSettingsViewModel(DesktopViewModels views, SeriesWorkspace workspace,
+    TimingPreferencesStore? timingPreferencesStore, IAlgeDriverSetup? algeDriverSetup,
+    Devices.ITimingDeviceCatalog? deviceCatalog)
+    : WorkspaceViewModel(views)
 {
     private ObservableCollection<TimingRoleEditor>? _primaryTimingRoles;
     private ObservableCollection<TimingRoleEditor>? _backupTimingRoles;
@@ -138,7 +141,7 @@ public sealed partial class TimingSettingsViewModel
         account.IsFetching = true; account.Status = "Fetching devices…";
         try
         {
-            var devices = await AlgeResultsSource.ListDevicesAsync(Views.Timing._timingHttp, account.Username, password);
+            var devices = await AlgeResultsSource.ListDevicesAsync(Views.Timing.TimingHttp, account.Username, password);
             account.Devices.Clear(); foreach (var device in devices) { account.Devices.Add(device); }
             account.Status = devices.Count == 0 ? "No devices in this account." : devices.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " device(s) · choose them in the role rows";
             ShareAlgeDevices();
@@ -174,9 +177,9 @@ public sealed partial class TimingSettingsViewModel
         var now = Environment.TickCount64;
         if (now - _lastSignalRefresh < 200) { return; }
         _lastSignalRefresh = now;
-        var monitoring = Views.Timing.IsTimingDevicesOpen && !Views.Timing.IsTimingConnected && (Views.Timing._signalMonitor is not null || Views.Timing._backupSignalMonitor is not null || Views.Timing._handSignalMonitor is not null);
+        var monitoring = Views.Timing.IsTimingDevicesOpen && !Views.Timing.IsTimingConnected && (Views.Timing.SignalMonitor is not null || Views.Timing.BackupSignalMonitor is not null || Views.Timing.HandSignalMonitor is not null);
         var connected = Views.Timing.IsTimingConnected || monitoring;
-        var signals = monitoring ? (Views.Timing._signalMonitor?.Signals ?? []).Concat(Views.Timing._backupSignalMonitor?.Signals ?? []).Concat(Views.Timing._handSignalMonitor?.Signals ?? []).ToArray()
+        var signals = monitoring ? (Views.Timing.SignalMonitor?.Signals ?? []).Concat(Views.Timing.BackupSignalMonitor?.Signals ?? []).Concat(Views.Timing.HandSignalMonitor?.Signals ?? []).ToArray()
             : connected ? (workspace.Timing?.RecentSignals ?? []).Concat(workspace.Auxiliary?.State(AuxiliaryTimingRole.B).Signals ?? [])
                 .Concat(workspace.Auxiliary?.State(AuxiliaryTimingRole.HandStart).Signals ?? []).Concat(workspace.Auxiliary?.State(AuxiliaryTimingRole.HandFinish).Signals ?? []).ToArray() : [];
         foreach (var editor in AllTimingRoles)
@@ -195,26 +198,26 @@ public sealed partial class TimingSettingsViewModel
         }
     }
 
-    internal TimingRoleConfiguration? _savedTimingPreferences;
-    internal bool _timingSettingsNotSaved;
+    internal TimingRoleConfiguration? SavedTimingPreferences { get; set; }
+    internal bool TimingSettingsNotSaved { get; set; }
 
     public void LoadTimingPreferences()
     {
         _knownTimys = timingPreferencesStore?.LoadKnownTimys() ?? _knownTimys;
         if (timingPreferencesStore?.LoadWithNotes() is not { } loaded) { return; }
-        _savedTimingPreferences = loaded.Configuration;
+        SavedTimingPreferences = loaded.Configuration;
         ApplyTimingConfiguration(loaded.Configuration, primary: true, backup: true);
-        Views.Settings._reportTimyNumbers = Views.Settings.ReportTimyNumbers(); // already in the report equipment, or changed there by the operator
-        Views.Timing._timingConfigured = true;
+        Views.Settings.ConfiguredTimyNumbers = Views.Settings.ReportTimyNumbers(); // already in the report equipment, or changed there by the operator
+        Views.Timing.TimingConfigured = true;
         TimingMigrationNotes = string.Join(Environment.NewLine, loaded.MigrationNotes);
     }
 
     // Replaces the Settings editors with a configuration. Primary and B groups can be applied independently.
     internal void ApplyTimingConfiguration(TimingRoleConfiguration configuration, bool primary, bool backup)
     {
-        Views.Timing._loadingTimingSettings = true;
+        Views.Timing.LoadingTimingSettings = true;
         try { LoadTimingConfiguration(configuration, primary, backup); }
-        finally { Views.Timing._loadingTimingSettings = false; }
+        finally { Views.Timing.LoadingTimingSettings = false; }
     }
 
     private void LoadTimingConfiguration(TimingRoleConfiguration configuration, bool primary, bool backup)

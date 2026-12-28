@@ -6,12 +6,12 @@ namespace OpenSkiTime.Desktop;
 
 public sealed partial class DrawViewModel
 {
-    public bool CanAddTimingCompetitor => Views.Timing._timingList?.Plan.RunNumber == 1;
+    public bool CanAddTimingCompetitor => Views.Timing.TimingList?.Plan.RunNumber == 1;
     public bool CanAddDrawCompetitor => DrawRun == 1 && CanEditStartList;
 
     internal Task ShowLateEntryAsync(Window owner, bool fromTiming) => Views.Window.GuardAsync(async () =>
     {
-        var shown = fromTiming ? Views.Timing._timingList : DrawRevision;
+        var shown = fromTiming ? Views.Timing.TimingList : DrawRevision;
         if (shown is null || shown.Plan.RunNumber != 1 || (!fromTiming && !CanAddDrawCompetitor)) { return; }
         var lists = await workspace.ReadStartListsAsync(shown.Plan.CompetitionId);
         var desk = await workspace.ReadCompetitorDeskAsync();
@@ -21,14 +21,14 @@ public sealed partial class DrawViewModel
             .GroupBy(x => x.Plan.Gender).SelectMany(g => new[] { g.MaxBy(x => x.Revision), g.Where(x => x.ApprovedAt is not null).MaxBy(x => x.Revision) })
             .OfType<StartListRevision>().SelectMany(x => x.Plan.Entries).Select(x => x.Bib).ToArray();
         var downstream = lists.Revisions.Any(x => x.Plan.RunNumber > 1 && x.Plan.Gender == list.Plan.Gender);
-        var dialog = new LateEntryDialog(list, desk, Views.Competitors._fisList, otherBibs, Views.Timing.Operator, downstream,
+        var dialog = new LateEntryDialog(list, desk, Views.Competitors.FisList, otherBibs, Views.Timing.Operator, downstream,
             request => workspace.AddLateCompetitorAsync(request, Views.Timing.Command() with { Operator = request.Operator }), Views.Window.Clock);
         var saved = await dialog.ShowDialog<DeskMutationResult<StartListRevision>?>(owner);
         if (saved is null) { return; }
-        if (Views.Timing._timingList?.Id == saved.Value.Id)
+        if (Views.Timing.TimingList?.Id == saved.Value.Id)
         {
-            Views.Timing._timingList = saved.Value with { Plan = saved.Value.Plan with
-            { Competition = saved.Value.Plan.Competition with { IntermediateCount = Views.Timing._timingList.Plan.Competition.IntermediateCount } } };
+            Views.Timing.TimingList = saved.Value with { Plan = saved.Value.Plan with
+            { Competition = saved.Value.Plan.Competition with { IntermediateCount = Views.Timing.TimingList.Plan.Competition.IntermediateCount } } };
             Views.Timing.RefreshTiming();
             Views.Live.PollLiveTiming();
         }

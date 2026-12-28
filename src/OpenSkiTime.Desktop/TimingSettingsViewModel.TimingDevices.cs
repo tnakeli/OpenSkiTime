@@ -10,16 +10,17 @@ namespace OpenSkiTime.Desktop;
 public sealed partial class TimingSettingsViewModel
 {
     internal const string AutomaticTimyLabel = "Automatic · first connected Timy";
-    internal readonly ITimingDeviceCatalog _deviceCatalog = deviceCatalog ?? new EmptyTimingDeviceCatalog();
+    internal ITimingDeviceCatalog DeviceCatalog { get; } = deviceCatalog ?? new EmptyTimingDeviceCatalog();
     private IReadOnlyList<TimyUsbDeviceInfo> _connectedTimys = [];
-    internal IReadOnlyList<SerialPortInfo> _connectedPorts = [];
+    internal IReadOnlyList<SerialPortInfo> ConnectedPorts { get; private set; } = [];
     // Whether the listed Timys have been asked for their serial numbers since they were listed, and the latest request.
     private bool _timysIdentified;
     private int _timyIdentification;
     internal Task TimyIdentificationTask { get; private set; } = Task.CompletedTask;
     // The Timys used on this computer, by reported serial number (TimyUsbIdentity). A Timy that does not report the number
     // printed under it gets it from the operator, once. Replaced, never changed: receiving threads read it for names.
-    internal volatile IReadOnlyDictionary<string, KnownTimy> _knownTimys = new Dictionary<string, KnownTimy>(StringComparer.OrdinalIgnoreCase);
+    private volatile IReadOnlyDictionary<string, KnownTimy> _knownTimys = new Dictionary<string, KnownTimy>(StringComparer.OrdinalIgnoreCase);
+    internal IReadOnlyDictionary<string, KnownTimy> KnownTimys => _knownTimys;
     internal static readonly KnownTimy s_unknownTimy = new();
     private bool _knownTimysChanged;
 
@@ -108,15 +109,15 @@ public sealed partial class TimingSettingsViewModel
     {
         _timyIdentification++;
         _timysIdentified = false;
-        _connectedTimys = _deviceCatalog.TimyUsbDevices();
-        _connectedPorts = _deviceCatalog.SerialPorts();
+        _connectedTimys = DeviceCatalog.TimyUsbDevices();
+        ConnectedPorts = DeviceCatalog.SerialPorts();
         UpdateTimingDeviceChoices(prune: true);
     }
 
     private async Task IdentifyTimysAsync()
     {
         var request = _timyIdentification;
-        var timys = await _deviceCatalog.IdentifyTimysAsync(CancellationToken.None);
+        var timys = await DeviceCatalog.IdentifyTimysAsync(CancellationToken.None);
         if (request != _timyIdentification) { return; } // listed again meanwhile
         _connectedTimys = timys;
         _timysIdentified = true;
@@ -173,7 +174,7 @@ public sealed partial class TimingSettingsViewModel
         }
         TimingDeviceChoice.Sync(TimyUsbChoices, timys, prune);
 
-        var ports = _connectedPorts.Select(x => (SerialPortNames.Normalize(x.Name), x.Label)).ToList();
+        var ports = ConnectedPorts.Select(x => (SerialPortNames.Normalize(x.Name), x.Label)).ToList();
         foreach (var port in roles.Select(x => x.Port).Append(Views.TimingReport.ReportDevicePort))
         {
             if (port.Trim().Length != 0 && !ports.Any(x => TimingDeviceChoice.Same(x.Item1, port)))

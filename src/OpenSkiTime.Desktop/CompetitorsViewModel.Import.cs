@@ -8,14 +8,14 @@ namespace OpenSkiTime.Desktop;
 
 public sealed partial class CompetitorsViewModel
 {
-    internal readonly List<CompetitorGridRow> _selectedExportRows = [];
+    internal List<CompetitorGridRow> SelectedExportRows { get; } = [];
     public ObservableCollection<string> ImportWarnings { get; } = [];
 
     public void SetSelectedExportRows(IEnumerable<CompetitorGridRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        _selectedExportRows.Clear();
-        _selectedExportRows.AddRange(rows.Where(x => !x.IsPlaceholder && !x.IsPendingDelete));
+        SelectedExportRows.Clear();
+        SelectedExportRows.AddRange(rows.Where(x => !x.IsPlaceholder && !x.IsPendingDelete));
     }
 
     [RelayCommand]
@@ -31,7 +31,7 @@ public sealed partial class CompetitorsViewModel
             }
             await Views.Timing.TimingListeningTask; // timing of the view just left has ended before this saves
             var series = Views.Series.CurrentSeries ?? throw new SeriesFileException("Open an event series first.");
-            var desk = _desk ?? await workspace.ReadCompetitorDeskAsync();
+            var desk = ShownDesk ?? await workspace.ReadCompetitorDeskAsync();
             var preview = TsvExchange.Preview(text, series, desk);
             if (preview.Rows.Any(x => x.Entries.Any(y => y.BibSpecified)))
             {
@@ -49,8 +49,8 @@ public sealed partial class CompetitorsViewModel
     private void StagePastedRow(ImportReviewItem item)
     {
         var row = item.CompetitorId is { } id
-            ? _allCompetitorRows.FirstOrDefault(x => x.Id == id)
-            : _allCompetitorRows.FirstOrDefault(x => x.Id is null && !x.IsPlaceholder
+            ? AllCompetitorRows.FirstOrDefault(x => x.Id == id)
+            : AllCompetitorRows.FirstOrDefault(x => x.Id is null && !x.IsPlaceholder
                 && (item.Values.FederationCode is not null &&
                     string.Equals(x.FederationCode, item.Values.FederationCode, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(x.Surname, item.Values.Surname, StringComparison.OrdinalIgnoreCase)
@@ -61,7 +61,7 @@ public sealed partial class CompetitorsViewModel
             row = new CompetitorGridRow();
             FillGridEntries(row);
             SubscribeRow(row);
-            _allCompetitorRows.Add(row);
+            AllCompetitorRows.Add(row);
         }
         var values = item.Values;
         if (item.IsNew || item.ChangedFields.Contains("Surname")) { row.Surname = values.Surname; }
@@ -104,7 +104,7 @@ public sealed partial class CompetitorsViewModel
         await Views.Window.GuardAsync(async () =>
         {
             if (entryExchange is null) { throw new SeriesFileException("Clipboard is unavailable."); }
-            var rows = _selectedExportRows.Count > 0 ? _selectedExportRows
+            var rows = SelectedExportRows.Count > 0 ? SelectedExportRows
                 : SelectedCompetitorRow is { IsPlaceholder: false, IsPendingDelete: false } selected
                     ? [selected] : throw new DomainValidationException("Select a competitor to copy.");
             var table = new List<IReadOnlyList<string?>>();

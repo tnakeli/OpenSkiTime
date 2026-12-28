@@ -21,10 +21,13 @@ public sealed record DebugLogWindow(int Hours, string Label)
     public override string ToString() => Label;
 }
 
-public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesWorkspace workspace, IFileDialogs dialogs, UiPreferencesStore? uiPreferencesStore, IAuditTrailReader? auditReader, DebugBundleExporter? debugBundleExporter) : WorkspaceViewModel(views), IDisposable
+public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesWorkspace workspace,
+    IFileDialogs dialogs, UiPreferencesStore? uiPreferencesStore, IAuditTrailReader? auditReader,
+    DebugBundleExporter? debugBundleExporter)
+    : WorkspaceViewModel(views), IDisposable
 {
     private static readonly JsonSerializerOptions s_auditJson = new() { WriteIndented = true };
-    internal readonly UiPreferencesStore _uiPreferences = uiPreferencesStore ?? new();
+    internal UiPreferencesStore UiPreferences { get; } = uiPreferencesStore ?? new();
     private readonly IAuditTrailReader _auditReader = auditReader ?? new SqliteAuditTrailReader(new Devices.AlgeDecoderFactory());
     private DebugBundleExporter? _bundleExporter;
     private CancellationTokenSource? _auditRead;
@@ -37,7 +40,7 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
     private int _auditDetailGeneration;
     private AuditQuery? _auditPageQuery;
     private string? _auditFile;
-    internal bool _loadingUiPreferences;
+    internal bool IsLoadingUiPreferences { get; private set; }
     [ObservableProperty] private bool _advancedMode;
     [ObservableProperty] private int _selectedAuditTab;
     [ObservableProperty] private bool _isAuditBusy;
@@ -88,27 +91,27 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
 
     public void LoadUiPreferences()
     {
-        _loadingUiPreferences = true;
-        Views.PdfFactory._collapsedPdfGroups.Clear();
+        IsLoadingUiPreferences = true;
+        Views.PdfFactory.CollapsedPdfGroups.Clear();
         try
         {
-            var saved = _uiPreferences.Load();
+            var saved = UiPreferences.Load();
             AdvancedMode = saved.AdvancedMode;
             Views.Timing.ShowTimingDetails = saved.TimingDetails;
             if (saved.AiControl) { Views.Control.StartAiControl(saved.AiChanges, saved.SkipAiApprovals); }
-            Views.PdfFactory._collapsedPdfGroups.UnionWith(saved.CollapsedPdfGroups);
+            Views.PdfFactory.CollapsedPdfGroups.UnionWith(saved.CollapsedPdfGroups);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         { AdvancedMode = false; Views.Window.SetStatus("UI preferences could not be read. Advanced mode is off; check local application data permissions.", error: true); }
-        finally { _loadingUiPreferences = false; }
+        finally { IsLoadingUiPreferences = false; }
     }
 
     partial void OnAdvancedModeChanged(bool value)
     {
         Views.Series.Notify(nameof(SeriesViewModel.CanUpdateFromSkiAlpPro));
-        if (!_loadingUiPreferences)
+        if (!IsLoadingUiPreferences)
         {
-            try { _uiPreferences.SaveAdvancedMode(value); Views.Window.RecordDesktopAction("preferences.advancedMode"); }
+            try { UiPreferences.SaveAdvancedMode(value); Views.Window.RecordDesktopAction("preferences.advancedMode"); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { _advancedMode = !value; OnPropertyChanged(nameof(AdvancedMode)); Views.Window.SetStatus("Advanced mode could not be saved. Check local application data permissions and retry.", error: true); return; }
         }
@@ -208,7 +211,7 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
                     PrimaryCaptureActive = workspace.Timing?.IsActive ?? false,
                     PendingPrimaryPackets = workspace.Timing?.Pending ?? 0,
                     AuxiliaryCaptureActive = workspace.Auxiliary?.IsActive ?? false,
-                    Publishing = Views.Live._liveChannels?.Select(c => new { c.Label, c.Status, c.WorkerProcessId }).ToArray()
+                    Publishing = Views.Live.CreatedLiveChannels?.Select(c => new { c.Label, c.Status, c.WorkerProcessId }).ToArray()
                 }, s_auditJson);
                 LocalAuditLogs.Clear();
                 foreach (var log in SupportDiagnostics.ListLocalFiles(SupportDiagnostics.WorkerLogDirectory)) { LocalAuditLogs.Add(log); }

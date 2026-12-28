@@ -26,7 +26,9 @@ public sealed record PenaltyReviewRow(int Bib, string Name, string Listed, strin
 public sealed record PenaltyRuleFigures(string F, string PointsCap, string Correction, string Adder, string Minimum, string Maximum);
 public sealed record PenaltySumFigures(string A, string B, string C, string Calculated, string Applied, string Note);
 
-public sealed partial class ResultsViewModel(DesktopViewModels views, SeriesWorkspace workspace, IFileDialogs dialogs, HttpClient? submissionHttp) : WorkspaceViewModel(views), IDisposable
+public sealed partial class ResultsViewModel(DesktopViewModels views, SeriesWorkspace workspace,
+    IFileDialogs dialogs, HttpClient? submissionHttp)
+    : WorkspaceViewModel(views), IDisposable
 {
     private FisRaceResult? _resultRace;
     private FisPenaltyResult? _reviewedPenalty;
@@ -59,7 +61,7 @@ public sealed partial class ResultsViewModel(DesktopViewModels views, SeriesWork
         Views.Window.Notify(nameof(WindowViewModel.WindowTitle));
         if (Views.Navigation.IsResultsSection && !_selectingResultsCompetition)
         {
-            if (value is not null) { Views.Navigation.SetActiveRace(value, Views.Navigation.ActiveRaceId == value.Id ? Views.Navigation.ActiveRaceRun : 1, Views.Navigation._activeRaceSection); }
+            if (value is not null) { Views.Navigation.SelectCompetition(value); }
             _ = LoadResultsAsync();
         }
         else if (value is not null && !workspace.IsOpen)
@@ -79,7 +81,7 @@ public sealed partial class ResultsViewModel(DesktopViewModels views, SeriesWork
         finally { _selectingResultsCompetition = false; }
         if (competition is not null)
         {
-            Views.Navigation.SetActiveRace(competition, Views.Navigation.ActiveRaceId == competition.Id ? Views.Navigation.ActiveRaceRun : 1, Views.Navigation._activeRaceSection);
+            Views.Navigation.SelectCompetition(competition);
         }
         await LoadResultsAsync();
     }
@@ -118,7 +120,7 @@ public sealed partial class ResultsViewModel(DesktopViewModels views, SeriesWork
         var competition = ResultsCompetition;
         if (competition is null)
         {
-            Views.RaceSetup.RememberInformationDraft(); Views.RaceSetup.StopInformationTracking(); Views.RaceSetup._informationKey = null; Views.RaceSetup._informationCompetition = null;
+            Views.RaceSetup.RememberInformationDraft(); Views.RaceSetup.ClearInformationSelection();
             Views.RaceSetup.ResultsJury.Clear(); Views.RaceSetup.ResultsRuns.Clear(); ResultsCategory = "";
             ResultsPointsList = ""; Views.RaceSetup.ResultsPointsValidity = "";
             ResultsState = "No FIS competition in this series. Check FIS competition and enter a FIS codex in Competitions; existing start lists are preserved.";
@@ -167,7 +169,7 @@ public sealed partial class ResultsViewModel(DesktopViewModels views, SeriesWork
             _resultFingerprint = ResultSourceFingerprint.Create(firstData, secondData);
             var pointsSource = _resultRace.FirstList.Plan.PointsList;
             Views.Competitors.EnsureFisListLoaded();
-            ResultsPointsList = Views.Competitors._fisList?.ListCode == pointsSource.Code ? Views.Competitors._fisList.DisplayName : $"{pointsSource.Code}: FIS points list (drawn snapshot)";
+            ResultsPointsList = Views.Competitors.FisList?.ListCode == pointsSource.Code ? Views.Competitors.FisList.DisplayName : $"{pointsSource.Code}: FIS points list (drawn snapshot)";
             Views.RaceSetup.ResultsPointsValidity = $"Effective {pointsSource.ValidFrom:yyyy-MM-dd}–{pointsSource.ValidTo:yyyy-MM-dd}";
             Views.RaceSetup.ResultsStatistics = $"Number of competitors {_resultRace.Rows.Count}, number of NSA {_resultRace.Rows.Select(x => x.Entry.Entrant.Athlete.Nation).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).Count()}";
             PopulateResultRows();
@@ -177,7 +179,7 @@ public sealed partial class ResultsViewModel(DesktopViewModels views, SeriesWork
                 + (_resultRace.Run1TimesChangedAfterRun2Order is { Count: > 0 } changed ? $" Run 1 time changed after the Run 2 order was saved (Bib {string.Join(", ", changed)}): results use the corrected time and the saved Run 2 order stands. Review with the TD before approval." : "");
             try
             {
-                var (tables, profile) = ResultPreparation.Rules(_resultRace, competition.Values, ResultsCategory, Views.Competitors._fisList);
+                var (tables, profile) = ResultPreparation.Rules(_resultRace, competition.Values, ResultsCategory, Views.Competitors.FisList);
                 _resultsRuleProfile = profile;
                 ResultsRuleSource = $"FIS list {pointsSource.Code} · valid {pointsSource.ValidFrom:yyyy-MM-dd}–{pointsSource.ValidTo:yyyy-MM-dd} · {profile.Category} · race level {profile.RaceLevel} · {_resultRace.FirstList.Plan.Gender} · FIS Points Rules {(tables.Season == 2027 ? "2026/27" : $"{FisPenaltyListRules.SeasonLabel(tables.Season)} (calculation as 2026/27)")} §§4.4–4.5, 4.9";
                 ResultsRuleFigures = new(Points(profile.FValue, "0"), Points(profile.MaximumPoints), Points(profile.Correction),

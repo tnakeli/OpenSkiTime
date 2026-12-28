@@ -9,9 +9,9 @@ namespace OpenSkiTime.Desktop;
 public sealed partial class ResultsViewModel
 {
     private readonly bool _ownsSubmissionHttp = submissionHttp is null;
-    internal readonly HttpClient _submissionHttp = submissionHttp ?? new(new HttpClientHandler { AllowAutoRedirect = false })
+    internal HttpClient SubmissionHttp { get; } = submissionHttp ?? new(new HttpClientHandler { AllowAutoRedirect = false })
         { Timeout = TimeSpan.FromSeconds(30) };
-    internal FisResultSubmissionClient? _submissionClient;
+    internal FisResultSubmissionClient? SubmissionClient { get; set; }
     private CancellationTokenSource? _submissionCancellation;
     private bool _submissionDisposed;
     private int _submissionOperations;
@@ -63,8 +63,8 @@ public sealed partial class ResultsViewModel
         _submissionOperations++;
         try
         {
-            _submissionClient ??= new(_submissionHttp);
-            return await action(_submissionClient, Views.Competitors._fisStore.ReadMemberToken() ?? "");
+            SubmissionClient ??= new(SubmissionHttp);
+            return await action(SubmissionClient, Views.Competitors.FisStore.ReadMemberToken() ?? "");
         }
         finally { _submissionOperations--; TryDisposeSubmissionClient(); }
     }
@@ -138,7 +138,7 @@ public sealed partial class ResultsViewModel
         var request = ResultPreparation.Prepare(Views.Series.CurrentSeries, ResultsCompetition, _resultRace, _resultFingerprint, penalty, information, Views.Timing.Operator);
         var competitionId = ResultsCompetition.Id;
         var path = workspace.FilePath;
-        var backup = Views.Window._automaticBackup;
+        var backup = Views.Window.AutomaticBackup;
         var saved = await workspace.ApproveResultAsync(request, send?.Context ?? Views.Timing.Command());
         backup?.RequestBoundary();
         if (workspace.FilePath == path && ResultsCompetition?.Id == competitionId)
@@ -254,10 +254,10 @@ public sealed partial class ResultsViewModel
         var mode = ResultSubmissionOutcome?.Mode ?? "";
         try
         {
-            _submissionClient ??= new(_submissionHttp);
-            var token = Views.Competitors._fisStore.ReadMemberToken() ?? "";
-            var response = await _submissionClient.PollAsync(uuid, token, cancellation.Token);
-            await FollowFisSubmissionAsync(_submissionClient, token, response, response.Submission.IsTest ? "TEST" : "LIVE", "", Show, null, cancellation.Token);
+            SubmissionClient ??= new(SubmissionHttp);
+            var token = Views.Competitors.FisStore.ReadMemberToken() ?? "";
+            var response = await SubmissionClient.PollAsync(uuid, token, cancellation.Token);
+            await FollowFisSubmissionAsync(SubmissionClient, token, response, response.Submission.IsTest ? "TEST" : "LIVE", "", Show, null, cancellation.Token);
         }
         catch (Exception ex) when (ex is DomainValidationException or FisSubmissionException or IOException or HttpRequestException
             or OperationCanceledException or PlatformNotSupportedException or ArgumentException)
@@ -275,17 +275,17 @@ public sealed partial class ResultsViewModel
         var payload = send.Delivery ?? throw new SeriesConflictException();
         var test = payload.Test;
         publish(FisUploadOutcomes.Notice(FisUploadTone.Progress, test ? "Sending test upload…" : "Sending to FIS…", "Waiting for the answer from FIS.", "", test, mode, "", payload.FileName));
-        _submissionClient ??= new(_submissionHttp);
-        var token = Views.Competitors._fisStore.ReadMemberToken() ?? "";
-        var response = await send.SendAsync(_submissionClient, token, ct);
+        SubmissionClient ??= new(SubmissionHttp);
+        var token = Views.Competitors.FisStore.ReadMemberToken() ?? "";
+        var response = await send.SendAsync(SubmissionClient, token, ct);
         // The mode an upload was sent in belongs to its submission id for as long as the program runs.
-        _confirmedModes[response.Submission.Uuid] = test;
-        await FollowFisSubmissionAsync(_submissionClient, token, response, mode, payload.FileName, publish, persist, ct);
+        ConfirmedModes[response.Submission.Uuid] = test;
+        await FollowFisSubmissionAsync(SubmissionClient, token, response, mode, payload.FileName, publish, persist, ct);
     }
 
     // The mode of each FIS submission this session sent or saw confirmed, by submission id. It is kept apart from what is on
     // screen, so switching races, a rejected answer or a cancelled check never changes it.
-    internal readonly Dictionary<Guid, bool> _confirmedModes = [];
+    internal Dictionary<Guid, bool> ConfirmedModes { get; } = [];
 
     // The mode of a submission as an earlier FIS answer stored it; null when the text is not a FIS answer.
     internal static bool? StoredMode(string? storedResponse) => FisResultSubmissionClient.ReadResponse(storedResponse)?.Submission.IsTest;
@@ -295,13 +295,13 @@ public sealed partial class ResultsViewModel
     {
         // The mode is fixed before the first answer is shown: the one confirmed for this id, else what the first answer says.
         var uuid = response.Submission.Uuid;
-        var test = _confirmedModes.TryGetValue(uuid, out var confirmed) ? confirmed : response.Submission.IsTest;
+        var test = ConfirmedModes.TryGetValue(uuid, out var confirmed) ? confirmed : response.Submission.IsTest;
         for (var poll = 0; ; poll++)
         {
             // A status answer that changes between test and real is never shown: it could report a test as published results.
             if (response.Submission.IsTest != test)
             { throw new FisSubmissionException("FIS answered the status check in a different mode than the upload. Check the submission before sending again.", response.ResponseText, false, FisSubmissionFailure.Unsupported); }
-            _confirmedModes[uuid] = test;
+            ConfirmedModes[uuid] = test;
             var paused = !response.Submission.Summary.IsComplete && poll >= 24;
             publish(FisUploadOutcomes.OutcomeOf(response, mode, sentFileName, paused));
             if (persist is not null) { await persist(response); }
@@ -323,13 +323,13 @@ public sealed partial class ResultsViewModel
     [RelayCommand] private void StopResultsSubmissionPolling() => _submissionCancellation?.Cancel();
     public void Dispose()
     {
-        _submissionDisposed = true; _submissionCancellation?.Cancel(); if (_ownsSubmissionHttp) { _submissionHttp.Dispose(); }
+        _submissionDisposed = true; _submissionCancellation?.Cancel(); if (_ownsSubmissionHttp) { SubmissionHttp.Dispose(); }
         TryDisposeSubmissionClient();
     }
 
     private void TryDisposeSubmissionClient()
     {
         if (_submissionDisposed && _submissionOperations == 0 && !_submissionClientDisposed)
-        { _submissionClientDisposed = true; _submissionClient?.Dispose(); }
+        { _submissionClientDisposed = true; SubmissionClient?.Dispose(); }
     }
 }

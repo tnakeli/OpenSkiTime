@@ -7,16 +7,16 @@ namespace OpenSkiTime.Desktop;
 
 public sealed partial class RaceSetupViewModel
 {
-    internal readonly Dictionary<(string?, Guid), (RaceInformation Values, long Generation, bool ShareJury)> _pendingInformation = [];
-    internal readonly Dictionary<(string?, Guid), string> _informationErrors = [];
-    internal readonly Dictionary<(string?, Guid), FisPerson> _legacyDelegates = [];
+    private readonly Dictionary<(string?, Guid), (RaceInformation Values, long Generation, bool ShareJury)> _pendingInformation = [];
+    private readonly Dictionary<(string?, Guid), string> _informationErrors = [];
+    private readonly Dictionary<(string?, Guid), FisPerson> _legacyDelegates = [];
     private readonly List<INotifyPropertyChanged> _informationObservers = [];
     private readonly List<INotifyCollectionChanged> _informationCollections = [];
-    internal readonly SemaphoreSlim _informationSaveGate = new(1, 1);
+    private readonly SemaphoreSlim _informationSaveGate = new(1, 1);
     private CancellationTokenSource? _informationSaveDelay;
     private Task _informationSaveTask = Task.CompletedTask;
     private readonly List<Task> _informationSaveTasks = [];
-    internal long _informationGeneration;
+    private long _informationGeneration;
 
     internal void StopInformationTracking()
     {
@@ -50,7 +50,7 @@ public sealed partial class RaceSetupViewModel
 
     internal void QueueInformationSave()
     {
-        if (_mergingInformation || _informationKey is not { } key || _informationCompetition?.Id != key.Item2 || !workspace.IsOpen) { return; }
+        if (_mergingInformation || InformationKey is not { } key || _informationCompetition?.Id != key.Item2 || !workspace.IsOpen) { return; }
         _informationSaveDelay?.Cancel(); _informationSaveDelay?.Dispose();
         _informationSaveDelay = new();
         RememberInformationDraft();
@@ -98,7 +98,7 @@ public sealed partial class RaceSetupViewModel
                     if (basis.Revision > (saved?.Revision ?? 0)) { throw new SeriesConflictException(); }
                     if (basis.Revision != (saved?.Revision ?? 0) || basis.Competition != race.Values)
                     {
-                        if (_informationKey != key) { throw new SeriesConflictException(); }
+                        if (InformationKey != key) { throw new SeriesConflictException(); }
                         MergeInformation(race, saved);
                         Views.Edits.NotifyConflicts();
                     }
@@ -109,7 +109,7 @@ public sealed partial class RaceSetupViewModel
                     if (draft.ShareJury) { ShareJuryWithOpenDrafts(key, draft.Values); }
                     if (_pendingInformation.TryGetValue(key, out var latest) && latest.Generation == draft.Generation)
                     { _pendingInformation.Remove(key); _informationErrors.Remove(key); }
-                    if (_informationKey == key && !_pendingInformation.ContainsKey(key) && !_informationErrors.ContainsKey(key))
+                    if (InformationKey == key && !_pendingInformation.ContainsKey(key) && !_informationErrors.ContainsKey(key))
                     { RaceInformationStatus = draft.ShareJury ? "All changes saved. Jury saved to all races." : "All changes saved."; }
                     // Forerunners edited in Results are the timing run's forerunners too.
                     // Timing always follows the saved list (capture continues in every view); an open Timing editor keeps its draft.
@@ -122,7 +122,7 @@ public sealed partial class RaceSetupViewModel
                 catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException or IOException)
                 {
                     _informationErrors[key] = ex.Message;
-                    if (_informationKey == key) { RaceInformationStatus = "Not saved: " + ex.Message; }
+                    if (InformationKey == key) { RaceInformationStatus = "Not saved: " + ex.Message; }
                     Views.Window.SetStatus("Race information was not saved. " + ex.Message, error: true);
                 }
             }
@@ -180,9 +180,31 @@ public sealed partial class RaceSetupViewModel
     public void Dispose()
     {
         StopInformationTracking(); _informationSaveDelay?.Cancel(); _informationSaveDelay?.Dispose();
-        if (_ownsInformationHttp) { _informationHttp.Dispose(); }
+        if (_ownsInformationHttp) { InformationHttp.Dispose(); }
         // Closing flushes writes before disposal; pending invalid fields prevent closing.
         if (_informationSaveTasks.All(x => x.IsCompleted)) { _informationSaveGate.Dispose(); }
         else { _ = Task.WhenAll(_informationSaveTasks).ContinueWith(_ => _informationSaveGate.Dispose(), TaskScheduler.Default); }
+    }
+
+    internal bool IsSavingInformation => _informationSaveGate.CurrentCount == 0;
+
+    internal void ResumeInformationSave()
+    {
+        if (InformationKey is { } key && _pendingInformation.ContainsKey(key)) { QueueInformationSave(); }
+    }
+
+    internal IEnumerable<(string?, Guid)> OpenInformationEdits =>
+        _pendingInformation.Keys.Concat(_informationErrors.Keys).Where(x => x.Item1 == workspace.FilePath);
+
+    internal bool HasInformationEdit((string?, Guid) key) =>
+        _pendingInformation.ContainsKey(key) || _informationErrors.ContainsKey(key);
+
+    // A draft queued while Timing was saving must carry the new order too. A new
+    // generation makes an autosave already writing the older copy save again.
+    internal void UpdatePendingForerunners(string? file, Guid competition, int run, RaceForerunner[] runners)
+    {
+        if (!_pendingInformation.TryGetValue((file, competition), out var pending)) { return; }
+        var runs = pending.Values.Runs.Select(x => x.Number == run ? x with { Forerunners = runners } : x).ToArray();
+        _pendingInformation[(file, competition)] = (pending.Values with { Runs = runs }, ++_informationGeneration, pending.ShareJury);
     }
 }

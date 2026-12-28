@@ -7,10 +7,10 @@ namespace OpenSkiTime.Desktop;
 public enum CalendarColumn { Start, End, Location, Nation, Event, Races }
 public sealed record CalendarFilterValue(string Value, string Label, bool Selected);
 
-public sealed partial class CompetitionsViewModel
+public sealed partial class SeriesViewModel
 {
-    internal readonly Dictionary<CalendarColumn, HashSet<string>> _calendarColumnFilters = [];
-    internal readonly Dictionary<CalendarColumn, string> _calendarTextFilters = [];
+    private readonly Dictionary<CalendarColumn, HashSet<string>> _calendarColumnFilters = [];
+    private readonly Dictionary<CalendarColumn, string> _calendarTextFilters = [];
     public string CalendarTextFilter(CalendarColumn column) => _calendarTextFilters.TryGetValue(column, out var text) ? text
         : _calendarColumnFilters.TryGetValue(column, out var accepted) ? string.Join(", ", accepted.Order(StringComparer.OrdinalIgnoreCase)) : "";
     public bool? CalendarSortDirection(CalendarColumn column) => _calendarSortColumn == column ? _calendarSortDescending : null;
@@ -19,7 +19,7 @@ public sealed partial class CompetitionsViewModel
         _calendarColumnFilters.Remove(column);
         if (string.IsNullOrWhiteSpace(text)) { _calendarTextFilters.Remove(column); }
         else { _calendarTextFilters[column] = text; }
-        Views.Series.FilterSeriesCalendar();
+        FilterSeriesCalendar();
     }
     internal bool MatchesCalendarTextFilters(FisCalendarEvent item) => _calendarTextFilters.All(filter =>
         ColumnGridController<FisCalendarEvent>.Matches(filter.Key switch
@@ -28,13 +28,13 @@ public sealed partial class CompetitionsViewModel
             CalendarColumn.End => item.EndDate.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture),
             _ => CalendarValue(item, filter.Key)
         }, filter.Value));
-    internal CalendarColumn? _calendarSortColumn;
+    private CalendarColumn? _calendarSortColumn;
     private bool _calendarSortDescending;
     // Notification for header controls; no mutable row or persistence state participates in filtering.
     public int CalendarFiltersVersion => _calendarColumnFilters.Count;
 
     public IReadOnlyList<CalendarFilterValue> CalendarFilterValues(CalendarColumn column)
-        => Views.Series._calendarEvents.Select(x => CalendarValue(x, column)).Distinct(StringComparer.OrdinalIgnoreCase)
+        => _calendarEvents.Select(x => CalendarValue(x, column)).Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase).Select(value => new CalendarFilterValue(value,
                 column is CalendarColumn.Start or CalendarColumn.End
                     ? DateOnly.ParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)
@@ -49,18 +49,18 @@ public sealed partial class CompetitionsViewModel
     {
         ArgumentNullException.ThrowIfNull(values);
         var accepted = values.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var all = Views.Series._calendarEvents.Select(x => CalendarValue(x, column)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var all = _calendarEvents.Select(x => CalendarValue(x, column)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!accepted.IsSubsetOf(all)) { throw new ArgumentException("Unknown calendar filter value.", nameof(values)); }
         if (accepted.SetEquals(all)) { _calendarColumnFilters.Remove(column); }
         else { _calendarColumnFilters[column] = accepted; }
-        Views.Series.FilterSeriesCalendar();
+        FilterSeriesCalendar();
     }
     public void ClearCalendarFilter(CalendarColumn column)
-    { _calendarColumnFilters.Remove(column); _calendarTextFilters.Remove(column); Views.Series.FilterSeriesCalendar(); }
+    { _calendarColumnFilters.Remove(column); _calendarTextFilters.Remove(column); FilterSeriesCalendar(); }
     [RelayCommand]
-    private void ClearCalendarFilters() { _calendarColumnFilters.Clear(); _calendarTextFilters.Clear(); Views.Series.FilterSeriesCalendar(); }
+    private void ClearCalendarFilters() { _calendarColumnFilters.Clear(); _calendarTextFilters.Clear(); FilterSeriesCalendar(); }
     public void SortCalendar(CalendarColumn column, bool descending)
-    { _calendarSortColumn = column; _calendarSortDescending = descending; Views.Series.FilterSeriesCalendar(); }
+    { _calendarSortColumn = column; _calendarSortDescending = descending; FilterSeriesCalendar(); }
 
     internal IEnumerable<FisCalendarEvent> SortCalendarEvents(IEnumerable<FisCalendarEvent> events)
     {

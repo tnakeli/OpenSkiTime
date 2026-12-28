@@ -49,15 +49,15 @@ public sealed partial class TimingViewModel
         Views.Control.CheckReportEndpoint(device.Options);
         if (device.SavedCredentialsOnly) { CheckClientReplay(device.Connection); }
         // Client connections cannot consume a password being edited, change Remember or touch the operator's session cache.
-        return TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp,
+        return TimingSourceFactory.Create(device.Connection, device.Options, TimingHttp,
             device.SavedCredentialsOnly ? SavedAlgePassword : Views.TimingSettings.AlgePassword,
             Views.TimingSettings.TimyName, Simulator, live: true);
     }
 
     private bool _clientSignalMonitor;
-    internal TimingSignalMonitor? _signalMonitor;
+    internal TimingSignalMonitor? SignalMonitor { get; private set; }
     // B Clock devices are monitored and released on their own, so a slow B never delays A.
-    internal TimingSignalMonitor? _backupSignalMonitor;
+    internal TimingSignalMonitor? BackupSignalMonitor { get; private set; }
     private string _signalMonitorKey = "";
     // What the monitors read for each role, and why a role's device is not opened. Both are shown in the role's row.
     private readonly Dictionary<TimingRole, (TimingSignalMonitor Monitor, int Input)> _signalMonitorInputs = [];
@@ -65,12 +65,12 @@ public sealed partial class TimingViewModel
     private readonly Dictionary<TimingRole, string> _signalMonitorOpenProblems = [];
     private DispatcherTimer? _signalMonitorTimer;
     private DispatcherTimer? _timingSettingsTimer;
-    internal bool _timingConfigured;
-    internal bool _loadingTimingSettings;
+    internal bool TimingConfigured { get; set; }
+    internal bool LoadingTimingSettings { get; set; }
     private bool _timingSettingsChanged;
-    internal bool _openingTimingRun;
+    internal bool OpeningTimingRun { get; private set; }
     private bool _timingListeningEnded;
-    internal long _timingRetryAt = long.MaxValue;
+    private long _timingRetryAt = long.MaxValue;
 
     // Why nothing is received in the open Timing view; empty while timing works.
     [ObservableProperty]
@@ -101,11 +101,11 @@ public sealed partial class TimingViewModel
                 await StopSignalMonitorAsync();
             }
             if (!Views.Navigation.IsTimingSection && Capture.HasLiveClocks) { await StopTimingAsync(leaving: true); }
-            if (Views.Navigation.IsTimingSection && !_openingTimingRun && !Views.Control.ChangingEventFromClient) { await StartTimingAsync(); }
+            if (Views.Navigation.IsTimingSection && !OpeningTimingRun && !Views.Control.ChangingEventFromClient) { await StartTimingAsync(); }
             if (IsTimingDevicesOpen)
             {
                 if (Views.Control.ChangingEventFromClient) { _clientSignalMonitor = true; }
-                _timingConfigured = true; // the shown devices are the ones in use
+                TimingConfigured = true; // the shown devices are the ones in use
                 Views.TimingSettings.RefreshAlgeDriver();
                 Views.TimingSettings.RefreshTimingDevices();
                 _timingSettingsChanged |= Views.TimingSettings.HasTimingMigrationNotes; // reviewed here, stored on leaving the tab
@@ -124,10 +124,10 @@ public sealed partial class TimingViewModel
     // or in Settings.
     internal async Task StartTimingAsync()
     {
-        if (_timingList is null || IsTimingBusy || workspace.Timing is not { } timing) { return; }
+        if (TimingList is null || IsTimingBusy || workspace.Timing is not { } timing) { return; }
         _timingRetryAt = long.MaxValue;
         if (timing.IsActive && !timing.IsStopping) { SetTimingProblem(""); return; }
-        if (!_timingConfigured) { SetTimingProblem("No timing devices are chosen yet. Choose them in Timing devices."); return; }
+        if (!TimingConfigured) { SetTimingProblem("No timing devices are chosen yet. Choose them in Timing devices."); return; }
         IsTimingBusy = true;
         try
         {
@@ -135,7 +135,7 @@ public sealed partial class TimingViewModel
             if (!DateOnly.TryParseExact(TimingDeviceDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
             { throw new DomainValidationException("Device date must use YYYY-MM-DD."); }
             var settings = Views.TimingSettings.CaptureConfiguration();
-            var result = await Capture.StartAsync(_timingList.Id, date, settings, FollowTimingOrder);
+            var result = await Capture.StartAsync(TimingList.Id, date, settings, FollowTimingOrder);
             SetTimingProblem(result.Problem, result.CanSetAside);
             if (result.RetryAfter is { } delay) { RetryTimingLater(delay); }
             if (!result.Started) { return; }
@@ -191,7 +191,7 @@ public sealed partial class TimingViewModel
     [RelayCommand]
     private async Task SetTrainingAsideAsync()
     {
-        if (!CanSetTrainingAside || _timingList is not { } list || TimingCompetition is not { } competition) { return; }
+        if (!CanSetTrainingAside || TimingList is not { } list || TimingCompetition is not { } competition) { return; }
         var run = TimingRun;
         var saved = false;
         await Views.Window.GuardAsync(async () =>
@@ -211,8 +211,8 @@ public sealed partial class TimingViewModel
     // Edited device settings are used at once. Typing is collected for a moment, so a half-typed port is not opened.
     internal void OnTimingSettingChanged()
     {
-        if (_loadingTimingSettings) { return; }
-        _timingConfigured = true;
+        if (LoadingTimingSettings) { return; }
+        TimingConfigured = true;
         _timingSettingsChanged = true;
         StartTimingSettingsTimer();
     }
@@ -255,11 +255,11 @@ public sealed partial class TimingViewModel
             configuration.Validate();
             if (timingPreferencesStore is not null)
             {
-                timingPreferencesStore.Save(configuration, Views.TimingSettings._savedTimingPreferences);
-                Views.TimingSettings._savedTimingPreferences = configuration;
+                timingPreferencesStore.Save(configuration, Views.TimingSettings.SavedTimingPreferences);
+                Views.TimingSettings.SavedTimingPreferences = configuration;
                 Views.Window.RecordDesktopAction("devices.configuration");
             }
-            Views.TimingSettings._timingSettingsNotSaved = false;
+            Views.TimingSettings.TimingSettingsNotSaved = false;
             Views.TimingSettings.TimingMigrationNotes = "";
             TimingSettingsStatus = "Timing settings saved on this computer." + Views.Settings.UseTimyNumbersInReport();
             RefreshBackupClockStatus(); RefreshHandClockStatus();
@@ -267,13 +267,13 @@ public sealed partial class TimingViewModel
         }
         catch (SeriesConflictException)
         {
-            Views.TimingSettings._timingSettingsNotSaved = true;
+            Views.TimingSettings.TimingSettingsNotSaved = true;
             TimingSettingsStatus = "Not saved · Device settings changed in another window. Reopen OpenSkiTime to load them.";
             return false;
         }
         catch (Exception ex) when (ex is DomainValidationException or IOException or UnauthorizedAccessException)
         {
-            Views.TimingSettings._timingSettingsNotSaved = true;
+            Views.TimingSettings.TimingSettingsNotSaved = true;
             TimingSettingsStatus = "Not saved · " + ex.Message;
             return false;
         }
@@ -323,7 +323,7 @@ public sealed partial class TimingViewModel
         // The name is part of the key: a Timy whose printed number was entered is opened again and named by it. So are the
         // roles, whose rows show the status of the monitor that reads their device.
         var key = string.Join("\n", sources.Concat(backup).Concat(hand).Select(x => $"{x.Connection.ConnectionKey}|{x.Options.Endpoint}|{Views.TimingSettings.TimyName(x.Connection.UsbId)}|{string.Join(",", x.Roles.Select(r => r.Label))}"));
-        if ((_signalMonitor is null && _backupSignalMonitor is null && _handSignalMonitor is null) || key != _signalMonitorKey)
+        if ((SignalMonitor is null && BackupSignalMonitor is null && HandSignalMonitor is null) || key != _signalMonitorKey)
         {
             await StopSignalMonitorAsync();
             if (!BackupClockTask.IsCompleted || !HandClockTask.IsCompleted) { StartTimingSettingsTimer(); return; }
@@ -339,7 +339,7 @@ public sealed partial class TimingViewModel
                         // A printed device memory must not show old times as the latest signal.
                         Views.Control.CheckReportEndpoint(device.Options);
                         if (_clientSignalMonitor) { CheckClientReplay(device.Connection); }
-                        inputs.Add(new(TimingSourceFactory.Create(device.Connection, device.Options, _timingHttp,
+                        inputs.Add(new(TimingSourceFactory.Create(device.Connection, device.Options, TimingHttp,
                             _clientSignalMonitor ? SavedAlgePassword : Views.TimingSettings.AlgePassword, Views.TimingSettings.TimyName, live: true),
                             device.Options with { RecognizesDeviceMemory = device.Connection.SendsMemoryWhenPrinting }));
                         opened.Add(device);
@@ -355,9 +355,9 @@ public sealed partial class TimingViewModel
                 for (var i = 0; i < opened.Count; i++) { foreach (var role in opened[i].Roles) { _signalMonitorInputs[role] = (monitor, i); } }
                 return monitor;
             }
-            _signalMonitor = Monitor(sources);
-            _backupSignalMonitor = Monitor(backup);
-            _handSignalMonitor = Monitor(hand);
+            SignalMonitor = Monitor(sources);
+            BackupSignalMonitor = Monitor(backup);
+            HandSignalMonitor = Monitor(hand);
             // A device that could not be opened (a missing password or file) is tried again at the next look. Settings that
             // cannot be used change the key once they are corrected, so meanwhile the other devices stay open.
             _signalMonitorKey = unopened ? "" : key;
@@ -372,10 +372,10 @@ public sealed partial class TimingViewModel
     private void ShowSignalMonitor()
     {
         if (!IsTimingDevicesOpen || workspace.Timing?.IsActive == true) { return; }
-        var parts = new[] { Describe("", Views.TimingSettings.PrimaryTimingRoles, _signalMonitor), Describe("B: ", Views.TimingSettings.BackupTimingRoles, _backupSignalMonitor),
-            Describe("Hand: ", Views.TimingSettings.HandTimingRoles, _handSignalMonitor) }.Where(x => x.Length != 0).ToArray();
+        var parts = new[] { Describe("", Views.TimingSettings.PrimaryTimingRoles, SignalMonitor), Describe("B: ", Views.TimingSettings.BackupTimingRoles, BackupSignalMonitor),
+            Describe("Hand: ", Views.TimingSettings.HandTimingRoles, HandSignalMonitor) }.Where(x => x.Length != 0).ToArray();
         TimingConnection = parts.Length == 0 ? "No device to check. Simulator and replay input is received in Timing."
-            : string.Join(" · ", parts) + (_signalMonitor is null && _backupSignalMonitor is null && _handSignalMonitor is null ? "" : " · signals are shown here, not recorded");
+            : string.Join(" · ", parts) + (SignalMonitor is null && BackupSignalMonitor is null && HandSignalMonitor is null ? "" : " · signals are shown here, not recorded");
         Views.TimingSettings.RefreshTimingRoleSignals();
 
         // What one group of roles receives, and what keeps some of its devices from being opened.
@@ -407,19 +407,19 @@ public sealed partial class TimingViewModel
         _signalMonitorTimer?.Stop();
         _signalMonitorKey = "";
         _signalMonitorInputs.Clear(); _signalMonitorProblems.Clear(); _signalMonitorOpenProblems.Clear();
-        if (_backupSignalMonitor is { } backup)
+        if (BackupSignalMonitor is { } backup)
         {
-            _backupSignalMonitor = null;
+            BackupSignalMonitor = null;
             Capture.ReleaseBackupMonitor(backup);
         }
-        if (_handSignalMonitor is { } handMonitor)
+        if (HandSignalMonitor is { } handMonitor)
         {
-            _handSignalMonitor = null;
+            HandSignalMonitor = null;
             Capture.ReleaseHandMonitor(handMonitor);
         }
-        if (_signalMonitor is { } monitor)
+        if (SignalMonitor is { } monitor)
         {
-            _signalMonitor = null;
+            SignalMonitor = null;
             await monitor.DisposeAsync();
         }
         Views.TimingSettings.RefreshTimingRoleSignals();
@@ -438,7 +438,9 @@ public sealed partial class TimingViewModel
         _timingListeningEnded = true;
         CommitTimingSettings();
         _signalMonitorTimer?.Stop();
-        foreach (var monitor in new[] { _signalMonitor, _backupSignalMonitor, _handSignalMonitor }) { _ = monitor?.DisposeAsync().AsTask(); }
-        _signalMonitor = _backupSignalMonitor = _handSignalMonitor = null;
+        foreach (var monitor in new[] { SignalMonitor, BackupSignalMonitor, HandSignalMonitor }) { _ = monitor?.DisposeAsync().AsTask(); }
+        SignalMonitor = BackupSignalMonitor = HandSignalMonitor = null;
     }
+
+    internal void CancelPendingRetry() => _timingRetryAt = long.MaxValue;
 }

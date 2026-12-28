@@ -26,12 +26,12 @@ public sealed partial class RaceSetupViewModel
         switch (target)
         {
             case CopyTarget.CourseAndDelegate:
-                if (!Views.Competitions.IsCompetitionEditing || Views.Competitions._editingCompetitionId is not { } editing)
+                if (!Views.Competitions.IsCompetitionEditing || Views.Competitions.EditingCompetitionId is not { } editing)
                 { throw new DomainValidationException("Save the competition before copying from another race."); }
                 targetId = editing; title = "Copy course and technical delegate";
                 break;
             case CopyTarget.Organization or CopyTarget.Runs:
-                if (_informationCompetition is not { } information || _informationKey != (workspace.FilePath, information.Id))
+                if (_informationCompetition is not { } information || InformationKey != (workspace.FilePath, information.Id))
                 { throw new DomainValidationException("Wait for race information to load."); }
                 targetId = information.Id; title = target == CopyTarget.Organization ? "Copy organization" : "Copy run details";
                 break;

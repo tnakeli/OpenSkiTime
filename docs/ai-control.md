@@ -321,7 +321,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `TimingViewModel.ClearArmedBibsCommand` | Clear armed bibs | `timing.clear` | Change | DesktopWorkflowTests |
 | `AuditTrailViewModel.ClearAuditFiltersCommand` | Clear audit filters | `audit.search` | Read | ControlReadTests |
 | `TimingSettingsViewModel.ClearBackupClockCommand` | Clear backup clock | `devices.configure` | Change | DesktopWorkflowTests |
-| `CompetitionsViewModel.ClearCalendarFiltersCommand` | Clear calendar filters | Excluded because the operator owns unsaved edits and dialogs | — | — |
+| `SeriesViewModel.ClearCalendarFiltersCommand` | Clear calendar filters | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `CompetitorsViewModel.ClearFisSearchCommand` | Clear FIS search | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `AuditTrailViewModel.CloseDebugBundleReviewCommand` | Close debug bundle review | Excluded because diagnostics may include private data | — | — |
 | `SeriesViewModel.CloseSeriesCalendarCommand` | Close series calendar | Excluded because the operator owns unsaved edits and dialogs | — | — |

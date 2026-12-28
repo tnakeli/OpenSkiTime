@@ -10,12 +10,14 @@ namespace OpenSkiTime.Desktop;
 // Race setup lists every parameter of one race on tabs, with how many are given; Competitions > Organization edits the
 // race's jury, course setters and forerunners. Both use the shared race information editors (see RaceInformation) for
 // the race chosen here, and Race setup also the competition editor (see SaveCompetition).
-public sealed partial class RaceSetupViewModel(DesktopViewModels views, SeriesWorkspace workspace, IFileDialogs dialogs, HttpClient? informationHttp) : WorkspaceViewModel(views), IDisposable
+public sealed partial class RaceSetupViewModel(DesktopViewModels views, SeriesWorkspace workspace,
+    IFileDialogs dialogs, HttpClient? informationHttp)
+    : WorkspaceViewModel(views), IDisposable
 {
     private int _setupLoad;
     private bool _settingSetupCompetition;
     // The chosen race survives a reload of the race list, which briefly clears the pickers' selection.
-    internal Guid? _setupCompetitionId;
+    private Guid? _setupCompetitionId;
     [ObservableProperty] private CompetitionDetails? _setupCompetition;
     [ObservableProperty] private bool _saveJuryToAllRaces;
     [ObservableProperty] private int _selectedRaceSetupTab;
@@ -33,13 +35,13 @@ public sealed partial class RaceSetupViewModel(DesktopViewModels views, SeriesWo
     public bool HasSetupCompetition => SetupCompetition is not null && _informationCompetition?.Id == SetupCompetition.Id;
     public bool IsSetupCompetitionFis => SetupCompetition?.Values.RaceType == RaceType.Fis;
     // The competition editor holds the setup race, so the Competition and Course tabs edit and save that race.
-    public bool IsSetupCompetitionEditor => HasSetupCompetition && Views.Competitions.IsCompetitionEditing && Views.Competitions._editingCompetitionId == SetupCompetition?.Id;
+    public bool IsSetupCompetitionEditor => HasSetupCompetition && Views.Competitions.IsCompetitionEditing && Views.Competitions.EditingCompetitionId == SetupCompetition?.Id;
 
     // A new competition being entered, or a saved one whose editor fields differ from what is saved (or do not parse).
     private bool CompetitionEditorHasChanges()
     {
         if (!Views.Competitions.IsCompetitionEditing) { return false; }
-        if (Views.Competitions._editingCompetitionId is not { } id) { return true; }
+        if (Views.Competitions.EditingCompetitionId is not { } id) { return true; }
         if (Views.Series.CurrentSeries?.Competitions.FirstOrDefault(x => x.Id == id) is not { } saved) { return false; }
         try { return Views.Competitions.DraftCompetition().Validated() != saved.Values.Validated(); }
         catch (DomainValidationException) { return true; }
@@ -70,7 +72,7 @@ public sealed partial class RaceSetupViewModel(DesktopViewModels views, SeriesWo
     partial void OnSaveJuryToAllRacesChanged(bool value)
     {
         if (value) { QueueInformationSave(); }
-        else if (_informationKey is { } key && _pendingInformation.TryGetValue(key, out var pending))
+        else if (InformationKey is { } key && _pendingInformation.TryGetValue(key, out var pending))
         { _pendingInformation[key] = pending with { ShareJury = false }; }
     }
 

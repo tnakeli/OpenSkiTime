@@ -4,7 +4,7 @@ using OpenSkiTime.Application;
 
 namespace OpenSkiTime.Desktop;
 
-// "Copy from…" buttons name their CopyTarget in Tag; the click opens the copy dialog for the view's MainViewModel.
+// "Copy from…" buttons name their CopyTarget in Tag; the click opens the copy dialog for the current window.
 internal static class CopyFromButton
 {
     public static async void Click(object? sender, RoutedEventArgs e)

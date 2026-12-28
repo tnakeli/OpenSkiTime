@@ -27,7 +27,7 @@ public sealed partial class TimingViewModel
     public bool BeginManualTimestamp(int channel, TimingTimestampCell? clicked = null)
     {
         var timing = workspace.Timing;
-        if (timing?.Snapshot is not { } snapshot || _timingList is null)
+        if (timing?.Snapshot is not { } snapshot || TimingList is null)
         { Views.Window.SetStatus("Choose a timing run before entering a manual time.", error: true); return false; }
         if (channel is not (0 or 1) && (channel < 2 || channel >= 2 + TimingCheckpoints.Count))
         { Views.Window.SetStatus("Choose a start, intermediate or finish column.", error: true); return false; }

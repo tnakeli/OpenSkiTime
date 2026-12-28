@@ -136,13 +136,7 @@ public sealed partial class TimingViewModel
         EnsureSameRun();
         await workspace.SaveRaceInformationWithForerunnersAsync(competition.Id, updated, current.Revision,
             listId, runners.Select(x => x.ForTiming()).ToArray(), Command());
-        // A Results draft queued meanwhile carries these forerunners too, so its later save cannot bring back the old
-        // ones; a new generation makes an autosave already writing the older copy save again.
-        if (Views.RaceSetup._pendingInformation.TryGetValue((file, competition.Id), out var pending))
-        {
-            Views.RaceSetup._pendingInformation[(file, competition.Id)] = (pending.Values with { Runs = pending.Values.Runs
-                .Select(x => x.Number == run ? x with { Forerunners = runners } : x).ToArray() }, ++Views.RaceSetup._informationGeneration, pending.ShareJury);
-        }
+        Views.RaceSetup.UpdatePendingForerunners(file, competition.Id, run, runners);
         Views.RaceSetup.InvalidateCompetitionInformation([competition.Id]);
         await LoadTimingForerunnersAsync();
         RefreshTiming();

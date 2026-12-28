@@ -20,6 +20,9 @@ public sealed class ControlInventoryTests
         {
             Assert.False(model.CanWrite);
             Assert.True(model.PropertyType.IsSubclassOf(typeof(WorkspaceViewModel)), model.Name);
+            var fields = model.PropertyType.GetFields(BindingFlags.Instance | BindingFlags.Public |
+                BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            Assert.All(fields, field => Assert.True(field.IsPrivate, $"{model.Name}.{field.Name}"));
         });
         Assert.All(sections, section => Assert.Contains(models, m => m.Name == section && m.PropertyType.Name == section + "ViewModel"));
         Assert.Equal(models.Length, models.Select(m => m.PropertyType).Distinct().Count());

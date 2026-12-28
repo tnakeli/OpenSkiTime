@@ -7,11 +7,12 @@ namespace OpenSkiTime.Desktop;
 
 public enum WorkspaceSection { Series, Competitions, Competitors, Draw, Timing, Results, TimingReport, Settings, PdfFactory, AuditTrail, RaceSetup }
 
-public sealed partial class MainViewModel(DesktopViewModels views, SeriesWorkspace workspace, IFileDialogs dialogs) : WorkspaceViewModel(views)
+public sealed partial class MainViewModel(DesktopViewModels views, SeriesWorkspace workspace, IFileDialogs dialogs)
+    : WorkspaceViewModel(views)
 {
     internal Guid? ActiveRaceId => workspace.Session.Viewed?.CompetitionId;
     internal int ActiveRaceRun => workspace.Session.Viewed?.RunNumber ?? 0;
-    internal WorkspaceSection _activeRaceSection = WorkspaceSection.Draw;
+    private WorkspaceSection _activeRaceSection = WorkspaceSection.Draw;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSeriesSection))]
@@ -37,6 +38,8 @@ public sealed partial class MainViewModel(DesktopViewModels views, SeriesWorkspa
     public bool IsTimingSection => ActiveSection == WorkspaceSection.Timing;
     public bool IsResultsSection => ActiveSection == WorkspaceSection.Results;
     public bool IsTimingReportSection => ActiveSection == WorkspaceSection.TimingReport;
+    public bool IsAuditTrailSection => ActiveSection == WorkspaceSection.AuditTrail;
+    public bool IsPdfFactorySection => ActiveSection == WorkspaceSection.PdfFactory;
     // Views in the scrolling page; competitors, like the timing and draw views, fill the window instead.
     public bool IsFormSection => !IsCompetitorsSection && !IsDrawSection && !IsTimingSection && !IsResultsSection && !IsTimingReportSection && !IsPdfFactorySection && !IsAuditTrailSection && !IsRaceSetupSection;
     // Title bar heading of the active race: "SL Women / Run 1", only the competition in competition-wide views.
@@ -55,7 +58,7 @@ public sealed partial class MainViewModel(DesktopViewModels views, SeriesWorkspa
     internal void SetActiveRace(CompetitionDetails competition, int run, WorkspaceSection section)
     {
         if (ActiveRaceId is not null && (ActiveRaceId != competition.Id || ActiveRaceRun != run))
-        { Views.Window._automaticBackup?.RequestBoundary(); }
+        { Views.Window.AutomaticBackup?.RequestBoundary(); }
         workspace.Session.View(new(competition.Id, run));
         _activeRaceSection = section;
         OnPropertyChanged(nameof(ActiveRaceLabel));
@@ -117,8 +120,6 @@ public sealed partial class MainViewModel(DesktopViewModels views, SeriesWorkspa
         ActiveSection = section;
         if (section == WorkspaceSection.Competitions && Views.Series.Competitions.Count == 0 && !Views.Competitions.IsCompetitionEditing) { Views.Competitions.NewCompetition(); }
     }
-    public bool IsAuditTrailSection => ActiveSection == WorkspaceSection.AuditTrail;
-    public bool IsPdfFactorySection => ActiveSection == WorkspaceSection.PdfFactory;
 
     partial void OnActiveSectionChanged(WorkspaceSection value)
     {
@@ -127,4 +128,7 @@ public sealed partial class MainViewModel(DesktopViewModels views, SeriesWorkspa
         Views.Timing.UpdateTimingListening();
         Views.Settings.CheckForUpdatesOnAboutOpened();
     }
+
+    internal void SelectCompetition(CompetitionDetails competition, int? run = null)
+        => SetActiveRace(competition, run ?? (ActiveRaceId == competition.Id ? ActiveRaceRun : 1), _activeRaceSection);
 }

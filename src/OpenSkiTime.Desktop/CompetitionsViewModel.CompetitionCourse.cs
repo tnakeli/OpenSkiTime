@@ -22,7 +22,7 @@ public sealed partial class CompetitionsViewModel
     // The FIS lookup takes the calendar gender code (M, W, A), not the displayed Men / Women / Mixed.
     // What decides the list: nation, discipline, gender and race date. The location only chooses the preselected course.
     private (string?, Guid?, string, Discipline, string, string) CourseContext()
-        => (workspace.FilePath, _editingCompetitionId, CompetitionNation.Trim().ToUpperInvariant(), CompetitionDiscipline, CompetitionGenderLabels.ToCode(CompetitionGender), CompetitionDateText);
+        => (workspace.FilePath, EditingCompetitionId, CompetitionNation.Trim().ToUpperInvariant(), CompetitionDiscipline, CompetitionGenderLabels.ToCode(CompetitionGender), CompetitionDateText);
 
     [RelayCommand]
     private async Task BrowseCompetitionHomologationsAsync()
@@ -32,8 +32,8 @@ public sealed partial class CompetitionsViewModel
         CompetitionHomologationStatus = "Fetching FIS homologations…";
         try
         {
-            var courses = await new FisCourseClient(Views.RaceSetup._informationHttp).FindAsync(context.Item3, context.Item4,
-                context.Item5, SeriesViewModel.AsDate(context.Item6, "Competition date"), Views.Competitors._fisStore.ReadApiKey());
+            var courses = await new FisCourseClient(Views.RaceSetup.InformationHttp).FindAsync(context.Item3, context.Item4,
+                context.Item5, SeriesViewModel.AsDate(context.Item6, "Competition date"), Views.Competitors.FisStore.ReadApiKey());
             if (context != CourseContext()) { return; }
             _homologationContext = context;
             SelectedCompetitionHomologation = null; CompetitionHomologations.Clear();

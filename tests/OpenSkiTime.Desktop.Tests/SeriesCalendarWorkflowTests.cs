@@ -48,12 +48,12 @@ public partial class DesktopWorkflowTests
             await vm.Series.BrowseSeriesCalendarCommand.ExecuteAsync(null);
             Assert.True(vm.Series.IsSeriesCalendarOpen); Assert.Equal("2026", vm.Series.SeriesCalendarSeason); Assert.Single(requests);
             Assert.Single(vm.Series.SeriesCalendarEvents);
-            vm.Competitions.ApplyCalendarFilter(CalendarColumn.Nation, []); Assert.Empty(vm.Series.SeriesCalendarEvents);
-            vm.Competitions.ClearCalendarFilter(CalendarColumn.Nation); Assert.Single(vm.Series.SeriesCalendarEvents);
+            vm.Series.ApplyCalendarFilter(CalendarColumn.Nation, []); Assert.Empty(vm.Series.SeriesCalendarEvents);
+            vm.Series.ClearCalendarFilter(CalendarColumn.Nation); Assert.Single(vm.Series.SeriesCalendarEvents);
             var grid = window.FindControl<DataGrid>("SeriesCalendarEventsGrid")!;
             grid.SelectedItem = vm.Series.SeriesCalendarEvents.Single(); window.UpdateLayout();
             var selected = vm.Series.SelectedSeriesCalendarEvent;
-            vm.Competitions.SortCalendar(CalendarColumn.Start, true);
+            vm.Series.SortCalendar(CalendarColumn.Start, true);
             Assert.Same(selected, vm.Series.SelectedSeriesCalendarEvent);
             window.UpdateLayout(); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             var nationHeader = grid.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "CalendarFilterButton_Nation");
@@ -70,8 +70,8 @@ public partial class DesktopWorkflowTests
             actions = filterPanel.Children.OfType<StackPanel>().Last();
             actions.Children.OfType<Button>().Single(x => x.Name == "CalendarFilterApply").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             Assert.Empty(vm.Series.SeriesCalendarEvents); Assert.Null(vm.Series.SelectedSeriesCalendarEvent); Assert.Empty(vm.Series.SeriesCalendarCompetitions);
-            Assert.Equal("SWE", vm.Competitions.CalendarTextFilter(CalendarColumn.Nation));
-            vm.Competitions.ClearCalendarFiltersCommand.Execute(null); Assert.Single(vm.Series.SeriesCalendarEvents);
+            Assert.Equal("SWE", vm.Series.CalendarTextFilter(CalendarColumn.Nation));
+            vm.Series.ClearCalendarFiltersCommand.Execute(null); Assert.Single(vm.Series.SeriesCalendarEvents);
             grid.SelectedItem = vm.Series.SeriesCalendarEvents.Single(); window.UpdateLayout();
             Assert.Equal(2, vm.Series.SeriesCalendarCompetitions.Count);
             Assert.Equal("SL1 W 21.3", vm.Series.SeriesCalendarCompetitions[0].ShortLabel);
@@ -162,16 +162,16 @@ public partial class DesktopWorkflowTests
                 Assert.Equal(new DateOnly(2026, 3, 22), vm.Series.SeriesCalendarEvents[0].EndDate);
                 PressSettingsControl(window, endHeader);
                 Assert.Equal(new DateOnly(2026, 4, 1), vm.Series.SeriesCalendarEvents[0].EndDate);
-                vm.Competitions.SortCalendar(CalendarColumn.Races, true); Assert.Equal(12, vm.Series.SeriesCalendarEvents[0].CompetitionCount);
-                vm.Competitions.SortCalendar(CalendarColumn.Races, false); Assert.Equal(2, vm.Series.SeriesCalendarEvents[0].CompetitionCount);
-                vm.Competitions.SortCalendar(CalendarColumn.Start, false); Assert.Equal(new DateOnly(2026, 2, 28), vm.Series.SeriesCalendarEvents[0].StartDate);
+                vm.Series.SortCalendar(CalendarColumn.Races, true); Assert.Equal(12, vm.Series.SeriesCalendarEvents[0].CompetitionCount);
+                vm.Series.SortCalendar(CalendarColumn.Races, false); Assert.Equal(2, vm.Series.SeriesCalendarEvents[0].CompetitionCount);
+                vm.Series.SortCalendar(CalendarColumn.Start, false); Assert.Equal(new DateOnly(2026, 2, 28), vm.Series.SeriesCalendarEvents[0].StartDate);
                 var grid = window.FindControl<DataGrid>("SeriesCalendarEventsGrid")!;
                 grid.SelectedItem = vm.Series.SeriesCalendarEvents.Single(x => x.Id == 456);
                 var selected = vm.Series.SelectedSeriesCalendarEvent;
-                vm.Competitions.ApplyCalendarFilter(CalendarColumn.Location, ["Test place"]);
+                vm.Series.ApplyCalendarFilter(CalendarColumn.Location, ["Test place"]);
                 Assert.Same(selected, vm.Series.SelectedSeriesCalendarEvent); Assert.Equal(2, vm.Series.SeriesCalendarCompetitions.Count);
-                vm.Competitions.ApplyCalendarFilter(CalendarColumn.Nation, ["SWE"]); Assert.Empty(vm.Series.SeriesCalendarEvents); Assert.Null(vm.Series.SelectedSeriesCalendarEvent);
-                vm.Competitions.ClearCalendarFiltersCommand.Execute(null); Assert.Equal(2, vm.Series.SeriesCalendarEvents.Count);
+                vm.Series.ApplyCalendarFilter(CalendarColumn.Nation, ["SWE"]); Assert.Empty(vm.Series.SeriesCalendarEvents); Assert.Null(vm.Series.SelectedSeriesCalendarEvent);
+                vm.Series.ClearCalendarFiltersCommand.Execute(null); Assert.Equal(2, vm.Series.SeriesCalendarEvents.Count);
                 window.UpdateLayout(); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 var nation = grid.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "CalendarFilterButton_Nation");
                 nation.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
@@ -182,12 +182,12 @@ public partial class DesktopWorkflowTests
                 panel.Children.OfType<StackPanel>().Last().Children.OfType<Button>().Single(x => x.Name == "CalendarFilterApply")
                     .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 Assert.Equal("SWE", Assert.Single(vm.Series.SeriesCalendarEvents).Nation);
-                Assert.Equal("swe", vm.Competitions.CalendarTextFilter(CalendarColumn.Nation));
+                Assert.Equal("swe", vm.Series.CalendarTextFilter(CalendarColumn.Nation));
                 grid.SelectedItem = vm.Series.SeriesCalendarEvents.Single(); selected = vm.Series.SelectedSeriesCalendarEvent;
                 await vm.Series.BrowseSeriesCalendarCommand.ExecuteAsync(null);
                 Assert.Equal(selected!.Id, vm.Series.SelectedSeriesCalendarEvent!.Id); Assert.Equal(12, vm.Series.SeriesCalendarCompetitions.Count);
                 nation.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                Assert.Equal(2, vm.Series.SeriesCalendarEvents.Count); Assert.Equal("", vm.Competitions.CalendarTextFilter(CalendarColumn.Nation));
+                Assert.Equal(2, vm.Series.SeriesCalendarEvents.Count); Assert.Equal("", vm.Series.CalendarTextFilter(CalendarColumn.Nation));
             }
             finally { window.Close(); }
         }

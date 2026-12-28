@@ -14,7 +14,7 @@ public sealed partial class SeriesViewModel
     {
         try
         {
-            if (Views.Competitors._fisStore.LoadList() is not { } data) { return []; }
+            if (Views.Competitors.FisStore.LoadList() is not { } data) { return []; }
             var list = FisPointsListReader.Read(data);
             return [new(list.ListCode, list.Name, list.ValidFrom, list.ValidTo, list.PenaltyRules)];
         }
@@ -29,7 +29,7 @@ public sealed partial class SeriesViewModel
             ct.ThrowIfCancellationRequested();
             Views.Control.CheckWindowForClient(context.Target!, leaving: true);
             if (!CanUpdateFromSkiAlpPro) { throw new SeriesConflictException(); }
-            Views.Window._changingSeriesFile = Views.Control.ChangingEventFromClient = true;
+            Views.Window.ChangingSeriesFile = Views.Control.ChangingEventFromClient = true;
             try
             {
                 var result = await Task.Run(() => workspace.ApplySkiAlpProImportAsync(commit, context, ct), ct);
@@ -45,7 +45,7 @@ public sealed partial class SeriesViewModel
             }
             finally
             {
-                Views.Window._changingSeriesFile = Views.Control.ChangingEventFromClient = false;
+                Views.Window.ChangingSeriesFile = Views.Control.ChangingEventFromClient = false;
                 Views.Edits.PublishOpenEdits();
             }
         });
@@ -85,7 +85,7 @@ public sealed partial class SeriesViewModel
         if (!Views.AuditTrail.AdvancedMode) { throw new DomainValidationException("Enable advanced mode to update from Ski-Alp-Pro."); }
         await EnsureSkiAlpProReadyAsync();
         Views.Competitors.EnsureFisListLoaded();
-        IReadOnlyList<FisPointsListInfo> known = Views.Competitors._fisList is { } list ? [new(list.ListCode, list.Name, list.ValidFrom, list.ValidTo, list.PenaltyRules)] : [];
+        IReadOnlyList<FisPointsListInfo> known = Views.Competitors.FisList is { } list ? [new(list.ListCode, list.Name, list.ValidFrom, list.ValidTo, list.PenaltyRules)] : [];
         var request = new SkiAlpProImportRequest(race, scope, await workspace.ReadAsync(), await workspace.ReadCompetitorDeskAsync(), target, codex, known,
             Views.Timing.Operator, Views.Window.Clock.GetLocalNow());
         var commit = await Task.Run(() => SkiAlpProImport.Build(request, new Devices.AlgeDecoderFactory(), workspace.Environment.NewId));
@@ -105,7 +105,7 @@ public sealed partial class SeriesViewModel
     private async Task ReloadSeriesAsync(Guid competitionId)
     {
         var details = await workspace.OpenAsync(workspace.FilePath!);
-        Views.RaceSetup.StopInformationTracking(); Views.RaceSetup._informationKey = null; Views.RaceSetup._informationCompetition = null;
+        Views.RaceSetup.ClearInformationSelection();
         Views.Results.ResultsCompetition = null;
         Views.Competitions.SelectedCompetition = null;
         Views.Competitions.IsCompetitionEditing = false;

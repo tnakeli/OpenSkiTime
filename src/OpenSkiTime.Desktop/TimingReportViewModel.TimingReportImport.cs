@@ -20,7 +20,7 @@ public sealed partial class TimingReportViewModel
     private long _importSeriesRevision;
     private bool _reportRefreshingImportChoices;
     private bool _reportSelectingImportRow;
-    internal readonly ReceiptTimingImageRecognizer _reportRecognizer = new();
+    internal ReceiptTimingImageRecognizer ReportRecognizer { get; } = new();
     public ObservableCollection<TimingReportImportRow> ReportImportPreview { get; } = [];
     public ObservableCollection<TimingReportImage> ReportImages { get; } = [];
     public bool AllReportMatchesSelected => ReportImportPreview.Any(x => x.CanAccept)
@@ -158,7 +158,7 @@ public sealed partial class TimingReportViewModel
                 { throw new DomainValidationException("Images must be at most 20 MB each and 100 MB per dialog."); }
                 ReportImportStatus = $"Reading image {sources.Count + 1}/{inputs.Count} locally; images remain in memory.";
                 TimingImageText text;
-                try { text = await _reportRecognizer.RecognizeAsync(input.Bytes, cancel.Token); }
+                try { text = await ReportRecognizer.RecognizeAsync(input.Bytes, cancel.Token); }
                 catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
                 { text = new("Recognition failed; review original", []); }
                 sources.Add(new(workspace.Environment.NewId(), draft.CompetitionId, role, input.FileName,
@@ -304,5 +304,5 @@ public sealed partial class TimingReportViewModel
         _reportImageCancellation?.Cancel(); ResetReportDeviceRead(); ClearReportPreview(); ReportImages.Clear(); SelectedReportImage = null; ReportImageOriginalSize = false;
         ReportInputMode = ReportImageInputMode;
     }
-    public void Dispose() { DisposeReportAutosave(); _reportImageCancellation?.Cancel(); ResetReportDeviceRead(); _reportSubmissionCancellation?.Cancel(); ReportImagePreview?.Dispose(); _reportRecognizer.Dispose(); }
+    public void Dispose() { DisposeReportAutosave(); _reportImageCancellation?.Cancel(); ResetReportDeviceRead(); _reportSubmissionCancellation?.Cancel(); ReportImagePreview?.Dispose(); ReportRecognizer.Dispose(); }
 }

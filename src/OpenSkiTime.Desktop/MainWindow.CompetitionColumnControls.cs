@@ -1,17 +1,9 @@
 using System.Globalization;
-using Avalonia.Collections;
 using Avalonia.Controls;
 using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Desktop;
-
-public sealed partial class CompetitionsViewModel
-{
-    private DataGridCollectionView? _competitionView;
-    public DataGridCollectionView CompetitionView => _competitionView ??= new(Views.Series.Competitions);
-    internal bool IsChangingCompetitionPresentation { get; set; }
-}
 
 public partial class MainWindow
 {

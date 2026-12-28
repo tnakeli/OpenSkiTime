@@ -19,18 +19,18 @@ public sealed partial class LiveViewModel
     internal void UpdateSelectedCompetitionAnnouncementAvailability()
         => CanManageSelectedCompetitionAnnouncements = Views.Competitions.SelectedCompetition is { } race && HasLiveAnnouncementSession(race.Id);
 
-    private bool HasLiveAnnouncementSession(Guid id) => _livePanel?.IsConnected == true
-        && LiveCompetitionId == id && (Views.Timing.TimingCompetition?.Id == id && _liveSnapshot is not null || _preDrawCompetition?.Id == id && _livePreDraw is not null)
+    private bool HasLiveAnnouncementSession(Guid id) => LivePanel?.IsConnected == true
+        && LiveCompetitionId == id && (Views.Timing.TimingCompetition?.Id == id && _liveSnapshot is not null || PreDrawCompetition?.Id == id && _livePreDraw is not null)
         && (HasPostDrawFisAnnouncementSession(id) || LiveChannels.Any(channel => channel.IsStandalone && channel.HasAnnouncementSession));
 
-    private bool HasPostDrawFisAnnouncementSession(Guid id) => _livePanel?.IsConnected == true
+    private bool HasPostDrawFisAnnouncementSession(Guid id) => LivePanel?.IsConnected == true
         && LiveCompetitionId == id && Views.Timing.TimingCompetition?.Id == id && _liveSnapshot is not null
         && LiveChannels.Any(channel => channel.IsFis && channel.HasAnnouncementSession);
 
     private void UpdateAnnouncementAvailability()
     {
         CanManageAnnouncements = Views.Timing.TimingCompetition is { } race && HasLiveAnnouncementSession(race.Id);
-        ShowAnnouncementsButton = _livePanel?.IsConnected == true;
+        ShowAnnouncementsButton = LivePanel?.IsConnected == true;
         HasFisAnnouncementSession = Views.Timing.TimingCompetition is { } timing && HasPostDrawFisAnnouncementSession(timing.Id);
         UpdateSelectedCompetitionAnnouncementAvailability();
         AnnouncementServerNotice = LiveCompetitionId is { } id && HasLiveAnnouncementSession(id)
@@ -56,7 +56,7 @@ public sealed partial class LiveViewModel
     // The panel shows the competition it publishes, whatever is selected in the desktop: before the draw the published
     // competition, after it the competition open in Timing.
     private Guid? PanelAnnouncementCompetition()
-        => LiveCompetitionId is { } id && (_preDrawCompetition?.Id == id || Views.Timing.TimingCompetition?.Id == id) && HasLiveAnnouncementSession(id) ? id : null;
+        => LiveCompetitionId is { } id && (PreDrawCompetition?.Id == id || Views.Timing.TimingCompetition?.Id == id) && HasLiveAnnouncementSession(id) ? id : null;
 
     [RelayCommand]
     private Task OpenAnnouncementsAsync() => OpenAnnouncementsAsync(() => Views.Timing.TimingCompetition?.Id);
@@ -108,21 +108,21 @@ public sealed partial class LiveViewModel
     {
         var active = await Task.Run(() => workspace.ChangeAnnouncementsAsync(id, change, context));
         // PollLiveTiming can advance results while the database commits. Offer the newest projection.
-        if (!_liveDisposed && LiveCompetitionId == id && Views.Timing.TimingCompetition?.Id == id && _liveSnapshot is { } latest)
+        if (!LiveDisposed && LiveCompetitionId == id && Views.Timing.TimingCompetition?.Id == id && _liveSnapshot is { } latest)
         {
             _liveSnapshot = latest with
             {
                 Version = ++_liveVersion, UpdatedAt = Views.Window.Clock.GetUtcNow(), Announcements = ToLiveAnnouncements(active)
             };
-            _livePanel?.Offer(id, _liveSnapshot);
+            LivePanel?.Offer(id, _liveSnapshot);
         }
-        if (!_liveDisposed && LiveCompetitionId == id && _livePreDraw is { } preDraw)
+        if (!LiveDisposed && LiveCompetitionId == id && _livePreDraw is { } preDraw)
         {
             _livePreDraw = preDraw with
             {
                 Version = ++_liveVersion, UpdatedAt = Views.Window.Clock.GetUtcNow(), Announcements = ToLiveAnnouncements(active)
             };
-            _livePanel?.OfferPreDraw(id, _livePreDraw, _liveLedger!.Name);
+            LivePanel?.OfferPreDraw(id, _livePreDraw, _liveLedger!.Name);
         }
         return active;
     }

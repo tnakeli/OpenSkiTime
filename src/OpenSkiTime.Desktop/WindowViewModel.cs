@@ -4,7 +4,9 @@ using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Desktop;
 
-public sealed partial class WindowViewModel(DesktopViewModels views, SeriesWorkspace workspace, IFileDialogs dialogs, TimeProvider? timeProvider, AutomaticBackupPreferencesStore? backupPreferencesStore) : WorkspaceViewModel(views)
+public sealed partial class WindowViewModel(DesktopViewModels views, SeriesWorkspace workspace,
+    IFileDialogs dialogs, TimeProvider? timeProvider, AutomaticBackupPreferencesStore? backupPreferencesStore)
+    : WorkspaceViewModel(views)
 {
     // The time that is saved or published with a change.
     internal TimeProvider Clock => timeProvider ?? workspace.Environment.Clock;
@@ -26,7 +28,7 @@ public sealed partial class WindowViewModel(DesktopViewModels views, SeriesWorks
 
     internal async Task GuardAsync(Func<Task> action)
     {
-        Views.Edits._viewOperations++;
+        Views.Edits.ActiveOperations++;
         Views.Edits.PublishOpenEdits();
         try { await action(); }
         catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException)
@@ -37,7 +39,7 @@ public sealed partial class WindowViewModel(DesktopViewModels views, SeriesWorks
         {
             SetStatus("The operation failed. Your edits remain on screen; check the file and try again.", error: true);
         }
-        finally { Views.Edits._viewOperations--; Views.Edits.PublishOpenEdits(); }
+        finally { Views.Edits.ActiveOperations--; Views.Edits.PublishOpenEdits(); }
     }
 
     internal void SetStatus(string text, bool error = false)

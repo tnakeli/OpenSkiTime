@@ -10,9 +10,9 @@ namespace OpenSkiTime.Desktop;
 
 public sealed partial class SettingsViewModel
 {
-    internal readonly TimingReportDefaultsStore _reportDefaultsStore = reportDefaultsStore ?? new();
-    internal readonly FisTimingDeviceCache _timingDeviceCache = timingDeviceCache ?? new();
-    internal TimingReportDefaults? _reportDefaults;
+    internal TimingReportDefaultsStore ReportDefaultsStore { get; } = reportDefaultsStore ?? new();
+    internal FisTimingDeviceCache TimingDeviceCache { get; } = timingDeviceCache ?? new();
+    private TimingReportDefaults? _reportDefaults;
     private bool _reportSettingsLoaded;
     public TimingReportDefaults ReportDefaults { get { EnsureReportSettingsLoaded(); return _reportDefaults ?? new(); } }
     [ObservableProperty] private int _selectedSettingsTab;
@@ -36,10 +36,10 @@ public sealed partial class SettingsViewModel
     {
         if (_reportSettingsLoaded) { return; }
         _reportSettingsLoaded = true;
-        try { _reportDefaults = _reportDefaultsStore.Load(); LoadReportDefaultsEditors(_reportDefaults); }
+        try { _reportDefaults = ReportDefaultsStore.Load(); LoadReportDefaultsEditors(_reportDefaults); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or DomainValidationException or SeriesConflictException)
         { ReportDefaultsStatus = "Defaults could not be loaded: " + ex.Message; }
-        try { if (_timingDeviceCache.Load() is { } catalogue) { ShowTimingDeviceCatalogue(catalogue); } }
+        try { if (TimingDeviceCache.Load() is { } catalogue) { ShowTimingDeviceCatalogue(catalogue); } }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or DomainValidationException or SeriesConflictException)
         { TimingDeviceCatalogueStatus = ex.Message; }
     }
@@ -65,7 +65,7 @@ public sealed partial class SettingsViewModel
                 var row = s_reportTimerRows[i];
                 if (ReportSerial(row, devices[row], numbers[i], former: numbers[i]) is { } serial) { devices[row] = devices[row] with { Serial = serial }; }
             }
-            UseReportDefaults(_reportDefaultsStore.Save(WithReportDevices(new() { ChiefOfTiming = ReportDefaultChief.Values,
+            UseReportDefaults(ReportDefaultsStore.Save(WithReportDevices(new() { ChiefOfTiming = ReportDefaultChief.Values,
                 Timekeeper = ReportDefaultTimekeeper.Values, ConnectionA = ReportDefaultConnectionA,
                 ConnectionB = ReportDefaultConnectionB, Voice = ReportDefaultVoice }, devices), _reportDefaults));
             Views.Window.RecordDesktopAction("preferences.timingReport");
@@ -78,7 +78,7 @@ public sealed partial class SettingsViewModel
 
     // Report equipment rows that describe a timing device: Timer A and B, and their optional start timers.
     private static readonly int[] s_reportTimerRows = [0, 1, 6, 7];
-    internal string[] _reportTimyNumbers = ["", "", "", ""];
+    internal string[] ConfiguredTimyNumbers { get; set; } = ["", "", "", ""];
 
     // The printed number of the Timy behind each of those rows. The timer is the finish device; a start on another Timy is
     // the start timer. Empty for another source, automatic selection and a Timy whose number is not known.
@@ -89,7 +89,7 @@ public sealed partial class SettingsViewModel
             var own = role is { UsesLeaderConnection: true, Leader: { } leader } ? leader : role;
             return own?.SourceType == TimingSourceType.TimyUsb ? own.UsbId.Trim() : "";
         }
-        string Number(string id) => Views.TimingSettings._knownTimys.GetValueOrDefault(id, TimingSettingsViewModel.s_unknownTimy).Number;
+        string Number(string id) => Views.TimingSettings.KnownTimys.GetValueOrDefault(id, TimingSettingsViewModel.s_unknownTimy).Number;
         string start = Timy(Views.TimingSettings.TimingStartRole), finish = Timy(Views.TimingSettings.TimingFinishRole);
         string backupStart = Timy(Views.TimingSettings.BackupTimingRoles.FirstOrDefault(x => x.Role == TimingRole.BackupStart)),
             backupFinish = Timy(Views.TimingSettings.BackupTimingRoles.FirstOrDefault(x => x.Role == TimingRole.BackupFinish));
@@ -109,7 +109,7 @@ public sealed partial class SettingsViewModel
     internal string UseTimyNumbersInReport()
     {
         var numbers = ReportTimyNumbers();
-        if (numbers.SequenceEqual(_reportTimyNumbers)) { return ""; }
+        if (numbers.SequenceEqual(ConfiguredTimyNumbers)) { return ""; }
         EnsureReportSettingsLoaded();
         if (_reportDefaults is not { } saved) { return ""; } // unreadable defaults are not replaced
         var devices = ReportDevices(saved);
@@ -118,21 +118,21 @@ public sealed partial class SettingsViewModel
         for (var i = 0; i < s_reportTimerRows.Length; i++)
         {
             var row = s_reportTimerRows[i];
-            if (ReportSerial(row, devices[row], numbers[i], _reportTimyNumbers[i]) is not { } serial) { continue; }
+            if (ReportSerial(row, devices[row], numbers[i], ConfiguredTimyNumbers[i]) is not { } serial) { continue; }
             // A Timy that moves between A and B takes its model and homologation along.
             devices[row] = before.FirstOrDefault(x => x.Serial == serial) ?? devices[row] with { Serial = serial };
             filled.Add(row);
         }
         if (filled.Count != 0)
         {
-            try { UseReportDefaults(_reportDefaultsStore.Save(WithReportDevices(saved, devices), saved)); Views.Window.RecordDesktopAction("preferences.reportDevices"); }
+            try { UseReportDefaults(ReportDefaultsStore.Save(WithReportDevices(saved, devices), saved)); Views.Window.RecordDesktopAction("preferences.reportDevices"); }
             // The timing settings themselves are saved; the next change tries this again.
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DomainValidationException or SeriesConflictException)
             { return " Timing report equipment was not updated: " + ex.Message; }
             // Only these rows: other equipment and people may be half edited.
             foreach (var row in filled) { ReportDefaultDevices[row].Load(devices[row]); }
         }
-        _reportTimyNumbers = numbers;
+        ConfiguredTimyNumbers = numbers;
         return filled.Count == 0 ? "" : " Timing report equipment: " + string.Join(", ", filled.Select(x => ReportDefaultDevices[x].Label.Replace(" (optional)", "", StringComparison.Ordinal)
             + " serial " + devices[x].Serial)) + ". Check its model and homologation in the Timing report tab.";
     }
@@ -140,9 +140,7 @@ public sealed partial class SettingsViewModel
     private void UseReportDefaults(TimingReportDefaults defaults)
     {
         _reportDefaults = defaults;
-        if (Views.TimingReport._reportDraft is null) { return; }
-        Views.TimingReport._reportDraft = Views.TimingReport._reportDraft with { Defaults = defaults };
-        Views.TimingReport.NotifyReportDefaults(); Views.TimingReport.ReportChanged();
+        Views.TimingReport.ApplyOperatorDefaults(defaults);
     }
 
     // The equipment in the order of ReportDefaultDevices.
@@ -165,9 +163,9 @@ public sealed partial class SettingsViewModel
         IsTimingDeviceLookupBusy = true;
         try
         {
-            var devices = await new FisTimingDeviceClient(Views.RaceSetup._informationHttp).GetAsync(Views.Competitors._fisStore.ReadApiKey() ?? "");
+            var devices = await new FisTimingDeviceClient(Views.RaceSetup.InformationHttp).GetAsync(Views.Competitors.FisStore.ReadApiKey() ?? "");
             var catalogue = new FisTimingDeviceCatalogue(DateTimeOffset.UtcNow, devices.ToArray());
-            _timingDeviceCache.Save(catalogue); ShowTimingDeviceCatalogue(catalogue);
+            TimingDeviceCache.Save(catalogue); ShowTimingDeviceCatalogue(catalogue);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DomainValidationException
             or HttpRequestException or OperationCanceledException or PlatformNotSupportedException)
@@ -181,5 +179,14 @@ public sealed partial class SettingsViewModel
         foreach (var device in catalogue.Devices) { TimingDeviceHomologations.Add(device); }
         foreach (var editor in ReportDefaultDevices) { editor.SetCatalogue(catalogue.Devices, catalogue.RetrievedAt); }
         TimingDeviceCatalogueStatus = $"{catalogue.Devices.Length} homologations cached · {catalogue.RetrievedAt:yyyy-MM-dd HH:mm} UTC. Check validity for the race season.";
+    }
+
+    internal TimingReportDefaults? LoadedReportDefaults => _reportDefaults;
+
+    internal void SaveClientReportDefaults(TimingReportDefaults defaults, TimingReportDefaults? expected)
+    {
+        _reportDefaults = ReportDefaultsStore.Save(defaults, expected);
+        LoadReportDefaultsEditors(_reportDefaults);
+        Views.TimingReport.ApplyClientDefaults(_reportDefaults);
     }
 }

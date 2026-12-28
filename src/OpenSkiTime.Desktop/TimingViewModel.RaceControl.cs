@@ -26,7 +26,7 @@ public sealed partial class TimingViewModel
     public ObservableCollection<TimingGridRow> LatestFinisherRows { get; } = [];
     public bool HasLatestFinishers => LatestFinisherRows.Count > 0;
     // Classes rank on their own in a Club race. A FIS race is ranked race-wide, whatever category rules the series has.
-    public bool HasTimingCategories => RunRanking.HasCategories(Views.Competitors._desk?.Categories, TimingCompetition?.Values.RaceType);
+    public bool HasTimingCategories => RunRanking.HasCategories(Views.Competitors.ShownDesk?.Categories, TimingCompetition?.Values.RaceType);
     public ObservableCollection<TimingGridRow> OnCourseRows { get; } = [];
     public ObservableCollection<TimingGridRow> FinishedTimingRows { get; } = [];
     public ObservableCollection<int> TimingCheckpoints { get; } = [];
@@ -104,7 +104,7 @@ public sealed partial class TimingViewModel
         TimingCheckpoints.Clear();
         // A race uses as many configured intermediate roles as its competition defines.
         var count = Math.Min(Views.TimingSettings.TimingIntermediateRoles.Count,
-            TimingCompetition?.Values.IntermediateCount ?? _timingList!.Plan.Competition.IntermediateCount);
+            TimingCompetition?.Values.IntermediateCount ?? TimingList!.Plan.Competition.IntermediateCount);
         for (var i = 1; i <= count; i++) { TimingCheckpoints.Add(i); }
         _queueSnapshot = null;
         _timestampSnapshot = null;
@@ -144,9 +144,9 @@ public sealed partial class TimingViewModel
     partial void OnShowTimingDetailsChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowStartGap));
-        if (!Views.AuditTrail._loadingUiPreferences)
+        if (!Views.AuditTrail.IsLoadingUiPreferences)
         {
-            var preferences = Views.AuditTrail._uiPreferences;
+            var preferences = Views.AuditTrail.UiPreferences;
             TimingDetailsSaving = TimingDetailsSaving.ContinueWith(_ =>
             {
                 try { preferences.SaveTimingDetails(value); Views.Window.RecordDesktopAction("preferences.timingDetails"); }
@@ -190,7 +190,7 @@ public sealed partial class TimingViewModel
             _queueSnapshot = snapshot;
             _queueArmedStart = timing.ArmedStart;
             _queueArmedFinish = timing.ArmedFinish;
-            string CategoryOf(TimingResult result) => HasTimingCategories ? CategoryResolver.Resolve(result.Entry.Entrant.Athlete, Views.Competitors._desk!.Categories) : "";
+            string CategoryOf(TimingResult result) => HasTimingCategories ? CategoryResolver.Resolve(result.Entry.Entrant.Athlete, Views.Competitors.ShownDesk!.Categories) : "";
             var places = RunRanking.Places(snapshot, _previousRuns, ShowTimingTotal, CategoryOf);
             var currentRows = places.ToDictionary(x => x.Result.Bib, x => new TimingGridRow(x.Result, x.Total, x.TotalRank)
             {
@@ -237,7 +237,7 @@ public sealed partial class TimingViewModel
             var activeCategory = !HasTimingCategories ? null
                 : snapshot.Results.FirstOrDefault(x => x.Bib == latest) is { } lastOutcome ? CategoryOf(lastOutcome)
                 : RunningRows.FirstOrDefault()?.Category;
-            RankingRows.UpdateRows(() => SyncTimingRows(RankingRows, RunRanking.List(places, ShowTimingTotal, Views.Competitors._desk?.Categories, activeCategory)
+            RankingRows.UpdateRows(() => SyncTimingRows(RankingRows, RunRanking.List(places, ShowTimingTotal, Views.Competitors.ShownDesk?.Categories, activeCategory)
                 // Only the ranked rows show gaps; the other panes' rows stay as they are when Details changes.
                 .Select(x => Present(currentRows[x.Place.Result.Bib]) with { ShowGaps = ShowTimingDetails, DisplayRank = x.Rank })
                 .Concat(timedForerunners).ToArray()));

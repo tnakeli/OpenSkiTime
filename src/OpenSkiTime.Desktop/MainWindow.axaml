@@ -111,7 +111,7 @@
                 <TextBlock Grid.Column="2" Text="FIS SEASON" Classes="fieldLabel" VerticalAlignment="Center" />
                 <ComboBox Name="SeriesCalendarSeasonInput" Grid.Column="4" Width="110" ItemsSource="{Binding Series.SeriesCalendarSeasonChoices}" SelectedItem="{Binding Series.SeriesCalendarSeason, Mode=TwoWay}" ToolTip.Tip="FIS season by its ending year: 2027 is the 2026/27 season." />
                 <Button Grid.Column="6" Content="Load calendar" Classes="secondaryAction" Command="{Binding Series.BrowseSeriesCalendarCommand}" />
-                <Button Grid.Column="8" Content="Clear filters" Classes="secondaryAction" Command="{Binding Competitions.ClearCalendarFiltersCommand}" />
+                <Button Grid.Column="8" Content="Clear filters" Classes="secondaryAction" Command="{Binding Series.ClearCalendarFiltersCommand}" />
               </Grid>
               <TextBlock Text="{Binding Series.SeriesCalendarStatus}" Classes="supportingText" TextWrapping="Wrap"
                          IsVisible="{Binding Series.SeriesCalendarStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

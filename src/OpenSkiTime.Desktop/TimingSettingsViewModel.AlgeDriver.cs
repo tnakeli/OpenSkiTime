@@ -4,7 +4,7 @@ using OpenSkiTime.Application;
 
 namespace OpenSkiTime.Desktop;
 
-public sealed partial class TimingSettingsViewModel(DesktopViewModels views, SeriesWorkspace workspace, TimingPreferencesStore? timingPreferencesStore, IAlgeDriverSetup? algeDriverSetup, Devices.ITimingDeviceCatalog? deviceCatalog) : WorkspaceViewModel(views)
+public sealed partial class TimingSettingsViewModel
 {
     private readonly IAlgeDriverSetup? _algeDriverSetup = algeDriverSetup;
     private bool? _algeDriverInstalled; // read again when Settings → Timing opens and after the setup ends

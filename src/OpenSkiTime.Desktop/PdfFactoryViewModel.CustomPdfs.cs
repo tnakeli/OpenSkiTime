@@ -52,7 +52,7 @@ public sealed class CustomPdfRow : ObservableObject
 
 public sealed partial class PdfFactoryViewModel
 {
-    internal readonly CustomPdfStaging _customPdfStaging = new();
+    private readonly CustomPdfStaging _customPdfStaging = new();
     private string? _customPdfFile;
     public ObservableCollection<CustomPdfRow> CustomPdfs { get; } = [];
     public ObservableCollection<CustomPdfScopeChoice> CustomPdfScopes { get; } = [];
@@ -175,7 +175,7 @@ public sealed partial class PdfFactoryViewModel
             await Task.Run(() => workspace.SetPdfLiveForFileAsync(file, row.Info.ReportId, selected, row.Info.Sha256, Views.Timing.Command()));
             if (workspace.FilePath != file) { return; }
             row.Live = selected;
-            UpdatePdfLiveStatuses(Views.Live._livePanel?.State);
+            UpdatePdfLiveStatuses(Views.Live.LivePanel?.State);
             InvalidateLivePdfInputs();
         }
         catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException
@@ -199,7 +199,7 @@ public sealed partial class PdfFactoryViewModel
         {
             var path = await Task.Run(() => _customPdfStaging.StageForOpenAsync(row.Info, async () =>
                 (await workspace.ReadCustomPdfForFileAsync(file, row.Info.Id)).Bytes));
-            _pdfOpener.Open(path);
+            PdfOpener.Open(path);
         }
         catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException)
         { Views.Window.SetStatus(ex.Message, true); CustomPdfNotice = ex.Message; }

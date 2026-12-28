@@ -24,8 +24,8 @@ public sealed partial class CompetitionsViewModel
     private string _competitionCalendarStatus = "";
     public bool HasCompetitionCalendarStatus => !string.IsNullOrWhiteSpace(CompetitionCalendarStatus);
     [ObservableProperty] private bool _isCompetitionDataBusy;
-    internal string _competitionCalendarSource = "";
-    internal int? _competitionCalendarRaceId;
+    internal string CompetitionCalendarSource { get; set; } = "";
+    internal int? CompetitionCalendarRaceId { get; set; }
     // Shown as Women / Men / Mixed; the series file and FIS messages keep the calendar codes W / M / A.
     public IReadOnlyList<string> CompetitionGenders { get; } = CompetitionGenderLabels.Choices;
 
@@ -45,8 +45,8 @@ public sealed partial class CompetitionsViewModel
         CompetitionTdNation = c?.TechnicalDelegate?.Nation ?? "";
         CompetitionTdNumber = c?.TechnicalDelegate?.Number ?? "";
         CompetitionTdOriginalName = c?.TechnicalDelegate?.OriginalName ?? "";
-        _competitionCalendarSource = c?.Source ?? "";
-        _competitionCalendarRaceId = c?.RaceId;
+        CompetitionCalendarSource = c?.Source ?? "";
+        CompetitionCalendarRaceId = c?.RaceId;
         CompetitionCalendarStatus = "";
     }
 
@@ -58,14 +58,14 @@ public sealed partial class CompetitionsViewModel
         return new CompetitionCalendarData(season, CompetitionLocation, CompetitionNation, CompetitionCalendarCategory,
             CompetitionGenderLabels.ToCode(CompetitionGender), new(CompetitionTdLastName, CompetitionTdFirstName, CompetitionTdNation, CompetitionTdNumber,
                 string.IsNullOrWhiteSpace(CompetitionTdFirstName) || string.IsNullOrWhiteSpace(CompetitionTdLastName) ? CompetitionTdOriginalName : ""),
-            _competitionCalendarSource, _competitionCalendarRaceId);
+            CompetitionCalendarSource, CompetitionCalendarRaceId);
     }
 
     [RelayCommand]
     private async Task GetCompetitionDataAsync()
     {
         if (IsCompetitionDataBusy || !IsCompetitionFis || !IsCompetitionEditing) { return; }
-        var path = workspace.FilePath; var id = _editingCompetitionId;
+        var path = workspace.FilePath; var id = EditingCompetitionId;
         var codex = CompetitionFisCode.Trim(); var seasonText = CompetitionSeason;
         IsCompetitionDataBusy = true;
         CompetitionCalendarStatus = "Fetching competition data…";
@@ -73,9 +73,9 @@ public sealed partial class CompetitionsViewModel
         {
             if (!int.TryParse(seasonText, NumberStyles.None, CultureInfo.InvariantCulture, out var season))
             { throw new DomainValidationException("Enter the FIS season year first."); }
-            var data = await new FisRaceInformationClient(Views.RaceSetup._informationHttp).GetCompetitionAsync(season, codex,
-                Views.Competitors._fisStore.ReadApiKey() ?? "", DateOnly.FromDateTime(DateTime.UtcNow));
-            if (workspace.FilePath != path || _editingCompetitionId != id || CompetitionFisCode.Trim() != codex || CompetitionSeason != seasonText)
+            var data = await new FisRaceInformationClient(Views.RaceSetup.InformationHttp).GetCompetitionAsync(season, codex,
+                Views.Competitors.FisStore.ReadApiKey() ?? "", DateOnly.FromDateTime(DateTime.UtcNow));
+            if (workspace.FilePath != path || EditingCompetitionId != id || CompetitionFisCode.Trim() != codex || CompetitionSeason != seasonText)
             { return; }
             var draft = new CompetitionValues(CompetitionName, CompetitionShortLabel, data.Competition.Date, CompetitionDiscipline,
                 RaceType.Fis, CompetitionRunCount, SavedIntermediateCount(), codex, CompetitionCourseName,

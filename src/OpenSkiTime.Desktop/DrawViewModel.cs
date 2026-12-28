@@ -56,12 +56,14 @@ public sealed partial class ResultInputRow(StartListEntry entry) : ObservableObj
     }
 }
 
-public sealed partial class DrawViewModel(DesktopViewModels views, SeriesWorkspace workspace, IFileDialogs dialogs, IEntryExchange? entryExchange) : WorkspaceViewModel(views)
+public sealed partial class DrawViewModel(DesktopViewModels views, SeriesWorkspace workspace, IFileDialogs dialogs,
+    IEntryExchange? entryExchange)
+    : WorkspaceViewModel(views)
 {
-    internal StartListDesk? _drawDesk;
-    internal StartListRevision? _sourceRun;
-    internal int _drawLoad;
-    internal bool _settingDraw;
+    private StartListDesk? _drawDesk;
+    private StartListRevision? _sourceRun;
+    private int _drawLoad;
+    private bool _settingDraw;
     private bool _autoDrawField = true;
     private bool _drawSetupEdited;
     internal bool HasDrawDraft => HasUnsavedRunInput || Views.Navigation.IsDrawSection && (_drawSetupEdited ||
@@ -298,7 +300,7 @@ public sealed partial class DrawViewModel(DesktopViewModels views, SeriesWorkspa
             var competitors = await workspace.ReadCompetitorDeskAsync();
             if (load != _drawLoad) { return; }
             _drawDesk = desk;
-            Views.Competitors._desk = competitors;
+            Views.Competitors.ShownDesk = competitors;
             var enteredIds = competitors.Participations.Where(x => x.CompetitionId == competition.Id && x.Participates).Select(x => x.CompetitorId).ToHashSet();
             var entrants = competitors.Competitors.Where(x => enteredIds.Contains(x.Id)).ToArray();
             var flex = DrawPlanning.IsFlexible(competition, desk);
@@ -404,9 +406,9 @@ public sealed partial class DrawViewModel(DesktopViewModels views, SeriesWorkspa
                 : revision.HasCapture ? "Timing capture has begun. The start list is locked; the run starts with the first assigned start impulse."
                 : "Start list saved. The run starts automatically with the first assigned start impulse.";
             var reference = revision.Plan.RunNumber == 1 ? revision.Plan.Entries : _runOneList?.Plan.Entries ?? revision.Plan.Entries;
-            var entered = Views.Competitors._desk?.Participations.Where(x => x.CompetitionId == revision.Plan.CompetitionId && x.Participates)
+            var entered = Views.Competitors.ShownDesk?.Participations.Where(x => x.CompetitionId == revision.Plan.CompetitionId && x.Participates)
                 .Select(x => x.CompetitorId).ToHashSet() ?? [];
-            var athletes = Views.Competitors._desk?.Competitors.Where(x => entered.Contains(x.Id)).ToArray() ?? [];
+            var athletes = Views.Competitors.ShownDesk?.Competitors.Where(x => entered.Contains(x.Id)).ToArray() ?? [];
             DrawHasChangedEntries = athletes.Length != reference.Count || reference.Any(x => !athletes.Any(a => a.Id == x.Entrant.CompetitorId && a.Values == x.Entrant.Athlete));
             if (DrawHasChangedEntries) { DrawHelp = "Registration changed after this list was prepared. Check the entries before using the list."; }
         }
@@ -565,7 +567,7 @@ public sealed partial class DrawViewModel(DesktopViewModels views, SeriesWorkspa
         if (DrawRun != 1 || DrawRevision is not null) { OnPropertyChanged(nameof(ShowDrawPreview)); return; }
         var discipline = CompetitorFisPoints.DisciplineCode(competition.Values.Discipline);
         Views.Competitors.EnsureFisListLoaded();
-        var list = Views.Competitors._fisList;
+        var list = Views.Competitors.FisList;
         var rows = desk.Competitors.Where(x => entered.Contains(x.Id)).Select(x =>
         {
             var saved = desk.FisPointsOf(x.Id)?.For(discipline);
@@ -597,5 +599,39 @@ public sealed partial class DrawViewModel(DesktopViewModels views, SeriesWorkspa
             { var result = results[row.CompetitorId]; row.Time = RunResultInput.FormatTime(result.Hundredths); row.Status = result.Status.ToString(); }
             Views.Window.SetStatus("Run 1 input pasted. Review it before preparing Run 2; no timing data was changed.");
         });
+    }
+
+    internal long? ShownRevision => _drawDesk?.SeriesRevision;
+
+    internal void ResetForSeries(bool clearRows)
+    {
+        _settingDraw = true;
+        try
+        {
+            DrawCompetition = null;
+            DrawRevision = null;
+            if (clearRows)
+            {
+                DrawEntries.Clear();
+                DrawStartListRows.Clear();
+                DrawResults.Clear();
+            }
+            _drawDesk = null;
+            _sourceRun = null;
+            _drawLoad++;
+        }
+        finally { _settingDraw = false; }
+    }
+
+    internal Task ReloadCompetitionAsync(CompetitionDetails? updated)
+    {
+        _settingDraw = true;
+        try
+        {
+            DrawCompetition = updated;
+            if (updated is not null && DrawRun > updated.Values.RunCount) { DrawRun = 1; }
+        }
+        finally { _settingDraw = false; }
+        return LoadDrawAsync();
     }
 }

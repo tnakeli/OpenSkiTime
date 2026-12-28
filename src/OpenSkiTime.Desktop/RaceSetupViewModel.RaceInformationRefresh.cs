@@ -5,8 +5,8 @@ namespace OpenSkiTime.Desktop;
 
 public sealed partial class RaceSetupViewModel
 {
-    internal sealed record InformationBasis(int Revision, CompetitionValues Competition, RaceInformation Values);
-    internal readonly Dictionary<(string?, Guid), InformationBasis> _informationBasis = [];
+    private sealed record InformationBasis(int Revision, CompetitionValues Competition, RaceInformation Values);
+    private readonly Dictionary<(string?, Guid), InformationBasis> _informationBasis = [];
     private bool _mergingInformation;
 
     // Called both on the next change notification and immediately before autosave. The latter must
@@ -14,7 +14,7 @@ public sealed partial class RaceSetupViewModel
     // including incomplete text which cannot yet be converted to a RaceInformation.
     internal void MergeInformation(CompetitionDetails race, SavedRaceInformation? saved)
     {
-        if (_informationKey is not { } key || key.Item2 != race.Id || !_informationBasis.TryGetValue(key, out var basis)) { return; }
+        if (InformationKey is not { } key || key.Item2 != race.Id || !_informationBasis.TryGetValue(key, out var basis)) { return; }
         var revision = saved?.Revision ?? 0;
         if (revision < basis.Revision || (basis.Revision == revision && basis.Competition == race.Values)) { return; }
         var next = (saved?.Values ?? RaceInformation.Empty(race.Values)).WithCompetitionCourse(race.Values).WithRunsFor(race.Values);

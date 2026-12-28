@@ -14,7 +14,7 @@ public sealed partial class TimingViewModel
             ct.ThrowIfCancellationRequested();
             var target = request.Context.Target!;
             var operation = request.Operation;
-            if (Views.Edits._disposed || Views.Control.Requests is null || target.Generation != workspace.Session.Generation ||
+            if (Views.Edits.IsDisposed || Views.Control.Requests is null || target.Generation != workspace.Session.Generation ||
                 target.SeriesId != workspace.Session.Series?.Id) { throw new SeriesConflictException(); }
             if (operation.Action == TimingAction.RetryStorage)
             {
@@ -27,7 +27,7 @@ public sealed partial class TimingViewModel
 
             var opening = operation.Action == TimingAction.Open;
             Views.Control.CheckWindowForClient(target, leaving: opening, coordinated: true);
-            if (IsTimingBusy || _openingTimingRun || !TimingListeningTask.IsCompleted || _timingSettingsChanged ||
+            if (IsTimingBusy || OpeningTimingRun || !TimingListeningTask.IsCompleted || _timingSettingsChanged ||
                 ShowTimingClassificationEditor || ShowTimingCorrection || Views.Control.IsEditingText?.Invoke() == true)
             { throw new TimingBlockedException("Finish the current timing operation or edit first."); }
             var timing = workspace.Timing ?? throw new SeriesConflictException();
@@ -39,7 +39,7 @@ public sealed partial class TimingViewModel
                 timing.ReadSnapshot(out var version);
                 if (version != stamp.RunSelection || timing.PositionVersion != stamp.PositionVersion)
                 { throw new SeriesConflictException(); }
-                _openingTimingRun = true;
+                OpeningTimingRun = true;
                 try
                 {
                     await ShowTimingRunAsync(new(race, target.Run!.Value), request, saved, ct);
@@ -47,10 +47,10 @@ public sealed partial class TimingViewModel
                     await TimingListeningTask;
                     if (!timing.IsActive) { await StartFromClientAsync(request.List!, saved, required: false); }
                 }
-                finally { _openingTimingRun = false; }
+                finally { OpeningTimingRun = false; }
                 return;
             }
-            if (!Views.Navigation.IsTimingSection || _timingList?.Id != operation.ListId) { throw new SeriesConflictException(); }
+            if (!Views.Navigation.IsTimingSection || TimingList?.Id != operation.ListId) { throw new SeriesConflictException(); }
             timing.CheckTarget(stamp);
             switch (operation.Action)
             {
@@ -95,7 +95,7 @@ public sealed partial class TimingViewModel
     {
         CheckDeviceEditors();
         var saved = timingPreferencesStore?.Load();
-        if (!TimingPreferencesStore.Matches(saved, Views.TimingSettings._savedTimingPreferences)) { throw new SeriesConflictException(); }
+        if (!TimingPreferencesStore.Matches(saved, Views.TimingSettings.SavedTimingPreferences)) { throw new SeriesConflictException(); }
         return saved is null ? null : new(saved) { SavedCredentialsOnly = true };
     }
 

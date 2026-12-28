@@ -21,8 +21,8 @@ public sealed partial class SeriesViewModel
     private FisCalendarEvent? _selectedSeriesCalendarEvent;
     public ObservableCollection<FisCalendarEvent> SeriesCalendarEvents { get; } = [];
     public ObservableCollection<CompetitionValues> SeriesCalendarCompetitions { get; } = [];
-    internal IReadOnlyList<FisCalendarEvent> _calendarEvents = [];
-    internal IReadOnlyList<CompetitionValues>? _pendingCalendarCompetitions;
+    private IReadOnlyList<FisCalendarEvent> _calendarEvents = [];
+    internal IReadOnlyList<CompetitionValues>? PendingCalendarCompetitions { get; private set; }
     private int _calendarBrowseGeneration;
     private long? _calendarPreviewRevision;
 
@@ -38,11 +38,11 @@ public sealed partial class SeriesViewModel
     {
         var selectedId = SelectedSeriesCalendarEvent?.Id;
         SeriesCalendarEvents.Clear();
-        foreach (var item in Views.Competitions.SortCalendarEvents(_calendarEvents.Where(x => Views.Competitions.MatchesCalendarTextFilters(x)
-            && Views.Competitions._calendarColumnFilters.All(f => f.Value.Contains(CompetitionsViewModel.CalendarValue(x, f.Key))))))
+        foreach (var item in SortCalendarEvents(_calendarEvents.Where(x => MatchesCalendarTextFilters(x)
+            && _calendarColumnFilters.All(f => f.Value.Contains(CalendarValue(x, f.Key))))))
         { SeriesCalendarEvents.Add(item); }
         SelectedSeriesCalendarEvent = SeriesCalendarEvents.FirstOrDefault(x => x.Id == selectedId);
-        Views.Competitions.Notify(nameof(CompetitionsViewModel.CalendarFiltersVersion));
+        OnPropertyChanged(nameof(CalendarFiltersVersion));
     }
 
     [RelayCommand]
@@ -52,9 +52,9 @@ public sealed partial class SeriesViewModel
         if (!IsSeriesCalendarOpen)
         {
             SeriesCalendarSeason = FisSeason.FromSeries(Season, DateOnly.FromDateTime(DateTime.Today)).ToString(CultureInfo.InvariantCulture);
-            Views.Competitions._calendarColumnFilters.Clear();
-            Views.Competitions._calendarTextFilters.Clear();
-            if (!string.IsNullOrWhiteSpace(Nation)) { Views.Competitions._calendarColumnFilters[CalendarColumn.Nation] = new(StringComparer.OrdinalIgnoreCase) { Nation.Trim() }; }
+            _calendarColumnFilters.Clear();
+            _calendarTextFilters.Clear();
+            if (!string.IsNullOrWhiteSpace(Nation)) { _calendarColumnFilters[CalendarColumn.Nation] = new(StringComparer.OrdinalIgnoreCase) { Nation.Trim() }; }
             IsSeriesCalendarOpen = true;
         }
         var generation = ++_calendarBrowseGeneration;
@@ -64,7 +64,7 @@ public sealed partial class SeriesViewModel
         {
             if (!int.TryParse(seasonText, NumberStyles.None, CultureInfo.InvariantCulture, out var season))
             { throw new DomainValidationException("Enter the FIS season year."); }
-            var calendar = await new FisRaceInformationClient(Views.RaceSetup._informationHttp).GetCalendarAsync(season, Views.Competitors._fisStore.ReadApiKey() ?? "");
+            var calendar = await new FisRaceInformationClient(Views.RaceSetup.InformationHttp).GetCalendarAsync(season, Views.Competitors.FisStore.ReadApiKey() ?? "");
             if (generation != _calendarBrowseGeneration || path != workspace.FilePath || creating != IsCreatingNew || seasonText != SeriesCalendarSeason) { return; }
             var events = calendar.Events;
             _calendarEvents = events; FilterSeriesCalendar();
@@ -113,7 +113,7 @@ public sealed partial class SeriesViewModel
                 if (!await Views.RaceSetup.FlushRaceInformationAsync()) { return; }
                 var revision = CurrentSeries?.Revision;
                 SeriesCalendarStatus = "Checking selected competition codices…";
-                await new FisRaceInformationClient(Views.RaceSetup._informationHttp).ValidateCalendarEventAsync(selected, Views.Competitors._fisStore.ReadApiKey() ?? "");
+                await new FisRaceInformationClient(Views.RaceSetup.InformationHttp).ValidateCalendarEventAsync(selected, Views.Competitors.FisStore.ReadApiKey() ?? "");
                 if (generation != _calendarBrowseGeneration || path != workspace.FilePath || creating != IsCreatingNew
                     || revision != CurrentSeries?.Revision || SelectedSeriesCalendarEvent != selected)
                 { SeriesCalendarStatus = "The series or selection changed. Review the event again before importing."; return; }
@@ -123,7 +123,7 @@ public sealed partial class SeriesViewModel
                     Name = values.Name; Location = values.Location; Organizer = values.Organizer;
                     StartDateText = FormatDate(values.StartDate); EndDateText = FormatDate(values.EndDate);
                     Nation = values.Nation; Season = values.Season;
-                    _pendingCalendarCompetitions = preview;
+                    PendingCalendarCompetitions = preview;
                     IsSeriesCalendarOpen = false;
                     Views.Window.SetStatus($"FIS event selected with {selected.Competitions.Count} competitions. Review the series fields and create its file. Missing organizer details must be entered manually."
                         + MissingCodexNote(selected));
@@ -133,7 +133,7 @@ public sealed partial class SeriesViewModel
                     var details = await workspace.ApplyCalendarAsync(values, preview, CurrentSeries!.Revision, Views.Timing.Command());
                     Apply(details);
                     Views.RaceSetup.InvalidateCompetitionInformation(details.Competitions.Select(x => x.Id));
-                    if (Views.Competitions._editingCompetitionId is { } id) { Views.Competitions.SelectedCompetition = Competitions.FirstOrDefault(x => x.Id == id); }
+                    if (Views.Competitions.EditingCompetitionId is { } id) { Views.Competitions.SelectedCompetition = Competitions.FirstOrDefault(x => x.Id == id); }
                     IsSeriesCalendarOpen = false;
                     Views.Window.SetStatus($"FIS event and {selected.Competitions.Count} competitions saved. Missing TD details remain available for manual review in Competitions."
                         + MissingCodexNote(selected));
@@ -153,8 +153,8 @@ public sealed partial class SeriesViewModel
     private void ResetSeriesCalendar()
     {
         ++_calendarBrowseGeneration; IsSeriesCalendarOpen = false;
-        _pendingCalendarCompetitions = null; _calendarEvents = [];
-        Views.Competitions._calendarColumnFilters.Clear(); Views.Competitions._calendarTextFilters.Clear(); Views.Competitions._calendarSortColumn = null;
+        PendingCalendarCompetitions = null; _calendarEvents = [];
+        _calendarColumnFilters.Clear(); _calendarTextFilters.Clear(); _calendarSortColumn = null;
         SeriesCalendarEvents.Clear(); SelectedSeriesCalendarEvent = null;
     }
 }

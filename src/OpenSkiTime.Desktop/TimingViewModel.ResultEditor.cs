@@ -423,7 +423,7 @@ public sealed partial class TimingViewModel
             var race = string.Join(" | ", new[]
             {
                 values.Name, values.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), values.Discipline.ToString(),
-                _timingList?.Plan.Gender is { } gender ? GenderLabels.Format(gender) : "",
+                TimingList?.Plan.Gender is { } gender ? GenderLabels.Format(gender) : "",
                 values.FisCode is { Length: > 0 } codex ? "Codex " + codex : "", $"Run {TimingRun}"
             }.Where(x => x.Length > 0));
             var result = TimingTime.FormatTimeOfDay(calculation.ResultTimeOfDay, calculation.ResultPrecision);

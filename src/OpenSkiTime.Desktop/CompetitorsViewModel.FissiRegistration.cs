@@ -27,7 +27,7 @@ public sealed record FissiRaceRow(FissiRaceOutcome Outcome)
 public sealed partial class CompetitorsViewModel
 {
     // The API key is sent in a header, so the API client never follows a redirect to another site.
-    internal readonly HttpClient _fissiApiHttp = informationHttp ?? new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+    internal HttpClient FissiApiHttp { get; } = informationHttp ?? new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         { Timeout = TimeSpan.FromSeconds(20) };
     [ObservableProperty] private bool _isFissiApiPanelOpen;
     [ObservableProperty] private bool _isFissiBusy;
@@ -43,7 +43,7 @@ public sealed partial class CompetitorsViewModel
     internal string ReadFissiApiKey(FissiService service)
     {
         // Not a connection problem: the key could not be read on this computer.
-        try { return (service == FissiService.Fis ? _fisStore.ReadFissiApiKey() : _fisStore.ReadFissiYouthApiKey()) ?? string.Empty; }
+        try { return (service == FissiService.Fis ? FisStore.ReadFissiApiKey() : FisStore.ReadFissiYouthApiKey()) ?? string.Empty; }
         catch (IOException ex) { throw new DomainValidationException(ex.Message); }
     }
 
@@ -65,7 +65,7 @@ public sealed partial class CompetitorsViewModel
             ClearFissiApiRaces();
             Views.Window.SetStatus("Reading registrations from fissi.fi…");
             var (locked, _, _) = await workspace.ReadStartListLocksAsync(series.Competitions);
-            var registrations = await new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey).ReadAsync(series.Competitions, locked);
+            var registrations = await new RegistrationLookup(FissiApiHttp, ReadFissiApiKey).ReadAsync(series.Competitions, locked);
             if (workspace.FilePath != path || Views.Series.CurrentSeries?.Id != series.Id) { return; }
             // Start lists, competitors and competitions may have changed while the registrations were read.
             var (lockedCompetitions, lockedCompetitors, revisions) = await workspace.ReadStartListLocksAsync(series.Competitions);
@@ -80,7 +80,7 @@ public sealed partial class CompetitorsViewModel
             // A start list saved during the download could own a codex the date lookup gave to another competition.
             var byDay = registrations.Any(x => x.Registrations is not null
                 && string.IsNullOrWhiteSpace(series.Competitions.Single(c => c.Id == x.CompetitionId).Values.FisCode));
-            if ((byDay && !lockedCompetitions.SetEquals(locked)) || revisions.Any(x => x != desk.Revision) || saved.Revision != desk.Revision || _desk is null || !SameEntries(_desk, desk)
+            if ((byDay && !lockedCompetitions.SetEquals(locked)) || revisions.Any(x => x != desk.Revision) || saved.Revision != desk.Revision || ShownDesk is null || !SameEntries(ShownDesk, desk)
                 || !current.Competitions.SequenceEqual(series.Competitions) || !saved.Competitions.SequenceEqual(series.Competitions))
             { throw new DomainValidationException("The event series changed during the update. Nothing was staged; update again."); }
             var plan = FissiRegistrationPlan.Build(saved, desk, registrations, lockedCompetitions, lockedCompetitors, _fisList?.Athletes);
@@ -100,9 +100,9 @@ public sealed partial class CompetitorsViewModel
     private void StageFissiPlan(FissiRegistrationPlan plan)
     {
         foreach (var warning in plan.Warnings) { ImportWarnings.Add(warning); }
-        _suspendDeskChangeLog = true;
+        SuspendChangeLog = true;
         try { foreach (var item in plan.Rows) { StagePastedRow(item); } }
-        finally { _suspendDeskChangeLog = false; }
+        finally { SuspendChangeLog = false; }
         foreach (var race in plan.Races) { FissiApiRaces.Add(new FissiRaceRow(race)); }
         OnPropertyChanged(nameof(HasFissiApiRaces));
         RefreshVisibleCompetitors();

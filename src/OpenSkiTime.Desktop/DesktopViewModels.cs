@@ -58,7 +58,7 @@ public sealed class DesktopViewModels : IDisposable
 
     public void Dispose()
     {
-        Edits._disposed = true;
+        Edits.IsDisposed = true;
         Edits.StopObservingChanges();
         Control.Dispose();
         Window.DetachSeriesBackup()?.Dispose();

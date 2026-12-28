@@ -20,11 +20,12 @@ public sealed record FisSearchResult(FisAthlete Athlete)
 
 public sealed partial class CompetitorsViewModel
 {
-    internal readonly FisLocalStore _fisStore = fisStore ?? new();
-    internal readonly HttpClient _pointsHttp = informationHttp ?? new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+    internal FisLocalStore FisStore { get; } = fisStore ?? new();
+    internal HttpClient PointsHttp { get; } = informationHttp ?? new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         { Timeout = TimeSpan.FromMinutes(2) };
-    internal volatile FisPointsList? _fisList;
-    internal bool _fisCacheLoaded;
+    private volatile FisPointsList? _fisList;
+    internal FisPointsList? FisList => _fisList;
+    private bool _fisCacheLoaded;
 
     [ObservableProperty] private bool _isFisPanelOpen;
     [ObservableProperty] private bool _isFisBusy;
@@ -60,16 +61,16 @@ public sealed partial class CompetitorsViewModel
         Views.Settings.EnsureReportSettingsLoaded();
         try
         {
-            var configured = _fisStore.HasApiKey();
+            var configured = FisStore.HasApiKey();
             FisApiKeyStatus = configured ? "Saved for this Windows user" : "Not configured";
             FisApiKeyWatermark = configured ? "••••••••••••" : "FIS API key";
-            var tokenConfigured = _fisStore.HasMemberToken();
+            var tokenConfigured = FisStore.HasMemberToken();
             FisMemberTokenStatus = tokenConfigured ? "Saved for this Windows user" : "Not configured";
             FisMemberTokenWatermark = tokenConfigured ? "••••••••••••" : "Personal access token";
-            var fissiConfigured = _fisStore.HasFissiApiKey();
+            var fissiConfigured = FisStore.HasFissiApiKey();
             FissiApiKeyStatus = fissiConfigured ? "Saved for this Windows user" : "Not configured";
             FissiApiKeyWatermark = fissiConfigured ? "••••••••••••" : "regs.fissi.fi API key";
-            var youthConfigured = _fisStore.HasFissiYouthApiKey();
+            var youthConfigured = FisStore.HasFissiYouthApiKey();
             FissiYouthApiKeyStatus = youthConfigured ? "Saved for this Windows user" : "Not configured";
             FissiYouthApiKeyWatermark = youthConfigured ? "••••••••••••" : "regs-youth.fissi.fi API key";
         }
@@ -92,7 +93,7 @@ public sealed partial class CompetitorsViewModel
     {
         try
         {
-            _fisStore.SaveMemberToken(FisMemberTokenInput);
+            FisStore.SaveMemberToken(FisMemberTokenInput);
             FisMemberTokenInput = string.Empty;
             RefreshFisSettingsStatus();
             Views.Window.SetStatus("FIS Member Section token saved in Windows Credential Manager.");
@@ -108,7 +109,7 @@ public sealed partial class CompetitorsViewModel
     {
         try
         {
-            _fisStore.RemoveMemberToken();
+            FisStore.RemoveMemberToken();
             FisMemberTokenInput = string.Empty;
             RefreshFisSettingsStatus();
             Views.Window.SetStatus("FIS Member Section token removed from Windows Credential Manager.");
@@ -124,7 +125,7 @@ public sealed partial class CompetitorsViewModel
     {
         try
         {
-            _fisStore.SaveApiKey(FisApiKeyInput);
+            FisStore.SaveApiKey(FisApiKeyInput);
             FisApiKeyInput = string.Empty;
             RefreshFisSettingsStatus();
             Views.Window.SetStatus("FIS API key saved in Windows Credential Manager.");
@@ -140,7 +141,7 @@ public sealed partial class CompetitorsViewModel
     {
         try
         {
-            _fisStore.RemoveApiKey();
+            FisStore.RemoveApiKey();
             FisApiKeyInput = string.Empty;
             RefreshFisSettingsStatus();
             Views.Window.SetStatus("FIS API key removed from Windows Credential Manager.");
@@ -156,7 +157,7 @@ public sealed partial class CompetitorsViewModel
     {
         try
         {
-            _fisStore.SaveFissiApiKey(FissiApiKeyInput);
+            FisStore.SaveFissiApiKey(FissiApiKeyInput);
             FissiApiKeyInput = string.Empty;
             RefreshFisSettingsStatus();
             Views.Window.SetStatus("regs.fissi.fi API key saved in Windows Credential Manager.");
@@ -172,7 +173,7 @@ public sealed partial class CompetitorsViewModel
     {
         try
         {
-            _fisStore.RemoveFissiApiKey();
+            FisStore.RemoveFissiApiKey();
             FissiApiKeyInput = string.Empty;
             RefreshFisSettingsStatus();
             Views.Window.SetStatus("regs.fissi.fi API key removed from Windows Credential Manager.");
@@ -188,7 +189,7 @@ public sealed partial class CompetitorsViewModel
     {
         try
         {
-            _fisStore.SaveFissiYouthApiKey(FissiYouthApiKeyInput);
+            FisStore.SaveFissiYouthApiKey(FissiYouthApiKeyInput);
             FissiYouthApiKeyInput = string.Empty;
             RefreshFisSettingsStatus();
             Views.Window.SetStatus("regs-youth.fissi.fi API key saved in Windows Credential Manager.");
@@ -204,7 +205,7 @@ public sealed partial class CompetitorsViewModel
     {
         try
         {
-            _fisStore.RemoveFissiYouthApiKey();
+            FisStore.RemoveFissiYouthApiKey();
             FissiYouthApiKeyInput = string.Empty;
             RefreshFisSettingsStatus();
             Views.Window.SetStatus("regs-youth.fissi.fi API key removed from Windows Credential Manager.");
@@ -233,7 +234,7 @@ public sealed partial class CompetitorsViewModel
         _fisCacheLoaded = true;
         try
         {
-            var bytes = _fisStore.LoadList();
+            var bytes = FisStore.LoadList();
             _fisList = bytes is null ? null : FisPointsListReader.Read(bytes);
             ShowFisListInfo();
             RefreshFisSearch();
@@ -288,15 +289,15 @@ public sealed partial class CompetitorsViewModel
             {
                 throw new DomainValidationException("Use YYYY-MM-DD for the effective date.");
             }
-            var key = _fisStore.ReadApiKey();
+            var key = FisStore.ReadApiKey();
             if (string.IsNullOrEmpty(key))
             {
                 throw new DomainValidationException("Set the FIS API key in Settings first.");
             }
             Views.Window.SetStatus("Downloading FIS points list…");
-            var bytes = await new FisPointsDownloader(_pointsHttp).DownloadAsync(date, key);
+            var bytes = await new FisPointsDownloader(PointsHttp).DownloadAsync(date, key);
             var parsed = FisPointsListReader.ReadEffective(bytes, date);
-            await _fisStore.SaveListAsync(bytes);
+            await FisStore.SaveListAsync(bytes);
             _fisList = parsed;
             _fisCacheLoaded = true;
             ShowFisListInfo();
@@ -345,13 +346,13 @@ public sealed partial class CompetitorsViewModel
     private void StageFisUpdates()
     {
         if (_fisList is null) { Views.Window.SetStatus("Download a FIS points list first.", error: true); return; }
-        var groups = _allCompetitorRows.Where(x => !x.IsPlaceholder && !x.IsPendingDelete
+        var groups = AllCompetitorRows.Where(x => !x.IsPlaceholder && !x.IsPendingDelete
             && !string.IsNullOrWhiteSpace(x.FederationCode))
             .GroupBy(x => x.FederationCode.Trim(), StringComparer.OrdinalIgnoreCase).ToArray();
         var staged = 0;
         var ambiguous = 0;
         var notOnList = 0;
-        _suspendDeskChangeLog = true;
+        SuspendChangeLog = true;
         try
         {
             foreach (var group in groups)
@@ -375,7 +376,7 @@ public sealed partial class CompetitorsViewModel
                 if (identity || !Equals(points, row.FisPoints)) { staged++; }
             }
         }
-        finally { _suspendDeskChangeLog = false; }
+        finally { SuspendChangeLog = false; }
         RefreshVisibleCompetitors();
         RebuildChangeLog();
         Views.Window.SetStatus($"FIS list {_fisList.ListCode}: {staged} competitors updated"
@@ -392,12 +393,12 @@ public sealed partial class CompetitorsViewModel
         if (athletes.Length == 0) { return; }
         var added = 0;
         var skipped = 0;
-        _suspendDeskChangeLog = true;
+        SuspendChangeLog = true;
         try
         {
             foreach (var athlete in athletes)
             {
-                if (_allCompetitorRows.Any(x => !x.IsPlaceholder && !x.IsPendingDelete
+                if (AllCompetitorRows.Any(x => !x.IsPlaceholder && !x.IsPendingDelete
                     && string.Equals(x.FederationCode.Trim(), athlete.Code, StringComparison.OrdinalIgnoreCase)))
                 {
                     skipped++;
@@ -406,13 +407,13 @@ public sealed partial class CompetitorsViewModel
                 var row = new CompetitorGridRow();
                 FillGridEntries(row);
                 SubscribeRow(row);
-                _allCompetitorRows.Add(row);
+                AllCompetitorRows.Add(row);
                 row.FederationCode = athlete.Code;
                 ApplyFisValues(row, athlete);
                 added++;
             }
         }
-        finally { _suspendDeskChangeLog = false; }
+        finally { SuspendChangeLog = false; }
         RefreshVisibleCompetitors();
         RebuildChangeLog();
         Views.Window.SetStatus($"FIS: {added} competitor(s) ready to save; {skipped} existing Codes skipped.");
@@ -439,4 +440,10 @@ public sealed partial class CompetitorsViewModel
     // The typed text: an unsaved row may hold a value that is not valid yet.
     private static (string, string, string, string, string, string, string) Snapshot(CompetitorGridRow row)
         => (row.FederationCode, row.Surname, row.FirstName, row.BirthYearText, row.GenderText, row.Nation, row.Club);
+
+    internal void UseCachedList(FisPointsList parsed)
+    {
+        _fisList = parsed;
+        _fisCacheLoaded = true;
+    }
 }

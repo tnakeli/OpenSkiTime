@@ -19,10 +19,10 @@ public sealed partial class TimingReportViewModel
     public const string ReportDeviceInputMode = "Timing device";
     private const int ReportDeviceRowLimit = 2000;
     private const string ReportDeviceIdleStatus = "Choose the device and channels, then press Connect / Read. Nothing is saved until you press OK.";
-    internal TimingDeviceRead? _reportDeviceRead;
+    internal TimingDeviceRead? ReportDeviceRead { get; private set; }
     private TimingConnection? _reportDeviceConnection;
     private Task? _reportDeviceMonitor;
-    internal Task _reportDeviceStopping = Task.CompletedTask;
+    internal Task ReportDeviceStopping { get; private set; } = Task.CompletedTask;
     internal TimeSpan ReportDevicePollInterval { get; set; } = TimeSpan.FromMilliseconds(500);
     // Completes when the current device read has stopped and its observations were matched (tests and shutdown).
     internal Task ReportDeviceReadTask => _reportDeviceMonitor ?? Task.CompletedTask;
@@ -92,7 +92,7 @@ public sealed partial class TimingReportViewModel
         IsReportDeviceAlgeFetching = true; ReportDeviceAlgeStatus = "Fetching devices…";
         try
         {
-            var devices = await AlgeResultsSource.ListDevicesAsync(Views.Timing._timingHttp, username, password);
+            var devices = await AlgeResultsSource.ListDevicesAsync(Views.Timing.TimingHttp, username, password);
             ReportDeviceAlgeDevices.Clear(); foreach (var device in devices) { ReportDeviceAlgeDevices.Add(device); }
             ReportDeviceAlgeStatus = devices.Count == 0 ? "No devices in this account." : devices.Count.ToString(CultureInfo.InvariantCulture) + " device(s)";
             OnPropertyChanged(nameof(HasReportDeviceAlgeDevices));
@@ -155,7 +155,7 @@ public sealed partial class TimingReportViewModel
         try
         {
             Views.TimingSettings.RefreshTimingDevices();
-            if (ReportDevicePort.Length == 0 && Views.TimingSettings._connectedPorts.Count != 0) { ReportDevicePort = Views.TimingSettings._connectedPorts[0].Name; }
+            if (ReportDevicePort.Length == 0 && Views.TimingSettings.ConnectedPorts.Count != 0) { ReportDevicePort = Views.TimingSettings.ConnectedPorts[0].Name; }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or PlatformNotSupportedException)
         { ReportDeviceStatus = "Serial ports could not be listed: " + ex.Message; }
@@ -226,7 +226,7 @@ public sealed partial class TimingReportViewModel
         var started = false;
         try
         {
-            await _reportDeviceStopping; // A previous read in this dialog releases its port before the next read opens it.
+            await ReportDeviceStopping; // A previous read in this dialog releases its port before the next read opens it.
             await Views.Window.GuardAsync(() =>
             {
                 var (connection, options, role) = BuildReportDeviceRead();
@@ -234,12 +234,12 @@ public sealed partial class TimingReportViewModel
                 { throw new DomainValidationException("This Timy was saved by an earlier OpenSkiTime version as a connection number. Choose the Timy again from the list."); }
                 ValidateReportDeviceEndpoint(options);
                 var remember = ReportDeviceRememberPassword;
-                var source = TimingSourceFactory.Create(connection, options, Views.Timing._timingHttp,
+                var source = TimingSourceFactory.Create(connection, options, Views.Timing.TimingHttp,
                     username => new AlgeAccountEditor(username) { Password = password, RememberPassword = remember }.TakePassword(), Views.TimingSettings.TimyName);
                 TimingDeviceRead read;
                 try { read = new TimingDeviceRead(source, role, options, Views.Window.Clock); }
                 catch { _ = source.DisposeAsync().AsTask(); throw; }
-                _reportDeviceRead = read; _reportDeviceConnection = connection;
+                ReportDeviceRead = read; _reportDeviceConnection = connection;
                 read.Start(); started = true;
                 ReportDeviceStatus = $"Reading {connection.SourceLabel} · {(TimyUsbIdentity.IsSerial(connection.UsbId) ? Views.TimingSettings.TimyName(connection.UsbId) : connection.Summary)} in this dialog only. Press Stop when the device has sent its timestamps.";
                 ReportImportStatus = ReportDeviceStatus;
@@ -260,7 +260,7 @@ public sealed partial class TimingReportViewModel
     [RelayCommand]
     private async Task StopReportDeviceAsync()
     {
-        if (_reportDeviceRead is not { } read) { return; }
+        if (ReportDeviceRead is not { } read) { return; }
         await read.StopAsync();
         await ReportDeviceReadTask;
     }
@@ -271,13 +271,13 @@ public sealed partial class TimingReportViewModel
         while (true)
         {
             var completed = await Task.WhenAny(read.Completion, Task.Delay(ReportDevicePollInterval)) == read.Completion;
-            if (!ReferenceEquals(_reportDeviceRead, read)) { return; }
+            if (!ReferenceEquals(ReportDeviceRead, read)) { return; }
             ReportDeviceStatus = read.Status + $" · {read.PacketCount} packet(s) received in memory";
             if (!completed && read.PacketCount != shown)
             {
                 shown = read.PacketCount;
                 var live = await Task.Run(() => read.Decode(new AlgeDecoderFactory()));
-                if (!ReferenceEquals(_reportDeviceRead, read)) { return; }
+                if (!ReferenceEquals(ReportDeviceRead, read)) { return; }
                 ShowReportDeviceObservations(read, live);
             }
             if (completed) { break; }
@@ -311,7 +311,7 @@ public sealed partial class TimingReportViewModel
 
     private async Task PreviewReportDeviceAsync(TimingDeviceRead read)
     {
-        if (_reportDraft is null || !ReferenceEquals(_reportDeviceRead, read)) { return; }
+        if (_reportDraft is null || !ReferenceEquals(ReportDeviceRead, read)) { return; }
         if (IsReportBusy)
         { ReportImportStatus = "The report is busy. Press Connect / Read again to match the device timestamps."; return; }
         if (!await FlushTimingReportAsync()) { return; }
@@ -321,7 +321,7 @@ public sealed partial class TimingReportViewModel
             await Views.Window.GuardAsync(async () =>
             {
                 var observations = await Task.Run(() => read.Decode(new AlgeDecoderFactory()));
-                if (!ReferenceEquals(_reportDeviceRead, read)) { return; }
+                if (!ReferenceEquals(ReportDeviceRead, read)) { return; }
                 ShowReportDeviceObservations(read, observations);
                 var provenance = ReportDeviceProvenance(read);
                 var evidence = DeviceEvidence.ToEvidence(observations, provenance).Evidence;
@@ -344,13 +344,13 @@ public sealed partial class TimingReportViewModel
     // Stops the source and discards all packets read in this dialog. Nothing was persisted.
     private void ResetReportDeviceRead()
     {
-        var read = _reportDeviceRead;
-        _reportDeviceRead = null; _reportDeviceConnection = null; _reportDeviceMonitor = null;
+        var read = ReportDeviceRead;
+        ReportDeviceRead = null; _reportDeviceConnection = null; _reportDeviceMonitor = null;
         IsReportDeviceReading = false; ReportDeviceObservations.Clear(); ReportDeviceAlgePassword = "";
         ReportDeviceStatus = ReportDeviceIdleStatus;
         if (read is null) { return; }
-        var previous = _reportDeviceStopping;
-        _reportDeviceStopping = DisposeReportDeviceReadAsync(previous, read);
+        var previous = ReportDeviceStopping;
+        ReportDeviceStopping = DisposeReportDeviceReadAsync(previous, read);
     }
 
     private static async Task DisposeReportDeviceReadAsync(Task previous, TimingDeviceRead read)

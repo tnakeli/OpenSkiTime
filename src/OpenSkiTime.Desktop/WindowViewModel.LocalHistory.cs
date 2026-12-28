@@ -19,7 +19,7 @@ public sealed partial class WindowViewModel
     internal void RecordDesktopAction(string name, SeriesDetails? series = null, CommandContext? request = null)
     {
         var context = (request ?? Views.Timing.Command()) with { Command = name };
-        var history = new LocalCommandHistory(Views.AuditTrail._uiPreferences.LocalDirectory);
+        var history = new LocalCommandHistory(Views.AuditTrail.UiPreferences.LocalDirectory);
         lock (_localHistoryGate)
         {
             var previous = _localWrites;
@@ -29,7 +29,7 @@ public sealed partial class WindowViewModel
                 try { await history.AppendAsync(context, RequestEvent.Committed, context.At, series?.Id, series?.Revision); }
                 catch (Exception ex) when (ex is SeriesFileException or SeriesConflictException)
                 {
-                    Dispatcher.UIThread.Post(() => { if (!Views.Edits._disposed) { LocalHistoryWarning = true; } });
+                    Dispatcher.UIThread.Post(() => { if (!Views.Edits.IsDisposed) { LocalHistoryWarning = true; } });
                 }
             });
         }

@@ -10,12 +10,14 @@ using OpenSkiTime.Timing;
 
 namespace OpenSkiTime.Desktop;
 
-public sealed partial class TimingReportViewModel(DesktopViewModels views, SeriesWorkspace workspace, IFileDialogs dialogs) : WorkspaceViewModel(views), IDisposable
+public sealed partial class TimingReportViewModel(DesktopViewModels views, SeriesWorkspace workspace,
+    IFileDialogs dialogs)
+    : WorkspaceViewModel(views), IDisposable
 {
-    internal TimingReportDraft? _reportDraft;
+    private TimingReportDraft? _reportDraft;
     private SavedTimingReport? _reportSaved;
     private string? _reportFile;
-    internal bool _reportLoading;
+    private bool _reportLoading;
     private int _reportLoadGeneration;
     private readonly List<TimingReplayData> _reportSources = [];
     public ObservableCollection<TimingReportEvidenceRow> ReportEvidence { get; } = [];
@@ -127,7 +129,8 @@ public sealed partial class TimingReportViewModel(DesktopViewModels views, Serie
         if (!await FlushTimingReportAsync()) { return; }
         ReportCompetition = race;
         await LoadTimingReportAsync();
-        Views.Navigation.SetActiveRace(race, Views.Navigation.ActiveRaceId == race.Id && Views.Navigation.ActiveRaceRun > 0 ? Views.Navigation.ActiveRaceRun : 1, Views.Navigation._activeRaceSection);
+        Views.Navigation.SelectCompetition(race, Views.Navigation.ActiveRaceId == race.Id && Views.Navigation.ActiveRaceRun > 0
+            ? Views.Navigation.ActiveRaceRun : 1);
     }
 
     public async Task SelectReportCompetitionAsync(CompetitionDetails competition)
@@ -135,7 +138,7 @@ public sealed partial class TimingReportViewModel(DesktopViewModels views, Serie
         ArgumentNullException.ThrowIfNull(competition);
         if (!await FlushTimingReportAsync()) { return; }
         ReportCompetition = competition;
-        Views.Navigation.SetActiveRace(competition, Views.Navigation.ActiveRaceId == competition.Id ? Views.Navigation.ActiveRaceRun : 1, Views.Navigation._activeRaceSection);
+        Views.Navigation.SelectCompetition(competition);
         await LoadTimingReportAsync();
     }
 
@@ -370,5 +373,31 @@ public sealed partial class TimingReportViewModel(DesktopViewModels views, Serie
         ReportCompetition = null; SelectedReportApproval = null; HasTimingReportEdits = false;
         _reportSubmissionDisplays.Clear(); ReportSubmissionOutcome = null; ReportSubmissionId = ""; ReportXmlSavedNote = ""; IsReportSendConfirmationOpen = false;
         ResetReportImport();
+    }
+
+    internal void ApplyClientDefaults(TimingReportDefaults defaults)
+    {
+        // The preference is local. Never trigger a desktop autosave of an agent's change into an event file.
+        if (_reportDraft is not null)
+        {
+            _reportLoading = true;
+            try
+            {
+                _reportDraft = _reportDraft with { Defaults = defaults, Reviewed = false, CertifyFis = false };
+                ReportReviewed = false; ReportCertified = false;
+                NotifyReportDefaults();
+            }
+            finally { _reportLoading = false; }
+        }
+    }
+
+    internal Guid? DraftCompetitionId => _reportDraft?.CompetitionId;
+
+    internal void ApplyOperatorDefaults(TimingReportDefaults defaults)
+    {
+        if (_reportDraft is null) { return; }
+        _reportDraft = _reportDraft with { Defaults = defaults };
+        NotifyReportDefaults();
+        ReportChanged();
     }
 }

@@ -106,15 +106,17 @@ public sealed record TimingObservationRow(ObservationReview Review)
 
 public sealed record TimingHistoryRow(long Id, string Time, string Summary, string Operator, string Reason);
 
-public sealed partial class TimingViewModel(DesktopViewModels views, SeriesWorkspace workspace, IFileDialogs dialogs, TimingPreferencesStore? timingPreferencesStore) : WorkspaceViewModel(views), IDisposable
+public sealed partial class TimingViewModel(DesktopViewModels views, SeriesWorkspace workspace,
+    IFileDialogs dialogs, TimingPreferencesStore? timingPreferencesStore)
+    : WorkspaceViewModel(views), IDisposable
 {
-    internal readonly HttpClient _timingHttp = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
+    internal HttpClient TimingHttp { get; } = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
     private DispatcherTimer? _timingTimer;
     private TimingSnapshot? _shownTiming;
     private string? _shownMemoryNotice;
     private long? _memorySince;
     private PreviousRuns _previousRuns = PreviousRuns.None;
-    internal StartListRevision? _timingList;
+    internal StartListRevision? TimingList { get; set; }
     private SimulatorTimingSource? _simulator;
     public ObservableCollection<DrawMenuCompetition> TimingMenu { get; } = [];
     public ObservableCollection<TimingGridRow> TimingRows { get; } = [];
@@ -245,7 +247,7 @@ public sealed partial class TimingViewModel(DesktopViewModels views, SeriesWorks
     [ObservableProperty] private TimingObservationRow? _selectedTimingObservation;
     [ObservableProperty] private TimingHistoryRow? _selectedTimingHistory;
     public bool HasTimingAlarm => TimingAlarm.Length > 0;
-    public bool HasTimingRun => _timingList is not null;
+    public bool HasTimingRun => TimingList is not null;
     public bool ShowTimingTotal => RunRanking.HasTotals(TimingRun, TimingCompetition?.Values.RunCount);
     // The GAP column of the at-start grid: the time to the preceding starter, from Run 2 on.
     public bool ShowStartGap => ShowTimingDetails && TimingRun > 1;
@@ -317,11 +319,11 @@ public sealed partial class TimingViewModel(DesktopViewModels views, SeriesWorks
     private async Task OpenTimingRunAsync(DrawDestination destination)
     {
         // Another run or competition leaves the one being timed.
-        if ((TimingCompetition?.Id != destination.Competition.Id || _timingList?.Plan.RunNumber != destination.Run)
+        if ((TimingCompetition?.Id != destination.Competition.Id || TimingList?.Plan.RunNumber != destination.Run)
             && !await Views.Navigation.ConfirmLeavingTimingAsync()) { return; }
-        _openingTimingRun = true;
+        OpeningTimingRun = true;
         try { await Views.Window.GuardAsync(() => ShowTimingRunAsync(destination)); }
-        finally { _openingTimingRun = false; }
+        finally { OpeningTimingRun = false; }
         UpdateTimingListening();
         await TimingListeningTask;
     }
@@ -355,11 +357,11 @@ public sealed partial class TimingViewModel(DesktopViewModels views, SeriesWorks
         TimingCompetition = currentCompetition;
         TimingRun = destination.Run;
         Views.Navigation.SetActiveRace(TimingCompetition, destination.Run, WorkspaceSection.Timing);
-        _timingList = list with { Plan = list.Plan with { Competition = list.Plan.Competition with
+        TimingList = list with { Plan = list.Plan with { Competition = list.Plan.Competition with
             { IntermediateCount = TimingCompetition.Values.IntermediateCount } } };
         // Capture that stays open into another run gives that race the configured intermediates, as starting timing does,
         // so its intermediate impulses are timed rather than ignored.
-        if (timing.IsActive && (request is null ? _timingConfigured : saved is not null))
+        if (timing.IsActive && (request is null ? TimingConfigured : saved is not null))
         {
             try
             {
@@ -370,12 +372,12 @@ public sealed partial class TimingViewModel(DesktopViewModels views, SeriesWorks
         if (!timing.IsActive)
         {
             SelectedTimingRow = null; StartBibText = FinishBibText = "";
-            if (request is null && !_timingConfigured && timing.LastCaptureGroup is { Count: > 0 } last)
+            if (request is null && !TimingConfigured && timing.LastCaptureGroup is { Count: > 0 } last)
             {
                 // No saved preferences: rebuild the primary roles from this run's last capture session.
                 // The replay path is not part of the saved session; keep the one already entered.
                 var replayPath = Views.TimingSettings.TimingStartRole.ReplayPath;
-                try { Views.TimingSettings.ApplyTimingConfiguration(TimingRoleConfiguration.FromCaptureOptions([.. last]), primary: true, backup: false); _timingConfigured = true; }
+                try { Views.TimingSettings.ApplyTimingConfiguration(TimingRoleConfiguration.FromCaptureOptions([.. last]), primary: true, backup: false); TimingConfigured = true; }
                 catch (DomainValidationException) { /* Unknown saved source: keep the current editors. */ }
                 if (Views.TimingSettings.TimingStartRole.ReplayPath.Length == 0) { Views.TimingSettings.TimingStartRole.ReplayPath = replayPath; }
             }
@@ -399,12 +401,12 @@ public sealed partial class TimingViewModel(DesktopViewModels views, SeriesWorks
 
     private void ShowTimingCompetition(CompetitionDetails competition)
     {
-        if (_timingList is null || TimingCompetition?.Id != competition.Id) { return; }
+        if (TimingList is null || TimingCompetition?.Id != competition.Id) { return; }
         ShowSavedCompetition(competition);
         TimingCompetition = competition;
         var current = competition.Values.IntermediateCount;
-        if (current == _timingList.Plan.Competition.IntermediateCount) { return; }
-        _timingList = _timingList with { Plan = _timingList.Plan with { Competition = _timingList.Plan.Competition with { IntermediateCount = current } } };
+        if (current == TimingList.Plan.Competition.IntermediateCount) { return; }
+        TimingList = TimingList with { Plan = TimingList.Plan with { Competition = TimingList.Plan.Competition with { IntermediateCount = current } } };
     }
 
     // The competition lists hold immutable records: Results, the timing report and PDF Factory select from them and
@@ -439,7 +441,7 @@ public sealed partial class TimingViewModel(DesktopViewModels views, SeriesWorks
         var closed = false;
         _timingRetryAt = long.MaxValue;
         await Views.Window.GuardAsync(async () => { await Capture.StopForCloseAsync(); closed = true; });
-        if (_timingList is not null) { RefreshTiming(); }
+        if (TimingList is not null) { RefreshTiming(); }
         return closed;
     }
 
@@ -744,7 +746,7 @@ public sealed partial class TimingViewModel(DesktopViewModels views, SeriesWorks
         ResetBackupMonitor(); ResetBackupClock(); ResetHandClocks();
         Views.TimingReport.ResetReportUi();
         _timingDragWorkspace = Guid.NewGuid(); _timestampSnapshot = null; TimestampSort = null; TimestampRows.Clear();
-        _timingTimer?.Stop(); _timingList = null; _shownTiming = null; _previousRuns = PreviousRuns.None;
+        _timingTimer?.Stop(); TimingList = null; _shownTiming = null; _previousRuns = PreviousRuns.None;
         TimingCompetition = null; TimingRows.Clear(); TimingObservations.Clear(); TimingHistory.Clear();
         TimingCheckpoints.Clear(); ShowTimingCorrection = false;
         SelectedTimingRow = null; SelectedTimingObservation = null; SelectedTimingHistory = null;
@@ -754,5 +756,5 @@ public sealed partial class TimingViewModel(DesktopViewModels views, SeriesWorks
         IsTimingConnected = false; SetTimingProblem(""); Views.TimingSettings.ForgetAlgeSessionPasswords(); RefreshRaceQueues(); NotifyTiming();
     }
 
-    public void Dispose() { ResetBackupMonitor(); Views.Live.Dispose(); DisposeTimingListening(); _timingTimer?.Stop(); _simulationClockTimer?.Stop(); _timingHttp.Dispose(); }
+    public void Dispose() { ResetBackupMonitor(); Views.Live.Dispose(); DisposeTimingListening(); _timingTimer?.Stop(); _simulationClockTimer?.Stop(); TimingHttp.Dispose(); }
 }

@@ -18,7 +18,8 @@ public sealed record BackupMonitorRow(int Bib, string Position, string A, string
 
 public sealed partial class TimingViewModel
 {
-    internal volatile BackupAlerts? _controlAlerts;
+    private volatile BackupAlerts? _controlAlerts;
+    internal BackupAlerts? ClockAlerts => _controlAlerts;
     private readonly BackupMonitor _backupMonitor = new();
     private IReadOnlyList<AuxiliaryTimingObservation>? _backupObservationSource;
     private TimingObservation[] _backupObservations = [];

@@ -7,16 +7,18 @@ using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Desktop;
 
-public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorkspace workspace, IFileDialogs dialogs, RecentSeriesStore? recentSeriesStore) : WorkspaceViewModel(views)
+public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorkspace workspace,
+    IFileDialogs dialogs, RecentSeriesStore? recentSeriesStore)
+    : WorkspaceViewModel(views)
 {
     internal static readonly string[] s_dateFormats = ["dd.MM.yyyy", "d.M.yyyy"];
-    internal readonly RecentSeriesStore _recentSeriesStore = recentSeriesStore ?? new();
+    internal RecentSeriesStore RecentSeriesStore { get; } = recentSeriesStore ?? new();
     private ObservableCollection<string>? _recentFiles;
-    public ObservableCollection<string> RecentFiles => _recentFiles ??= new(_recentSeriesStore.Load());
+    public ObservableCollection<string> RecentFiles => _recentFiles ??= new(RecentSeriesStore.Load());
     // The saved series as this application knows it; its revision is what the next save is checked against.
     internal SeriesDetails? CurrentSeries => workspace.Session.Series;
     // The opening of the file whose series the views show (RaceSession.Generation).
-    internal long _shownGeneration;
+    internal long ShownGeneration { get; private set; }
 
     public ObservableCollection<CompetitionDetails> Competitions { get; } = [];
     public ObservableCollection<CompetitionDetails> FisCompetitions { get; } = [];
@@ -95,7 +97,7 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
             // Every season starts with its age classes; the rules can be changed or replaced in Competitors.
             var previous = CurrentSeries;
             var create = Views.Timing.Command();
-            var details = await workspace.CreateSeasonAsync(path, values, _pendingCalendarCompetitions, create);
+            var details = await workspace.CreateSeasonAsync(path, values, PendingCalendarCompetitions, create);
             Views.Window.RecordFileChange(previous, details, create);
             await ShowCreatedSeriesAsync(details);
         });
@@ -195,7 +197,7 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
         }
         RecentFiles.Insert(0, path);
         while (RecentFiles.Count > 10) { RecentFiles.RemoveAt(RecentFiles.Count - 1); }
-        try { _recentSeriesStore.Record(path); }
+        try { RecentSeriesStore.Record(path); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // A failed convenience-list write must not invalidate an opened event file.
@@ -219,20 +221,11 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
     internal async Task ShowClosedSeriesAsync()
     {
         var backupFinished = Views.Window.ChangeSeriesBackup().PreviousFinished;
-        Views.RaceSetup.StopInformationTracking(); Views.RaceSetup._informationKey = null; Views.RaceSetup._informationCompetition = null; Views.RaceSetup._setupCompetitionId = null;
+        Views.RaceSetup.ResetForSeries(clearDrafts: false);
         Views.Navigation.ClearActiveRace();
         Views.Timing.ResetTimingUi();
         Views.PdfFactory.ClearCustomPdfs();
-        Views.Draw._settingDraw = true;
-        Views.Draw.DrawCompetition = null;
-        Views.Draw.DrawRevision = null;
-        Views.Draw.DrawEntries.Clear();
-        Views.Draw.DrawStartListRows.Clear();
-        Views.Draw.DrawResults.Clear();
-        Views.Draw._drawDesk = null;
-        Views.Draw._sourceRun = null;
-        Views.Draw._drawLoad++;
-        Views.Draw._settingDraw = false;
+        Views.Draw.ResetForSeries(clearRows: true);
         Views.Competitors.ClearCompetitorDesk();
         Competitions.Clear();
         FisCompetitions.Clear();
@@ -306,28 +299,16 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
     internal void Apply(SeriesDetails details)
     {
         workspace.Session.Adopt(details);
-        Views.Edits._shownSeries = details;
+        Views.Edits.ShownSeries = details;
         // Another file, or the same one opened again: nothing from before may stay on screen.
-        if (_shownGeneration != workspace.Session.Generation)
+        if (ShownGeneration != workspace.Session.Generation)
         {
-            _shownGeneration = workspace.Session.Generation;
-            Views.RaceSetup.StopInformationTracking();
-            Views.RaceSetup._informationKey = null;
-            Views.RaceSetup._informationCompetition = null;
-            Views.RaceSetup._informationDrafts.Clear();
-            Views.RaceSetup._informationBasis.Clear();
-            Views.RaceSetup._legacyDelegates.Clear();
+            ShownGeneration = workspace.Session.Generation;
+            Views.RaceSetup.ResetForSeries(clearDrafts: true);
             ResetSeriesCalendar();
             Views.Navigation.ClearActiveRace();
-            Views.RaceSetup._setupCompetitionId = null;
             Views.Timing.ResetTimingUi();
-            Views.Draw._settingDraw = true;
-            Views.Draw.DrawCompetition = null;
-            Views.Draw.DrawRevision = null;
-            Views.Draw._drawDesk = null;
-            Views.Draw._sourceRun = null;
-            Views.Draw._drawLoad++;
-            Views.Draw._settingDraw = false;
+            Views.Draw.ResetForSeries(clearRows: false);
             Views.Competitors.IsFisPanelOpen = false;
             Views.Competitors.IsFissiApiPanelOpen = false;
             Views.Competitors.ClearFissiApiRaces();

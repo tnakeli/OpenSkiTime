@@ -116,7 +116,7 @@ public sealed partial class TimingReportViewModel
         ApprovedTimingReport approved;
         var request = new ApproveTimingReportRequest(_reportDraft!.CompetitionId, _reportSaved!.Revision,
             Views.Series.CurrentSeries!.Revision, Views.Timing.Operator, Views.Window.Clock.GetUtcNow(), ReportSoftwareVersion);
-        var backup = Views.Window._automaticBackup;
+        var backup = Views.Window.AutomaticBackup;
         try { approved = await workspace.ApproveTimingReportAsync(request, send?.Context ?? Views.Timing.Command()); }
         // The event file explains what blocks approval (shared readiness check): show it as the list of blockers, not as one error.
         catch (DomainValidationException ex) when (TimingReportApprovalFailure.KindOf(ex) == TimingReportApprovalFailureKind.Blockers)
@@ -277,12 +277,12 @@ public sealed partial class TimingReportViewModel
             // any other ID is looked up and shown.
             var sentHere = approval is not null && _reportSubmissionDisplays.GetValueOrDefault(approval.Id).Id == uuid.Value.ToString("D");
             adHoc = approval is null || (associated != uuid && !sentHere);
-            Views.Results._submissionClient ??= new(Views.Results._submissionHttp);
-            var token = Views.Competitors._fisStore.ReadMemberToken() ?? "";
-            var response = await Views.Results._submissionClient.PollAsync(uuid.Value, token, cancellation.Token);
+            Views.Results.SubmissionClient ??= new(Views.Results.SubmissionHttp);
+            var token = Views.Competitors.FisStore.ReadMemberToken() ?? "";
+            var response = await Views.Results.SubmissionClient.PollAsync(uuid.Value, token, cancellation.Token);
             // A submission saved with this XML revision keeps its mode across restarts: its stored answer was a confirmed one.
-            if (!adHoc && !Views.Results._confirmedModes.ContainsKey(uuid.Value) && persisted?.Uuid == uuid && ResultsViewModel.StoredMode(persisted.Response) is { } stored) { Views.Results._confirmedModes[uuid.Value] = stored; }
-            await Views.Results.FollowFisSubmissionAsync(Views.Results._submissionClient, token, response, response.Submission.IsTest ? "TEST" : "LIVE", approval?.XmlFileName ?? "",
+            if (!adHoc && !Views.Results.ConfirmedModes.ContainsKey(uuid.Value) && persisted?.Uuid == uuid && ResultsViewModel.StoredMode(persisted.Response) is { } stored) { Views.Results.ConfirmedModes[uuid.Value] = stored; }
+            await Views.Results.FollowFisSubmissionAsync(Views.Results.SubmissionClient, token, response, response.Submission.IsTest ? "TEST" : "LIVE", approval?.XmlFileName ?? "",
                 Show, adHoc ? null : r => PersistReportSubmissionAsync(approval!, r, file), cancellation.Token);
         }
         catch (Exception ex) when (ex is DomainValidationException or FisSubmissionException or SeriesFileException or SeriesConflictException

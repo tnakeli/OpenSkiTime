@@ -23,7 +23,7 @@ public sealed partial class TimingViewModel
 {
     private static readonly AuxiliaryTimingRole[] s_handRoles = [AuxiliaryTimingRole.HandStart, AuxiliaryTimingRole.HandFinish];
     private readonly Dictionary<AuxiliaryTimingRole, SimulatorTimingSource> _handSimulators = [];
-    internal TimingSignalMonitor? _handSignalMonitor;
+    internal TimingSignalMonitor? HandSignalMonitor { get; private set; }
     // Hand times of the shown run that are already saved by earlier sessions (before leaving Timing or a reconnect).
     private (Guid ListId, Guid?[] Sessions, IReadOnlyList<AuxiliaryTimingObservation> Observations)? _handHistory;
     private Task? _handHistoryLoad;

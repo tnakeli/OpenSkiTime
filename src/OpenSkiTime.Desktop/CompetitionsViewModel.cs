@@ -1,3 +1,4 @@
+using Avalonia.Collections;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
@@ -5,9 +6,15 @@ using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Desktop;
 
-public sealed partial class CompetitionsViewModel(DesktopViewModels views, SeriesWorkspace workspace, IFileDialogs dialogs) : WorkspaceViewModel(views)
+public sealed partial class CompetitionsViewModel(DesktopViewModels views, SeriesWorkspace workspace,
+    IFileDialogs dialogs)
+    : WorkspaceViewModel(views)
 {
-    internal Guid? _editingCompetitionId;
+    internal Guid? EditingCompetitionId { get; set; }
+    private DataGridCollectionView? _competitionView;
+    public DataGridCollectionView CompetitionView => _competitionView ??= new(Views.Series.Competitions);
+    internal bool IsChangingCompetitionPresentation { get; set; }
+
     public IReadOnlyList<Discipline> Disciplines { get; } = Enum.GetValues<Discipline>();
     public bool IsCompetitionFis
     {
@@ -47,7 +54,7 @@ public sealed partial class CompetitionsViewModel(DesktopViewModels views, Serie
         SaveTdToAllRaces = false;
         if (value is null) { return; }
         Views.Competitors.DeskCompetition = value;
-        _editingCompetitionId = value.Id;
+        EditingCompetitionId = value.Id;
         CompetitionEditorTitle = "Edit competition";
         CompetitionName = value.Values.Name;
         CompetitionShortLabel = value.Values.ShortLabel;
@@ -74,7 +81,7 @@ public sealed partial class CompetitionsViewModel(DesktopViewModels views, Serie
         SaveCourseToAllRaces = false;
         SaveTdToAllRaces = false;
         SelectedCompetition = null;
-        _editingCompetitionId = null;
+        EditingCompetitionId = null;
         CompetitionEditorTitle = "New competition";
         CompetitionName = CompetitionShortLabel = CompetitionFisCode = string.Empty;
         CompetitionCourseName = CompetitionStartAltitude = CompetitionFinishAltitude = string.Empty;
@@ -87,7 +94,7 @@ public sealed partial class CompetitionsViewModel(DesktopViewModels views, Serie
         IsCompetitionEditing = true;
         LoadCompetitionCalendar(null);
         // Even an unnamed race can have a date, course or TD draft. Remember the initial form values.
-        Views.Edits._newCompetitionDefaults = DraftCompetition();
+        Views.Edits.NewCompetitionDefaults = DraftCompetition();
         Views.Edits.PublishOpenEdits();
     }
 
@@ -103,9 +110,9 @@ public sealed partial class CompetitionsViewModel(DesktopViewModels views, Serie
             await Views.Timing.TimingListeningTask; // timing of the view just left has ended before this saves
             var current = await Views.Edits.CheckedSeriesAsync(duringCapture: workspace.Timing?.IsActive == true);
             var values = (DraftCompetition() with { IntermediateCount = current.Competitions
-                .FirstOrDefault(c => c.Id == _editingCompetitionId)?.Values.IntermediateCount ?? 0 }).Validated();
-            var details = await workspace.SaveCompetitionAsync(_editingCompetitionId, values, current.Revision, shareCourse, shareTd, Views.Timing.Command());
-            var id = _editingCompetitionId;
+                .FirstOrDefault(c => c.Id == EditingCompetitionId)?.Values.IntermediateCount ?? 0 }).Validated();
+            var details = await workspace.SaveCompetitionAsync(EditingCompetitionId, values, current.Revision, shareCourse, shareTd, Views.Timing.Command());
+            var id = EditingCompetitionId;
             if (shareCourse || shareTd) { Views.RaceSetup.InvalidateCompetitionInformation(details.Competitions.Select(c => c.Id)); }
             else if (id is { } savedId) { Views.RaceSetup.InvalidateCompetitionInformation([savedId]); }
             Views.Series.Apply(details);
@@ -132,7 +139,7 @@ public sealed partial class CompetitionsViewModel(DesktopViewModels views, Serie
         {
             Views.Competitors.EnsureDeskClean();
             await Views.Timing.TimingListeningTask; // timing of the view just left has ended before this saves
-            if (Views.Series.CurrentSeries is null || _editingCompetitionId is not { } id)
+            if (Views.Series.CurrentSeries is null || EditingCompetitionId is not { } id)
             {
                 throw new SeriesFileException("Select a saved competition first.");
             }
@@ -149,7 +156,7 @@ public sealed partial class CompetitionsViewModel(DesktopViewModels views, Serie
 
     // The intermediate count is not edited with the competition: it follows the timing configuration (see
     // ApplyRaceIntermediatesAsync), so a draft keeps the saved count of the series, which timing may have changed.
-    private int SavedIntermediateCount() => Views.Series.CurrentSeries?.Competitions.FirstOrDefault(c => c.Id == _editingCompetitionId)?.Values.IntermediateCount ?? 0;
+    private int SavedIntermediateCount() => Views.Series.CurrentSeries?.Competitions.FirstOrDefault(c => c.Id == EditingCompetitionId)?.Values.IntermediateCount ?? 0;
 
     internal CompetitionValues DraftCompetition() => new(
         CompetitionName, CompetitionShortLabel, SeriesViewModel.AsDate(CompetitionDateText, "Competition date"),

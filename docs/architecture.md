@@ -86,6 +86,14 @@ Arrows show compile-time project dependencies. Build-only references with `Refer
 
 `OpenSkiTime.slnx` builds the full application and tests; `OpenSkiTime.LiveTiming.slnx` builds the live subset. Windows-specific USB and credential integration is isolated from portable domain/timing code. This supports a path toward Linux without implying that every desktop/device feature already works there.
 
+### Desktop views and navigation
+
+Each desktop window creates one [DesktopViewModels](../src/OpenSkiTime.Desktop/DesktopViewModels.cs) for its `SeriesWorkspace`. It constructs the section models once and disposes their resources when the window closes. The models share the workspace and race session. Switching sections preserves the existing editors and selections.
+
+[MainViewModel](../src/OpenSkiTime.Desktop/MainViewModel.cs) holds the active section and race destination and coordinates navigation, including the operator's decision about leaving Timing. The window binds its title, status and backup indicators to `WindowViewModel`. The Series, Competitions and Competitors panels use their own models from the window. Standalone views and dialogs receive the model for their section as their data context. When a control displays information from a different section, its binding follows the window's `Views` reference to that model.
+
+Property changes notify the model that owns the property. After the view handles a change, `SavedChanges` updates the open editors used by the local control session. It also reconciles saved data with unsaved edits. `ClientControl` owns the connection and the approval card. A change from a client refreshes the same section models the operator sees.
+
 ### Capture, calculations and concurrency
 
 `CaptureService` in Application owns the lifecycle of the visible run, including selection, HOLD, start order, retries, run changes and shutdown. The desktop supplies device factories and renders status. The service starts A before connecting the B Clock and hand clocks independently. An incomplete supporting device setting must leave primary capture available. The capture workspaces retain their queues, device barriers and journal transactions.
@@ -353,7 +361,7 @@ The advanced-mode Ski-Alp-Pro test import reads foreign event files read-only (`
 
 Preferences, recent-file history, local category presets and downloaded FIS caches are separate local files, generally under `%LOCALAPPDATA%/OpenSkiTime`. Setting the `OPENSKITIME_LOCAL_DATA` environment variable redirects these desktop files to another directory; automated tests and demonstrations use it so they never read or overwrite an operator's own FIS cache or preferences. Live worker logs and the Timy SDK folder keep their fixed locations. Relevant athlete/rule context is captured in race/start-list snapshots. Publishing credentials use Windows Credential Manager and are not portable series content. Original receipts are retained separately by the operator when needed; generated PDFs are separate artifacts. Credentials, downloaded FIS lists and personal race data do not belong in Git or committed fixtures.
 
-Update checking is a separate, optional online integration that never blocks startup, rendering or capture. `OpenSkiTime.Application/Updates` holds the deterministic part (`ReleaseVersion`, `UpdateManifest`, `UpdateOffer`; no I/O). `UpdateClient` in `OpenSkiTime.Desktop` fetches the manifest from openskiti.me with one HTTPS GET, and `MainViewModel.Updates.cs` runs it off the UI thread about 30 seconds after the main window opens, when Settings > About opens and on **Check now**. A failed check shows only in About. Nothing is downloaded or installed yet. `OPENSKITIME_UPDATE_MANIFEST` is for developers and automation: `off` disables checks and the E2E harness sets it by default. See [Updates](updates.md).
+Update checking is a separate, optional online integration that never blocks startup, rendering or capture. `OpenSkiTime.Application/Updates` holds the deterministic part (`ReleaseVersion`, `UpdateManifest`, `UpdateOffer`; no I/O). `UpdateClient` in `OpenSkiTime.Desktop` fetches the manifest from openskiti.me with one HTTPS GET, and `SettingsViewModel.Updates.cs` runs it off the UI thread about 30 seconds after the main window opens, when Settings > About opens and on **Check now**. A failed check shows only in About. Nothing is downloaded or installed yet. `OPENSKITIME_UPDATE_MANIFEST` is for developers and automation: `off` disables checks and the E2E harness sets it by default. See [Updates](updates.md).
 
 ## 4. Azure and GitHub architecture
 

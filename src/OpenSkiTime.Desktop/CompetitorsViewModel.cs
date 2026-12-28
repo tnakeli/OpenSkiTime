@@ -8,13 +8,16 @@ using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Desktop;
 
-public sealed partial class CompetitorsViewModel(DesktopViewModels views, SeriesWorkspace workspace, IFileDialogs dialogs, IEntryExchange? entryExchange, FisLocalStore? fisStore, CategoryRulePresetStore? categoryRulePresetStore, HttpClient? informationHttp) : WorkspaceViewModel(views), IDisposable
+public sealed partial class CompetitorsViewModel(DesktopViewModels views, SeriesWorkspace workspace,
+    IFileDialogs dialogs, IEntryExchange? entryExchange, FisLocalStore? fisStore,
+    CategoryRulePresetStore? categoryRulePresetStore, HttpClient? informationHttp)
+    : WorkspaceViewModel(views), IDisposable
 {
-    internal CompetitorDeskDetails? _desk;
-    internal readonly List<CompetitorGridRow> _allCompetitorRows = [];
-    internal readonly SemaphoreSlim _deskCommitGate = new(1, 1);
-    internal readonly CategoryRulePresetStore _categoryRulePresetStore = categoryRulePresetStore ?? new();
-    internal bool _suspendDeskChangeLog;
+    internal CompetitorDeskDetails? ShownDesk { get; set; }
+    internal List<CompetitorGridRow> AllCompetitorRows { get; } = [];
+    private readonly SemaphoreSlim _deskCommitGate = new(1, 1);
+    internal CategoryRulePresetStore CategoryRulePresetStore { get; } = categoryRulePresetStore ?? new();
+    internal bool SuspendChangeLog { get; set; }
     private string? _competitorSortKey;
     private bool _competitorSortDescending;
 
@@ -56,11 +59,11 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
     [ObservableProperty] private string _categoryMaxYearText = string.Empty;
     [ObservableProperty] private string _categoryGenderText = "Any";
     [ObservableProperty] private string _categoryOrderText = "0";
-    internal string _newCategoryOrder = "0";
+    internal string NewCategoryOrder { get; private set; } = "0";
 
     partial void OnSelectedCategoryRuleChanged(CategoryRuleDetails? value)
     {
-        if (value is null || Views.Edits._applyingSavedData) { return; }
+        if (value is null || Views.Edits.ApplyingSavedData) { return; }
         CategoryLabel = value.Values.Label;
         CategoryMinYearText = value.Values.BirthYearMin.ToString(CultureInfo.InvariantCulture);
         CategoryMaxYearText = value.Values.BirthYearMax.ToString(CultureInfo.InvariantCulture);
@@ -68,7 +71,7 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         CategoryOrderText = value.Values.DisplayOrder.ToString(CultureInfo.InvariantCulture);
     }
 
-    internal bool HasDeskDrafts => _allCompetitorRows.Any(x => x.HasPendingChanges);
+    internal bool HasDeskDrafts => AllCompetitorRows.Any(x => x.HasPendingChanges);
 
     internal void EnsureDeskClean(bool includeDrawInput = true)
     {
@@ -85,18 +88,18 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
     {
         EnsureFisListLoaded();
         var selectedId = SelectedCompetitorRow?.Id;
-        _desk = await workspace.ReadCompetitorDeskAsync();
-        _selectedExportRows.Clear();
+        ShownDesk = await workspace.ReadCompetitorDeskAsync();
+        SelectedExportRows.Clear();
         CategoryRules.Clear();
-        foreach (var rule in _desk.Categories) { CategoryRules.Add(rule); }
-        _allCompetitorRows.Clear();
-        foreach (var competitor in _desk.Competitors)
+        foreach (var rule in ShownDesk.Categories) { CategoryRules.Add(rule); }
+        AllCompetitorRows.Clear();
+        foreach (var competitor in ShownDesk.Competitors)
         {
-            var row = CompetitorGridRow.From(competitor, _desk.FisPointsOf(competitor.Id));
+            var row = CompetitorGridRow.From(competitor, ShownDesk.FisPointsOf(competitor.Id));
             FillGridEntries(row);
             SubscribeRow(row);
             UpdateCategory(row);
-            _allCompetitorRows.Add(row);
+            AllCompetitorRows.Add(row);
         }
         AddPlaceholder();
         RefreshVisibleCompetitors();
@@ -110,9 +113,9 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         IsFissiApiPanelOpen = false;
         ClearFissiApiRaces();
         FisEffectiveDateText = string.Empty;
-        _desk = null;
-        _selectedExportRows.Clear();
-        _allCompetitorRows.Clear();
+        ShownDesk = null;
+        SelectedExportRows.Clear();
+        AllCompetitorRows.Clear();
         VisibleCompetitors.Clear();
         _competitorColumnFilters.Clear(); _competitorSortKey = null;
         SelectedCompetitorRow = null;
@@ -127,7 +130,7 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         row.GridEntries.Clear();
         foreach (var competition in Views.Series.Competitions)
         {
-            var entry = _desk?.Participations.FirstOrDefault(x => x.CompetitorId == row.Id
+            var entry = ShownDesk?.Participations.FirstOrDefault(x => x.CompetitorId == row.Id
                 && x.CompetitionId == competition.Id);
             var choice = new CompetitionEntryChoice(competition, entry?.Participates ?? false, entry?.ImportedBib);
             row.GridEntries.Add(choice);
@@ -139,10 +142,10 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
                 {
                     row.IsPlaceholder = false;
                     AddPlaceholder();
-                    VisibleCompetitors.Add(_allCompetitorRows[^1]);
+                    VisibleCompetitors.Add(AllCompetitorRows[^1]);
                 }
                 UpdateCategory(row);
-                if (!_suspendDeskChangeLog) { RebuildChangeLog(); }
+                if (!SuspendChangeLog) { RebuildChangeLog(); }
             };
         }
     }
@@ -154,7 +157,7 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
 
     private void OnGridRowChanged(CompetitorGridRow row, PropertyChangedEventArgs args)
     {
-        if (Views.Edits._applyingSavedData) { return; }
+        if (Views.Edits.ApplyingSavedData) { return; }
         if (args.PropertyName is not (nameof(CompetitorGridRow.Surname) or nameof(CompetitorGridRow.FirstName)
             or nameof(CompetitorGridRow.BirthYearText) or nameof(CompetitorGridRow.GenderText)
             or nameof(CompetitorGridRow.Nation) or nameof(CompetitorGridRow.Club)
@@ -164,11 +167,11 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         {
             row.IsPlaceholder = false;
             AddPlaceholder();
-            VisibleCompetitors.Add(_allCompetitorRows[^1]);
+            VisibleCompetitors.Add(AllCompetitorRows[^1]);
         }
         UpdateCategory(row);
         if (args.PropertyName == nameof(CompetitorGridRow.FederationCode)) { UpdateFisPoints(row); }
-        if (!_suspendDeskChangeLog) { RebuildChangeLog(); }
+        if (!SuspendChangeLog) { RebuildChangeLog(); }
     }
 
     private void AddPlaceholder()
@@ -176,7 +179,7 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         var row = new CompetitorGridRow { IsPlaceholder = true };
         FillGridEntries(row);
         SubscribeRow(row);
-        _allCompetitorRows.Add(row);
+        AllCompetitorRows.Add(row);
     }
 
     internal void UpdateCategory(CompetitorGridRow row)
@@ -189,17 +192,17 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
     [RelayCommand]
     private void UpdateCategories()
     {
-        foreach (var row in _allCompetitorRows) { UpdateCategory(row); }
+        foreach (var row in AllCompetitorRows) { UpdateCategory(row); }
         RefreshVisibleCompetitors();
-        var count = _allCompetitorRows.Count(x => !x.IsPlaceholder);
-        var unresolved = _allCompetitorRows.Count(x => !x.IsPlaceholder
+        var count = AllCompetitorRows.Count(x => !x.IsPlaceholder);
+        var unresolved = AllCompetitorRows.Count(x => !x.IsPlaceholder
             && x.Category is "Unclassified" or "Ambiguous" or "Review fields");
         Views.Window.SetStatus($"Categories updated for {count} competitor{(count == 1 ? "" : "s")}. {unresolved} need review.");
     }
 
     private void RefreshVisibleCompetitors()
     {
-        var source = _allCompetitorRows.Where(row => row.IsPlaceholder
+        var source = AllCompetitorRows.Where(row => row.IsPlaceholder
             || MatchesCompetitorColumnFilters(row));
         source = _competitorSortKey is { } sortKey
             ? _competitorSortDescending
@@ -256,7 +259,7 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
     internal void RebuildChangeLog()
     {
         DeskChangeLog.Clear();
-        foreach (var row in _allCompetitorRows.Where(x => x.HasPendingChanges))
+        foreach (var row in AllCompetitorRows.Where(x => x.HasPendingChanges))
         {
             var label = ((row.FederationCode.Length > 0 ? row.FederationCode : "—") + " "
                 + (row.Surname.Length > 0 ? row.Surname : "—")).Trim();
@@ -330,12 +333,12 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
     private void RestoreDeskChange(DeskChangeLogEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        var row = _allCompetitorRows.FirstOrDefault(x => x.LocalId == entry.LocalRowId);
+        var row = AllCompetitorRows.FirstOrDefault(x => x.LocalId == entry.LocalRowId);
         if (row is null) { return; }
         switch (entry.Kind)
         {
             case DeskChangeKind.Add:
-                _allCompetitorRows.Remove(row);
+                AllCompetitorRows.Remove(row);
                 RefreshVisibleCompetitors();
                 break;
             case DeskChangeKind.Delete:
@@ -359,9 +362,9 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         if (!HasDeskChangeLog) { return; }
         var count = DeskChangeLog.Count;
         if (!await dialogs.ConfirmDiscardChangesAsync(count)) { return; }
-        foreach (var row in _allCompetitorRows.ToArray())
+        foreach (var row in AllCompetitorRows.ToArray())
         {
-            if (row.Id is null && !row.IsPlaceholder) { _allCompetitorRows.Remove(row); }
+            if (row.Id is null && !row.IsPlaceholder) { AllCompetitorRows.Remove(row); }
             else { row.RestoreAll(); UpdateCategory(row); }
         }
         ImportWarnings.Clear();
@@ -379,19 +382,19 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
     public void RemoveCompetitors(IEnumerable<CompetitorGridRow> selected)
     {
         ArgumentNullException.ThrowIfNull(selected);
-        var rows = selected.Where(x => _allCompetitorRows.Contains(x) && !x.IsPlaceholder && !x.IsPendingDelete)
+        var rows = selected.Where(x => AllCompetitorRows.Contains(x) && !x.IsPlaceholder && !x.IsPendingDelete)
             .Distinct().ToArray();
         if (rows.Length == 0) { return; }
-        _suspendDeskChangeLog = true;
+        SuspendChangeLog = true;
         try
         {
             foreach (var row in rows)
             {
-                if (row.Id is null) { _allCompetitorRows.Remove(row); }
+                if (row.Id is null) { AllCompetitorRows.Remove(row); }
                 else { row.IsPendingDelete = true; }
             }
         }
-        finally { _suspendDeskChangeLog = false; }
+        finally { SuspendChangeLog = false; }
         RefreshVisibleCompetitors();
         RebuildChangeLog();
         Views.Window.SetStatus($"{rows.Length} competitor row(s) marked for deletion. Save or undo the deletion.");
@@ -404,7 +407,7 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         if (row is null || row.IsPlaceholder) { return; }
         if (row.Id is null)
         {
-            _allCompetitorRows.Remove(row);
+            AllCompetitorRows.Remove(row);
             RefreshVisibleCompetitors();
         }
         else { row.RestoreAll(); UpdateCategory(row); }
@@ -434,7 +437,7 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         }
         if (selection.Length > 1 && selection.Contains(row))
         {
-            _suspendDeskChangeLog = true;
+            SuspendChangeLog = true;
             try
             {
                 foreach (var target in selection)
@@ -443,7 +446,7 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
                     if (entry is not null) { entry.IsParticipating = choice.IsParticipating; }
                 }
             }
-            finally { _suspendDeskChangeLog = false; }
+            finally { SuspendChangeLog = false; }
         }
         if (selection.Length <= 1) { SelectedCompetitorRow = row; }
         RebuildChangeLog();
@@ -462,9 +465,9 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
             {
                 await Views.Timing.TimingListeningTask; // timing of the view just left has ended before this saves
                 var series = await Views.Edits.CheckedDeskAsync();
-                var unapproved = _allCompetitorRows.Where(x => x.NeedsApproval && !x.WarningApproved).ToArray();
+                var unapproved = AllCompetitorRows.Where(x => x.NeedsApproval && !x.WarningApproved).ToArray();
                 if (unapproved.Length > 0) { throw new DomainValidationException(RevealUnconfirmedMatch(unapproved)); }
-                var changedRows = _allCompetitorRows.Where(x => x.HasPendingChanges && !x.IsPendingDelete).ToArray();
+                var changedRows = AllCompetitorRows.Where(x => x.HasPendingChanges && !x.IsPendingDelete).ToArray();
                 // With a changed Code the points are always sent: the new athlete's points (even when equal to the
                 // saved ones) or none, never the previous athlete's points (for example after undoing only the points).
                 var rows = changedRows.Select(row => new DeskBatchRow(row.Id, row.Draft(),
@@ -477,7 +480,7 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
                 var lists = _stagedPointsLists.Values.Where(x => listCodes.Contains(x.Code))
                     .Concat(listCodes.Contains(CompetitorFisPoints.GeneralListCode) && !_stagedPointsLists.ContainsKey(CompetitorFisPoints.GeneralListCode)
                         ? [FisPointsListInfo.General] : []).ToArray();
-                var deletes = _allCompetitorRows.Where(x => x.IsPendingDelete && x.Id is not null)
+                var deletes = AllCompetitorRows.Where(x => x.IsPendingDelete && x.Id is not null)
                     .Select(x => x.Id!.Value).ToArray();
                 var result = await workspace.ApplyDeskBatchAsync(new DeskBatch(series.Id, series.Revision, rows, deletes, lists), Views.Timing.Command());
                 await LoadCompetitorDeskAsync();
@@ -518,8 +521,8 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         SelectedCategoryRule = null;
         CategoryLabel = CategoryMinYearText = CategoryMaxYearText = string.Empty;
         CategoryGenderText = "Any";
-        _newCategoryOrder = CategoryRules.Count.ToString(CultureInfo.InvariantCulture);
-        CategoryOrderText = _newCategoryOrder;
+        NewCategoryOrder = CategoryRules.Count.ToString(CultureInfo.InvariantCulture);
+        CategoryOrderText = NewCategoryOrder;
         Views.Edits.PublishOpenEdits();
     }
 
@@ -566,7 +569,7 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
     {
         await Views.Window.GuardAsync(async () =>
         {
-            await _categoryRulePresetStore.SaveAsync(CategoryRules.Select(x => x.Values).ToArray());
+            await CategoryRulePresetStore.SaveAsync(CategoryRules.Select(x => x.Values).ToArray());
             Views.Window.RecordDesktopAction("preferences.categories");
             Views.Window.SetStatus($"Saved {CategoryRules.Count} category rules for reuse on this computer.");
         });
@@ -580,7 +583,7 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
             EnsureDeskClean();
             await Views.Timing.TimingListeningTask; // timing of the view just left has ended before this saves
             var series = await Views.Edits.CheckedDeskAsync();
-            var rules = await _categoryRulePresetStore.LoadAsync();
+            var rules = await CategoryRulePresetStore.LoadAsync();
             await workspace.ReplaceCategoryRulesAsync(rules, series.Revision, Views.Timing.Command());
             await LoadCompetitorDeskAsync();
             NewCategoryRule();
@@ -616,7 +619,9 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
 
     public void Dispose()
     {
-        if (_ownsHttpClients) { _fissiApiHttp.Dispose(); _pointsHttp.Dispose(); }
+        if (_ownsHttpClients) { FissiApiHttp.Dispose(); PointsHttp.Dispose(); }
         _deskCommitGate.Dispose();
     }
+
+    internal bool IsCommitting => _deskCommitGate.CurrentCount == 0;
 }

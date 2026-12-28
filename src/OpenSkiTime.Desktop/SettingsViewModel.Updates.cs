@@ -10,7 +10,10 @@ public enum UpdateCheckState { NotChecked, Checking, UpToDate, Available, Failed
 // Update checking (docs/updates.md): about 30 seconds after the main window opens, whenever Settings > About opens and
 // on Check now. The request runs off the UI thread; a failed check shows only in About, never as a chip, dialog or
 // status-line error. Without an UpdateClient (OPENSKITIME_UPDATE_MANIFEST=off, tests) nothing is ever requested.
-public sealed partial class SettingsViewModel(DesktopViewModels views, SeriesWorkspace workspace, TimingReportDefaultsStore? reportDefaultsStore, FisTimingDeviceCache? timingDeviceCache, UpdateClient? updateClient, bool installedCopy) : WorkspaceViewModel(views), IDisposable
+public sealed partial class SettingsViewModel(DesktopViewModels views, SeriesWorkspace workspace,
+    TimingReportDefaultsStore? reportDefaultsStore, FisTimingDeviceCache? timingDeviceCache,
+    UpdateClient? updateClient, bool installedCopy)
+    : WorkspaceViewModel(views), IDisposable
 {
     public static readonly TimeSpan UpdateStartupDelay = TimeSpan.FromSeconds(30);
     // About is always the last settings tab (MainWindow.SettingsTabs).

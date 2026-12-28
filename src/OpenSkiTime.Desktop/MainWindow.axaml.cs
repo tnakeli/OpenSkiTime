@@ -117,7 +117,7 @@ public partial class MainWindow : Window
             _gridViewModel.Series.Competitions.CollectionChanged -= OnCompetitionsChanged;
             _gridViewModel.Series.RecentFiles.CollectionChanged -= OnRecentFilesChanged;
             _gridViewModel.Control.PropertyChanged -= OnGridViewModelPropertyChanged;
-            _gridViewModel.Competitions.PropertyChanged -= OnGridViewModelPropertyChanged;
+            _gridViewModel.Series.PropertyChanged -= OnGridViewModelPropertyChanged;
             _gridViewModel.Competitors.CompetitorRowRevealRequested -= OnCompetitorRowRevealRequested;
         }
         _gridViewModel = DataContext as DesktopViewModels;
@@ -128,7 +128,7 @@ public partial class MainWindow : Window
             _gridViewModel.Series.Competitions.CollectionChanged += OnCompetitionsChanged;
             _gridViewModel.Series.RecentFiles.CollectionChanged += OnRecentFilesChanged;
             _gridViewModel.Control.PropertyChanged += OnGridViewModelPropertyChanged;
-            _gridViewModel.Competitions.PropertyChanged += OnGridViewModelPropertyChanged;
+            _gridViewModel.Series.PropertyChanged += OnGridViewModelPropertyChanged;
             _gridViewModel.Competitors.CompetitorRowRevealRequested += OnCompetitorRowRevealRequested;
         }
         RebuildCompetitionColumns();
@@ -350,7 +350,7 @@ public partial class MainWindow : Window
 
     private void OnGridViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(CompetitionsViewModel.CalendarFiltersVersion)) { UpdateCalendarHeaders(); }
+        if (e.PropertyName == nameof(SeriesViewModel.CalendarFiltersVersion)) { UpdateCalendarHeaders(); }
         if (e.PropertyName == nameof(ClientControl.Approval) && _gridViewModel?.Control.Approval is not null &&
             !IsActive && OperatingSystem.IsWindows() && TryGetPlatformHandle() is { HandleDescriptor: "HWND" } window)
         { TaskbarAttention.Flash(window.Handle); }

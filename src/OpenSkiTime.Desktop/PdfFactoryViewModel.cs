@@ -64,14 +64,16 @@ public sealed class PdfFactoryRow : ObservableObject
     }
 }
 
-public sealed partial class PdfFactoryViewModel(DesktopViewModels views, SeriesWorkspace workspace, Reporting.ReportGenerationService? pdfGenerator, Reporting.IPdfOpener? pdfOpener) : WorkspaceViewModel(views), IDisposable
+public sealed partial class PdfFactoryViewModel(DesktopViewModels views, SeriesWorkspace workspace,
+    Reporting.ReportGenerationService? pdfGenerator, Reporting.IPdfOpener? pdfOpener)
+    : WorkspaceViewModel(views), IDisposable
 {
     private readonly ReportGenerationService _pdfGenerator = pdfGenerator ?? new(new QuestPdfRenderer(), new PdfTraceLogger());
-    internal readonly IPdfOpener _pdfOpener = pdfOpener ?? new SystemPdfOpener();
+    internal IPdfOpener PdfOpener { get; } = pdfOpener ?? new SystemPdfOpener();
     private EventPrintProfile _pdfProfile = new();
     private PdfFactorySettings? _shownPdfSettings;
     private int _pdfLoad;
-    internal readonly List<string> _temporaryPdfs = [];
+    internal List<string> TemporaryPdfs { get; } = [];
     public ObservableCollection<PdfFactoryRow> PdfReports { get; } = [];
     private DataGridCollectionView? _pdfReportsView;
     /// <summary>
@@ -86,18 +88,18 @@ public sealed partial class PdfFactoryViewModel(DesktopViewModels views, SeriesW
         return view;
     }
     // The groups the operator folded, remembered with the local UI preferences rather than the series file.
-    internal readonly HashSet<PdfReportScope> _collapsedPdfGroups = [];
+    internal HashSet<PdfReportScope> CollapsedPdfGroups { get; } = [];
     public bool IsPdfGroupExpanded(PdfReportGroup group)
     {
         ArgumentNullException.ThrowIfNull(group);
-        return !_collapsedPdfGroups.Contains(group.Scope);
+        return !CollapsedPdfGroups.Contains(group.Scope);
     }
     /// <summary>Remembers a group the operator folded or opened; the next competition, refresh or start shows it the same way.</summary>
     public void RememberPdfGroupExpanded(PdfReportGroup group, bool expanded)
     {
         ArgumentNullException.ThrowIfNull(group);
-        if (!(expanded ? _collapsedPdfGroups.Remove(group.Scope) : _collapsedPdfGroups.Add(group.Scope))) { return; }
-        try { Views.AuditTrail._uiPreferences.SaveCollapsedPdfGroups(_collapsedPdfGroups); Views.Window.RecordDesktopAction("preferences.pdfGroups"); }
+        if (!(expanded ? CollapsedPdfGroups.Remove(group.Scope) : CollapsedPdfGroups.Add(group.Scope))) { return; }
+        try { Views.AuditTrail.UiPreferences.SaveCollapsedPdfGroups(CollapsedPdfGroups); Views.Window.RecordDesktopAction("preferences.pdfGroups"); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { Views.Window.SetStatus("PDF Factory could not remember the folded groups. Check local application data permissions.", error: true); }
     }
@@ -135,7 +137,7 @@ public sealed partial class PdfFactoryViewModel(DesktopViewModels views, SeriesW
     {
         PdfCompetition = competition;
         if (competition is not null)
-        { Views.Navigation.SetActiveRace(competition, Views.Navigation.ActiveRaceId == competition.Id ? Views.Navigation.ActiveRaceRun : 1, Views.Navigation._activeRaceSection); }
+        { Views.Navigation.SelectCompetition(competition); }
         await RefreshPdfFactoryAsync();
     }
     internal async Task RefreshPdfFactoryAsync(bool keepEdits = false)
@@ -183,7 +185,7 @@ public sealed partial class PdfFactoryViewModel(DesktopViewModels views, SeriesW
             }
             SetPdfReportGroups(competitionGroup is null ? [seriesGroup] : [seriesGroup, competitionGroup]);
             RebuildCustomPdfs(source.Settings, source.FilePath);
-            UpdatePdfLiveStatuses(Views.Live._livePanel?.State);
+            UpdatePdfLiveStatuses(Views.Live.LivePanel?.State);
             PdfSummary = $"{rows.Length} reports | PDFs are stored beside {Path.GetFileName(source.FilePath)}.";
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -240,14 +242,14 @@ public sealed partial class PdfFactoryViewModel(DesktopViewModels views, SeriesW
         return new(competitionId, reports);
     }
 
-    internal DateTimeOffset _nextPdfOffer;
+    private DateTimeOffset _nextPdfOffer;
     private bool _preparingLivePdfs;
-    internal LivePdfSelection? _lastPdfOffer;
-    internal LivePdfInputs? _preparedPdfInputs;
+    private LivePdfSelection? _lastPdfOffer;
+    private LivePdfInputs? _preparedPdfInputs;
     private bool _livePdfUsesTiming;
     private long _pdfSettingsRevision;
 
-    internal sealed record LivePdfInputs(string File, Guid Competition, long? SeriesRevision,
+    private sealed record LivePdfInputs(string File, Guid Competition, long? SeriesRevision,
         TimingWorkspace? Timing, TimingSnapshot? Snapshot, long SettingsRevision);
 
     internal void InvalidateLivePdfInputs()
@@ -257,13 +259,13 @@ public sealed partial class PdfFactoryViewModel(DesktopViewModels views, SeriesW
     }
 
     // The competition whose live session receives documents: the one published before its draw, or the one open in Timing.
-    private Guid? LivePdfCompetition => Views.Live._preDrawCompetition?.Id ?? Views.Timing.TimingCompetition?.Id;
+    private Guid? LivePdfCompetition => Views.Live.PreDrawCompetition?.Id ?? Views.Timing.TimingCompetition?.Id;
 
     // Offers the selected PDFs to the panel while a Local or Cloud session runs (or is stopped but still public), at most every
     // five seconds and only when the series, PDF settings or (for run reports) timing changed.
     internal void OfferLivePdfsWhenDue(Guid competition, TimingWorkspace? timing, TimingSnapshot? snapshot)
     {
-        if (_preparingLivePdfs || Views.Live._livePanel is not { } panel || workspace.FilePath is not { } file || DateTimeOffset.UtcNow < _nextPdfOffer
+        if (_preparingLivePdfs || Views.Live.LivePanel is not { } panel || workspace.FilePath is not { } file || DateTimeOffset.UtcNow < _nextPdfOffer
             || !panel.State.Channels.Any(x => x.Kind is PublisherKind.Local or PublisherKind.Cloud
                 && (x.Health.State is PublisherState.Starting or PublisherState.Running or PublisherState.Reconnecting
                     || x.Health.State == PublisherState.Stopped && x.Health.PublicUrl is not null))) { return; }
@@ -278,7 +280,7 @@ public sealed partial class PdfFactoryViewModel(DesktopViewModels views, SeriesW
     {
         _preparingLivePdfs = true;
         var competition = inputs.Competition;
-        bool IsCurrentWorkspace() => !Views.Live._liveDisposed && Views.Live._livePanel == panel && Views.Live.LiveCompetitionId == competition
+        bool IsCurrentWorkspace() => !Views.Live.LiveDisposed && Views.Live.LivePanel == panel && Views.Live.LiveCompetitionId == competition
             && LivePdfCompetition == competition && workspace.FilePath == inputs.File && workspace.Timing == inputs.Timing;
         try
         {
@@ -364,7 +366,7 @@ public sealed partial class PdfFactoryViewModel(DesktopViewModels views, SeriesW
 
     private void OpenPdf(string outputPath)
     {
-        try { _pdfOpener.Open(outputPath); }
+        try { PdfOpener.Open(outputPath); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             Trace.TraceError("Opening PDF failed: {0}", ex.GetType().Name);
@@ -422,9 +424,9 @@ public sealed partial class PdfFactoryViewModel(DesktopViewModels views, SeriesW
             var profile = CurrentPdfProfile();
             profile.Validate();
             var path = Path.Combine(Path.GetTempPath(), "OpenSkiTime-PrintProfile-" + Guid.NewGuid().ToString("N") + ".pdf");
-            _temporaryPdfs.Add(path);
+            TemporaryPdfs.Add(path);
             await Task.Run(() => QuestPdfRenderer.RenderPrintProfilePreview(profile, path));
-            _pdfOpener.Open(path);
+            PdfOpener.Open(path);
             Views.Window.SetStatus("Print profile preview opened. The red box shows the current margins; save the profile to apply them.");
         }
         catch (DomainValidationException ex) { Views.Window.SetStatus(ex.Message, true); }
@@ -437,7 +439,7 @@ public sealed partial class PdfFactoryViewModel(DesktopViewModels views, SeriesW
     }
     public void Dispose()
     {
-        foreach (var path in _temporaryPdfs)
+        foreach (var path in TemporaryPdfs)
         {
             try { File.Delete(path); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -481,5 +483,12 @@ public sealed partial class PdfFactoryViewModel(DesktopViewModels views, SeriesW
     {
         _pdfProfile = _pdfProfile with { TemplateName = null, TemplatePdf = null };
         await SavePdfProfileAsync();
+    }
+
+    internal void ResetLiveOffer()
+    {
+        _lastPdfOffer = null;
+        _preparedPdfInputs = null;
+        _nextPdfOffer = default;
     }
 }
