@@ -8,6 +8,45 @@ namespace OpenSkiTime.Tests;
 public sealed partial class ControlChangeTests
 {
     private readonly TestFis _fis = new();
+    private readonly TestRegistrations _registrations = new();
+
+    private sealed class TestRegistrations : IRegistrationLookup
+    {
+        public int Reads;
+
+        public Task<IReadOnlyList<FissiCompetition>> ReadAsync(IReadOnlyList<CompetitionDetails> competitions,
+            IReadOnlySet<Guid> locked, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref Reads);
+            var race = Assert.Single(competitions);
+            Assert.Empty(locked);
+            return Task.FromResult<IReadOnlyList<FissiCompetition>>([new(race.Id, race.Values.FisCode, FissiRaceStatus.Ready,
+                new(new("0034", race.Values.Date, "SL", "M"), [new("990101", "Test SAMPLE", 2005, "FIN", "Club", "M")]))]);
+        }
+    }
+
+    private async Task CheckFissiRegistrationAsync()
+    {
+        await Change("competitors.save", new { request_id = Guid.NewGuid(), basis = await Basis("series.show"),
+            surname = "Earlier", first_name = "Synthetic", code = "990102", competition = "SL", entered = true });
+        var lookup = await Lookup("fissi.preview", new { request_id = Guid.NewGuid(), basis = await Basis("series.show") });
+        var race = lookup.Page.Result!.Value.GetProperty("context").GetProperty("races")[0];
+        Assert.Equal(1, race.GetProperty("added").GetInt32());
+        Assert.Equal(1, race.GetProperty("removed").GetInt32());
+        var request = new { request_id = Guid.NewGuid(), basis = lookup.Page.Basis, operation = lookup.Operation, reviewed = false };
+        Assert.Equal(ControlErrors.Blocked, (await Send("fissi.apply", request, request.request_id)).Error?.Code);
+        Assert.Null(_requests.First);
+        Assert.Single((await _workspace.ReadCompetitorDeskAsync()).Competitors);
+        await Change("fissi.apply", request with { request_id = Guid.NewGuid(), reviewed = true });
+        var desk = await _workspace.ReadCompetitorDeskAsync();
+        Assert.Equal(2, desk.Competitors.Count);
+        var added = desk.Competitors.Single(x => x.Values.FederationCode == "990101");
+        Assert.Equal(added.Id, Assert.Single(desk.Participations, x => x.Participates).CompetitorId);
+        Assert.Equal(1, _registrations.Reads);
+        var stale = request with { request_id = Guid.NewGuid(), reviewed = true };
+        Assert.Equal(ControlErrors.Conflict, (await Send("fissi.apply", stale, stale.request_id)).Error?.Code);
+        Assert.Null(_requests.First);
+    }
 
     private sealed class TestFis : IFisEventService
     {

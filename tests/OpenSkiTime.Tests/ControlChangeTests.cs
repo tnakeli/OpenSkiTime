@@ -71,7 +71,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
                 }));
         _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access,
             (operation, ct) => operation.Execute(ct),
-            (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }, _weather, _fis));
+            (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }, _weather, _fis, _registrations));
     }
 
     public async ValueTask DisposeAsync()
@@ -288,6 +288,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         Assert.Equal(old, _workspace.FilePath);
         Assert.False(await _workspace.RequiresUpgradeAsync(old));
         await CheckFisEventPreparationAsync();
+        await CheckFissiRegistrationAsync();
         Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read).Select(c => c.Name).Order(), _exercised.Order());
     }
 

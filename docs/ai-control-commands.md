@@ -336,6 +336,30 @@ Save a selected homologation from fis.courses to the same race.
 - `--operation` (Text, required) Operation UUID of the lookup in this window.
 - `--item` (WholeNumber, required, min 1) Item number from lookups.show.
 
+## `fissi.preview`
+
+Fetch and compare registrations for every competition with the saved desk.
+
+**Change** · `openskitime fissi preview`
+
+**Response** · Operation ID, state and expiry. Use requests.wait, then lookups.show.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from series.show in this application instance.
+
+## `fissi.apply`
+
+Apply the reviewed fissi.fi registration changes, including entry removals.
+
+**Approval** · `openskitime fissi apply`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from lookups.show for fissi.preview in this application instance.
+- `--operation` (Text, required) Operation UUID of the lookup in this window.
+- `--reviewed` (YesNo, required) Confirm review of all races, warnings, matches and removed entries.
+
 ## `competitions.save`
 
 Add or edit a race. New races require name, label, date, discipline, type and runs. Omitted settings on an existing race stay unchanged.

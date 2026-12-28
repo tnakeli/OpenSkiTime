@@ -45,7 +45,8 @@ public sealed partial class MainViewModel
                 new SkiAlpProControl(() => _uiPreferences.Load().AdvancedMode, new AlgeDecoderFactory(),
                     SkiAlpProFileReader.ReadCheckedAsync, ReadStoredPointsLists, ImportTestRaceFromClientAsync));
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync,
-                new WeatherBrowseClient(_informationHttp), new FisEventService(_informationHttp, _fisStore.ReadApiKey));
+                new WeatherBrowseClient(_informationHttp), new FisEventService(_informationHttp, _fisStore.ReadApiKey),
+                new RegistrationLookup(_fissiApiHttp, ReadFissiApiKey), () => _fisList);
             _control = new ControlHost(_uiPreferences.LocalDirectory, dispatcher);
             SetAccess(changes, skipApprovals);
             AiControlEnabled = true;

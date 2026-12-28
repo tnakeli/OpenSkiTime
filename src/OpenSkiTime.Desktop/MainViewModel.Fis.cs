@@ -22,7 +22,7 @@ public sealed partial class MainViewModel
 {
     private readonly FisLocalStore _fisStore = fisStore ?? new();
     private readonly FisPointsDownloader _fisDownloader = new(new HttpClient { Timeout = TimeSpan.FromMinutes(2) });
-    private FisPointsList? _fisList;
+    private volatile FisPointsList? _fisList;
     private bool _fisCacheLoaded;
 
     [ObservableProperty] private bool _isFisPanelOpen;
@@ -251,7 +251,7 @@ public sealed partial class MainViewModel
 
     private CompetitorFisPoints StagePoints(FisPointsList list, FisAthlete? athlete, decimal? general = null)
     {
-        _stagedPointsLists[list.ListCode] = new FisPointsListInfo(list.ListCode, list.Name, list.ValidFrom, list.ValidTo, list.PenaltyRules);
+        _stagedPointsLists[list.ListCode] = list.Info;
         // A Points value typed in or imported for the competitor stays when the FIS list is updated.
         return CompetitorFisPoints.FromList(list.ListCode, athlete?.Points) with { All = general };
     }

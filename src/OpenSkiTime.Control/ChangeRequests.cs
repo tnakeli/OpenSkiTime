@@ -313,10 +313,10 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
 
     public async Task ExpireAsync()
     {
-        ForgetOldLookups();
-        if (_pending.IsEmpty || !await _admission.WaitAsync(0)) { return; }
+        if (!await _admission.WaitAsync(0)) { return; }
         try
         {
+            if (Volatile.Read(ref _paused) == 0) { ForgetOldLookups(); }
             foreach (var item in _pending.Values)
             {
                 if (item.Card.Expires <= Now) { await EndAsync(item, RequestEvent.Expired); }

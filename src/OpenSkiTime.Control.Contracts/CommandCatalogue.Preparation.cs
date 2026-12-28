@@ -88,6 +88,11 @@ public static partial class CommandCatalogue
             RequestId, Basis("competitions.show"), s_competition);
         yield return new("fis.course", RiskClass.Change, "Save a selected homologation from fis.courses to the same race.", Saved,
             RequestId, Basis("competitions.show"), s_competition, operation, item);
+        yield return new("fissi.preview", RiskClass.Change, "Fetch and compare registrations for every competition with the saved desk.",
+            started, RequestId, Basis("series.show"));
+        yield return new("fissi.apply", RiskClass.Approval, "Apply the reviewed fissi.fi registration changes, including entry removals.", Saved,
+            RequestId, Basis("lookups.show for fissi.preview"), operation,
+            new("reviewed", ParameterKind.YesNo, "Confirm review of all races, warnings, matches and removed entries.") { Required = true });
         yield return new("competitions.save", RiskClass.Change,
             "Add or edit a race. New races require name, label, date, discipline, type and runs. Omitted settings on an existing race stay unchanged.",
             Saved, RequestId, Basis("competitions.show for edits or competitions.list for additions"), race,

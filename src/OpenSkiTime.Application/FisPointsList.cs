@@ -20,6 +20,7 @@ public sealed class FisPointsList(
     public DateOnly ValidTo { get; } = validTo;
     public IReadOnlyDictionary<string, FisAthlete> Athletes { get; } = athletes;
     public FisPenaltyListRules? PenaltyRules { get; } = penaltyRules;
+    public FisPointsListInfo Info => new(ListCode, Name, ValidFrom, ValidTo, PenaltyRules);
     public string DisplayName => $"{ListCode}: {Name} ({PublishedOn:dd-MM-yyyy})";
 
     public IEnumerable<FisAthlete> Search(string query)

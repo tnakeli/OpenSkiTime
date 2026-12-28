@@ -16,6 +16,8 @@ public sealed partial class ControlDispatcher
         var series = workspace.Session.Series;
         if (command.Area == "fis")
         { return await PrepareFisLookupAsync(client.Instance, command, args, coordinator, ct); }
+        if (command.Name == "fissi.preview")
+        { return await PrepareRegistrationLookupAsync(client.Instance, args, ct); }
         var basis = new ReadBasis(client.Instance, generation, series?.Id, series?.Revision,
             Evidence: args.Id("operation") is { } operation ? ReadQuery.Digest(operation) : null);
         if (args.Text("basis") != ReadQuery.Digest(basis)) { throw ReadQuery.Conflict(); }

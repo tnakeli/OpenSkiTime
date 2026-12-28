@@ -45,6 +45,8 @@ Use `fis.calendar` to search an alpine season, then `fis.check` to validate the 
 
 For a single competition, use `fis.race` with the season and four-digit codex. Inspect the cancellation flag, note and proposed fields. Use `fis.save` with the same target and basis. Use `fis.courses` and `fis.course` to select and save a homologation. A change to the race date, discipline, nation or gender invalidates the course selection. The application reads its saved FIS credentials locally.
 
+Use `fissi.preview` with the basis from `series.show`. The desktop chooses the FIS or youth registration service for each race. A saved start list protects its entries and the starters' details. Inspect all pages of `lookups.show`, including matches, warnings and proposed entry removals. Use that basis and operation ID with `fissi.apply` and `reviewed=true` to request approval. This saves the preview without a second network request. A changed event requires a new lookup.
+
 If separate fields share a run number, use the `list` ID from `startlists.list` to distinguish them. Timing reads use the current revision. A start list read can also use the ID of an earlier revision. Club results stay provisional when any field is missing a run or needs a new list.
 
 Timing shows a forerunner by letter, with a null bib. A clock impulse without a matching starter also has a null bib. Audit search marks forerunners with `isForerunner`. Report checks use the field of the draft, or all fields for mixed or unspecified drafts. An interrupted earlier capture remains visible in `report.missing` during a later capture. A read during a switch may return `conflict` until the new run is visible.
@@ -116,6 +118,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `UI/FIS calendar dialog` | Search and apply a calendar event | `fis.check` | Change | ControlChangeTests |
 | `UI/FIS event creation` | Create the checked event and competitions | `fis.create` | Change | ControlChangeTests |
 | `UI/FIS competition save` | Save the competition returned by FIS | `fis.save` | Change | ControlChangeTests |
+| `UI/Registration changes` | Accept reviewed registration changes | `fissi.apply` | Approval | ControlChangeTests |
 | `UI/Competitor context menu` | Add competitors or change participation | `competitors.save` | Change | ControlChangeTests |
 | `UI/Competitor paste` | Apply a reviewed table to existing rows | `import.apply` | Approval | ControlChangeTests |
 | `UI/Competitor deletion` | Remove a selected competitor and their entries | `competitors.remove` | Approval | ControlChangeTests |
@@ -349,7 +352,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.UndoLastTimingChangeCommand` | Undo last timing change | Milestone 5b | — | — |
 | `MainViewModel.UndoTimingChangeCommand` | Undo timing change | Milestone 5b | — | — |
 | `MainViewModel.UpdateCategoriesCommand` | Recalculate categories from saved rules and competitor details | `competitors.find` | Read | ControlReadTests |
-| `MainViewModel.UpdateFromFissiApiCommand` | Update from FISSI API | Milestone 3b | — | — |
+| `MainViewModel.UpdateFromFissiApiCommand` | Update from FISSI API | `fissi.preview` | Change | ControlChangeTests |
 | `MainViewModel.UseSeriesCalendarEventCommand` | Use series calendar event | `fis.apply` | Approval | ControlChangeTests |
 | `PanelViewModel.ControlCommand` | Control | Milestone 6d | — | — |
 | `PanelViewModel.CopyUrlCommand` | Copy url | Excluded because local presentation or clipboard only | — | — |
