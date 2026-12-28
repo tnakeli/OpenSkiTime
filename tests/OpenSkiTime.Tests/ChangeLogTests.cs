@@ -136,6 +136,29 @@ public sealed class ChangeLogTests : IDisposable
         Assert.Equal(RequestEvent.ApprovalAsked, (await history.FindRequestAsync(ask.RequestId, default))!.Last);
         _saved.Add(nameof(ICommandHistory.RecordRequestAsync));
 
+        // A local file action has no portable transaction. Its claim must survive failure of the
+        // final append, and neither local event may enter the open event file.
+        var local = new LocalCommandHistory(_root);
+        var open = ask with { RequestId = Guid.NewGuid(), Command = "series.open", Target = null };
+        var beforeLocal = Everything();
+        await local.AppendAsync(open, RequestEvent.Started, s_at);
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = Path.Combine(_root, "local-history.sqlite3"), Pooling = false }.ToString()))
+        {
+            await connection.OpenAsync();
+            using var trigger = connection.CreateCommand();
+            trigger.CommandText = "CREATE TRIGGER FailCompletion BEFORE INSERT ON LocalHistory BEGIN SELECT RAISE(ABORT,'Test'); END";
+            await trigger.ExecuteNonQueryAsync();
+            await Assert.ThrowsAsync<SeriesFileException>(() => local.AppendAsync(open, RequestEvent.Committed, s_at, revision: 1));
+            Assert.Equal(RequestEvent.Started, (await local.FindRequestAsync(open.RequestId))!.Last);
+            trigger.CommandText = "DROP TRIGGER FailCompletion";
+            await trigger.ExecuteNonQueryAsync();
+        }
+        await local.AppendAsync(open, RequestEvent.Committed, s_at, revision: 1);
+        Assert.Equal(RequestEvent.Committed, (await local.FindRequestAsync(open.RequestId))!.Last);
+        Assert.Equal(beforeLocal, Everything());
+        _saved.Add(nameof(ILocalCommandHistory.AppendAsync));
+
         // A new way to change the race must be added here. A file that is being created has nothing to be left half done.
         var changes = typeof(ISeriesFileSession).Assembly.GetTypes().Where(x => x.IsInterface).SelectMany(x => x.GetMethods())
             .Where(x => x.GetParameters().Any(p => p.ParameterType == typeof(CommandContext))).Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
