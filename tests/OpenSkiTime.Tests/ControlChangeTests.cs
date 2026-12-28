@@ -20,6 +20,8 @@ public sealed class ControlChangeTests : IAsyncLifetime
     private ChangeRequests _requests = null!;
     private bool _allow;
     private readonly List<(ControlView View, Guid? Competition)> _views = [];
+    private IReadOnlyList<CategoryRuleValues> _preset = [];
+    private AutomaticBackupSettings _backup = new(false, "");
     private ControlClient Client => new(_root.FullName, "mcp", "Synthetic", "1");
     private string FileName => Path.Combine(_root.FullName, "test.ost");
 
@@ -32,7 +34,11 @@ public sealed class ControlChangeTests : IAsyncLifetime
         var decoders = new AlgeDecoderFactory();
         var reads = new ReadDispatcher(_workspace, decoders, new SqliteAuditTrailReader(decoders), _ => new DesktopStatus(),
             ReportStatusService.GetStatus, Access, new ControlFiles(Path.Combine(_root.FullName, "settings"),
-                () => _workspace.FilePath, () => Path.Combine(_root.FullName, "backups")));
+                () => _workspace.FilePath, () => _backup.Directory),
+            new ControlPreferences(() => _backup,
+                (before, after, _) => { Assert.Equal(_backup, before); _backup = after; return Task.CompletedTask; },
+                () => Task.FromResult(_preset),
+                (before, after, _) => { Assert.Equal(_preset, before); _preset = after; return Task.CompletedTask; }));
         _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access,
             (operation, ct) => operation.Execute(ct),
             (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }));
@@ -149,6 +155,14 @@ public sealed class ControlChangeTests : IAsyncLifetime
         await Change("categories.remove", new { request_id = Guid.NewGuid(), basis = await Basis("categories.list"), id = category.Id });
         Assert.Empty((await _workspace.ReadCompetitorDeskAsync()).Categories);
         await Change("categories.defaults", new { request_id = Guid.NewGuid(), basis = await Basis("categories.list") });
+        await Change("categories.store", new { request_id = Guid.NewGuid(), basis = await Basis("categories.preset") });
+        Assert.NotEmpty(_preset);
+        await Change("categories.load", new { request_id = Guid.NewGuid(), basis = await Basis("categories.preset") });
+        Assert.Equal(_preset, (await _workspace.ReadCompetitorDeskAsync()).Categories.Select(x => x.Values));
+        var folder = _root.CreateSubdirectory("backups").FullName;
+        await Change("backups.configure", new { request_id = Guid.NewGuid(), basis = await Basis("backups.settings"),
+            enabled = true, directory = folder });
+        Assert.Equal(new(true, folder), _backup);
         Assert.NotEmpty((await _workspace.ReadCompetitorDeskAsync()).Categories);
         var path = Path.Combine(_root.FullName, "entries.tsv");
         await File.WriteAllTextAsync(path, "Code\tSurname\tClub\n101\tSample\tClub");
@@ -194,6 +208,27 @@ public sealed class ControlChangeTests : IAsyncLifetime
         Assert.Equal(old, _workspace.FilePath);
         Assert.False(await _workspace.RequiresUpgradeAsync(old));
         Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read).Select(c => c.Name).Order(), _exercised.Order());
+    }
+
+    [Fact]
+    public async Task SettingsAndPresetsAreCheckedAgainBeforeApproval()
+    {
+        _allow = true;
+        var backup = new { request_id = Guid.NewGuid(), basis = await Basis("backups.settings"),
+            enabled = true, directory = _root.FullName };
+        Assert.Equal(ControlErrors.Blocked, (await Send("backups.configure", backup, backup.request_id)).Error?.Code);
+        var destination = _root.CreateSubdirectory("separate");
+        var valid = backup with { directory = destination.FullName };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("backups.configure", valid, valid.request_id)).Error?.Code);
+        destination.Delete();
+        Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
+        Assert.False(_backup.Enabled);
+        _preset = [new("Old", 2000, 2003, null, 0)];
+        var load = new { request_id = Guid.NewGuid(), basis = await Basis("categories.preset") };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("categories.load", load, load.request_id)).Error?.Code);
+        _preset = [new("Different", 2000, 2003, null, 0)];
+        Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
+        Assert.Empty((await _workspace.ReadCompetitorDeskAsync()).Categories);
     }
 
     [Fact]

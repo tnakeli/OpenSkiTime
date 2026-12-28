@@ -47,6 +47,8 @@ Read `app.status` in the intended window first. Use its basis with `series.open`
 
 Use `app.navigate` with that window's status basis to show a view. An optional competition selects the race for Results, PDF Factory or Timing Report. Settings opens on Backups. Choose TimingDevices explicitly to open the signal monitor. A view change is blocked while Timing is open, a dialog is active or the operator is editing. Read the status again after the operator has finished.
 
+Read `backups.settings` before using `backups.configure`. Choose an existing local folder separate from the event file. Read `categories.preset` before copying a set of age classes. `categories.store` saves the event's rules for reuse on this computer. `categories.load` replaces the event's rules with that set. Check the direction of the copy before approving it.
+
 Use absolute local paths outside the application, settings and automatic backup directories. Choose a new name for each event or portable backup. An agent cannot leave Timing, switch files during capture, respond to a dialog or discard pending edits. If SQLite still has unsaved pages beside the file, open it in the desktop application first.
 
 ## Import a competitor table
@@ -66,6 +68,8 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | Action | Use case | Command or decision | Risk | Test |
 |---|---|---|---|---|
 | `UI/Window` | Inspect the open series, active targets and capture status | `app.status` | Read | ControlReadTests |
+| `UI/Automatic backup preferences` | Inspect the saved backup folder and whether backups are enabled | `backups.settings` | Read | ControlReadTests |
+| `UI/Category preset` | Inspect the saved local category rules | `categories.preset` | Read | ControlReadTests |
 | `UI/Approval status` | Check the status of an action | `requests.wait` | Read | ControlReadTests |
 | `UI/Race officials` | Update a jury member or share the jury with all races | `raceinfo.jury` | Change | ControlChangeTests |
 | `UI/Series upgrade` | Back up and upgrade a supported older event | `series.upgrade` | Approval | ControlChangeTests |
@@ -168,7 +172,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.CheckForUpdatesCommand` | Check for updates | Excluded because software and driver installation belongs to the operator | — | — |
 | `MainViewModel.CheckResultsSubmissionCommand` | Check results submission | Milestone 6a | — | — |
 | `MainViewModel.CheckTimingReportSubmissionCommand` | Check timing report submission | Milestone 6b | — | — |
-| `MainViewModel.ChooseAutomaticBackupFolderCommand` | Choose automatic backup folder | Milestone 3b | — | — |
+| `MainViewModel.ChooseAutomaticBackupFolderCommand` | Choose automatic backup folder | `backups.configure` | Approval | ControlChangeTests |
 | `MainViewModel.ClassifyTimingCommand` | Classify timing | Milestone 5b | — | — |
 | `MainViewModel.ClearArmedBibsCommand` | Clear armed bibs | Milestone 5b | — | — |
 | `MainViewModel.ClearAuditFiltersCommand` | Clear audit filters | `audit.search` | Read | ControlReadTests |
@@ -204,7 +208,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.IgnoreLastFinishCommand` | Ignore last finish | Milestone 5b | — | — |
 | `MainViewModel.InstallAlgeDriverCommand` | Install ALGE driver | Excluded because software and driver installation belongs to the operator | — | — |
 | `MainViewModel.LoadAuditDetailCommand` | Load audit detail | `audit.show` | Read | ControlReadTests |
-| `MainViewModel.LoadCategoryRulesPresetCommand` | Load category rules preset | Milestone 3b | — | — |
+| `MainViewModel.LoadCategoryRulesPresetCommand` | Load category rules preset | `categories.load` | Approval | ControlChangeTests |
 | `MainViewModel.LoadDefaultCategoriesCommand` | Load default categories | `categories.defaults` | Approval | ControlChangeTests |
 | `MainViewModel.LoadResultsCommand` | Load results | `results.show` | Read | ControlReadTests |
 | `MainViewModel.LoadTimingReportCommand` | Load timing report | `report.show` | Read | ControlReadTests |
@@ -263,9 +267,9 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.ReturnToStartCommand` | Return to start | Milestone 5b | — | — |
 | `MainViewModel.ReturnToTimingCommand` | Return to timing | Milestone 5b | — | — |
 | `MainViewModel.ReviewDebugBundleCommand` | Review debug bundle | Excluded because diagnostics may include private data | — | — |
-| `MainViewModel.SaveAutomaticBackupSettingsCommand` | Save automatic backup settings | Milestone 3b | — | — |
+| `MainViewModel.SaveAutomaticBackupSettingsCommand` | Save automatic backup settings | `backups.configure` | Approval | ControlChangeTests |
 | `MainViewModel.SaveCategoryRuleCommand` | Save category rule | `categories.save` | Change | ControlChangeTests |
-| `MainViewModel.SaveCategoryRulesPresetCommand` | Save category rules preset | Milestone 3b | — | — |
+| `MainViewModel.SaveCategoryRulesPresetCommand` | Save category rules preset | `categories.store` | Approval | ControlChangeTests |
 | `MainViewModel.SaveCompetitionCommand` | Save competition | `competitions.save` | Change | ControlChangeTests |
 | `MainViewModel.SaveDebugBundleCommand` | Save debug bundle | Excluded because diagnostics may include private data | — | — |
 | `MainViewModel.SaveEetCommand` | Save EET | Milestone 5b | — | — |

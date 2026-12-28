@@ -23,6 +23,10 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { throw new ControlException(ControlErrors.Blocked, "Change access is off. The operator can allow changes in Settings."); }
         if (command.Name == "app.navigate")
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareNavigationAsync(client, command, request, token), ct); }
+        if (command.Name is "backups.configure" or "categories.store")
+        { return coordinator.SubmitLocalAsync(client, request, token => PreparePreferenceAsync(client, command, request, token), ct); }
+        if (command.Name == "categories.load")
+        { return coordinator.SubmitAsync(client, request, token => PreparePreferenceAsync(client, command, request, token), ct); }
         if (command.Name is "series.create" or "series.open" or "series.upgrade" or "series.close" or "series.backup")
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareFileAsync(client, command, request, token), ct); }
         return coordinator.SubmitAsync(client, request, token => PrepareAsync(client, command, request, token), ct);

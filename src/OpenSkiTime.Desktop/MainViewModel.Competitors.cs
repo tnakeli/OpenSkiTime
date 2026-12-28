@@ -564,6 +564,7 @@ public sealed partial class MainViewModel
         await GuardAsync(async () =>
         {
             await _categoryRulePresetStore.SaveAsync(CategoryRules.Select(x => x.Values).ToArray());
+            RecordDesktopAction("preferences.categories");
             SetStatus($"Saved {CategoryRules.Count} category rules for reuse on this computer.");
         });
     }

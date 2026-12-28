@@ -48,10 +48,19 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
 
     public string CheckPath(string path, ControlFileKind kind)
     {
-        if (string.IsNullOrWhiteSpace(path) || path.Any(char.IsControl) || !Path.IsPathFullyQualified(path)
-            || path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal) ||
-            !string.Equals(Path.GetExtension(path), Extension(kind), StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(Path.GetExtension(path), Extension(kind), StringComparison.OrdinalIgnoreCase))
         { throw CommandArguments.Invalid($"Give an absolute local path ending in {Extension(kind)}."); }
+        return CheckLocalPath(path, kind);
+    }
+
+    public string CheckBackupFolder(string path)
+        => CheckLocalPath(Path.TrimEndingDirectorySeparator(path), null);
+
+    private string CheckLocalPath(string path, ControlFileKind? kind)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Any(char.IsControl) || !Path.IsPathFullyQualified(path)
+            || path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal))
+        { throw CommandArguments.Invalid("Give an absolute local path."); }
         var root = Path.GetPathRoot(path)!;
         if (OperatingSystem.IsWindows() && (root.Length != 3 || root[1] != ':' ||
             new DriveInfo(root).DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.Ram))) { throw Refused(); }
@@ -60,7 +69,8 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
             p.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || Device(p))) { throw Refused(); }
 
         var full = Path.GetFullPath(path);
-        if (Inside(full, settings) || Inside(full, backups()) || Inside(full, AppContext.BaseDirectory) ||
+        if (kind is null) { full += Path.DirectorySeparatorChar; }
+        if (Inside(full, settings) || kind is not null && Inside(full, backups()) || Inside(full, AppContext.BaseDirectory) ||
             Inside(full, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)) ||
             Inside(full, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)) ||
             Inside(full, Environment.GetFolderPath(Environment.SpecialFolder.Windows)) ||
@@ -70,6 +80,12 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
         for (var folder = new DirectoryInfo(Path.GetDirectoryName(full)!); folder is not null; folder = folder.Parent)
         {
             if (!folder.Exists || (folder.Attributes & FileAttributes.ReparsePoint) != 0) { throw Refused(); }
+        }
+        if (kind is null)
+        {
+            if (openSeries() is { } filePath && Inside(filePath, full))
+            { throw new ControlException(ControlErrors.Blocked, "Keep automatic backups separate from the open event folder."); }
+            return Path.TrimEndingDirectorySeparator(full);
         }
         var file = new FileInfo(full);
         if (file.LinkTarget is not null || Directory.Exists(full) ||

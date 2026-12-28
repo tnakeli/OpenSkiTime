@@ -65,6 +65,7 @@ public sealed class ControlReadTests : IDisposable
         var fixtures = new Dictionary<string, object?>
         {
             ["app.status"] = null, ["series.show"] = null, ["series.recent"] = null,
+            ["backups.settings"] = null, ["categories.preset"] = null,
             ["requests.wait"] = new { request_id = Guid.NewGuid() },
             ["import.preview"] = new { path = Path.Combine(_folder.FullName, "entries.tsv") },
             ["competitions.list"] = null, ["competitions.show"] = race, ["competitions.checklist"] = race,
@@ -88,7 +89,7 @@ public sealed class ControlReadTests : IDisposable
                 Assert.Equal(ControlErrors.Blocked, answer.Error!.Code);
                 continue;
             }
-            if (name is "results.penalty" or "import.preview")
+            if (name is "results.penalty" or "import.preview" or "backups.settings" or "categories.preset")
             { Assert.Equal(ControlErrors.Blocked, (await Send(name, args)).Error!.Code); continue; }
             var result = await Read(name, args);
             Assert.True(result.ValueKind is JsonValueKind.Array or JsonValueKind.Object);

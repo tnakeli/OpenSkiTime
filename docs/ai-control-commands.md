@@ -36,6 +36,57 @@ Show a view while Timing is closed and the operator is not editing.
 - `--view` (Choice, required, Series / Competitions / Competitors / RaceSetup / Results / TimingReport / PdfFactory / AuditTrail / Settings / TimingDevices / TimingReportSettings) Destination. TimingDevices opens the device signal monitor.
 - `--competition` (Text, optional) Optional race for Results, TimingReport or PdfFactory.
 
+## `backups.settings`
+
+Check the saved automatic backup settings on this computer.
+
+**Read** · `openskitime backups settings`
+
+**Response** · Enabled flag and backup directory.
+
+## `backups.configure`
+
+Change automatic backup settings on this computer.
+
+**Approval** · `openskitime backups configure`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from backups.settings in this application instance.
+- `--enabled` (YesNo, optional) Enable or disable automatic backups.
+- `--directory` (Text, optional) An existing absolute local folder separate from the event and application.
+
+## `categories.preset`
+
+Read the reusable category rules from this computer.
+
+**Read** · `openskitime categories preset`
+
+**Response** · Saved rules in display order, or an empty list if no preset exists.
+
+## `categories.store`
+
+Save this event's age classes as the reusable set on this computer.
+
+**Approval** · `openskitime categories store`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from categories.preset in this application instance.
+
+## `categories.load`
+
+Replace this event's age classes with the reusable set.
+
+**Approval** · `openskitime categories load`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from categories.preset in this application instance.
+
 ## `series.edit`
 
 Edit event details. Omitted fields keep their saved values.

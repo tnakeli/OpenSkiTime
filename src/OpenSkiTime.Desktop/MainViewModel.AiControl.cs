@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
 using OpenSkiTime.AiControl;
 using OpenSkiTime.Devices;
+using OpenSkiTime.Domain;
 using OpenSkiTime.Persistence;
 using OpenSkiTime.Reporting;
 
@@ -37,7 +38,9 @@ public sealed partial class MainViewModel
         {
             var reads = new ReadDispatcher(workspace, new AlgeDecoderFactory(), new SqliteAuditTrailReader(),
                 ReadControlStatus, ReportStatusService.GetStatus, () => Requests,
-                new ControlFiles(_uiPreferences.LocalDirectory, () => workspace.FilePath, SavedBackupDirectory));
+                new ControlFiles(_uiPreferences.LocalDirectory, () => workspace.FilePath, SavedBackupDirectory),
+                new ControlPreferences(_backupPreferences.Load, SetBackupsFromClientAsync, _categoryRulePresetStore.ReadAsync,
+                    StoreCategoriesFromClientAsync));
             var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync);
             _control = new ControlHost(_uiPreferences.LocalDirectory, dispatcher);
             SetAccess(changes, skipApprovals);
@@ -64,6 +67,33 @@ public sealed partial class MainViewModel
 
     [ObservableProperty] private bool _changingEventFromClient;
     internal Func<bool>? IsEditingText { get; set; }
+
+    private async Task SetBackupsFromClientAsync(AutomaticBackupSettings before, AutomaticBackupSettings after, CancellationToken ct)
+    {
+        await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            ct.ThrowIfCancellationRequested();
+            if (_disposed || Requests is null || _changingSeriesFile || _savingAccess ||
+                SaveAutomaticBackupSettingsCommand.IsRunning || OpenEditors().Any())
+            { throw new ControlException(ControlErrors.Blocked, "Finish the open editor or operation first."); }
+            if (GetAutomaticBackupSettings() != before || _backupPreferences.Load() != before)
+            { throw new SeriesConflictException(); }
+            await StoreBackupSettingsAsync(after);
+        });
+    }
+
+    private async Task StoreCategoriesFromClientAsync(IReadOnlyList<CategoryRuleValues> before,
+        IReadOnlyList<CategoryRuleValues> after, CancellationToken ct)
+    {
+        await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            ct.ThrowIfCancellationRequested();
+            if (_disposed || Requests is null || _changingSeriesFile || _savingAccess ||
+                SaveCategoryRulesPresetCommand.IsRunning || OpenEditors().Any())
+            { throw new ControlException(ControlErrors.Blocked, "Finish the open editor or operation first."); }
+            await _categoryRulePresetStore.SaveAsync(after, before);
+        });
+    }
 
     private void CheckWindowForClient(CommandTarget target, bool leaving)
     {

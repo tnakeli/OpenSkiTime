@@ -84,6 +84,7 @@ public sealed partial class MainViewModel
             ShowSeriesBackupStatus(backup.Status);
         }
         BackupPreferencesStatus = "Backup settings saved.";
+        PublishOpenEdits();
     }
 
     private (Task Ready, Task PreviousFinished) ChangeSeriesBackup(bool newlyCreated = false)

@@ -147,6 +147,52 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    public async Task AiControlPreferencesUseTheDesktopStoresAndNeverReadASettingsDraft()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            var backup = new AutomaticBackupPreferencesStore(local);
+            var presets = new CategoryRulePresetStore(local);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            using var vm = new MainViewModel(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: backup, categoryRulePresetStore: presets, fisStore: new(local));
+            vm.LoadUiPreferences();
+            var path = Path.Combine(root, "race.ost");
+            var create = Guid.NewGuid();
+            var values = new { request_id = create, basis = (await ControlCall(local, "app.status")).Basis, path,
+                name = "First", location = "Place", organizer = "Club", nation = "FIN", season = "2026/27",
+                start_date = "2026-12-01", end_date = "2026-12-02" };
+            Assert.Null((await ControlCall(local, "series.create", values, create)).Error);
+            var store = Guid.NewGuid();
+            var set = new { request_id = store, basis = (await ControlCall(local, "categories.preset")).Basis };
+            Assert.Equal(ControlErrors.ApprovalRequired, (await ControlCall(local, "categories.store", set, store)).Error?.Code);
+            Assert.Null((await vm.Requests!.DecideAsync(vm.Requests.First!.Key, true))!.Error);
+            Assert.Equal(vm.CategoryRules.Select(x => x.Values), await presets.LoadAsync());
+            var saved = backup.Load();
+            vm.AutomaticBackupFolder = "unfinished";
+            var read = await ControlCall(local, "backups.settings");
+            Assert.Equal(saved.Directory, read.Result!.Value.GetProperty("directory").GetString());
+            var update = new { request_id = Guid.NewGuid(), basis = read.Basis,
+                directory = Directory.CreateDirectory(Path.Combine(root, "safety")).FullName };
+            Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "backups.configure", update, update.request_id)).Error?.Code);
+            Assert.Equal("unfinished", vm.AutomaticBackupFolder);
+            vm.AutomaticBackupFolder = saved.Directory;
+            Assert.Equal(ControlErrors.ApprovalRequired, (await ControlCall(local, "backups.configure", update, update.request_id)).Error?.Code);
+            Assert.Null((await vm.Requests.DecideAsync(vm.Requests.First!.Key, true))!.Error);
+            Assert.Equal(update.directory, vm.AutomaticBackupFolder);
+            Assert.Equal(saved with { Directory = update.directory }, backup.Load());
+            Assert.Null(await workspace.FindRequestAsync(update.request_id));
+            await vm.CloseSeriesCommand.ExecuteAsync(null);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public async Task AiControlLocalHistorySeparatesFileAndPreferenceActionsFromThePortableEvent()
     {
         var root = AuditFolder();

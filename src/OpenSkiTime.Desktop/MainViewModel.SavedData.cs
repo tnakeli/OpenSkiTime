@@ -116,6 +116,9 @@ public sealed partial class MainViewModel
         foreach (var key in _pendingInformation.Keys.Concat(_informationErrors.Keys).Where(x => x.Item1 == workspace.FilePath))
         { yield return new(EditorKind.RaceInformation, Competition: key.Item2); }
         if (IsTimingDevicesOpen) { yield return new(EditorKind.Devices); }
+        if (_automaticBackupSettings is { } backup &&
+            (AutomaticBackupsEnabled != backup.Enabled || AutomaticBackupFolder != backup.Directory))
+        { yield return new(EditorKind.Backup); }
         if (ShowForerunnerEditor) { yield return new(EditorKind.RaceInformation, Competition: TimingCompetition?.Id); }
     }
 
@@ -128,7 +131,8 @@ public sealed partial class MainViewModel
             nameof(StartDateText) or nameof(EndDateText) or nameof(Season) or nameof(IsCreatingNew) or
             nameof(IsCompetitionEditing) or nameof(SaveCourseToAllRaces) or nameof(SaveTdToAllRaces) or
             nameof(HasUnsavedRunInput) or nameof(HasTimingReportEdits) or nameof(IsReportBusy) or
-            nameof(ShowForerunnerEditor) or nameof(IsTimingDevicesOpen) or nameof(HasEditConflict) ||
+            nameof(ShowForerunnerEditor) or nameof(IsTimingDevicesOpen) or nameof(HasEditConflict) or
+            nameof(AutomaticBackupsEnabled) or nameof(AutomaticBackupFolder) ||
             e.PropertyName?.StartsWith("Competition", StringComparison.Ordinal) == true ||
             e.PropertyName?.StartsWith("Category", StringComparison.Ordinal) == true)
         { PublishOpenEdits(); }

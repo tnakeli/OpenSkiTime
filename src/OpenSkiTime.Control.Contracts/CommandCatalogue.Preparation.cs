@@ -25,6 +25,18 @@ public static partial class CommandCatalogue
             new("view", ParameterKind.Choice, "Destination. TimingDevices opens the device signal monitor.") { Required = true, Choices = Enum.GetNames<ControlView>() },
             s_competition with { Required = false, Description = "Optional race for Results, TimingReport or PdfFactory." });
 
+        yield return new("backups.settings", RiskClass.Read, "Check the saved automatic backup settings on this computer.",
+            "enabled flag and backup directory.");
+        yield return new("backups.configure", RiskClass.Approval, "Change automatic backup settings on this computer.", Saved,
+            RequestId, Basis("backups.settings"), new("enabled", ParameterKind.YesNo, "Enable or disable automatic backups."),
+            new("directory", ParameterKind.Text, "An existing absolute local folder separate from the event and application."));
+        yield return new("categories.preset", RiskClass.Read, "Read the reusable category rules from this computer.",
+            "saved rules in display order, or an empty list if no preset exists.");
+        yield return new("categories.store", RiskClass.Approval, "Save this event's age classes as the reusable set on this computer.", Saved,
+            RequestId, Basis("categories.preset"));
+        yield return new("categories.load", RiskClass.Approval, "Replace this event's age classes with the reusable set.", Saved,
+            RequestId, Basis("categories.preset"));
+
         yield return new("series.edit", RiskClass.Change, "Edit event details. Omitted fields keep their saved values.", Saved,
             [RequestId, Basis("series.show"), new("series", ParameterKind.Text, "Event ID from series.show.") { Required = true },
             .. SeriesFields(required: false)]);
