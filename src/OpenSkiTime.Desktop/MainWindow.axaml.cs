@@ -113,6 +113,7 @@ public partial class MainWindow : Window
         if (_gridViewModel is not null)
         {
             _gridViewModel.StopObservingChanges();
+            _gridViewModel.IsEditingText = null;
             _gridViewModel.Competitions.CollectionChanged -= OnCompetitionsChanged;
             _gridViewModel.RecentFiles.CollectionChanged -= OnRecentFilesChanged;
             _gridViewModel.PropertyChanged -= OnGridViewModelPropertyChanged;
@@ -122,6 +123,7 @@ public partial class MainWindow : Window
         if (_gridViewModel is not null)
         {
             if (IsVisible) { _gridViewModel.StartObservingChanges(); }
+            _gridViewModel.IsEditingText = () => FocusManager?.GetFocusedElement() is TextBox { IsReadOnly: false };
             _gridViewModel.Competitions.CollectionChanged += OnCompetitionsChanged;
             _gridViewModel.RecentFiles.CollectionChanged += OnRecentFilesChanged;
             _gridViewModel.PropertyChanged += OnGridViewModelPropertyChanged;

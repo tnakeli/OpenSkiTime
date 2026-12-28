@@ -5,7 +5,8 @@ namespace OpenSkiTime.AiControl;
 
 /// <summary>Classify on the application side. A caller never supplies a risk, approval or operator.</summary>
 public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDispatcher reads,
-    Func<ChangeRequests?> changes, Func<EventFileOperation, CancellationToken, Task>? changeFile = null) : IControlDispatcher
+    Func<ChangeRequests?> changes, Func<EventFileOperation, CancellationToken, Task>? changeFile = null,
+    Func<ControlView, CommandTarget, CancellationToken, Task>? navigate = null) : IControlDispatcher
 {
     public string? SeriesName => reads.SeriesName;
 
@@ -20,9 +21,41 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { throw new ControlException(ControlErrors.Blocked, "Only the operator can do this in OpenSkiTime."); }
         if (changes() is not { } coordinator)
         { throw new ControlException(ControlErrors.Blocked, "Change access is off. The operator can allow changes in Settings."); }
+        if (command.Name == "app.navigate")
+        { return coordinator.SubmitLocalAsync(client, request, token => PrepareNavigationAsync(client, command, request, token), ct); }
         if (command.Name is "series.create" or "series.open" or "series.upgrade" or "series.close" or "series.backup")
-        { return coordinator.SubmitFileAsync(client, request, token => PrepareFileAsync(client, command, request, token), ct); }
+        { return coordinator.SubmitLocalAsync(client, request, token => PrepareFileAsync(client, command, request, token), ct); }
         return coordinator.SubmitAsync(client, request, token => PrepareAsync(client, command, request, token), ct);
+    }
+
+    private async Task<PreparedChange> PrepareNavigationAsync(ControlHello client, ControlCommand command, ControlRequest request, CancellationToken ct)
+    {
+        var args = new CommandArguments(command, request.Arguments);
+        if (request.Id != args.RequestId) { throw CommandArguments.Invalid("The request IDs do not match."); }
+        if (navigate is null || !workspace.CanSwitchFileFromClient)
+        { throw new ControlException(ControlErrors.Blocked, "Cannot change views while Timing is open or capture is busy."); }
+        var generation = workspace.Session.Generation;
+        var current = workspace.Session.Series;
+        var basis = new ReadBasis(client.Instance, generation, current?.Id, current?.Revision);
+        if (args.Text("basis") != ReadQuery.Digest(basis)) { throw ReadQuery.Conflict(); }
+        var view = Enum.Parse<ControlView>(args.Text("view")!);
+        if (current is null && view is not (ControlView.Series or ControlView.Settings or ControlView.TimingDevices or ControlView.TimingReportSettings))
+        { throw new ControlException(ControlErrors.Blocked, "Open an event first."); }
+        Guid? race = null;
+        if (args.Text("competition") is { } name)
+        {
+            if (view is not (ControlView.Results or ControlView.TimingReport or ControlView.PdfFactory))
+            { throw CommandArguments.Invalid("Choose a competition only for Results, TimingReport or PdfFactory."); }
+            var saved = await workspace.ReadRaceIndexAsync(ct);
+            if (saved.Revision != current!.Revision || saved.Id != current.Id) { throw ReadQuery.Conflict(); }
+            var selected = ReadQuery.Resolve(saved, name);
+            if (view == ControlView.Results && selected.Values.RaceType != RaceType.Fis)
+            { throw CommandArguments.Invalid("Results requires a FIS competition."); }
+            race = selected.Id;
+        }
+        var target = new CommandTarget(generation, current?.Id ?? Guid.Empty, race);
+        return new(target, command.Risk, "Show view", view.ToString(), ReadQuery.Digest(new { basis, view, race }),
+            new(EditorKind.Dialog), (_, token) => navigate(view, target, token));
     }
 
     private async Task<PreparedChange> PrepareAsync(ControlHello client, ControlCommand command, ControlRequest request, CancellationToken ct)

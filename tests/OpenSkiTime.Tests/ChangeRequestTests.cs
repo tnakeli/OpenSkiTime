@@ -52,7 +52,7 @@ public sealed class ChangeRequestTests : IAsyncLifetime
                 await _workspace.CloseAsync(token);
             }));
         _workspace.Session.Edits.Replace([new(EditorKind.TimingReport)]);
-        Assert.Equal(ControlErrors.Blocked, (await coordinator.SubmitFileAsync(_client, request, Close)).Error!.Code);
+        Assert.Equal(ControlErrors.Blocked, (await coordinator.SubmitLocalAsync(_client, request, Close)).Error!.Code);
         Assert.Null(await history.FindRequestAsync(request.Id));
         _workspace.Session.Edits.Replace([]);
         var pending = Request();
@@ -60,13 +60,13 @@ public sealed class ChangeRequestTests : IAsyncLifetime
             RiskClass.Approval, "Test", "Test", "original", new(EditorKind.Series), (_, _) => throw new InvalidOperationException())));
         Assert.Equal(1, coordinator.Count);
         var waiter = coordinator.WaitAsync(pending.Id, TimeSpan.FromSeconds(5));
-        var saved = await coordinator.SubmitFileAsync(_client, request, Close);
+        var saved = await coordinator.SubmitLocalAsync(_client, request, Close);
         Assert.Null(saved.Error);
         Assert.False(_workspace.IsOpen);
         Assert.Equal(ControlErrors.Conflict, (await waiter).Error!.Code);
         Assert.Equal(0, coordinator.Count);
         await using var restarted = new ChangeRequests(_workspace, () => true, history);
-        var answer = await restarted.SubmitFileAsync(_client, request, _ => throw new InvalidOperationException());
+        var answer = await restarted.SubmitLocalAsync(_client, request, _ => throw new InvalidOperationException());
         Assert.Equal(saved.Result!.Value.GetRawText(), answer.Result!.Value.GetRawText());
         Assert.Equal(1, _saves);
         await _workspace.OpenAsync(PathForTest);
@@ -91,11 +91,11 @@ public sealed class ChangeRequestTests : IAsyncLifetime
                 await _workspace.OpenAsync(PathForTest, token);
                 if (lost) { throw new IOException("Synthetic interruption"); }
             }));
-        Assert.Equal(ControlErrors.ApprovalRequired, (await coordinator.SubmitFileAsync(_client, request, Open)).Error!.Code);
+        Assert.Equal(ControlErrors.ApprovalRequired, (await coordinator.SubmitLocalAsync(_client, request, Open)).Error!.Code);
         var reply = await coordinator.DecideAsync(coordinator.First!.Key, true);
         Assert.Equal(lost ? ControlErrors.OutcomeUnknown : null, reply!.Error?.Code);
         await using var restarted = new ChangeRequests(_workspace, () => true, history);
-        var replay = await restarted.SubmitFileAsync(_client, request, _ => throw new InvalidOperationException());
+        var replay = await restarted.SubmitLocalAsync(_client, request, _ => throw new InvalidOperationException());
         Assert.Equal(reply.Error?.Code, replay.Error?.Code);
         Assert.Equal(reply.Result?.GetRawText(), replay.Result?.GetRawText());
         Assert.Equal(1, _saves);

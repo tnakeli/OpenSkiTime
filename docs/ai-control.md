@@ -45,6 +45,8 @@ Timing shows a forerunner by letter, with a null bib. A clock impulse without a 
 
 Read `app.status` in the intended window first. Use its basis with `series.open`, `series.create`, `series.close` or `series.backup`. Give the open event ID for a close or backup. Creation uses the same default age classes as the application. An older supported file requires `series.upgrade`, which backs up the original before upgrading and opening it. Check the file path on the approval card.
 
+Use `app.navigate` with that window's status basis to show a view. An optional competition selects the race for Results, PDF Factory or Timing Report. Settings opens on Backups. Choose TimingDevices explicitly to open the signal monitor. A view change is blocked while Timing is open, a dialog is active or the operator is editing. Read the status again after the operator has finished.
+
 Use absolute local paths outside the application, settings and automatic backup directories. Choose a new name for each event or portable backup. An agent cannot leave Timing, switch files during capture, respond to a dialog or discard pending edits. If SQLite still has unsaved pages beside the file, open it in the desktop application first.
 
 ## Import a competitor table
@@ -94,10 +96,13 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `UI/Announcements dialog` | Read earlier announcements | `announcements.list` | Read | ControlReadTests |
 | `UI/Race copy dialog` | Choose a source race and copy selected settings | Milestone 3b | — | — |
 | `UI/FIS calendar dialog` | Search and apply a calendar event | Milestone 3b | — | — |
-| `UI/Competitor context menu` | Add, paste, delete or change participation in a selection | Milestone 3b | — | — |
+| `UI/Competitor context menu` | Add competitors or change participation | `competitors.save` | Change | ControlChangeTests |
+| `UI/Competitor paste` | Apply a reviewed table to existing rows | `import.apply` | Approval | ControlChangeTests |
+| `UI/Competitor deletion` | Remove a selected competitor and their entries | `competitors.remove` | Approval | ControlChangeTests |
 | `UI/Import preview` | Review matches, blanks, entries and explicit clears | `import.preview` | Read | ControlReadTests |
 | `UI/Apply import` | Apply an accepted preview including changes to saved competitors | `import.apply` | Approval | ControlChangeTests |
-| `UI/Competitor grid` | Edit a row, category or late entry | Milestone 3b | — | — |
+| `UI/Competitor grid` | Edit a row and recalculate its category | `competitors.save` | Change | ControlChangeTests |
+| `UI/Competitor late entry` | Add a late entry to an existing start list | Milestone 5b | — | — |
 | `UI/Race information dialog` | Edit a run's start, course, setter and weather | `raceinfo.run` | Change | ControlChangeTests |
 | `UI/Report equipment` | Edit timing report equipment defaults in Race setup | Milestone 6b | — | — |
 | `UI/Draw block editor` | Change groups, exclusions, seeds and bib ranges | Milestone 4 | — | — |
@@ -209,7 +214,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.MoveStartRowCommand` | Move start row | Milestone 5b | — | — |
 | `MainViewModel.NewCategoryRuleCommand` | New category rule | `categories.save` | Change | ControlChangeTests |
 | `MainViewModel.NewCompetitionCommand` | New competition | `competitions.save` | Change | ControlChangeTests |
-| `MainViewModel.NewSeriesCommand` | New series | Milestone 3b | — | — |
+| `MainViewModel.NewSeriesCommand` | New series | `series.create` | Change | ControlChangeTests |
 | `MainViewModel.NextAuditPageCommand` | Next audit page | `audit.search` | Read | ControlReadTests |
 | `MainViewModel.NextStartDnsCommand` | Next start DNS | Milestone 5b | — | — |
 | `MainViewModel.OpenAnnouncementsCommand` | Open announcements | Milestone 6d | — | — |
@@ -281,26 +286,26 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.SaveTimingReportDefaultsCommand` | Save timing report defaults | Milestone 6b | — | — |
 | `MainViewModel.SaveTimingReportXmlCommand` | Save timing report XML | Milestone 6b | — | — |
 | `MainViewModel.SearchWeatherPlacesCommand` | Search weather places | Milestone 3b | — | — |
-| `MainViewModel.SelectActiveCompetitionCommand` | Select active competition | Milestone 3b | — | — |
+| `MainViewModel.SelectActiveCompetitionCommand` | Select active competition | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.SendTimingReportToFisCommand` | Send timing report to FIS | Milestone 6b | — | — |
 | `MainViewModel.SendToFisCommand` | Send to FIS | Milestone 6a | — | — |
 | `MainViewModel.SetTrainingAsideCommand` | Set training aside | Milestone 5b | — | — |
 | `MainViewModel.ShowAboutCommand` | Show about | Excluded because local presentation or clipboard only | — | — |
-| `MainViewModel.ShowAuditTrailCommand` | Show audit trail | Milestone 3b | — | — |
+| `MainViewModel.ShowAuditTrailCommand` | Show audit trail | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowBackupCommand` | Show backup | Excluded because local presentation or clipboard only | — | — |
-| `MainViewModel.ShowCompetitionsCommand` | Show competitions | Milestone 3b | — | — |
-| `MainViewModel.ShowCompetitorsCommand` | Show competitors | Milestone 3b | — | — |
+| `MainViewModel.ShowCompetitionsCommand` | Show competitions | `app.navigate` | Change | ControlChangeTests |
+| `MainViewModel.ShowCompetitorsCommand` | Show competitors | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowDrawListCommand` | Show draw list | Milestone 4 | — | — |
 | `MainViewModel.ShowLocalAuditLogCommand` | Show local audit log | Excluded because diagnostics may include private data | — | — |
-| `MainViewModel.ShowPdfFactoryCommand` | Show PDF factory | Milestone 3b | — | — |
-| `MainViewModel.ShowRaceSetupCommand` | Show race setup | Milestone 3b | — | — |
-| `MainViewModel.ShowResultsCommand` | Show results | Milestone 3b | — | — |
+| `MainViewModel.ShowPdfFactoryCommand` | Show PDF factory | `app.navigate` | Change | ControlChangeTests |
+| `MainViewModel.ShowRaceSetupCommand` | Show race setup | `app.navigate` | Change | ControlChangeTests |
+| `MainViewModel.ShowResultsCommand` | Show results | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowRunInputCommand` | Show run input | Milestone 4 | — | — |
-| `MainViewModel.ShowSeriesCommand` | Show series | Milestone 3b | — | — |
-| `MainViewModel.ShowSettingsCommand` | Show settings | Milestone 3b | — | — |
-| `MainViewModel.ShowTimingDevicesCommand` | Show timing devices | Milestone 3b | — | — |
-| `MainViewModel.ShowTimingReportCommand` | Show timing report | Milestone 3b | — | — |
-| `MainViewModel.ShowTimingReportSettingsCommand` | Show timing report settings | Milestone 3b | — | — |
+| `MainViewModel.ShowSeriesCommand` | Show series | `app.navigate` | Change | ControlChangeTests |
+| `MainViewModel.ShowSettingsCommand` | Show settings | `app.navigate` | Change | ControlChangeTests |
+| `MainViewModel.ShowTimingDevicesCommand` | Show timing devices | `app.navigate` | Change | ControlChangeTests |
+| `MainViewModel.ShowTimingReportCommand` | Show timing report | `app.navigate` | Change | ControlChangeTests |
+| `MainViewModel.ShowTimingReportSettingsCommand` | Show timing report settings | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.SimulateBackupPulseCommand` | Simulate backup pulse | Milestone 5b | — | — |
 | `MainViewModel.SimulateHandPulseCommand` | Simulate hand pulse | Milestone 5b | — | — |
 | `MainViewModel.SimulatePulseCommand` | Simulate pulse | Milestone 5b | — | — |
@@ -323,7 +328,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.ToggleTimingChannelCommand` | Toggle timing channel | Milestone 5b | — | — |
 | `MainViewModel.UndoLastTimingChangeCommand` | Undo last timing change | Milestone 5b | — | — |
 | `MainViewModel.UndoTimingChangeCommand` | Undo timing change | Milestone 5b | — | — |
-| `MainViewModel.UpdateCategoriesCommand` | Update categories | Milestone 3b | — | — |
+| `MainViewModel.UpdateCategoriesCommand` | Recalculate categories from saved rules and competitor details | `competitors.find` | Read | ControlReadTests |
 | `MainViewModel.UpdateFromFissiApiCommand` | Update from FISSI API | Milestone 3b | — | — |
 | `MainViewModel.UseSeriesCalendarEventCommand` | Use series calendar event | Milestone 3b | — | — |
 | `PanelViewModel.ControlCommand` | Control | Milestone 6d | — | — |

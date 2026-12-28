@@ -91,6 +91,11 @@ public partial class DesktopWorkflowTests
                 recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
             vm.LoadUiPreferences();
             async Task<string> Status() => (await ControlCall(local, "app.status")).Basis!;
+            async Task<ControlReply> Navigate(string view)
+            {
+                var id = Guid.NewGuid();
+                return await ControlCall(local, "app.navigate", new { request_id = id, basis = await Status(), view }, id);
+            }
             var create = Guid.NewGuid();
             var values = new { request_id = create, basis = await Status(), path, name = "First", location = "Place", organizer = "Club",
                 nation = "FIN", season = "2026/27", start_date = "2026-12-01", end_date = "2026-12-02" };
@@ -100,6 +105,14 @@ public partial class DesktopWorkflowTests
             Assert.Equal("First", vm.Name);
             Assert.Equal(path, vm.FileLabel);
             Assert.NotEmpty(vm.CategoryRules);
+            Assert.Null((await Navigate("Competitors")).Error);
+            Assert.True(vm.IsCompetitorsSection);
+            vm.SetDialogOpen(true);
+            Assert.Equal(ControlErrors.Blocked, (await Navigate("Settings")).Error?.Code);
+            Assert.True(vm.IsCompetitorsSection);
+            vm.SetDialogOpen(false);
+            Assert.Null((await Navigate("Series")).Error);
+            Assert.True(vm.IsSeriesSection);
             var series = workspace.Session.Series!.Id;
             var copy = Path.Combine(root, "copy.ost");
             var backup = new { request_id = Guid.NewGuid(), path = copy, basis = await Status(), series };
@@ -114,6 +127,7 @@ public partial class DesktopWorkflowTests
             Assert.Equal("Unsaved", vm.Name);
             vm.Name = "First";
             vm.ActiveSection = WorkspaceSection.Timing;
+            Assert.Equal(ControlErrors.Blocked, (await Navigate("Competitors")).Error?.Code);
             var open = new { request_id = Guid.NewGuid(), path = copy, basis = await Status() };
             Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.open", open, open.request_id)).Error?.Code);
             Assert.True(vm.IsTimingSection);
@@ -428,6 +442,11 @@ public partial class DesktopWorkflowTests
             {
                 var editor = window.FindControl<TextBox>("SeriesStartDateInput")!;
                 Assert.True(editor.Focus());
+                var navigation = Guid.NewGuid();
+                var status = await ControlCall(root, "app.status");
+                var show = await ControlCall(root, "app.navigate", new { request_id = navigation, basis = status.Basis, view = "Settings" }, navigation);
+                Assert.Equal(ControlErrors.Blocked, show.Error?.Code);
+                Assert.True(editor.IsFocused);
                 var record = Assert.Single(InstanceRecord.ReadAll(root));
                 var hello = new ControlHello(record.Protocol, record.Instance, ControlProtocol.Build, "cli", "Client", "1");
                 var id = Guid.NewGuid();

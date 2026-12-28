@@ -38,7 +38,7 @@ public sealed partial class MainViewModel
             var reads = new ReadDispatcher(workspace, new AlgeDecoderFactory(), new SqliteAuditTrailReader(),
                 ReadControlStatus, ReportStatusService.GetStatus, () => Requests,
                 new ControlFiles(_uiPreferences.LocalDirectory, () => workspace.FilePath, SavedBackupDirectory));
-            var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync);
+            var dispatcher = new ControlDispatcher(workspace, reads, () => Requests, ChangeEventFromClientAsync, NavigateFromClientAsync);
             _control = new ControlHost(_uiPreferences.LocalDirectory, dispatcher);
             SetAccess(changes, skipApprovals);
             AiControlEnabled = true;
@@ -63,20 +63,71 @@ public sealed partial class MainViewModel
     }
 
     [ObservableProperty] private bool _changingEventFromClient;
+    internal Func<bool>? IsEditingText { get; set; }
+
+    private void CheckWindowForClient(CommandTarget target, bool leaving)
+    {
+        if (_disposed || _changingSeriesFile || _savingAccess || Requests is null || _viewOperations != 0 ||
+            _deskCommitGate.CurrentCount == 0 || _informationSaveGate.CurrentCount == 0 ||
+            IsDrawBusy || IsPdfBusy || OpenEditors().Any() || _pendingCalendarCompetitions is not null ||
+            leaving && (IsEditingText?.Invoke() == true || !TimingListeningTask.IsCompleted))
+        { throw new ControlException(ControlErrors.Blocked, "Finish the open editor or operation in OpenSkiTime first."); }
+        if (target.Generation != workspace.Session.Generation) { throw new SeriesConflictException(); }
+        if (leaving && !workspace.CanSwitchFileFromClient)
+        { throw new ControlException(ControlErrors.Blocked, "Only the operator can leave Timing or end capture."); }
+    }
+
+    private async Task NavigateFromClientAsync(ControlView view, CommandTarget target, CancellationToken ct)
+    {
+        await Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            ct.ThrowIfCancellationRequested();
+            CheckWindowForClient(target, leaving: true);
+            var race = target.CompetitionId is { } id
+                ? Competitions.FirstOrDefault(x => x.Id == id) ?? throw new SeriesConflictException() : null;
+            if (view == ControlView.AuditTrail && !AdvancedMode)
+            { throw new ControlException(ControlErrors.Blocked, "The audit trail requires advanced mode."); }
+            _changingSeriesFile = ChangingEventFromClient = true;
+            try
+            {
+                var (section, show) = Destination(view);
+                await show();
+                if (ActiveSection != section)
+                { throw new ControlException(ControlErrors.Blocked, "The view could not be opened. Check the current event."); }
+                if (race is not null) { await SelectActiveCompetitionAsync(race); }
+            }
+            finally
+            {
+                _changingSeriesFile = ChangingEventFromClient = false;
+                PublishOpenEdits();
+            }
+        });
+    }
+
+    private (WorkspaceSection Section, Func<Task> Show) Destination(ControlView view) => view switch
+    {
+        ControlView.Series => (WorkspaceSection.Series, ShowSeriesAsync),
+        ControlView.Competitions => (WorkspaceSection.Competitions, ShowCompetitionsAsync),
+        ControlView.Competitors => (WorkspaceSection.Competitors, ShowCompetitorsAsync),
+        ControlView.RaceSetup => (WorkspaceSection.RaceSetup, ShowRaceSetupAsync),
+        ControlView.Results => (WorkspaceSection.Results, ShowResultsAsync),
+        ControlView.TimingReport => (WorkspaceSection.TimingReport, ShowTimingReportAsync),
+        ControlView.PdfFactory => (WorkspaceSection.PdfFactory, ShowPdfFactoryAsync),
+        ControlView.AuditTrail => (WorkspaceSection.AuditTrail, ShowAuditTrailAsync),
+        // Opening Settings must not implicitly start the last-used device monitor or update check.
+        ControlView.Settings => (WorkspaceSection.Settings, () => ShowSettingsTabAsync(4)),
+        ControlView.TimingDevices => (WorkspaceSection.Settings, ShowTimingDevicesAsync),
+        ControlView.TimingReportSettings => (WorkspaceSection.Settings, ShowTimingReportSettingsAsync),
+        _ => throw new ControlException(ControlErrors.Invalid, "Unknown view.")
+    };
 
     private async Task ChangeEventFromClientAsync(EventFileOperation operation, CancellationToken ct)
     {
         await Dispatcher.UIThread.InvokeAsync(async () =>
         {
             ct.ThrowIfCancellationRequested();
-            if (_disposed || _changingSeriesFile || _savingAccess || Requests is null || _viewOperations != 0 ||
-                _deskCommitGate.CurrentCount == 0 || _informationSaveGate.CurrentCount == 0 ||
-                IsDrawBusy || OpenEditors().Any() || _pendingCalendarCompetitions is not null)
-            { throw new ControlException(ControlErrors.Blocked, "Finish the open editor or operation in OpenSkiTime first."); }
-            if (operation.Target.Generation != workspace.Session.Generation) { throw new SeriesConflictException(); }
             var backup = operation.Action == EventFileAction.Backup;
-            if (!backup && !workspace.CanSwitchFileFromClient)
-            { throw new ControlException(ControlErrors.Blocked, "Only the operator can leave Timing or end capture."); }
+            CheckWindowForClient(operation.Target, leaving: !backup);
 
             // The coordinator already owns admission and has lapsed the other previews. Do not
             // try to enter it recursively. This path cannot confirm, discard or flush an open edit.

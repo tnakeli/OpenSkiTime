@@ -23,6 +23,19 @@ Check a change or wait for the operator's decision in OpenSkiTime.
 - `--request-id` (Text, required) The original request UUID.
 - `--seconds` (WholeNumber, optional, min 0, max 40) Seconds to wait. Omit for an immediate check.
 
+## `app.navigate`
+
+Show a view while Timing is closed and the operator is not editing.
+
+**Change** · `openskitime app navigate`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from app.status in this application instance.
+- `--view` (Choice, required, Series / Competitions / Competitors / RaceSetup / Results / TimingReport / PdfFactory / AuditTrail / Settings / TimingDevices / TimingReportSettings) Destination. TimingDevices opens the device signal monitor.
+- `--competition` (Text, optional) Optional race for Results, TimingReport or PdfFactory.
+
 ## `series.edit`
 
 Edit event details. Omitted fields keep their saved values.

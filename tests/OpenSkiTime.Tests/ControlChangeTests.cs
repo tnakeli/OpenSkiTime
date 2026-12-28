@@ -19,6 +19,7 @@ public sealed class ControlChangeTests : IAsyncLifetime
     private ControlHost _host = null!;
     private ChangeRequests _requests = null!;
     private bool _allow;
+    private readonly List<(ControlView View, Guid? Competition)> _views = [];
     private ControlClient Client => new(_root.FullName, "mcp", "Synthetic", "1");
     private string FileName => Path.Combine(_root.FullName, "test.ost");
 
@@ -33,7 +34,8 @@ public sealed class ControlChangeTests : IAsyncLifetime
             ReportStatusService.GetStatus, Access, new ControlFiles(Path.Combine(_root.FullName, "settings"),
                 () => _workspace.FilePath, () => Path.Combine(_root.FullName, "backups")));
         _host = new(_root.FullName, new ControlDispatcher(_workspace, reads, Access,
-            (operation, ct) => operation.Execute(ct)));
+            (operation, ct) => operation.Execute(ct),
+            (view, target, _) => { _views.Add((view, target.CompetitionId)); return Task.CompletedTask; }));
     }
 
     public async ValueTask DisposeAsync()
@@ -104,6 +106,10 @@ public sealed class ControlChangeTests : IAsyncLifetime
         var competition = (await _workspace.ReadAsync()).Competitions.Single();
         Assert.Equal("0034", competition.Values.FisCode);
         Assert.Equal("TEST", competition.Values.Calendar!.TechnicalDelegate!.LastName);
+        await _workspace.ReloadAsync();
+        await Change("app.navigate", new { request_id = Guid.NewGuid(), basis = await Basis("app.status"),
+            view = "TimingReport", race.competition });
+        Assert.Equal((ControlView.TimingReport, competition.Id), Assert.Single(_views));
         await Change("raceinfo.jury", new { request_id = Guid.NewGuid(), basis = await Basis("raceinfo.show", race),
             race.competition, function = "ChiefRace", first_name = "Synthetic", surname = "Example", nation = "fin" });
         await Change("raceinfo.run", new { request_id = Guid.NewGuid(), basis = await Basis("raceinfo.show", race),
@@ -188,6 +194,24 @@ public sealed class ControlChangeTests : IAsyncLifetime
         Assert.Equal(old, _workspace.FilePath);
         Assert.False(await _workspace.RequiresUpgradeAsync(old));
         Assert.Equal(CommandCatalogue.All.Where(c => c.Risk != RiskClass.Read).Select(c => c.Name).Order(), _exercised.Order());
+    }
+
+    [Fact]
+    public async Task NavigationCannotInterruptTimingOrCancelAnUnrelatedApproval()
+    {
+        _allow = true;
+        var replace = new { request_id = Guid.NewGuid(), basis = await Basis("categories.list") };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("categories.defaults", replace, replace.request_id)).Error?.Code);
+        var show = new { request_id = Guid.NewGuid(), basis = await Basis("app.status"), view = "Competitors" };
+        _workspace.Session.TimingVisible = true;
+        Assert.Equal(ControlErrors.Blocked, (await Send("app.navigate", show, show.request_id)).Error?.Code);
+        _workspace.Session.TimingVisible = false;
+        var invalid = show with { view = "Timing" };
+        Assert.Equal(ControlErrors.Invalid, (await Send("app.navigate", invalid, invalid.request_id)).Error?.Code);
+        Assert.Empty(_views);
+        await Change("app.navigate", show);
+        Assert.Equal(ControlView.Competitors, Assert.Single(_views).View);
+        Assert.Equal(replace.request_id, _requests.First!.RequestId);
     }
 
     [Fact]

@@ -1,5 +1,11 @@
 namespace OpenSkiTime.AiControl;
 
+public enum ControlView
+{
+    Series, Competitions, Competitors, RaceSetup, Results, TimingReport, PdfFactory, AuditTrail,
+    Settings, TimingDevices, TimingReportSettings
+}
+
 public static partial class CommandCatalogue
 {
     private static CommandParameter RequestId => new("request_id", ParameterKind.Text,
@@ -13,6 +19,11 @@ public static partial class CommandCatalogue
         yield return new("requests.wait", RiskClass.Read, "Check a change or wait for the operator's decision in OpenSkiTime.",
             Saved, RequestId with { Description = "The original request UUID." },
             new("seconds", ParameterKind.WholeNumber, "Seconds to wait. Omit for an immediate check.") { Minimum = 0, Maximum = 40 });
+
+        yield return new("app.navigate", RiskClass.Change, "Show a view while Timing is closed and the operator is not editing.", Saved,
+            RequestId, Basis("app.status"),
+            new("view", ParameterKind.Choice, "Destination. TimingDevices opens the device signal monitor.") { Required = true, Choices = Enum.GetNames<ControlView>() },
+            s_competition with { Required = false, Description = "Optional race for Results, TimingReport or PdfFactory." });
 
         yield return new("series.edit", RiskClass.Change, "Edit event details. Omitted fields keep their saved values.", Saved,
             [RequestId, Basis("series.show"), new("series", ParameterKind.Text, "Event ID from series.show.") { Required = true },
