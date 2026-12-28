@@ -20,6 +20,7 @@ public sealed class RaceSession
     private Guid? _published;
     private string _operatorText;
     public SessionChanges Changes { get; } = new();
+    public OpenEdits Edits { get; } = new();
 
     internal RaceSession(string accountName)
     {

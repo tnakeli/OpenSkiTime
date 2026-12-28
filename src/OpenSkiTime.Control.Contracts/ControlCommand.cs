@@ -10,7 +10,9 @@ public enum RiskClass
     /// <summary>Waits for the operator, unless the operator turned approvals off.</summary>
     Approval,
     /// <summary>Always waits for the operator.</summary>
-    ApprovalAlways
+    ApprovalAlways,
+    /// <summary>Never available to a client, even when the operator turned approvals off.</summary>
+    ApplicationOnly
 }
 
 public enum ParameterKind { Text, WholeNumber, YesNo, Date, DateTime, Choice }
