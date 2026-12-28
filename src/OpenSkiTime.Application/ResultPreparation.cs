@@ -44,13 +44,4 @@ public sealed partial class SeriesWorkspace
         var second = runCount == 2 ? desk.Revisions.Where(x => x.Plan.RunNumber == 2).OrderByDescending(x => x.Revision).FirstOrDefault() : null;
         return ResultSourceFingerprint.Create(await ReadTimingAsync(first.Id, ct), second is null ? null : await ReadTimingAsync(second.Id, ct));
     }
-
-    public async Task<bool> UsesSimulatedTimingAsync(ApprovedResult approval, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(approval);
-        var listIds = approval.SecondListId is { } second ? new[] { approval.FirstListId, second } : [approval.FirstListId];
-        foreach (var id in listIds)
-        { if (TimingReplay.UsesTraining(await ReadTimingAsync(id, ct))) { return true; } }
-        return false;
-    }
 }

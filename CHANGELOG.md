@@ -18,6 +18,7 @@ This version changes the `.ost` series format to version 6. A file opened in it 
 
 ### Changed
 
+- **Interrupted FIS uploads stay blocked.** Results and Timing report remember an unanswered upload across restarts. After checking with FIS, record the verified outcome in OpenSkiTime before sending the same file again.
 - **OpenSkiTime asks before it upgrades an older event file.** The question names the file and its backup copy. Close the file in other OpenSkiTime windows first: an upgrade stops without changing anything while another window receives times for the file.
 - **Timys are chosen by serial number.** Settings → Timing lists each Timy by model and serial number (for example *Timy3 - 567890*) instead of its USB port. The number is the one printed under the device: a Timy3 reports it itself. An older Timy does not; it is listed by its internal number (*HW_SN*) until you enter the printed one once in **Serial no.** The chosen Timy is found in any USB port, so moving a cable or a loose one no longer loses the choice. Timys chosen by USB port in an earlier version change to their serial number when Settings → Timing is opened with them connected. A Timy that does not report a number is still listed by its USB port.
 - **The Timy firmware version is read from the device** and filled in Settings → Timing devices.

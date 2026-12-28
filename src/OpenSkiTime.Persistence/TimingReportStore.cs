@@ -239,12 +239,18 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
             // The latest revision is exactly this XML for the same timing: it is the revision to use again.
             var newest = await db.Set<ApprovedTimingReportRow>().AsNoTracking().Where(x => x.CompetitionId == request.CompetitionId)
                 .OrderByDescending(x => x.Revision).FirstOrDefaultAsync(ct);
-            if (newest is not null && newest.SourceFingerprint == draft.SourceFingerprint && newest.Xml.AsSpan().SequenceEqual(xml)) { return Approval(newest); }
+            ApprovedTimingReport Use(ApprovedTimingReportRow saved)
+            {
+                var approval = Approval(saved);
+                context.Dispatch?.Bind(approval, draftRevision);
+                return approval;
+            }
+            if (newest is not null && newest.SourceFingerprint == draft.SourceFingerprint && newest.Xml.AsSpan().SequenceEqual(xml)) { return Use(newest); }
             var approved = new ApprovedTimingReportRow { Id = _environment.NewId(), CompetitionId = request.CompetitionId,
                 Revision = (await db.Set<ApprovedTimingReportRow>().Where(x => x.CompetitionId == request.CompetitionId).MaxAsync(x => (int?)x.Revision, ct) ?? 0) + 1,
                 DraftRevision = draftRevision, SourceFingerprint = draft.SourceFingerprint, ApprovedAt = request.At,
                 ApprovedBy = request.ApprovedBy.Trim(), XmlFileName = TimingReportXml.FileName(draft), Xml = xml };
-            db.Add(approved); return Approval(approved);
+            db.Add(approved); return Use(approved);
         }, request.ExpectedSeriesRevision, ct);
         return saved.Value;
         }

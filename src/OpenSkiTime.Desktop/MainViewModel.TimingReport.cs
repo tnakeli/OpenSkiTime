@@ -193,6 +193,7 @@ public sealed partial class MainViewModel
             foreach (var approval in (await workspace.ReadApprovedTimingReportsAsync(competition.Id)).Reverse()) { ReportApprovals.Add(approval); }
             SelectedReportApproval = ReportApprovals.FirstOrDefault();
             ShowReportSubmission(SelectedReportApproval);
+            await RefreshFisHistoryAsync(competition.Id, report: true);
 
             // A and connected auxiliary evidence are projections of the current database,
             // not operator edits that require importing or saving before changing races.
@@ -397,6 +398,7 @@ public sealed partial class MainViewModel
         _reportSaveDelay?.Cancel();
         _reportLoadGeneration++; _reportDraft = null; _reportSaved = null; _reportFile = null;
         ReportEvidence.Clear(); ReportRuns.Clear(); ReportMissed.Clear(); ReportApprovals.Clear();
+        ReportRecovery = null;
         ReportCompetition = null; SelectedReportApproval = null; HasTimingReportEdits = false;
         _reportSubmissionDisplays.Clear(); ReportSubmissionOutcome = null; ReportSubmissionId = ""; ReportXmlSavedNote = ""; IsReportSendConfirmationOpen = false;
         ResetReportImport();

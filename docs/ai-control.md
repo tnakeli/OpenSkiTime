@@ -345,6 +345,7 @@ A milestone number points to the [remaining work](ai-control-plan.md#11-order-of
 | `MainViewModel.RemoveTimingForerunnerCommand` | Remove timing forerunner | `raceinfo.forerunner` | Change | ControlChangeTests |
 | `MainViewModel.RemoveTimingIntermediateCommand` | Remove timing intermediate | `devices.configure` | Change | DesktopWorkflowTests |
 | `MainViewModel.RestartToUpdateCommand` | Restart to update | Excluded because software and driver installation belongs to the operator | — | — |
+| `MainViewModel.ResolveFisSendCommand` | Record a verified FIS outcome | Excluded because only the operator can reconcile an uncertain delivery | — | — |
 | `MainViewModel.RestoreDeskChangeCommand` | Restore desk change | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.RestoreSelectedRowCommand` | Restore selected row | Excluded because the operator owns unsaved edits and dialogs | — | — |
 | `MainViewModel.RetryBackupClockCommand` | Retry backup clock | `timing.reconnect` | Change | DesktopWorkflowTests |

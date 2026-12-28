@@ -24,17 +24,21 @@ internal sealed partial class SqliteSeriesFileSession : ICommandHistory
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            SELECT q.Command, q.ContentHash, q.ConnectionId, e.Event, e.Revision
+            SELECT q.Command, q.ContentHash, q.ConnectionId, e.Event, e.Revision, e.Result
             FROM CommandReceipts q LEFT JOIN ChangeLog e ON e.RequestId = q.RequestId
             WHERE q.RequestId = $request ORDER BY e.Id DESC LIMIT 1
             """;
         command.Parameters.AddWithValue("$request", Key(requestId));
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct)) { return null; }
+        var last = !reader.IsDBNull(3) && Enum.TryParse<RequestEvent>(reader.GetString(3), out var transition)
+            ? transition : RequestEvent.OutcomeUnknown;
         return new(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1),
             !reader.IsDBNull(2) && Guid.TryParse(reader.GetString(2), out var connectionId) ? connectionId : null,
-            !reader.IsDBNull(3) && Enum.TryParse<RequestEvent>(reader.GetString(3), out var transition) ? transition : RequestEvent.OutcomeUnknown,
-            reader.IsDBNull(4) ? null : reader.GetInt64(4));
+            last,
+            reader.IsDBNull(4) ? null : reader.GetInt64(4),
+            last == RequestEvent.ResponseReceived && !reader.IsDBNull(5)
+                ? StoredJson.ReadOptional<FisDeliveryResult>(reader.GetString(5), "FIS delivery result") : null);
     }
 
     // A device operation cannot share a transaction with the journal. Claim a client ID before dispatch, then

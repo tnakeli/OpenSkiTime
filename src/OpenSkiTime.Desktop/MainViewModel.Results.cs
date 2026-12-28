@@ -108,6 +108,7 @@ public sealed partial class MainViewModel
         _reviewedPenalty = null;
         // The XML revision and the FIS answer shown belong to the race being loaded, never to the previous one.
         SelectedResultApproval = null;
+        ResultRecovery = null;
         // No change event when it was already null: show what belongs to this race explicitly.
         ShowRememberedSubmission();
         ResultRows.Clear(); ResultBestClassified.Clear(); ResultBestStarted.Clear(); ResultApprovals.Clear();
@@ -155,6 +156,8 @@ public sealed partial class MainViewModel
             if (load != _resultsLoad) { return; }
             foreach (var approval in approvals.Reverse()) { ResultApprovals.Add(approval); }
             SelectedResultApproval = ResultApprovals.FirstOrDefault();
+            await RefreshFisHistoryAsync(competition.Id, report: false);
+            if (load != _resultsLoad) { return; }
             if (firstData.Sessions.Count == 0 || secondData is { Sessions.Count: 0 })
             { ResultsState = "Timing capture is missing for a run. Complete the race before preparing results."; return; }
             ResultsState = "Checking each starter's result. Check the status bar for details.";

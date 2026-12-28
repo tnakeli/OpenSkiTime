@@ -78,6 +78,12 @@ internal sealed partial class SqliteSeriesFileSession : IResultStore
             { throw new DomainValidationException("A newer start-list revision exists. Review its results first."); }
             if (request.SourceFingerprint != ResultSourceFingerprint.Create(first, second))
             { throw new DomainValidationException("Timing or start-list data changed since review. Reload results before approving."); }
+            ApprovedResult Use(ApprovedResultRow row)
+            {
+                var approval = ToApproval(row);
+                context.Dispatch?.Bind(approval, TimingReplay.UsesTraining(first) || second is not null && TimingReplay.UsesTraining(second));
+                return approval;
+            }
             // The latest revision is exactly this XML for the same timing, penalty and race information: it is the revision to
             // use, and it is returned after the same checks as a new one, so a reused revision is never older than the data.
             var informationJson = request.Information is null ? null : JsonSerializer.Serialize(request.Information);
@@ -86,7 +92,7 @@ internal sealed partial class SqliteSeriesFileSession : IResultStore
             if (latest is not null && latest.SourceFingerprint == request.SourceFingerprint && latest.Xml.AsSpan().SequenceEqual(request.Xml)
                 && latest.CalculatedPenalty == request.CalculatedPenalty && latest.AppliedPenalty == request.AppliedPenalty
                 && latest.InformationJson is not null && latest.InformationJson == informationJson)
-            { return ToApproval(latest); }
+            { return Use(latest); }
             if (request.Information is { } information)
             {
                 var informationRevision = (await db.Set<RaceInformationRow>().Where(x => x.CompetitionId == request.CompetitionId)
@@ -106,7 +112,7 @@ internal sealed partial class SqliteSeriesFileSession : IResultStore
                 InformationJson = request.Information is null ? null : JsonSerializer.Serialize(request.Information)
             };
             db.ApprovedResults.Add(row);
-            return ToApproval(row);
+            return Use(row);
         }, request.ExpectedSeriesRevision, ct);
         return result.Value;
     }

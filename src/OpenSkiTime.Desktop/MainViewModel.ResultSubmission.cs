@@ -122,7 +122,7 @@ public sealed partial class MainViewModel
     // Creates the XML of the current results and stores it as an immutable revision in the event file. When the latest
     // revision is already exactly this XML for the same timing and race information, the event file returns that revision,
     // so sending twice never adds revisions.
-    private async Task<ApprovedResult> EnsureResultsXmlAsync()
+    private async Task<ApprovedResult> EnsureResultsXmlAsync(FisDispatch? send = null)
     {
         if (_resultRace is null || _resultFingerprint is null || ResultsCompetition is null || CurrentSeries is null)
         { throw new DomainValidationException("Reload complete race results first."); }
@@ -142,7 +142,7 @@ public sealed partial class MainViewModel
         var competitionId = ResultsCompetition.Id;
         var path = workspace.FilePath;
         var backup = _automaticBackup;
-        var saved = await workspace.ApproveResultAsync(request, Command());
+        var saved = await workspace.ApproveResultAsync(request, send?.Context ?? Command());
         backup?.RequestBoundary();
         if (workspace.FilePath == path && ResultsCompetition?.Id == competitionId)
         {
@@ -198,10 +198,17 @@ public sealed partial class MainViewModel
         _submissionCancellation = cancellation;
         var mode = test ? "TEST · " + SelectedFisTestScenario.Label.ToLowerInvariant() : "LIVE";
         var key = CurrentSubmissionKey;
+        var competition = ResultsCompetition?.Id;
         try
         {
+            using var send = workspace.BeginFisSend(Command(), test ? SelectedFisTestScenario.Scenario : null);
             ApprovedResult approval;
-            try { approval = await EnsureResultsXmlAsync(); }
+            try { approval = await EnsureResultsXmlAsync(send); }
+            catch (FisSendBlockedException ex)
+            {
+                Publish(key, FisUploadOutcomes.Blocked(ex, test, mode));
+                return;
+            }
             catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or SeriesConflictException or IOException)
             {
                 var message = ex is DomainValidationException or SeriesFileException or SeriesConflictException ? ex.Message
@@ -209,22 +216,26 @@ public sealed partial class MainViewModel
                 Publish(key, FisUploadOutcomes.Notice(FisUploadTone.Error, "XML not created", message, "Nothing was sent to FIS.", test, mode, "", ""));
                 return;
             }
-            key = (workspace.FilePath, approval.Id);
+            key = (key.Item1, approval.Id);
             // Practice timing (simulator or replay) never becomes official results; a test upload is still allowed.
-            if (!test && await workspace.UsesSimulatedTimingAsync(approval))
+            if (send.BlockedBySimulation)
             {
                 Publish(key, FisUploadOutcomes.Notice(FisUploadTone.Error, "Simulation timing", "These results come from simulator or replay timing, which cannot be sent to FIS as official results.",
                     "Nothing was sent to FIS. Use a test upload to try the XML.", test, mode, "", ""));
                 return;
             }
-            await SendXmlToFisAsync(approval.XmlFileName, approval.Xml, test, mode, outcome => Publish(key, outcome), null, cancellation.Token);
+            await SendXmlToFisAsync(send, mode, outcome => Publish(key, outcome), null, cancellation.Token);
         }
-        catch (Exception ex) when (ex is DomainValidationException or FisSubmissionException or SeriesFileException or IOException or HttpRequestException
+        catch (Exception ex) when (ex is DomainValidationException or FisSubmissionException or SeriesFileException or SeriesConflictException or IOException or HttpRequestException
             or OperationCanceledException or PlatformNotSupportedException or ArgumentException)
         {
             Publish(key, FisUploadOutcomes.FailureOutcome(ex, test, mode, _submissionDisplays.GetValueOrDefault(key).Id ?? "", ResultSubmissionOutcome?.FileName ?? ""));
         }
-        finally { _submissionCancellation = null; IsSubmissionBusy = false; _submissionOperations--; TryDisposeSubmissionClient(); }
+        finally
+        {
+            _submissionCancellation = null; IsSubmissionBusy = false; _submissionOperations--; TryDisposeSubmissionClient();
+            if (competition is { } id && key.Item1 == workspace.FilePath) { await RefreshFisHistoryAsync(id, report: false); }
+        }
     }
 
     [RelayCommand]
@@ -261,14 +272,15 @@ public sealed partial class MainViewModel
 
     // The XML of any FIS view goes out through here: the stored bytes in normal mode, the simulation copy in test mode.
     // Every state is published; a persisted answer is handed to the caller (the Timing report keeps its answers).
-    private async Task SendXmlToFisAsync(string fileName, byte[] xml, bool test, string mode, Action<FisUploadOutcome> publish,
+    private async Task SendXmlToFisAsync(FisDispatch send, string mode, Action<FisUploadOutcome> publish,
         Func<FisSubmissionResponse, Task>? persist, CancellationToken ct)
     {
-        var payload = test ? FisTestPayloads.Prepare(fileName, xml, SelectedFisTestScenario.Scenario) : new FisTestPayload(fileName, xml, null, null);
+        var payload = send.Delivery ?? throw new SeriesConflictException();
+        var test = payload.Test;
         publish(FisUploadOutcomes.Notice(FisUploadTone.Progress, test ? "Sending test upload…" : "Sending to FIS…", "Waiting for the answer from FIS.", "", test, mode, "", payload.FileName));
         _submissionClient ??= new(_submissionHttp);
         var token = _fisStore.ReadMemberToken() ?? "";
-        var response = await _submissionClient.UploadAsync(payload.FileName, payload.Xml, token, test, ct);
+        var response = await send.SendAsync(_submissionClient, token, ct);
         // The mode an upload was sent in belongs to its submission id for as long as the program runs.
         _confirmedModes[response.Submission.Uuid] = test;
         await FollowFisSubmissionAsync(_submissionClient, token, response, mode, payload.FileName, publish, persist, ct);

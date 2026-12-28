@@ -12,9 +12,9 @@ namespace OpenSkiTime.Integrations;
 /// FIS; with testMode FIS validates the file and stores nothing. Callers choose the mode explicitly: the overloads
 /// without a mode are test only.
 /// </summary>
-public sealed class FisResultSubmissionClient(HttpClient client, TimeProvider? timeProvider = null) : IDisposable
+public sealed class FisResultSubmissionClient(HttpClient client, TimeProvider? timeProvider = null) : IFisSubmission, IDisposable
 {
-    private const string BaseUrl = "https://profile.fis-ski.com/api/results/competition-files/";
+    private const string BaseUrl = FisDispatch.BaseUrl;
     private static readonly JsonSerializerOptions s_json = new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -194,7 +194,7 @@ public sealed class FisResultSubmissionClient(HttpClient client, TimeProvider? t
             >= HttpStatusCode.InternalServerError => (FisSubmissionFailure.Server, $"FIS could not process the request (HTTP {(int)status})."),
             _ => (FisSubmissionFailure.Other, $"FIS request failed (HTTP {(int)status})."),
         };
-        return new(message2, text, post && (int)status >= 500, kind, existing, details);
+        return new(message2, text, post && (kind is FisSubmissionFailure.Server or FisSubmissionFailure.Other), kind, existing, details);
     }
 
     private const string ScopeMessage = "The FIS token lacks competition file permissions. Enable both scopes: Submit competition files and results, and Read submitted competition files and their processing status.";

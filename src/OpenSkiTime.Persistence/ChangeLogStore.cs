@@ -93,6 +93,11 @@ internal sealed partial class SqliteSeriesFileSession
             var result = await change(db);
             await db.SaveChangesAsync(ct);
             await RecordAsync(db, kind.ToString(), context, log, ct);
+            if (context.Dispatch is { BlockedBySimulation: false } send)
+            {
+                var delivery = send.Delivery ?? throw new SeriesConflictException();
+                await StartFisSendAsync(db, context, delivery, _environment.Clock.GetUtcNow(), ct);
+            }
             return result;
         }, ct, refused, committing, SessionChanges.Affected(kind));
     }

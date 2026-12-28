@@ -43,6 +43,12 @@ public sealed record FisTestScenarioChoice(FisUploadTestScenario Scenario, strin
 
 public static class FisUploadOutcomes
 {
+    public static FisUploadOutcome Blocked(FisSendBlockedException ex, bool test, string mode)
+    {
+        ArgumentNullException.ThrowIfNull(ex);
+        return Notice(FisUploadTone.Warning, "Previous upload unresolved", ex.Message, "No new upload was made.", test, mode, "", "");
+    }
+
     public static FisUploadOutcome Notice(FisUploadTone tone, string title, string detail, string hint, bool test, string mode, string id, string fileName,
         IReadOnlyList<string>? problems = null, string raw = "")
         => new(tone, title, detail, hint, test, mode, id, fileName, DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture), "", [], problems ?? [], raw);

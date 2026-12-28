@@ -131,6 +131,7 @@
          </StackPanel>
         </Border>
 
+        <local:FisRecoveryView DataContext="{Binding ReportRecovery}" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}"/>
         <local:FisTestModeCard IsVisible="{Binding IsReportFis}"/>
 
         <Expander Header="Check an earlier submission" HorizontalAlignment="Stretch" IsVisible="{Binding IsReportFis}">

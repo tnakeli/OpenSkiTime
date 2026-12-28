@@ -136,6 +136,11 @@ public partial class DesktopWorkflowTests
             var call = Assert.Single(handler.Calls);
             var approved = Assert.Single(await f.Workspace.ReadApprovedTimingReportsAsync(f.CompetitionId));
             Assert.Equal(approved.Xml, call.File!.Where(b => b != (byte)13).ToArray());
+            var send = Assert.Single(await f.Workspace.ReadFisSendsAsync(f.CompetitionId));
+            Assert.Equal(approved.Id, send.Delivery.ApprovalId);
+            Assert.Equal(approved.DraftRevision, send.Delivery.DraftRevision);
+            Assert.Equal(RequestEvent.ResponseReceived, send.Last);
+            Assert.True(send.Result!.Test);
             Assert.Equal((before.Audit, before.Drafts, 1), await ExtraImpulseStateAsync(f));
             Assert.False(vm.ReportSubmissionOutcome!.IsError, vm.ReportSubmissionOutcome.Title);
             Assert.False(vm.IsReportBusy); Assert.False(vm.IsReportSubmitting);

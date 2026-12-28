@@ -339,7 +339,9 @@ public sealed partial class SeriesWorkspace(ISeriesFileStore store, ITimingDecod
         => WithSessionAsync(async session =>
         {
             CheckTarget(context);
+            context.Dispatch?.Check(context, Session);
             var result = await change(session);
+            context.Dispatch?.Committed();
             // An outside edit must never lend its revision to an older form on screen. The view takes
             // over the new revision only after it has seen the changed fields.
             if (context.Target is null) { Session.Saved(expectedRevision, expectedRevision + 1, details?.Invoke(result)); }
