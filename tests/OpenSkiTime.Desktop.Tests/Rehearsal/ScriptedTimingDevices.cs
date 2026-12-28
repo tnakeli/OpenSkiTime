@@ -37,13 +37,20 @@ internal sealed class ScriptedTimingDevices : IDisposable
     }
 
     /// <summary>Printed records follow each other in about 33 ms, as a Timy sends them.</summary>
-    public async Task SendAsync(string device, DateOnly day, string at, IReadOnlyList<string> packets)
+    public async Task SendAsync(string device, DateOnly day, string at, IReadOnlyList<string> packets, bool waitForProcessing = false)
     {
         if (!_open.TryGetValue(UsbId(device), out var source) || source.Receive is not { } receive)
         { throw new InvalidOperationException($"The application is not listening to device {device}."); }
         var received = new DateTimeOffset(day.ToDateTime(TimeOnly.Parse(at, CultureInfo.InvariantCulture)), s_offset);
         for (var i = 0; i < packets.Count; i++)
-        { await receive(new("alge-timy-sdk/v1", "Timy:1", "1", Encoding.UTF8.GetBytes(Envelope(packets[i])), received.AddMilliseconds(33 * i))); }
+        {
+            // Only step-by-step replay waits for the writer. Keep benchmark bursts and input during switches asynchronous.
+            var last = waitForProcessing && i == packets.Count - 1
+                ? new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) : null;
+            await receive(new("alge-timy-sdk/v1", "Timy:1", "1", Encoding.UTF8.GetBytes(Envelope(packets[i])), received.AddMilliseconds(33 * i))
+                { Processed = last });
+            if (last is not null) { await last.Task.WaitAsync(TimeSpan.FromSeconds(30)); }
+        }
     }
 
     private sealed class Source(ScriptedTimingDevices owner, string id) : ITimingSource, IOrderedTimingSource
