@@ -114,7 +114,27 @@ public static class DrawPlanning
         return classes;
     }
 
-    public static StartListPlan FirstRun(CompetitionDetails competition, CompetitorDeskDetails desk, Gender? field,
+    /// <summary>Allocate the actual seeds only at draw time. A block redraw keeps every other saved seed.</summary>
+    public static StartListPlan Draw(CompetitionDetails competition, CompetitorDeskDetails desk, Gender? field,
+        DrawOptions options, RaceEnvironment environment, StartOrderSetup? setup = null, int? redrawBlock = null)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        if (redrawBlock is { } number && (setup is null || number < 1 || number > setup.Blocks.Count))
+        { throw new DomainValidationException("Choose a block from the current draw."); }
+        if (setup is null) { return FirstRun(competition, desk, field, options, environment.NewDrawSeed()); }
+        var blocks = setup.Blocks.ToArray();
+        for (var i = 0; i < blocks.Length; i++)
+        {
+            if (redrawBlock is null || redrawBlock != i + 1 && blocks[i].Seed.Length == 0)
+            { blocks[i] = blocks[i] with { Seed = environment.NewDrawSeed() }; }
+        }
+        // On a partial redraw, fill newly added classes first, just as on the original desktop.
+        if (redrawBlock is { } selected)
+        { blocks[selected - 1] = blocks[selected - 1] with { Seed = environment.NewDrawSeed() }; }
+        return FirstRun(competition, desk, field, options, "", new(blocks));
+    }
+
+    internal static StartListPlan FirstRun(CompetitionDetails competition, CompetitorDeskDetails desk, Gender? field,
         DrawOptions options, string seed, StartOrderSetup? setup = null)
     {
         ArgumentNullException.ThrowIfNull(competition);
@@ -149,10 +169,38 @@ public static class DrawPlanning
         return old is null ? new(plan, [], []) : LaterRunSource.ReplayMoves(plan, old.Plan);
     }
 
+    public static SaveStartList Edit(StartListRevision list, StartListChange change, long revision, string user,
+        string reason, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(reason);
+        var plan = change.Kind == StartListChangeKind.Move ? FisStartOrder.ApplyNewMove(list.Plan, change) : FisStartOrder.Apply(list.Plan, change);
+        return new(plan, revision, user, reason.Length > 200 ? reason[..200] : reason, change.Jury?.At ?? at, list.SourceTimingVersion);
+    }
+
+    public static IReadOnlySet<Guid> EqualPoints(StartListPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        if (plan.RunNumber != 1) { return new HashSet<Guid>(); }
+        return plan.Setup is not { } setup ? FisStartOrder.EqualPointsCompetitors(plan.Entries)
+            : plan.Entries.GroupBy(x => x.Entrant.Class, StringComparer.OrdinalIgnoreCase)
+                .Where(g => setup.BlockOf(g.Key)?.FirstRun.Kind == FirstRunKind.ByPoints)
+                .SelectMany(g => FisStartOrder.EqualPointsCompetitors(g)).ToHashSet();
+    }
+
+    public static IReadOnlyList<int>? SkippedBibs(string text) => FisStartOrder.ParseBibList(text) is { Count: > 0 } bibs ? bibs : null;
+
+    public static (int Automatic, int First, int Last) BibRange(int next, int start, int count, IReadOnlyCollection<int> skipped)
+    {
+        var bibs = FisStartOrder.Bibs(start, skipped, count);
+        return (FisStartOrder.Bibs(next, skipped, 1)[0], bibs[0], bibs[^1]);
+    }
+
     public static StartListChange AssignBibs(int firstBib, string skippedText)
     {
         ArgumentNullException.ThrowIfNull(skippedText);
-        var skipped = FisStartOrder.ParseBibList(skippedText) is { Count: > 0 } bibs ? bibs : null;
+        var skipped = SkippedBibs(skippedText);
         var reason = $"Bibs assigned from {firstBib}" + (skipped is null ? "" : $", skipping {skippedText.Trim()}");
         if (reason.Length > 200) { reason = reason[..197] + "..."; }
         return new(StartListChangeKind.AssignBibs, reason, FirstBib: firstBib, SkippedBibs: skipped);

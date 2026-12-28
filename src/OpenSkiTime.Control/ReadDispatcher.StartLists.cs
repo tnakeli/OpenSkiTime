@@ -185,8 +185,7 @@ public sealed partial class ReadDispatcher
             change = DrawPlanning.AssignBibs(args.Number("first_bib")!.Value, SkippedBibs(args) ?? "");
             reason = change.Reason;
         }
-        var plan = change.Kind == StartListChangeKind.Move ? FisStartOrder.ApplyNewMove(list.Plan, change) : FisStartOrder.Apply(list.Plan, change);
-        var save = new SaveStartList(plan, race.Series.Revision, user, reason.Length > 200 ? reason[..200] : reason, at, list.SourceTimingVersion);
+        var save = DrawPlanning.Edit(list, change, race.Series.Revision, user, reason, at);
         return new(new(generation, race.Series.Id, id, run), command.Risk, "Change start list", reason,
             ReadQuery.Digest(new { basis, change }), new(EditorKind.StartList, Competition: id),
             (context, token) => workspace.SaveStartListAsync(save, context, token));

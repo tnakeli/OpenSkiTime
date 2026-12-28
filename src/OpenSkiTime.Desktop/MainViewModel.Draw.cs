@@ -63,7 +63,6 @@ public sealed partial class MainViewModel
     private int _drawLoad;
     private bool _settingDraw;
     private bool _autoDrawField = true;
-    private bool _keepDrawSeeds;
     private bool _drawSetupEdited;
     private bool HasDrawDraft => HasUnsavedRunInput || IsDrawSection && (_drawSetupEdited ||
         DrawMoveToPosition.Length > 0 || DrawMoveReason.Length > 0 || DrawMoveJuryReference.Length > 0 || DrawMoveOperator.Length > 0);
@@ -391,11 +390,7 @@ public sealed partial class MainViewModel
         {
             var sourceTimes = revision.Plan.SourceResults.ToDictionary(x => x.CompetitorId, x => x.Hundredths);
             // Points decide the Run 1 draw only; Run 2 follows Run 1 results.
-            var equalPoints = revision.Plan.RunNumber != 1 ? new HashSet<Guid>()
-                : revision.Plan.Setup is not { } setup ? FisStartOrder.EqualPointsCompetitors(revision.Plan.Entries)
-                : revision.Plan.Entries.GroupBy(x => x.Entrant.Class, StringComparer.OrdinalIgnoreCase)
-                    .Where(g => setup.BlockOf(g.Key)?.FirstRun.Kind == FirstRunKind.ByPoints)
-                    .SelectMany(g => FisStartOrder.EqualPointsCompetitors(g)).ToHashSet();
+            var equalPoints = DrawPlanning.EqualPoints(revision.Plan);
             foreach (var entry in revision.Plan.Entries)
             {
                 DrawEntries.Add(entry);
@@ -463,20 +458,21 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
-    private async Task PrepareDrawAsync()
+    private Task PrepareDrawAsync() => PrepareDrawCoreAsync(null);
+
+    private async Task PrepareDrawCoreAsync(int? redrawBlock)
     {
         if (DrawBlockReason is { Length: > 0 } reason) { SetStatus(reason, error: true); return; }
         if (DrawCompetition is not { } competition || _drawDesk is null) { return; }
-        // Draw block again has already asked (and set the flag); replacing an existing Run 1 list asks here.
-        if (DrawRun == 1 && DrawRevision is not null && !_keepDrawSeeds && !await dialogs.ConfirmRedrawAsync()) { return; }
+        // Draw block again has already asked about the selected block.
+        if (DrawRun == 1 && DrawRevision is not null && redrawBlock is null && !await dialogs.ConfirmRedrawAsync()) { return; }
         IsDrawBusy = true;
         await GuardAsync(async () =>
         {
             EnsureDeskClean(includeDrawInput: false);
             if (IsFlexDraw)
             {
-                var keep = _keepDrawSeeds; _keepDrawSeeds = false;
-                await PrepareFlexDrawAsync(competition, !keep);
+                await PrepareFlexDrawAsync(competition, redrawBlock);
                 return;
             }
             StartListPlan plan;
@@ -485,8 +481,8 @@ public sealed partial class MainViewModel
                 // The draw uses the FIS points saved in the series, so it does not depend on this computer's downloaded list.
                 var desk = await workspace.ReadCompetitorDeskAsync();
                 if (desk.Revision != _drawDesk.SeriesRevision) { throw new SeriesConflictException(); }
-                plan = DrawPlanning.FirstRun(competition, desk, _drawGender,
-                    new(FirstDrawGroup, 30, DrawFirstBib, SkippedBibsOrNull()), workspace.Environment.NewDrawSeed());
+                plan = DrawPlanning.Draw(competition, desk, _drawGender,
+                    new(FirstDrawGroup, 30, DrawFirstBib, SkippedBibs(DrawSkippedBibsText)), workspace.Environment);
             }
             else
             {
@@ -513,8 +509,6 @@ public sealed partial class MainViewModel
         throw new DomainValidationException("These manual moves no longer apply to the recreated start order and would be dropped: "
             + string.Join("; ", replay.Unreplayable) + ". Create the start list again to confirm, then make them again if needed.");
     }
-
-    private IReadOnlyList<int>? SkippedBibsOrNull() => FisStartOrder.ParseBibList(DrawSkippedBibsText) is { Count: > 0 } bibs ? bibs : null;
 
     // Assigns bibs again in the current start order from the first bib, leaving out the skipped bibs.
     [RelayCommand]
@@ -554,9 +548,8 @@ public sealed partial class MainViewModel
             if (HasUnsavedRunInput)
             { throw new DomainValidationException("Create the start list to apply the changed Run 1 results or reversal, or discard them, before editing the start order."); }
             EnsureDeskClean(includeDrawInput: false);
-            var plan = change.Kind == StartListChangeKind.Move ? FisStartOrder.ApplyNewMove(revision.Plan, change) : FisStartOrder.Apply(revision.Plan, change);
-            await workspace.SaveStartListAsync(new(plan, _drawDesk.SeriesRevision, Operator,
-                revisionReason.Length > 200 ? revisionReason[..200] : revisionReason, change.Jury?.At ?? Clock.GetUtcNow(), revision.SourceTimingVersion), Command());
+            var save = DrawPlanning.Edit(revision, change, _drawDesk.SeriesRevision, Operator, revisionReason, change.Jury?.At ?? Clock.GetUtcNow());
+            await workspace.SaveStartListAsync(save, Command());
             if (change.Kind == StartListChangeKind.Move) { DrawMoveToPosition = string.Empty; DrawMoveReason = string.Empty; DrawMoveJuryReference = string.Empty; DrawMoveOperator = string.Empty; }
             await LoadDrawAsync();
             SetStatus($"Start list saved · {revisionReason}");

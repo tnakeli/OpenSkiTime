@@ -24,7 +24,7 @@ public sealed partial class DrawBlockRow : ObservableObject
     }
 
     public IReadOnlyList<string> Classes { get; }
-    public string Seed { get; set; }
+    public string Seed { get; }
     public int Starters { get; }
     public string ClassesText => string.Join(" + ", Classes);
     [ObservableProperty] private int _order;
@@ -178,7 +178,7 @@ public sealed partial class MainViewModel
     private void RecomputeDrawBibs()
     {
         IReadOnlyCollection<int> skipped;
-        try { skipped = FisStartOrder.ParseBibList(DrawSkippedBibsText); }
+        try { skipped = SkippedBibs(DrawSkippedBibsText) ?? []; }
         catch (DomainValidationException) { skipped = []; }
         var next = Math.Max(1, DrawFirstBib);
         foreach (var row in DrawBlocks)
@@ -193,10 +193,10 @@ public sealed partial class MainViewModel
             }
             try
             {
-                var bibs = FisStartOrder.Bibs(start, skipped, row.Starters);
-                row.AutoFirstBib = FisStartOrder.Bibs(next, skipped, 1)[0].ToString(CultureInfo.InvariantCulture);
-                row.BibRange = row.BibConflict ? $"{bibs[0]}–{bibs[^1]} overlaps" : $"{bibs[0]}–{bibs[^1]}";
-                next = Math.Max(next, bibs[^1] + 1);
+                var range = DrawPlanning.BibRange(next, start, row.Starters, skipped);
+                row.AutoFirstBib = range.Automatic.ToString(CultureInfo.InvariantCulture);
+                row.BibRange = row.BibConflict ? $"{range.First}–{range.Last} overlaps" : $"{range.First}–{range.Last}";
+                next = Math.Max(next, range.Last + 1);
             }
             catch (DomainValidationException) { row.AutoFirstBib = string.Empty; row.BibRange = "Over 99999"; row.BibConflict = true; }
         }
@@ -244,37 +244,20 @@ public sealed partial class MainViewModel
         if (DrawRun != 1 || DrawRevision is null) { SetStatus("Draw the first run before drawing one block again.", error: true); return; }
         if (DrawBlockReason is { Length: > 0 } reason) { SetStatus(reason, error: true); return; }
         if (!await dialogs.ConfirmRedrawBlockAsync()) { return; }
-        foreach (var other in DrawBlocks.Where(x => !ReferenceEquals(x, row)).Where(x => x.Seed.Length == 0)) { other.Seed = NewDrawSeed(); }
-        row.Seed = NewDrawSeed();
-        _keepDrawSeeds = true;
-        // The flag only tells PrepareDrawAsync that this block redraw has already asked; it never outlives this call.
-        try { await PrepareDrawAsync(); }
-        finally { _keepDrawSeeds = false; }
+        var index = DrawBlocks.IndexOf(row);
+        if (index >= 0) { await PrepareDrawCoreAsync(index + 1); }
     }
 
-    private string NewDrawSeed() => workspace.Environment.NewDrawSeed();
-
-    private StartOrderSetup ReadDrawSetup(bool newSeeds)
-    {
-        var blocks = new List<StartBlock>();
-        foreach (var row in DrawBlocks)
-        {
-            if (newSeeds || (DrawRun == 1 && row.Seed.Length == 0)) { row.Seed = NewDrawSeed(); }
-            blocks.Add(row.ToBlock());
-        }
-        return new(blocks);
-    }
-
-    private async Task PrepareFlexDrawAsync(CompetitionDetails competition, bool drawAllAgain)
+    private async Task PrepareFlexDrawAsync(CompetitionDetails competition, int? redrawBlock)
     {
         var desk = await workspace.ReadCompetitorDeskAsync();
         if (desk.Revision != _drawDesk!.SeriesRevision) { throw new SeriesConflictException(); }
-        var setup = ReadDrawSetup(drawAllAgain && DrawRun == 1);
+        var setup = new StartOrderSetup(DrawBlocks.Select(row => row.ToBlock()).ToArray());
         StartListPlan plan;
         if (DrawRun == 1)
         {
-            plan = DrawPlanning.FirstRun(competition, desk, DrawFieldGender,
-                new(15, 30, DrawFirstBib, SkippedBibsOrNull()), "", setup);
+            plan = DrawPlanning.Draw(competition, desk, DrawFieldGender,
+                new(15, 30, DrawFirstBib, SkippedBibs(DrawSkippedBibsText)), workspace.Environment, setup, redrawBlock);
         }
         else
         {

@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.AiControl;
 using OpenSkiTime.Desktop;
@@ -9,6 +11,40 @@ namespace OpenSkiTime.Tests;
 
 public sealed class ControlInventoryTests
 {
+    // Keep shrinking the remaining calls as late entries, timing, results and reports move into Application.
+    // Inspect the built assemblies so a static import or a fully qualified method name cannot hide a new call.
+    [Fact]
+    public void RaceDecisionsAndDrawSeedsStayOutOfPresentationAndTransport()
+    {
+        Assert.Equal([
+            "FisResultXml.Create", "FisResultXml.FileName",
+            "FisStartOrder.DefaultLateBib", "FisStartOrder.DefaultLatePosition",
+            "TimingReplay.HasInput", "TimingReplay.HasSourceTiming", "TimingReplay.HasTrainingInput",
+            "TimingReplay.InputVersion", "TimingReplay.Restore", "TimingReplay.UsesTraining"
+        ], RaceCalls(typeof(MainViewModel).Assembly));
+        // ReadDispatcher creates a per-instance key to authenticate audit references.
+        Assert.Equal(["RandomNumberGenerator.GetBytes", "TimingReplay.UsesTraining"], RaceCalls(typeof(ControlHost).Assembly));
+    }
+
+    private static string[] RaceCalls(Assembly assembly)
+    {
+        using var stream = File.OpenRead(assembly.Location);
+        using var pe = new PEReader(stream);
+        var metadata = pe.GetMetadataReader();
+        var calls = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var handle in metadata.MemberReferences)
+        {
+            var member = metadata.GetMemberReference(handle);
+            if (member.Parent.Kind != HandleKind.TypeReference) { continue; }
+            var type = metadata.GetString(metadata.GetTypeReference((TypeReferenceHandle)member.Parent).Name);
+            var method = metadata.GetString(member.Name);
+            if (type is "FisStartOrder" or "FlexStartOrder" or "TimingReplay" or "FisResultXml" or "Random" or "RandomNumberGenerator"
+                || type == "RaceEnvironment" && method == "get_NewDrawSeed")
+            { calls.Add(type + "." + method); }
+        }
+        return [.. calls];
+    }
+
     // Inspect the compiled properties so multiline attributes, partial classes and hand-written
     // commands (for example PDF rows) are checked in exactly the same way.
     private static IEnumerable<string> Commands(Assembly assembly) =>
@@ -34,7 +70,7 @@ public sealed class ControlInventoryTests
             Assert.True(action.Length > 0 && seen.Add(action) && cells[2].Length > 0, line);
             if (!action.StartsWith("UI/", StringComparison.Ordinal)) { documented.Add(action); }
             var decision = cells[3].Trim('`');
-            if (decision is "Milestone 3a" or "Milestone 3b" or "Milestone 4" or "Milestone 5b" or
+            if (decision is "Milestone 5b" or
                 "Milestone 6a" or "Milestone 6b" or "Milestone 6c" or "Milestone 6d") { continue; }
             if (decision.StartsWith("Excluded ", StringComparison.Ordinal))
             {

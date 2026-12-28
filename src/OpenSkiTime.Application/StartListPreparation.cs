@@ -116,9 +116,7 @@ public sealed record StartListPreparation(CompetitionDetails Competition, StartL
         var plan = Checked;
         if (plan.RunNumber == 1)
         {
-            var setup = plan.Setup is { } blocks ? new StartOrderSetup(blocks.Blocks.Select((b, i) =>
-                RedrawBlock is { } selected && selected != i + 1 ? b : b with { Seed = environment.NewDrawSeed() }).ToArray()) : null;
-            plan = DrawPlanning.FirstRun(Competition, desk, plan.Gender, plan.Options, setup is null ? environment.NewDrawSeed() : "", setup);
+            plan = DrawPlanning.Draw(Competition, desk, plan.Gender, plan.Options, environment, plan.Setup, RedrawBlock);
         }
         return new(plan, desk.Revision, user, DrawPlanning.Reason(plan.RunNumber, Current), environment.Clock.GetUtcNow(), TimingVersion);
     }
