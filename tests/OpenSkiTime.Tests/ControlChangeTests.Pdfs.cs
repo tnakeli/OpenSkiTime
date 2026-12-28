@@ -101,7 +101,16 @@ public sealed partial class ControlChangeTests
         Assert.Empty((await _workspace.ReadPdfFactoryAsync()).Reports);
         await File.WriteAllBytesAsync(path, bytes);
         var written = File.GetLastWriteTimeUtc(path);
+        var lease = path + ".generation.lock";
+        await File.WriteAllTextAsync(lease, "unrelated");
+        Assert.Equal(ControlErrors.Incomplete, (await Send("pdf.generate", args, args.request_id)).Error?.Code);
+        Assert.Equal("unrelated", await File.ReadAllTextAsync(lease));
+        using (File.Open(lease, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal(ControlErrors.Incomplete, (await Send("pdf.generate", args, args.request_id)).Error?.Code);
+        }
         await Change("pdf.generate", args);
+        Assert.False(File.Exists(lease));
         Assert.Equal(written, File.GetLastWriteTimeUtc(path));
         Assert.Equal(args.report, Assert.Single((await _workspace.ReadPdfFactoryAsync()).Reports).ReportId);
     }

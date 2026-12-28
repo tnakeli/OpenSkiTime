@@ -162,7 +162,7 @@ public sealed partial class MainViewModel
             var rows = await Task.Run(() => ReportCatalog.GetAvailableReports(source).Select(d => (Descriptor: d, Status: ReportStatusService.GetStatus(source, d))).ToArray());
             if (load != _pdfLoad || workspace.FilePath != source.FilePath ||
                 keepEdits && (!ReferenceEquals(shown, _shownPdfSettings) || !IsPdfFactorySection || IsPdfBusy ||
-                    CurrentPdfProfile() != _pdfProfile)) { return; }
+                    HasPdfEdits)) { return; }
             _shownPdfSettings = source.Settings;
             _pdfProfile = source.Settings.Profile;
             PdfTopMargin = _pdfProfile.TopMm; PdfBottomMargin = _pdfProfile.BottomMm;

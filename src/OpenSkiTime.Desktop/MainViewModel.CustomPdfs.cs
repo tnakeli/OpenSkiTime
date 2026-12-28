@@ -60,11 +60,26 @@ public sealed partial class MainViewModel
     [ObservableProperty] private CustomPdfScopeChoice? _selectedCustomPdfScope;
     [ObservableProperty] private string _customPdfNotice = "";
 
+    private bool HasPdfEdits => CurrentPdfProfile() != _pdfProfile || CustomPdfTitle.Length != 0 ||
+        CustomPdfs.Any(row => row.PendingTitle != row.Title || row.ConfirmingRemove);
+
+    private void CustomPdfRowChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(CustomPdfRow.PendingTitle) or nameof(CustomPdfRow.ConfirmingRemove))
+        { PublishOpenEdits(); }
+    }
+
+    private void ClearCustomPdfRows()
+    {
+        foreach (var row in CustomPdfs) { row.PropertyChanged -= CustomPdfRowChanged; }
+        CustomPdfs.Clear();
+    }
+
     /// <summary>Forgets everything shown for the previous series file, so no stale row or notice can act on another file.</summary>
     private void ClearCustomPdfs()
     {
         _customPdfFile = null;
-        CustomPdfs.Clear();
+        ClearCustomPdfRows();
         CustomPdfScopes.Clear();
         SelectedCustomPdfScope = null;
         CustomPdfTitle = "";
@@ -80,14 +95,17 @@ public sealed partial class MainViewModel
         CustomPdfScopes.Clear();
         foreach (var choice in choices) { CustomPdfScopes.Add(choice); }
         SelectedCustomPdfScope = CustomPdfScopes.FirstOrDefault(x => x == selectedBefore) ?? CustomPdfScopes[0];
-        CustomPdfs.Clear();
+        ClearCustomPdfRows();
         foreach (var info in settings.CustomPdfs)
         {
             var label = info.Scope == CustomPdfScope.Series ? "Whole series"
                 : Competitions.FirstOrDefault(x => x.Id == info.CompetitionId)?.Values.ShortLabel ?? "Unknown competition";
-            CustomPdfs.Add(new(info, label, row => RenameCustomPdfAsync(file, row), row => OpenCustomPdf(file, row),
-                row => RemoveCustomPdfAsync(file, row), row => ToggleCustomPdfLiveAsync(file, row)));
+            var item = new CustomPdfRow(info, label, row => RenameCustomPdfAsync(file, row), row => OpenCustomPdf(file, row),
+                row => RemoveCustomPdfAsync(file, row), row => ToggleCustomPdfLiveAsync(file, row));
+            item.PropertyChanged += CustomPdfRowChanged;
+            CustomPdfs.Add(item);
         }
+        PublishOpenEdits();
     }
 
     /// <summary>Checks the title before the file picker opens, so the operator does not choose a file first and lose it to a missing title.</summary>

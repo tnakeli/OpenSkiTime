@@ -11,6 +11,7 @@ public sealed partial class MainViewModel
 {
     private DispatcherTimer? _changesTimer;
     private long _seenChanges;
+    private bool _pdfRefreshPending;
     private bool _readingChanges;
     private bool _disposed;
     private bool _applyingSavedData;
@@ -115,7 +116,7 @@ public sealed partial class MainViewModel
         if (HasDrawDraft || IsDrawBusy) { yield return new(EditorKind.StartList, Competition: DrawCompetition?.Id); }
         if (HasTimingReportEdits || IsReportBusy || ReportImportPreview.Count > 0)
         { yield return new(EditorKind.TimingReport, Competition: _reportDraft?.CompetitionId); }
-        if (IsPdfBusy || IsPdfFactorySection && CurrentPdfProfile() != _pdfProfile) { yield return new(EditorKind.Pdf); }
+        if (IsPdfBusy || IsPdfFactorySection && HasPdfEdits) { yield return new(EditorKind.Pdf); }
         foreach (var key in _pendingInformation.Keys.Concat(_informationErrors.Keys).Where(x => x.Item1 == workspace.FilePath))
         { yield return new(EditorKind.RaceInformation, Competition: key.Item2); }
         if (IsTimingDevicesOpen) { yield return new(EditorKind.Devices); }
@@ -141,7 +142,7 @@ public sealed partial class MainViewModel
             nameof(DrawMoveToPosition) or nameof(DrawMoveReason) or nameof(DrawMoveJuryReference) or nameof(DrawMoveOperator) or
             nameof(HasTimingReportEdits) or nameof(IsReportBusy) or
             nameof(PdfTopMargin) or nameof(PdfBottomMargin) or nameof(PdfLeftMargin) or nameof(PdfRightMargin) or
-            nameof(PdfShowCodesInNonFisReports) or nameof(IsPdfBusy) or
+            nameof(PdfShowCodesInNonFisReports) or nameof(IsPdfBusy) or nameof(CustomPdfTitle) or
             nameof(ShowTimingCorrection) or nameof(ShowTimingClassificationEditor) or nameof(ShowManualTimestampEditor) or
             nameof(ShowForerunnerEditor) or nameof(IsTimingDevicesOpen) or nameof(HasEditConflict) or
             nameof(AutomaticBackupsEnabled) or nameof(AutomaticBackupFolder) ||
@@ -198,13 +199,18 @@ public sealed partial class MainViewModel
         try
         {
             var changes = await Task.Run(() => workspace.ChangesSinceAsync(_seenChanges));
-            if (changes.Sequence == _seenChanges || !CanRefresh || workspace.Session.Generation != generation) { return; }
+            if (!CanRefresh || workspace.Session.Generation != generation) { return; }
             if (changes.Scopes.HasFlag(SessionScope.Pdf))
             {
                 InvalidateLivePdfInputs();
-                if (IsPdfFactorySection && !IsPdfBusy && CurrentPdfProfile() == _pdfProfile)
-                { await RefreshPdfFactoryAsync(keepEdits: true); }
+                _pdfRefreshPending = IsPdfFactorySection;
             }
+            if (_pdfRefreshPending && IsPdfFactorySection && !IsPdfBusy && !HasPdfEdits)
+            {
+                await RefreshPdfFactoryAsync(keepEdits: true);
+                _pdfRefreshPending = IsPdfFactorySection && (IsPdfBusy || HasPdfEdits);
+            }
+            if (changes.Sequence == _seenChanges) { return; }
             var latest = await Task.Run(() => workspace.ReadRaceIndexAsync());
             if (!CanRefresh || previous != _desk || generation != workspace.Session.Generation) { return; }
             if (latest.Id != previous.SeriesId || latest.Revision <= Math.Min(previous.Revision, _shownSeries!.Revision))

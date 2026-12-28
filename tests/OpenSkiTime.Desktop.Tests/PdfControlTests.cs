@@ -1,4 +1,5 @@
 using Avalonia.Headless.XUnit;
+using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
 using Xunit;
 
@@ -49,6 +50,27 @@ public partial class DesktopWorkflowTests
             var generated = after.Result!.Value.GetProperty("reports").EnumerateArray().Single(x =>
                 x.GetProperty("id").GetString() == request.report);
             Assert.Equal("Generated", generated.GetProperty("status").GetString());
+            vm.CustomPdfTitle = "Course map";
+            Assert.Contains(EditorKind.Pdf, f.Workspace.Session.Edits.Kinds);
+            await vm.AddCustomPdfAsync(file);
+            var row = Assert.Single(vm.CustomPdfs);
+            Assert.DoesNotContain(EditorKind.Pdf, f.Workspace.Session.Edits.Kinds);
+            // A save just before the operator starts typing must not recreate the row during refresh.
+            await client.CallAsync("pdf.profile", new { request_id = Guid.NewGuid(),
+                basis = (await client.CallAsync("pdf.status", new { })).Basis, top = "18" });
+            row.PendingTitle = "Slalom map";
+            Assert.Contains(EditorKind.Pdf, f.Workspace.Session.Edits.Kinds);
+            await vm.RefreshSavedDataAsync();
+            Assert.Same(row, Assert.Single(vm.CustomPdfs));
+            Assert.Equal("Slalom map", row.PendingTitle);
+            row.PendingTitle = row.Title;
+            Assert.DoesNotContain(EditorKind.Pdf, f.Workspace.Session.Edits.Kinds);
+            await vm.RefreshSavedDataAsync();
+            Assert.Equal(18m, vm.PdfTopMargin);
+            row = Assert.Single(vm.CustomPdfs);
+            await row.RemoveCommand.ExecuteAsync(null);
+            Assert.True(row.ConfirmingRemove);
+            Assert.Contains(EditorKind.Pdf, f.Workspace.Session.Edits.Kinds);
             Assert.Empty(handler.Calls);
         }
         finally

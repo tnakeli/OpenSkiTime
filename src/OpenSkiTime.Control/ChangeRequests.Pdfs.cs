@@ -84,8 +84,16 @@ public sealed partial class ChangeRequests
         }
     }
 
-    private static FileStream Lease(string path) => new(path + ".generation.lock", FileMode.CreateNew,
-        FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+    private static FileStream Lease(string path)
+    {
+        // A crash can leave an empty lock behind. Never follow a link or delete an
+        // unrelated file that happens to have the lock name.
+        var file = new FileInfo(path + ".generation.lock");
+        if (file.LinkTarget is not null || file.Exists && (file.Length != 0 ||
+            (file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0))
+        { throw new IOException("Unexpected report lock file."); }
+        return new(file.FullName, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+    }
 
     // Reconstruct only the registration step from the original durable claim. Even after restart,
     // a duplicate never opens the destination for writing and cannot register a newer generation.
