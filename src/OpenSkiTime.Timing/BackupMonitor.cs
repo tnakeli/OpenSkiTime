@@ -53,14 +53,17 @@ public sealed class BackupMonitor
             }
             var evidence = b.Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null && x.Channel is 0 or 1)
                 .Select(x => new EvidenceTimestamp(x.Key, x.DeviceTicks!.Value, x.Precision, x.Channel, x.Message)).ToArray();
-            _matches = TimingEvidenceMatching.Match(targets, evidence, policy.PairingToleranceTicks);
+            _matches = TimingEvidenceMatching.Match(targets, evidence, policy.PairingToleranceTicks, allowAdjacentDay: true);
             // B impulses with no A impulse of the same position nearby (assigned or not): A may have missed them.
             var matched = _matches.Where(x => x.Evidence is not null).Select(x => x.Evidence!.Key).ToHashSet(StringComparer.Ordinal);
             var aTimes = a.Observations.Select(x => x.Observation)
                 .Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null && x.Channel is 0 or 1)
                 .Select(x => (Channel: x.Channel!.Value, Ticks: x.DeviceTicks!.Value)).ToArray();
+            // Use the same one-day window for nearby unassigned or ambiguous A readings.
+            bool Nearby(long distance) => distance <= policy.PairingToleranceTicks
+                || Math.Abs(distance - TimeSpan.TicksPerDay) <= policy.PairingToleranceTicks;
             _bOnly = b.Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is { } ticks && x.Channel is 0 or 1 && !matched.Contains(x.Key)
-                    && !aTimes.Any(t => t.Channel == x.Channel && Math.Abs(t.Ticks - ticks) <= policy.PairingToleranceTicks))
+                    && !aTimes.Any(t => t.Channel == x.Channel && Nearby(Math.Abs(t.Ticks - ticks))))
                 .OrderBy(x => x.DeviceTicks).ToArray();
             foreach (var item in _bOnly) { _firstSeenB.TryAdd(item.Key, now); }
             _aByKey = observations;

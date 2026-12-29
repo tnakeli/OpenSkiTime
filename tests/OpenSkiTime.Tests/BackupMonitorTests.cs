@@ -7,6 +7,50 @@ namespace OpenSkiTime.Tests;
 public sealed class BackupMonitorTests
 {
     [Fact]
+    public void MidnightKeepsTheDayOfAForFinishAndElapsedWithoutLosingAmbiguityOrClockChanges()
+    {
+        var list = TimingRulesTests.List(1);
+        var capture = TimingRulesTests.Session(list);
+        var a = new AlgeAsciiDecoder(capture, "A", "1").Feed(TimingRulesTests.Packet(capture, 1,
+            "0001* C0 23:59:50.0000\r0001* C1 00:00:20.0000\r"));
+        var audit = a.Select((x, i) => new TimingAudit(i + 1, list.Id, TimingRulesTests.At, "Operator", "Source",
+            new(DecisionKind.Assignment, x.Key), new(DecisionKind.Assignment, x.Key, Bib: 1))).ToArray();
+        var timed = TimingEngine.Replay(list, a, audit, 0, 1);
+        var finish = Assert.Single(new AlgeAsciiDecoder(capture, "B", "2").Feed(TimingRulesTests.Packet(capture, 2,
+            "0001* C1 00:00:20.0000\r")));
+        Assert.Equal(a[1].DeviceTicks, finish.DeviceTicks + TimeSpan.TicksPerDay);
+        var monitor = new BackupMonitor();
+        var policy = new BackupComparisonPolicy();
+        var at = TimingRulesTests.At;
+        monitor.Update(capture.Id, TimingEngine.Replay(list, [], [], 0, 1), [], at, policy);
+        monitor.Update(capture.Id, timed, [], at, policy);
+        var later = at.AddSeconds(10);
+        var onlyFinish = monitor.Update(capture.Id, timed, [finish], later, policy);
+        var match = Assert.Single(onlyFinish.Rows, row => row.Position == "Finish");
+        Assert.Equal(0L, match.DifferenceTicks);
+        Assert.Equal(a[1].DeviceTicks, match.BTicks);
+        Assert.Empty(match.Warning);
+
+        var bStart = a[0] with { Key = "B start", DeviceTicks = a[0].DeviceTicks + 2 * TimeSpan.TicksPerMillisecond, ClockId = finish.ClockId };
+        var bFinish = finish with { DeviceTicks = finish.DeviceTicks + 5 * TimeSpan.TicksPerMillisecond };
+        var paired = monitor.Update(capture.Id, timed, [bStart, bFinish], later, policy);
+        Assert.Empty(paired.Warnings);
+        var elapsed = Assert.Single(paired.Rows, row => row.IsElapsed);
+        Assert.Equal(30 * TimeSpan.TicksPerSecond, elapsed.ATicks);
+        Assert.Equal(30_003 * TimeSpan.TicksPerMillisecond, elapsed.BTicks);
+        Assert.Equal(3 * TimeSpan.TicksPerMillisecond, elapsed.DifferenceTicks);
+
+        var otherDay = bFinish with { Key = "Other day", DeviceTicks = bFinish.DeviceTicks + TimeSpan.TicksPerDay };
+        var ambiguous = monitor.Update(capture.Id, timed, [bStart, bFinish, otherDay], later, policy);
+        Assert.Contains("ambiguous", Assert.Single(ambiguous.Warnings), StringComparison.Ordinal);
+        Assert.Null(Assert.Single(ambiguous.Rows, x => x.Position == "Finish").BTicks);
+        var changed = monitor.Update(capture.Id, timed, [bStart, bFinish with { ClockId = "new clock" }], later, policy);
+        Assert.Contains("continuity", Assert.Single(changed.Warnings), StringComparison.Ordinal);
+        Assert.Null(Assert.Single(changed.Rows, row => row.IsElapsed).DifferenceTicks);
+        Assert.Equal(3000, Assert.Single(timed.Results).Hundredths);
+    }
+
+    [Fact]
     public void MissingSignalsUseExplicitGraceIgnorePriorEventsAndRecoverOnLateB()
     {
         var list = TimingRulesTests.List(1); var capture = TimingRulesTests.Session(list);

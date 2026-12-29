@@ -41,7 +41,7 @@ public static class ReportEvidence
                 .Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null)
                 .Select(x => new EvidenceTimestamp(x.Key, x.DeviceTicks!.Value, x.Precision, x.Channel, "Captured device evidence")).ToArray();
             var proposals = TimingEvidenceMatching.Match(targets, evidence,
-                role == TimingReportImageRole.B ? TimeSpan.TicksPerSecond : 2 * TimeSpan.TicksPerSecond);
+                role == TimingReportImageRole.B ? TimeSpan.TicksPerSecond : 2 * TimeSpan.TicksPerSecond, allowAdjacentDay: true);
             foreach (var proposal in proposals.Where(x => x.Evidence is not null).GroupBy(x => x.Evidence!.Key).Where(g => g.Count() == 1))
             {
                 var match = proposal.Single(); var found = match.Evidence!;
