@@ -9,8 +9,14 @@ public static class ReportEvidence
         IReadOnlyList<AuxiliaryTimingObservation> observations)
     {
         ArgumentNullException.ThrowIfNull(run);
-        return UniquePassages(run.Run, snapshot, observations)
-            .Where(x => x.Bib == run.First.Bib || x.Bib == run.Last.Bib);
+        return Automatic(run, UniquePassages(run.Run, snapshot, observations));
+    }
+
+    public static IEnumerable<TimingReportAssociation> Automatic(TimingReportRun run, IEnumerable<TimingReportAssociation> proposals)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(proposals);
+        return proposals.Where(x => x.Run == run.Run && (x.Bib == run.First.Bib || x.Bib == run.Last.Bib));
     }
 
     // A former last finisher can still have saved evidence after the next finisher arrives.
@@ -100,6 +106,18 @@ public static class ReportEvidence
                 image.Role == TimingReportImageRole.B ? null : image.Role == TimingReportImageRole.HandStart ? 0 : 1)).ToArray();
     }
 
+    // A displayed time can have a different date from its source. Only an unambiguous
+    // match with the same identity, full adjusted ticks and precision is still current.
+    public static bool IsCurrent(TimingReportAssociation saved, IReadOnlyList<TimingReportAssociation> proposals)
+    {
+        ArgumentNullException.ThrowIfNull(saved);
+        ArgumentNullException.ThrowIfNull(proposals);
+        return saved.Stamp.SourceReference == "manual" || saved.Stamp.SourceReference.StartsWith("image:", StringComparison.Ordinal)
+            || proposals.Any(x => x.Run == saved.Run && x.Bib == saved.Bib && x.Channel == saved.Channel && x.Role == saved.Role
+                && x.Stamp.SourceReference == saved.Stamp.SourceReference && x.Stamp.Ticks == saved.Stamp.Ticks
+                && x.Stamp.Precision == saved.Stamp.Precision);
+    }
+
     public static TimingReportDraft Refresh(TimingReportDraft draft, IReadOnlyList<RunReportData> runs,
         IReadOnlyList<AuxiliaryTimingData> clocks, ITimingDecoderFactory decoders)
     {
@@ -111,13 +129,10 @@ public static class ReportEvidence
             var run = draft.Runs.Single(x => x.Run == data.List.Plan.RunNumber);
             var auxiliary = clocks.SingleOrDefault(x => x.ListId == data.List.Id)?
                 .ForRun(TimingReplay.HasTrainingInput(data.Source)).Decode(decoders) ?? [];
-            var keys = auxiliary.Where(x => x.Observation.Kind == ObservationKind.Impulse)
-                .Select(x => x.Observation.Key).ToHashSet(StringComparer.Ordinal);
+            var proposals = UniquePassages(run.Run, data.Timing, auxiliary).ToArray();
             var bibs = data.Timing.Results.Select(x => x.Bib).ToHashSet();
-            times.AddRange(draft.Associations.Where(x => x.Run == run.Run && bibs.Contains(x.Bib) &&
-                (x.Stamp.SourceReference == "manual" || x.Stamp.SourceReference.StartsWith("image:", StringComparison.Ordinal)
-                 || keys.Contains(x.Stamp.SourceReference))));
-            foreach (var match in Automatic(run, data.Timing, auxiliary))
+            times.AddRange(draft.Associations.Where(x => x.Run == run.Run && bibs.Contains(x.Bib) && IsCurrent(x, proposals)));
+            foreach (var match in Automatic(run, proposals))
             {
                 if (!times.Any(x => x.Run == run.Run && x.Bib == match.Bib && x.Channel == match.Channel && x.Role == match.Role))
                 { times.Add(match); }

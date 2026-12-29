@@ -189,7 +189,7 @@ public sealed class TimingReportTests
             await simulator.PulseAsync(0, TimeSpan.FromHours(12).Ticks + 2 * TimeSpan.TicksPerMinute);
             foreach (var (role, source) in auxiliarySources)
             {
-                if (adjacentB && role == AuxiliaryTimingRole.B) { await source.PulseAsync(1, new TimeOnly(12, 1).Ticks); }
+                if (!simulatedCapture && role == AuxiliaryTimingRole.B) { await source.PulseAsync(1, new TimeOnly(12, 1).Ticks); }
                 else { await source.PulseAsync(role == AuxiliaryTimingRole.HandFinish ? 1 : 0, TimeSpan.FromHours(12).Ticks + 2 * TimeSpan.TicksPerMinute); }
             }
             await Until(() => workspace.Timing.SavedPackets == 3 && auxiliarySources.Keys.All(role => workspace.Auxiliary!.State(role).SavedPackets == 1));
@@ -205,7 +205,7 @@ public sealed class TimingReportTests
             var projected = TimingReportProjection.FromTiming(data, TimingReplay.Restore(data, new AlgeDecoderFactory()));
             var backup = draft.Runs[0].First;
             var bFinish = backup.BFinish! with { SourceReference = "manual" };
-            if (adjacentB)
+            if (!simulatedCapture)
             {
                 var observations = (await workspace.Auxiliary!.ReadAsync(list.Id)).Decode(new AlgeDecoderFactory());
                 bFinish = Assert.Single(ReportEvidence.Automatic(projected, workspace.Timing.Snapshot!, observations),
@@ -285,7 +285,7 @@ public sealed class TimingReportTests
             var foreign = projected.First.BStart! with { SourceReference = $"image:{Guid.NewGuid():D}:0:0" };
             await RejectForged(draft with { Associations = draft.Associations.Select(x => x.Role == TimingReportImageRole.B && x.Channel == 0 ? x with { Stamp = foreign } : x).ToArray(),
                 Runs = [projected with { First = projected.First with { BStart = foreign }, Last = projected.Last with { BStart = foreign } }] });
-            if (adjacentB)
+            if (!simulatedCapture)
             {
                 var altered = bFinish with { Ticks = bFinish.Ticks + 1 };
                 await RejectForged(draft with
@@ -297,11 +297,19 @@ public sealed class TimingReportTests
             }
             await RejectForged(draft with { Associations = draft.Associations.Where(x => x.Role != TimingReportImageRole.HandStart).ToArray() });
             revision = await workspace.SaveTimingReportAsync(draft, revision, "op", "Restore verified draft", DateTimeOffset.UtcNow);
-            if (adjacentB)
+            if (!simulatedCapture)
             {
                 var current = (await workspace.ReadTimingReportAsync(competition.Id))!;
-                await auxiliarySources[AuxiliaryTimingRole.B].PulseAsync(1, new TimeOnly(12, 1, 0, 100).Ticks);
-                await Until(() => workspace.Auxiliary!.State(AuxiliaryTimingRole.B).SavedPackets == 2);
+                await workspace.Auxiliary!.StopAsync(AuxiliaryTimingRole.B);
+                var otherClock = new SimulatorTimingSource();
+                await workspace.Auxiliary.StartAsync(list.Id, AuxiliaryTimingRole.B, otherClock,
+                    new("Synthetic second B", "Second B", adjacentB ? date : date.AddDays(-1)), "op");
+                await otherClock.PulseAndSaveAsync(1, new TimeOnly(12, 1, 0, 100).Ticks, TestContext.Current.CancellationToken);
+                var refreshed = ReportEvidence.Refresh(draft, [new(list, workspace.Timing.Snapshot!, data)],
+                    [await workspace.Auxiliary.ReadAsync(list.Id)], new AlgeDecoderFactory());
+                Assert.Null(Assert.Single(refreshed.Runs).First.BFinish);
+                Assert.DoesNotContain(refreshed.Associations, x => x.Stamp.SourceReference == bFinish.SourceReference);
+                Assert.Equal(bFinish, Assert.Single(current.Values.Runs).First.BFinish);
                 var latest = await workspace.ReadAsync();
                 var ambiguous = await Assert.ThrowsAsync<DomainValidationException>(() => workspace.ApproveTimingReportAsync(
                     request with { DraftRevision = current.Revision, ExpectedSeriesRevision = latest.Revision }));

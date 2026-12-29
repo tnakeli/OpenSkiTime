@@ -297,19 +297,9 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
             { throw new DomainValidationException("Report A samples, net times or failure declarations differ from the current timing calculation. Refresh A data."); }
             var auxiliary = await ReadAuxiliaryTimingAsync(db, source.List.Id, ct);
             var observations = auxiliary.Decode(decoders);
-            // A reconnected clock may label the same time of day with the neighbouring date.
-            // Recompute the unique proposal from the journal before accepting a shifted timestamp.
+            // Recheck both arrival orders. A later reading on either date can
+            // make a previously unique captured sample ambiguous.
             TimingReportAssociation[]? proposals = null;
-            bool MatchesSource(TimingReportAssociation association, long? ticks)
-            {
-                if (ticks == association.Stamp.Ticks) { return true; }
-                if (ticks is null || (ticks.Value + TimeSpan.TicksPerDay != association.Stamp.Ticks
-                    && ticks.Value - TimeSpan.TicksPerDay != association.Stamp.Ticks)) { return false; }
-                proposals ??= ReportEvidence.UniquePassages(projected.Run, snapshot,
-                    auxiliary.Sessions.Any(s => s.Capture.Options.Simulation) ? auxiliary.ForRun(false).Decode(decoders) : observations).ToArray();
-                return proposals.Any(x => x.Bib == association.Bib && x.Channel == association.Channel && x.Role == association.Role
-                    && x.Stamp.SourceReference == association.Stamp.SourceReference && x.Stamp.Ticks == association.Stamp.Ticks);
-            }
             foreach (var association in draft.Associations.Where(x => x.Run == report.Run))
             {
                 if (!snapshot.Results.Any(x => x.Bib == association.Bib)) { throw new DomainValidationException("Report evidence refers to an unknown competitor."); }
@@ -330,11 +320,10 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
                 else
                 {
                     var observed = observations.SingleOrDefault(x => x.Observation.Key == stamp.SourceReference);
-                    var competitor = snapshot.Results.Single(x => x.Bib == association.Bib);
-                    var aKey = association.Channel == 0 ? competitor.StartKey : competitor.FinishKey;
-                    var aObservation = snapshot.Observations.SingleOrDefault(x => x.Observation.Key == aKey)?.Observation;
+                    proposals ??= ReportEvidence.UniquePassages(projected.Run, snapshot,
+                        auxiliary.Sessions.Any(s => s.Capture.Options.Simulation) ? auxiliary.ForRun(false).Decode(decoders) : observations).ToArray();
                     if (observed is null || observed.Observation.Kind != ObservationKind.Impulse || (int)observed.Role != (int)association.Role || observed.Observation.Channel != association.Channel
-                        || aObservation is null || !MatchesSource(association, observed.Observation.DeviceTicks) || observed.Observation.Precision != stamp.Precision)
+                        || !ReportEvidence.IsCurrent(association, proposals))
                     { throw new DomainValidationException("Report device timestamp does not match a saved source in this run and role."); }
                     if (auxiliary.Sessions.Single(x => x.Capture.Id == observed.Observation.SessionId).Capture.Options.Simulation)
                     { throw new DomainValidationException("Simulated backup evidence cannot be certified in a timing report."); }
