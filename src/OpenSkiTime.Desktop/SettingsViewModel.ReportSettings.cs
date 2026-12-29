@@ -80,6 +80,13 @@ public sealed partial class SettingsViewModel
     private static readonly int[] s_reportTimerRows = [0, 1, 6, 7];
     internal string[] ConfiguredTimyNumbers { get; set; } = ["", "", "", ""];
 
+    internal bool HasTimerEquipmentDraft()
+    {
+        if (_reportDefaults is not { } saved) { return false; }
+        var devices = ReportDevices(saved);
+        return s_reportTimerRows.Any(row => ReportDefaultDevices[row].Values != devices[row]);
+    }
+
     // The printed number of the Timy behind each of those rows. The timer is the finish device; a start on another Timy is
     // the start timer. Empty for another source, automatic selection and a Timy whose number is not known.
     internal string[] ReportTimyNumbers()

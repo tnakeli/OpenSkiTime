@@ -40,6 +40,7 @@ This version changes the `.ost` series format to version 6. A file opened in it 
 
 ### Fixed
 
+- Choosing a Timy through the CLI or MCP now updates its serial number, firmware and timing report equipment without opening Settings.
 - In **Competitors**, the yellow **POINTS** highlight now clears when an approved import saves the points.
 - After midnight, the backup monitor, hand comparison and timing report match clocks that assigned the same impulse to neighbouring days. Ambiguous readings still need review.
 - Choosing another FIS season, timing device or report model keeps the clicked value even when an old choice is no longer available.

@@ -3,6 +3,7 @@ using Avalonia.Headless.XUnit;
 using OpenSkiTime.AiControl;
 using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
+using OpenSkiTime.Persistence;
 using OpenSkiTime.Timing;
 using Xunit;
 
@@ -10,6 +11,85 @@ namespace OpenSkiTime.Tests;
 
 public partial class DesktopWorkflowTests
 {
+    [AvaloniaTheory]
+    [InlineData("cli")]
+    [InlineData("mcp")]
+    public async Task AiTimingIdentifiesChosenTimysAndFillsReportNumbersWithoutOpeningSettings(string channel)
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var local = Path.Combine(root, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            var devices = new TimingPreferencesStore(local);
+            var reports = new TimingReportDefaultsStore(local);
+            const string other = @"USB\VID_0C4A&PID_088B\SYNTHETIC&0&14";
+            var catalog = new FakeDeviceCatalog
+            {
+                Serials = { [SyntheticTimyB] = "123456", [other] = "654321" },
+                Details = { [SyntheticTimyB] = ("00123456", "V24.C1"), [other] = ("00654321", "V24.C2") }
+            };
+            catalog.Timys.Add(new(other, "Timy3 USB Device", ""));
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+                timingPreferencesStore: devices, deviceCatalog: catalog, reportDefaultsStore: reports, timingDeviceCache: new(local),
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.AuditTrail.LoadUiPreferences();
+            vm.TimingSettings.LoadTimingPreferences();
+            await using var client = new RaceClient(local, channel);
+            await client.InitializeAsync();
+
+            async Task Configure(string primary, string backup, string? error = null)
+            {
+                var read = await client.CallAsync("devices.list", new { });
+                var roles = new[] { "Start", "Finish", "BackupStart", "BackupFinish" };
+                var rows = roles.Select((role, i) => new { role, source = "TimyUsb", channel = i % 2, usbId = i < 2 ? primary : backup });
+                await client.CallAsync("devices.configure", new { request_id = Guid.NewGuid(), basis = read.Basis,
+                    assignments = JsonSerializer.Serialize(rows) }, expectedError: error);
+            }
+
+            // One same-model Timy has not answered yet. Mixing a hardware ID and a port could route A and B to one clock.
+            catalog.Serials.Remove(other);
+            await Configure(SyntheticTimyB, other);
+            Assert.Equal((SyntheticTimyB, other), (devices.Load()!.Finish!.Connection.UsbId, devices.Load()!.BackupFinish!.Connection.UsbId));
+            Assert.Empty(reports.Load().TimerB.Serial);
+            catalog.Serials[other] = "654321";
+            await Configure(SyntheticTimyB, other);
+            Assert.False(vm.Timing.IsTimingDevicesOpen);
+            Assert.Equal("00123456", vm.TimingSettings.TimingStartRole.TimyNumber);
+            Assert.Equal("00654321", vm.TimingSettings.BackupTimingRoles[0].TimyNumber);
+            Assert.Equal(("00123456", "00654321"), (reports.Load().TimerA.Serial, reports.Load().TimerB.Serial));
+            var settings = (await client.CallAsync("report.settings", new { })).Result!.Value;
+            Assert.Equal("00123456", settings.GetProperty("timerA").GetProperty("serial").GetString());
+            var saved = devices.Load()!;
+            Assert.Equal((@"SN\TIMY3\123456", "V24.C1"), (saved.Finish!.Connection.UsbId, saved.Finish.Connection.Firmware));
+            Assert.Equal((@"SN\TIMY3\654321", "V24.C2"), (saved.BackupFinish!.Connection.UsbId, saved.BackupFinish.Connection.Firmware));
+
+            // The reported identities still work offline. Changing A and B updates both report rows together.
+            catalog.Timys.Clear();
+            await Configure(saved.BackupFinish.Connection.UsbId, saved.Finish.Connection.UsbId);
+            Assert.Equal(("00654321", "00123456"), (reports.Load().TimerA.Serial, reports.Load().TimerB.Serial));
+            Assert.Equal("00654321", vm.Settings.ReportDefaultDevices[0].Serial);
+            // The operator starts editing a report row while the client is waiting for the USB reply.
+            var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            catalog.Answered = answer.Task;
+            var pending = Configure(saved.Finish.Connection.UsbId, saved.BackupFinish.Connection.UsbId, ControlErrors.Blocked);
+            try
+            {
+                await WaitTimingAsync(vm, () => !vm.TimingSettings.TimyIdentificationTask.IsCompleted);
+                vm.Settings.ReportDefaultDevices[0].Serial = "draft";
+            }
+            finally { answer.SetResult(); }
+            await pending;
+            Assert.Equal("draft", vm.Settings.ReportDefaultDevices[0].Serial);
+            Assert.Equal("00654321", reports.Load().TimerA.Serial);
+            Assert.Equal(saved.BackupFinish.Connection.UsbId, devices.Load()!.Finish!.Connection.UsbId);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [AvaloniaFact]
     public async Task AiTimingUsesSavedDevicesGuardsPositionsAndDoesNotRepeatAnImpulseOrStop()
     {

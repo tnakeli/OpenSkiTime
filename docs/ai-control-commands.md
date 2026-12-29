@@ -857,7 +857,7 @@ Number the Run 1 starters in the current order.
 
 ## `devices.configure`
 
-Replace the saved roles on this computer when all clocks and device reads are stopped.
+Replace saved roles with all clocks and device reads stopped. Chosen Timys are identified and fill report serial numbers when known.
 
 **Change** · `openskitime devices configure`
 

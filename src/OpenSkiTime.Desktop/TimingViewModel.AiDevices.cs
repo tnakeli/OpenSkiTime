@@ -36,30 +36,45 @@ public sealed partial class TimingViewModel
         { throw new TimingBlockedException("Finish editing and leave Timing devices first."); }
     }
 
+    private TimingPreferencesStore CheckDeviceChange(DeviceChange change, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        Views.Control.CheckWindowForClient(change.Target, leaving: false);
+        CheckDeviceEditors();
+        if (timingPreferencesStore is null || IsTimingBusy || OpeningTimingRun || !TimingListeningTask.IsCompleted ||
+            !BackupClockTask.IsCompleted || !HandClockTask.IsCompleted || !Views.TimingSettings.TimyIdentificationTask.IsCompleted ||
+            SignalMonitor is not null || BackupSignalMonitor is not null || HandSignalMonitor is not null ||
+            Views.Control.ClientReportRead is not null || Views.TimingReport.IsReportDeviceReading || !Views.TimingReport.ReportDeviceStopping.IsCompleted || !Views.TimingReport.ReportDeviceReadTask.IsCompleted ||
+            workspace.Timing?.IsActive == true || workspace.Auxiliary?.IsActive == true ||
+            Enum.GetValues<CaptureRole>().Select(Capture.RoleStatus).Any(x =>
+                x.Receiving || x.Connecting || x.Stopping || x.SwitchPending || x.Fault || x.Pending != 0))
+        { throw new TimingBlockedException("Stop every clock and device read and resolve storage faults before editing the devices."); }
+        return timingPreferencesStore;
+    }
+
     internal async Task SetDevicesFromClientAsync(DeviceChange change, CancellationToken ct)
     {
-        await Dispatcher.UIThread.InvokeAsync(() =>
+        await Dispatcher.UIThread.InvokeAsync(async () =>
         {
-            ct.ThrowIfCancellationRequested();
-            Views.Control.CheckWindowForClient(change.Target, leaving: false);
-            CheckDeviceEditors();
-            if (timingPreferencesStore is null || IsTimingBusy || OpeningTimingRun || !TimingListeningTask.IsCompleted ||
-                !BackupClockTask.IsCompleted || !HandClockTask.IsCompleted || !Views.TimingSettings.TimyIdentificationTask.IsCompleted ||
-                SignalMonitor is not null || BackupSignalMonitor is not null || HandSignalMonitor is not null ||
-                Views.Control.ClientReportRead is not null || Views.TimingReport.IsReportDeviceReading || !Views.TimingReport.ReportDeviceStopping.IsCompleted || !Views.TimingReport.ReportDeviceReadTask.IsCompleted ||
-                workspace.Timing?.IsActive == true || workspace.Auxiliary?.IsActive == true ||
-                Enum.GetValues<CaptureRole>().Select(Capture.RoleStatus).Any(x =>
-                    x.Receiving || x.Connecting || x.Stopping || x.SwitchPending || x.Fault || x.Pending != 0))
-            { throw new TimingBlockedException("Stop every clock and device read and resolve storage faults before editing the devices."); }
-
-            foreach (var assignment in change.Settings.Assignments) { CheckClientReplay(assignment.Connection); }
-            timingPreferencesStore.Save(change.Settings, change.Expected);
-            Views.TimingSettings.SavedTimingPreferences = change.Settings;
-            Views.TimingSettings.ApplyTimingConfiguration(change.Settings, primary: true, backup: true);
+            var store = CheckDeviceChange(change, ct);
+            var configuration = change.Settings;
+            IReadOnlyList<TimyUsbDeviceInfo>? timys = null;
+            if (configuration.Assignments.Any(x => x.Connection.Source == TimingSourceType.TimyUsb))
+            {
+                timys = await Views.TimingSettings.ReadTimysForClientAsync(ct);
+                // The operator may have opened an editor or started a clock while the Timys answered.
+                CheckDeviceChange(change, ct);
+                if (Views.Settings.HasTimerEquipmentDraft())
+                { throw new TimingBlockedException("Finish editing the timing report equipment first."); }
+                configuration = Views.TimingSettings.ResolveClientTimys(configuration, timys);
+            }
+            foreach (var assignment in configuration.Assignments) { CheckClientReplay(assignment.Connection); }
+            store.Save(configuration, change.Expected);
+            if (timys is not null) { Views.TimingSettings.RememberTimys(timys); }
+            Views.TimingSettings.SavedTimingPreferences = configuration;
+            Views.TimingSettings.ApplyTimingConfiguration(configuration, primary: true, backup: true);
             TimingConfigured = true;
-            TimingSettingsStatus = "Timing settings saved on this computer.";
-            RefreshBackupClockStatus();
-            RefreshHandClockStatus();
+            TimingSettingsSaved();
         });
     }
 }

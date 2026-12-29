@@ -140,7 +140,7 @@ To change devices, stop all clocks, finish device reads and leave the device edi
 [{"role":"Start","source":"Simulator","channel":0},{"role":"Finish","source":"Simulator","channel":1},{"role":"i1","source":"Simulator","channel":2}]
 ```
 
-Channels range from 0 to 8. For Timy USB, omit `usbId` for the first available device or use a listed ID. For MT1 serial, use the COM port and baud rate. An ALGE Results assignment uses `accountFrom` with a saved role name and `deviceId` with the selected MT1 ID. A replay uses an absolute local path to a growing ALGE ASCII file with extension `.txt`, `.alge`, `.csv` or `.log`. The [device settings](settings.md) rules for shared devices, independent clocks and training sources apply.
+Channels range from 0 to 8. For Timy USB, pass a listed `usbId` to choose a specific clock. The application asks the Timys for their numbers and firmware before saving. It replaces a port with the hardware ID when the clocks can be told apart. Check the saved assignments with `devices.list` and the printed numbers with `report.settings`. Omit `usbId` for automatic selection, which leaves report serial numbers unchanged. For MT1 serial, use the COM port and baud rate. An ALGE Results assignment uses `accountFrom` with a saved role name and `deviceId` with the selected MT1 ID. A replay uses an absolute local path to a growing ALGE ASCII file with extension `.txt`, `.alge`, `.csv` or `.log`. The [device settings](settings.md) rules for shared devices, independent clocks and training sources apply.
 
 ### Run a race
 
@@ -270,7 +270,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `UI/Timing context menu` | Change classification, enter a time or calculate an EET | `timing.classify` | Change | ControlChangeTests |
 | `UI/Forerunner dialog` | Reorder forerunners by dragging | `raceinfo.forerunner` | Change | ControlChangeTests |
 | `UI/Timing keyboard shortcuts` | Arm bibs, hold, resume and assign times | `timing.expect` | Change | DesktopWorkflowTests |
-| `UI/Timing settings` | Edit device connections, roles, channels and replay file | `devices.configure` | Change | DesktopWorkflowTests |
+| `UI/Timing settings` | Edit device connections, roles, channels and replay file, identify Timys and fill report serial numbers | `devices.configure` | Change | DesktopWorkflowTests |
 | `UI/Result review dialog` | Create or reuse the current results XML | `results.create` | Change | ControlChangeTests |
 | `UI/Replace results XML` | Replace a reviewed XML file | `results.replace` | Approval | ControlChangeTests |
 | `UI/Test results XML` | Submit a validation or simulation | `results.test` | Change | ControlChangeTests |
