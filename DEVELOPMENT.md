@@ -90,7 +90,7 @@ The core and desktop tests include whole races, which must keep their outcome. A
 
 ### Test shards
 
-Local core tests run up to four classes at a time. The backup latency measurement and migration tests run alone because they measure concurrent disk writes or observe SQLite commits across the process. For a serial comparison, add `--parallel none`. CI builds the core tests with `ContinuousIntegrationBuild=true` and runs each shard serially.
+Local core tests run up to four collections at a time. The backup and WAL latency measurements and migration tests run alone because they measure concurrent disk writes or observe SQLite commits across the process. USB contract tests and the physical bench share a collection because they use the same host. For a serial comparison, add `--parallel none`. CI builds the core tests with `ContinuousIntegrationBuild=true` and runs each shard serially.
 
 CI splits the core tests and the desktop tests between two Windows machines each with a trait. A test or class with `[Trait("Shard", "2")]` runs in the second part and every other test in the first, so a new test needs no trait. When one part becomes clearly slower than the other, move tests between them. Use the durations in the `test-results` artifacts of a `Checks` run, because tests that write to the disk are several times slower in CI than on a developer's computer. To run one part locally:
 
