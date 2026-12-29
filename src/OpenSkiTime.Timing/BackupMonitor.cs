@@ -53,7 +53,13 @@ public sealed class BackupMonitor
             }
             var evidence = b.Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null && x.Channel is 0 or 1)
                 .Select(x => new EvidenceTimestamp(x.Key, x.DeviceTicks!.Value, x.Precision, x.Channel, x.Message)).ToArray();
-            _matches = TimingEvidenceMatching.Match(targets, evidence, policy.PairingToleranceTicks, allowAdjacentDay: true);
+            // Assigned passages outside the result rows still compete for the same B impulse.
+            var selected = targets.Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
+            var others = a.Observations.Where(x => x.Bib is not null && !x.Ignored && x.DuplicateOf is null
+                    && x.Observation.Channel is 0 or 1 && x.Observation.DeviceTicks is not null && !selected.Contains(x.Observation.Key))
+                .Select(x => new EvidenceTarget(x.Observation.Key, x.Bib!.Value, x.Observation.Channel!.Value, x.Observation.DeviceTicks!.Value));
+            _matches = TimingEvidenceMatching.Match([.. targets, .. others], evidence, policy.PairingToleranceTicks, allowAdjacentDay: true)
+                .Where(x => selected.Contains(x.Target.Key)).ToArray();
             // B impulses with no A impulse of the same position nearby (assigned or not): A may have missed them.
             var matched = _matches.Where(x => x.Evidence is not null).Select(x => x.Evidence!.Key).ToHashSet(StringComparer.Ordinal);
             var aTimes = a.Observations.Select(x => x.Observation)

@@ -211,6 +211,9 @@ public sealed class TimingReportTests
                 bFinish = Assert.Single(ReportEvidence.Automatic(projected, workspace.Timing.Snapshot!, observations),
                     item => item.Role == TimingReportImageRole.B && item.Channel == 1).Stamp;
                 Assert.Equal(date.ToDateTime(new TimeOnly(12, 1)).Ticks, bFinish.Ticks);
+                var later = projected with { First = projected.First with { Bib = 98 }, Last = projected.Last with { Bib = 99 } };
+                Assert.Empty(ReportEvidence.Automatic(later, workspace.Timing.Snapshot!, observations));
+                Assert.Contains(ReportEvidence.UniquePassages(later.Run, workspace.Timing.Snapshot!, observations), x => x.Stamp == bFinish);
             }
             TimingReportBib Sample(TimingReportBib value) => value with
             {
@@ -294,6 +297,17 @@ public sealed class TimingReportTests
             }
             await RejectForged(draft with { Associations = draft.Associations.Where(x => x.Role != TimingReportImageRole.HandStart).ToArray() });
             revision = await workspace.SaveTimingReportAsync(draft, revision, "op", "Restore verified draft", DateTimeOffset.UtcNow);
+            if (adjacentB)
+            {
+                var current = (await workspace.ReadTimingReportAsync(competition.Id))!;
+                await auxiliarySources[AuxiliaryTimingRole.B].PulseAsync(1, new TimeOnly(12, 1, 0, 100).Ticks);
+                await Until(() => workspace.Auxiliary!.State(AuxiliaryTimingRole.B).SavedPackets == 2);
+                var latest = await workspace.ReadAsync();
+                var ambiguous = await Assert.ThrowsAsync<DomainValidationException>(() => workspace.ApproveTimingReportAsync(
+                    request with { DraftRevision = current.Revision, ExpectedSeriesRevision = latest.Revision }));
+                Assert.Contains("device timestamp", ambiguous.Message, StringComparison.Ordinal);
+                Assert.Equal(approved.Id, Assert.Single(await workspace.ReadApprovedTimingReportsAsync(competition.Id)).Id);
+            }
             await workspace.Timing.StopAsync();
             await workspace.Auxiliary.StopAllAsync();
             var backupPath = Path.Combine(folder, "backup.ost");

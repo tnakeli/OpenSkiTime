@@ -305,7 +305,7 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
                 if (ticks == association.Stamp.Ticks) { return true; }
                 if (ticks is null || (ticks.Value + TimeSpan.TicksPerDay != association.Stamp.Ticks
                     && ticks.Value - TimeSpan.TicksPerDay != association.Stamp.Ticks)) { return false; }
-                proposals ??= ReportEvidence.Automatic(projected, snapshot,
+                proposals ??= ReportEvidence.UniquePassages(projected.Run, snapshot,
                     auxiliary.Sessions.Any(s => s.Capture.Options.Simulation) ? auxiliary.ForRun(false).Decode(decoders) : observations).ToArray();
                 return proposals.Any(x => x.Bib == association.Bib && x.Channel == association.Channel && x.Role == association.Role
                     && x.Stamp.SourceReference == association.Stamp.SourceReference && x.Stamp.Ticks == association.Stamp.Ticks);

@@ -50,6 +50,11 @@ public sealed class BackupMonitorTests
         var ambiguous = monitor.Update(capture.Id, timed, [bStart, bFinish, otherDay], later, policy);
         Assert.Contains("ambiguous", Assert.Single(ambiguous.Warnings), StringComparison.Ordinal);
         Assert.Null(Assert.Single(ambiguous.Rows, x => x.Position == "Finish").BTicks);
+        var competitor = timed.Observations[1];
+        var extra = competitor with { Observation = a[1] with { Key = "Other assigned finish", DeviceTicks = a[1].DeviceTicks + TimeSpan.TicksPerSecond } };
+        var contested = monitor.Update(capture.Id, timed with { Observations = [.. timed.Observations, extra] }, [bStart, bFinish], later, policy);
+        Assert.Contains("ambiguous", Assert.Single(contested.Warnings), StringComparison.Ordinal);
+        Assert.Null(Assert.Single(contested.Rows, x => x.Position == "Finish").BTicks);
         var changed = monitor.Update(capture.Id, timed, [bStart, bFinish with { ClockId = "new clock" }], later, policy);
         Assert.Contains("continuity", Assert.Single(changed.Warnings), StringComparison.Ordinal);
         Assert.Null(Assert.Single(changed.Rows, row => row.IsElapsed).DifferenceTicks);

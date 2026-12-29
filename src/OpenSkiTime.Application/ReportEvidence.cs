@@ -9,6 +9,14 @@ public static class ReportEvidence
         IReadOnlyList<AuxiliaryTimingObservation> observations)
     {
         ArgumentNullException.ThrowIfNull(run);
+        return UniquePassages(run.Run, snapshot, observations)
+            .Where(x => x.Bib == run.First.Bib || x.Bib == run.Last.Bib);
+    }
+
+    // A former last finisher can still have saved evidence after the next finisher arrives.
+    public static IEnumerable<TimingReportAssociation> UniquePassages(int run, TimingSnapshot snapshot,
+        IReadOnlyList<AuxiliaryTimingObservation> observations)
+    {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(observations);
         // Other assigned A passages (forerunners, a second impulse under review) compete for readings too; they never
@@ -24,15 +32,14 @@ public static class ReportEvidence
             void Add(string? key, int channel)
             {
                 if (key is not null && readings.GetValueOrDefault(key)?.DeviceTicks is { } ticks)
-                { passages.Add(new($"{run.Run}:{result.Bib}:{channel}", result.Bib, channel, ticks)); }
+                { passages.Add(new($"{run}:{result.Bib}:{channel}", result.Bib, channel, ticks)); }
             }
             Add(result.StartKey, 0); Add(result.FinishKey, 1);
         }
         passages.AddRange(others);
         foreach (var role in Enum.GetValues<TimingReportImageRole>())
         {
-            // Every A passage of the run is a candidate, so a reading near another competitor is never taken for a sample;
-            // only sample cells are filled.
+            // A reading near another assigned passage cannot be used for either passage.
             var targets = passages.Where(x => role == TimingReportImageRole.B ||
                 x.Channel == (role == TimingReportImageRole.HandStart ? 0 : 1)).ToArray();
             var auxiliaryRole = role switch { TimingReportImageRole.B => AuxiliaryTimingRole.B,
@@ -45,9 +52,8 @@ public static class ReportEvidence
             foreach (var proposal in proposals.Where(x => x.Evidence is not null).GroupBy(x => x.Evidence!.Key).Where(g => g.Count() == 1))
             {
                 var match = proposal.Single(); var found = match.Evidence!;
-                if (match.Target.Key.StartsWith("other:", StringComparison.Ordinal) ||
-                    match.Target.Bib != run.First.Bib && match.Target.Bib != run.Last.Bib) { continue; }
-                yield return new(run.Run, match.Target.Bib, match.Target.Channel, role, ReportTimes.Captured(found));
+                if (match.Target.Key.StartsWith("other:", StringComparison.Ordinal)) { continue; }
+                yield return new(run, match.Target.Bib, match.Target.Channel, role, ReportTimes.Captured(found));
             }
         }
     }
