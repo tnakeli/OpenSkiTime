@@ -515,6 +515,41 @@ public sealed class SeriesBackupServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task BackupWaitsForATransientSourceLockBeforeCopyingPages()
+    {
+        var path = _folder.PathFor("race.ost");
+        var list = await SeedAsync(path);
+        var destination = _folder.PathFor("waiting.ost");
+        using var db = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(path, SqliteOpenMode.ReadWrite));
+        db.Open();
+        using var command = db.CreateCommand();
+        // An exclusive rollback-journal writer prevents a new reader from opening a snapshot.
+        // Unlike a WAL recovery race, the lock can be held until the copy has started.
+        command.CommandText = "PRAGMA journal_mode=DELETE; BEGIN EXCLUSIVE";
+        command.ExecuteNonQuery();
+        var copy = Task.Run(() => SqliteSeriesFileStore.CopyDatabaseAsync(path, destination, CancellationToken.None, verify: true));
+        try
+        {
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            while (!copy.IsCompleted && !Directory.EnumerateFiles(Path.GetDirectoryName(destination)!, ".waiting.ost.*.tmp").Any())
+            {
+                Assert.True(started.Elapsed < Limit);
+                await Task.Delay(10);
+            }
+            await Task.WhenAny(copy, Task.Delay(250));
+            Assert.False(File.Exists(destination));
+        }
+        finally
+        {
+            command.CommandText = "ROLLBACK";
+            command.ExecuteNonQuery();
+        }
+        await Within(copy);
+        await using var reopened = await new SqliteSeriesFileStore().OpenAsync(destination);
+        Assert.Equal(list.Plan.CompetitionId, Assert.Single((await reopened.ReadAsync()).Competitions).Id);
+    }
+
+    [Fact]
     public async Task BusyDatabaseIsRetriedAFixedNumberOfTimesThenReported()
     {
         var (service, clock, _, directory) = await ServiceWithBackupsAsync(2);

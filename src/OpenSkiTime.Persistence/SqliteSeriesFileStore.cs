@@ -464,7 +464,14 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
                 await to.OpenAsync(ct);
                 await ExecuteAsync(from, null, "PRAGMA trusted_schema=OFF", ct);
                 await ExecuteAsync(to, null, "PRAGMA trusted_schema=OFF", ct);
+                // BackupDatabase takes its first read lock without the command busy wait.
+                // Acquire a read snapshot through a regular command first, so brief WAL
+                // recovery waits on this backup worker, never on the capture writer.
+                await using var snapshot = from.BeginTransaction(deferred: true);
+                await ExecuteAsync(from, snapshot, "SELECT 1 FROM sqlite_schema LIMIT 1", ct);
+                ct.ThrowIfCancellationRequested();
                 from.BackupDatabase(to);
+                await snapshot.CommitAsync(ct);
             }
 
             if (scrubRemovedPdfs) { await SqliteSeriesFileSession.ScrubOrphanedCustomDataAsync(temporary, ct); }
