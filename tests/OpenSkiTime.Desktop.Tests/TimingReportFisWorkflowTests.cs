@@ -159,8 +159,15 @@ public partial class DesktopWorkflowTests
             await workspace.Timing.ArmAsync(null, finisher);
             await simulator.PulseAsync(1, noon + 61 * TimeSpan.TicksPerSecond);
             await UntilTimingAsync(() => workspace.Timing.Snapshot!.Results.Single(x => x.Bib == finisher).Status == TimingStatus.Finished);
-            for (var i = 0; i < 120; i++) { await simulator.PulseAsync(25, noon + (120 + i) * TimeSpan.TicksPerSecond); }
-            await UntilTimingAsync(() => workspace.Timing.Snapshot!.NeedsReview == 120);
+            // Wait for each durable write. A single deadline for the whole list can leave capture
+            // draining a backlog while the fixture tries to delete the series on a slow disk.
+            for (var i = 0; i < 120; i++)
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(20));
+                await simulator.PulseAndSaveAsync(25, noon + (120 + i) * TimeSpan.TicksPerSecond, timeout.Token);
+            }
+            Assert.Equal(120, workspace.Timing.Snapshot!.NeedsReview);
             await workspace.Timing.StopAsync();
 
             using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
