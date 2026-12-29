@@ -17,6 +17,55 @@ namespace OpenSkiTime.Tests;
 public partial class DesktopWorkflowTests
 {
     [AvaloniaFact]
+    public async Task TimingReportPlacesAReconnectedBFinishOnTheSameDayAsTheMidnightFinish()
+    {
+        var root = Directory.CreateTempSubdirectory("openskitime-midnight-").FullName;
+        try
+        {
+            var date = new DateOnly(2026, 10, 3);
+            var file = Path.Combine(root, "midnight.ost");
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var series = await workspace.CreateAsync(file, new("Synthetic report", "Test slope", "Test club", date, date, "FIN", "2026/27"),
+                [new("Synthetic downhill", "DH", date, Discipline.Downhill, RaceType.Fis, 1, 0, "9991")]);
+            var competition = series.Competitions[0];
+            var athlete = new CompetitorValues("SYNTHETIC", "Racer", 2000, "900001", "FIN", "Test", Gender.Male);
+            var saved = await workspace.SaveDeskRowAsync(null, athlete, competition.Id, true, null, series.Revision);
+            var plan = FisStartOrder.FirstRun(competition.Id, competition.Values, Gender.Male, [new(saved.Value.Id, athlete, 10)],
+                new("1327", date, date), new(), "midnight");
+            var list = Assert.Single((await workspace.SaveStartListAsync(new(plan, saved.Revision, "Operator", "Synthetic draw",
+                new DateTimeOffset(2026, 10, 3, 10, 0, 0, TimeSpan.Zero)))).Revisions);
+            var timing = workspace.Timing!;
+            var bib = Assert.Single(plan.Entries).Bib;
+            await timing.SelectRunAsync(list.Id);
+            var a = new SimulatorTimingSource();
+            await timing.StartAsync(a, new("Synthetic", "Test", date), "Operator");
+            await timing.ArmAsync(bib, null);
+            await a.PulseAndSaveAsync(0, new TimeOnly(23, 59, 50).Ticks, TestContext.Current.CancellationToken);
+            await timing.ArmAsync(null, bib);
+            await a.PulseAndSaveAsync(1, new TimeOnly(0, 0, 20).Ticks, TestContext.Current.CancellationToken);
+            await timing.StopAsync();
+            var b = new SimulatorTimingSource();
+            await workspace.Auxiliary!.StartAsync(list.Id, AuxiliaryTimingRole.B, b, new("Synthetic B", "Test B", date), "Operator");
+            await b.PulseAndSaveAsync(1, new TimeOnly(0, 0, 20).Ticks, TestContext.Current.CancellationToken);
+            await workspace.Auxiliary.StopAsync(AuxiliaryTimingRole.B);
+
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
+                fisStore: new FisLocalStore(root), recentSeriesStore: new RecentSeriesStore(root), reportDefaultsStore: new TimingReportDefaultsStore(root));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.TimingReport.SelectReportCompetitionAsync(competition);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            var row = Assert.Single(vm.TimingReport.ReportEvidence);
+            var expected = date.AddDays(1).ToDateTime(new TimeOnly(0, 0, 20)).Ticks;
+            Assert.Equal(expected, row.AFinishStamp!.Ticks);
+            Assert.NotNull(row.OriginalBFinish);
+            Assert.Equal(expected, row.OriginalBFinish.Ticks);
+            Assert.StartsWith("00:00:20.", row.BFinish, StringComparison.Ordinal);
+            Assert.Null(row.BFinishIssue);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public async Task TimingReportImportsActualReceiptImagesRequiresReviewAndReopensExactAcceptedValues()
     {
         var folder = Path.Combine(Path.GetTempPath(), "openskitime-report-ui", Guid.NewGuid().ToString("N"));

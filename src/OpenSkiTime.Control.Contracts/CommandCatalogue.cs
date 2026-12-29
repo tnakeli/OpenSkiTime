@@ -108,7 +108,7 @@ public static partial class CommandCatalogue
         new("report.show", RiskClass.Read, "Shows the draft of the timing report.",
             "header, officials, devices, synchronization and for each run the reported times with the source each was read from.", s_competition),
         new("report.missing", RiskClass.Read, "Tells what the timing report still lacks.",
-            "what must be resolved in timing, and the fields the FIS file needs.", s_competition),
+            "timing blockers, whether the draft or captured evidence needs refreshing, and the fields the FIS file needs.", s_competition),
         new("report.files", RiskClass.Read, "Lists the timing report files (XML) saved for a race.",
             "revision, file name, approval time, operator and the saved submission status and time.", s_competition),
 

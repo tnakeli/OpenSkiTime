@@ -172,7 +172,7 @@ Use `requests.wait` with the original request ID while the state is `sending`. A
 
 ## Timing reports
 
-Read `report.missing` for the competition before each draft change. The `refresh` flag also covers changes to the competition header, technical delegate and equipment. Use its basis with `report.refresh` to bring the race, A samples, supporting clocks and saved equipment into the draft. Check `report.show` after saving. Use `report.edit` for a comment or timing level and `report.replacement` for a missed A time. A draft can be prepared during capture. Stop capture and resolve all timing blockers before certification.
+Read `report.missing` for the competition before each draft change. The `refresh` flag also covers changes to the competition header, technical delegate and equipment, and captured readings that no longer have a unique match. Refresh and review these readings before certifying, exporting or replacing XML. Use its basis with `report.refresh` to bring the race, A samples, supporting clocks and saved equipment into the draft. Check `report.show` after saving. Use `report.edit` for a comment or timing level and `report.replacement` for a missed A time. A draft can be prepared during capture. Stop capture and resolve all timing blockers before certification.
 
 `report.time` accepts a synchronization time or a B or hand time for a run and bib. Enter the original precision, up to seven decimals. Changing the source counts as an edit even when the value stays the same. A client entry is labelled Agent and remains unconfirmed. Old manual entries have unknown origin.
 

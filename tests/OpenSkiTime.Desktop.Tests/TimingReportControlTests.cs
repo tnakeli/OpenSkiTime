@@ -1,5 +1,7 @@
 using Avalonia.Headless.XUnit;
+using OpenSkiTime.AiControl;
 using OpenSkiTime.Application;
+using OpenSkiTime.Devices;
 using OpenSkiTime.Desktop;
 using Xunit;
 
@@ -22,6 +24,23 @@ public partial class DesktopWorkflowTests
         var vm = NewExtraImpulseViewModel(f, http, preferences: preferences);
         try
         {
+            async Task CaptureFinish(DateOnly date)
+            {
+                var clock = new SimulatorTimingSource();
+                await f.Workspace.Auxiliary!.StartAsync(f.List.Id, AuxiliaryTimingRole.B, clock, new("B fixture", "Synthetic", date), "Operator");
+                await clock.PulseAndSaveAsync(1, new TimeOnly(12, 1).Ticks + 1_234_567, TestContext.Current.CancellationToken);
+                await f.Workspace.Auxiliary.StopAsync(AuxiliaryTimingRole.B);
+            }
+
+            // Replace the fixture's manual finish with an automatic reading of the same value.
+            var date = f.List.Plan.Competition.Date;
+            await CaptureFinish(date);
+            var original = (await f.Workspace.ReadTimingReportAsync(f.CompetitionId))!.Values;
+            var withoutFinish = ReportTimes.WithAssociations(original, original.Associations
+                .Where(x => x.Role != TimingReportImageRole.B || x.Channel != 1).ToArray());
+            await f.Workspace.SaveTimingReportAsync(withoutFinish, (await f.Workspace.ReadAsync()).Revision,
+                "Operator", "Use captured finish", new DateTimeOffset(2026, 10, 3, 12, 2, 0, TimeSpan.Zero));
+
             vm.AuditTrail.LoadUiPreferences();
             await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
             await vm.TimingReport.SelectReportCompetitionAsync((await f.Workspace.ReadAsync()).Competitions[0]);
@@ -81,6 +100,18 @@ public partial class DesktopWorkflowTests
             var replay = await client.CallAsync("report.test", request);
             Assert.Equal(sent.Result.Value.GetRawText(), replay.Result!.Value.GetRawText());
             Assert.Single(handler.Calls);
+
+            // The A fingerprint and the approved XML are unchanged. Only the second B source is new.
+            await CaptureFinish(date.AddDays(-1));
+            var missing = await client.CallAsync("report.missing", race);
+            Assert.True(missing.Result!.Value.GetProperty("refresh").GetBoolean());
+            var blocked = export with { request_id = Guid.NewGuid(), basis = missing.Basis!, path = Path.Combine(f.Folder, "new.xml") };
+            await client.CallAsync("report.export", blocked, expectedError: ControlErrors.Blocked);
+            Assert.False(File.Exists(blocked.path));
+            await File.WriteAllTextAsync(export.path, "keep");
+            await client.CallAsync("report.replace", blocked with { request_id = Guid.NewGuid(), path = export.path },
+                expectedError: ControlErrors.Blocked);
+            Assert.Equal("keep", await File.ReadAllTextAsync(export.path));
         }
         finally
         {

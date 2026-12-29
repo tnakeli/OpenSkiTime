@@ -128,19 +128,21 @@ public sealed partial class ReadDispatcher
             var field = saved?.Values.Header.Gender;
             var settings = reports?.Settings();
             query.Basis = ReportBasis(query.Basis, settings);
-            var sources = reading.Runs.Where(x => field switch
+            var reportRuns = reading.Runs.Where(x => field switch
             {
                 "M" => x.List.Plan.Gender == Gender.Male,
                 "W" or "L" => x.List.Plan.Gender == Gender.Female,
                 _ => true
-            }).Select(x => x.Source).ToArray();
+            }).ToArray();
+            var sources = reportRuns.Select(x => x.Source).ToArray();
             return query.Answer(new
             {
                 reading.IsLive, missingRuns = reading.MissingRuns(field), blockers = Blockers(reading, field),
                 fis = race.Competition.Values.RaceType == RaceType.Fis,
                 training = sources.Any(TimingReplay.UsesTraining),
                 refresh = saved is null || ReportPreparation.RefreshMetadata(race.Series, race.Competition, saved.Values,
-                    settings ?? saved.Values.Defaults, reading.IsLive ? saved.Values.SourceFingerprint : TimingReportProjection.Fingerprint(sources)).Stale,
+                    settings ?? saved.Values.Defaults, reading.IsLive ? saved.Values.SourceFingerprint : TimingReportProjection.Fingerprint(sources)).Stale
+                    || ReportEvidence.HasStaleCapture(saved.Values, reportRuns, race.SupportingClocks, decoders),
                 fields = saved is null ? ["Save the timing report draft first."] : TimingReportXml.Validate(saved.Values)
             });
         }
