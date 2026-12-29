@@ -54,13 +54,17 @@ public partial class DesktopWorkflowTests
             await using var client = new RaceClient(local, channel);
             await client.InitializeAsync();
 
+            static string Assignments(string primary, string backup)
+            {
+                var roles = new[] { "Start", "Finish", "BackupStart", "BackupFinish" };
+                var rows = roles.Select((role, i) => new { role, source = "TimyUsb", channel = i % 2, usbId = i < 2 ? primary : backup });
+                return JsonSerializer.Serialize(rows);
+            }
             async Task Configure(string primary, string backup, string? error = null)
             {
                 var read = await client.CallAsync("devices.list", new { });
-                var roles = new[] { "Start", "Finish", "BackupStart", "BackupFinish" };
-                var rows = roles.Select((role, i) => new { role, source = "TimyUsb", channel = i % 2, usbId = i < 2 ? primary : backup });
                 await client.CallAsync("devices.configure", new { request_id = Guid.NewGuid(), basis = read.Basis,
-                    assignments = JsonSerializer.Serialize(rows) }, expectedError: error);
+                    assignments = Assignments(primary, backup) }, expectedError: error);
             }
 
             // One same-model Timy has not answered yet. Mixing a hardware ID and a port could route A and B to one clock.
@@ -92,11 +96,17 @@ public partial class DesktopWorkflowTests
             // A stalled USB helper cannot hold up an unrelated change or keep the window from pausing changes.
             var stalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             catalog.Answered = stalled.Task;
-            var cancelled = Configure(saved.Finish.Connection.UsbId, saved.BackupFinish.Connection.UsbId, ControlErrors.Blocked);
+            var request = new { request_id = Guid.NewGuid(), basis = (await client.CallAsync("devices.list", new { })).Basis,
+                assignments = Assignments(saved.Finish.Connection.UsbId, saved.BackupFinish.Connection.UsbId) };
+            var cancelled = client.CallAsync("devices.configure", request, expectedError: ControlErrors.Blocked);
             try
             {
                 await WaitTimingAsync(vm, () => !vm.TimingSettings.TimyIdentificationTask.IsCompleted);
+                var duplicate = await ControlCall(local, "devices.configure", request, request.request_id);
+                Assert.Equal(ControlErrors.Blocked, duplicate.Error?.Code);
                 var app = await ControlCall(local, "app.status");
+                var close = new { request_id = Guid.NewGuid(), basis = app.Basis, series = workspace.Session.Series!.Id };
+                Assert.Equal(ControlErrors.Blocked, (await ControlCall(local, "series.close", close, close.request_id)).Error?.Code);
                 var id = Guid.NewGuid();
                 var navigate = await ControlCall(local, "app.navigate", new { request_id = id, basis = app.Basis, view = "Competitors" }, id);
                 Assert.Null(navigate.Error);
@@ -122,6 +132,7 @@ public partial class DesktopWorkflowTests
             Assert.Equal("draft", vm.Settings.ReportDefaultDevices[0].Serial);
             Assert.Equal("00654321", reports.Load().TimerA.Serial);
             Assert.Equal(saved.BackupFinish.Connection.UsbId, devices.Load()!.Finish!.Connection.UsbId);
+            Assert.True(await vm.Window.PrepareWindowCloseAsync(), vm.Window.StatusMessage);
         }
         finally { Directory.Delete(root, true); }
     }
@@ -163,7 +174,9 @@ public partial class DesktopWorkflowTests
             }
 
             Assert.Null((await Configure("Simulator")).Error);
+            var prior = vm.TimingSettings.TimyIdentificationTask;
             Assert.Equal(ControlErrors.Blocked, (await Configure("TimyUsb")).Error?.Code);
+            Assert.Same(prior, vm.TimingSettings.TimyIdentificationTask);
             Assert.Equal("draft", vm.Settings.ReportDefaultDevices[0].Serial);
             Assert.Equal("EXAMPLE", vm.Settings.ReportDefaultChief.LastName);
             Assert.Empty(reports.Load().TimerA.Serial);

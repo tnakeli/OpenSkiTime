@@ -36,7 +36,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
     private TaskCompletionSource? _leavingTiming;
     private sealed record PanelWork(Guid Id, TaskCompletionSource Done);
     private PanelWork? _panelWork;
-    private sealed record DeviceWork(CancellationTokenSource Stop, TaskCompletionSource Done);
+    private sealed record DeviceWork(Guid Id, CancellationTokenSource Stop, TaskCompletionSource Done);
     private DeviceWork? _deviceWork;
     private int _paused;
     private int _waiters;
@@ -46,7 +46,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
 
     private static ControlReply Error(Guid id, string code, string message) => new(id, Error: new(code, message));
     private static ControlReply Busy(Guid id) => Error(id, ControlErrors.Blocked, "Another change is in progress. Try again shortly.");
-    // Test imports reopen the current file too. Check both new requests and cards queued before panel work began.
+    // Test imports reopen the current file too. Check new requests and cards queued before panel or device work began.
     private static bool ChangesOpenFile(string? command) => command is "series.close" or "series.open" or
         "series.upgrade" or "series.create" or "fis.create" or "skialp.import";
     private static ControlReply Conflict(Guid id) => Error(id, ControlErrors.Conflict, "The data or approval changed. Read again before deciding.");
@@ -153,7 +153,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         try
         {
             if (localAction && localHistory is null) { return Error(id, ControlErrors.Blocked, "Local history is unavailable."); }
-            if (_printing?.RequestId == id || _panelWork?.Id == id) { return Busy(id); }
+            if (_printing?.RequestId == id || _panelWork?.Id == id || _deviceWork?.Id == id) { return Busy(id); }
             if (await FindAsync(id, ct) is { } previous)
             {
                 if (previous.ContentHash == hash && previous.Command == request.Command && previous.RenderedPdf is { } proof &&
@@ -163,7 +163,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
                     : Error(id, ControlErrors.Invalid, "This request ID was already used with different content.");
             }
             if ((_timingWork is not null || _leavingTiming is not null) && request.Command != "timing.retry-storage") { return Busy(id); }
-            if (_panelWork is not null && ChangesOpenFile(request.Command)) { return Busy(id); }
+            if ((_panelWork is not null || _deviceWork is not null) && ChangesOpenFile(request.Command)) { return Busy(id); }
             if (!localAction && !workspace.IsOpen) { return Error(id, ControlErrors.Blocked, "Open the event first."); }
             if (Volatile.Read(ref _paused) != 0) { return Busy(id); }
             var origin = new ChangeOrigin(client.Channel == "mcp" ? ChangeChannel.Mcp : ChangeChannel.Cli,
@@ -258,7 +258,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
     private async Task SaveDevicesAsync(PreparedChange change, CommandContext context, CancellationToken ct)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var work = _deviceWork = new(stop, new(TaskCreationOptions.RunContinuationsAsynchronously));
+        var work = _deviceWork = new(context.RequestId, stop, new(TaskCreationOptions.RunContinuationsAsynchronously));
         _admission.Release();
         try { await change.Save(context, stop.Token); }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
@@ -389,7 +389,8 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         {
             var item = _pending.Values.FirstOrDefault(x => x.Card.Key == key);
             if (item is null) { return null; }
-            if (_panelWork is not null && (item.Change.ViaPanel || ChangesOpenFile(item.Context.Command)))
+            if (_panelWork is not null && (item.Change.ViaPanel || ChangesOpenFile(item.Context.Command)) ||
+                approve && _deviceWork is not null && ChangesOpenFile(item.Context.Command))
             { return Busy(item.Card.RequestId); }
             if (_printing is not null && (item.Change.Print is not null || _printing.RequestId == item.Card.RequestId))
             { return Busy(item.Card.RequestId); }
