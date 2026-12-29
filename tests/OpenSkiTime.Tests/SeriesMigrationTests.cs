@@ -12,6 +12,7 @@ using Xunit;
 namespace OpenSkiTime.Tests;
 
 // Schema versions and upgrades of event series files (SeriesMigrations, SqliteSeriesFileStore.MigrateAsync).
+[Collection<IsolatedDatabaseTests>]
 public sealed class SeriesMigrationTests : IDisposable
 {
     private const string Probe = "CREATE TABLE MigrationProbe (Id INTEGER PRIMARY KEY NOT NULL); ALTER TABLE Competitions ADD COLUMN Probe TEXT NULL;";

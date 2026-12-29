@@ -1,6 +1,14 @@
 # Faster build, test and release pipeline plan
 
-Prepared 2026-12-27. Status: decisions made by the maintainer, reviewed. Phases 1 and 2 are implemented; phases 3 and 4 are not. Durations are *measured* from GitHub Actions runs of December 2026 and one local run on the maintainer's laptop (i7-11850H, 16 threads, 32 GB), unless marked as a *target*. Targets are estimates to be checked in the phase that implements them. The run durations cover the successful first attempts of `Checks` from 1 to 27 December that included the Windows tests: 86 pull request runs and 39 master runs.
+Prepared 2026-12-27. The original measurements below cover successful first attempts of `Checks` from 1 to 27 December that included the Windows tests (86 pull request runs and 39 master runs) and the maintainer's laptop (i7-11850H, 16 threads, 32 GB). Targets are estimates.
+
+## Follow-up on 2026-12-29
+
+Phases 1 and 2 set up the split checks and release gates. The first release tag will exercise the gate with signing.
+
+**Phase 3.** A standalone backup latency run completed 22 backups during 300 measured writes. Under concurrent Windows publishing it completed 23. Both retained all 900 packets. Neither exhausted the four backup attempts, so the production retry limit stays unchanged. These runs cannot rule out contention on slower disks. The local core suite now runs up to four classes at once, isolating the latency measurement and the process-wide migration observer. CI keeps each core shard serial. The two-run fixture used by the desktop layout test waits for the simulator's durable processing acknowledgement and checks the new observation on every pulse. This removes hundreds of polling delays while retaining the complete race and every layout assertion.
+
+**Phase 4.** The desktop starts the control panel, which alone starts the three live helpers. Publish them directly under the panel. Skip their build-only project references in the Windows packaging path to avoid extra executable stubs, and verify one copy apiece in the package test. The portable ZIP uses the .NET directory compressor. Installer and ZIP use the same smaller input. Keep separate self-contained runtimes since the server needs ASP.NET Core and each process must start offline without a machine-wide runtime. A shared runtime would require a new launch and servicing design. Leave the installer compression level unchanged until equivalent signed-package measurements justify a trade-off. Existing installations may retain unused files from earlier releases.
 
 ## Goal
 

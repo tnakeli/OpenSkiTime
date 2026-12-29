@@ -2,6 +2,7 @@
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
     <IsPackable>false</IsPackable>
+    <DefineConstants Condition="'$(ContinuousIntegrationBuild)' == 'true'">$(DefineConstants);SERIAL_CORE_TESTS</DefineConstants>
     <!-- xUnit1051 (xunit v3): passing TestContext.Current.CancellationToken is optional; existing tests use their own timeouts. -->
     <NoWarn>$(NoWarn);xUnit1051</NoWarn>
   </PropertyGroup>

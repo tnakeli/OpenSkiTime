@@ -3,11 +3,16 @@
 param([Parameter(Mandatory)][string] $PackageDirectory)
 $ErrorActionPreference = 'Stop'
 $package = [IO.Path]::GetFullPath($PackageDirectory)
+foreach ($component in 'Worker', 'RadioWorker', 'Server') {
+    $files = @(Get-ChildItem -LiteralPath $package -Recurse -File -Filter "OpenSkiTime.LiveTiming.$component.exe")
+    $expected = Join-Path $package "LiveTiming/ControlPanel/LiveTiming/$component/OpenSkiTime.LiveTiming.$component.exe"
+    if ($files.Count -ne 1 -or $files[0].FullName -ne $expected) { throw "Expected a single packaged $component at $expected." }
+}
 $cli = Join-Path $package 'Cli/openskitime.exe'
 $commands = & $cli describe --json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or 'app.status' -notin $commands.name) { throw 'The packaged CLI could not list its commands.' }
-$workerPath = Join-Path $package 'LiveTiming/Worker/OpenSkiTime.LiveTiming.Worker.exe'
-$serverPath = Join-Path $package 'LiveTiming/Server/OpenSkiTime.LiveTiming.Server.dll'
+$workerPath = Join-Path $package 'LiveTiming/ControlPanel/LiveTiming/Worker/OpenSkiTime.LiveTiming.Worker.exe'
+$serverPath = Join-Path $package 'LiveTiming/ControlPanel/LiveTiming/Server/OpenSkiTime.LiveTiming.Server.dll'
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
 $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
 $endpoint = "http://127.0.0.1:$port"
@@ -60,7 +65,7 @@ try {
     if ($state.competitors[0].lastName -ne 'TEST') { throw 'Packaged local server did not receive the snapshot.' }
     $pidValue = (Invoke-RestMethod -Uri "$endpoint/health").processId
     $server = [Diagnostics.Process]::GetProcessById($pidValue)
-    $expectedServer = Join-Path $package 'LiveTiming/Server/OpenSkiTime.LiveTiming.Server.exe'
+    $expectedServer = Join-Path $package 'LiveTiming/ControlPanel/LiveTiming/Server/OpenSkiTime.LiveTiming.Server.exe'
     if ($server.MainModule.FileName -ne $expectedServer) { throw 'Refusing to stop a process outside the package test.' }
     $server.Kill(); $server.WaitForExit(); $server.Dispose()
     $restored = Read-Running -PreviousServerPid $pidValue
