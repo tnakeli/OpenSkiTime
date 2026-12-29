@@ -37,6 +37,7 @@ public static class TimingReplay
             }
             foreach (var session in unit.Sessions.Where(x => !x.CleanStop && activeSessionIds?.Contains(x.Id) != true))
             {
+                continuity.Interrupted(session);
                 observations.Add(new($"{session.Id:N}:interrupted", session.Id, 0, session.Options.Endpoint,
                     $"interrupted:{session.Id:N}", ObservationKind.Invalid, null, null, 0, null, false, "",
                     "Capture ended unexpectedly. Recover missing impulses from device memory/backup and review before continuing."));

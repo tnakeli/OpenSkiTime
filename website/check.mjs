@@ -45,6 +45,12 @@ for (const page of ['index.html', 'fi/index.html', 'tutorials/index.html', 'fi/o
   if (aiPages.includes(page)) {
     for (const [lang, route] of [['en', '/ai/'], ['fi', '/fi/tekoaly/']]) {
       assert(html.includes(`<link rel="alternate" hreflang="${lang}" href="https://openskiti.me${route}">`));
+      if (page === route.slice(1) + 'index.html') continue;
+      const header = html.slice(0, html.indexOf('</header>'));
+      const switcher = header.match(/<a [^>]*hreflang="[^"]+"[^>]*>[^<]*<\/a>/)?.[0];
+      assert(switcher?.includes(`href="${route}"`) && switcher.includes(`hreflang="${lang}"`), `Wrong translation link in ${page}`);
+      const label = lang.toUpperCase();
+      assert(switcher.includes(`aria-label="${label} `) && switcher.endsWith(`>${label}</a>`), `Missing language code in ${page}`);
     }
     for (const fact of ['Use pseudonyms', 'Allow read access', 'Allow changes', 'Approve', 'Reject', 'Using more than one OpenSkiTime window?', 'ChangeLog',
       'Set up OpenSkiTime AI from github.com/tnakeli/openskitime-ai.', 'openskitime.mcpb', '/privacy/#ai-control',

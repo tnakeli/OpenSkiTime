@@ -435,6 +435,30 @@ public sealed class SeriesMigrationTests : IDisposable
     }
 
     [Fact]
+    public async Task UpgradeRejectsOrphanedCompetitionWithoutChangingBaseline()
+    {
+        var path = await CreateBaselineAsync("orphaned-competition.ost");
+        await ScalarAsync(path, """
+            PRAGMA foreign_keys = OFF;
+            UPDATE Competitions SET SeriesId = '00000000-0000-0000-0000-000000000001';
+            """);
+        Assert.Equal(1L, await ScalarAsync(path, "PRAGMA user_version"));
+        Assert.Equal("ok", await ScalarAsync(path, "PRAGMA integrity_check"));
+        Assert.Equal("Competitions", await ScalarAsync(path, "PRAGMA foreign_key_check"));
+        var original = await File.ReadAllBytesAsync(path);
+
+        await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+        await Assert.ThrowsAsync<SeriesUpgradeRequiredException>(() => workspace.OpenAsync(path));
+        Assert.False(workspace.IsOpen);
+        var error = await Assert.ThrowsAsync<SeriesFileException>(() => workspace.OpenUpgradedAsync(path));
+        Assert.Contains("violates a data rule", error.Message, StringComparison.Ordinal);
+        Assert.False(workspace.IsOpen);
+        Assert.Equal(original, await File.ReadAllBytesAsync(path));
+        Assert.Equal(1L, await ScalarAsync(path, "PRAGMA user_version"));
+        Assert.Empty(Backups());
+    }
+
+    [Fact]
     public async Task TamperedBaselineFailsTheRealUpgradeWithoutChangingTheFile()
     {
         var path = await CreateBaselineAsync("tampered-baseline.ost");

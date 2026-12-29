@@ -2262,7 +2262,7 @@ Tells what the timing report still lacks.
 
 **Read** · `openskitime report missing`
 
-**Response** · What must be resolved in timing, and the fields the FIS file needs.
+**Response** · Timing blockers, whether the draft or captured evidence needs refreshing, and the fields the FIS file needs.
 
 - `--competition` (Text, required) The race: its short name, FIS codex or ID, as competitions.list shows them.
 

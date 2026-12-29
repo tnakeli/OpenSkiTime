@@ -297,6 +297,9 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
             { throw new DomainValidationException("Report A samples, net times or failure declarations differ from the current timing calculation. Refresh A data."); }
             var auxiliary = await ReadAuxiliaryTimingAsync(db, source.List.Id, ct);
             var observations = auxiliary.Decode(decoders);
+            // Recheck both arrival orders. A later reading on either date can
+            // make a previously unique captured sample ambiguous.
+            TimingReportAssociation[]? proposals = null;
             foreach (var association in draft.Associations.Where(x => x.Run == report.Run))
             {
                 if (!snapshot.Results.Any(x => x.Bib == association.Bib)) { throw new DomainValidationException("Report evidence refers to an unknown competitor."); }
@@ -317,14 +320,15 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
                 else
                 {
                     var observed = observations.SingleOrDefault(x => x.Observation.Key == stamp.SourceReference);
-                    var competitor = snapshot.Results.Single(x => x.Bib == association.Bib);
-                    var aKey = association.Channel == 0 ? competitor.StartKey : competitor.FinishKey;
-                    var aObservation = snapshot.Observations.SingleOrDefault(x => x.Observation.Key == aKey)?.Observation;
+                    proposals ??= ReportEvidence.UniquePassages(projected.Run, snapshot,
+                        auxiliary.Sessions.Any(s => s.Capture.Options.Simulation) ? auxiliary.ForRun(false).Decode(decoders) : observations).ToArray();
                     if (observed is null || observed.Observation.Kind != ObservationKind.Impulse || (int)observed.Role != (int)association.Role || observed.Observation.Channel != association.Channel
-                        || aObservation is null || observed.Observation.DeviceTicks != stamp.Ticks || observed.Observation.Precision != stamp.Precision)
-                    { throw new DomainValidationException("Report device timestamp does not match a saved source in this run and role."); }
+                        || observed.Observation.Precision != stamp.Precision)
+                    { throw new DomainValidationException($"Run {report.Run}, bib {association.Bib}, {association.Role} channel {association.Channel}: missing or mismatched device timestamp. Reload the report and review the reading."); }
                     if (auxiliary.Sessions.Single(x => x.Capture.Id == observed.Observation.SessionId).Capture.Options.Simulation)
                     { throw new DomainValidationException("Simulated backup evidence cannot be certified in a timing report."); }
+                    if (!ReportEvidence.IsCurrent(association, proposals))
+                    { throw new DomainValidationException($"Run {report.Run}, bib {association.Bib}, {association.Role} channel {association.Channel}: stale or ambiguous device timestamp. Reload the report and review the reading."); }
                 }
             }
             foreach (var sample in new[] { report.First, report.Last })

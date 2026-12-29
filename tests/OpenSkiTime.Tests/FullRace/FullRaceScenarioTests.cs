@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Xml.Linq;
 using Xunit;
 
 namespace OpenSkiTime.Tests.FullRace;
@@ -35,6 +36,38 @@ public sealed class FullRaceScenarioTests
             Assert.InRange(x.FinishTicks, TimeSpan.FromSeconds(45).Ticks, TimeSpan.FromSeconds(62).Ticks);
             Assert.Equal(0, x.FinishTicks % 1_000); // ALGE 0.0001 s grid
         });
+    }
+
+    [Fact]
+    public async Task TwoRunSlalomPreservesRunTwoTieAndExportsBothOverallWinners()
+    {
+        var root = Directory.CreateTempSubdirectory("openskitime-co-winners-").FullName;
+        try
+        {
+            var variant = new FullRaceVariant(LeaderMilliseconds: new Dictionary<int, (int, int)>
+            {
+                [27] = (48_009, 49_019), [12] = (48_011, 49_001), [31] = (48_021, 49_009)
+            });
+            var outcome = await new FullRaceScenario(new SyntheticRace(), root, variant).RunAsync();
+            Assert.Empty(outcome.Discrepancies);
+            static (int, int, long)[] Leaders(IReadOnlyList<OpenSkiTime.Timing.TimingResult> rows) =>
+                rows.OrderBy(x => x.Rank).ThenByDescending(x => x.Bib).Take(3)
+                    .Select(x => (x.Bib, x.Rank!.Value, x.Hundredths!.Value)).ToArray();
+            Assert.Equal([(27, 1, 4800L), (12, 2, 4801L), (31, 3, 4802L)], Leaders(outcome.FirstRun));
+            Assert.Equal([(31, 1, 4900L), (12, 1, 4900L), (27, 3, 4901L)], Leaders(outcome.SecondRun));
+            Assert.Equal([(27, 1, 4800L, 4901L, 9701L), (12, 1, 4801L, 4900L, 9701L), (31, 3, 4802L, 4900L, 9702L)],
+                outcome.Actual.Take(3).Select(x => (x.Entry.Bib, x.Rank!.Value, x.Run1Hundredths!.Value, x.Run2Hundredths!.Value, x.TotalHundredths!.Value)));
+            var xml = XDocument.Parse(Encoding.UTF8.GetString(outcome.Xml));
+            var top = xml.Descendants().Where(x => x.Name.LocalName == "AL_ranked").Take(3).ToArray();
+            static string Field(XElement row, string name) => row.Descendants().Single(x => x.Name.LocalName == name).Value;
+            Assert.Equal([("27", "1", "00:48:00", "00:49:01", "01:37:01", "00:00:00"),
+                          ("12", "1", "00:48:01", "00:49:00", "01:37:01", "00:00:00"),
+                          ("31", "3", "00:48:02", "00:49:00", "01:37:02", "00:00:01")],
+                top.Select(row => (Field(row, "Bib"), Field(row, "Rank"), Field(row, "Timerun1"), Field(row, "Timerun2"),
+                    Field(row, "Totaltime"), Field(row, "Diff"))));
+            Assert.All(top.Take(2), row => Assert.Equal("0.00", Field(row, "Racepoints")));
+        }
+        finally { DeleteTree(root); }
     }
 
     // The complete synthetic race. Set OPENSKITIME_FULL_RACE_REPORT to a directory to keep the evidence report and the

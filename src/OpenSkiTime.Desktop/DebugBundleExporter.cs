@@ -22,7 +22,7 @@ public sealed class DebugBundleCleanupException(IReadOnlyList<string> paths, Exc
 }
 
 /// <summary>Local support export only. No credential-store access or network operations.</summary>
-public sealed class DebugBundleExporter(IAuditTrailReader reader, string? logDirectory = null, string? diagnostics = null)
+public sealed class DebugBundleExporter(IAuditTrailReader reader, string? logDirectory = null, string? diagnostics = null, TimeProvider? clock = null)
 {
     private static readonly JsonSerializerOptions s_json = new() { WriteIndented = true };
     internal string DiagnosticsDirectory => diagnostics ?? Diagnostics.FailureReports.DirectoryPath;
@@ -44,6 +44,7 @@ public sealed class DebugBundleExporter(IAuditTrailReader reader, string? logDir
         var token = Guid.NewGuid().ToString("N");
         var temporary = Path.Combine(folder, ".debug-bundle-" + token + ".tmp");
         var snapshot = Path.Combine(folder, ".debug-series-" + token + ".ost");
+        var createdAt = (clock ?? TimeProvider.System).GetUtcNow();
         var entries = new List<DebugBundleEntry>();
         var notices = new List<string>();
         try
@@ -67,6 +68,8 @@ public sealed class DebugBundleExporter(IAuditTrailReader reader, string? logDir
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { logs = new([], 0, 0, ["Worker logs unavailable; no log content included."]); }
             notices.AddRange(logs.Notices);
+            var (displays, incomplete) = await Task.Run(() => Devices.TimyDisplayLog.Read(DiagnosticsDirectory, options.From, options.Until, createdAt, ct), ct);
+            if (incomplete) { notices.Add("Some Timy display diagnostics were unreadable or exceeded the collection limits."); }
             await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.Asynchronous))
             {
                 using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
@@ -91,12 +94,13 @@ public sealed class DebugBundleExporter(IAuditTrailReader reader, string? logDir
                         using var input = new MemoryStream(Encoding.UTF8.GetBytes(text));
                         await AddAsync(name, input);
                     }
-                    await TextAsync("README.txt", "OpenSkiTime support bundle. Generated locally. Nothing was uploaded.\nDiagnostics can include reviewed failure reports and allowlisted worker events.\n" +
+                    await TextAsync("README.txt", "OpenSkiTime support bundle. Generated locally. Nothing was uploaded.\nDiagnostics can include reviewed failure reports, Timy display times and allowlisted worker events.\n" +
                         (options.IncludeSeries ? "Contains the complete saved event series with personal race data and original evidence. Share privately. ZIP is not encrypted.\n" : "Minimized diagnostics; no race file or personal record payloads included.\n"));
                     await TextAsync("environment.json", SupportDiagnostics.EnvironmentJson());
                     if (options.TimingRoles is not null) { await TextAsync("configuration-summary.json", JsonSerializer.Serialize(options.TimingRoles, s_json)); }
                     if (summary is not null) { await TextAsync("series-summary.json", JsonSerializer.Serialize(summary, s_json)); }
                     await TextAsync("diagnostics/worker-events.json", JsonSerializer.Serialize(logs, s_json));
+                    if (displays.Length != 0) { await TextAsync("diagnostics/timy-displays.log", displays); }
                     // Export only the bytes shown in the preview. Never discover new reports after consent.
                     var index = 0;
                     foreach (var report in options.ReviewedFailures)
@@ -115,7 +119,7 @@ public sealed class DebugBundleExporter(IAuditTrailReader reader, string? logDir
                     await using var manifestOutput = manifest.Open();
                     await JsonSerializer.SerializeAsync(manifestOutput, new
                     {
-                        FormatVersion = 1, BundleId = token, CreatedAt = DateTimeOffset.UtcNow, ProductInfo.Version, options.From, options.Until,
+                        FormatVersion = 1, BundleId = token, CreatedAt = createdAt, ProductInfo.Version, options.From, options.Until,
                         options.IncludeSeries, Snapshot = options.IncludeSeries ? "Verified SQLite backup; capture excluded by lease" : "No series attached",
                         PendingChanges = "Only saved data included; no forms or pending capture input were flushed",
                         RedactionPolicy = "allowlisted-worker-events/v1", Entries = entries, Notices = notices.Distinct().ToArray()

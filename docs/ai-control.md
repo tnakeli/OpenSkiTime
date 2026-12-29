@@ -10,7 +10,7 @@ Review the action and its target on the approval card. The client supplies its o
 
 The application checks the open event for changes from other windows. It updates untouched fields and keeps your edits. When the same field changes in both places, compare the two values and choose **Use saved** or **Keep my edit**. Race information saves automatically after the decision. Save other edits as usual. The order and identities of forerunners are reviewed as a single list.
 
-Failure notices, dismissal, diagnostic details and debug bundle review stay on the desktop. They can contain private information and require local inspection. They have no CLI or MCP action and add no protocol commands.
+Failure notices, dismissal, diagnostic details (including Timy display logs) and debug bundle review stay on the desktop. They can contain private information and require local inspection. They have no CLI or MCP action and add no protocol commands.
 
 The event file carries its own history. File actions, access changes, display preferences and device settings are recorded separately in `local-history.sqlite3` in your local application data folder. This history identifies the action, its time, operator, reported client and event ID where applicable. It omits paths, credentials and setting values. If a local history warning appears, check free space and folder permissions. You can still stop timing and turn off access.
 
@@ -172,7 +172,7 @@ Use `requests.wait` with the original request ID while the state is `sending`. A
 
 ## Timing reports
 
-Read `report.missing` for the competition before each draft change. The `refresh` flag also covers changes to the competition header, technical delegate and equipment. Use its basis with `report.refresh` to bring the race, A samples, supporting clocks and saved equipment into the draft. Check `report.show` after saving. Use `report.edit` for a comment or timing level and `report.replacement` for a missed A time. A draft can be prepared during capture. Stop capture and resolve all timing blockers before certification.
+Read `report.missing` for the competition before each draft change. The `refresh` flag also covers changes to the competition header, technical delegate and equipment, and captured readings that no longer have a unique match. Refresh and review these readings before certifying, exporting or replacing XML. Use its basis with `report.refresh` to bring the race, A samples, supporting clocks and saved equipment into the draft. Check `report.show` after saving. Use `report.edit` for a comment or timing level and `report.replacement` for a missed A time. A draft can be prepared during capture. Stop capture and resolve all timing blockers before certification.
 
 `report.time` accepts a synchronization time or a B or hand time for a run and bib. Enter the original precision, up to seven decimals. Changing the source counts as an edit even when the value stays the same. A client entry is labelled Agent and remains unconfirmed. Old manual entries have unknown origin.
 

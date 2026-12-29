@@ -209,7 +209,6 @@ public sealed partial class TimingReportViewModel(DesktopViewModels views, Serie
             ReportLevel = draft.Header.TimingLevel; _reportLevelFromCategory = draft.Header.TimingLevelFromCategory;
             _reportReviewAt = null;
             ReportReviewed = draft.Reviewed; ReportCertified = draft.CertifyFis;
-            var dropped = false;
             foreach (var source in _reportSources.OrderBy(x => x.List.Plan.RunNumber))
             {
                 var snapshot = TimingReplay.Restore(source, new AlgeDecoderFactory());
@@ -228,12 +227,11 @@ public sealed partial class TimingReportViewModel(DesktopViewModels views, Serie
                 // Read on an explicit load only; a report just committed from an accepted preview is shown as accepted.
                 var auxiliary = autoFill && workspace.Auxiliary is { } aux
                     ? (await aux.ReadAsync(source.List.Id)).ForRun(training).Decode(new AlgeDecoderFactory()) : [];
-                // A saved device reading is restored only while it is still evidence of this run: after training times were
-                // set aside, the readings of the training run (another start list, or simulated) are not. The saved report
-                // revision itself is kept; the cell is filled again from this run's own readings.
-                var eligible = auxiliary.Where(x => x.Observation.Kind == ObservationKind.Impulse).Select(x => x.Observation.Key).ToHashSet(StringComparer.Ordinal);
-                var stale = autoFill && workspace.Auxiliary is not null && saved.Any(x => IsDeviceSource(x.Stamp) && !eligible.Contains(x.Stamp.SourceReference));
-                if (stale) { dropped = true; }
+                var proposals = autoFill ? Application.ReportEvidence.UniquePassages(run.Run, snapshot, auxiliary).ToArray() : [];
+                if (autoFill && workspace.Auxiliary is not null)
+                {
+                    saved = saved.Where(x => Application.ReportEvidence.IsCurrent(x, proposals)).ToArray();
+                }
                 foreach (var result in snapshot.Results.OrderBy(x => x.Entry.Position))
                 {
                     TimingReportStamp? A(string? key) => snapshot.Observations.FirstOrDefault(x => x.Observation.Key == key)?.Observation is { DeviceTicks: { } ticks } o
@@ -243,8 +241,7 @@ public sealed partial class TimingReportViewModel(DesktopViewModels views, Serie
                         AStartStamp = A(result.StartKey), AFinishStamp = A(result.FinishKey),
                         Net = run.First.Bib == result.Bib ? TimingTime.Format(run.First.NetHundredths)
                             : run.Last.Bib == result.Bib ? TimingTime.Format(run.Last.NetHundredths) : result.Time };
-                    TimingReportStamp? Saved(TimingReportImageRole role, int channel) => saved.FirstOrDefault(x => x.Bib == row.Bib && x.Role == role && x.Channel == channel)?.Stamp
-                        is { } stamp && (!stale || !IsDeviceSource(stamp) || eligible.Contains(stamp.SourceReference)) ? stamp : null;
+                    TimingReportStamp? Saved(TimingReportImageRole role, int channel) => saved.FirstOrDefault(x => x.Bib == row.Bib && x.Role == role && x.Channel == channel)?.Stamp;
                     row.OriginalBStart = Saved(TimingReportImageRole.B, 0); row.OriginalBFinish = Saved(TimingReportImageRole.B, 1);
                     row.OriginalHandStart = Saved(TimingReportImageRole.HandStart, 0); row.OriginalHandFinish = Saved(TimingReportImageRole.HandFinish, 1);
                     row.BStart = TimingReportEvidenceRow.Format(row.OriginalBStart); row.BFinish = TimingReportEvidenceRow.Format(row.OriginalBFinish);
@@ -256,21 +253,17 @@ public sealed partial class TimingReportViewModel(DesktopViewModels views, Serie
                 if (autoFill)
                 {
                     var rows = ReportEvidence.Where(x => x.Run == run.Run).ToDictionary(x => x.Bib);
-                    foreach (var match in Application.ReportEvidence.Automatic(run, snapshot, auxiliary))
+                    foreach (var match in Application.ReportEvidence.Automatic(run, proposals))
                     { SetReportStamp(rows[match.Bib], match.Role, match.Channel, match.Stamp, false); }
                 }
             }
             foreach (var row in ReportEvidence) { row.PropertyChanged += ReportRowChanged; }
             UpdateReportReplacementRuns();
-            if ((autoFill || dropped) && JsonSerializer.Serialize(ReadReportDraft().Associations) != JsonSerializer.Serialize(draft.Associations))
+            if (autoFill && JsonSerializer.Serialize(ReadReportDraft().Associations) != JsonSerializer.Serialize(draft.Associations))
             { ReportReviewed = false; ReportCertified = false; }
         }
         finally { _reportLoading = false; }
     }
-
-    // A captured device reading (B or hand clock); manual entries and image readings keep their own sources.
-    private static bool IsDeviceSource(TimingReportStamp? stamp) => stamp?.SourceReference is { } source
-        && source != "manual" && !source.StartsWith("image:", StringComparison.Ordinal);
 
     private EvidenceTarget[] ReportTargets(int run, TimingReportImageRole role) => ReportEvidence.Where(x => x.Run == run && x.Sample.Length > 0)
         .SelectMany(row => new[] { (Channel: 0, Stamp: row.AStartStamp), (Channel: 1, Stamp: row.AFinishStamp) }

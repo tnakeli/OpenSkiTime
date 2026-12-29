@@ -8,7 +8,7 @@
 - Use explicit models and typed contracts. Prefer direct readable code and minimal dependencies; abstract real boundaries rather than hypothetical frameworks.
 - Make race rules/calculations deterministic. Supply dates, clock context, rule versions and randomness explicitly. Never use binary floating point for authoritative timing values.
 - Base alpine timing calculations on the FIS Timing and Data booklets; record reviewed editions and rule references in docs/fis-timing-review.md. Preserve full source timestamp precision on one integer scale; apply truncation/rounding only at the stage required by the rule.
-- Preserve original raw timing input unchanged, including malformed/duplicate input. Never report capture as saved before durable commit.
+- Preserve original raw timing input unchanged, including malformed/duplicate input. Only positively recognized, redundant Timy USB running-time display lines are diagnostics. Preserve every clock reading needed to replay timing evidence. Never report capture as saved before durable commit.
 - Record manual timing changes with operator, reason, time, old/new values and source references. Commit correction/audit together; undo adds history rather than erasing it.
 - Validate complete changes before mutation. Use explicit transactions, short-lived persistence contexts, database constraints and recoverable failures.
 - Apply exactly the accepted import preview. Absent columns and blank cells preserve values by default; clearing and ambiguous matches require explicit review. Normalize surnames consistently.
@@ -25,6 +25,8 @@
 ## Person names
 
 - Person name rule, everywhere a person is shown (desktop views, live page, PDF reports): surname in bold capitals, then the first name in regular weight ("**KORPI** Sofia"). Desktop grids use `local:CompetitorNameColumn` (one column) or `local:SurnameColumn` (separate surname column) and `local:CompetitorNameBlock` outside grids; the live page uses `personName()`; PDF tables use `PersonName`. Row models carry `Surname` and `FirstName` next to the plain `Name` used for sorting, filters and copying. The official FIS form replicas (timing report form, referee report) keep the FIS layout.
+
+For the public website and its inputs outside website/, including public documentation, releases, images and workflows, follow [website/AGENTS.md](website/AGENTS.md).
 
 Desktop UI guidelines are in `src/OpenSkiTime.Desktop/AGENTS.md`.
 

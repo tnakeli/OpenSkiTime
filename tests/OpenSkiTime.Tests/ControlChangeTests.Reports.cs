@@ -102,6 +102,21 @@ public sealed partial class ControlChangeTests
         async Task<SavedTimingReport> Read() => (await _workspace.ReadTimingReportAsync(id))!;
         await Change("report.refresh", new { request_id = Guid.NewGuid(), competition, basis = await Current() });
         var initial = (await Read()).Values;
+        var staleSample = initial.Runs[0].First;
+        var missing = staleSample.AFinish! with { SourceReference = "unavailable-device-key" };
+        var orphaned = ReportTimes.WithAssociations(initial, [new(1, staleSample.Bib!.Value, 1, TimingReportImageRole.B, missing)]);
+        await _workspace.SaveTimingReportAsync(orphaned, (await _workspace.ReadAsync()).Revision, "Operator", "Synthetic missing source", TimingRulesTests.At);
+        var status = await Send("report.missing", race);
+        Assert.True(status.Result!.Value.GetProperty("refresh").GetBoolean());
+        foreach (var action in new[] { "report.export", "report.replace" })
+        {
+            var request = new { request_id = Guid.NewGuid(), competition, basis = status.Basis, revision = 1, path = Path.Combine(_root.FullName, "stale.xml") };
+            var denied = await Send(action, request, request.request_id);
+            Assert.Equal(ControlErrors.Blocked, denied.Error?.Code);
+            Assert.Contains("report.refresh", denied.Error!.Message, StringComparison.Ordinal);
+        }
+        await Change("report.refresh", new { request_id = Guid.NewGuid(), competition, basis = await Current() });
+        Assert.False((await Send("report.missing", race)).Result!.Value.GetProperty("refresh").GetBoolean());
         var catalogue = await Lookup("report.homologations", new { request_id = Guid.NewGuid(), basis = await Basis("app.status") });
         var add = new { request_id = Guid.NewGuid(), basis = await Basis("report.settings"),
             row = "TimerStartA", operation = catalogue.Operation, item = 1 };

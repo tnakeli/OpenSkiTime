@@ -13,6 +13,71 @@ namespace OpenSkiTime.Tests;
 public sealed partial class TimingStorageTests
 {
     [Fact]
+    public async Task CloseReclaimsRemovedPdfPagesButLeavesAnotherSessionsCaptureAlone()
+    {
+        using var folder = new Folder();
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Close-time maintenance requires Windows file identity.");
+        var path = folder.PathFor("space.ost");
+        await using var owner = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+        var list = await SeedAsync(owner, path, 1);
+        await using var other = new SeriesWorkspace(new SqliteSeriesFileStore());
+        await other.OpenAsync(path);
+        var at = TimingRulesTests.At;
+        CommandContext Command() => new(Guid.NewGuid(), ChangeOrigin.Desktop, "Operator", at);
+        var id = Guid.NewGuid();
+        var pdf = Encoding.ASCII.GetBytes("%PDF-1.7\n" + new string('a', 2 * 1024 * 1024) + "\n%%EOF\n");
+        await owner.AddCustomPdfForFileAsync(path, id, "Test", CustomPdfScope.Series, null, "test.pdf", pdf, at, Command());
+        var destination = folder.PathFor("online");
+        await using (var backup = new SeriesBackupService(path, new SeriesBackupOptions { DestinationDirectory = destination }))
+        {
+            var copy = await backup.RequestBackupAsync();
+            Assert.True(new FileInfo(copy.Path).Length > 1024 * 1024);
+            Assert.Empty(Directory.EnumerateFiles(destination, "*.tmp.capture.lock", SearchOption.AllDirectories));
+        }
+        await other.CloseAsync();
+        Assert.False(File.Exists(path + "-wal"));
+        Assert.False(File.Exists(path + "-shm"));
+        await other.OpenAsync(path);
+        await owner.RemoveCustomPdfForFileAsync(path, id, Command());
+        long FreeBytes()
+        {
+            using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            db.Open();
+            using var query = db.CreateCommand();
+            query.CommandText = "SELECT freelist_count * page_size FROM pragma_freelist_count, pragma_page_size";
+            return (long)query.ExecuteScalar()!;
+        }
+        var timing = owner.Timing!;
+        await timing.SelectRunAsync(list.Id);
+        var device = new SimulatorTimingSource();
+        await timing.StartAsync(device, new("Simulator", "Synthetic", TimingRulesTests.Date, Simulation: true), "Operator");
+        var before = FreeBytes();
+        Assert.True(before > 1024 * 1024);
+        await other.CloseAsync();
+        Assert.Equal(before, FreeBytes());
+        await device.PulseAndSaveAsync(0, new TimeOnly(10, 0).Ticks, TestContext.Current.CancellationToken);
+        await timing.StopAsync();
+        var original = Assert.Single((await owner.ReadTimingAsync(list.Id)).Packets);
+        var revision = (await owner.ReadAsync()).Revision;
+        var length = new FileInfo(path).Length;
+        // A copy has the same series ID and free pages, but belongs to a different file instance.
+        var replacement = folder.PathFor("replacement.ost");
+        File.Copy(path, replacement);
+        File.Move(replacement, path, overwrite: true);
+        var untouched = await File.ReadAllBytesAsync(path);
+        await owner.CloseAsync();
+        Assert.Equal(untouched, await File.ReadAllBytesAsync(path));
+        Assert.Equal(revision, (await owner.OpenAsync(path)).Revision);
+        await owner.CloseAsync();
+        Assert.Equal(0, FreeBytes());
+        Assert.True(new FileInfo(path).Length < length - 1024 * 1024);
+        Assert.Equal(revision, (await owner.OpenAsync(path)).Revision);
+        var saved = Assert.Single((await owner.ReadTimingAsync(list.Id)).Packets);
+        Assert.Equal(original.Bytes, saved.Bytes);
+        Assert.Equal(original, saved with { Bytes = original.Bytes });
+    }
+
+    [Fact]
     public async Task PostRunClassificationsRetainOptionalDsqDetailsAndRestoreTimesThroughUndoAndReopen()
     {
         using var folder = new Folder();

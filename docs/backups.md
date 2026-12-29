@@ -30,7 +30,7 @@ A backup is a complete copy of the series: all competitors with their personal d
 
 ## What a backup is
 
-1. The service copies the series through SQLite's backup API (`SqliteSeriesFileStore.CopyDatabaseAsync`). The copy is a consistent snapshot of the committed data at one moment: all of a transaction or none of it. Capture goes on while the copy is made; packets acknowledged after the snapshot are in the next backup.
+1. The backup worker opens a deferred read snapshot using the normal SQLite command timeout to tolerate short recovery locks. It copies the series through SQLite's backup API (`SqliteSeriesFileStore.CopyDatabaseAsync`). The copy is a consistent snapshot of the committed data at one moment: all of a transaction or none of it. Capture goes on while the copy is made; packets acknowledged after the snapshot are in the next backup.
 2. The copy is written to a temporary file in the destination folder and compacted with `PRAGMA journal_mode=DELETE`. The result of the pragma is checked: the backup fails unless it is `delete`, so the published file never needs a `-wal` or `-shm` file.
 3. Before publication the temporary file must pass `VerifyFormatAsync` (format marker, exact schema, integrity check), must have the current schema version (`user_version`; a negative, older or newer version is refused), must open with `SqliteSeriesFileStore.OpenAsync` and must carry the same series identity as the source.
 4. Only then is it moved to its final name. The move never replaces an existing file. A failed copy is never reported as a backup: the request fails, the temporary file is removed and earlier backups stay untouched.
