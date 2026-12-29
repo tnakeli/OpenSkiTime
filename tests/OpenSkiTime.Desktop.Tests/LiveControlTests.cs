@@ -137,12 +137,10 @@ public partial class DesktopWorkflowTests
             Assert.False(session.ReadState().Review!.Fis.Publishing);
             Assert.Null(session.ReadState().Channels[2].ProcessId);
             var start = new { request_id = Guid.NewGuid(), basis = await Basis(), competition, channel = "Local" };
-            await client.CallAsync("live.start", start, expectApproval: true);
+            await client.CallAsync("live.start", start);
             vm.Control.RefreshApproval();
-            Assert.Contains(vm.Live.LiveLocalEndpoint, vm.Control.Approval!.Preview, StringComparison.Ordinal);
-            Assert.Contains("Asia/Tokyo", vm.Control.Approval.Preview, StringComparison.Ordinal);
-            Assert.Null(session.ReadState().Channels[0].ProcessId);
-            await vm.Control.ApproveRequestCommand.ExecuteAsync(vm.Control.Approval);
+            Assert.Null(vm.Control.Approval);
+            Assert.Equal(vm.Live.LiveLocalEndpoint, session.ReadState().Review!.Local.ActiveAddress);
             await client.CallAsync("requests.wait", new { start.request_id, seconds = 10 });
             Assert.Equal("Asia/Tokyo", vm.Live.LiveTimeZone);
             Assert.Equal(TimeSpan.FromHours(9), Assert.Single(Assert.Single(session.Snapshot!.Runs).Results).StartedAt!.Value.Offset);

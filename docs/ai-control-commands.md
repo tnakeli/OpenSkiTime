@@ -1848,7 +1848,7 @@ Open the Live panel for a pre-draw race or the competition open in Timing.
 
 ## `live.start`
 
-Start a channel at its reviewed address. Local and Cloud follow the series. FIS is for this competition only.
+Local starts without approval. Cloud and FIS ask by default. Local and Cloud follow the series. FIS covers this competition only.
 
 **Approval** · `openskitime live start`
 

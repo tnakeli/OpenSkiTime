@@ -151,12 +151,12 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         return (id, page);
     }
 
-    private async Task<ControlReply> Change(string name, object values)
+    private async Task<ControlReply> Change(string name, object values, bool? expectApproval = null)
     {
         _exercised.Add(name);
         var id = JsonSerializer.SerializeToElement(values).GetProperty("request_id").GetGuid();
         var answer = await Send(name, values, id);
-        if (CommandCatalogue.Find(name)!.Risk is RiskClass.Approval or RiskClass.ApprovalAlways)
+        if (expectApproval ?? (CommandCatalogue.Find(name)!.Risk is RiskClass.Approval or RiskClass.ApprovalAlways))
         {
             Assert.True(answer.Error?.Code == ControlErrors.ApprovalRequired, name + " " + answer.Error);
             Assert.Equal(id, _requests.First!.RequestId);

@@ -64,7 +64,7 @@ Timing shows a forerunner by letter, with a null bib. A clock impulse without a 
 
 For Live, read `live.status` before each action. Use `live.open` for a competition before its draw or open the saved run in Timing first. Stop active channels before choosing another competition with `live.open`. Reopening the event file ends the previous Live session in this window. Entry names start hidden again.
 
-Check that the panel is ready. Set addresses, the race time zone, credentials and any FIS test codex in the application. Use `live.start` for Local, Cloud or FIS. Check the address, time zone and content on the approval card. A local success records the action in this window. Check channel health and the public page separately.
+Check that the panel is ready. Set addresses, the race time zone, credentials and any FIS test codex in the application. With `live.start`, **Local** starts on this computer without an approval card. **Cloud** and **FIS** ask for approval by default. Check the address, time zone and content before publishing. MCP uses `run_with_approval` for all three channels. Wait for a decision only if the reply is `approval_required`. A local success records the action in this window. Check channel health and the public page separately.
 
 Local and Cloud follow the series with results, notices and selected documents. Before the draw, `live.entries` makes entry names public and `live.hide-entries` withdraws them. Use `live.refresh` to update a running channel. Stopping a channel with `live.stop` can leave its public page online. Review the session before using `live.delete` or `live.delete-all` to remove public data.
 
@@ -304,7 +304,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `LiveTimingChannel.DeleteAllDataCommand` | Delete all data | `live.delete-all` | Approval | ControlChangeTests |
 | `LiveTimingChannel.DeleteCommand` | Delete | `live.delete` | Approval | ControlChangeTests |
 | `LiveTimingChannel.RefreshCommand` | Refresh | `live.refresh` | Change | ControlChangeTests |
-| `LiveTimingChannel.StartCommand` | Start | `live.start` | Approval | ControlChangeTests |
+| `LiveTimingChannel.StartCommand` | Start Local directly or start Cloud or FIS with approval by default | `live.start` | Approval | ControlChangeTests |
 | `LiveTimingChannel.StopCommand` | Stop | `live.stop` | Change | ControlChangeTests |
 | `TimingReportViewModel.AcceptReportImageMatchesCommand` | Accept report image matches | `report.apply` | Change | ControlChangeTests |
 | `TimingSettingsViewModel.AddBackupClockCommand` | Add backup clock | `devices.configure` | Change | DesktopWorkflowTests |
@@ -502,7 +502,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `CompetitorsViewModel.UpdateCategoriesCommand` | Recalculate categories from saved rules and competitor details | `competitors.find` | Read | ControlReadTests |
 | `CompetitorsViewModel.UpdateFromFissiApiCommand` | Update from FISSI API | `fissi.preview` | Change | ControlChangeTests |
 | `SeriesViewModel.UseSeriesCalendarEventCommand` | Use series calendar event | `fis.apply` | Approval | ControlChangeTests |
-| `PanelViewModel.ControlCommand` | Control | `live.start` | Approval | ControlChangeTests |
+| `PanelViewModel.ControlCommand` | Start Local directly or start Cloud or FIS with approval by default | `live.start` | Approval | ControlChangeTests |
 | `PanelViewModel.CopyUrlCommand` | Copy url | Excluded because local presentation or clipboard only | — | — |
 | `PanelViewModel.OpenUrlCommand` | Open url | Excluded because local presentation or clipboard only | — | — |
 | `PanelViewModel.RequestAnnouncementsCommand` | Request announcements | `announcements.list` | Read | ControlReadTests |
