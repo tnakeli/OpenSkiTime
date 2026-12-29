@@ -52,9 +52,17 @@ for (const page of ['index.html', 'fi/index.html', 'tutorials/index.html', 'fi/o
       const label = lang.toUpperCase();
       assert(switcher.includes(`aria-label="${label} `) && switcher.endsWith(`>${label}</a>`), `Missing language code in ${page}`);
     }
+    const contents = html.match(/<nav class="guide-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+    for (const id of ['engine', 'examples', 'access', 'connect', 'practice', 'timing', 'history', 'privacy']) {
+      assert(contents?.includes(`href="#${id}"`) && html.includes(`<article id="${id}">`), `Missing guide section or link #${id} in ${page}`);
+    }
+    const engine = html.match(/<article id="engine">([\s\S]*?)<\/article>/)?.[1];
+    const limits = page.startsWith('fi/') ? ['B-järjestelmänä', 'vain ajanottokoneella'] : ['B system', 'only on the timing computer'];
+    for (const limit of limits) assert(engine?.includes(limit), `Missing timing limitation "${limit}" in ${page}`);
     for (const fact of ['Use pseudonyms', 'Allow read access', 'Allow changes', 'Approve', 'Reject', 'Using more than one OpenSkiTime window?', 'ChangeLog',
       'Set up OpenSkiTime AI from github.com/tnakeli/openskitime-ai.', 'openskitime.mcpb', '/privacy/#ai-control',
-      'Codex', 'Claude Code', 'Claude Desktop', '(CLI)', 'MCP', '/assets/14-ai-control.png']) {
+      'Codex', 'Claude Code', 'Claude Desktop', '(CLI)', 'MCP', '/assets/14-ai-control.png',
+      'PDF Factory', 'FIS Live Timing', 'Excel', 'Skip optional approvals']) {
       assert(html.includes(fact), `Missing ${fact} in ${page}`);
     }
   }

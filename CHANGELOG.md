@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- The [English](https://openskiti.me/ai/) and [Finnish](https://openskiti.me/fi/tekoaly/) guides explain how to run a race offline without AI and how an optional assistant can help with race programmes, entry lists, missing times and cup standings. ([#292](https://github.com/tnakeli/OpenSkiTime/issues/292))
+
 ## [0.8.0] - 2026-12-29
 
 This version uses live protocol 2.
