@@ -325,10 +325,10 @@ internal sealed partial class SqliteSeriesFileSession : ITimingReportStore
                     if (observed is null || observed.Observation.Kind != ObservationKind.Impulse || (int)observed.Role != (int)association.Role || observed.Observation.Channel != association.Channel
                         || observed.Observation.Precision != stamp.Precision)
                     { throw new DomainValidationException($"Run {report.Run}, bib {association.Bib}, {association.Role} channel {association.Channel}: missing or mismatched device timestamp. Reload the report and review the reading."); }
-                    if (!ReportEvidence.IsCurrent(association, proposals))
-                    { throw new DomainValidationException($"Run {report.Run}, bib {association.Bib}, {association.Role} channel {association.Channel}: stale or ambiguous device timestamp. Reload the report and review the reading."); }
                     if (auxiliary.Sessions.Single(x => x.Capture.Id == observed.Observation.SessionId).Capture.Options.Simulation)
                     { throw new DomainValidationException("Simulated backup evidence cannot be certified in a timing report."); }
+                    if (!ReportEvidence.IsCurrent(association, proposals))
+                    { throw new DomainValidationException($"Run {report.Run}, bib {association.Bib}, {association.Role} channel {association.Channel}: stale or ambiguous device timestamp. Reload the report and review the reading."); }
                 }
             }
             foreach (var sample in new[] { report.First, report.Last })
