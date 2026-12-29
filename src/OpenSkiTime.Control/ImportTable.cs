@@ -77,12 +77,15 @@ internal static class ImportTable
 
         var commit = new ImportCommit(preview.SeriesId, preview.Revision, preview.SourceHash, preview.Rows.Select(x =>
             new ImportCommitRow(x.CompetitorId, x.Values, x.Entries, x.Points, x.PointsSpecified)).ToArray());
-        var changed = preview.Rows.Where(x => !x.IsNew).SelectMany(x => x.ChangedFields).Distinct().Order(StringComparer.Ordinal);
+        var changed = preview.Rows.Where(x => !x.IsNew).SelectMany(x => x.ChangedFields).Distinct().Order(StringComparer.Ordinal).ToArray();
+        // Keep the approval route for MCP. Only the exact preview can establish a routine points update.
+        var pointsOnly = command.Name == "import.apply" && !table.NeedsReview && matched == preview.Rows.Count &&
+            changed is ["Points"] && preview.Rows.All(x => x.Entries.Count == 0 && (!x.PointsSpecified || x.Points is not null));
         var summary = $"{Path.GetFileName(table.File.Path)} · {preview.Rows.Count - matched} new · {matched} matched" +
             (matched == 0 ? "" : $" · Changed fields: {string.Join(", ", changed)}") +
             (table.HasClears ? " · Includes explicit clears" : "") +
             $" · {preview.Rows.Count(x => x.Warnings.Count > 0)} uncertain matches";
-        return new(new(table.Basis.Generation, preview.SeriesId, table.Basis.Competition), command.Risk,
+        return new(new(table.Basis.Generation, preview.SeriesId, table.Basis.Competition), pointsOnly ? RiskClass.Change : command.Risk,
             "Import competitors", summary, fingerprint, new(EditorKind.Import), async (context, token) =>
             {
                 try { await files.RecheckAsync(table.File, token); }

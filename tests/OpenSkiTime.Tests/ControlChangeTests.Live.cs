@@ -98,17 +98,27 @@ public sealed partial class ControlChangeTests
         var competition = race.Id;
         await Change("live.open", new { request_id = Guid.NewGuid(), basis = await Basis("live.status"), competition });
         _panel = _panel! with { PreDraw = false, Fis = _panel!.Fis with { Codex = "9999" } };
-        foreach (var channel in new[] { "FIS", "Local" })
+        foreach (var channel in new[] { "FIS", "Cloud" })
         {
             var id = Guid.NewGuid();
             var start = new { request_id = id, basis = await Basis("live.status"), competition, channel };
             Assert.Equal(ControlErrors.ApprovalRequired, (await Send("live.start", start, id)).Error?.Code);
             var card = _requests.First!;
-            Assert.Contains(channel == "FIS" ? "9999" : "localhost:5045", card.Preview, StringComparison.Ordinal);
+            Assert.Contains(channel == "FIS" ? "9999" : "example.invalid", card.Preview, StringComparison.Ordinal);
+            Assert.Contains("UTC", card.Preview, StringComparison.Ordinal);
             _panel = channel == "FIS" ? _panel with { Fis = _panel.Fis with { Codex = "0034" } }
-                : _panel with { Local = _panel.Local with { Address = "http://localhost:5046" } };
+                : _panel with { Cloud = _panel.Cloud with { Address = "https://other.invalid" } };
             Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(card.Key, true))!.Error?.Code);
         }
+        var local = new { request_id = Guid.NewGuid(), basis = await Basis("live.status"), competition, channel = "Local" };
+        _panel = _panel with { Local = _panel.Local with { Address = "http://localhost:5046" } };
+        Assert.Equal(ControlErrors.Conflict, (await Send("live.start", local, local.request_id)).Error?.Code);
+        Assert.Null(_requests.First);
+        _panel = _panel with { Radio = _panel.Radio with { LocalEnabled = true } };
+        local = local with { request_id = Guid.NewGuid(), basis = await Basis("live.status") };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("live.start", local, local.request_id)).Error?.Code);
+        Assert.Contains("budget USD", _requests.First!.Preview, StringComparison.Ordinal);
+        await _requests.DecideAsync(_requests.First.Key, false);
         Assert.Empty(_actions);
         _panel = _panel with { Cloud = new("https://example.invalid", null, true, Guid.NewGuid()) };
         var radio = new { request_id = Guid.NewGuid(), basis = await Basis("live.status"), competition, context = "Local youth race" };

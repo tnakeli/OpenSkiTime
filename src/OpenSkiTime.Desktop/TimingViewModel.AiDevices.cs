@@ -36,30 +36,64 @@ public sealed partial class TimingViewModel
         { throw new TimingBlockedException("Finish editing and leave Timing devices first."); }
     }
 
+    private TimingPreferencesStore CheckDeviceChange(DeviceChange change, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        Views.Control.CheckWindowForClient(change.Target, leaving: false);
+        CheckDeviceEditors();
+        if (timingPreferencesStore is null || IsTimingBusy || OpeningTimingRun || !TimingListeningTask.IsCompleted ||
+            !BackupClockTask.IsCompleted || !HandClockTask.IsCompleted || !Views.TimingSettings.TimyIdentificationTask.IsCompleted ||
+            SignalMonitor is not null || BackupSignalMonitor is not null || HandSignalMonitor is not null ||
+            Views.Control.ClientReportRead is not null || Views.TimingReport.IsReportDeviceReading || !Views.TimingReport.ReportDeviceStopping.IsCompleted || !Views.TimingReport.ReportDeviceReadTask.IsCompleted ||
+            workspace.Timing?.IsActive == true || workspace.Auxiliary?.IsActive == true ||
+            Enum.GetValues<CaptureRole>().Select(Capture.RoleStatus).Any(x =>
+                x.Receiving || x.Connecting || x.Stopping || x.SwitchPending || x.Fault || x.Pending != 0))
+        { throw new TimingBlockedException("Stop every clock and device read and resolve storage faults before editing the devices."); }
+        return timingPreferencesStore;
+    }
+
     internal async Task SetDevicesFromClientAsync(DeviceChange change, CancellationToken ct)
     {
+        IReadOnlyList<TimyUsbDeviceInfo>? timys = null;
+        var request = 0;
+        (int Row, TimingReportDevice Value)[] drafts = [];
+        (int Row, TimingReportDevice Value)[] CheckReportEditor()
+        {
+            var current = Views.Settings.TimerEquipmentDrafts();
+            if (current.Length != 0 && Views.Settings.IsReportEquipmentVisible)
+            { throw new TimingBlockedException("Save the edited timer rows in the Timing report tab before changing devices."); }
+            return current;
+        }
+        if (change.Settings.Assignments.Any(x => x.Connection.Source == TimingSourceType.TimyUsb))
+        {
+            var identification = await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                CheckDeviceChange(change, ct);
+                drafts = CheckReportEditor();
+                return Views.TimingSettings.StartClientIdentification(ct);
+            }, DispatcherPriority.Normal, ct);
+            request = identification.Request;
+            // Do not require a UI continuation to cancel a USB wait during shutdown.
+            timys = await identification.Read.WaitAsync(ct).ConfigureAwait(false);
+        }
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            ct.ThrowIfCancellationRequested();
-            Views.Control.CheckWindowForClient(change.Target, leaving: false);
-            CheckDeviceEditors();
-            if (timingPreferencesStore is null || IsTimingBusy || OpeningTimingRun || !TimingListeningTask.IsCompleted ||
-                !BackupClockTask.IsCompleted || !HandClockTask.IsCompleted || !Views.TimingSettings.TimyIdentificationTask.IsCompleted ||
-                SignalMonitor is not null || BackupSignalMonitor is not null || HandSignalMonitor is not null ||
-                Views.Control.ClientReportRead is not null || Views.TimingReport.IsReportDeviceReading || !Views.TimingReport.ReportDeviceStopping.IsCompleted || !Views.TimingReport.ReportDeviceReadTask.IsCompleted ||
-                workspace.Timing?.IsActive == true || workspace.Auxiliary?.IsActive == true ||
-                Enum.GetValues<CaptureRole>().Select(Capture.RoleStatus).Any(x =>
-                    x.Receiving || x.Connecting || x.Stopping || x.SwitchPending || x.Fault || x.Pending != 0))
-            { throw new TimingBlockedException("Stop every clock and device read and resolve storage faults before editing the devices."); }
-
-            foreach (var assignment in change.Settings.Assignments) { CheckClientReplay(assignment.Connection); }
-            timingPreferencesStore.Save(change.Settings, change.Expected);
-            Views.TimingSettings.SavedTimingPreferences = change.Settings;
-            Views.TimingSettings.ApplyTimingConfiguration(change.Settings, primary: true, backup: true);
+            // The operator may have opened an editor or started a clock while the Timys answered.
+            var store = CheckDeviceChange(change, ct);
+            var configuration = change.Settings;
+            if (timys is not null)
+            {
+                if (!CheckReportEditor().SequenceEqual(drafts))
+                { throw new TimingBlockedException("Timer details changed during USB identification. Check the report equipment and retry."); }
+                configuration = Views.TimingSettings.ResolveClientTimys(request, configuration, timys);
+            }
+            foreach (var assignment in configuration.Assignments) { CheckClientReplay(assignment.Connection); }
+            store.Save(configuration, change.Expected);
+            if (timys is not null) { Views.TimingSettings.RememberTimys(timys, fromClient: true); }
+            Views.TimingSettings.SavedTimingPreferences = configuration;
+            Views.TimingSettings.ApplyTimingConfiguration(configuration, primary: true, backup: true);
             TimingConfigured = true;
-            TimingSettingsStatus = "Timing settings saved on this computer.";
-            RefreshBackupClockStatus();
-            RefreshHandClockStatus();
-        });
+            TimingSettingsSaved(fromClient: true);
+        }, DispatcherPriority.Normal, ct);
     }
 }

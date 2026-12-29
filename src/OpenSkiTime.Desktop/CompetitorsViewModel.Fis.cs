@@ -230,22 +230,42 @@ public sealed partial class CompetitorsViewModel
 
     internal void EnsureFisListLoaded()
     {
-        if (_fisCacheLoaded) { return; }
-        _fisCacheLoaded = true;
+        if (!_fisCacheLoaded) { ApplyCachedList(ReadCachedList()); }
+    }
+
+    internal async Task LoadCachedListAsync()
+    {
+        if (!_fisCacheLoaded) { ApplyCachedList(await Task.Run(ReadCachedList)); }
+    }
+
+    private (FisPointsList? List, string? Error) ReadCachedList()
+    {
         try
         {
             var bytes = FisStore.LoadList();
-            _fisList = bytes is null ? null : FisPointsListReader.Read(bytes);
-            ShowFisListInfo();
-            RefreshFisSearch();
+            return (bytes is null ? null : FisPointsListReader.Read(bytes), null);
         }
-        catch (Exception ex) when (ex is IOException or DomainValidationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DomainValidationException)
         {
-            _fisList = null;
+            return (null, ex.Message);
+        }
+    }
+
+    private void ApplyCachedList((FisPointsList? List, string? Error) cached)
+    {
+        // A list installed while the read was in flight takes precedence.
+        if (_fisCacheLoaded) { return; }
+        _fisCacheLoaded = true;
+        _fisList = cached.List;
+        if (cached.Error is { } error)
+        {
             FisListDisplay = "Cached FIS list cannot be read";
             FisListValidityText = string.Empty;
-            Views.Window.SetStatus(ex.Message, error: true);
+            Views.Window.SetStatus(error, error: true);
+            return;
         }
+        ShowFisListInfo();
+        RefreshFisSearch();
     }
 
     // FIS lists whose points are staged in the grid; saved with the points so the series keeps their validity and rules.

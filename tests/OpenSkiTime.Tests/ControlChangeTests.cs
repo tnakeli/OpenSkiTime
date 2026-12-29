@@ -631,6 +631,24 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         Assert.Equal(45, (await _workspace.ReadRaceInformationAsync(race.Id))!.Values.Runs.Single().Gates);
     }
 
+    [Theory]
+    [InlineData("Code\tPoints\n101\t~")]
+    [InlineData("Code\tPoints\n101\t10\n102\t20")]
+    [InlineData("Code\tPoints\tUnknown\n101\t10\ttest")]
+    [InlineData("Code\tPoints\tClub\n101\t10\tOther")]
+    public async Task PointsImportsWithClearsNewRowsWarningsOrOtherChangesStillAskForApproval(string table)
+    {
+        _allow = true;
+        var path = Path.Combine(_root.FullName, "points.tsv");
+        await File.WriteAllTextAsync(path, "Code\tSurname\tPoints\n101\tExample\t42");
+        await Change("import.add", new { request_id = Guid.NewGuid(), basis = await Basis("import.preview", new { path }), path });
+        await File.WriteAllTextAsync(path, table);
+        var request = new { request_id = Guid.NewGuid(), basis = await Basis("import.preview", new { path }), path, reviewed = true };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("import.apply", request, request.request_id)).Error?.Code);
+        var desk = await _workspace.ReadCompetitorDeskAsync();
+        Assert.Equal(42m, desk.FisPointsOf(Assert.Single(desk.Competitors).Id)!.All);
+    }
+
     [Fact]
     public async Task ImportBindsTheExactBytesAndRequiresReviewBeforeExplicitClears()
     {

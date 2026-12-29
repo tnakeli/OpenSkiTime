@@ -7,7 +7,7 @@ public static partial class CommandCatalogue
 
     private static IEnumerable<ControlCommand> TimingChanges()
     {
-        yield return new("devices.configure", RiskClass.Change, "Replace the saved roles on this computer when all clocks and device reads are stopped.",
+        yield return new("devices.configure", RiskClass.Change, "Replace saved roles with all clocks and device reads stopped. Chosen Timys fill known serial numbers on unedited report rows. Hidden edits are preserved.",
             Saved, RequestId, Basis("devices.list"),
             new("assignments", ParameterKind.Text, "JSON array of {role,source,channel}. Roles Start, Finish, i1…i20, BackupStart, BackupFinish, HandStart, HandFinish. Sources Simulator, TimyUsb (optional usbId), Mt1Serial (port, optional baudRate), ReplayFile (path), AlgeResults (accountFrom saved role, deviceId).") { Required = true },
             new("start_ms", ParameterKind.WholeNumber, "B start warning in milliseconds.") { Minimum = 1, Maximum = 10000 },

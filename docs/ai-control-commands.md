@@ -595,7 +595,7 @@ Apply a reviewed table containing only new competitors.
 
 ## `import.apply`
 
-Apply a reviewed table including changes to existing competitors.
+Apply a reviewed table. Updating only Points for clear matches skips desktop approval.
 
 **Approval** · `openskitime import apply`
 
@@ -857,7 +857,7 @@ Number the Run 1 starters in the current order.
 
 ## `devices.configure`
 
-Replace the saved roles on this computer when all clocks and device reads are stopped.
+Replace saved roles with all clocks and device reads stopped. Chosen Timys fill known serial numbers on unedited report rows. Hidden edits are preserved.
 
 **Change** · `openskitime devices configure`
 
@@ -1848,7 +1848,7 @@ Open the Live panel for a pre-draw race or the competition open in Timing.
 
 ## `live.start`
 
-Start a channel at its reviewed address. Local and Cloud follow the series. FIS is for this competition only.
+Local starts without approval when radio is off. Local with radio, Cloud and FIS ask by default. Local and Cloud follow the series. FIS covers this competition only.
 
 **Approval** · `openskitime live start`
 

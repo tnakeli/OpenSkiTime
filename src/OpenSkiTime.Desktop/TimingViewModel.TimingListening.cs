@@ -261,8 +261,7 @@ public sealed partial class TimingViewModel
             }
             Views.TimingSettings.TimingSettingsNotSaved = false;
             Views.TimingSettings.TimingMigrationNotes = "";
-            TimingSettingsStatus = "Timing settings saved on this computer." + Views.Settings.UseTimyNumbersInReport();
-            RefreshBackupClockStatus(); RefreshHandClockStatus();
+            TimingSettingsSaved();
             return true;
         }
         catch (SeriesConflictException)
@@ -277,6 +276,13 @@ public sealed partial class TimingViewModel
             TimingSettingsStatus = "Not saved · " + ex.Message;
             return false;
         }
+    }
+
+    private void TimingSettingsSaved(bool fromClient = false)
+    {
+        TimingSettingsStatus = "Timing settings saved on this computer." + Views.Settings.UseTimyNumbersInReport(fromClient);
+        RefreshBackupClockStatus();
+        RefreshHandClockStatus();
     }
 
     internal static bool IsTimingSetting(string? property) => property is nameof(TimingRoleEditor.Source) or nameof(TimingRoleEditor.UsesLeaderConnection)

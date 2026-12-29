@@ -50,43 +50,49 @@ public sealed partial class TimingSettingsViewModel
         _knownTimysChanged = true;
     }
 
-    internal void SaveKnownTimys()
+    internal void SaveKnownTimys(bool fromClient = false)
     {
         if (!_knownTimysChanged) { return; }
         if (timingPreferencesStore is not null)
         {
             timingPreferencesStore.SaveKnownTimys(_knownTimys);
-            Views.Window.RecordDesktopAction("devices.knownTimys");
+            if (!fromClient) { Views.Window.RecordDesktopAction("devices.knownTimys"); }
         }
         _knownTimysChanged = false;
     }
 
     // What the connected Timys reported replaces what was known, a typed number included; what a Timy does not report stays.
-    private void LearnFromTimys()
+    private void LearnFromTimys(bool fromClient)
     {
         var changes = new List<KeyValuePair<string, KnownTimy>>();
         foreach (var x in _connectedTimys.Where(x => x.Serial.Length != 0))
         {
             var known = _knownTimys.GetValueOrDefault(x.Id, s_unknownTimy);
-            var number = TimyUsbIdentity.PrintedNumber(x.PrintedNumber);
-            var timy = new KnownTimy(number.Length == 0 ? known.Number : number, number.Length != 0 || known.IsNumberRead,
-                x.Firmware.Length == 0 ? known.Firmware : x.Firmware);
+            var timy = ReportedTimy(x, known);
             if (timy != known) { changes.Add(new(x.Id, timy)); }
         }
         if (changes.Count == 0) { return; }
         KnowTimys(changes);
         if (Views.Timing.IsTimingDevicesOpen) { Views.Timing.OnTimingSettingChanged(); return; }
-        try { SaveKnownTimys(); }
+        try { SaveKnownTimys(fromClient); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // saved with the next settings change
     }
 
     // What is known about a chosen Timy: also one chosen by its USB port, or automatically while it is the only one.
-    private KnownTimy KnownTimyOf(string usbId)
+    private KnownTimy KnownTimyOf(string usbId, IReadOnlyList<TimyUsbDeviceInfo> timys)
     {
         var id = usbId.Trim();
-        var connected = id.Length == 0 ? (_connectedTimys.Count == 1 ? _connectedTimys[0] : null)
-            : _connectedTimys.FirstOrDefault(x => TimingDeviceChoice.Same(x.InstanceId, id));
-        return _knownTimys.GetValueOrDefault(connected?.Id ?? id, s_unknownTimy);
+        var connected = id.Length == 0 ? (timys.Count == 1 ? timys[0] : null)
+            : timys.FirstOrDefault(x => TimingDeviceChoice.Same(x.InstanceId, id) || TimingDeviceChoice.Same(x.Id, id));
+        var known = _knownTimys.GetValueOrDefault(connected?.Id ?? id, s_unknownTimy);
+        return connected is { Serial.Length: > 0 } ? ReportedTimy(connected, known) : known;
+    }
+
+    private static KnownTimy ReportedTimy(TimyUsbDeviceInfo device, KnownTimy known)
+    {
+        var number = TimyUsbIdentity.PrintedNumber(device.PrintedNumber);
+        return new(number.Length == 0 ? known.Number : number, number.Length != 0 || known.IsNumberRead,
+            device.Firmware.Length == 0 ? known.Firmware : device.Firmware);
     }
 
     /// <summary>Timy USB choices: automatic selection, the connected Timys and configured Timys that are not connected.</summary>
@@ -118,30 +124,69 @@ public sealed partial class TimingSettingsViewModel
         var request = _timyIdentification;
         var timys = await DeviceCatalog.IdentifyTimysAsync(CancellationToken.None);
         if (request != _timyIdentification) { return; } // listed again meanwhile
-        _connectedTimys = timys;
-        _timysIdentified = true;
-        LearnFromTimys();
+        RememberTimys(timys);
         UpdateTimingDeviceChoices(); // the new entries first: a list control shows a choice only when it is listed
         ChooseTimysBySerial();
         UpdateTimingDeviceChoices(prune: true);
     }
 
-    // A Timy chosen by its USB port, as in earlier versions, is chosen by its serial number once the Timy in that port has
-    // reported it. Only where the operator sees it, and only when every role can still be told apart from the others.
+    // Ask before saving, without changing the open editors. A newer device refresh supersedes this answer.
+    internal (int Request, Task<IReadOnlyList<TimyUsbDeviceInfo>> Read) StartClientIdentification(CancellationToken ct)
+    {
+        var read = DeviceCatalog.IdentifyTimysAsync(ct);
+        TimyIdentificationTask = read;
+        return (++_timyIdentification, read);
+    }
+
+    private static string BySerial(IReadOnlyList<TimyUsbDeviceInfo> timys, string id)
+        => timys.FirstOrDefault(x => TimingDeviceChoice.Same(x.InstanceId, id))?.Id ?? id;
+
+    private static bool CanChooseBySerial(IReadOnlyList<TimyUsbDeviceInfo> timys, IEnumerable<string> ids)
+    {
+        var chosen = ids.Select(id => BySerial(timys, id)).ToArray();
+        return !chosen.Any(a => chosen.Any(b => TimyUsbIdentity.IsAmbiguous(a, b)));
+    }
+
+    internal TimingRoleConfiguration ResolveClientTimys(int request, TimingRoleConfiguration settings, IReadOnlyList<TimyUsbDeviceInfo> timys)
+    {
+        if (request != _timyIdentification) { throw new SeriesConflictException(); }
+        var useSerial = CanChooseBySerial(timys, settings.Assignments.Where(x => x.Connection.Source == TimingSourceType.TimyUsb)
+            .Select(x => x.Connection.UsbId));
+        TimingSourceAssignment Resolve(TimingSourceAssignment assignment)
+        {
+            var connection = assignment.Connection;
+            if (connection.Source != TimingSourceType.TimyUsb) { return assignment; }
+            var id = connection.UsbId;
+            var chosen = useSerial ? BySerial(timys, id) : id;
+            var firmware = KnownTimyOf(id, timys).Firmware;
+            if (firmware.Length == 0)
+            { firmware = TimingDeviceChoice.Same(id, chosen) ? connection.Firmware : TimingConnection.UnknownFirmware; }
+            var resolved = connection with { UsbId = chosen, Firmware = firmware };
+            return assignment with { Connection = resolved };
+        }
+        return settings with { Assignments = settings.Assignments.Select(Resolve).ToArray() };
+    }
+
+    internal void RememberTimys(IReadOnlyList<TimyUsbDeviceInfo> timys, bool fromClient = false)
+    {
+        _connectedTimys = timys;
+        _timysIdentified = true;
+        LearnFromTimys(fromClient);
+    }
+
+    // A port choice can follow the device once it reports its serial and all roles remain unambiguous.
     private void ChooseTimysBySerial()
     {
-        string BySerial(string id) => _connectedTimys.FirstOrDefault(x => TimingDeviceChoice.Same(x.InstanceId, id))?.Id ?? id;
         if (Views.Timing.IsTimingDevicesOpen)
         {
             var roles = AllTimingRoles.ToArray();
-            var chosen = roles.Where(x => x.IsTimyUsb).Select(x => BySerial(x.UsbId)).ToArray();
-            if (!chosen.Any(a => chosen.Any(b => TimyUsbIdentity.IsAmbiguous(a, b))))
+            if (CanChooseBySerial(_connectedTimys, roles.Where(x => x.IsTimyUsb).Select(x => x.UsbId)))
             {
                 // Rows that share a connection follow their leading row, so their own hidden choice changes with it.
-                foreach (var role in roles) { role.UsbId = BySerial(role.UsbId); }
+                foreach (var role in roles) { role.UsbId = BySerial(_connectedTimys, role.UsbId); }
             }
         }
-        if (!Views.TimingReport.IsReportDeviceReading) { Views.TimingReport.ReportDeviceUsbId = BySerial(Views.TimingReport.ReportDeviceUsbId); }
+        if (!Views.TimingReport.IsReportDeviceReading) { Views.TimingReport.ReportDeviceUsbId = BySerial(_connectedTimys, Views.TimingReport.ReportDeviceUsbId); }
     }
 
     // Only an explicit refresh can prune immediately. A selection queues the cleanup.
@@ -151,7 +196,7 @@ public sealed partial class TimingSettingsViewModel
         var roles = AllTimingRoles.ToArray();
         foreach (var role in roles)
         {
-            var timy = KnownTimyOf(role.UsbId);
+            var timy = KnownTimyOf(role.UsbId, _connectedTimys);
             // Text that only differs by spaces is being typed.
             if (role.TimyNumber.Trim() != timy.Number) { role.TimyNumber = timy.Number; }
             role.IsTimyNumberRead = timy.IsNumberRead;

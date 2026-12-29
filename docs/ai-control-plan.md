@@ -247,7 +247,7 @@ Commands accept absolute local paths of the types the UI accepts. Network and de
 |---|---|---|
 | Read | Runs | saved data, status, audit search |
 | Change | Runs and is recorded; can be corrected or undone | edit a competitor, classify, assign, first draw, first PDF, lookups from FIS, FISSI and weather, a FIS **test** upload of results |
-| Approval | Waits for the operator, unless the operator turned this off | normal FIS send of results; draw again (whole list or one block); a new start list that drops manual moves; public live publishing and anything that widens it; deleting live data; announcements to a public page; removing a competition or a custom PDF; replacing data by import; setting training aside; overwriting a file; opening a file that must be upgraded |
+| Approval | Waits for the operator, unless the operator turned this off | normal FIS send of results; draw again (whole list or one block); a new start list that drops manual moves; public live publishing and anything that widens it; deleting live data; announcements to a public page; removing a competition or a custom PDF; replacing data by import except unambiguous points-only updates; setting training aside; overwriting a file; opening a file that must be upgraded |
 | Approval, always | Waits for the operator also when approvals are turned off | creating the XML of a timing report, for sending, testing or export |
 | Application only | The operator does it in the application; an agent can only say so | leaving Timing while a competitor is on course ([section 4](#4-timing-and-the-open-view)); API keys and passwords, server addresses that receive them, the AI control switch and its approval settings, operator name, installing drivers or updates |
 
